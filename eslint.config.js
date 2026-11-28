@@ -55,6 +55,9 @@ export default [
         { ignore: ["cmdk-input-wrapper", "toast-close"] },
       ],
       "react-hooks/rules-of-hooks": "error",
+      // Variável lida antes do `const` no mesmo escopo só quebra na execução
+      // ("Cannot access 'X' before initialization"), como na Jurimetria em 28/11/2026.
+      "no-use-before-define": ["error", { functions: false, classes: false, variables: false }],
     },
   },
 ];

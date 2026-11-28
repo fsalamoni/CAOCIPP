@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 28/11/2026 — Jurimetria: a página volta a abrir
+- A página da Jurimetria quebrava ao abrir ("Cannot access 'A' before
+  initialization"): o efeito que limpa o filtro de Processo Eletrônico lia
+  `filters` antes de o estado ser criado. O efeito passou para depois do
+  `useState`.
+- O ESLint passou a barrar esse erro (`no-use-before-define`), e o CI roda o
+  lint em todo PR.
+
 ### 27/11/2026 — Processo Eletrônico: minuta com aprovação e devolução para correção
 - **No rito**, a seção nova **Minuta: elaboração e aprovação** de cada fase
   diz se ali se redige a minuta ou se ela é aprovada, e **quem aprova** (quem

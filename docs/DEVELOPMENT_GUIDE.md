@@ -85,7 +85,7 @@ Functions em `localhost:5001`.
 | `npm run dev` | Servidor de desenvolvimento |
 | `npm run build` | Build de produção em `dist/` |
 | `npm run preview` | Serve o build localmente |
-| `npm run lint` / `npm run lint:fix` | ESLint |
+| `npm run lint` / `npm run lint:fix` | ESLint (inclui `no-use-before-define`: variável lida antes do seu `const`, que só quebraria na execução) |
 | `npm run typecheck` | `tsc` sobre o frontend (`jsconfig.json`) |
 | `npm --prefix functions-v2 run build:local` | Compila as functions para `functions-v2/lib/` |
 | `npm --prefix functions-v2 run serve` | Compila e sobe só o emulador de functions |
