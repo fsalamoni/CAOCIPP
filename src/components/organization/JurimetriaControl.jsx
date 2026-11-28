@@ -57,11 +57,6 @@ export default function JurimetriaControl({
 }) {
     const settings = useMemo(() => resolveJurimetriaSettings(organization), [organization]);
     const pe = useComPE(organization, 'juri');
-    // Filtro PE que deixou de valer (integração desligada, leitura cortada): volta a "qualquer",
-    // para a contagem e o cabeçalho dos relatórios não citarem um filtro que não está aplicado.
-    useEffect(() => {
-        if (filters.pe && filters.pe !== 'all' && !peAtivo(pe, filters.pe)) setFilters((f) => ({ ...f, pe: 'all' }));
-    }, [pe, filters.pe]);
     // Identidade do usuário: é ela que decide quais modelos de relatório ele
     // pode editar ou excluir (a checagem definitiva é do servidor).
     const { user } = useAuth();
@@ -70,6 +65,12 @@ export default function JurimetriaControl({
     const canConfigure = useOrgPermission('configure_jurimetria') || userRole === 'creator';
 
     const [filters, setFilters] = useState(EMPTY_JURIMETRIA_FILTERS);
+    // Filtro PE que deixou de valer (integração desligada, leitura cortada): volta a "qualquer",
+    // para a contagem e o cabeçalho dos relatórios não citarem um filtro que não está aplicado.
+    // Fica depois do useState: a lista de dependências lê `filters` já durante o render.
+    useEffect(() => {
+        if (filters.pe && filters.pe !== 'all' && !peAtivo(pe, filters.pe)) setFilters((f) => ({ ...f, pe: 'all' }));
+    }, [pe, filters.pe]);
     const [selectedIds, setSelectedIds] = useState([]);
 
     // Opções de ANÁLISE (como o recorte é contado) — diferentes dos filtros
