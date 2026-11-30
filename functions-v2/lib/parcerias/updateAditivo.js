@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateAditivo = void 0;
 const admin = require("firebase-admin");
+const avisosDocumentos_1 = require("../registros/avisosDocumentos");
 const https_1 = require("firebase-functions/v2/https");
 const status_1 = require("../shared/status");
 const history_1 = require("../shared/history");
@@ -189,6 +190,8 @@ exports.updateAditivo = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
         },
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
     });
+    // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+    await (0, avisosDocumentos_1.avisarSeEntrouEmAprovacao)(db, organizationId, 'parcerias', parceriaId, aditivoData, Object.assign(Object.assign({}, aditivoData), changes), userId, true);
     return { success: true, status: nextStatus || currentStatus };
 });
 //# sourceMappingURL=updateAditivo.js.map

@@ -44,6 +44,8 @@ export interface MetaDocumento {
     assinaturas?: Array<{ nome: string; em: string }>;
     sha256?: string;
     marcaDagua?: string;
+    /** Documento aprovado e assinado nas Consultas, Expedientes e Parcerias: código e endereço da conferência pública. */
+    conferencia?: { codigo: string; url: string };
     semCabecalho?: boolean;
     /** Documento juntado antes de 16/11/2026 refeito do conteúdo: fontes antigas, mesma paginação. */
     legado?: boolean;
@@ -291,6 +293,7 @@ export async function renderizarDocumento(doc: No, cfg: ConfigDocumento = {}, me
                             fontSize: 8.5, margin: [0, 0, 0, 3],
                         })),
                         ...(assinaturas.length ? [] : [{ text: 'Documento sem assinatura.', fontSize: 8.5 }]),
+                        ...(meta.conferencia ? [{ text: `Código da assinatura: ${meta.conferencia.codigo}. Confira em ${meta.conferencia.url}`, fontSize: 8, margin: [0, 0, 0, 3] }] : []),
                         ...(meta.sha256 ? [{ text: `Código de integridade do conteúdo (SHA-256): ${meta.sha256}`, fontSize: 7, color: '#475569' }] : []),
                     ],
                 }]],

@@ -53,7 +53,14 @@ export const secretariaConferir = onCall<{ codigo?: string }>({ region: REGION }
     if (!codigo) throw new HttpsError('invalid-argument', 'Código inválido. Ele tem 16 letras e números, no formato XXXX-XXXX-XXXX-XXXX.');
     const v = (await admin.firestore().collection(COL.verificacao).doc(codigo).get()).data();
     if (!v) throw new HttpsError('not-found', 'Nenhum documento com este código.');
+    // Documento aprovado numa Consulta, Expediente ou Parceria: diz se o registro ainda existe.
+    const reg = v.registro as { tipo?: string; aditivo?: boolean; doc_path?: string } | undefined;
+    const registro = reg ? {
+        tipo: String(reg.tipo || ''), aditivo: reg.aditivo === true,
+        excluido: reg.doc_path ? !(await admin.firestore().doc(reg.doc_path).get()).exists : false,
+    } : null;
     return {
+        registro,
         codigo,
         orgao: v.orgao, numero: v.numero, ordem: v.ordem, titulo: v.titulo, tipo: v.tipo, origem: v.origem,
         nome_arquivo: v.nome_arquivo, juntado_em: v.juntado_em, juntado_por: v.juntado_por,

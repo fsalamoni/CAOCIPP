@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateProcess = void 0;
 const admin = require("firebase-admin");
+const avisosDocumentos_1 = require("../registros/avisosDocumentos");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const status_1 = require("../shared/status");
@@ -165,6 +166,8 @@ exports.updateProcess = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
         details: { process_id: id, changes: Object.keys(changes) },
         timestamp: firestore_1.FieldValue.serverTimestamp()
     });
+    // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+    await (0, avisosDocumentos_1.avisarSeEntrouEmAprovacao)(db, organizationId, 'processes', id, processData, Object.assign(Object.assign({}, processData), changes), userId);
     // Webhooks de integração externa (flag `outbound_webhooks`).
     if (changes.archived_date && !processData.archived_date) {
         await (0, webhooks_1.fireOrgWebhook)(organizationId, 'archived', {

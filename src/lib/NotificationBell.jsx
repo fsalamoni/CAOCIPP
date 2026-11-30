@@ -33,6 +33,7 @@ import { Bell, CheckCheck } from 'lucide-react';
 const TYPE_LABELS = {
     mention: 'Menções',
     processo_eletronico: 'Processo Eletrônico',
+    documento_registro: 'Documentos (minutas)',
 };
 
 function groupByType(notifications) {
@@ -53,6 +54,7 @@ export default function NotificationBell({ className, variant = 'desktop' }) {
     const [open, setOpen] = useState(false);
 
     const notifyOnMention = preferences?.notificationPreferences?.mention !== false;
+    const notifyOnDocs = preferences?.notificationPreferences?.documentos !== false;
 
     const grouped = useMemo(() => groupByType(notifications), [notifications]);
 
@@ -197,6 +199,16 @@ export default function NotificationBell({ className, variant = 'desktop' }) {
                         checked={notifyOnMention}
                         onCheckedChange={(checked) => updatePreferences({
                             notificationPreferences: { ...(preferences?.notificationPreferences || {}), mention: checked },
+                        })}
+                    />
+                </div>
+                <div className="flex items-center justify-between px-3 py-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">Avisar sobre minutas para aprovar, devolvidas e aprovadas</span>
+                    <Switch
+                        checked={notifyOnDocs}
+                        aria-label="Avisar sobre minutas"
+                        onCheckedChange={(checked) => updatePreferences({
+                            notificationPreferences: { ...(preferences?.notificationPreferences || {}), documentos: checked },
                         })}
                     />
                 </div>

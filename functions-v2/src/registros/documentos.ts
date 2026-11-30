@@ -14,11 +14,13 @@ import {
 } from '../shared/registroDocumentos';
 import type { ConfigDocumentos, DocResumo, Formato, Modulo } from '../shared/registroDocumentos';
 import { camposDoConteudo, copiaDoConteudo, entregar, gravarOriginal, lerArquivoEnviado, lerConteudo, lerOriginal, semApagar } from '../secretaria/arquivos';
-import { FONTES_ATUAIS, folhaSimples, lerConfigDocumento, novoCodigo, paginasDeArquivo, pdfDoDocumento, versaoDeLeitura } from '../secretaria/autos';
+import { FONTES_ATUAIS, folhaSimples, urlConferencia, lerConfigDocumento, novoCodigo, paginasDeArquivo, pdfDoDocumento, versaoDeLeitura } from '../secretaria/autos';
 import { renderizarDocumento } from '../secretaria/pdfDocumento';
 import { docParaDocx } from '../secretaria/docxExportar';
 import { arquivoParaEditor } from '../secretaria/paraEditor';
 import { caminhoRegistro } from './arquivosDoRegistro';
+import { COL } from '../secretaria/context';
+import { UM, aprovadores, avisar, numeroDe } from './avisosDocumentos';
 
 /**
  * Documentos de Consultas, Expedientes e Parcerias (e dos aditivos de
@@ -149,6 +151,13 @@ export const registroDocumento = onCall<Pedido>(
             } catch (e) { console.error('[registroDocumento] histórico', regId, e); }
         };
 
+        const num = numeroDe(regSnap.data() || {});
+        const avisarMinutaNaAprovacao = async (titulo: string) => {
+            if (!pode.aprovacao) return;
+            const quem = await aprovadores(db, orgId, m, cfg, alvo).catch(() => [] as string[]);
+            await avisar(db, orgId, m, regId, quem, `Minuta para aprovar: ${titulo}`, `${userName} inseriu a minuta em ${UM[m]}${num ? ` ${num}` : ''}, na fase "${fase}".`, uid);
+        };
+
         if (p.action === 'listar') {
             const docs = await todos();
             const ordem = (d: DocResumo) => (d.papel === 'anexo' ? 1 : 0);
@@ -190,7 +199,7 @@ export const registroDocumento = onCall<Pedido>(
                     let pdf: Uint8Array;
                     if (doc.origem === 'editor') {
                         pdf = (await renderizarDocumento((await lerConteudo(doc))!, cfgDoc, {
-                            assinaturas, sha256: doc.sha256, ...(doc.situacao !== 'aprovado' && doc.papel === 'minuta' ? { marcaDagua: 'MINUTA' } : {}),
+                            assinaturas, sha256: doc.sha256, ...(doc.assinatura?.codigo ? { conferencia: { codigo: doc.assinatura.codigo, url: urlConferencia(doc.assinatura.codigo) } } : {}), ...(doc.situacao !== 'aprovado' && doc.papel === 'minuta' ? { marcaDagua: 'MINUTA' } : {}),
                         })).buffer;
                     } else {
                         pdf = await pdfDoDocumento(doc, cfgDoc);
@@ -256,6 +265,7 @@ export const registroDocumento = onCall<Pedido>(
                 const hash = sha256(jsonCanonico(conteudo));
                 await ref.set({ ...comum, origem: 'editor', ...semApagar(await camposDoConteudo(path, conteudo, hash)), sha256: hash, fontes: FONTES_ATUAIS });
                 await registrar(`Minuta redigida: ${titulo}`);
+                await avisarMinutaNaAprovacao(titulo);
                 return { success: true, id: ref.id };
             }
             const mime = String(p.mime || '');
@@ -284,6 +294,7 @@ export const registroDocumento = onCall<Pedido>(
                 throw e;
             }
             await registrar(`${papel === 'anexo' ? `Anexo ${ordem} inserido` : 'Minuta inserida'}: ${titulo}`);
+            if (papel === 'minuta') await avisarMinutaNaAprovacao(titulo);
             return { success: true, id: ref.id };
         }
 
@@ -293,7 +304,7 @@ export const registroDocumento = onCall<Pedido>(
             try { conteudo = sanitizeDoc(p.conteudo); } catch (e) { throw new HttpsError('invalid-argument', e instanceof Error ? e.message : 'Documento inválido'); }
             const novoSha = sha256(jsonCanonico(conteudo));
             const campos = await camposDoConteudo(`${base}/${texto(p.docId, 128)}`, conteudo, novoSha);
-            const titulo = await db.runTransaction(async (tx) => {
+            const { titulo, devolveu } = await db.runTransaction(async (tx) => {
                 const { ref, doc } = await lerDoc(tx);
                 if (doc.papel !== 'minuta' || doc.situacao === 'aprovado') throw new HttpsError('failed-precondition', 'Documento aprovado não se altera');
                 // Arquivo aberto no editor: o original fica guardado como versão anterior; texto de outra pessoa também.
@@ -310,9 +321,10 @@ export const registroDocumento = onCall<Pedido>(
                     // Corrigida: a devolução fica no histórico do documento.
                     ...(doc.correcao ? { correcao: FieldValue.delete(), correcao_anterior: { ...doc.correcao, corrigida_em: agoraIso, corrigida_por: userName } } : {}),
                 });
-                return t;
+                return { titulo: t, devolveu: doc.correcao ? String(doc.correcao.por_uid || '') : '' };
             });
             await registrar(`Minuta editada: ${titulo}`);
+            if (devolveu) await avisar(db, orgId, m, regId, [devolveu], `Minuta corrigida: ${titulo}`, `${userName} corrigiu a minuta que você devolveu (${UM[m]}${num ? ` ${num}` : ''}).`, uid);
             return { success: true };
         }
 
@@ -357,13 +369,21 @@ export const registroDocumento = onCall<Pedido>(
                 if (doc.situacao === 'aprovado') throw new HttpsError('failed-precondition', 'Esta minuta já foi aprovada');
                 // Assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): a conta autenticada, amarrada ao hash do conteúdo.
                 const assinatura = assinar ? { uid, nome: userName, em: agoraIso, sha256: doc.sha256, nivel: 'simples', codigo: novoCodigo() } : null;
+                // Conferência pública pelo código (mesma página e coleção do Processo Eletrônico).
+                if (assinatura) tx.set(db.collection(COL.verificacao).doc(assinatura.codigo), {
+                    organization_id: orgId, orgao: String(org.name || ''), numero: num || '—', ordem: null, titulo: String(doc.titulo || ''), tipo: String(doc.tipo || 'Minuta'),
+                    origem: doc.origem || null, nome_arquivo: doc.nome_arquivo || null, juntado_em: agoraIso, juntado_por: userName,
+                    assinaturas: [{ nome: userName, em: agoraIso, nivel: 'simples' }], sha256: doc.sha256 || null, pdf_sha256: null, peticao: false,
+                    registro: { tipo: UM[m], aditivo: !!aditivoId, doc_path: ref.path }, criado_em: agoraIso,
+                });
                 tx.update(ref, {
                     situacao: 'aprovado', aprovado_em: agoraIso, aprovado_por: uid, aprovado_por_nome: userName, fase_aprovacao: fase,
                     ...(assinatura ? { assinatura } : {}), correcao: FieldValue.delete(),
                 });
-                return { titulo: String(doc.titulo), assinado: !!assinatura };
+                return { titulo: String(doc.titulo), assinado: !!assinatura, autor: String(doc.autor_uid || '') };
             });
             await registrar(`Minuta aprovada${r.assinado ? ' e assinada' : ''}: ${r.titulo}`);
+            await avisar(db, orgId, m, regId, [r.autor], `Minuta aprovada${r.assinado ? ' e assinada' : ''}: ${r.titulo}`, `${userName} aprovou a minuta (${UM[m]}${num ? ` ${num}` : ''}).`, uid);
             return { success: true, assinado: r.assinado };
         }
 
@@ -375,6 +395,7 @@ export const registroDocumento = onCall<Pedido>(
             if (doc.papel !== 'minuta' || doc.situacao === 'aprovado') throw new HttpsError('failed-precondition', 'Só a minuta ainda não aprovada se devolve');
             await ref.update({ correcao: { motivo, por_uid: uid, por_nome: userName, em: agoraIso } });
             await registrar(`Minuta devolvida para correção: ${doc.titulo}`);
+            await avisar(db, orgId, m, regId, [String(doc.autor_uid || '')], `Minuta devolvida para correção: ${doc.titulo}`, `${userName}: ${motivo}`, uid);
             return { success: true };
         }
 
@@ -391,7 +412,7 @@ async function comFolhaDeAssinatura(pdf: Uint8Array, titulo: string, doc: admin.
         `Assinado eletronicamente por ${a.nome} em ${quando} (assinatura eletrônica simples, Lei 14.063/2020, art. 4º, I).`,
         `Arquivo original: ${String(doc.nome_arquivo || titulo)}.`,
         `SHA-256 do original: ${a.sha256}.`,
-        ...(a.codigo ? [`Código da assinatura: ${a.codigo}.`] : []),
+        ...(a.codigo ? [`Código da assinatura: ${a.codigo}. Confira em ${urlConferencia(a.codigo)}`] : []),
     ]);
     const saida = await PDFDocument.load(pdf, { ignoreEncryption: true });
     const extra = await PDFDocument.load(folha);

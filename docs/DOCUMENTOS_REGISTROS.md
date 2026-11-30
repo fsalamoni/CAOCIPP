@@ -113,8 +113,38 @@ documentos do banco já saíam com o `recursiveDelete`). Limpar os dados do
 - Teste de tela: `scripts/e2e-documentos-registros-tela.mjs` (regra salva,
   anexo enviado pela aba, resumo no card).
 
+## Avisos
+
+Sino da plataforma, tipo `documento_registro` (`registros/avisosDocumentos.ts`).
+Quem desliga "Avisar sobre minutas" no sino (`notificationPreferences.documentos`)
+não recebe. O clique abre o módulo do registro.
+
+| Quando | Quem recebe |
+|---|---|
+| A edição do registro (ou do aditivo) o leva a uma fase de aprovação e há minuta por aprovar (`updateProcess`, `updateExpediente`, `updateParceria`, `updateAditivo`) | Quem aprova pela regra. Quem configura o módulo só recebe se a regra não apontar ninguém |
+| Minuta redigida ou enviada já na fase de aprovação | Quem aprova, como acima |
+| Minuta devolvida, com o motivo | Quem inseriu a minuta |
+| Minuta devolvida e corrigida | Quem devolveu |
+| Minuta aprovada (e assinada) | Quem inseriu a minuta |
+
+Quem fez o ato não recebe o próprio aviso. Aviso que falha não desfaz o ato.
+
+## Conferência da assinatura
+
+Ao aprovar com assinatura, o código vai para `secVerificacao/{código}`, a mesma
+coleção da conferência do Processo Eletrônico, com `registro: { tipo, aditivo,
+doc_path }`. A página pública **/Conferir?c=código** mostra "Documento
+autêntico, aprovado e assinado", o tipo e o número do registro, o título, quem
+aprovou e quando, a assinatura e o SHA-256; avisa se o registro (ou o documento)
+foi excluído depois. Para arquivo enviado, a pessoa compara o original no
+próprio navegador. O PDF do documento assinado traz o código e o endereço:
+no bloco de assinatura (texto do editor) ou na folha de assinatura no fim
+(arquivo enviado).
+
 ## Limites conhecidos
 
-- O código da assinatura ainda não tem página pública de conferência (etapa 5).
-- Avisos a quem aprova e a quem redigiu ainda não existem (etapa 5).
+- Os avisos saem só no sino, sem e-mail.
+- Mudar a fase direto no Firestore (fora das funções de edição) não avisa.
 - A retenção e a anonimização do órgão não olham os documentos.
+- Excluir o órgão mantém os registros de conferência (como no Processo
+  Eletrônico); a conferência passa a dizer que o registro foi excluído.

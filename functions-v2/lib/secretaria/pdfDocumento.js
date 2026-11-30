@@ -284,6 +284,7 @@ async function renderizarDocumento(doc, cfg = {}, meta = {}) {
                                     fontSize: 8.5, margin: [0, 0, 0, 3],
                                 })),
                                 ...(assinaturas.length ? [] : [{ text: 'Documento sem assinatura.', fontSize: 8.5 }]),
+                                ...(meta.conferencia ? [{ text: `Código da assinatura: ${meta.conferencia.codigo}. Confira em ${meta.conferencia.url}`, fontSize: 8, margin: [0, 0, 0, 3] }] : []),
                                 ...(meta.sha256 ? [{ text: `Código de integridade do conteúdo (SHA-256): ${meta.sha256}`, fontSize: 7, color: '#475569' }] : []),
                             ],
                         }]],

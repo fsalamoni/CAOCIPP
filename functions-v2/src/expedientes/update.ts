@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { avisarSeEntrouEmAprovacao } from '../registros/avisosDocumentos';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateStatus } from '../shared/status';
@@ -183,6 +184,9 @@ export const updateExpediente = onCall<UpdateExpedienteRequest>(
                 expediente_number: expedienteData.expediente_number,
             });
         }
+
+        // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+        await avisarSeEntrouEmAprovacao(db, organizationId, 'expedientes', id, expedienteData || {}, { ...expedienteData, ...changes }, userId);
 
         return { success: true };
     }

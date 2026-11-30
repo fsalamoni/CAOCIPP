@@ -80,7 +80,8 @@ export default function Help() {
             "Atribuição de responsáveis",
             "Marcação de processos urgentes",
             "Documentos nas Consultas, Expedientes e Parcerias: com o módulo ligado no Painel Administrativo, a aba Documentos do registro recebe a minuta (redigida no editor ou enviada) e os anexos em ordem; na revisão, quem aprova aprova ou devolve com o motivo",
-            "Tudo se vê em PDF e se baixa em PDF, Word, Markdown, JSON, texto ou no arquivo original; o card do Kanban mostra minuta, aprovado e anexos"
+            "Tudo se vê em PDF e se baixa em PDF, Word, Markdown, JSON, texto ou no arquivo original; o card do Kanban mostra minuta, aprovado e anexos",
+            "O sino avisa quem aprova quando o registro chega à revisão com minuta, e quem inseriu quando ela é devolvida ou aprovada; o documento assinado se confere em /Conferir pelo código impresso no PDF"
           ]}
         />
         <FeatureCard

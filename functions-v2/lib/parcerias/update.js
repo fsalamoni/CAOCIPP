@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateParceria = void 0;
 const admin = require("firebase-admin");
+const avisosDocumentos_1 = require("../registros/avisosDocumentos");
 const https_1 = require("firebase-functions/v2/https");
 const status_1 = require("../shared/status");
 const history_1 = require("../shared/history");
@@ -299,6 +300,8 @@ exports.updateParceria = (0, https_1.onCall)({ region: 'southamerica-east1' }, a
             pgea: parceriaData.pgea,
         });
     }
+    // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+    await (0, avisosDocumentos_1.avisarSeEntrouEmAprovacao)(db, organizationId, 'parcerias', id, parceriaData, Object.assign(Object.assign({}, parceriaData), changes), userId);
     return { success: true, status: nextStatus || currentStatus };
 });
 //# sourceMappingURL=update.js.map

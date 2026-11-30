@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { avisarSeEntrouEmAprovacao } from '../registros/avisosDocumentos';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateParceriaStatus } from '../shared/status';
 import { historyEntryId } from '../shared/history';
@@ -224,6 +225,9 @@ export const updateAditivo = onCall<UpdateAditivoRequest>(
             },
             timestamp: admin.firestore.FieldValue.serverTimestamp(),
         });
+
+        // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+        await avisarSeEntrouEmAprovacao(db, organizationId, 'parcerias', parceriaId, aditivoData, { ...aditivoData, ...changes }, userId, true);
 
         return { success: true, status: nextStatus || currentStatus };
     }
