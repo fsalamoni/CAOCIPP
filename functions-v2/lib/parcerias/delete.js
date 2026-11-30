@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteParceria = void 0;
 const admin = require("firebase-admin");
+const arquivosDoRegistro_1 = require("../registros/arquivosDoRegistro");
 const https_1 = require("firebase-functions/v2/https");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
@@ -36,6 +37,7 @@ exports.deleteParceria = (0, https_1.onCall)({ region: 'southamerica-east1' }, a
     }
     // 3. recursiveDelete: remove a Parceria + history/ + aditivos/* + comments/
     await db.recursiveDelete(parceriaRef);
+    await (0, arquivosDoRegistro_1.apagarArquivosDoRegistro)(organizationId, 'parcerias', id);
     // 4. Update stats
     await db.collection('organizations').doc(organizationId).update({
         'stats.parcerias_count': admin.firestore.FieldValue.increment(-1),

@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { apagarArquivosDoRegistro } from '../registros/arquivosDoRegistro';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { hasOrgPermission, MembershipLike } from '../shared/permissions';
@@ -55,6 +56,7 @@ export const deleteExpediente = onCall<DeleteExpedienteRequest>(
         // mesma razão da correção equivalente em processes/delete.ts).
         const depois = await conferirExclusao('expedientes', organizationId, id, expedienteSnap.data() || {});
         await db.recursiveDelete(expedienteRef);
+        await apagarArquivosDoRegistro(organizationId, 'expedientes', id);
         if (depois) await depois(userId, request.auth.token.name || 'Usuário desconhecido');
 
         // 4. Update stats

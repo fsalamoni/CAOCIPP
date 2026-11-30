@@ -132,6 +132,8 @@ exports.deleteOrganization = (0, https_1.onCall)({ region: 'southamerica-east1',
     // 5. Exclui o documento do órgão (e qualquer subcoleção remanescente).
     await db.recursiveDelete(orgRef, bulkWriter);
     await bulkWriter.close();
+    // Arquivos dos documentos de Consultas, Expedientes e Parcerias do órgão.
+    await admin.storage().bucket().deleteFiles({ prefix: `registros/${organizationId}/` }).catch((e) => console.warn('[DeleteOrg] arquivos dos registros', e));
     // 6. Registro de auditoria (mantido para rastreabilidade).
     await db.collection('auditLogs').add(Object.assign(Object.assign({ organization_id: organizationId, user_id: userId, user_name: request.auth.token.name || '', action: 'DELETE_ORGANIZATION' }, (platformAdmin ? { scope: 'platform' } : {})), { details: {
             organization_name: orgName,

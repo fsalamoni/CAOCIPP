@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteAditivo = void 0;
 const admin = require("firebase-admin");
+const arquivosDoRegistro_1 = require("../registros/arquivosDoRegistro");
 const https_1 = require("firebase-functions/v2/https");
 const permissions_1 = require("../shared/permissions");
 const history_1 = require("../shared/history");
@@ -46,6 +47,7 @@ exports.deleteAditivo = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
     const aditivoNumber = (_a = aditivoSnap.data()) === null || _a === void 0 ? void 0 : _a.aditivo_number;
     // 4. Recursive delete do aditivo (history/ etc.)
     await db.recursiveDelete(aditivoRef);
+    await (0, arquivosDoRegistro_1.apagarArquivosDoRegistro)(organizationId, 'parcerias', parceriaId, aditivoId);
     // 5. Decrementar aditivo_count e ajustar current_additive_id
     // (pega o penúltimo aditivo; se não houver mais, current_additive_id = '')
     const newCount = Math.max(0, (parceriaData.aditivo_count || 1) - 1);

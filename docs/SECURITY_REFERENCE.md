@@ -404,6 +404,23 @@ são só do criador. A exclusão de registros em todos os módulos exige
 
 ---
 
+## 6.1 Documentos dos registros (Consultas, Expedientes, Parcerias)
+
+- A subcoleção `documentos` dos registros e dos aditivos não tem regra no
+  `firestore.rules` (o navegador não lê nem grava); os arquivos ficam em
+  `registros/` no Storage, negado pelo `storage.rules`. Tudo passa pela
+  function `registroDocumento`, que confere vínculo ativo, órgão do registro,
+  fase e atribuição (regras em `shared/registroDocumentos.ts`).
+- A chave e as regras são por módulo e só mudam com a atribuição do módulo
+  (`manage_matters`, `configure_expedientes`, `configure_parcerias`), com
+  registro de auditoria.
+- O arquivo enviado passa pela mesma conferência do Processo Eletrônico
+  (dono do envio, tamanho, conteúdo que confere com o tipo) e é guardado
+  byte a byte; o texto do editor passa pelo `sanitizeDoc`.
+- Documento aprovado não se edita nem se exclui; a assinatura é eletrônica
+  simples, amarrada ao SHA-256 do conteúdo.
+- Detalhes em [DOCUMENTOS_REGISTROS.md](DOCUMENTOS_REGISTROS.md).
+
 ## 7. Parcerias — decisões de segurança
 
 ### Lock de campos quando a Parceria tem aditivos

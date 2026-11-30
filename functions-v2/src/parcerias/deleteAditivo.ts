@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { apagarArquivosDoRegistro } from '../registros/arquivosDoRegistro';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { hasOrgPermission, MembershipLike } from '../shared/permissions';
 import { historyEntryId } from '../shared/history';
@@ -61,6 +62,7 @@ export const deleteAditivo = onCall<DeleteAditivoRequest>(
 
         // 4. Recursive delete do aditivo (history/ etc.)
         await db.recursiveDelete(aditivoRef);
+        await apagarArquivosDoRegistro(organizationId, 'parcerias', parceriaId, aditivoId);
 
         // 5. Decrementar aditivo_count e ajustar current_additive_id
         // (pega o penúltimo aditivo; se não houver mais, current_additive_id = '')

@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { apagarArquivosDoRegistro } from '../registros/arquivosDoRegistro';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { hasOrgPermission, MembershipLike } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
@@ -48,6 +49,7 @@ export const deleteParceria = onCall<DeleteParceriaRequest>(
 
         // 3. recursiveDelete: remove a Parceria + history/ + aditivos/* + comments/
         await db.recursiveDelete(parceriaRef);
+        await apagarArquivosDoRegistro(organizationId, 'parcerias', id);
 
         // 4. Update stats
         await db.collection('organizations').doc(organizationId).update({
