@@ -200,6 +200,57 @@ async function exigirIntegracoes(c, usados, antes) {
         throw new https_1.HttpsError('failed-precondition', `Ligue a integração com ${off.map((m) => modulos_1.ROTULO_MODULO[m] || m).join(' e ')} em "Integrações com outros módulos" antes de usar registros dele`);
     }
 }
+/** Membros ativos como as telas os mostram; e-mail só para quem gere (sem nome, o e-mail vira nome só para quem já o vê). */
+function membrosDaTela(memSnap, veEmail) {
+    return memSnap.docs.filter((d) => d.data().active !== false).map((d) => {
+        const m = d.data();
+        return {
+            uid: String(m.user_id || d.id.split('_')[0]),
+            nome: String(m.user_name || (veEmail && m.user_email) || 'Membro'),
+            email: veEmail ? String(m.user_email || '') : '',
+            funcao: String(m.function || ''),
+        };
+    });
+}
+/** Unidades vivas como as telas as mostram: equipe, papéis resolvidos e, para quem gere, os pedidos de lotação. */
+function unidadesDaTela(c, uid) {
+    return c.unidades.filter((u) => !u.excluida).map((u) => {
+        const gere = c.ctx.isAdmin || c.gestorDe.includes(u.id);
+        const lotacoes = (0, secretaria_1.lotacoesDe)(u);
+        return Object.assign(Object.assign({ id: u.id, nome: u.nome, sigla: u.sigla || '', codigo: (0, numeracao_1.codigoDe)(u.codigo), tipo: u.tipo || 'secretaria', descricao: u.descricao || '', 
+            // O que a unidade faz no processo, já resolvido (escolha da unidade ou padrão do tipo).
+            decide: (0, secretaria_1.unidadeDecide)(u), expede: (0, secretaria_1.unidadeExpede)(u), orgao_id: u.orgao_id || null, competencias: (0, orgaos_1.sanitizeCompetencias)(u.competencias), ativa: u.ativa !== false, membros_uids: lotacoes.map((l) => l.uid), lotacoes }, (gere ? { pedidos: Array.isArray(u.pedidos) ? u.pedidos : [] } : {})), { pedi_lotacao: Array.isArray(u.pedidos) && u.pedidos.some((x) => x.uid === uid), criada_por_mim: u.created_by === uid });
+    }).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+}
+/**
+ * Estrutura do órgão (órgãos internos, unidades, equipes, convites e quem gere
+ * o quê), para todas as páginas e o Painel Administrativo. Qualquer membro
+ * ativo lê, com ou sem o Processo Eletrônico ligado. `c` já vem de
+ * `paraEstrutura`: `isAdmin` aqui é quem gere a estrutura, não o admin do PE.
+ */
+async function estadoEstrutura(c, uid) {
+    var _a, _b;
+    const [cfgSnap, memSnap, convites] = await Promise.all([
+        c.db.collection(context_1.COL.config).doc(c.orgId).get(),
+        c.db.collection('userOrganizations').where('organization_id', '==', c.orgId).get(),
+        (0, unidades_1.convitesPendentes)(c),
+    ]);
+    const veEmail = c.ctx.isAdmin || c.gestorDe.length > 0 || (c.adminOrgaos || []).length > 0;
+    return {
+        pe_ativo: ((_a = c.org.secretariaConfig) === null || _a === void 0 ? void 0 : _a.enabled) === true,
+        isAdmin: c.ctx.isAdmin,
+        uid,
+        minhasUnidades: c.ctx.unidadeIds,
+        gestorDe: c.gestorDe,
+        adminOrgaos: c.adminOrgaos || [],
+        orgaos: (0, orgaos_1.emArvore)((0, orgaos_1.orgaosDe)((_b = cfgSnap.data()) === null || _b === void 0 ? void 0 : _b.orgaos)),
+        unidades_excluidas: c.unidades.filter((u) => u.excluida).map((u) => ({ id: u.id, nome: u.nome, sigla: u.sigla || '' })),
+        unidades: unidadesDaTela(c, uid),
+        convitesEquipe: convites,
+        orgao: String(c.org.name || ''),
+        membros: membrosDaTela(memSnap, veEmail),
+    };
+}
 exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, async (request) => {
     var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u;
     const auth = (0, context_1.exigirAuth)(request);
@@ -234,16 +285,7 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         // Todo usuário lotado precisa ver os nomes de colegas para atribuir
         // processos; e-mail só para quem administra ou gere unidade.
         const veEmail = c.ctx.isAdmin || c.gestorDe.length > 0 || (c.adminOrgaos || []).length > 0;
-        const membros = memSnap.docs.filter((d) => d.data().active !== false).map((d) => {
-            const m = d.data();
-            return {
-                uid: String(m.user_id || d.id.split('_')[0]),
-                // Sem nome cadastrado, o e-mail só serve de nome para quem já pode vê-lo.
-                nome: String(m.user_name || (veEmail && m.user_email) || 'Membro'),
-                email: veEmail ? String(m.user_email || '') : '',
-                funcao: String(m.function || ''),
-            };
-        });
+        const membros = membrosDaTela(memSnap, veEmail);
         // Lixeira: quem excluiu, inclusive quem já saiu do órgão (só admin e gestão recebem itens).
         const nomes = new Map(memSnap.docs.map((d) => {
             const m = d.data();
@@ -274,13 +316,7 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
             orgaos: (0, orgaos_1.emArvore)((0, orgaos_1.orgaosDe)((_d = cfgSnap.data()) === null || _d === void 0 ? void 0 : _d.orgaos)),
             // Unidade excluída só empresta o nome ao que já está nos autos.
             unidades_excluidas: c.unidades.filter((u) => u.excluida).map((u) => ({ id: u.id, nome: u.nome, sigla: u.sigla || '' })),
-            unidades: c.unidades.filter((u) => !u.excluida).map((u) => {
-                const gere = c.ctx.isAdmin || c.gestorDe.includes(u.id);
-                const lotacoes = (0, secretaria_1.lotacoesDe)(u);
-                return Object.assign(Object.assign({ id: u.id, nome: u.nome, sigla: u.sigla || '', codigo: (0, numeracao_1.codigoDe)(u.codigo), tipo: u.tipo || 'secretaria', descricao: u.descricao || '', 
-                    // O que a unidade faz no processo, já resolvido (escolha da unidade ou padrão do tipo).
-                    decide: (0, secretaria_1.unidadeDecide)(u), expede: (0, secretaria_1.unidadeExpede)(u), orgao_id: u.orgao_id || null, competencias: (0, orgaos_1.sanitizeCompetencias)(u.competencias), ativa: u.ativa !== false, membros_uids: lotacoes.map((l) => l.uid), lotacoes }, (gere ? { pedidos: Array.isArray(u.pedidos) ? u.pedidos : [] } : {})), { pedi_lotacao: Array.isArray(u.pedidos) && u.pedidos.some((x) => x.uid === auth.uid), criada_por_mim: u.created_by === auth.uid });
-            }).sort((a, b) => String(a.nome).localeCompare(String(b.nome))),
+            unidades: unidadesDaTela(c, auth.uid),
             convitesEquipe: convites,
             ritos: ritosSnap.docs.filter((d) => d.data().excluido !== true).map((d) => {
                 const r = d.data();
@@ -369,38 +405,40 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         }
         return { base64: buf.toString('base64'), mime: m.arquivo_mime, nome: m.arquivo_nome || 'modelo' };
     }
-    if (p.action === 'pedirLotacao') {
-        exigirAtivo();
-        return (0, unidades_1.pedirLotacao)(c, p, auth.uid, String(auth.token.email || ''));
-    }
-    // Gestão de unidade: admin do órgão ou gestor da unidade.
+    // Estrutura do órgão (órgãos internos, unidades, equipes): vale para todo o
+    // órgão, com ou sem o Processo Eletrônico ligado. Quem gere a estrutura
+    // (`manage_structure`) age como o admin só nestes atos (paraEstrutura).
+    const cE = (0, context_1.paraEstrutura)(c);
+    if (p.action === 'estrutura')
+        return estadoEstrutura(cE, auth.uid);
+    if (p.action === 'pedirLotacao')
+        return (0, unidades_1.pedirLotacao)(cE, p, auth.uid, String(auth.token.email || ''));
     if (p.action === 'salvarUnidade')
-        return (0, unidades_1.salvarUnidade)(c, p, auth.uid, audit);
+        return (0, unidades_1.salvarUnidade)(cE, p, auth.uid, audit);
     if (p.action === 'excluirUnidade')
-        return (0, unidades_1.excluirUnidade)(c, p, auth.uid, audit);
+        return (0, unidades_1.excluirUnidade)(cE, p, auth.uid, audit);
+    if (p.action === 'salvarOrgao')
+        return (0, orgaos_2.salvarOrgao)(cE, p, auth.uid, audit);
+    if (p.action === 'removerOrgao')
+        return (0, orgaos_2.removerOrgao)(cE, p, auth.uid, audit);
+    if (p.action === 'criarEstrutura')
+        return (0, orgaos_2.criarEstrutura)(cE, p, auth.uid, audit);
+    if (p.action === 'convidarEquipe')
+        return (0, unidades_1.convidarEquipe)(cE, p, auth.uid, audit);
+    if (p.action === 'revogarConviteEquipe')
+        return (0, unidades_1.revogarConviteEquipe)(cE, p, audit);
+    if (p.action === 'decidirPedido')
+        return (0, unidades_1.decidirPedido)(cE, p, auth.uid, audit);
     // Levar processos em andamento para a versão atual do rito (só o admin; o próprio migrarRito confere).
     if (p.action === 'migrarRito') {
         exigirAtivo();
         return (0, migrarRito_1.migrarRito)(c, p, audit);
     }
-    if (p.action === 'salvarOrgao')
-        return (0, orgaos_2.salvarOrgao)(c, p, auth.uid, audit);
-    if (p.action === 'removerOrgao')
-        return (0, orgaos_2.removerOrgao)(c, p, auth.uid, audit);
-    if (p.action === 'criarEstrutura')
-        return (0, orgaos_2.criarEstrutura)(c, p, auth.uid, audit);
+    // Papel timbrado e tipos de documento da unidade: são do Processo Eletrônico.
     if (p.action === 'obterUnidadeDocumento')
         return (0, unidades_1.obterUnidadeDocumento)(c, p);
     if (p.action === 'salvarUnidadeDocumento')
         return (0, unidades_1.salvarUnidadeDocumento)(c, p, auth.uid, audit);
-    if (p.action === 'convidarEquipe') {
-        exigirAtivo();
-        return (0, unidades_1.convidarEquipe)(c, p, auth.uid, audit);
-    }
-    if (p.action === 'revogarConviteEquipe')
-        return (0, unidades_1.revogarConviteEquipe)(c, p, audit);
-    if (p.action === 'decidirPedido')
-        return (0, unidades_1.decidirPedido)(c, p, auth.uid, audit);
     if (p.action === 'importarModelo') {
         // Só interpreta e devolve a proposta; nada é gravado até salvarModelo.
         const unidadeId = p.unidade_id ? String(p.unidade_id) : null;

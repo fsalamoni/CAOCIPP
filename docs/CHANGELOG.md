@@ -5,6 +5,17 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Estrutura e equipes valem para todo o órgão
+- Órgãos internos, unidades e equipes (lotação, atribuição e gestão) saíram de
+  dentro do Processo Eletrônico e viraram a seção **Estrutura e equipes** do
+  Painel Administrativo (Pessoas e acesso), com Organograma, Unidades e
+  equipes e Pessoas e lotações. Funciona com o PE ligado ou desligado; os
+  dados são os mesmos, sem migração.
+- Atribuição nova **Gerir a estrutura e as equipes**: quem a recebe monta a
+  estrutura e as equipes, sem configurar o PE nem ver processos.
+- A lista de membros mostra a lotação de cada pessoa. Pedir lotação e
+  convidar para a equipe não dependem mais do PE ligado.
+
 ### 28/11/2026 — Jurimetria: a página volta a abrir
 - A página da Jurimetria quebrava ao abrir ("Cannot access 'A' before
   initialization"): o efeito que limpa o filtro de Processo Eletrônico lia

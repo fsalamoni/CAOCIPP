@@ -171,7 +171,7 @@ export function ConviteEquipe({ token }) {
             const r = await secConfig(null, 'aceitarConviteEquipe', { token });
             toast.success(`Bem-vindo à equipe de ${r.unidade}`);
             await qc.invalidateQueries();
-            navigate(`/ProcessoEletronico?org=${r.organizationId}`, { replace: true });
+            navigate(r.pe_ativo === false ? `/Organization?id=${r.organizationId}&tab=info` : `/ProcessoEletronico?org=${r.organizationId}`, { replace: true });
         } catch (e) { toast.error(e?.message || 'Não foi possível aceitar o convite'); } finally { setOcupado(false); }
     };
 
@@ -179,7 +179,7 @@ export function ConviteEquipe({ token }) {
         <div className="min-h-[70vh] flex items-center justify-center p-4">
             <Card className="w-full max-w-md">
                 <CardHeader>
-                    <CardTitle className="text-lg">Convite para equipe do Processo Eletrônico</CardTitle>
+                    <CardTitle className="text-lg">Convite para equipe</CardTitle>
                     {c && <CardDescription>{c.convidado_por ? `${c.convidado_por} convidou você` : 'Você foi convidado'} para a unidade <b>{c.unidade}</b> de <b>{c.orgao}</b>{c.atribuicao ? `, como ${c.atribuicao}` : ''}.</CardDescription>}
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">

@@ -21,6 +21,7 @@ exports.ORG_PERMISSION_KEYS = [
     'configure_jurimetria',
     'configure_panorama',
     'configure_secretaria',
+    'manage_structure',
     'manage_metrics',
     'manage_modules',
     'configure_automation',

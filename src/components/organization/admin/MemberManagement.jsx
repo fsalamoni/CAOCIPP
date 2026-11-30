@@ -1,5 +1,8 @@
 import { roleLabel } from '@/constants';
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { secConfig } from '@/services/secretariaService';
+import { lotacoesPorPessoa } from '@/lib/estruturaOrgao';
 import { removeMember, updateMember } from '@/services/functionsService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
-import { Copy, Edit2, Loader2, Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Copy, Crown, Edit2, Loader2, Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { logger } from '@/utils/logger';
@@ -47,6 +50,9 @@ export default function MemberManagement({ organization, members, onOpenSection 
     const [removendo, setRemovendo] = useState(null); // membro aguardando confirmação
     const [isRemoving, setIsRemoving] = useState(false);
 
+    // Lotações vêm da estrutura do órgão (Estrutura e equipes); falhar aqui não impede a lista.
+    const estruturaQ = useQuery({ queryKey: ['sec-estado', organization.id, 'estrutura'], queryFn: () => secConfig(organization.id, 'estrutura'), staleTime: 30_000 });
+    const lotacoes = useMemo(() => new Map(lotacoesPorPessoa(estruturaQ.data).map((p) => [p.uid, p.lotacoes])), [estruturaQ.data]);
     const ativos = members.filter((m) => m.active !== false).length;
     const contagem = { ativos, inativos: members.length - ativos, todos: members.length };
 
@@ -141,6 +147,7 @@ export default function MemberManagement({ organization, members, onOpenSection 
                                 <TableRow className="bg-slate-50 dark:bg-slate-800">
                                     <TableHead>Pessoa</TableHead>
                                     <TableHead>Função</TableHead>
+                                    <TableHead>Lotação</TableHead>
                                     <TableHead>Papel</TableHead>
                                     <TableHead>Atribuições</TableHead>
                                     <TableHead>Entrada</TableHead>
@@ -169,6 +176,9 @@ export default function MemberManagement({ organization, members, onOpenSection 
                                                 ) : (
                                                     <span className="text-slate-600 dark:text-slate-300">{funcaoLabel(member.function) || '-'}</span>
                                                 )}
+                                            </TableCell>
+                                            <TableCell className="min-w-[10rem]">
+                                                <Lotacoes lista={isActive ? lotacoes.get(member.user_id) : []} carregando={estruturaQ.isLoading} onAbrir={() => onOpenSection?.('estrutura')} />
                                             </TableCell>
                                             <TableCell>
                                                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${isCreator
@@ -238,6 +248,22 @@ export default function MemberManagement({ organization, members, onOpenSection 
                 </AlertDialogContent>
             </AlertDialog>
         </div>
+    );
+}
+
+/** Lotações da pessoa (unidade, atribuição, gestão), com o caminho para a Estrutura e equipes. */
+function Lotacoes({ lista, carregando, onAbrir }) {
+    if (carregando) return <span className="text-sm text-slate-500 dark:text-slate-400">…</span>;
+    if (!lista || lista.length === 0) return <span className="text-sm text-slate-500 dark:text-slate-400">Sem lotação</span>;
+    return (
+        <button type="button" onClick={onAbrir} className="text-left text-sm rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 hover:underline" aria-label="Abrir Estrutura e equipes">
+            {lista.map((l) => (
+                <span key={l.unidade_id} className="flex items-center gap-1 text-slate-700 dark:text-slate-200">
+                    {l.gestor && <Crown className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-label="Gestão" />}
+                    <span>{l.unidade}{l.atribuicao ? ` · ${l.atribuicao}` : ''}{l.ativa ? '' : ' (inativa)'}</span>
+                </span>
+            ))}
+        </button>
     );
 }
 

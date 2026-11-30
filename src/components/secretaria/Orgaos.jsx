@@ -83,7 +83,10 @@ const MAX_ADMINS = 10;
  * órgãos em árvore, cada um com unidades, competências, titular e decisão.
  * Para o admin delegado, só os órgãos que ele administra.
  */
-export default function EstruturaOrgaos({ orgId, estado }) {
+export default function EstruturaOrgaos({ orgId, estado, estadoPE }) {
+    // Estado do Processo Eletrônico (modelos, timbrado): o próprio `estado` quando a tela é do PE;
+    // no Painel Administrativo (Estrutura e equipes) vem à parte e só se o PE está ligado.
+    const pe = estadoPE !== undefined ? estadoPE : (estado.modelos ? estado : null);
     const meus = orgaosDoDelegado(estado);
     const delegado = !!meus;
     const orgaos = meus || estado.orgaos || [];
@@ -163,17 +166,17 @@ export default function EstruturaOrgaos({ orgId, estado }) {
             </CardContent>
 
             {orgao && (
-                <OrgaoDialog orgId={orgId} estado={estado} inicial={orgao} onFechar={() => setOrgao(null)}
+                <OrgaoDialog orgId={orgId} estado={estado} estadoPE={pe} inicial={orgao} onFechar={() => setOrgao(null)}
                     onNovaUnidade={(orgaoId) => { setOrgao(null); setNovaUnidade({ orgaoId }); }} onAbrirUnidade={(id) => { setOrgao(null); setUnidade(id); }} />
             )}
             <MontarEstrutura orgId={orgId} estado={estado} aberto={assistente} onFechar={() => setAssistente(false)} />
             <NovaUnidade orgId={orgId} orgaos={orgaos} semEntidade={delegado} orgaoId={novaUnidade?.orgaoId} aberto={!!novaUnidade} onFechar={() => setNovaUnidade(null)} onCriada={(id) => { setNovaUnidade(null); setUnidade(id); }} />
-            {unidade && <GestaoUnidade orgId={orgId} estado={estado} unidadeId={unidade} onFechar={() => setUnidade(null)} />}
+            {unidade && <GestaoUnidade orgId={orgId} estado={estado} estadoPE={pe} unidadeId={unidade} onFechar={() => setUnidade(null)} />}
         </Card>
     );
 }
 
-function OrgaoDialog({ orgId, estado, inicial, onFechar, onNovaUnidade, onAbrirUnidade }) {
+function OrgaoDialog({ orgId, estado, estadoPE, inicial, onFechar, onNovaUnidade, onAbrirUnidade }) {
     const qc = useQueryClient();
     const [o, setO] = useState(inicial);
     const [ocupado, setOcupado] = useState(false);
@@ -332,11 +335,12 @@ function OrgaoDialog({ orgId, estado, inicial, onFechar, onNovaUnidade, onAbrirU
                             </div>
                         </section>
                     )}
-                    {o.id && (
+                    {/* Modelos do órgão interno são do Processo Eletrônico: só aparecem com ele ligado e para quem o configura. */}
+                    {o.id && estadoPE && (estadoPE.isAdmin || (estadoPE.adminOrgaos || []).includes(o.id)) && (
                         <section aria-labelledby="og-modelos" className="rounded-md border border-slate-200 dark:border-slate-700 p-3 space-y-2">
-                            <h3 id="og-modelos" className="text-sm font-semibold">Modelos de documento deste órgão</h3>
+                            <h3 id="og-modelos" className="text-sm font-semibold">Modelos de documento deste órgão (Processo Eletrônico)</h3>
                             <p className="text-xs text-slate-600 dark:text-slate-400">Só as unidades deste órgão usam estes modelos, além dos modelos da entidade e dos de cada unidade.</p>
-                            <ListaModelos orgId={orgId} estado={estado} unidadeId={null} orgaoId={o.id} semCartao />
+                            <ListaModelos orgId={orgId} estado={estadoPE} unidadeId={null} orgaoId={o.id} semCartao />
                         </section>
                     )}
                     {o.id && <label className="flex items-center gap-2 text-sm"><Checkbox checked={o.ativo !== false} onCheckedChange={(c) => set('ativo', c === true)} /> Órgão ativo</label>}

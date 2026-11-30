@@ -56,7 +56,8 @@ organizados assim.
 
 | Perfil | Quem é | O que faz |
 |---|---|---|
-| Organização | Admin do órgão (`configure_secretaria` ou criador) | Ativa, cria e edita unidades, define ritos, tipos de processo, timbrado e modelos do órgão, consulta todos os processos |
+| Organização | Admin do órgão (`configure_secretaria` ou criador) | Ativa o PE, cria e edita unidades, define ritos, tipos de processo, timbrado e modelos do órgão, consulta todos os processos |
+| Estrutura | Quem tem `manage_structure` ("Gerir a estrutura e as equipes") | Cria e edita órgãos internos e unidades, lota pessoas, convida e decide pedidos de lotação. **Não** configura o PE nem vê processos por isso |
 | Gestor da unidade | Lotado com a marca de gestor | Monta a equipe da unidade (insere membros, convida por e-mail, admite pedidos, define atribuições e outros gestores), escolhe o timbrado, os tipos de documento e os modelos da unidade |
 | Secretaria | Lotado em unidade do tipo `secretaria` | Autua, junta, tramita, muda fase, atribui, sobrestá e arquiva quando tem o processo |
 | Decisão | Lotado em unidade que decide (o tipo `gabinete`, por padrão; ver Papéis da unidade) | Os mesmos atos quando o processo está no gabinete (ex.: minuta de decisão, assinatura, juntada, devolução) |
@@ -106,9 +107,35 @@ espelho da tela em `src/lib/permissoesFase.js`). O estado devolve `decide` e
 processo já autuado não mudam. A lista de unidades mostra "Decide" e
 "Expede" quando o papel vai além do tipo.
 
-- **Onde se gerencia:** o admin, no Painel Administrativo (aba Unidades e
-  equipes); o gestor, na aba **Unidades** da página do Processo Eletrônico.
-  As abas da unidade são Equipe, Timbrado e tipos, Modelos e Dados (só admin).
+- **A estrutura vale para todo o órgão (30/11/2026):** órgãos internos,
+  unidades e equipes saíram de dentro do PE. Ficam em **Painel Administrativo
+  → Pessoas e acesso → Estrutura e equipes** (seção `estrutura`), com as abas
+  Organograma, Unidades e equipes e Pessoas e lotações, e funcionam com o PE
+  ligado ou desligado. Os dados continuam onde sempre estiveram
+  (`secConfig/{orgId}.orgaos` e `secUnidades`), sem migração: o PE lê as
+  mesmas unidades e equipes. Quem pode mexer: o criador, quem tem
+  `configure_secretaria` e quem tem a atribuição nova `manage_structure`
+  ("Gerir a estrutura e as equipes"). Esta última sobe o poder **só** nas
+  ações de estrutura (`paraEstrutura` em `functions-v2/src/secretaria/context.ts`):
+  quem só gere a estrutura não vira admin do PE e não vê processos. O
+  servidor responde à ação `estrutura` de `secretariaConfig` com
+  `estadoEstrutura` (órgãos, unidades, membros, convites e `pe_ativo`) para
+  qualquer membro; e-mails e pedidos de lotação só vão para quem gere.
+  Pedir lotação e convidar para a equipe não exigem mais o PE ligado.
+- **Na configuração do PE**, a aba **Estrutura e equipes** mostra um resumo e
+  o botão **Abrir Estrutura e equipes**, que leva à seção do Painel
+  (`&secao=estrutura&aba=unidades`, e `&unidade=<id>` abre uma unidade).
+- **Na lista de membros** (Painel → Membros), a coluna **Lotação** mostra
+  unidade, atribuição e a coroa de gestão; clicar abre a Estrutura e equipes.
+- **Onde se gerencia:** quem gere a estrutura, no Painel Administrativo
+  (Estrutura e equipes); o gestor, na aba **Unidades** da página do Processo
+  Eletrônico. As abas da unidade são Equipe, Timbrado e tipos, Modelos e Dados
+  (só quem gere a estrutura). Timbrado e tipos e Modelos são do PE e só
+  aparecem para quem configura o PE ou gere a unidade com o PE ligado; os
+  modelos de um órgão interno, idem.
+- **Limite conhecido:** o **Histórico** da configuração do PE, onde ficam os
+  registros de auditoria das mudanças de estrutura, só aparece para quem
+  configura o PE; quem só tem `manage_structure` não o vê.
 - **Inserir:** o gestor escolhe um membro ativo do órgão e o lota.
 - **Convidar:** o gestor informa um e-mail; a plataforma envia um link
   (`/ProcessoEletronico?equipe=<token>`, vale 7 dias, uso único) e mostra o

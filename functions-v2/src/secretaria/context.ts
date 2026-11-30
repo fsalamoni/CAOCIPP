@@ -111,6 +111,12 @@ export interface Contexto {
     adminOrgaos?: string[];
     /** Colegiados que o usuário compõe hoje (leitura dos autos pautados, etapa S3). */
     compoe?: string[];
+    /**
+     * Gere a estrutura do órgão (órgãos internos, unidades e lotações) para
+     * todo o órgão, com ou sem o Processo Eletrônico: criador, `manage_structure`
+     * ou `configure_secretaria` (quem já geria a estrutura pelo PE continua).
+     */
+    adminEstrutura?: boolean;
 }
 
 export function exigirAuth(request: { auth?: { uid: string; token: Record<string, unknown> } }) {
@@ -172,8 +178,20 @@ export async function carregarContexto(
         gestorDe,
         adminOrgaos,
         compoe,
+        adminEstrutura: isAdmin || mem.permissions?.manage_structure === true,
     };
 }
+
+/**
+ * Contexto dos atos de estrutura (órgãos internos, unidades, equipes): quem
+ * gere a estrutura age como o admin nesses atos, sem ganhar acesso aos
+ * processos (o contexto devolvido só serve à ação de estrutura que o pediu).
+ */
+export function paraEstrutura(c: Contexto): Contexto {
+    return c.adminEstrutura && !c.ctx.isAdmin ? { ...c, ctx: { ...c.ctx, isAdmin: true } } : c;
+}
+
+export const MSG_ESTRUTURA = 'É preciso a atribuição "Gerir a estrutura e as equipes" (ou "Configurar Processo Eletrônico")';
 
 /**
  * Quem age quando a regra do rito move o processo sem ninguém da equipe no ato
@@ -205,7 +223,7 @@ export function exigirAdminDoOrgao(c: Contexto, orgaoId: unknown) {
     if (!administraOrgao(c, orgaoId)) {
         throw new HttpsError('permission-denied', orgaoId
             ? 'Só o admin da entidade ou quem administra este órgão interno pode fazer isso'
-            : 'É preciso a permissão "Configurar Processo Eletrônico"');
+            : MSG_ESTRUTURA);
     }
 }
 

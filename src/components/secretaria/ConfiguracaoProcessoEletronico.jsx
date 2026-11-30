@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Building2, CalendarDays, Download, FileDown, FileText, FileUp, GitBranch, Hash, History, ListOrdered, ListPlus, Loader2, Network, Plug, Plus, RefreshCw, Shapes, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { secConfig, secProcesso } from '@/services/secretariaService';
+import { secConfig } from '@/services/secretariaService';
 import { SeloUrgente, TIPOS_UNIDADE } from './comum';
 import { unidadeDecide, unidadeExpede } from '@/lib/permissoesFase';
 import PropostaRito from './PropostaRito';
@@ -21,11 +22,9 @@ import { nomeOrgao } from '@/lib/orgaos';
 import ConfiguracaoDocumentos from './ConfiguracaoDocumentos';
 import ConfiguracaoCalendario from './ConfiguracaoCalendario';
 import ListasOrgao from './ListasOrgao';
-import GestaoUnidade, { NovaUnidade } from './GestaoUnidade';
 import HistoricoConfiguracao from './HistoricoConfiguracao';
 import VersoesDialog from './VersoesDialog';
 import MigrarRitoDialog from './MigrarRitoDialog';
-import EstruturaOrgaos from './Orgaos';
 import { TextosComunicacao } from './Comunicacoes';
 import { BloqueioRito, CartaoComMenu, ConfirmarExclusao, Excluidos, LixeiraConfiguracao } from './Lixeira';
 import { MAX_MB_PACOTE, baixarPacote, lerPacote, nomeArquivoPacote } from '@/lib/pacoteModelos';
@@ -70,8 +69,7 @@ export default function ConfiguracaoProcessoEletronico({ orgId, estado, aba, onA
     return (
         <Tabs ref={raiz} value={atual} onValueChange={mudar} className="space-y-4 scroll-mt-16">
             <TabsList className="sticky top-16 lg:static z-20 flex w-full h-auto justify-start flex-nowrap overflow-x-auto lg:flex-wrap bg-slate-100 dark:bg-slate-800 shadow-sm [&>button]:shrink-0">
-                <TabsTrigger value="estrutura" className="gap-2"><Network className="w-4 h-4" /> Estrutura</TabsTrigger>
-                <TabsTrigger value="unidades" className="gap-2"><Building2 className="w-4 h-4" /> Unidades e equipes</TabsTrigger>
+                <TabsTrigger value="unidades" className="gap-2"><Network className="w-4 h-4" /> Estrutura e equipes</TabsTrigger>
                 <TabsTrigger value="tipos" className="gap-2"><Shapes className="w-4 h-4" /> Tipos de processo</TabsTrigger>
                 <TabsTrigger value="ritos" className="gap-2"><GitBranch className="w-4 h-4" /> Ritos</TabsTrigger>
                 <TabsTrigger value="documentos" className="gap-2"><FileText className="w-4 h-4" /> Documentos e modelos</TabsTrigger>
@@ -82,8 +80,9 @@ export default function ConfiguracaoProcessoEletronico({ orgId, estado, aba, onA
                 <TabsTrigger value="lixeira" className="gap-2"><Trash2 className="w-4 h-4" aria-hidden /> Lixeira</TabsTrigger>
                 <TabsTrigger value="historico" className="gap-2"><History className="w-4 h-4" /> Histórico</TabsTrigger>
             </TabsList>
-            <TabsContent value="estrutura"><EstruturaOrgaos orgId={orgId} estado={estado} /></TabsContent>
-            <TabsContent value="unidades"><Unidades orgId={orgId} estado={estado} pedido={pedidoDe('unidades')} onPedidoAtendido={atendido} /></TabsContent>
+            {/* A estrutura saiu do PE (30/11/2026): vale para todo o órgão e fica no Painel Administrativo. */}
+            <TabsContent value="estrutura"><EstruturaNoPainel orgId={orgId} estado={estado} /></TabsContent>
+            <TabsContent value="unidades"><EstruturaNoPainel orgId={orgId} estado={estado} unidade={pedidoDe('unidades')} /></TabsContent>
             <TabsContent value="tipos"><Tipos orgId={orgId} estado={estado} pedido={pedidoDe('tipos')} onPedidoAtendido={atendido} onAbrirRito={(id) => abrir('ritos', id)} /></TabsContent>
             <TabsContent value="ritos"><Ritos orgId={orgId} estado={estado} onIr={mudar} onAbrirTipo={abrirTipo} pedido={pedidoDe('ritos')} onPedidoAtendido={atendido} /></TabsContent>
             <TabsContent value="documentos" className="space-y-4"><ConfiguracaoDocumentos orgId={orgId} estado={estado} pedido={pedidoDe('documentos')} onPedidoAtendido={atendido} /><TextosProntos orgId={orgId} estado={estado} /></TabsContent>
@@ -149,46 +148,32 @@ export function CartaoUnidade({ u, estado, onAbrir, carga }) {
     );
 }
 
-function Unidades({ orgId, estado, pedido, onPedidoAtendido }) {
-    const [aberta, setAberta] = useState(null);
-    // "Abrir" do Histórico: abre a unidade pedida, se ainda existe.
-    useEffect(() => {
-        if (!pedido) return;
-        if ((estado.unidades || []).some((u) => u.id === pedido)) setAberta(pedido);
-        onPedidoAtendido?.();
-    }, [pedido]);
-    const [nova, setNova] = useState(false);
-    // Carga por unidade contada no servidor (não traz processos).
-    const cargaQ = useQuery({ queryKey: ['sec-contadores', orgId], queryFn: () => secProcesso(orgId, 'contadores'), staleTime: 60_000 });
-    const carga = cargaQ.data?.por_unidade;
-    // Entidade composta: agrupa por órgão interno; singular: por papel da unidade.
-    const orgaos = estado.orgaos || [];
-    const grupos = (orgaos.length
-        ? [...orgaos.map((o) => [o.nome, estado.unidades.filter((u) => u.orgao_id === o.id)]), ['Ligadas direto à entidade', estado.unidades.filter((u) => !orgaos.some((o) => o.id === u.orgao_id))]]
-        : Object.keys(TIPOS_UNIDADE).map((t) => [null, estado.unidades.filter((u) => (u.tipo || 'secretaria') === t), t])
-    ).filter(([, l]) => l.length);
+/**
+ * A estrutura (órgãos internos, unidades e equipes) saiu do Processo
+ * Eletrônico: vale para todo o órgão e fica em Painel Administrativo →
+ * Estrutura e equipes. Aqui fica só o resumo e o caminho (com a unidade
+ * pedida pelo Histórico, quando houver).
+ */
+function EstruturaNoPainel({ orgId, estado, unidade = null }) {
+    const ativas = (estado.unidades || []).filter((u) => u.ativa);
+    const pessoas = new Set(ativas.flatMap((u) => u.membros_uids || [])).size;
+    const destino = `/Organization?id=${encodeURIComponent(orgId)}&tab=admin&secao=estrutura&aba=unidades${unidade ? `&unidade=${encodeURIComponent(unidade)}` : ''}`;
     return (
         <Card>
-            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-                <div className="min-w-[14rem] flex-1">
-                    <CardTitle className="text-base">Unidades de lotação</CardTitle>
-                    <CardDescription>Secretarias autuam e cumprem; gabinetes decidem; assessorias estudam e minutam. Só quem está lotado na unidade que tem o processo o movimenta. Cada unidade tem equipe, gestores, papel timbrado, tipos de documento e modelos próprios.</CardDescription>
-                </div>
-                <Button size="sm" className="gap-1 shrink-0" onClick={() => setNova(true)}><Plus className="w-4 h-4" /> Nova unidade</Button>
+            <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2"><Network className="w-5 h-5 text-indigo-600 dark:text-indigo-400" aria-hidden /> Estrutura e equipes agora valem para todo o órgão</CardTitle>
+                <CardDescription>
+                    Órgãos internos, unidades, equipes, gestores e pedidos de lotação ficam em Painel Administrativo → Estrutura e equipes, e valem para
+                    Consultas, Expedientes, Parcerias e Processo Eletrônico. Nada mudou nos dados: as mesmas unidades e equipes seguem tramitando os processos.
+                    O papel timbrado, os tipos de documento e os modelos de cada unidade continuam lá, dentro da unidade.
+                </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-                {estado.unidades.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma unidade. Crie a secretaria e os gabinetes do órgão.</p>}
-                {grupos.map(([nome, lista, tipo]) => (
-                    <div key={nome || tipo}>
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-2">{nome || `${TIPOS_UNIDADE[tipo].rotulo}${lista.length > 1 ? 's' : ''}`}</h3>
-                        <div className="grid md:grid-cols-2 gap-2">
-                            {lista.map((u) => <CartaoUnidade key={u.id} u={u} estado={estado} carga={carga ? carga[u.id] || 0 : undefined} onAbrir={() => setAberta(u.id)} />)}
-                        </div>
-                    </div>
-                ))}
+            <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                    {(estado.orgaos || []).length} órgão(s) interno(s), {ativas.length} unidade(s) ativa(s) e {pessoas} pessoa(s) lotada(s).
+                </p>
+                <Button asChild className="gap-2"><Link to={destino}><Building2 className="w-4 h-4" aria-hidden /> {unidade ? 'Abrir a unidade em Estrutura e equipes' : 'Abrir Estrutura e equipes'}</Link></Button>
             </CardContent>
-            {aberta && <GestaoUnidade orgId={orgId} estado={estado} unidadeId={aberta} onFechar={() => setAberta(null)} />}
-            <NovaUnidade orgId={orgId} orgaos={orgaos} aberto={nova} onFechar={() => setNova(false)} onCriada={(id) => { setNova(false); setAberta(id); }} />
         </Card>
     );
 }

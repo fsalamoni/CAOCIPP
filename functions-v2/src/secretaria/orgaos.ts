@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { hojeBrasil } from '../shared/secretaria';
 import { Orgao, conferirComposicao, conferirDelegado, orgaosAdministrados, orgaosDe, sanitizeOrgao, sanitizeProposta, validarEstrutura } from '../shared/orgaos';
-import { COL, Contexto, erroUsuario, exigirAdmin } from './context';
+import { COL, Contexto, MSG_ESTRUTURA, erroUsuario } from './context';
 
 /**
  * Órgãos internos da entidade, guardados em `secConfig/{orgId}.orgaos` (uma
@@ -64,7 +64,7 @@ async function mudar(c: Contexto, uid: string, fn: (atuais: Orgao[]) => Orgao[])
  * delegado, só no que administra (conferirDelegado, dentro da transação).
  */
 export async function salvarOrgao(c: Contexto, p: Payload, uid: string, auditar: Auditar) {
-    if (!c.ctx.isAdmin && !(c.adminOrgaos || []).length) exigirAdmin(c);
+    if (!c.ctx.isAdmin && !(c.adminOrgaos || []).length) throw new HttpsError('permission-denied', MSG_ESTRUTURA);
     const id = p.id ? String(p.id) : novoId();
     let orgao: Orgao;
     try { orgao = sanitizeOrgao(p.orgao, id); } catch (e) { erroUsuario(e); }
@@ -133,7 +133,7 @@ export async function removerOrgao(c: Contexto, p: Payload, uid: string, auditar
 
 /** Assistente: cria de uma vez vários órgãos (somados aos que existem) e as unidades de cada um. */
 export async function criarEstrutura(c: Contexto, p: Payload, uid: string, auditar: Auditar) {
-    exigirAdmin(c);
+    if (!c.ctx.isAdmin) throw new HttpsError('permission-denied', MSG_ESTRUTURA);
     let proposta: ReturnType<typeof sanitizeProposta> = [];
     try { proposta = sanitizeProposta(p.orgaos); } catch (e) { erroUsuario(e); }
     const ids = new Map(proposta.map((o) => [o.chave, novoId()]));

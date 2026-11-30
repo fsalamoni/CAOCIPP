@@ -35,6 +35,13 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
     for (const exclusiva of ['members', 'permissions', 'security', 'danger']) assert.ok(!vistas.includes(exclusiva), exclusiva);
 });
 
+test('estrutura e equipes: abre com manage_structure ou com configure_secretaria', () => {
+    const com = (permissions) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags: TODAS });
+    assert.deepEqual(com({ manage_structure: true }), ['estrutura']);
+    assert.deepEqual(com({ configure_secretaria: true }), ['estrutura', 'secretaria']);
+    for (const s of ADMIN_SECTIONS) for (const k of s.alsoPermissions || []) assert.ok(ORG_PERMISSION_KEYS.includes(k), s.key);
+});
+
 test('flag global desligada esconde a seção; módulo desligado só marca moduleOff', () => {
     const criador = { role: 'creator' };
     const semFlags = chaves({ membership: criador, organization: {}, flags: {} });

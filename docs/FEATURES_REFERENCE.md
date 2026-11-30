@@ -86,6 +86,7 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Órgão | Métricas das páginas (`metrics`) | `manage_metrics` | `dashboardConfig` |
 | Pessoas e acesso | Membros e convite (`members`) | só o criador | (memberships) |
 | Pessoas e acesso | Atribuições especiais (`permissions`) | só o criador | (memberships) |
+| Pessoas e acesso | Estrutura e equipes (`estrutura`) | `manage_structure` ou `configure_secretaria` | `secConfig/{orgId}.orgaos`, `secUnidades` (órgãos internos, unidades, lotações), pela function `secretariaConfig` |
 | Módulos de trabalho | Consultas (`matters`) | `manage_matters` | `matterSettings`, `thirdPartiesSettingsConsultas`, `thirdPartyPhaseEnabledConsultas` |
 | Módulos de trabalho | Expedientes (`expedientes`) | `configure_expedientes` | `expedienteSettings`, `thirdPartiesSettingsExpedientes` |
 | Módulos de trabalho | Parcerias (`parcerias`) | `configure_parcerias` | `parceriaSettings`, `thirdPartiesSettingsParcerias` |

@@ -25,6 +25,7 @@ import AutomationSettings from './AutomationSettings';
 import SecuritySettings from './SecuritySettings';
 import StageTimeSettings from './StageTimeSettings';
 import ProcessoEletronicoAdmin from '@/components/secretaria/ProcessoEletronicoAdmin';
+import EstruturaOrgao from './EstruturaOrgao';
 
 // Componente de cada seção. O que cada uma é, a que grupo pertence e quem pode
 // abrir está em src/lib/adminSections.js.
@@ -33,6 +34,7 @@ const SECTION_COMPONENTS = {
     modules: ModulesManager,
     metrics: MetricsManager,
     members: MemberManagement,
+    estrutura: EstruturaOrgao,
     permissions: PermissionsManager,
     matters: MatterConfiguration,
     expedientes: ExpedienteConfiguration,
@@ -102,6 +104,7 @@ export default function AdminManagement({ organization, members, userRole, userM
         const next = new URLSearchParams(searchParams);
         if (key) next.set('secao', key); else next.delete('secao');
         next.delete('aba'); // aba interna de uma seção (ex.: Processo Eletrônico) não vale para outra
+        next.delete('unidade');
         setSearchParams(next);
         setBusca('');
     };
@@ -115,6 +118,7 @@ export default function AdminManagement({ organization, members, userRole, userM
         if (s.key === 'members') return { text: `${ativos.length} ${ativos.length === 1 ? 'ativo' : 'ativos'}` };
         if (s.key === 'permissions') return { text: comAtribuicoes === 0 ? 'Ninguém delegado' : `${comAtribuicoes} com atribuições`, tone: comAtribuicoes === 0 ? 'muted' : undefined };
         if (s.key === 'secretaria') return { text: peLigado ? 'Ligado' : 'Desligado', tone: peLigado ? 'on' : 'muted' };
+        if (s.key === 'estrutura') return { text: 'Vale para todo o órgão', tone: 'muted' };
         return null;
     };
 

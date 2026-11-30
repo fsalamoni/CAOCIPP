@@ -94,17 +94,21 @@ export function NovaUnidade({ orgId, aberto, onFechar, onCriada, orgaos = [], or
  * interno dela, os dados básicos.
  * Em `embutido`, renderiza sem diálogo (aba "Minha unidade").
  */
-export default function GestaoUnidade({ orgId, estado, unidadeId, onFechar, embutido = false }) {
+export default function GestaoUnidade({ orgId, estado, estadoPE, unidadeId, onFechar, embutido = false }) {
     const unidade = estado.unidades.find((x) => x.id === unidadeId);
     if (!unidade) return null;
-    const corpo = <CorpoGestao key={unidade.id} orgId={orgId} estado={estado} unidade={unidade} onExcluida={onFechar} />;
+    // Timbrado, tipos e modelos são do Processo Eletrônico: o próprio `estado` na tela do PE;
+    // na Estrutura e equipes (Painel Administrativo) vêm à parte, só com o PE ligado.
+    const pe = estadoPE !== undefined ? estadoPE : (estado.modelos ? estado : null);
+    const comPE = !!pe && (pe.isAdmin || (pe.gestorDe || []).includes(unidade.id));
+    const corpo = <CorpoGestao key={unidade.id} orgId={orgId} estado={estado} estadoPE={comPE ? pe : null} unidade={unidade} onExcluida={onFechar} />;
     if (embutido) return corpo;
     return (
         <Dialog open onOpenChange={(o) => !o && onFechar()}>
             <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto w-[calc(100vw-1rem)] sm:w-full">
                 <DialogHeader>
                     <DialogTitle className="flex flex-wrap items-center gap-2">{unidade.nome} <Badge variant="outline">{TIPOS_UNIDADE[unidade.tipo]?.rotulo}</Badge>{!unidade.ativa && <Badge variant="secondary">Inativa</Badge>}</DialogTitle>
-                    <DialogDescription>{TIPOS_UNIDADE[unidade.tipo]?.descricao}. Configure a equipe, o papel timbrado, os tipos de documento e os modelos desta unidade.</DialogDescription>
+                    <DialogDescription>{TIPOS_UNIDADE[unidade.tipo]?.descricao}. {comPE ? 'Configure a equipe, o papel timbrado, os tipos de documento e os modelos desta unidade.' : 'Configure a equipe e os dados desta unidade. A equipe vale para todo o órgão.'}</DialogDescription>
                 </DialogHeader>
                 {corpo}
             </DialogContent>
@@ -112,7 +116,7 @@ export default function GestaoUnidade({ orgId, estado, unidadeId, onFechar, embu
     );
 }
 
-function CorpoGestao({ orgId, estado, unidade, onExcluida }) {
+function CorpoGestao({ orgId, estado, estadoPE, unidade, onExcluida }) {
     const pedidos = unidade.pedidos || [];
     // Dados básicos: admin da entidade ou quem administra o órgão interno da unidade.
     const podeDados = estado.isAdmin || (estado.adminOrgaos || []).includes(unidade.orgao_id);
@@ -121,16 +125,18 @@ function CorpoGestao({ orgId, estado, unidade, onExcluida }) {
         <Tabs defaultValue="equipe">
             <TabsList className="flex-wrap h-auto">
                 <TabsTrigger value="equipe">Equipe{pedidos.length > 0 && <Badge className="ml-2 bg-amber-500 hover:bg-amber-500">{pedidos.length}</Badge>}</TabsTrigger>
-                <TabsTrigger value="documentos">Timbrado e tipos</TabsTrigger>
-                <TabsTrigger value="modelos">Modelos</TabsTrigger>
+                {estadoPE && <TabsTrigger value="documentos">Timbrado e tipos</TabsTrigger>}
+                {estadoPE && <TabsTrigger value="modelos">Modelos</TabsTrigger>}
                 {podeDados && <TabsTrigger value="dados">Dados da unidade</TabsTrigger>}
             </TabsList>
             <TabsContent value="equipe" className="pt-3"><Equipe orgId={orgId} estado={estado} unidade={unidade} /></TabsContent>
-            <TabsContent value="documentos" className="pt-3"><DocumentosDaUnidade orgId={orgId} estado={estado} unidade={unidade} /></TabsContent>
+            {estadoPE && <TabsContent value="documentos" className="pt-3"><DocumentosDaUnidade orgId={orgId} estado={estadoPE} unidade={unidade} /></TabsContent>}
+            {estadoPE && (
             <TabsContent value="modelos" className="pt-3">
-                <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">Modelos que só esta unidade usa (além dos do órgão). Saem com o papel timbrado da unidade.</p>
-                <ListaModelos orgId={orgId} estado={estado} unidadeId={unidade.id} semCartao />
+                <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">Modelos que só esta unidade usa no Processo Eletrônico (além dos do órgão). Saem com o papel timbrado da unidade.</p>
+                <ListaModelos orgId={orgId} estado={estadoPE} unidadeId={unidade.id} semCartao />
             </TabsContent>
+            )}
             {podeDados && <TabsContent value="dados" className="pt-3"><EditarDados orgId={orgId} unidade={unidade} orgaos={orgaosDoDelegado(estado) || estado.orgaos || []} semEntidade={!estado.isAdmin} /></TabsContent>}
         </Tabs>
         {(estado.isAdmin || unidade.criada_por_mim) && <ExcluirUnidade orgId={orgId} estado={estado} unidade={unidade} onExcluida={onExcluida} />}

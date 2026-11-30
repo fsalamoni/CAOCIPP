@@ -71,7 +71,7 @@ async function mudar(c, uid, fn) {
  */
 async function salvarOrgao(c, p, uid, auditar) {
     if (!c.ctx.isAdmin && !(c.adminOrgaos || []).length)
-        (0, context_1.exigirAdmin)(c);
+        throw new https_1.HttpsError('permission-denied', context_1.MSG_ESTRUTURA);
     const id = p.id ? String(p.id) : novoId();
     let orgao;
     try {
@@ -152,7 +152,8 @@ async function removerOrgao(c, p, uid, auditar) {
 }
 /** Assistente: cria de uma vez vários órgãos (somados aos que existem) e as unidades de cada um. */
 async function criarEstrutura(c, p, uid, auditar) {
-    (0, context_1.exigirAdmin)(c);
+    if (!c.ctx.isAdmin)
+        throw new https_1.HttpsError('permission-denied', context_1.MSG_ESTRUTURA);
     let proposta = [];
     try {
         proposta = (0, orgaos_1.sanitizeProposta)(p.orgaos);
