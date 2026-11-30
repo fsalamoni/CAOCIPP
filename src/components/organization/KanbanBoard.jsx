@@ -27,7 +27,8 @@ import { parseLocalDate } from '@/lib/dateUtils';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { computeStageAverages, resolveStageTimeConfig } from '@/lib/stageTime';
-import { safeLower } from '@/lib/stringUtils';
+import { papeisDoMembro } from '@/lib/estruturaOrgao';
+import { useEstrutura } from '@/hooks/useEstrutura';
 import KanbanCard from './KanbanCard';
 import KanbanTransitionDialog from './KanbanTransitionDialog';
 import ProcessDetailSheet from './ProcessDetailSheet';
@@ -393,16 +394,15 @@ export default function KanbanBoard({
         members.find(m => m.user_id === userId),
         [members, userId]
     );
-    const userFunc = safeLower(userMember?.function);
-    const isAssessor = userFunc.includes('assessor') || userFunc.includes('assessoria');
+    // Assessoria pela função dada em Membros ou pelas lotações da Estrutura e equipes.
+    // Sem ninguém assim, todos os membros ativos podem ser escolhidos (como em Parcerias).
+    const estrutura = useEstrutura(organization?.id);
+    const isAssessor = papeisDoMembro(userMember, estrutura).assessoria;
 
-    const assessors = useMemo(() =>
-        members.filter(m => {
-            const fn = safeLower(m.function);
-            return fn.includes('assessor') || fn.includes('assessoria');
-        }),
-        [members]
-    );
+    const assessors = useMemo(() => {
+        const daAssessoria = members.filter((m) => papeisDoMembro(m, estrutura).assessoria);
+        return daAssessoria.length ? daAssessoria : members.filter((m) => m.active !== false);
+    }, [members, estrutura]);
 
     // Lista de terceiros personalizável por órgão (Painel Administrativo →
     // Padronização de Consultas), usada no modal "Aguarda retorno de terceiros".

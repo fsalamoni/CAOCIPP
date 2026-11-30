@@ -39,7 +39,7 @@ registro de auditoria (`UPDATE_DOCUMENTOS_REGISTROS`).
 | `fases_aprovacao` | fases onde se aprova | Em revisão |
 | `quem_redige` | `responsavel` (só o responsável), `equipe` (responsável e quem está lotado com ele numa unidade), `membros` | `equipe` |
 | `atribuicoes_redige` | atribuições da Estrutura e equipes que também redigem | nenhuma |
-| `quem_aprova` | `gestor` (gestor de uma unidade onde o responsável está lotado), `decisoria` (função decisória), `membros` | `gestor` |
+| `quem_aprova` | `gestor` (gestor de uma unidade onde o responsável está lotado), `decisoria` (função decisória dada em Membros, ou gestor de unidade que decide, como o gabinete), `membros` | `gestor` |
 | `atribuicoes_aprova` | atribuições que também aprovam | nenhuma |
 | `assinatura` | `nao`, `opcional` (quem aprova escolhe), `obrigatoria` | `opcional` |
 

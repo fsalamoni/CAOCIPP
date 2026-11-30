@@ -93,8 +93,11 @@ function podeAprovar(cfg, q) {
         return true;
     if (cfg.quem_aprova === 'membros')
         return true;
-    if (cfg.quem_aprova === 'decisoria')
-        return (q.funcao || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === 'decisoria';
+    // Decisória: a função dada em Membros ou a gestão de uma unidade que decide (Estrutura e equipes; padrão: gabinete).
+    if (cfg.quem_aprova === 'decisoria') {
+        return (q.funcao || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === 'decisoria'
+            || q.unidades.some((u) => u.decide === true && u.lotacoes.some((l) => l.uid === q.uid && l.gestor === true));
+    }
     return doResponsavel(q).some((u) => u.lotacoes.some((l) => l.uid === q.uid && l.gestor === true));
 }
 /** O que a pessoa pode fazer com os documentos do registro na fase em que ele está. */

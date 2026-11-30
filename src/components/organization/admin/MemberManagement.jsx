@@ -26,8 +26,8 @@ import { ORG_PERMISSION_KEYS } from '@/constants/orgPermissions';
 const FUNCOES = [
     { value: '', label: 'Sem função definida', hint: 'A pessoa participa do órgão sem um lugar fixo no fluxo.' },
     { value: 'secretaria', label: 'Secretaria', hint: 'Recebe, cadastra e encaminha o que entra.' },
-    { value: 'assessoria', label: 'Assessoria', hint: 'Elabora as minutas. Aparece na lista de assessores dos painéis, para distribuição e filtros.' },
-    { value: 'decisória', label: 'Decisória', hint: 'Revisa e decide o que a assessoria elabora.' },
+    { value: 'assessoria', label: 'Assessoria', hint: 'Elabora as minutas. Aparece na lista de assessores dos painéis, para distribuição e filtros. Quem está lotado numa unidade de assessoria, ou tem atribuição de assessor, também aparece.' },
+    { value: 'decisória', label: 'Decisória', hint: 'Revisa e decide o que a assessoria elabora. Aprova minutas quando a regra dos documentos pede a função decisória, assim como quem gere uma unidade que decide (gabinete).' },
 ];
 const funcaoLabel = (value) => FUNCOES.find((f) => f.value === (value || ''))?.label || value;
 
@@ -274,7 +274,7 @@ function EditFunctionDialog({ member, nome, organizationId }) {
     // Função gravada fora da lista (ex.: vinda do Perfil) continua selecionável.
     const opcoes = FUNCOES.some((f) => f.value === (member.function || ''))
         ? FUNCOES
-        : [...FUNCOES, { value: member.function, label: member.function, hint: 'Função informada pela própria pessoa no Perfil.' }];
+        : [...FUNCOES, { value: member.function, label: member.function, hint: 'Função antiga, de texto livre. Escolha uma da lista para ela valer nas regras dos painéis.' }];
 
     const handleSubmit = async (e) => {
         e.preventDefault();

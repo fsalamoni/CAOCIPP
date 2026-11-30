@@ -12,13 +12,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -50,7 +43,6 @@ export default function Profile() {
 
   // Profile edit state
   const [platformName, setPlatformName] = useState(userProfile?.platform_name || '');
-  const [userFunction, setUserFunction] = useState(userProfile?.function || '');
   const [notificationEmail, setNotificationEmail] = useState(userProfile?.notification_email || '');
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(userProfile?.two_factor_enabled || false);
   const isTwoFactorOn = useFlag(FEATURE_FLAGS.TWO_FACTOR_AUTH.key);
@@ -76,7 +68,6 @@ export default function Profile() {
   React.useEffect(() => {
     if (userProfile && profileInitializedForUidRef.current !== userProfile.uid) {
       setPlatformName(userProfile.platform_name || '');
-      setUserFunction(userProfile.function || '');
       setNotificationEmail(userProfile.notification_email || '');
       setTwoFactorEnabled(userProfile.two_factor_enabled || false);
       profileInitializedForUidRef.current = userProfile.uid;
@@ -96,7 +87,6 @@ export default function Profile() {
 
       await updateUserProfile({
         platform_name: formatPersonName(platformName),
-        function: userFunction,
         notification_email: notificationEmail,
         two_factor_enabled: twoFactorEnabled,
       });
@@ -259,20 +249,9 @@ export default function Profile() {
                 />
               </div>
 
-              <div>
-                <Label htmlFor="function">Função</Label>
-                <Select value={userFunction} onValueChange={setUserFunction}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione sua função" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="secretaria">Secretaria</SelectItem>
-                    <SelectItem value="assessoria">Assessoria</SelectItem>
-                    <SelectItem value="decisória">Decisória</SelectItem>
-                    <SelectItem value="Criador">Criador</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <p className="text-sm text-slate-500 dark:text-slate-400 md:self-end">
+                Sua função, unidade e atribuição em cada órgão são definidas pela gestão do órgão. Veja as suas em "Estrutura e equipes", nas Informações gerais do órgão.
+              </p>
             </div>
 
             <div>

@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lotacoesDeExMembros, lotacoesPorPessoa, responsaveisPorUnidade, resumoEstrutura } from './estruturaOrgao.js';
+import { lotacoesDeExMembros, lotacoesPorPessoa, papeisDoMembro, responsaveisPorUnidade, resumoEstrutura } from './estruturaOrgao.js';
 
 const estado = {
     orgaos: [{ id: 'o1', ativo: true }, { id: 'o2', ativo: false }],
@@ -37,4 +37,22 @@ test('responsáveis agrupados pela unidade, cada um uma vez, e os sem lotação 
     assert.deepEqual(g.map((x) => [x.nome, x.membros.map((m) => m.user_id)]), [['Assessoria', ['a', 'b']], ['Sem lotação', ['c', 'd']]]);
     assert.equal(responsaveisPorUnidade(members, { unidades: [] }), null);
     assert.equal(responsaveisPorUnidade(members, undefined), null);
+});
+
+test('papéis: função de Membros somada às lotações (tipo, atribuição, gestão de unidade que decide)', () => {
+    const e = { unidades: [
+        { id: 'a', tipo: 'assessoria', ativa: true, lotacoes: [{ uid: 'ana' }] },
+        { id: 'g', tipo: 'gabinete', decide: true, ativa: true, lotacoes: [{ uid: 'pro', gestor: true }, { uid: 'gil', atribuicao: 'Assessor Jurídico' }] },
+        { id: 's', tipo: 'secretaria', ativa: true, lotacoes: [{ uid: 'sec', atribuicao: 'Secretário' }] },
+        { id: 'x', tipo: 'assessoria', ativa: false, lotacoes: [{ uid: 'ex' }] },
+    ] };
+    const p = (uid, fn) => papeisDoMembro({ user_id: uid, function: fn }, e);
+    assert.deepEqual(p('ana'), { assessoria: true, secretaria: false, decisoria: false });
+    assert.deepEqual(p('gil'), { assessoria: true, secretaria: false, decisoria: false }, 'lotado no gabinete sem gestão não decide');
+    assert.deepEqual(p('pro'), { assessoria: false, secretaria: false, decisoria: true });
+    assert.deepEqual(p('sec'), { assessoria: false, secretaria: true, decisoria: false });
+    assert.equal(p('ex').assessoria, false, 'unidade inativa não conta');
+    assert.equal(p('zé', 'decisória').decisoria, true, 'a função de Membros continua valendo');
+    assert.equal(papeisDoMembro({ user_id: 'q', function: 'Assessoria' }, undefined).assessoria, true, 'sem estrutura, só a função');
+    assert.equal(papeisDoMembro({ user_id: 'q', function: { x: 1 } }, e).assessoria, false);
 });

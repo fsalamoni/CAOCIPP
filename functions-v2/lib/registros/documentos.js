@@ -93,7 +93,7 @@ exports.registroDocumento = (0, https_1.onCall)(
     const base = (0, arquivosDoRegistro_1.caminhoRegistro)(orgId, m, regId, aditivoId);
     // Equipes da Estrutura e equipes (unidades ativas do órgão).
     const unSnap = await db.collection('secUnidades').where('organization_id', '==', orgId).get();
-    const unidades = unSnap.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: (0, secretaria_1.lotacoesDe)(u) }));
+    const unidades = unSnap.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: (0, secretaria_1.lotacoesDe)(u), decide: (0, secretaria_1.unidadeDecide)(u) }));
     const pode = (0, registroDocumentos_1.permissoesNaFase)(cfg, fase, {
         uid, admin: admin_, funcao: String(mem.function || ''), responsavel: alvo.responsible_user_id || null, unidades,
     });

@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { formatPersonName } from '../shared/normalization';
 
@@ -17,14 +18,15 @@ export const updateProfile = onCall<UpdateProfileRequest>(
             throw new HttpsError('unauthenticated', 'Authenticated user required');
         }
 
-        const { full_name, platform_name, function: userFunction, notification_email, two_factor_enabled } = request.data as any;
+        // A função no órgão é da gestão do órgão (Membros), não do Perfil: `function` vinda de
+        // um cliente antigo é ignorada, para ninguém se dar a função "decisória" sozinho.
+        const { full_name, platform_name, notification_email, two_factor_enabled } = request.data as any;
         const userId = request.auth.uid;
         const db = admin.firestore();
 
         const updates: any = {};
         if (full_name !== undefined) updates.full_name = formatPersonName(full_name);
         if (platform_name !== undefined) updates.platform_name = formatPersonName(platform_name);
-        if (userFunction !== undefined) updates.function = String(userFunction || '').trim().slice(0, 120);
         if (notification_email !== undefined) {
             const trimmedEmail = String(notification_email || '').trim().slice(0, 200);
             if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -34,7 +36,7 @@ export const updateProfile = onCall<UpdateProfileRequest>(
         }
         if (two_factor_enabled !== undefined) updates.two_factor_enabled = two_factor_enabled === true;
 
-        updates.updated_at = admin.firestore.FieldValue.serverTimestamp();
+        updates.updated_at = FieldValue.serverTimestamp();
 
         // Update 'users' collection
         await db.collection('users').doc(userId).update(updates);
@@ -54,41 +56,6 @@ export const updateProfile = onCall<UpdateProfileRequest>(
                 const batch = db.batch();
                 modulesSnap.docs.forEach(doc => {
                     batch.update(doc.ref, { user_name: normalizedName });
-                });
-                await batch.commit();
-            }
-        }
-
-        // Propagar a "função" (texto livre do /Profile) para TODOS os
-        // memberships do usuário, desde que o admin do órgão não tenha
-        // sobrescrito manualmente o member.function. Heurística: se a
-        // função atual do member for um dos genéricos do sistema
-        // ("Membro", "Criador", "Admin", "Owner") OU for igual ao nome
-        // antigo do usuário no profile, sobrescrevemos. Caso contrário
-        // (admin já personalizou), mantemos a função do org.
-        //
-        // Isso resolve o bug "estou com a função 'criador' mas meu perfil
-        // diz outra coisa": o que vale é o /Profile, e o admin pode
-        // customizar localmente sem perder a sincronia.
-        if (userFunction !== undefined) {
-            const GENERIC_FUNCTIONS = new Set(['Membro', 'Criador', 'Admin', 'Owner', 'Membro fundador']);
-            const oldProfileFunction = String(
-                (await db.collection('users').doc(userId).get()).get('function') || ''
-            );
-            const membershipsSnap = await db.collection('userOrganizations')
-                .where('user_id', '==', userId)
-                .get();
-            if (!membershipsSnap.empty) {
-                const batch = db.batch();
-                membershipsSnap.docs.forEach((doc) => {
-                    const currentFunction = String(doc.get('function') || '');
-                    const shouldSync =
-                        GENERIC_FUNCTIONS.has(currentFunction) ||
-                        currentFunction === '' ||
-                        (oldProfileFunction && currentFunction === oldProfileFunction);
-                    if (shouldSync) {
-                        batch.update(doc.ref, { function: userFunction || '' });
-                    }
                 });
                 await batch.commit();
             }

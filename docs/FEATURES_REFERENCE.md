@@ -13,8 +13,11 @@ administração da plataforma. Cada módulo de dados tem documento próprio:
 
 - **Login com Google** (Firebase Authentication, popup ou redirecionamento) na
   página inicial. Não há login por senha nem o login institucional do MPRS.
-- **Perfil** (`/Profile`, coleção `users/{uid}`): nome, função, e-mail para
-  notificações (`notification_email`) e preferências. As preferências de
+- **Perfil** (`/Profile`, coleção `users/{uid}`): nome, e-mail para
+  notificações (`notification_email`) e preferências. A função no órgão não é
+  mais do Perfil: a gestão a define em Membros (`userOrganizations.function`),
+  e os painéis somam a ela as lotações da Estrutura e equipes (ver
+  [DOCUMENTOS_REGISTROS.md](./DOCUMENTOS_REGISTROS.md) e o CHANGELOG de 30/11/2026). As preferências de
   tabela (ordenação, colunas, densidade, filtros salvos) ficam em
   `userPreferences/{uid}`, com cópia no `localStorage`.
 - **Verificação em duas etapas por e-mail** (flag opcional `two_factor_auth`,
