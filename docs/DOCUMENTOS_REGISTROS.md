@@ -92,6 +92,27 @@ Excluir o registro, o aditivo ou o órgão apaga também os arquivos (os
 documentos do banco já saíam com o `recursiveDelete`). Limpar os dados do
 órgão (só Consultas) apaga os arquivos das Consultas.
 
+## Na tela
+
+- **Painel Administrativo → Consultas, Expedientes ou Parcerias**: cartão
+  "Documentos: minuta, anexos e aprovação" (`admin/RegraDocumentos.jsx`) com a
+  chave do módulo, as fases de elaboração e de aprovação, quem redige, quem
+  aprova, as atribuições extras (com as atribuições já usadas na Estrutura e
+  equipes como sugestão) e a assinatura. Salva pela ação `salvarConfig`.
+- **Editar Consulta, Editar Expediente e Editar Parceria**: aba **Documentos**
+  (`DocumentosDoRegistro.jsx`). Aparece quando o módulo está ligado ou quando o
+  registro já tem documentos (desligar não esconde o que existe). Mostra a fase,
+  o que a pessoa pode fazer e os botões Redigir minuta (editor do Processo
+  Eletrônico), Enviar minuta e Inserir anexos (vários de uma vez). Em cada
+  documento: Ver (PDF), Baixar (formatos), Editar ou Abrir no editor, Aprovar
+  (com a caixa de assinar quando a regra é opcional), Devolver com o motivo,
+  Excluir e as setas de ordem dos anexos. Cada aditivo de Parceria tem a sua
+  seção "Documentos do aditivo" dentro da aba do aditivo.
+- **Kanban**: o card mostra o resumo gravado no registro (`documentos_resumo`:
+  minutas, em correção, aprovados, anexos), sem ler os documentos.
+- Teste de tela: `scripts/e2e-documentos-registros-tela.mjs` (regra salva,
+  anexo enviado pela aba, resumo no card).
+
 ## Limites conhecidos
 
 - O código da assinatura ainda não tem página pública de conferência (etapa 5).

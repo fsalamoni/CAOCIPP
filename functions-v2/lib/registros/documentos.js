@@ -123,18 +123,18 @@ exports.registroDocumento = (0, https_1.onCall)(
     };
     const agora = new Date();
     const agoraIso = agora.toISOString();
-    // Registro no histórico do registro (mesmo formato do activity_log); nunca falha o ato.
+    const todos = async () => (await docsCol.get()).docs.map((d) => (Object.assign({ id: d.id }, d.data())));
+    // Registro no histórico do registro (mesmo formato do activity_log) e o resumo que o Kanban mostra; nunca falha o ato.
     const registrar = async (acao) => {
         const entrada = { date: agoraIso.slice(0, 10), time: agora.toTimeString().split(' ')[0], user_id: uid, user_name: userName, action: acao, timestamp: agoraIso };
         try {
-            await alvoRef.update({ activity_log: firestore_1.FieldValue.arrayUnion(entrada) });
+            await alvoRef.update({ activity_log: firestore_1.FieldValue.arrayUnion(entrada), documentos_resumo: (0, registroDocumentos_1.resumoDocumentos)(await todos()) });
             await alvoRef.collection('history').doc((0, history_1.historyEntryId)(entrada)).set(Object.assign(Object.assign({}, entrada), { created_at: firestore_1.FieldValue.serverTimestamp() }));
         }
         catch (e) {
             console.error('[registroDocumento] histórico', regId, e);
         }
     };
-    const todos = async () => (await docsCol.get()).docs.map((d) => (Object.assign({ id: d.id }, d.data())));
     if (p.action === 'listar') {
         const docs = await todos();
         const ordem = (d) => (d.papel === 'anexo' ? 1 : 0);
@@ -314,7 +314,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             if (anterior)
                 tx.set(ref.collection('versoes').doc(), Object.assign(Object.assign(Object.assign({}, anterior), (converte ? {} : (0, arquivos_1.copiaDoConteudo)(doc))), { substituida_em: agoraIso, substituida_por: userName }));
             const t = (0, secretaria_1.texto)(p.titulo) || String(doc.titulo);
-            tx.update(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, campos), { sha256: novoSha, titulo: t, editado_em: agoraIso, editado_por: uid, editado_por_nome: userName }), (anterior ? { versoes_qtd: firestore_1.FieldValue.increment(1) } : {})), (converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: firestore_1.FieldValue.delete(), nome_arquivo: firestore_1.FieldValue.delete(), storage_path: firestore_1.FieldValue.delete(), compactado: firestore_1.FieldValue.delete(), tamanho: firestore_1.FieldValue.delete(), tamanho_armazenado: firestore_1.FieldValue.delete(), leitura_path: firestore_1.FieldValue.delete(), leitura_tamanho: firestore_1.FieldValue.delete() } : {})), (doc.correcao ? { correcao: firestore_1.FieldValue.delete(), correcao_anterior: Object.assign(Object.assign({}, doc.correcao), { corrigida_em: agoraIso, corrigida_por: userName }) } : {})));
+            tx.update(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, campos), { sha256: novoSha, titulo: t }), ((0, secretaria_1.texto)(p.tipo, 60) ? { tipo: (0, secretaria_1.texto)(p.tipo, 60) } : {})), { editado_em: agoraIso, editado_por: uid, editado_por_nome: userName }), (anterior ? { versoes_qtd: firestore_1.FieldValue.increment(1) } : {})), (converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: firestore_1.FieldValue.delete(), nome_arquivo: firestore_1.FieldValue.delete(), storage_path: firestore_1.FieldValue.delete(), compactado: firestore_1.FieldValue.delete(), tamanho: firestore_1.FieldValue.delete(), tamanho_armazenado: firestore_1.FieldValue.delete(), leitura_path: firestore_1.FieldValue.delete(), leitura_tamanho: firestore_1.FieldValue.delete() } : {})), (doc.correcao ? { correcao: firestore_1.FieldValue.delete(), correcao_anterior: Object.assign(Object.assign({}, doc.correcao), { corrigida_em: agoraIso, corrigida_por: userName }) } : {})));
             return t;
         });
         await registrar(`Minuta editada: ${titulo}`);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import RegraDocumentos from './RegraDocumentos';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -150,6 +151,7 @@ export default function ExpedienteConfiguration({ organization }) {
 
     return (
         <div className="space-y-6">
+            <RegraDocumentos organization={organization} modulo="expedientes" />
             <Card>
                 <CardHeader>
                     <div className="flex items-center justify-between">

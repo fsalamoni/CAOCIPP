@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import RegraDocumentos from './RegraDocumentos';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -60,6 +61,7 @@ const DEFAULT_THIRD_PARTIES = ['Parceiro', 'Convenente', 'Outro Órgão Público
 export default function ParceriaConfiguration({ organization }) {
     return (
         <div className="space-y-6">
+            <RegraDocumentos organization={organization} modulo="parcerias" />
             <div className="bg-indigo-50/60 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-4 text-sm text-indigo-900 dark:text-indigo-100">
                 <div className="font-semibold mb-1">Configurações que valem para Parcerias (em outras abas):</div>
                 <ul className="list-disc pl-5 space-y-0.5 text-[13px] text-indigo-800 dark:text-indigo-200">

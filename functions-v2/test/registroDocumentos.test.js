@@ -67,6 +67,15 @@ test('rótulos: minuta, aprovado (assinado ou não) e anexo n de N na ordem', ()
     assert.equal(R.rotulo(docs[3], docs), 'Anexo 3 de 3', 'sem ordem gravada vai para o fim');
 });
 
+test('resumo para o Kanban: minutas abertas, aprovados, em correção e anexos', () => {
+    assert.deepEqual(R.resumoDocumentos([
+        { id: '1', papel: 'minuta', situacao: 'minuta', correcao: { motivo: 'x' } },
+        { id: '2', papel: 'minuta', situacao: 'aprovado' },
+        { id: '3', papel: 'anexo' }, { id: '4', papel: 'anexo' },
+    ]), { minutas: 1, aprovados: 1, em_correcao: 1, anexos: 2 });
+    assert.deepEqual(R.resumoDocumentos([]), { minutas: 0, aprovados: 0, em_correcao: 0, anexos: 0 });
+});
+
 test('nova ordem dos anexos: todos, uma vez cada', () => {
     assert.deepEqual(R.novaOrdem(['a', 'b', 'c'], ['c', 'a', 'b']), ['c', 'a', 'b']);
     assert.equal(R.novaOrdem(['a', 'b'], ['a', 'a']), null);

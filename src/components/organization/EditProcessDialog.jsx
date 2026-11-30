@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import DocumentosDoRegistro from '@/components/organization/DocumentosDoRegistro';
 import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import MatterCategorySelect from './MatterCategorySelect';
 import { useAuth } from '@/lib/FirebaseAuthContext';
@@ -58,6 +59,9 @@ export default function EditProcessDialog({ open, setOpen, process, members, onS
   const isCommentsOn = useFlag(FEATURE_FLAGS.PROCESS_COMMENTS.key);
   const isPresenceOn = useFlag(FEATURE_FLAGS.LIVE_PRESENCE.key);
   const showCollabTab = isCommentsOn || isPresenceOn;
+  // Minuta, anexos e documento aprovado: com o módulo ligado ou se o registro já tem documentos.
+  const showDocsTab = !!process?.id && (organization?.documentosRegistros?.processes?.enabled === true || Object.values(process?.documentos_resumo || {}).some((n) => n > 0));
+  const nAbas = 3 + (showCollabTab ? 1 : 0) + (showDocsTab ? 1 : 0);
   const isAccessAuditLogOn = useFlag(FEATURE_FLAGS.ACCESS_AUDIT_LOG.key);
 
   // Log de acesso e auditoria (flag `access_audit_log`): registra a abertura
@@ -418,10 +422,11 @@ export default function EditProcessDialog({ open, setOpen, process, members, onS
 
           <form onSubmit={handleSubmit} className="mt-4">
             <Tabs defaultValue="basic" className="w-full">
-              <TabsList className={cn('grid w-full', showCollabTab ? 'grid-cols-4' : 'grid-cols-3')}>
+              <TabsList className={cn('grid w-full', nAbas === 5 ? 'grid-cols-5' : nAbas === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
                 <TabsTrigger value="basic">Dados Básicos</TabsTrigger>
                 <TabsTrigger value="workflow">Fluxo de Trabalho</TabsTrigger>
                 <TabsTrigger value="archive">Revisão e Arquivo</TabsTrigger>
+                {showDocsTab && <TabsTrigger value="docs">Documentos</TabsTrigger>}
                 {showCollabTab && <TabsTrigger value="collab">Colaboração</TabsTrigger>}
               </TabsList>
 
@@ -768,6 +773,12 @@ export default function EditProcessDialog({ open, setOpen, process, members, onS
                   />
                 </div>
               </TabsContent>
+
+              {showDocsTab && (
+                <TabsContent value="docs" className="mt-4">
+                  <DocumentosDoRegistro orgId={organizationId || organization?.id} modulo="processes" registroId={process.id} />
+                </TabsContent>
+              )}
 
               {showCollabTab && (
                 <TabsContent value="collab" className="space-y-4 mt-4">

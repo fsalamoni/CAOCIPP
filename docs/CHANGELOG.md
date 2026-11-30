@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Documentos nas Consultas, Expedientes e Parcerias (telas)
+- Painel Administrativo → Consultas, Expedientes e Parcerias: cartão
+  "Documentos: minuta, anexos e aprovação" liga o módulo e define fases, quem
+  redige, quem aprova, atribuições e assinatura.
+- Editar Consulta, Expediente e Parceria ganham a aba **Documentos** (e cada
+  aditivo, a sua seção): redigir ou enviar a minuta, inserir anexos, ver,
+  baixar, aprovar, devolver, excluir e ordenar.
+- O card do Kanban mostra o resumo dos documentos do registro.
+
 ### 30/11/2026 — Documentos nas Consultas, Expedientes e Parcerias (servidor)
 - Nova function `registroDocumento`: minuta redigida ou enviada, anexos em
   ordem e documento aprovado (com ou sem a assinatura da plataforma) dentro do
@@ -14,7 +23,7 @@ cada mudança está nas mensagens de commit (`git log`).
   compactados quando compensa. Download em PDF, Word, Markdown, JSON, texto e
   o original.
 - Excluir o registro, o aditivo ou o órgão apaga também os arquivos.
-- A tela vem na etapa seguinte. Detalhes em `docs/DOCUMENTOS_REGISTROS.md`.
+- Detalhes em `docs/DOCUMENTOS_REGISTROS.md`.
 
 ### 30/11/2026 — Estrutura e equipes valem para todo o órgão
 - Órgãos internos, unidades e equipes (lotação, atribuição e gestão) saíram de

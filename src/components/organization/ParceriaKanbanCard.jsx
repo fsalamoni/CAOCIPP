@@ -1,4 +1,5 @@
 import React from 'react';
+import { ResumoDocumentos } from '@/components/organization/DocumentosDoRegistro';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from '@/components/ui/badge';
@@ -281,6 +282,7 @@ export default function ParceriaKanbanCard({
                         <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border ${pillClass}`}>
                             {status}
                         </span>
+                        {parceria?.documentos_resumo && <ResumoDocumentos resumo={parceria.documentos_resumo} />}
                         {isStageIndicatorOn && (() => {
                             const days = getDaysInCurrentStage(parceria, status, getParceriaField, stageTimeConfig.dayType);
                             if (days == null) return null;

@@ -47,7 +47,7 @@ As abas visíveis são calculadas em `getOrganizationTabs`
 | Aba | Conteúdo |
 |---|---|
 | **Informações Gerais** (`info`) | Dados do órgão e cartões de métricas configuráveis. Sempre presente. |
-| Painel / lista de **Consultas**, **Expedientes**, **Parcerias** | Ver documentos dos módulos. |
+| Painel / lista de **Consultas**, **Expedientes**, **Parcerias** | Ver documentos dos módulos. Com os documentos ligados no Painel Administrativo, o editar de cada registro tem a aba **Documentos** (minuta, anexos, aprovação), ver [DOCUMENTOS_REGISTROS.md](DOCUMENTOS_REGISTROS.md). |
 | **Jurimetria**, **Panorama** | Só com a flag global ligada e o módulo ativo no órgão. |
 | **Resumos Inteligentes** (`summary`) | Indicadores por período de Consultas e Expedientes (taxa de conclusão, tempo médio, urgentes, localidade, status, temporalidade em dias úteis, comparação com o período anterior). |
 | **Calendário de Vencimentos** (`calendar`) | Prazos dos três módulos de fluxo. Aparece se ao menos um deles estiver ativo. |

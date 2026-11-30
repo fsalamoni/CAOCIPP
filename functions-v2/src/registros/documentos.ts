@@ -10,7 +10,7 @@ import { docParaTexto, sanitizeDoc } from '../shared/documento';
 import type { No } from '../shared/documento';
 import { docParaMarkdown } from '../shared/markdown';
 import {
-    FORMATOS, MODULOS, NOME_MODULO, PERMISSAO_MODULO, anexosEmOrdem, nomeParaBaixar, novaOrdem, permissoesNaFase, rotulo, sanitizeConfig,
+    FORMATOS, MODULOS, NOME_MODULO, PERMISSAO_MODULO, anexosEmOrdem, nomeParaBaixar, novaOrdem, permissoesNaFase, resumoDocumentos, rotulo, sanitizeConfig,
 } from '../shared/registroDocumentos';
 import type { ConfigDocumentos, DocResumo, Formato, Modulo } from '../shared/registroDocumentos';
 import { camposDoConteudo, copiaDoConteudo, entregar, gravarOriginal, lerArquivoEnviado, lerConteudo, lerOriginal, semApagar } from '../secretaria/arquivos';
@@ -139,15 +139,15 @@ export const registroDocumento = onCall<Pedido>(
         };
         const agora = new Date();
         const agoraIso = agora.toISOString();
-        // Registro no histórico do registro (mesmo formato do activity_log); nunca falha o ato.
+        const todos = async () => (await docsCol.get()).docs.map((d) => ({ id: d.id, ...d.data() } as DocResumo & Record<string, unknown>));
+        // Registro no histórico do registro (mesmo formato do activity_log) e o resumo que o Kanban mostra; nunca falha o ato.
         const registrar = async (acao: string) => {
             const entrada = { date: agoraIso.slice(0, 10), time: agora.toTimeString().split(' ')[0], user_id: uid, user_name: userName, action: acao, timestamp: agoraIso };
             try {
-                await alvoRef.update({ activity_log: FieldValue.arrayUnion(entrada) });
+                await alvoRef.update({ activity_log: FieldValue.arrayUnion(entrada), documentos_resumo: resumoDocumentos(await todos()) });
                 await alvoRef.collection('history').doc(historyEntryId(entrada)).set({ ...entrada, created_at: FieldValue.serverTimestamp() });
             } catch (e) { console.error('[registroDocumento] histórico', regId, e); }
         };
-        const todos = async () => (await docsCol.get()).docs.map((d) => ({ id: d.id, ...d.data() } as DocResumo & Record<string, unknown>));
 
         if (p.action === 'listar') {
             const docs = await todos();
@@ -304,7 +304,7 @@ export const registroDocumento = onCall<Pedido>(
                 if (anterior) tx.set(ref.collection('versoes').doc(), { ...anterior, ...(converte ? {} : copiaDoConteudo(doc)), substituida_em: agoraIso, substituida_por: userName });
                 const t = texto(p.titulo) || String(doc.titulo);
                 tx.update(ref, {
-                    ...campos, sha256: novoSha, titulo: t, editado_em: agoraIso, editado_por: uid, editado_por_nome: userName,
+                    ...campos, sha256: novoSha, titulo: t, ...(texto(p.tipo, 60) ? { tipo: texto(p.tipo, 60) } : {}), editado_em: agoraIso, editado_por: uid, editado_por_nome: userName,
                     ...(anterior ? { versoes_qtd: FieldValue.increment(1) } : {}),
                     ...(converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: FieldValue.delete(), nome_arquivo: FieldValue.delete(), storage_path: FieldValue.delete(), compactado: FieldValue.delete(), tamanho: FieldValue.delete(), tamanho_armazenado: FieldValue.delete(), leitura_path: FieldValue.delete(), leitura_tamanho: FieldValue.delete() } : {}),
                     // Corrigida: a devolução fica no histórico do documento.
