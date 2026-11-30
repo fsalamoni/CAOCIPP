@@ -1,0 +1,99 @@
+# Documentos nas Consultas, Expedientes e Parcerias
+
+Minuta, anexos e documento aprovado dentro do próprio registro, como no
+Processo Eletrônico. Ligado por módulo; desligado por padrão.
+
+- Servidor: `functions-v2/src/registros/documentos.ts` (function `registroDocumento`)
+- Regras puras e testadas: `functions-v2/src/shared/registroDocumentos.ts`
+  (`test/registroDocumentos.test.js`)
+- Markdown: `functions-v2/src/shared/markdown.ts`
+- E2E nos emuladores: `scripts/e2e-documentos-registros.mjs`
+
+Situação em 30/11/2026: o servidor está pronto (etapa 3). A tela (ficha do
+registro, editor, envio, aprovação, Kanban) é a etapa 4.
+
+## Onde ficam
+
+| O quê | Onde |
+|---|---|
+| Configuração | `organizations/{órgão}.documentosRegistros.{processes\|expedientes\|parcerias}` |
+| Documento | `{processes\|expedientes\|parcerias}/{id}/documentos/{doc}`; aditivo de Parceria: `parcerias/{id}/aditivos/{aditivo}/documentos/{doc}` |
+| Redação anterior | `.../documentos/{doc}/versoes/{v}` |
+| Arquivos | Storage, `registros/{órgão}/{módulo}/{id}[/aditivos/{aditivo}]/{doc}` |
+
+A subcoleção `documentos` não aparece no `firestore.rules`, então o navegador
+não a lê nem grava; o `storage.rules` nega tudo fora da área de espera dos
+envios. Tudo passa pela function, que confere vínculo ativo com o órgão,
+registro do mesmo órgão, fase e atribuição.
+
+## Configuração (por módulo)
+
+Ação `salvarConfig`, só para o criador ou quem tem a atribuição do módulo
+(`manage_matters`, `configure_expedientes`, `configure_parcerias`). Fica no
+registro de auditoria (`UPDATE_DOCUMENTOS_REGISTROS`).
+
+| Campo | Valores | Padrão |
+|---|---|---|
+| `enabled` | ligado ou não | desligado |
+| `fases_elaboracao` | fases do módulo onde se redige e envia | Em elaboração (Consultas e Expedientes; o Kanban a chama de Em Análise); Em análise (Parcerias) |
+| `fases_aprovacao` | fases onde se aprova | Em revisão |
+| `quem_redige` | `responsavel` (só o responsável), `equipe` (responsável e quem está lotado com ele numa unidade), `membros` | `equipe` |
+| `atribuicoes_redige` | atribuições da Estrutura e equipes que também redigem | nenhuma |
+| `quem_aprova` | `gestor` (gestor de uma unidade onde o responsável está lotado), `decisoria` (função decisória), `membros` | `gestor` |
+| `atribuicoes_aprova` | atribuições que também aprovam | nenhuma |
+| `assinatura` | `nao`, `opcional` (quem aprova escolhe), `obrigatoria` | `opcional` |
+
+Quem configura o módulo (e o criador) redige e aprova sempre que a fase
+permite. Na fase de aprovação, quem aprova também ajusta a minuta e insere
+anexos, como no Processo Eletrônico. A fase é a calculada pelo Kanban
+(`calculateStatus`, `calculateParceriaStatus`), do registro ou do aditivo.
+
+## O que se faz
+
+| Ação | Quem | O que acontece |
+|---|---|---|
+| `listar` | qualquer membro | Documentos com o rótulo, a fase, a regra e o que a pessoa pode fazer |
+| `criarMinuta` | quem redige | Minuta no editor (JSON do editor, saneado; no banco até 700 KB, acima disso compactado no Storage) |
+| `upload` | quem redige | Arquivo até 50 MB como **minuta** ou **anexo**. O original fica intacto (SHA-256 do original; gzip sem perda quando economiza 5%) e ganha uma versão de leitura em PDF |
+| `converter`, `paraEditor` | quem redige | Traz um arquivo, ou a minuta enviada, para o editor, sem gravar |
+| `editarMinuta` | quem redige | Salva o texto. Arquivo aberto no editor vira texto e o original fica como versão anterior; texto de outra pessoa também fica guardado. Se a minuta estava devolvida, a devolução vai para `correcao_anterior` |
+| `ordenarAnexos` | quem redige | Nova ordem, com todos os anexos uma vez cada |
+| `excluir` | quem inseriu, quem aprova ou quem configura | Só o que não foi aprovado. Os anexos que ficam voltam a 1, 2, 3 |
+| `aprovar` | quem aprova | A minuta vira **documento aprovado** e não muda mais. Com assinatura (regra do órgão), grava a assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): conta, data, SHA-256 do conteúdo e um código |
+| `devolver` | quem aprova | Pede correção com o motivo; a minuta segue editável |
+| `baixar` | qualquer membro | `original` (arquivo enviado, byte a byte), `pdf`, `docx`, `md`, `json`, `txt` |
+
+Cada ato entra no histórico do registro (`activity_log` e `history`).
+
+## Rótulos
+
+- **Minuta**: o PDF da minuta do editor sai com a marca d'água MINUTA.
+- **Documento aprovado** ou **Documento aprovado e assinado**: o PDF do
+  editor traz o bloco de assinatura; o do arquivo enviado ganha, no fim, uma
+  folha com quem assinou, quando, o SHA-256 do original e o código (o arquivo
+  original não muda).
+- **Anexo n de N**, na ordem definida.
+
+O nome do arquivo baixado leva o rótulo na frente (ex.: `Anexo 2 de 3 - Ofício.pdf`).
+
+## Formatos
+
+- Documento do editor: PDF (com o papel timbrado do órgão configurado no
+  Processo Eletrônico, se houver), Word, Markdown, JSON (metadados e o
+  conteúdo do editor) e texto.
+- Arquivo enviado: o original; PDF (o próprio PDF, ou a versão de leitura);
+  Word (o próprio .docx, ou convertido); Markdown, JSON e texto convertidos
+  pelo mesmo conversor do editor. Se a conversão falhar, a mensagem pede o
+  original.
+
+## Exclusões
+
+Excluir o registro, o aditivo ou o órgão apaga também os arquivos (os
+documentos do banco já saíam com o `recursiveDelete`). Limpar os dados do
+órgão (só Consultas) apaga os arquivos das Consultas.
+
+## Limites conhecidos
+
+- O código da assinatura ainda não tem página pública de conferência (etapa 5).
+- Avisos a quem aprova e a quem redigiu ainda não existem (etapa 5).
+- A retenção e a anonimização do órgão não olham os documentos.

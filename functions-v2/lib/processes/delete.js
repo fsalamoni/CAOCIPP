@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteProcess = void 0;
 const admin = require("firebase-admin");
+const arquivosDoRegistro_1 = require("../registros/arquivosDoRegistro");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const permissions_1 = require("../shared/permissions");
@@ -47,6 +48,7 @@ exports.deleteProcess = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
     // permanentemente inacessíveis, sem nenhuma forma de limpeza depois).
     const depois = await (0, aditivos_1.conferirExclusao)('processes', organizationId, id, processSnap.data() || {});
     await db.recursiveDelete(processRef);
+    await (0, arquivosDoRegistro_1.apagarArquivosDoRegistro)(organizationId, 'processes', id);
     if (depois)
         await depois(userId, request.auth.token.name || 'Usuário desconhecido');
     // 4. Update stats

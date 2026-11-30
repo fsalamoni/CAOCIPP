@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { apagarArquivosDoRegistro } from '../registros/arquivosDoRegistro';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { hasOrgPermission, MembershipLike } from '../shared/permissions';
@@ -57,6 +58,7 @@ export const deleteProcess = onCall<DeleteProcessRequest>(
         // permanentemente inacessíveis, sem nenhuma forma de limpeza depois).
         const depois = await conferirExclusao('processes', organizationId, id, processSnap.data() || {});
         await db.recursiveDelete(processRef);
+        await apagarArquivosDoRegistro(organizationId, 'processes', id);
         if (depois) await depois(userId, request.auth.token.name || 'Usuário desconhecido');
 
         // 4. Update stats

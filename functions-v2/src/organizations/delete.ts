@@ -170,6 +170,8 @@ export const deleteOrganization = onCall<DeleteOrganizationRequest>(
         await db.recursiveDelete(orgRef, bulkWriter);
 
         await bulkWriter.close();
+        // Arquivos dos documentos de Consultas, Expedientes e Parcerias do órgão.
+        await admin.storage().bucket().deleteFiles({ prefix: `registros/${organizationId}/` }).catch((e) => console.warn('[DeleteOrg] arquivos dos registros', e));
 
         // 6. Registro de auditoria (mantido para rastreabilidade).
         await db.collection('auditLogs').add({

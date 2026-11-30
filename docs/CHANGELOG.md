@@ -5,6 +5,17 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Documentos nas Consultas, Expedientes e Parcerias (servidor)
+- Nova function `registroDocumento`: minuta redigida ou enviada, anexos em
+  ordem e documento aprovado (com ou sem a assinatura da plataforma) dentro do
+  registro e do aditivo de Parceria. Chave e regras por módulo (fases, quem
+  redige, quem aprova, assinatura), desligada por padrão.
+- O arquivo enviado fica intacto; o texto do editor e os arquivos vão
+  compactados quando compensa. Download em PDF, Word, Markdown, JSON, texto e
+  o original.
+- Excluir o registro, o aditivo ou o órgão apaga também os arquivos.
+- A tela vem na etapa seguinte. Detalhes em `docs/DOCUMENTOS_REGISTROS.md`.
+
 ### 30/11/2026 — Estrutura e equipes valem para todo o órgão
 - Órgãos internos, unidades e equipes (lotação, atribuição e gestão) saíram de
   dentro do Processo Eletrônico e viraram a seção **Estrutura e equipes** do

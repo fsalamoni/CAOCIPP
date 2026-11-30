@@ -74,6 +74,8 @@ export const clearOrganizationData = onCall<ClearDataRequest>(
             }
         }
         await bulkWriter.close();
+        // Arquivos dos documentos das Consultas apagadas (minutas e anexos).
+        await admin.storage().bucket().deleteFiles({ prefix: `registros/${organizationId}/processes/` }).catch((e) => console.warn('[ClearData] arquivos', e));
 
         // 4. Reset organization stats
         await db.collection('organizations').doc(organizationId).update({
