@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { calculateParceriaStatus, calculateStatus } from '../shared/status';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { hasOrgPermission } from '../shared/permissions';
-import { lotacoesDe } from '../shared/secretaria';
+import { lotacoesDe, unidadeDecide } from '../shared/secretaria';
 import { PERMISSAO_MODULO, podeAprovar, sanitizeConfig } from '../shared/registroDocumentos';
 import type { ConfigDocumentos, Modulo } from '../shared/registroDocumentos';
 
@@ -27,7 +27,7 @@ export async function aprovadores(db: admin.firestore.Firestore, orgId: string, 
         db.collection('userOrganizations').where('organization_id', '==', orgId).get(),
         db.collection('secUnidades').where('organization_id', '==', orgId).get(),
     ]);
-    const unidades = uns.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: lotacoesDe(u) }));
+    const unidades = uns.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: lotacoesDe(u), decide: unidadeDecide(u) }));
     const ativos = mems.docs.map((d) => d.data()).filter((x) => !vinculoBloqueado(x));
     const pelaRegra = ativos.filter((x) => podeAprovar(cfg, { uid: String(x.user_id), admin: false, funcao: String(x.function || ''), responsavel: (alvo.responsible_user_id as string) || null, unidades }));
     const lista = pelaRegra.length ? pelaRegra : ativos.filter((x) => hasOrgPermission(x as never, PERMISSAO_MODULO[m]));

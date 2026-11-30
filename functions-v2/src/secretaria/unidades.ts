@@ -373,10 +373,10 @@ export async function aceitarConviteEquipe(auth: { uid: string; token: Record<st
         const orgId = d.organization_id as string;
         const unRef = db.collection(COL.unidades).doc(d.unidade_id);
         const memRef = db.collection('userOrganizations').doc(`${auth.uid}_${orgId}`);
-        const [un, mem, perfil] = await Promise.all([tx.get(unRef), tx.get(memRef), tx.get(db.collection('users').doc(auth.uid))]);
+        const [un, mem] = await Promise.all([tx.get(unRef), tx.get(memRef)]);
         const u = un.data();
         if (!u || u.ativa === false) throw new HttpsError('failed-precondition', 'A unidade do convite não está mais ativa');
-        const funcao = String(perfil.data()?.function || '').trim() || 'Membro';
+        const funcao = 'Membro'; // a função é dada pela gestão do órgão em Membros
         if (!mem.exists) {
             tx.set(memRef, {
                 id: `${auth.uid}_${orgId}`, user_id: auth.uid, organization_id: orgId, user_email: email, user_name: nome,

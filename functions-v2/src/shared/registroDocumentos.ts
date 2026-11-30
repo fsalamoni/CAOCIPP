@@ -83,12 +83,12 @@ export interface QuemAge {
     uid: string;
     /** Criador do órgão ou quem configura o módulo: redige e aprova em qualquer fase de elaboração ou aprovação. */
     admin: boolean;
-    /** Função do membro (secretaria, assessoria, decisória). */
+    /** Função do membro (secretaria, assessoria, decisória), definida pela gestão do órgão em Membros. */
     funcao?: string;
     /** Responsável pelo registro (ou pelo aditivo). */
     responsavel?: string | null;
     /** Equipes das unidades ativas (Estrutura e equipes). */
-    unidades: Array<{ lotacoes: Lotacao[] }>;
+    unidades: Array<{ lotacoes: Lotacao[]; decide?: boolean }>;
 }
 
 const minhasAtribuicoes = (q: QuemAge) => q.unidades.flatMap((u) => u.lotacoes).filter((l) => l.uid === q.uid).map((l) => (l.atribuicao || '').trim().toLocaleLowerCase('pt-BR')).filter(Boolean);
@@ -111,7 +111,11 @@ export function podeAprovar(cfg: ConfigDocumentos, q: QuemAge): boolean {
     if (q.admin) return true;
     if (temAtribuicao(q, cfg.atribuicoes_aprova)) return true;
     if (cfg.quem_aprova === 'membros') return true;
-    if (cfg.quem_aprova === 'decisoria') return (q.funcao || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === 'decisoria';
+    // Decisória: a função dada em Membros ou a gestão de uma unidade que decide (Estrutura e equipes; padrão: gabinete).
+    if (cfg.quem_aprova === 'decisoria') {
+        return (q.funcao || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === 'decisoria'
+            || q.unidades.some((u) => u.decide === true && u.lotacoes.some((l) => l.uid === q.uid && l.gestor === true));
+    }
     return doResponsavel(q).some((u) => u.lotacoes.some((l) => l.uid === q.uid && l.gestor === true));
 }
 

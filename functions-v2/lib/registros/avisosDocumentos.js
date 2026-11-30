@@ -28,7 +28,7 @@ async function aprovadores(db, orgId, m, cfg, alvo) {
         db.collection('userOrganizations').where('organization_id', '==', orgId).get(),
         db.collection('secUnidades').where('organization_id', '==', orgId).get(),
     ]);
-    const unidades = uns.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: (0, secretaria_1.lotacoesDe)(u) }));
+    const unidades = uns.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: (0, secretaria_1.lotacoesDe)(u), decide: (0, secretaria_1.unidadeDecide)(u) }));
     const ativos = mems.docs.map((d) => d.data()).filter((x) => !(0, vinculo_1.vinculoBloqueado)(x));
     const pelaRegra = ativos.filter((x) => (0, registroDocumentos_1.podeAprovar)(cfg, { uid: String(x.user_id), admin: false, funcao: String(x.function || ''), responsavel: alvo.responsible_user_id || null, unidades }));
     const lista = pelaRegra.length ? pelaRegra : ativos.filter((x) => (0, permissions_1.hasOrgPermission)(x, registroDocumentos_1.PERMISSAO_MODULO[m]));

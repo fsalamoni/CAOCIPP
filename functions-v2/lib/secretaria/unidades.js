@@ -374,7 +374,7 @@ async function aceitarConviteEquipe(auth, token) {
     const email = String(auth.token.email || '').toLowerCase();
     const nome = (0, normalization_1.formatPersonName)(String(auth.token.name || '')) || email;
     const r = await db.runTransaction(async (tx) => {
-        var _a, _b;
+        var _a;
         const d = (await tx.get(ref)).data();
         if (!d)
             throw new https_1.HttpsError('not-found', 'Convite não encontrado');
@@ -387,11 +387,11 @@ async function aceitarConviteEquipe(auth, token) {
         const orgId = d.organization_id;
         const unRef = db.collection(context_1.COL.unidades).doc(d.unidade_id);
         const memRef = db.collection('userOrganizations').doc(`${auth.uid}_${orgId}`);
-        const [un, mem, perfil] = await Promise.all([tx.get(unRef), tx.get(memRef), tx.get(db.collection('users').doc(auth.uid))]);
+        const [un, mem] = await Promise.all([tx.get(unRef), tx.get(memRef)]);
         const u = un.data();
         if (!u || u.ativa === false)
             throw new https_1.HttpsError('failed-precondition', 'A unidade do convite não está mais ativa');
-        const funcao = String(((_a = perfil.data()) === null || _a === void 0 ? void 0 : _a.function) || '').trim() || 'Membro';
+        const funcao = 'Membro'; // a função é dada pela gestão do órgão em Membros
         if (!mem.exists) {
             tx.set(memRef, {
                 id: `${auth.uid}_${orgId}`, user_id: auth.uid, organization_id: orgId, user_email: email, user_name: nome,
@@ -399,7 +399,7 @@ async function aceitarConviteEquipe(auth, token) {
             });
             tx.update(db.collection('organizations').doc(orgId), { 'stats.members_count': firestore_1.FieldValue.increment(1) });
         }
-        else if (((_b = mem.data()) === null || _b === void 0 ? void 0 : _b.active) === false) {
+        else if (((_a = mem.data()) === null || _a === void 0 ? void 0 : _a.active) === false) {
             tx.update(memRef, { active: true, role: 'member', joined_at: firestore_1.FieldValue.serverTimestamp(), left_at: firestore_1.FieldValue.delete() });
             tx.update(db.collection('organizations').doc(orgId), { 'stats.members_count': firestore_1.FieldValue.increment(1) });
         }

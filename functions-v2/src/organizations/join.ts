@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { formatPersonName } from '../shared/normalization';
 import { exigirContaLiberada, orgSuspensa } from '../shared/vinculo';
@@ -65,19 +66,8 @@ export const joinOrganization = onCall<JoinOrgRequest>(
                     throw new HttpsError('failed-precondition', 'Este órgão está suspenso pela administração da plataforma e não aceita novos membros agora.');
                 }
 
-                // 2. Puxar a função do "meu perfil" (users/{userId}.function) —
-                //    a mesma fonte que /Profile usa. Se o usuário preencheu a
-                //    função no meu perfil, ela vira a função deste member; se
-                //    não preencheu, fallback para "Membro". O member.function
-                //    deixa de ser o genérico "Membro" quando o usuário já tem
-                //    uma função real definida, evitando que o admin precise
-                //    re-cadastrar manualmente.
-                const userProfileRef = db.collection('users').doc(userId);
-                const userProfileDoc = await transaction.get(userProfileRef);
-                const profileFunction = userProfileDoc.exists
-                    ? String(userProfileDoc.get('function') || '').trim()
-                    : '';
-                const memberFunction = profileFunction || 'Membro';
+                // 2. A função no órgão é dada pela gestão (Membros); quem entra começa como "Membro".
+                const memberFunction = 'Membro';
 
                 // 3. Check if already a member
                 const membershipRef = db.collection('userOrganizations').doc(`${userId}_${orgId}`);
@@ -104,8 +94,8 @@ export const joinOrganization = onCall<JoinOrgRequest>(
                         // But if we don't, it looks like they were always there.
                         // Simple approach: Overwrite joined_at to now (new term).
                         // And clear left_at.
-                        joined_at: admin.firestore.FieldValue.serverTimestamp(),
-                        left_at: admin.firestore.FieldValue.delete()
+                        joined_at: FieldValue.serverTimestamp(),
+                        left_at: FieldValue.delete()
                     });
                 } else {
                     // 4. Create new membership
@@ -118,13 +108,13 @@ export const joinOrganization = onCall<JoinOrgRequest>(
                         role: 'member',
                         function: memberFunction,
                         active: true, // Mark as active
-                        joined_at: admin.firestore.FieldValue.serverTimestamp()
+                        joined_at: FieldValue.serverTimestamp()
                     });
                 }
 
                 // 4. Update organization stats
                 transaction.update(orgDoc.ref, {
-                    'stats.members_count': admin.firestore.FieldValue.increment(1)
+                    'stats.members_count': FieldValue.increment(1)
                 });
 
                 return { orgId, orgName: orgData.name };
@@ -137,7 +127,7 @@ export const joinOrganization = onCall<JoinOrgRequest>(
                 user_name: userName,
                 action: 'JOIN_ORGANIZATION',
                 details: { invite_code: inviteCode },
-                timestamp: admin.firestore.FieldValue.serverTimestamp()
+                timestamp: FieldValue.serverTimestamp()
             });
 
             return {

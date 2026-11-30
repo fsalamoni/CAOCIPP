@@ -25,7 +25,8 @@ import {
 import { toast } from 'sonner';
 import { isValid } from 'date-fns';
 import { computeStageAverages, resolveStageTimeConfig } from '@/lib/stageTime';
-import { safeLower } from '@/lib/stringUtils';
+import { papeisDoMembro } from '@/lib/estruturaOrgao';
+import { useEstrutura } from '@/hooks/useEstrutura';
 import {
     calculateParceriaDerivedStatus,
     getParceriaField,
@@ -312,23 +313,14 @@ export default function ParceriaKanbanBoard({
         return Array.from(set).sort((a, b) => b - a);
     }, [parcerias, currentYear]);
 
-    // Lista de pessoas que podem ser "responsáveis" por uma Parceria.
-    // Mesma heurística que ExpedienteKanbanBoard: o filtro por função
-    // "assessor"/"assessoria" ajuda quando o órgão tem vários tipos de
-    // membros, mas se a lista resultante vier vazia (caso comum: o admin
-    // do órgão ainda não atualizou as funções, ou os membros têm a função
-    // definida no "meu perfil" mas o member.function está desatualizado),
-    // caímos no fallback: TODOS os membros ativos do órgão podem ser
-    // escolhidos — o Kanban não tem como saber melhor do que o usuário
-    // quem pode receber uma Parceria nova.
+    // Lista de pessoas que podem ser "responsáveis" por uma Parceria: a
+    // assessoria (função dada em Membros ou lotação da Estrutura e equipes) ou,
+    // se ninguém for assim, todos os membros ativos do órgão.
+    const estrutura = useEstrutura(organization?.id);
     const assessors = useMemo(() => {
-        const fnFiltered = members.filter((m) => {
-            const fn = safeLower(m.function);
-            return fn.includes('assessor') || fn.includes('assessoria');
-        });
-        if (fnFiltered.length > 0) return fnFiltered;
-        return members.filter((m) => m.active !== false);
-    }, [members]);
+        const daAssessoria = members.filter((m) => papeisDoMembro(m, estrutura).assessoria);
+        return daAssessoria.length ? daAssessoria : members.filter((m) => m.active !== false);
+    }, [members, estrutura]);
 
     // Config do Indicador de Tempo (Painel Administrativo → Indicador de
     // Tempo). Mesmo padrão de ExpedienteKanbanBoard.

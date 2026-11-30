@@ -41,6 +41,12 @@ test('quem aprova: gestor da unidade do responsável, função decisória, todos
     assert.equal(R.podeAprovar({ ...cfg, quem_aprova: 'decisoria' }, q('x', { funcao: 'decisória' })), true);
     assert.equal(R.podeAprovar({ ...cfg, quem_aprova: 'decisoria' }, q('chefe', { funcao: 'assessoria' })), false);
     assert.equal(R.podeAprovar({ ...cfg, atribuicoes_aprova: ['Coordenador'] }, q('outro')), true);
+    // Decisória também pela gestão de unidade que decide (gabinete), não por estar só lotado nela.
+    const gab = [...unidades, { decide: true, lotacoes: [{ uid: 'promotor', gestor: true }, { uid: 'assessor' }] }];
+    const dec = { ...cfg, quem_aprova: 'decisoria' };
+    assert.equal(R.podeAprovar(dec, q('promotor', { unidades: gab })), true);
+    assert.equal(R.podeAprovar(dec, q('assessor', { unidades: gab })), false);
+    assert.equal(R.podeAprovar(dec, q('outro', { unidades: gab })), false, 'gestor de unidade que não decide');
 });
 
 test('fase: redige na elaboração, aprova (e ajusta) na aprovação, nada com o módulo desligado', () => {

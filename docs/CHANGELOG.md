@@ -5,6 +5,20 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Função da pessoa pela gestão do órgão e pelas lotações
+- O Perfil não tem mais o campo "Função": a função no órgão (secretaria,
+  assessoria, decisória) é dada pela gestão em Membros. O servidor ignora a
+  função enviada pelo Perfil e não a copia mais para o órgão ao entrar, criar
+  órgão ou aceitar convite de equipe. As funções já gravadas continuam valendo.
+- Os painéis de Consultas, Expedientes e Parcerias e o início somam à função as
+  lotações da Estrutura e equipes: unidade de assessoria ou atribuição de
+  assessor entram na lista de assessores; gestão de unidade que decide
+  (gabinete) ou atribuição de promotor/procurador contam como decisória. Sem
+  assessor nenhum, a lista mostra todos os membros ativos, como já era em
+  Parcerias.
+- Aprovação de minutas com a regra "função decisória": vale também quem gere
+  uma unidade que decide.
+
 ### 30/11/2026 — Documentos nos registros: avisos e conferência da assinatura
 - Sino avisa quem aprova quando a Consulta, o Expediente, a Parceria ou o
   aditivo entra na revisão com minuta; avisa quem inseriu quando a minuta é

@@ -56,3 +56,25 @@ export function responsaveisPorUnidade(members, estado) {
         .map((g) => ({ ...g, membros: (members || []).filter((m) => (grupo.get(m.user_id) || '') === g.id) }))
         .filter((g) => g.membros.length);
 }
+
+const semAcento = (v) => (typeof v === 'string' ? v : '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * Papéis da pessoa nos painéis (assessoria, secretaria, decisória), somando a
+ * função dada pela gestão em Membros e as lotações da Estrutura e equipes:
+ * unidade do tipo assessoria ou atribuição com "assessor" contam como
+ * assessoria; gestão de unidade que decide (padrão: gabinete) ou atribuição de
+ * promotor/procurador, como decisória. Sem estrutura, vale só a função.
+ */
+export function papeisDoMembro(member, estado) {
+    const uid = member?.user_id;
+    const lot = (estado?.unidades || []).filter((u) => u.ativa !== false)
+        .flatMap((u) => (u.lotacoes || []).filter((l) => l.uid === uid).map((l) => ({ u, l })));
+    const textos = [member?.function, ...lot.map((x) => x.l.atribuicao)].map(semAcento);
+    const tem = (re) => textos.some((t) => re.test(t));
+    return {
+        assessoria: tem(/assessor/) || lot.some((x) => x.u.tipo === 'assessoria'),
+        secretaria: tem(/secretari|apoio/),
+        decisoria: tem(/decis|promotor|procurador/) || lot.some((x) => x.u.decide === true && x.l.gestor === true),
+    };
+}

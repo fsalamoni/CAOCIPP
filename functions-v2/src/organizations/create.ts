@@ -83,17 +83,9 @@ export const createOrganization = onCall<CreateOrgRequest>(
 
         await orgRef.set(organization);
 
-        // Add creator as member. A "função" (texto livre) do member é puxada
-        // do "meu perfil" (users/{userId}.function) quando existir — assim
-        // o admin do órgão vê a função real do criador (ex.: "Procurador",
-        // "Assessor") em vez de um genérico "Criador" que polui a UX. O
-        // "role" (creator/admin/member/owner) é separado e continua sendo
-        // o que governa permissões.
-        const userProfileSnap = await db.collection('users').doc(userId).get();
-        const profileFunction = userProfileSnap.exists
-            ? String(userProfileSnap.get('function') || '').trim()
-            : '';
-        const memberFunction = profileFunction || 'Criador';
+        // Add creator as member. A função no órgão é dada pela gestão (Membros), não pelo Perfil;
+        // o "role" (creator/admin/member/owner) é que governa permissões.
+        const memberFunction = 'Criador';
 
         const membershipRef = db.collection('userOrganizations').doc(`${userId}_${orgRef.id}`);
         await membershipRef.set({

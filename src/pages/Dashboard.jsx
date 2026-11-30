@@ -35,6 +35,8 @@ import { parseLocalDate, calculateBusinessDays } from '@/lib/dateUtils';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import MinimalBarList from '@/components/ui/MinimalBarList';
+import { papeisDoMembro } from '@/lib/estruturaOrgao';
+import { useEstrutura } from '@/hooks/useEstrutura';
 import {
   PieChart,
   Pie,
@@ -305,10 +307,9 @@ function UserOrganDashboard({ organization, user, visibleWidgets = DEFAULT_WIDGE
   }, [isGoalsOn, goalsConfig, myProcesses, myExpedientes]);
 
   // Normalize function name
-  const userFunc = (organization.userFunction && typeof organization.userFunction === 'string' ? organization.userFunction : '').toLowerCase();
-  const isAssessor = userFunc.includes('assessor') || userFunc.includes('assessoria');
-  const isSecretaria = userFunc.includes('secretaria') || userFunc.includes('apoio');
-  const isDecisor = userFunc.includes('decisor') || userFunc.includes('decisória') || userFunc.includes('promotor') || userFunc.includes('procurador');
+  // Papel pela função dada em Membros somada às lotações da Estrutura e equipes.
+  const estrutura = useEstrutura(organization.id);
+  const { secretaria: isSecretaria, decisoria: isDecisor } = papeisDoMembro({ user_id: user?.uid, function: organization.userFunction }, estrutura);
 
   // Available years for filter
   const years = useMemo(() => {

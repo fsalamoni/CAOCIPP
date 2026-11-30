@@ -89,7 +89,7 @@ Os demais módulos estão integrados ao produto.
 | `/` e `/Landing` | Apresentação e login com Google. |
 | `/Dashboard` | Painel inicial do usuário, com KPIs e atividades de todos os seus órgãos. |
 | `/Organization?id=…&tab=…` | Página do órgão; a aba ativa fica na URL (`tab=kanban`, `processes`, `parcerias`, `admin` etc.). |
-| `/Profile` | Perfil do usuário (nome, função, e-mail de notificação, preferências). |
+| `/Profile` | Perfil do usuário (nome, e-mail de notificação, preferências). A função no órgão é dada pela gestão, em Membros. |
 | `/ProcessoEletronico?org=…` | Processo Eletrônico do órgão (processos, documentos, prazos, sessões). O endereço antigo `/Secretaria` redireciona. |
 | `/MeusProcessosEletronicos` | Processos eletrônicos de todos os órgãos em que a pessoa trabalha. |
 | `/Portal` | Portal das partes e advogados (login Google ou e-mail e senha). |
