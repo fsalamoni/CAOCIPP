@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { createExpediente } from '@/services/functionsService';
 import { Button } from '@/components/ui/button';
@@ -218,11 +219,7 @@ export default function CreateExpedienteDialog({ open, setOpen, organization, me
                   <SelectValue placeholder="Selecione o responsável" />
                 </SelectTrigger>
                 <SelectContent>
-                  {members.map(member => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.user_name} {member.function && `(${member.function})`}
-                    </SelectItem>
-                  ))}
+                  <ItensResponsavel orgId={organization?.id} members={members} rotulo={(member) => <>{member.user_name} {member.function && `(${member.function})`}</>} />
                 </SelectContent>
               </Select>
             </div>

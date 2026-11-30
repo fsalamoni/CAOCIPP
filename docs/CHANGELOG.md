@@ -15,6 +15,11 @@ cada mudança está nas mensagens de commit (`git log`).
   estrutura e as equipes, sem configurar o PE nem ver processos.
 - A lista de membros mostra a lotação de cada pessoa. Pedir lotação e
   convidar para a equipe não dependem mais do PE ligado.
+- Todo membro vê a Estrutura e equipes nas Informações Gerais do órgão, pede
+  lotação ali e, se gere uma unidade, monta a equipe sem abrir o PE.
+- Em Consultas, Expedientes e Parcerias, a escolha do responsável vem
+  agrupada pela unidade de lotação.
+- A Estrutura e equipes avisa das lotações de quem saiu do órgão.
 
 ### 28/11/2026 — Jurimetria: a página volta a abrir
 - A página da Jurimetria quebrava ao abrir ("Cannot access 'A' before

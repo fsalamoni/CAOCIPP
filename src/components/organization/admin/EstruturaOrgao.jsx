@@ -12,7 +12,7 @@ import EstruturaOrgaos from '@/components/secretaria/Orgaos';
 import GestaoUnidade, { NovaUnidade } from '@/components/secretaria/GestaoUnidade';
 import { CartaoUnidade } from '@/components/secretaria/ConfiguracaoProcessoEletronico';
 import { TIPOS_UNIDADE } from '@/components/secretaria/comum';
-import { lotacoesPorPessoa, resumoEstrutura } from '@/lib/estruturaOrgao';
+import { lotacoesDeExMembros, lotacoesPorPessoa, resumoEstrutura } from '@/lib/estruturaOrgao';
 
 const ABAS = ['organograma', 'unidades', 'pessoas'];
 
@@ -150,6 +150,7 @@ function Pessoas({ orgId, estado, estadoPE }) {
     const [soSem, setSoSem] = useState(false);
     const [aberta, setAberta] = useState(null);
     const linhas = useMemo(() => lotacoesPorPessoa(estado), [estado]);
+    const ex = useMemo(() => lotacoesDeExMembros(estado), [estado]);
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
     const vistas = linhas.filter((l) => (!soSem || l.lotacoes.length === 0)
         && (!termo || `${l.nome} ${l.email} ${l.lotacoes.map((x) => `${x.unidade} ${x.atribuicao}`).join(' ')}`.toLocaleLowerCase('pt-BR').includes(termo)));
@@ -169,6 +170,16 @@ function Pessoas({ orgId, estado, estadoPE }) {
                         <input type="checkbox" checked={soSem} onChange={(e) => setSoSem(e.target.checked)} className="h-4 w-4" /> Só quem está sem lotação
                     </label>
                 </div>
+                {ex.length > 0 && (
+                    <div role="status" className="rounded-md border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40 p-3 text-sm text-amber-900 dark:text-amber-100">
+                        <p className="font-medium">{ex.length === 1 ? '1 lotação é de quem já não é membro ativo do órgão.' : `${ex.length} lotações são de quem já não é membro ativo do órgão.`} Abra a unidade para tirar da equipe:</p>
+                        <ul className="mt-1 flex flex-wrap gap-1.5">
+                            {[...new Map(ex.map((x) => [x.unidade_id, x])).values()].map((x) => (
+                                <li key={x.unidade_id}><Button size="sm" variant="outline" onClick={() => setAberta(x.unidade_id)}>{x.unidade}</Button></li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 {vistas.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">{linhas.length ? 'Ninguém com esse filtro.' : 'O órgão ainda não tem membros.'}</p>}
                 {vistas.length > 0 && (
                     <div className="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700">

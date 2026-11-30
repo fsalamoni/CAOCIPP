@@ -1006,6 +1006,7 @@ export default function KanbanBoard({
                     mode={dialogMode}
                     process={pendingProcess}
                     assessors={assessors}
+                    orgId={organization?.id}
                     defaultAssessor={isAssessor ? userId : ''}
                     thirdParties={thirdParties}
                     onConfirm={handleDialogConfirm}

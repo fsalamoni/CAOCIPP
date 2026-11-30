@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { createParceria } from '@/services/functionsService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
     SelectContent,
-    SelectItem,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
@@ -145,11 +145,7 @@ export default function CreateParceriaDialog({ open, setOpen, organization, memb
                                     <SelectValue placeholder="Selecione o responsável (opcional)" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {members.map((m) => (
-                                        <SelectItem key={m.user_id} value={m.user_id}>
-                                            {m.user_name} {m.function && `(${m.function})`}
-                                        </SelectItem>
-                                    ))}
+                                    <ItensResponsavel orgId={organization?.id} members={members} rotulo={(m) => <>{m.user_name} {m.function && `(${m.function})`}</>} />
                                 </SelectContent>
                             </Select>
                         </div>

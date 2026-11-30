@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import MatterCategorySelect from './MatterCategorySelect';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
@@ -611,11 +612,7 @@ export default function EditProcessDialog({ open, setOpen, process, members, onS
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__none__">Sem assessor responsável</SelectItem>
-                        {members.map(member => (
-                          <SelectItem key={member.user_id} value={member.user_id}>
-                            {member.user_name}
-                          </SelectItem>
-                        ))}
+                        <ItensResponsavel orgId={organizationId || organization?.id} members={members} />
                         {/* Definitive fix: use the assigned ID (even placeholder) to match this item */}
                         {formData.responsible_user_id && !members.find(m => m.user_id === formData.responsible_user_id) && formData.responsible_user_name && (
                           <SelectItem value={formData.responsible_user_id}>

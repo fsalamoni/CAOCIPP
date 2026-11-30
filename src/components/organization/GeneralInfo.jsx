@@ -18,6 +18,7 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { roleLabel } from '@/constants';
 import { parseYear } from '@/lib/dashboardMetrics';
 import DashboardMetrics from '@/components/organization/DashboardMetrics';
+import EstruturaDoMembro from '@/components/organization/EstruturaDoMembro';
 import {
   Table,
   TableBody,
@@ -271,6 +272,8 @@ export default function GeneralInfo({ organization, members, processes = [], exp
           )}
         </CardContent>
       </Card>
+
+      <EstruturaDoMembro orgId={organization.id} />
 
     </div>
   );

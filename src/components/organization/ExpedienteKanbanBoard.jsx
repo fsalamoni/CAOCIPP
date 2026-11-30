@@ -1009,6 +1009,7 @@ export default function ExpedienteKanbanBoard({
                     mode={dialogMode}
                     expediente={pendingExpediente}
                     assessors={assessors}
+                    orgId={organization?.id}
                     defaultAssessor={isAssessor ? userId : ''}
                     thirdParties={thirdParties}
                     onConfirm={handleDialogConfirm}

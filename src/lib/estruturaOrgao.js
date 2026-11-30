@@ -28,3 +28,31 @@ export function lotacoesPorPessoa(estado) {
         }))).sort((a, b) => Number(b.ativa) - Number(a.ativa) || a.unidade.localeCompare(b.unidade, 'pt-BR')),
     })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
+
+/**
+ * Lotações em unidade ativa de quem já não é membro ativo do órgão (saiu ou
+ * foi desativado): a equipe continua a listá-las até a gestão tirar.
+ */
+export function lotacoesDeExMembros(estado) {
+    const ativos = new Set((estado?.membros || []).map((m) => m.uid));
+    return (estado?.unidades || []).filter((u) => u.ativa !== false)
+        .flatMap((u) => (u.lotacoes || []).filter((l) => !ativos.has(l.uid)).map((l) => ({ unidade_id: u.id, unidade: u.nome, uid: l.uid })));
+}
+
+/**
+ * Lista de responsáveis (membros do órgão, `{user_id, ...}`) agrupada pela
+ * unidade de lotação, para as listas de escolha de Consultas, Expedientes e
+ * Parcerias. Cada pessoa aparece uma vez (o Select não aceita valor repetido),
+ * na primeira unidade ativa em ordem de nome; quem não está lotado vai para
+ * "Sem lotação". Sem unidade com equipe, devolve null e a lista segue simples.
+ */
+export function responsaveisPorUnidade(members, estado) {
+    const unidades = (estado?.unidades || []).filter((u) => u.ativa !== false && (u.lotacoes || []).length)
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (!unidades.length) return null;
+    const grupo = new Map();
+    for (const u of unidades) for (const l of u.lotacoes) if (!grupo.has(l.uid)) grupo.set(l.uid, u.id);
+    return [...unidades.map((u) => ({ id: u.id, nome: u.nome })), { id: '', nome: 'Sem lotação' }]
+        .map((g) => ({ ...g, membros: (members || []).filter((m) => (grupo.get(m.user_id) || '') === g.id) }))
+        .filter((g) => g.membros.length);
+}

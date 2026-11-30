@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import {
     Dialog,
     DialogContent,
@@ -38,6 +39,7 @@ export default function ExpedienteKanbanTransitionDialog({
     mode, // "assign" | "third_party" | "review" | "review_complete" | "archive"
     expediente,
     assessors = [],
+    orgId,
     defaultAssessor = '',
     thirdParties = [],
     onConfirm,
@@ -175,18 +177,16 @@ export default function ExpedienteKanbanTransitionDialog({
                                     <SelectValue placeholder="Selecione o assessor..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {assessors.map(member => (
-                                        <SelectItem key={member.user_id} value={member.user_id}>
-                                            <div className="flex items-center gap-2">
-                                                <Avatar className="h-6 w-6">
-                                                    <AvatarFallback className="text-[10px] bg-indigo-100 dark:bg-indigo-800 text-indigo-600 dark:text-indigo-100">
-                                                        {getInitials(member.user_name)}
-                                                    </AvatarFallback>
-                                                </Avatar>
-                                                <span>{member.user_name}</span>
-                                            </div>
-                                        </SelectItem>
-                                    ))}
+                                    <ItensResponsavel orgId={orgId} members={assessors} rotulo={(member) => (
+                                        <div className="flex items-center gap-2">
+                                            <Avatar className="h-6 w-6">
+                                                <AvatarFallback className="text-[10px] bg-indigo-100 dark:bg-indigo-800 text-indigo-600 dark:text-indigo-100">
+                                                    {getInitials(member.user_name)}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <span>{member.user_name}</span>
+                                        </div>
+                                    )} />
                                 </SelectContent>
                             </Select>
                             {assessors.length === 0 && (
