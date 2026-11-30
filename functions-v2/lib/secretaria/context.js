@@ -1,10 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ATOS_QUE_MUDAM = exports.COL = exports.REGION = void 0;
+exports.MSG_ESTRUTURA = exports.ATOS_QUE_MUDAM = exports.COL = exports.REGION = void 0;
 exports.sinalizarMudanca = sinalizarMudanca;
 exports.comSinal = comSinal;
 exports.exigirAuth = exigirAuth;
 exports.carregarContexto = carregarContexto;
+exports.paraEstrutura = paraEstrutura;
 exports.contextoDoSistema = contextoDoSistema;
 exports.administraOrgao = administraOrgao;
 exports.exigirAdminDoOrgao = exigirAdminDoOrgao;
@@ -114,7 +115,7 @@ function exigirAuth(request) {
  * órgão e, salvo `permitirInativa`, a Secretaria ligada pelo admin do órgão.
  */
 async function carregarContexto(auth, orgId, opts = {}) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (typeof orgId !== 'string' || !orgId) {
         throw new https_1.HttpsError('invalid-argument', 'organizationId é obrigatório');
     }
@@ -158,8 +159,18 @@ async function carregarContexto(auth, orgId, opts = {}) {
         gestorDe,
         adminOrgaos,
         compoe,
+        adminEstrutura: isAdmin || ((_d = mem.permissions) === null || _d === void 0 ? void 0 : _d.manage_structure) === true,
     };
 }
+/**
+ * Contexto dos atos de estrutura (órgãos internos, unidades, equipes): quem
+ * gere a estrutura age como o admin nesses atos, sem ganhar acesso aos
+ * processos (o contexto devolvido só serve à ação de estrutura que o pediu).
+ */
+function paraEstrutura(c) {
+    return c.adminEstrutura && !c.ctx.isAdmin ? Object.assign(Object.assign({}, c), { ctx: Object.assign(Object.assign({}, c.ctx), { isAdmin: true }) }) : c;
+}
+exports.MSG_ESTRUTURA = 'É preciso a atribuição "Gerir a estrutura e as equipes" (ou "Configurar Processo Eletrônico")';
 /**
  * Quem age quando a regra do rito move o processo sem ninguém da equipe no ato
  * (manifestação da parte, decurso do prazo): o sistema, com as unidades
@@ -190,7 +201,7 @@ function exigirAdminDoOrgao(c, orgaoId) {
     if (!administraOrgao(c, orgaoId)) {
         throw new https_1.HttpsError('permission-denied', orgaoId
             ? 'Só o admin da entidade ou quem administra este órgão interno pode fazer isso'
-            : 'É preciso a permissão "Configurar Processo Eletrônico"');
+            : exports.MSG_ESTRUTURA);
     }
 }
 function exigirAdmin(c) {

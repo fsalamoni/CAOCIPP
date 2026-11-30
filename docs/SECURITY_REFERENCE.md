@@ -373,7 +373,11 @@ dependem de autorização expressa; nenhuma foi feita.
 `src/constants/orgPermissions.js` e `functions-v2/src/shared/permissions.ts`):
 `edit_details`, `manage_matters`, `configure_expedientes`,
 `configure_parcerias`, `configure_jurimetria`, `configure_panorama`,
-`manage_metrics`, `manage_modules`, `bulk_standardize`, `delete_records`.
+`manage_metrics`, `manage_modules`, `bulk_standardize`, `delete_records`,
+`configure_secretaria`, `manage_structure`. `manage_structure` (30/11/2026)
+dá só as ações de estrutura do `secretariaConfig` (órgãos internos, unidades,
+equipes, convites e pedidos de lotação), por `paraEstrutura`; não dá a
+configuração do Processo Eletrônico nem a leitura de processos.
 Chaves desconhecidas são descartadas e qualquer valor diferente de `true` vira
 `false` (`sanitizePermissions`).
 

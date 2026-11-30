@@ -56,7 +56,13 @@ export const ORG_PERMISSIONS = [
         key: 'configure_secretaria',
         group: 'modulos',
         label: 'Configurar Processo Eletrônico',
-        description: 'Ligar o Processo Eletrônico, criar unidades de lotação (secretarias, gabinetes, assessorias), montar equipes e definir tipos de processo, ritos, papel timbrado e modelos. Quem tem esta permissão também consulta todos os processos do órgão.',
+        description: 'Ligar o Processo Eletrônico e definir tipos de processo, ritos, papel timbrado e modelos. Quem tem esta permissão também consulta todos os processos do órgão e gere a estrutura e as equipes.',
+    },
+    {
+        key: 'manage_structure',
+        group: 'orgao',
+        label: 'Gerir a estrutura e as equipes',
+        description: 'Criar órgãos internos e unidades, montar as equipes (lotação, atribuição e gestão de cada pessoa) e decidir pedidos de lotação. A estrutura vale para todo o órgão. Não dá acesso aos processos eletrônicos.',
     },
     {
         key: 'manage_metrics',
@@ -117,6 +123,7 @@ export const ADMIN_TAB_PERMISSION = {
     modules: 'manage_modules',
     padronizacao: 'bulk_standardize',
     secretaria: 'configure_secretaria',
+    estrutura: 'manage_structure',
     stagetime: 'configure_automation',
     automation: 'configure_automation',
 };

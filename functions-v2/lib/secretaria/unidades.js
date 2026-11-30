@@ -286,7 +286,7 @@ async function convidarEquipe(c, p, uid, auditar) {
     const enviado = await (0, email_1.sendEmail)({
         to: email,
         subject: `Convite para a equipe de ${u.nome} (${orgao})`,
-        html: `<p>Olá.</p><p>${escapar(c.userName)} convidou você para a unidade <b>${escapar(String(u.nome))}</b> do Processo Eletrônico de <b>${escapar(orgao)}</b>${p.atribuicao ? `, com a atribuição <b>${escapar((0, secretaria_1.texto)(p.atribuicao, 80))}</b>` : ''}.</p><p><a href="${link}">Aceitar o convite</a> (vale por ${CONVITE_DIAS} dias). Entre com a conta Google deste e-mail.</p><p>Se você não esperava este e-mail, ignore-o.</p>`,
+        html: `<p>Olá.</p><p>${escapar(c.userName)} convidou você para a unidade <b>${escapar(String(u.nome))}</b> de <b>${escapar(orgao)}</b>${p.atribuicao ? `, com a atribuição <b>${escapar((0, secretaria_1.texto)(p.atribuicao, 80))}</b>` : ''}.</p><p><a href="${link}">Aceitar o convite</a> (vale por ${CONVITE_DIAS} dias). Entre com a conta Google deste e-mail.</p><p>Se você não esperava este e-mail, ignore-o.</p>`,
     }).catch(() => false);
     await auditar('SECRETARIA_EQUIPE_CONVITE', { unidade_id: u.id, email });
     return { success: true, link, emailEnviado: enviado, expira_em: expira };
@@ -368,6 +368,7 @@ async function verConviteEquipe(token) {
  * lota a pessoa na unidade. Exige a conta do e-mail convidado.
  */
 async function aceitarConviteEquipe(auth, token) {
+    var _a, _b;
     const db = admin.firestore();
     const ref = db.collection(context_1.COL.convitesEquipe).doc(hashToken(String(token || '')));
     const email = String(auth.token.email || '').toLowerCase();
@@ -413,6 +414,8 @@ async function aceitarConviteEquipe(auth, token) {
         organization_id: r.orgId, user_id: auth.uid, user_name: nome, action: 'SECRETARIA_EQUIPE_CONVITE_ACEITO',
         details: { unidade: r.unidade }, timestamp: firestore_1.FieldValue.serverTimestamp(),
     });
-    return { success: true, organizationId: r.orgId, unidade: r.unidade };
+    // A equipe vale para todo o órgão: com o PE desligado, a tela leva à página do órgão.
+    const peAtivo = ((_b = (_a = (await db.collection('organizations').doc(r.orgId).get()).data()) === null || _a === void 0 ? void 0 : _a.secretariaConfig) === null || _b === void 0 ? void 0 : _b.enabled) === true;
+    return { success: true, organizationId: r.orgId, unidade: r.unidade, pe_ativo: peAtivo };
 }
 //# sourceMappingURL=unidades.js.map

@@ -277,7 +277,7 @@ export async function convidarEquipe(c: Contexto, p: Payload, uid: string, audit
     const enviado = await sendEmail({
         to: email,
         subject: `Convite para a equipe de ${u.nome} (${orgao})`,
-        html: `<p>Olá.</p><p>${escapar(c.userName)} convidou você para a unidade <b>${escapar(String(u.nome))}</b> do Processo Eletrônico de <b>${escapar(orgao)}</b>${p.atribuicao ? `, com a atribuição <b>${escapar(texto(p.atribuicao, 80))}</b>` : ''}.</p><p><a href="${link}">Aceitar o convite</a> (vale por ${CONVITE_DIAS} dias). Entre com a conta Google deste e-mail.</p><p>Se você não esperava este e-mail, ignore-o.</p>`,
+        html: `<p>Olá.</p><p>${escapar(c.userName)} convidou você para a unidade <b>${escapar(String(u.nome))}</b> de <b>${escapar(orgao)}</b>${p.atribuicao ? `, com a atribuição <b>${escapar(texto(p.atribuicao, 80))}</b>` : ''}.</p><p><a href="${link}">Aceitar o convite</a> (vale por ${CONVITE_DIAS} dias). Entre com a conta Google deste e-mail.</p><p>Se você não esperava este e-mail, ignore-o.</p>`,
     }).catch(() => false);
     await auditar('SECRETARIA_EQUIPE_CONVITE', { unidade_id: u.id, email });
     return { success: true, link, emailEnviado: enviado, expira_em: expira };
@@ -398,7 +398,9 @@ export async function aceitarConviteEquipe(auth: { uid: string; token: Record<st
         organization_id: r.orgId, user_id: auth.uid, user_name: nome, action: 'SECRETARIA_EQUIPE_CONVITE_ACEITO',
         details: { unidade: r.unidade }, timestamp: FieldValue.serverTimestamp(),
     });
-    return { success: true, organizationId: r.orgId, unidade: r.unidade };
+    // A equipe vale para todo o órgão: com o PE desligado, a tela leva à página do órgão.
+    const peAtivo = (await db.collection('organizations').doc(r.orgId).get()).data()?.secretariaConfig?.enabled === true;
+    return { success: true, organizationId: r.orgId, unidade: r.unidade, pe_ativo: peAtivo };
 }
 
 export type Auditar = (action: string, details: Record<string, unknown>) => Promise<void>;

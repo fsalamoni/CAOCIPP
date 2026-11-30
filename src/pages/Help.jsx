@@ -137,6 +137,7 @@ export default function Help() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Módulo opcional do órgão para tramitar processos próprios: autuação, ritos com fases, documentos assinados e numerados,
             prazos, comunicações, audiências, sessões de colegiado, disputa de preços, portal para as partes e PDF da íntegra. O administrador do órgão liga o módulo no Painel Administrativo, seção Processo Eletrônico.
+            Órgãos internos, unidades e equipes (lotação, atribuição e gestão) valem para todo o órgão e ficam no Painel Administrativo, seção Estrutura e equipes, com o módulo ligado ou não; quem recebe a atribuição Gerir a estrutura e as equipes cuida delas sem configurar o Processo Eletrônico.
             Ligado, ele aparece entre as páginas do órgão, na barra do alto e no menu lateral (no computador, com o menu lateral aberto, a barra do alto some dentro do módulo para sobrar tela; recolha o menu e ela volta), e as abas internas
             (Meu trabalho, Caixa, Mesa de decisão, Sessões, Todos, Painel, Unidades) ficam no endereço: recarregar ou compartilhar o link mantém a aba.
             As listas e o processo aberto se atualizam sozinhos: o que um colega ou uma parte faz aparece em cerca de dois segundos, sem recarregar a página.

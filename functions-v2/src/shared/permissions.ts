@@ -17,6 +17,7 @@ export type OrgPermissionKey =
     | 'configure_jurimetria'
     | 'configure_panorama'
     | 'configure_secretaria'
+    | 'manage_structure'
     | 'manage_metrics'
     | 'manage_modules'
     | 'configure_automation'
@@ -31,6 +32,7 @@ export const ORG_PERMISSION_KEYS: OrgPermissionKey[] = [
     'configure_jurimetria',
     'configure_panorama',
     'configure_secretaria',
+    'manage_structure',
     'manage_metrics',
     'manage_modules',
     'configure_automation',

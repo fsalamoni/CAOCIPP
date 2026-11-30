@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -46,6 +46,14 @@ export const ADMIN_SECTIONS = [
         key: 'members', group: 'pessoas', label: 'Membros e convite', icon: Users,
         description: 'Quem faz parte do órgão, função e papel de cada pessoa e o código de convite.',
         keywords: 'convidar código convite remover função papel administrador assessoria secretaria decisória ex-membro',
+    },
+    {
+        // Vale para o órgão inteiro (Consultas, Expedientes, Parcerias e Processo Eletrônico).
+        // Quem já configurava o PE continua gerindo a estrutura (`configure_secretaria`).
+        key: 'estrutura', group: 'pessoas', label: 'Estrutura e equipes', icon: Network,
+        permission: 'manage_structure', alsoPermissions: ['configure_secretaria'],
+        description: 'Órgãos internos, unidades e a equipe de cada uma (lotação, atribuição e gestão), para todo o órgão.',
+        keywords: 'organograma órgãos internos unidades lotação equipe gestor atribuição setor departamento secretaria gabinete assessoria pedido de lotação',
     },
     {
         key: 'permissions', group: 'pessoas', label: 'Atribuições especiais', icon: ShieldCheck,
@@ -134,7 +142,7 @@ export function resolveAdminSections({ membership, organization, flags = {} }) {
     if (!isCreator && !hasAnyAdminPermission(membership)) return [];
     return ADMIN_SECTIONS
         .filter((s) => !s.flags || s.flags.some((f) => flags[f] === true))
-        .filter((s) => isCreator || (s.permission && hasOrgPermission(membership, s.permission)))
+        .filter((s) => isCreator || (s.permission && [s.permission, ...(s.alsoPermissions || [])].some((k) => hasOrgPermission(membership, k))))
         .map((s) => ({
             ...s,
             delegated: !isCreator,
