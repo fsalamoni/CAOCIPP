@@ -20,6 +20,7 @@ exports.podeAprovar = podeAprovar;
 exports.permissoesNaFase = permissoesNaFase;
 exports.anexosEmOrdem = anexosEmOrdem;
 exports.rotulo = rotulo;
+exports.resumoDocumentos = resumoDocumentos;
 exports.novaOrdem = novaOrdem;
 exports.nomeParaBaixar = nomeParaBaixar;
 exports.MODULOS = ['processes', 'expedientes', 'parcerias'];
@@ -119,6 +120,16 @@ function rotulo(d, docs) {
     if (d.situacao === 'aprovado')
         return d.assinatura ? 'Documento aprovado e assinado' : 'Documento aprovado';
     return 'Minuta';
+}
+/** Contagem gravada no registro (`documentos_resumo`), para o Kanban e a lista mostrarem sem abrir os documentos. */
+function resumoDocumentos(docs) {
+    const minutas = docs.filter((d) => d.papel === 'minuta');
+    return {
+        minutas: minutas.filter((d) => d.situacao !== 'aprovado').length,
+        aprovados: minutas.filter((d) => d.situacao === 'aprovado').length,
+        em_correcao: minutas.filter((d) => d.situacao !== 'aprovado' && d.correcao).length,
+        anexos: docs.filter((d) => d.papel === 'anexo').length,
+    };
 }
 /** Nova ordem dos anexos: todos os ids, sem repetir nem faltar. Devolve null se a lista não confere. */
 function novaOrdem(atual, pedida) {

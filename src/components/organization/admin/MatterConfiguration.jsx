@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import RegraDocumentos from './RegraDocumentos';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -261,6 +262,7 @@ export default function MatterConfiguration({ organization }) {
 
     return (
         <div className="space-y-6">
+            <RegraDocumentos organization={organization} modulo="processes" />
             <div className="bg-white dark:bg-slate-900 p-6 rounded-lg border border-slate-200 dark:border-slate-800">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                     <div>

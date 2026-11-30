@@ -146,6 +146,17 @@ export function rotulo(d: DocResumo & { assinatura?: unknown }, docs: DocResumo[
     return 'Minuta';
 }
 
+/** Contagem gravada no registro (`documentos_resumo`), para o Kanban e a lista mostrarem sem abrir os documentos. */
+export function resumoDocumentos(docs: Array<DocResumo & { correcao?: unknown }>) {
+    const minutas = docs.filter((d) => d.papel === 'minuta');
+    return {
+        minutas: minutas.filter((d) => d.situacao !== 'aprovado').length,
+        aprovados: minutas.filter((d) => d.situacao === 'aprovado').length,
+        em_correcao: minutas.filter((d) => d.situacao !== 'aprovado' && d.correcao).length,
+        anexos: docs.filter((d) => d.papel === 'anexo').length,
+    };
+}
+
 /** Nova ordem dos anexos: todos os ids, sem repetir nem faltar. Devolve null se a lista não confere. */
 export function novaOrdem(atual: string[], pedida: unknown): string[] | null {
     if (!Array.isArray(pedida) || pedida.length !== atual.length) return null;

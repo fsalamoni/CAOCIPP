@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import DocumentosDoRegistro from '@/components/organization/DocumentosDoRegistro';
 import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
@@ -215,6 +216,8 @@ export default function EditParceriaDialog({
     // do componente para uso no render (abas de colaboração) e espelhando a
     // mesma expressão usada no useEffect que carrega o formData.
     const entitySource = isAdditive && additiveData ? additiveData : parceria;
+    // Minuta, anexos e documento aprovado (da Parceria ou do aditivo): com o módulo ligado ou se já há documentos.
+    const showDocsTab = !!parceria?.id && (!isAdditive || !!additiveData?.id) && (organization?.documentosRegistros?.parcerias?.enabled === true || Object.values(entitySource?.documentos_resumo || {}).some((n) => n > 0));
 
     // Aditivos da Parceria (somente ao editar a original): cada um vira uma
     // aba própria, somente leitura, com todas as informações do aditivo.
@@ -941,6 +944,7 @@ export default function EditParceriaDialog({
                                 <TabsTrigger value="basic" className="flex-1 min-w-[8rem]">Dados Básicos</TabsTrigger>
                                 <TabsTrigger value="workflow" className="flex-1 min-w-[8rem]">Fluxo de Trabalho</TabsTrigger>
                                 <TabsTrigger value="archive" className="flex-1 min-w-[8rem]">Revisão e Arquivo</TabsTrigger>
+                                {showDocsTab && <TabsTrigger value="docs" className="flex-1 min-w-[8rem]">Documentos</TabsTrigger>}
                                 {showCollabTab && <TabsTrigger value="collab" className="flex-1 min-w-[8rem]">Colaboração</TabsTrigger>}
                                 {!isAdditive && aditivos.map((a) => (
                                     <TabsTrigger
@@ -1579,6 +1583,12 @@ export default function EditParceriaDialog({
                             </TabsContent>
 
                             {/* ===================== COLABORAÇÃO (condicional) ===================== */}
+                            {showDocsTab && (
+                                <TabsContent value="docs" className="mt-4">
+                                    <DocumentosDoRegistro orgId={organizationId || organization?.id} modulo="parcerias" registroId={parceria.id} aditivoId={isAdditive ? additiveData?.id : undefined} />
+                                </TabsContent>
+                            )}
+
                             {showCollabTab && (
                                 <TabsContent value="collab" className="space-y-4 mt-4">
                                     {isPresenceOn && entitySource?.id && (
@@ -1617,6 +1627,12 @@ export default function EditParceriaDialog({
                                         onChange={(patch) => handleAditivoChange(a.id, patch)}
                                         onStatusChange={(status) => handleAditivoStatusChange(a.id, status)}
                                     />
+                                    {(organization?.documentosRegistros?.parcerias?.enabled === true || Object.values(a.documentos_resumo || {}).some((n) => n > 0)) && (
+                                        <section aria-label={`Documentos do aditivo ${a.aditivo_number || ''}`} className="rounded-md border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Documentos do aditivo</h3>
+                                            <DocumentosDoRegistro orgId={organizationId || organization?.id} modulo="parcerias" registroId={parceria.id} aditivoId={a.id} />
+                                        </section>
+                                    )}
                                 </TabsContent>
                             ))}
                         </Tabs>

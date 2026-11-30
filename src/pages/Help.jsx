@@ -78,7 +78,9 @@ export default function Help() {
             "Cadastro completo de processos",
             "Status automático baseado em datas",
             "Atribuição de responsáveis",
-            "Marcação de processos urgentes"
+            "Marcação de processos urgentes",
+            "Documentos nas Consultas, Expedientes e Parcerias: com o módulo ligado no Painel Administrativo, a aba Documentos do registro recebe a minuta (redigida no editor ou enviada) e os anexos em ordem; na revisão, quem aprova aprova ou devolve com o motivo",
+            "Tudo se vê em PDF e se baixa em PDF, Word, Markdown, JSON, texto ou no arquivo original; o card do Kanban mostra minuta, aprovado e anexos"
           ]}
         />
         <FeatureCard

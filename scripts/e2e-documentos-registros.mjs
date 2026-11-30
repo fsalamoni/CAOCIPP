@@ -110,6 +110,8 @@ await falha(doc({ action: 'editarMinuta', modulo: 'processes', registroId: 'c1',
 await falha(doc({ action: 'excluir', modulo: 'processes', registroId: 'c1', docId: m1.id }), /aprovado não se exclui/);
 const reg = (await db.doc('processes/c1').get()).data();
 assert.ok(reg.activity_log.some((e) => /Minuta aprovada e assinada: Parecer/.test(e.action)), 'histórico do registro');
+assert.equal(reg.documentos_resumo.aprovados, 1, 'resumo do Kanban conta o aprovado');
+assert.equal(reg.documentos_resumo.minutas, 0, 'a minuta aprovada sai da contagem de minutas');
 console.log('ok 4: revisão; devolução e correção; aprovado e assinado pelo gestor; aprovado não muda');
 
 // 5) Aditivo de Parceria (assinatura obrigatória) e exclusão do registro leva os arquivos.

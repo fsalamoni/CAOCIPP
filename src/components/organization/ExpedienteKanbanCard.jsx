@@ -1,4 +1,5 @@
 import SeloVinculo from './SeloVinculo';
+import { ResumoDocumentos } from '@/components/organization/DocumentosDoRegistro';
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -181,6 +182,8 @@ export default function ExpedienteKanbanCard({ expediente, columnId, overlay = f
                     <StageTimeBadge days={daysInStage} severity={stageSeverity} avg={stageAvg} colors={resolvedStageTimeConfig.colors} dayType={resolvedStageTimeConfig.dayType} className="ml-auto shrink-0" />
                 </div>
             )}
+
+            {expediente?.documentos_resumo && <div className="mb-2"><ResumoDocumentos resumo={expediente.documentos_resumo} /></div>}
 
             {/* Footer: Responsible + Eye Icon */}
             <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-600">
