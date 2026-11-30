@@ -1048,6 +1048,7 @@ export default function ParceriaKanbanBoard({
                     mode={dialogMode}
                     parceria={pendingParceria}
                     assessors={assessors}
+                    orgId={organization?.id}
                     thirdParties={thirdParties}
                     onConfirm={handleDialogConfirm}
                 />

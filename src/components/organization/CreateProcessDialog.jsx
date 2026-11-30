@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import MatterCategorySelect from './MatterCategorySelect';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { createProcess } from '@/services/functionsService';
@@ -15,7 +16,6 @@ import {
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -284,11 +284,7 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
                   <SelectValue placeholder="Selecione o responsável" />
                 </SelectTrigger>
                 <SelectContent>
-                  {members.map(member => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.user_name} {member.function && `(${member.function})`}
-                    </SelectItem>
-                  ))}
+                  <ItensResponsavel orgId={organization?.id} members={members} rotulo={(member) => <>{member.user_name} {member.function && `(${member.function})`}</>} />
                 </SelectContent>
               </Select>
             </div>

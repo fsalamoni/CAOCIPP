@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lotacoesPorPessoa, resumoEstrutura } from './estruturaOrgao.js';
+import { lotacoesDeExMembros, lotacoesPorPessoa, responsaveisPorUnidade, resumoEstrutura } from './estruturaOrgao.js';
 
 const estado = {
     orgaos: [{ id: 'o1', ativo: true }, { id: 'o2', ativo: false }],
@@ -23,4 +23,18 @@ test('pessoas em ordem de nome, com as lotações (ativas primeiro) e quem está
     assert.deepEqual(l.map((p) => p.nome), ['Ana', 'Bruna', 'Carlos']);
     assert.deepEqual(l[1].lotacoes.map((x) => [x.unidade, x.gestor]), [['Assessoria', false], ['Secretaria', true]]);
     assert.deepEqual(l[2].lotacoes.map((x) => [x.unidade, x.ativa]), [['Antiga', false]]);
+});
+
+test('lotações de quem já não é membro ativo, só em unidade ativa', () => {
+    const e = { ...estado, unidades: [...estado.unidades, { id: 'u4', nome: 'Gabinete', ativa: true, lotacoes: [{ uid: 'z' }] }] };
+    assert.deepEqual(lotacoesDeExMembros(e), [{ unidade_id: 'u4', unidade: 'Gabinete', uid: 'z' }]);
+    assert.deepEqual(lotacoesDeExMembros(estado), []);
+});
+
+test('responsáveis agrupados pela unidade, cada um uma vez, e os sem lotação no fim', () => {
+    const members = [{ user_id: 'a' }, { user_id: 'b' }, { user_id: 'c' }, { user_id: 'd' }];
+    const g = responsaveisPorUnidade(members, estado);
+    assert.deepEqual(g.map((x) => [x.nome, x.membros.map((m) => m.user_id)]), [['Assessoria', ['a', 'b']], ['Sem lotação', ['c', 'd']]]);
+    assert.equal(responsaveisPorUnidade(members, { unidades: [] }), null);
+    assert.equal(responsaveisPorUnidade(members, undefined), null);
 });

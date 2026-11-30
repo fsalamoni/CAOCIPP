@@ -133,6 +133,20 @@ processo já autuado não mudam. A lista de unidades mostra "Decide" e
   (só quem gere a estrutura). Timbrado e tipos e Modelos são do PE e só
   aparecem para quem configura o PE ou gere a unidade com o PE ligado; os
   modelos de um órgão interno, idem.
+- **Para todos os membros** (etapa 2): as **Informações Gerais** do órgão
+  mostram a seção **Estrutura e equipes** (`EstruturaDoMembro`, que reusa
+  `UnidadesDoUsuario` com o estado da ação `estrutura`): organograma,
+  unidades com as equipes, pedido de lotação e, para quem gere uma unidade, a
+  gestão da equipe. Some quando o órgão não tem órgão interno nem unidade.
+- **Responsável agrupado pela unidade:** nas listas de responsável de
+  Consultas, Expedientes e Parcerias (novo, editar e as janelas do Kanban), os
+  membros vêm agrupados pela unidade de lotação (`ItensResponsavel`,
+  `responsaveisPorUnidade`), cada pessoa uma vez, na primeira unidade em ordem
+  de nome, e os sem lotação no fim. Os valores gravados não mudam; sem
+  estrutura, a lista segue simples.
+- **Quem saiu do órgão:** a aba Pessoas e lotações avisa das lotações de quem
+  já não é membro ativo e leva à unidade para tirar da equipe
+  (`lotacoesDeExMembros`); na equipe, a pessoa aparece como "Ex-membro do órgão".
 - **Limite conhecido:** o **Histórico** da configuração do PE, onde ficam os
   registros de auditoria das mudanças de estrutura, só aparece para quem
   configura o PE; quem só tem `manage_structure` não o vê.

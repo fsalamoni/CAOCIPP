@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
 import { updateExpediente, deleteExpediente, logAccess } from '@/services/functionsService';
@@ -495,11 +496,7 @@ export default function EditExpedienteDialog({ open, setOpen, expediente, member
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__none__">Sem assessor responsável</SelectItem>
-                        {members.map(member => (
-                          <SelectItem key={member.user_id} value={member.user_id}>
-                            {member.user_name}
-                          </SelectItem>
-                        ))}
+                        <ItensResponsavel orgId={organizationId || organization?.id} members={members} />
                         {formData.responsible_user_id && !members.find(m => m.user_id === formData.responsible_user_id) && formData.responsible_user_name && (
                           <SelectItem value={formData.responsible_user_id}>
                             {formData.responsible_user_name}

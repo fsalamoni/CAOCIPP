@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
 import {
@@ -1223,11 +1224,7 @@ export default function EditParceriaDialog({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="__none__">Sem assessor responsável</SelectItem>
-                                                {members.map((member) => (
-                                                    <SelectItem key={member.user_id} value={member.user_id}>
-                                                        {member.user_name} {member.function ? `(${member.function})` : ''}
-                                                    </SelectItem>
-                                                ))}
+                                                <ItensResponsavel orgId={organizationId || organization?.id} members={members} rotulo={(member) => <>{member.user_name} {member.function ? `(${member.function})` : ''}</>} />
                                                 {formData.responsible_user_id && !members.find((m) => m.user_id === formData.responsible_user_id) && formData.responsible_user_name && (
                                                     <SelectItem value={formData.responsible_user_id}>
                                                         {formData.responsible_user_name}
@@ -1906,9 +1903,7 @@ function AditivoEditablePanel({
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="__none__">— Sem responsável —</SelectItem>
-                            {members.map((m) => (
-                                <SelectItem key={m.user_id} value={m.user_id}>{m.user_name}</SelectItem>
-                            ))}
+                            <ItensResponsavel orgId={organizationId || organization?.id} members={members} />
                             {formData.responsible_user_id
                                 && !members.find((m) => m.user_id === formData.responsible_user_id)
                                 && formData.responsible_user_name && (

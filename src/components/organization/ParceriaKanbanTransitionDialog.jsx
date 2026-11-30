@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { formatValidityPeriod, VIGENCIA_UNITS, calculateEndDate } from '@/lib/dateUtils';
 import { getParceriaField } from '@/utils/parceriaUtils';
 import {
@@ -39,6 +40,7 @@ export default function ParceriaKanbanTransitionDialog({
     mode,
     parceria,
     assessors = [],
+    orgId,
     defaultAssessor = '',
     thirdParties = [],
     onConfirm,
@@ -217,11 +219,7 @@ export default function ParceriaKanbanTransitionDialog({
                                     <SelectValue placeholder="Selecione o assessor..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {assessors.map((m) => (
-                                        <SelectItem key={m.user_id} value={m.user_id}>
-                                            {m.user_name} {m.function ? `(${m.function})` : ''}
-                                        </SelectItem>
-                                    ))}
+                                    <ItensResponsavel orgId={orgId} members={assessors} rotulo={(m) => <>{m.user_name} {m.function ? `(${m.function})` : ''}</>} />
                                 </SelectContent>
                             </Select>
                             {assessors.length === 0 && (
