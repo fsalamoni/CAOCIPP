@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateExpediente = void 0;
 const admin = require("firebase-admin");
+const avisosDocumentos_1 = require("../registros/avisosDocumentos");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const status_1 = require("../shared/status");
@@ -154,6 +155,8 @@ exports.updateExpediente = (0, https_1.onCall)({ region: 'southamerica-east1' },
             expediente_number: expedienteData.expediente_number,
         });
     }
+    // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+    await (0, avisosDocumentos_1.avisarSeEntrouEmAprovacao)(db, organizationId, 'expedientes', id, expedienteData || {}, Object.assign(Object.assign({}, expedienteData), changes), userId);
     return { success: true };
 });
 //# sourceMappingURL=update.js.map

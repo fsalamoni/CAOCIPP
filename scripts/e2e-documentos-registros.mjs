@@ -93,12 +93,17 @@ assert.match(txt, /linha 2/);
 console.log('ok 3: anexos reordenados; minuta em Markdown, JSON, Word e PDF; anexo em texto');
 
 // 4) Revisão: a responsável não aprova; o gestor da unidade aprova e assina; aprovado não muda.
-await db.doc('processes/c1').update({ review_submission_date: hoje, status: 'Em revisão' });
+// Pela edição normal da Consulta: entrar na revisão com minuta avisa quem aprova (o gestor), não o criador.
+await chamar('updateProcess', { id: 'c1', changes: { review_submission_date: hoje } });
+const avisos = async (k) => (await db.collection('notifications').where('user_id', '==', contas[k]).where('type', '==', 'documento_registro').get()).docs.map((d) => d.data());
+assert.ok((await avisos('chefe')).some((n) => /Minuta para aprovar: Consulta 1\/2026/.test(n.title) && n.entity_type === 'process' && n.entity_id === 'c1'), 'aviso a quem aprova');
+assert.equal((await avisos('admin')).length, 0, 'o criador não é avisado quando a regra aponta o gestor');
 await falha(doc({ action: 'aprovar', modulo: 'processes', registroId: 'c1', docId: m1.id }), /não tem a atribuição para aprovar/);
 await entrar('chefe');
 await doc({ action: 'devolver', modulo: 'processes', registroId: 'c1', docId: m1.id, motivo: 'Citar a norma' });
 l = await doc({ action: 'listar', modulo: 'processes', registroId: 'c1' });
 assert.equal(l.documentos[0].correcao.motivo, 'Citar a norma');
+assert.ok((await avisos('resp')).some((n) => /devolvida/.test(n.title) && /Citar a norma/.test(n.message)), 'aviso da devolução a quem inseriu');
 await doc({ action: 'editarMinuta', modulo: 'processes', registroId: 'c1', docId: m1.id, conteudo: { ...conteudo, content: [...conteudo.content, { type: 'paragraph', content: [{ type: 'text', text: 'Lei 1/2026.' }] }] } });
 const ap = await doc({ action: 'aprovar', modulo: 'processes', registroId: 'c1', docId: m1.id, assinar: true });
 assert.equal(ap.assinado, true);
@@ -106,13 +111,19 @@ l = await doc({ action: 'listar', modulo: 'processes', registroId: 'c1' });
 const m = l.documentos.find((d) => d.id === m1.id);
 assert.equal(m.rotulo, 'Documento aprovado e assinado'); assert.equal(m.correcao, null); assert.equal(m.versoes_qtd, 1);
 assert.match(m.assinatura.codigo, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+assert.ok((await avisos('resp')).some((n) => /aprovada e assinada/.test(n.title)), 'aviso da aprovação a quem inseriu');
+const conf = await httpsCallable(fns, 'secretariaConferir')({ codigo: m.assinatura.codigo }).then((r) => r.data);
+assert.equal(conf.registro.tipo, 'Consulta'); assert.equal(conf.registro.excluido, false); assert.equal(conf.numero, '1/2026');
+assert.equal(conf.assinaturas[0].nome, nomes.chefe); assert.equal(conf.sha256, m.sha256 || conf.sha256);
+const pdfAprov = bytes(await doc({ action: 'baixar', modulo: 'processes', registroId: 'c1', docId: m1.id, formato: 'pdf' }));
+assert.ok(pdfAprov.length > 1000);
 await falha(doc({ action: 'editarMinuta', modulo: 'processes', registroId: 'c1', docId: m1.id, conteudo }), /aprovado não se altera/);
 await falha(doc({ action: 'excluir', modulo: 'processes', registroId: 'c1', docId: m1.id }), /aprovado não se exclui/);
 const reg = (await db.doc('processes/c1').get()).data();
 assert.ok(reg.activity_log.some((e) => /Minuta aprovada e assinada: Parecer/.test(e.action)), 'histórico do registro');
 assert.equal(reg.documentos_resumo.aprovados, 1, 'resumo do Kanban conta o aprovado');
 assert.equal(reg.documentos_resumo.minutas, 0, 'a minuta aprovada sai da contagem de minutas');
-console.log('ok 4: revisão; devolução e correção; aprovado e assinado pelo gestor; aprovado não muda');
+console.log('ok 4: revisão avisa o gestor; devolução e correção avisadas; aprovado e assinado; conferência pública; aprovado não muda');
 
 // 5) Aditivo de Parceria (assinatura obrigatória) e exclusão do registro leva os arquivos.
 await entrar('resp');
@@ -128,5 +139,6 @@ await entrar('admin');
 await chamar('deleteProcess', { id: 'c1' });
 const [depois] = await admin.storage().bucket().getFiles({ prefix: 'registros/orgd/processes/c1/' });
 assert.equal(depois.length, 0, 'arquivos apagados com o registro');
+assert.equal((await httpsCallable(fns, 'secretariaConferir')({ codigo: m.assinatura.codigo }).then((r) => r.data)).registro.excluido, true, 'conferência diz que o registro saiu');
 console.log('ok 5: aditivo com assinatura obrigatória e folha no PDF; exclusão leva os arquivos');
 process.exit(0);

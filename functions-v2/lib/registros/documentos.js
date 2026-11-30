@@ -18,6 +18,8 @@ const pdfDocumento_1 = require("../secretaria/pdfDocumento");
 const docxExportar_1 = require("../secretaria/docxExportar");
 const paraEditor_1 = require("../secretaria/paraEditor");
 const arquivosDoRegistro_1 = require("./arquivosDoRegistro");
+const context_1 = require("../secretaria/context");
+const avisosDocumentos_1 = require("./avisosDocumentos");
 /**
  * Documentos de Consultas, Expedientes e Parcerias (e dos aditivos de
  * Parceria): minuta redigida no editor ou enviada, anexos em ordem e o
@@ -35,7 +37,7 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 exports.registroDocumento = (0, https_1.onCall)(
 // Arquivos de até 50 MB (conversão e PDF pedem memória e tempo), como no Processo Eletrônico.
 { region: REGION, memory: '1GiB', timeoutSeconds: 300 }, async (request) => {
-    var _a;
+    var _a, _b;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre para continuar');
     const uid = request.auth.uid;
@@ -135,6 +137,13 @@ exports.registroDocumento = (0, https_1.onCall)(
             console.error('[registroDocumento] histórico', regId, e);
         }
     };
+    const num = (0, avisosDocumentos_1.numeroDe)(regSnap.data() || {});
+    const avisarMinutaNaAprovacao = async (titulo) => {
+        if (!pode.aprovacao)
+            return;
+        const quem = await (0, avisosDocumentos_1.aprovadores)(db, orgId, m, cfg, alvo).catch(() => []);
+        await (0, avisosDocumentos_1.avisar)(db, orgId, m, regId, quem, `Minuta para aprovar: ${titulo}`, `${userName} inseriu a minuta em ${avisosDocumentos_1.UM[m]}${num ? ` ${num}` : ''}, na fase "${fase}".`, uid);
+    };
     if (p.action === 'listar') {
         const docs = await todos();
         const ordem = (d) => (d.papel === 'anexo' ? 1 : 0);
@@ -176,7 +185,7 @@ exports.registroDocumento = (0, https_1.onCall)(
                 const assinaturas = doc.assinatura ? [doc.assinatura] : [];
                 let pdf;
                 if (doc.origem === 'editor') {
-                    pdf = (await (0, pdfDocumento_1.renderizarDocumento)((await (0, arquivos_1.lerConteudo)(doc)), cfgDoc, Object.assign({ assinaturas, sha256: doc.sha256 }, (doc.situacao !== 'aprovado' && doc.papel === 'minuta' ? { marcaDagua: 'MINUTA' } : {})))).buffer;
+                    pdf = (await (0, pdfDocumento_1.renderizarDocumento)((await (0, arquivos_1.lerConteudo)(doc)), cfgDoc, Object.assign(Object.assign({ assinaturas, sha256: doc.sha256 }, (((_b = doc.assinatura) === null || _b === void 0 ? void 0 : _b.codigo) ? { conferencia: { codigo: doc.assinatura.codigo, url: (0, autos_1.urlConferencia)(doc.assinatura.codigo) } } : {})), (doc.situacao !== 'aprovado' && doc.papel === 'minuta' ? { marcaDagua: 'MINUTA' } : {})))).buffer;
                 }
                 else {
                     pdf = await (0, autos_1.pdfDoDocumento)(doc, cfgDoc);
@@ -259,6 +268,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             const hash = (0, secretaria_1.sha256)((0, secretaria_1.jsonCanonico)(conteudo));
             await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'editor' }), (0, arquivos_1.semApagar)(await (0, arquivos_1.camposDoConteudo)(path, conteudo, hash))), { sha256: hash, fontes: autos_1.FONTES_ATUAIS }));
             await registrar(`Minuta redigida: ${titulo}`);
+            await avisarMinutaNaAprovacao(titulo);
             return { success: true, id: ref.id };
         }
         const mime = String(p.mime || '');
@@ -289,6 +299,8 @@ exports.registroDocumento = (0, https_1.onCall)(
             throw e;
         }
         await registrar(`${papel === 'anexo' ? `Anexo ${ordem} inserido` : 'Minuta inserida'}: ${titulo}`);
+        if (papel === 'minuta')
+            await avisarMinutaNaAprovacao(titulo);
         return { success: true, id: ref.id };
     }
     if (p.action === 'editarMinuta') {
@@ -302,7 +314,7 @@ exports.registroDocumento = (0, https_1.onCall)(
         }
         const novoSha = (0, secretaria_1.sha256)((0, secretaria_1.jsonCanonico)(conteudo));
         const campos = await (0, arquivos_1.camposDoConteudo)(`${base}/${(0, secretaria_1.texto)(p.docId, 128)}`, conteudo, novoSha);
-        const titulo = await db.runTransaction(async (tx) => {
+        const { titulo, devolveu } = await db.runTransaction(async (tx) => {
             const { ref, doc } = await lerDoc(tx);
             if (doc.papel !== 'minuta' || doc.situacao === 'aprovado')
                 throw new https_1.HttpsError('failed-precondition', 'Documento aprovado não se altera');
@@ -315,9 +327,11 @@ exports.registroDocumento = (0, https_1.onCall)(
                 tx.set(ref.collection('versoes').doc(), Object.assign(Object.assign(Object.assign({}, anterior), (converte ? {} : (0, arquivos_1.copiaDoConteudo)(doc))), { substituida_em: agoraIso, substituida_por: userName }));
             const t = (0, secretaria_1.texto)(p.titulo) || String(doc.titulo);
             tx.update(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, campos), { sha256: novoSha, titulo: t }), ((0, secretaria_1.texto)(p.tipo, 60) ? { tipo: (0, secretaria_1.texto)(p.tipo, 60) } : {})), { editado_em: agoraIso, editado_por: uid, editado_por_nome: userName }), (anterior ? { versoes_qtd: firestore_1.FieldValue.increment(1) } : {})), (converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: firestore_1.FieldValue.delete(), nome_arquivo: firestore_1.FieldValue.delete(), storage_path: firestore_1.FieldValue.delete(), compactado: firestore_1.FieldValue.delete(), tamanho: firestore_1.FieldValue.delete(), tamanho_armazenado: firestore_1.FieldValue.delete(), leitura_path: firestore_1.FieldValue.delete(), leitura_tamanho: firestore_1.FieldValue.delete() } : {})), (doc.correcao ? { correcao: firestore_1.FieldValue.delete(), correcao_anterior: Object.assign(Object.assign({}, doc.correcao), { corrigida_em: agoraIso, corrigida_por: userName }) } : {})));
-            return t;
+            return { titulo: t, devolveu: doc.correcao ? String(doc.correcao.por_uid || '') : '' };
         });
         await registrar(`Minuta editada: ${titulo}`);
+        if (devolveu)
+            await (0, avisosDocumentos_1.avisar)(db, orgId, m, regId, [devolveu], `Minuta corrigida: ${titulo}`, `${userName} corrigiu a minuta que você devolveu (${avisosDocumentos_1.UM[m]}${num ? ` ${num}` : ''}).`, uid);
         return { success: true };
     }
     if (p.action === 'ordenarAnexos') {
@@ -363,10 +377,19 @@ exports.registroDocumento = (0, https_1.onCall)(
                 throw new https_1.HttpsError('failed-precondition', 'Esta minuta já foi aprovada');
             // Assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): a conta autenticada, amarrada ao hash do conteúdo.
             const assinatura = assinar ? { uid, nome: userName, em: agoraIso, sha256: doc.sha256, nivel: 'simples', codigo: (0, autos_1.novoCodigo)() } : null;
+            // Conferência pública pelo código (mesma página e coleção do Processo Eletrônico).
+            if (assinatura)
+                tx.set(db.collection(context_1.COL.verificacao).doc(assinatura.codigo), {
+                    organization_id: orgId, orgao: String(org.name || ''), numero: num || '—', ordem: null, titulo: String(doc.titulo || ''), tipo: String(doc.tipo || 'Minuta'),
+                    origem: doc.origem || null, nome_arquivo: doc.nome_arquivo || null, juntado_em: agoraIso, juntado_por: userName,
+                    assinaturas: [{ nome: userName, em: agoraIso, nivel: 'simples' }], sha256: doc.sha256 || null, pdf_sha256: null, peticao: false,
+                    registro: { tipo: avisosDocumentos_1.UM[m], aditivo: !!aditivoId, doc_path: ref.path }, criado_em: agoraIso,
+                });
             tx.update(ref, Object.assign(Object.assign({ situacao: 'aprovado', aprovado_em: agoraIso, aprovado_por: uid, aprovado_por_nome: userName, fase_aprovacao: fase }, (assinatura ? { assinatura } : {})), { correcao: firestore_1.FieldValue.delete() }));
-            return { titulo: String(doc.titulo), assinado: !!assinatura };
+            return { titulo: String(doc.titulo), assinado: !!assinatura, autor: String(doc.autor_uid || '') };
         });
         await registrar(`Minuta aprovada${r.assinado ? ' e assinada' : ''}: ${r.titulo}`);
+        await (0, avisosDocumentos_1.avisar)(db, orgId, m, regId, [r.autor], `Minuta aprovada${r.assinado ? ' e assinada' : ''}: ${r.titulo}`, `${userName} aprovou a minuta (${avisosDocumentos_1.UM[m]}${num ? ` ${num}` : ''}).`, uid);
         return { success: true, assinado: r.assinado };
     }
     if (p.action === 'devolver') {
@@ -379,6 +402,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             throw new https_1.HttpsError('failed-precondition', 'Só a minuta ainda não aprovada se devolve');
         await ref.update({ correcao: { motivo, por_uid: uid, por_nome: userName, em: agoraIso } });
         await registrar(`Minuta devolvida para correção: ${doc.titulo}`);
+        await (0, avisosDocumentos_1.avisar)(db, orgId, m, regId, [String(doc.autor_uid || '')], `Minuta devolvida para correção: ${doc.titulo}`, `${userName}: ${motivo}`, uid);
         return { success: true };
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação inválida');
@@ -392,7 +416,7 @@ async function comFolhaDeAssinatura(pdf, titulo, doc) {
         `Assinado eletronicamente por ${a.nome} em ${quando} (assinatura eletrônica simples, Lei 14.063/2020, art. 4º, I).`,
         `Arquivo original: ${String(doc.nome_arquivo || titulo)}.`,
         `SHA-256 do original: ${a.sha256}.`,
-        ...(a.codigo ? [`Código da assinatura: ${a.codigo}.`] : []),
+        ...(a.codigo ? [`Código da assinatura: ${a.codigo}. Confira em ${(0, autos_1.urlConferencia)(a.codigo)}`] : []),
     ]);
     const saida = await PDFDocument.load(pdf, { ignoreEncryption: true });
     const extra = await PDFDocument.load(folha);

@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { avisarSeEntrouEmAprovacao } from '../registros/avisosDocumentos';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateStatus } from '../shared/status';
@@ -195,6 +196,9 @@ export const updateProcess = onCall<UpdateProcessRequest>(
             details: { process_id: id, changes: Object.keys(changes) },
             timestamp: FieldValue.serverTimestamp()
         });
+
+        // Entrou na fase de aprovação com minuta: avisa quem aprova (documentos do registro).
+        await avisarSeEntrouEmAprovacao(db, organizationId, 'processes', id, processData, { ...processData, ...changes }, userId);
 
         // Webhooks de integração externa (flag `outbound_webhooks`).
         if (changes.archived_date && !processData.archived_date) {

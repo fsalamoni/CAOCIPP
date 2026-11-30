@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Documentos nos registros: avisos e conferência da assinatura
+- Sino avisa quem aprova quando a Consulta, o Expediente, a Parceria ou o
+  aditivo entra na revisão com minuta; avisa quem inseriu quando a minuta é
+  devolvida ou aprovada, e quem devolveu quando ela é corrigida. Dá para
+  desligar no próprio sino.
+- O documento aprovado e assinado se confere na página pública /Conferir pelo
+  código, que sai no PDF junto com o endereço.
+
 ### 30/11/2026 — Documentos nas Consultas, Expedientes e Parcerias (telas)
 - Painel Administrativo → Consultas, Expedientes e Parcerias: cartão
   "Documentos: minuta, anexos e aprovação" liga o módulo e define fases, quem

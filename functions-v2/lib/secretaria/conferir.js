@@ -60,7 +60,14 @@ exports.secretariaConferir = (0, https_1.onCall)({ region: context_1.REGION }, a
     const v = (await admin.firestore().collection(context_1.COL.verificacao).doc(codigo).get()).data();
     if (!v)
         throw new https_1.HttpsError('not-found', 'Nenhum documento com este código.');
+    // Documento aprovado numa Consulta, Expediente ou Parceria: diz se o registro ainda existe.
+    const reg = v.registro;
+    const registro = reg ? {
+        tipo: String(reg.tipo || ''), aditivo: reg.aditivo === true,
+        excluido: reg.doc_path ? !(await admin.firestore().doc(reg.doc_path).get()).exists : false,
+    } : null;
     return {
+        registro,
         codigo,
         orgao: v.orgao, numero: v.numero, ordem: v.ordem, titulo: v.titulo, tipo: v.tipo, origem: v.origem,
         nome_arquivo: v.nome_arquivo, juntado_em: v.juntado_em, juntado_por: v.juntado_por,

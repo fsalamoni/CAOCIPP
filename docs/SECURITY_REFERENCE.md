@@ -419,6 +419,13 @@ são só do criador. A exclusão de registros em todos os módulos exige
   byte a byte; o texto do editor passa pelo `sanitizeDoc`.
 - Documento aprovado não se edita nem se exclui; a assinatura é eletrônica
   simples, amarrada ao SHA-256 do conteúdo.
+- O documento assinado ganha um registro em `secVerificacao/{código}` (a mesma
+  coleção da conferência do Processo Eletrônico, fechada ao navegador). A
+  página pública `/Conferir` (function `secretariaConferir`, limitada a 60
+  consultas por hora por endereço) mostra só o órgão, o tipo e o número do
+  registro, o título, quem aprovou e assinou, quando e o hash, e diz se o
+  registro foi excluído depois. Não mostra o conteúdo.
+- Os avisos (sino) vão só a membros ativos do órgão.
 - Detalhes em [DOCUMENTOS_REGISTROS.md](DOCUMENTOS_REGISTROS.md).
 
 ## 7. Parcerias — decisões de segurança
