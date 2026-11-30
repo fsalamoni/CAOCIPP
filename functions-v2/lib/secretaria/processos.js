@@ -182,7 +182,8 @@ function efeitosDaMudanca(proc, deId, para, calendario, quem, opts = {}) {
  * registro ligado). Null: a fase não designa.
  */
 async function designadoPelaFase(c, fase, unidade) {
-    const d = (0, efeitosFase_1.responsavelPelaFase)(fase === null || fase === void 0 ? void 0 : fase.ao_entrar, unidade ? (0, secretaria_1.lotacoesDe)(unidade) : [], c.ctx.uid);
+    // Só quem ainda é membro ativo: quem saiu e continua lotado não é designado.
+    const d = (0, efeitosFase_1.responsavelPelaFase)(fase === null || fase === void 0 ? void 0 : fase.ao_entrar, unidade ? await (0, avisosEquipe_1.lotacoesAtivas)(c.db, c.orgId, (0, secretaria_1.lotacoesDe)(unidade)) : [], c.ctx.uid);
     if (!(d === null || d === void 0 ? void 0 : d.uid))
         return d;
     if (d.uid === c.ctx.uid)

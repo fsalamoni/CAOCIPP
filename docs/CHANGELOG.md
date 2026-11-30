@@ -5,6 +5,20 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 30/11/2026 — Revisão de função, lotação e atribuição
+- Quem saiu do órgão e continua lotado numa unidade não é mais designado
+  responsável pela fase do Processo Eletrônico nem conta como gestor para o
+  aviso da fase (o aviso vai à equipe ativa).
+- As listas de responsável de Consultas, Expedientes e Parcerias mostram a
+  atribuição da pessoa na unidade ("Carlos · Analista") no lugar da função
+  antiga ("Membro", "Criador").
+- O início mostra "Sua lotação: Unidade · atribuição" de cada órgão; sem
+  lotação, segue a função.
+- A regra de aprovação explica que "decisória" inclui quem gere uma unidade
+  que decide; nas Informações Gerais, a função antiga de texto livre aparece
+  marcada para ser trocada; a ficha da pessoa no painel da plataforma não
+  mostra mais a função do Perfil.
+
 ### 30/11/2026 — Função da pessoa pela gestão do órgão e pelas lotações
 - O Perfil não tem mais o campo "Função": a função no órgão (secretaria,
   assessoria, decisória) é dada pela gestão em Membros. O servidor ignora a

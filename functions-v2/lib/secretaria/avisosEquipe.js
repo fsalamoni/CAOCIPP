@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.linkSessao = exports.ENTIDADE_SESSAO = exports.linkProcesso = exports.TIPO_NOTIFICACAO = void 0;
 exports.prefDe = prefDe;
+exports.lotacoesAtivas = lotacoesAtivas;
 exports.notificarPessoas = notificarPessoas;
 exports.lotadosDaUnidade = lotadosDaUnidade;
 exports.avisarUnidadeRecebeu = avisarUnidadeRecebeu;
@@ -15,6 +16,7 @@ exports.enviarResumosDiarios = enviarResumosDiarios;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const secretaria_1 = require("../shared/secretaria");
+const vinculo_1 = require("../shared/vinculo");
 const efeitosFase_1 = require("../shared/efeitosFase");
 const email_1 = require("../shared/email");
 const autos_1 = require("./autos");
@@ -44,6 +46,16 @@ function prefDe(prefs) {
         sino: p.sino !== false,
         email: p.email === 'resumo' || p.email === 'nenhum' ? p.email : 'cada',
     };
+}
+/**
+ * Lotações de quem ainda é membro ativo do órgão. Quem saiu continua na equipe
+ * até a gestão tirar (a tela avisa), mas não é designado nem conta como gestor.
+ */
+async function lotacoesAtivas(db, orgId, lotacoes) {
+    if (!lotacoes.length)
+        return [];
+    const mems = await db.getAll(...lotacoes.map((l) => db.collection('userOrganizations').doc(`${l.uid}_${orgId}`)));
+    return lotacoes.filter((_, i) => !(0, vinculo_1.vinculoBloqueado)(mems[i].data()));
 }
 /** Membros ativos do órgão com os uids dados, com e-mail e preferência de aviso. */
 async function pessoas(db, orgId, uids) {
@@ -131,7 +143,7 @@ async function avisarEntradaNaFase(c, fase, unidadeId, proc, procId, remessa, mo
     const unidade = c.unidades.find((u) => u.id === unidadeId);
     if (!para || para === 'ninguem' || !unidade)
         return;
-    const uids = (0, efeitosFase_1.destinatariosDoAviso)(para, (0, secretaria_1.lotacoesDe)(unidade), proc.responsavel_uid ? String(proc.responsavel_uid) : null);
+    const uids = (0, efeitosFase_1.destinatariosDoAviso)(para, await lotacoesAtivas(c.db, c.orgId, (0, secretaria_1.lotacoesDe)(unidade)), proc.responsavel_uid ? String(proc.responsavel_uid) : null);
     const recado = ((_b = fase.aviso) === null || _b === void 0 ? void 0 : _b.mensagem) || '';
     const onde = remessa ? `chegou em ${unidade.nome}, na fase ${fase.nome}` : `entrou na fase ${fase.nome}`;
     await notificarPessoas(c.db, c.orgId, semPartes(proc, uids), {

@@ -45,7 +45,7 @@ import { julgamentoPendente } from '../shared/sessoes';
 import { lerOrgaos } from './orgaos';
 import { COL_ANOTACOES, COL_SESSOES, acaoAnotacao, acaoSessao, leiturasDoProcesso, registrarLeitura } from './sessoes';
 import { COL_CERTAMES } from './certames';
-import { avisarCorrecaoMinuta, avisarEntradaNaFase, avisarMinuta, avisarPendencia, avisarUnidadeRecebeu } from './avisosEquipe';
+import { avisarCorrecaoMinuta, avisarEntradaNaFase, avisarMinuta, avisarPendencia, avisarUnidadeRecebeu, lotacoesAtivas } from './avisosEquipe';
 import { acertarAcoesDoRito, configComunicacoes, expedir, tornarSemEfeito } from './comunicacoes';
 import { ItemObrigacao, prazosDoCronograma, quitado, resumoDoCronograma, sanitizeObrigacoes, textoDaQuitacao } from '../shared/cronograma';
 import { CampoDoProcesso, camposParaLigar, camposPelaAcao, chaveDoValor, ligada, passosPeloProcesso } from '../shared/doProcesso';
@@ -278,7 +278,8 @@ export function efeitosDaMudanca(
  * registro ligado). Null: a fase não designa.
  */
 async function designadoPelaFase(c: Ctx, fase: Fase | null | undefined, unidade: admin.firestore.DocumentData | undefined): Promise<Designacao | null> {
-    const d = responsavelPelaFase(fase?.ao_entrar, unidade ? lotacoesDe(unidade) : [], c.ctx.uid);
+    // Só quem ainda é membro ativo: quem saiu e continua lotado não é designado.
+    const d = responsavelPelaFase(fase?.ao_entrar, unidade ? await lotacoesAtivas(c.db, c.orgId, lotacoesDe(unidade)) : [], c.ctx.uid);
     if (!d?.uid) return d;
     if (d.uid === c.ctx.uid) return { ...d, nome: c.userName };
     const m = (await c.db.collection('userOrganizations').doc(`${d.uid}_${c.orgId}`).get()).data();

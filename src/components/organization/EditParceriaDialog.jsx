@@ -1228,7 +1228,7 @@ export default function EditParceriaDialog({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="__none__">Sem assessor responsável</SelectItem>
-                                                <ItensResponsavel orgId={organizationId || organization?.id} members={members} rotulo={(member) => <>{member.user_name} {member.function ? `(${member.function})` : ''}</>} />
+                                                <ItensResponsavel orgId={organizationId || organization?.id} members={members} />
                                                 {formData.responsible_user_id && !members.find((m) => m.user_id === formData.responsible_user_id) && formData.responsible_user_name && (
                                                     <SelectItem value={formData.responsible_user_id}>
                                                         {formData.responsible_user_name}

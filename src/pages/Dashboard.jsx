@@ -310,6 +310,9 @@ function UserOrganDashboard({ organization, user, visibleWidgets = DEFAULT_WIDGE
   // Papel pela função dada em Membros somada às lotações da Estrutura e equipes.
   const estrutura = useEstrutura(organization.id);
   const { secretaria: isSecretaria, decisoria: isDecisor } = papeisDoMembro({ user_id: user?.uid, function: organization.userFunction }, estrutura);
+  // Lotações da pessoa na Estrutura e equipes ("Unidade · atribuição"), no lugar da função antiga.
+  const minhasLotacoes = (estrutura?.unidades || []).filter((u) => u.ativa !== false)
+    .flatMap((u) => (u.lotacoes || []).filter((l) => l.uid === user?.uid).map((l) => [u.nome, l.atribuicao, l.gestor ? 'gestão' : ''].filter(Boolean).join(' · ')));
 
   // Available years for filter
   const years = useMemo(() => {
@@ -447,7 +450,9 @@ function UserOrganDashboard({ organization, user, visibleWidgets = DEFAULT_WIDGE
               {organization.name}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-              Sua função: <span className="text-indigo-600 dark:text-indigo-400">{organization.userFunction || 'Membro'}</span>
+              {minhasLotacoes.length
+                ? <>Sua lotação: <span className="text-indigo-600 dark:text-indigo-400">{minhasLotacoes.join('; ')}</span></>
+                : <>Sua função: <span className="text-indigo-600 dark:text-indigo-400">{organization.userFunction || 'Membro'}</span></>}
             </p>
           </div>
         </div>
