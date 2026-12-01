@@ -29,7 +29,7 @@ name: Deploy to Firebase
 #       VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_MESSAGING_SENDER_ID,
 #       VITE_FIREBASE_APP_ID
 #     - (opcionais) VITE_CONSULTAS_CAO_APP_ID, VITE_CONSULTAS_CAO_FUNCTIONS_VERSION,
-#       VITE_CONSULTAS_CAO_APP_BASE_URL
+#       VITE_CONSULTAS_CAO_APP_BASE_URL, VITE_RECAPTCHA_SITE_KEY (App Check)
 #   Configuração das Cloud Functions (opcionais — sem eles as respectivas
 #   funcionalidades ficam graciosamente inativas, nada quebra):
 #     - EMAIL_API_KEY        → chave da API do Resend (e-mail transacional: 2FA,
@@ -140,6 +140,7 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_SITE_KEY }}
           VITE_CONSULTAS_CAO_APP_ID: ${{ secrets.VITE_CONSULTAS_CAO_APP_ID }}
           VITE_CONSULTAS_CAO_FUNCTIONS_VERSION: ${{ secrets.VITE_CONSULTAS_CAO_FUNCTIONS_VERSION }}
           VITE_CONSULTAS_CAO_APP_BASE_URL: ${{ secrets.VITE_CONSULTAS_CAO_APP_BASE_URL }}

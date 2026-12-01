@@ -267,7 +267,8 @@ Todos integrados ao produto, salvo indicação:
 - **Comentários internos com @menção** (`addComment`); a menção gera uma
   notificação na central de notificações (coleção `notifications`).
 - **Presença em tempo real** ("quem está vendo este registro", coleção
-  `presence`).
+  `presence`). Cada pessoa renova a presença a cada 60 s, só com a aba
+  visível, e conta como presente por até 150 s.
 - **Histórico** de cada registro (`activity_log` + subcoleção `history/`).
 - **Painel inicial** (`/Dashboard`) com KPIs e atividade dos órgãos do usuário,
   ajustado à função (assessoria, secretaria, decisória).

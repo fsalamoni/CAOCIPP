@@ -1,6 +1,14 @@
 import * as admin from 'firebase-admin';
+import { setGlobalOptions } from 'firebase-functions/v2';
 
 admin.initializeApp();
+
+// Disjuntor de custo: sem teto, o Google deixa cada função subir até 100
+// máquinas; um laço com erro ou chamadas em massa viravam conta sem freio.
+// 20 máquinas por função, cada uma atendendo dezenas de chamadas ao mesmo
+// tempo, sobram para o uso atual. Uma função que precise de mais declara o
+// próprio maxInstances. Vem antes dos exports: vale para todas.
+setGlobalOptions({ maxInstances: 20 });
 
 /**
  * Export preguiçoso: cada função do Cloud Functions roda numa instância

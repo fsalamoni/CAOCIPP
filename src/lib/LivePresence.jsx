@@ -2,10 +2,10 @@
 // LivePresence — indicador de "quem está vendo este registro agora" (flag
 // `live_presence`).
 // ----------------------------------------------------------------------------
-// Cada cliente grava (e renova a cada ~15s) um heartbeat próprio em
+// Cada cliente grava (e renova a cada 60 s, só com a aba visível) um heartbeat próprio em
 // `presence/{entityType}_{entityId}_{userId}` enquanto o componente estiver
 // montado, e apaga ao desmontar. A lista de "presentes" é obtida por
-// listener, filtrando client-side por heartbeats recentes (< 40s) — evita
+// listener, filtrando client-side por heartbeats recentes (< 150 s) — evita
 // depender de uma Cloud Function/TTL para expirar presença de abas fechadas
 // abruptamente (crash, perda de rede etc.).
 // ============================================================================
@@ -19,8 +19,10 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { formatPersonName } from '@/utils/nameUtils';
 import { Users } from 'lucide-react';
 
-const HEARTBEAT_INTERVAL_MS = 15000;
-const STALE_AFTER_MS = 40000;
+// Cada batida é uma gravação no banco (e uma leitura para quem olha o mesmo
+// registro): 60 s e pausa com a aba escondida cortam ~75% delas.
+const HEARTBEAT_INTERVAL_MS = 60000;
+const STALE_AFTER_MS = 150000;
 
 export function useLivePresence({ organizationId, entityType, entityId, userName }) {
     const enabled = useFlag(FEATURE_FLAGS.LIVE_PRESENCE.key);
@@ -43,10 +45,14 @@ export function useLivePresence({ organizationId, entityType, entityId, userName
         }).catch(() => { /* melhor esforço — não deve travar a UI */ });
 
         beat();
-        const interval = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+        const interval = setInterval(() => { if (!document.hidden) beat(); }, HEARTBEAT_INTERVAL_MS);
+        // Ao voltar para a aba, avisa na hora em vez de esperar a próxima batida.
+        const aoVoltar = () => { if (!document.hidden) beat(); };
+        document.addEventListener('visibilitychange', aoVoltar);
 
         return () => {
             clearInterval(interval);
+            document.removeEventListener('visibilitychange', aoVoltar);
             deleteDoc(presenceRef).catch(() => { /* melhor esforço */ });
         };
     }, [enabled, organizationId, entityType, entityId, user?.uid, userName]);

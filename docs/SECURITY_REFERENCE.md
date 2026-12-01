@@ -216,6 +216,10 @@ dependem de autorização expressa; nenhuma foi feita.
    conta, vínculo e papel. Ativar o App Check e trocar a chave dependem do
    console do Firebase.
 
+   O código já está pronto. `src/config/firebase.js` liga o App Check com reCAPTCHA v3 quando o build recebe `VITE_RECAPTCHA_SITE_KEY`, e o deploy lê essa chave dos secrets do GitHub. Sem a chave, nada muda. Ligar não exige nada: só mede, e o console mostra quantos pedidos chegam com e sem a prova. Para exigir:
+   - **Funções:** use `enforceAppCheck: true` nas funções do SIGO.
+   - **Firestore e Storage:** **não** aplicar no console. A exigência vale para o banco `(default)` inteiro e para o bucket inteiro, que outros apps do projeto usam sem App Check, e eles parariam.
+
 ---
 
 ## 4. Autenticação

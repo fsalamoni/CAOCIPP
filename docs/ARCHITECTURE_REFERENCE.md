@@ -148,6 +148,8 @@ usa.
 | Plataforma (super-admin) | ver [FEATURES_REFERENCE.md §8](./FEATURES_REFERENCE.md#8-administração-da-plataforma-super-admin) |
 | Agendadas | `checkPartnershipNoticeDeadlines` (ativa). `autoEscalateStalledUrgent`, `sendDailyUrgentSummary` e `sendWeeklyOrgReport` estão comentadas. |
 
+Teto de máquinas: `functions-v2/src/index.ts` chama `setGlobalOptions({ maxInstances: 20 })` antes dos exports, então nenhuma função passa de 20 instâncias ao mesmo tempo (o padrão do Google é 100). Funciona como disjuntor de custo contra laço com erro ou chamadas em massa. Uma função que precise de mais declara o próprio `maxInstances`.
+
 Módulos compartilhados em `functions-v2/src/shared/`: `status.ts` (cálculo de
 fase), `validators.ts` (requisitos de fase das Parcerias), `permissions.ts`
 (atribuições), `fields.ts` (aliases de campos), `phaseDates.ts`, `history.ts`,
