@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Pasta "Repositório original" fora do Git
+- A cópia de segurança antiga saiu do repositório (fica no histórico do Git e na
+  máquina do mantenedor, agora no `.gitignore`). Ela gerava cerca de 20 PRs do
+  Dependabot e execuções de segurança com falha.
+
 ### 01/12/2026 — Publicação e Dependabot sem falhas falsas
 - Publicar tudo à mão (*Run workflow*) parava em "Quota Exceeded" da API do
   Cloud Functions; agora o passo tenta de novo até 3 vezes.

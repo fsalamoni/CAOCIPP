@@ -107,7 +107,7 @@ Mantidas apenas por histórico; **não fazem parte do build nem do deploy**:
 | Pasta | O que é |
 |---|---|
 | `functions/` | Funções Deno da versão Base44 (`npm:@base44/sdk`). Substituídas por `functions-v2/`. |
-| `Repositório original/` | Cópia de segurança da versão anterior do repositório. |
+| `Repositório original/` | Cópia de segurança local do mantenedor; fora do Git (`.gitignore`) desde 01/12/2026. |
 | `.agent/` | Kit de agentes, skills e workflows usados no desenvolvimento assistido. |
 | `Proposta de redesign frontend minimalista.zip` | Protótipo que originou o design V2. |
 | `Municípios do RS.*` | Fonte da lista de municípios em `src/utils/cities.js`. |

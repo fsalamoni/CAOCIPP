@@ -64,3 +64,5 @@ debug-*.ts
 
 # Build artifacts
 *.tsbuildinfo
+# Cópia de segurança local do mantenedor (robocopy); não vai ao GitHub.
+Repositório original/
