@@ -30,10 +30,14 @@ import {
     Scale,
     Telescope,
     Gavel,
+    Workflow,
 } from 'lucide-react';
 
 /** Chave da aba do Processo Eletrônico (página própria, fora de /Organization). */
 export const PROCESSO_ELETRONICO_TAB = 'processo-eletronico';
+
+/** Abas do Fluxo Recursal (painel e planilha), dentro de /Organization. */
+export const FLUXO_RECURSAL_TABS = { painel: 'fluxo-recursal-painel', planilha: 'fluxo-recursal' };
 
 /**
  * Endereço de uma aba do órgão. As abas comuns vivem em /Organization?tab=…;
@@ -251,6 +255,14 @@ export function getOrganizationTabs(organization, opts = {}) {
             });
     }
 
+    // Fluxo Recursal (docs/FLUXO_RECURSAL.md): desligado em todo órgão, inclusive
+    // os antigos sem moduleConfig, até o admin ligar na configuração do módulo.
+    // Os casos são processos eletrônicos, então exige o PE ativo.
+    if (organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true) {
+        tabs.push({ key: FLUXO_RECURSAL_TABS.painel, label: 'Painel do Fluxo Recursal', icon: LayoutDashboard, module: 'fluxo_recursal' });
+        tabs.push({ key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: 'fluxo_recursal' });
+    }
+
     // Processo Eletrônico: tem página própria (/ProcessoEletronico), mas entra
     // na mesma navegação do órgão (barra horizontal e sub-menu lateral). Aparece
     // quando o admin do órgão ativa o módulo (secretariaConfig.enabled); não
@@ -280,6 +292,8 @@ export const BUILTIN_TAB_KEYS = [
     'panorama',
     'summary',
     'calendar',
+    'fluxo-recursal-painel',
+    'fluxo-recursal',
     'admin',
 ];
 

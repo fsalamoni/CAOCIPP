@@ -46,6 +46,7 @@ const schema_1 = require("../customEntities/schema");
 const painelModulos_1 = require("../shared/painelModulos");
 const registroCriado_1 = require("../shared/registroCriado");
 const history_1 = require("../shared/history");
+const fluxoRecursal_1 = require("../shared/fluxoRecursal");
 const normalization_1 = require("../shared/normalization");
 const webhooks_1 = require("../shared/webhooks");
 const portalAvisos_1 = require("./portalAvisos");
@@ -751,11 +752,28 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
             q = q.startAfter(firestore_1.Timestamp.fromMillis(Number(p.cursor)));
         const snap = await q.limit(limite).get();
         const processos = (0, autos_1.urgentesPrimeiro)(snap.docs
-            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx))
+            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx) && !(0, fluxoRecursal_1.ocultoNasListasDoPE)(c.org, d.data()))
             .filter((d) => p.escopo !== 'caixa' || (0, secretaria_1.podeAgir)(d.data(), c.ctx))
             .map((d) => resumo(d.id, d.data())));
         const ultimo = snap.docs[snap.docs.length - 1];
         return { processos, cursor: ((_b = (_a = ultimo === null || ultimo === void 0 ? void 0 : ultimo.data().updated_at) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || null, mais: snap.size === limite };
+    }
+    if (p.action === 'listarFluxo') {
+        // Fluxo Recursal (docs/FLUXO_RECURSAL.md): os casos dos tipos do módulo que a pessoa vê,
+        // com a coluna do painel, os dados do tipo e as fases para onde o rito deixa ir.
+        if (!(0, fluxoRecursal_1.ativoNoOrgao)(c.org))
+            throw new https_1.HttpsError('failed-precondition', 'O Fluxo Recursal não está ligado neste órgão');
+        const cfg = (0, fluxoRecursal_1.configDe)(c.org);
+        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(context_1.COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).limit(MAX_LISTA).get()));
+        const docs = snaps.flatMap((s) => s.docs);
+        const casos = docs
+            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx))
+            .map((d) => {
+            const x = d.data();
+            const fase = (x.fases || []).find((f) => f.id === x.fase_atual);
+            return Object.assign(Object.assign({}, resumo(d.id, x)), { coluna: (0, fluxoRecursal_1.colunaDaFase)(cfg.colunas, fase), campos: (x.campos || []).map((cv) => ({ id: cv.id, valor: cv.valor, texto: (0, camposProcesso_1.valorTexto)(cv) })), destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? (0, secretaria_1.saidasDoProcesso)(x).map((f) => ({ id: f.id, nome: f.nome })) : [], pode_agir: (0, secretaria_1.podeAgir)(x, c.ctx) });
+        });
+        return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
     }
     if (p.action === 'vinculados') {
         // Processos ligados a um registro de outro módulo (ou derivados de outro
@@ -869,8 +887,9 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
             }
         }
         const truncado = docs.length >= MAX_LISTA;
+        // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
         const lista = docs.slice(0, MAX_LISTA)
-            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx))
+            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx) && !(0, fluxoRecursal_1.ocultoNasListasDoPE)(c.org, d.data()))
             .filter((d) => p.escopo !== 'caixa' || (0, secretaria_1.podeAgir)(d.data(), c.ctx))
             .map((d) => { var _a, _b; return (Object.assign(Object.assign({}, resumo(d.id, d.data())), { _t: ((_b = (_a = d.data().updated_at) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0 })); })
             .sort((a, b) => b._t - a._t)
@@ -1019,7 +1038,9 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
         const fechada = (r) => !!r && !(0, modulos_1.ehInterno)(r) && fechadas.has(`${r.modulo}:${r.id}`);
         const marcar = (r) => (r && fechada(r) ? Object.assign(Object.assign({}, r), { restrito: true }) : r);
         return {
-            processo: Object.assign(Object.assign(Object.assign(Object.assign({}, resumo(ref.id, data)), { descricao: data.descricao, campos: camposLidos.map((x) => (fechada(x.ref) ? Object.assign(Object.assign({}, x), { ref: Object.assign(Object.assign({}, x.ref), { restrito: true }) }) : x)), partes: (data.partes || []).map((_a) => {
+            processo: Object.assign(Object.assign(Object.assign(Object.assign({}, resumo(ref.id, data)), { 
+                // Fluxo Recursal com documentos e minutas desligados pelo órgão: a tela esconde a redação e o envio.
+                documentos_desligados: (0, fluxoRecursal_1.documentosDesligados)(c.org, data), descricao: data.descricao, campos: camposLidos.map((x) => (fechada(x.ref) ? Object.assign(Object.assign({}, x), { ref: Object.assign(Object.assign({}, x.ref), { restrito: true }) }) : x)), partes: (data.partes || []).map((_a) => {
                     var { convite_hash, uid, representantes } = _a, x = __rest(_a, ["convite_hash", "uid", "representantes"]);
                     return (Object.assign(Object.assign({}, x), { portal: uid ? 'ativo' : convite_hash ? 'convidado' : null, representantes: (representantes || []).map(({ convite_hash: ch, uid: u, nome, email, qualidade, inscricao, poderes }) => (Object.assign(Object.assign(Object.assign({ nome, email: email || null, portal: u ? 'ativo' : ch ? 'convidado' : null }, (qualidade ? { qualidade } : {})), (inscricao ? { inscricao } : {})), (poderes === true ? { poderes: true } : {})))) }));
                 }), fases: data.fases || [], unidades_historico: data.unidades_historico || [], 

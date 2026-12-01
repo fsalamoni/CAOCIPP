@@ -38,7 +38,8 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
 test('estrutura e equipes: abre com manage_structure ou com configure_secretaria', () => {
     const com = (permissions) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags: TODAS });
     assert.deepEqual(com({ manage_structure: true }), ['estrutura']);
-    assert.deepEqual(com({ configure_secretaria: true }), ['estrutura', 'secretaria']);
+    // O Fluxo Recursal usa o rito do PE: mesma permissão.
+    assert.deepEqual(com({ configure_secretaria: true }), ['estrutura', 'secretaria', 'fluxo_recursal']);
     for (const s of ADMIN_SECTIONS) for (const k of s.alsoPermissions || []) assert.ok(ORG_PERMISSION_KEYS.includes(k), s.key);
 });
 

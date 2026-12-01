@@ -34,6 +34,7 @@ const pdfDocumento_1 = require("./pdfDocumento");
 const paraEditor_1 = require("./paraEditor");
 const docxExportar_1 = require("./docxExportar");
 const audienciaSala_1 = require("./audienciaSala");
+const fluxoRecursal_1 = require("../shared/fluxoRecursal");
 const MAX_DESCRICAO_DOC = 500;
 /** Descrição e data do documento, conferidas (data futura ou inválida é recusada). Lança HttpsError. */
 function descritivos(p, hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })) {
@@ -220,6 +221,9 @@ exports.secretariaDocumento = (0, https_1.onCall)(
     };
     if (p.action === 'criarMinuta' || p.action === 'upload') {
         (0, context_1.exigirPosse)(c, proc);
+        // Fluxo Recursal: redigir e enviar documentos é chave do órgão (desligada, recusa aqui).
+        if ((0, fluxoRecursal_1.documentosDesligados)(c.org, proc))
+            throw new https_1.HttpsError('failed-precondition', fluxoRecursal_1.MSG_DOCUMENTOS);
         const titulo = (0, secretaria_1.texto)(p.titulo) || (p.action === 'upload' ? (0, secretaria_1.texto)(p.nomeArquivo) : '');
         if (!titulo)
             throw new https_1.HttpsError('invalid-argument', 'Informe o título do documento');

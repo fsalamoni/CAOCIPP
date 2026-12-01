@@ -8,7 +8,9 @@ import {
   BarChart3,
   Building2,
   Mail,
-  Gavel
+  Gavel,
+  Settings,
+  Workflow
 } from 'lucide-react';
 
 // O guia do rito só carrega na Central de Ajuda (traz o desenho do rito e as listas do editor).
@@ -289,6 +291,49 @@ export default function Help() {
               ))}
             </dl>
           </section>
+        </CardContent>
+      </Card>
+
+      {/* Fluxo Recursal */}
+      <Card id="fluxo-recursal" className="shadow-sm border-slate-200 dark:border-slate-700 scroll-mt-24">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Workflow className="w-5 h-5" />
+            Fluxo Recursal
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Painel (kanban) e planilha dos casos recursais. Cada caso é um processo eletrônico do tipo escolhido pelo órgão: anda pelo rito do Processo Eletrônico,
+            toda movimentação entra na timeline e o PDF dos autos sai inteiro ou em parte, mesmo que o órgão não use as telas do Processo Eletrônico.
+            Abrir um caso mostra a tela do processo, com ações da fase, dados, documentos e minutas (quando ligados) e eventos.
+          </p>
+          <div className="grid md:grid-cols-2 gap-6">
+            <FeatureCard
+              icon={Users}
+              title="No dia a dia"
+              items={[
+                "Painel: cada coluna reúne etapas do rito; arraste o cartão para levar o caso adiante. Só as colunas para onde o rito deixa ir ficam acesas durante o arraste",
+                "Se a fase ainda pede algo, a janela diz o quê e oferece abrir o caso; se a saída contraria o que foi respondido, ela pede o motivo",
+                "O cartão mostra os dados escolhidos pelo órgão, o prazo com a cor da faixa (vencido, poucos dias) e as etiquetas, como Réu preso",
+                "Filtros: Comigo, Prazo próximo, Vencidos, Urgentes, etiqueta e unidade; a busca procura número, processo e resumo",
+                "Planilha: os mesmos casos em linhas, ordenáveis por qualquer coluna, com colunas que você mostra ou esconde e exportação em Excel e PDF",
+                "Importar: traga casos de uma planilha (Excel, CSV ou ODS). Casos com o mesmo processo e a mesma data de envio de um já cadastrado ficam de fora",
+              ]}
+            />
+            <FeatureCard
+              icon={Settings}
+              title="Responsável pelo órgão"
+              items={[
+                "Painel Administrativo, Fluxo Recursal: ligue o módulo (o Processo Eletrônico precisa estar ligado) e escolha o tipo de processo",
+                "Sem rito ainda? Em Processo Eletrônico, Ritos, Começar pela biblioteca, escolha Fluxo Recursal (MPRS): cria as unidades, o rito e o tipo com os dados do caso",
+                "Modo: só pelo painel (os casos não aparecem nas listas do Processo Eletrônico) ou também no Processo Eletrônico",
+                "Colunas: nome, cor e etapas de cada uma; todas as cores (colunas, etiquetas e faixas de prazo) são do órgão",
+                "Documentos e minutas: ligue ou desligue para os casos; desligado, o sistema recusa minuta e anexo, e a timeline e o PDF continuam",
+                "Avisos de prazo: escolha a data que é o prazo do caso e com quantos dias de antecedência a equipe é avisada (sino e e-mail)",
+              ]}
+            />
+          </div>
         </CardContent>
       </Card>
 
