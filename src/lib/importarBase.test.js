@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARQUIVAR, chaveProcesso, colunaDoProcesso, consolidar, montarCaso, sugerirMembro, sugerirOpcao, valorTraduzido } from './importarBase.js';
+import { ARQUIVAR, chaveProcesso, colunaDoProcesso, consolidar, montarCaso, sugerirFase, sugerirMembro, sugerirOpcao, valorTraduzido } from './importarBase.js';
 
 const col = (nomes) => nomes.map((name, index) => ({ index, name, letter: String.fromCharCode(65 + index) }));
 
@@ -67,4 +67,12 @@ test('montarCaso: a primeira situação com regra decide; sem regra vale a padr�
     assert.equal(padrao.fase_id, 'f1');
     const cnj = montarCaso({ ...c, chave: '50108472920248210016', brutos: { pj: '50108472920248210016' } }, [{ id: 'pj', tipo: 'texto' }], { ...base, situacao: {} });
     assert.equal(cnj.campos.pj, '5010847-29.2024.8.21.0016');
+});
+
+test('situação já padronizada: nome da fase vira a fase; "Arquivar" vira arquivar', () => {
+    const fases = [{ id: 'f1', nome: 'Triagem' }, { id: 'f2', nome: 'Análise e elaboração' }];
+    assert.equal(sugerirFase(fases, 'ANÁLISE E ELABORAÇÃO'), 'f2');
+    assert.equal(sugerirFase(fases, 'Arquivar (finalizado)'), ARQUIVAR);
+    assert.equal(sugerirFase(fases, 'INTIMAÇÃO'), '');
+    assert.equal(sugerirFase(fases, ''), '');
 });
