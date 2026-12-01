@@ -22,8 +22,8 @@ async function call(name, payload, options) {
     }
 }
 
-export const secConfig = (organizationId, action, extra = {}) =>
-    call('secretariaConfig', { organizationId, action, ...extra });
+export const secConfig = (organizationId, action, extra = {}, options) =>
+    call('secretariaConfig', { organizationId, action, ...extra }, options);
 
 export const secProcesso = (organizationId, action, extra = {}) =>
     call('secretariaProcesso', { organizationId, action, ...extra });

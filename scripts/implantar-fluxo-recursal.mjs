@@ -24,9 +24,7 @@ const admin = req('firebase-admin');
 const { initializeApp } = raiz('firebase/app');
 const { getAuth, signInWithCustomToken, connectAuthEmulator } = raiz('firebase/auth');
 const { getFunctions, httpsCallable, connectFunctionsEmulator } = raiz('firebase/functions');
-const { bibliotecaDeModelos } = await import('../src/lib/bibliotecaRitos.js');
-const { vincularProposta, montarPayload } = await import('../src/lib/propostaRito.js');
-const { configInicial } = await import('../src/lib/fluxoRecursal.js');
+const { ligarFluxoRecursal } = await import('../src/lib/fluxoRecursalLigar.js');
 
 const ORG_NOME = process.env.ORG_NOME || 'PROCREC';
 const MODO = process.env.MODO === 'aplicar' ? 'aplicar' : 'inspecionar';
@@ -87,19 +85,8 @@ async function aplicar() {
     await signInWithCustomToken(auth, await admin.auth().createCustomToken(criador));
     const cfg = (action, extra) => httpsCallable(fns, 'secretariaConfig', { timeout: 300000 })({ organizationId: orgId, action, ...extra }).then((r) => r.data);
 
-    if (o.secretariaConfig?.enabled !== true) { await cfg('ativar', { enabled: true }); log('Processo Eletrônico ligado.'); }
-
-    let estado = await cfg('estado');
-    let tipo = (estado.tipos || []).find((t) => t.nome === 'Caso recursal' && (t.formulario?.campos || []).some((c) => c.id === 'processo_judicial'));
-    if (!tipo) {
-        const { id: _modelo, ...modelo } = bibliotecaDeModelos().find((m) => m.id === 'fluxo-recursal-mprs');
-        const proposta = { exigir_tipo: false, ...vincularProposta(modelo, estado) };
-        log(`Unidades do rito: ${modelo.fases.map((f) => f.unidade).filter((x, i, l) => l.indexOf(x) === i).join(', ')}; novas: ${proposta.unidades.map((u) => u.nome).join(', ') || 'nenhuma'}.`);
-        const r = await cfg('aplicarPropostaRito', { proposta: montarPayload(proposta, { criar: true, nome: 'Caso recursal', sigla: 'CR', formulario: modelo.tipo, descricao: modelo.descricao }) });
-        log(`Rito e tipo implantados (rito ${r.rito_id}, tipo ${r.tipo_id}).`);
-        estado = await cfg('estado');
-        tipo = estado.tipos.find((t) => t.id === r.tipo_id);
-    } else log('Tipo "Caso recursal" já existe: implantação pulada.');
+    // Mesmo caminho de Páginas e módulos: PE, rito da biblioteca e configuração.
+    await ligarFluxoRecursal(cfg, { peLigado: o.secretariaConfig?.enabled === true, atual: o.fluxoRecursal, log });
 
     // Lotações: só acrescenta. Cada membro vai à unidade do rito que casa com a atribuição que já tem.
     const us = await unidades();
@@ -117,13 +104,6 @@ async function aplicar() {
         });
         log(`${d.unidade}: ${novos.length} lotação(ões) acrescentada(s) como "${d.atribuicao}".`);
     }
-
-    estado = await cfg('estado');
-    const atual = o.fluxoRecursal;
-    const config = atual?.tipos?.includes(tipo.id) ? { ...atual, ativo: true } : { ...configInicial(estado, tipo.id), ativo: true, modo: 'painel', documentos: true };
-    delete config.updated_at; delete config.updated_by;
-    await cfg('salvarFluxoRecursal', { config });
-    log(`Fluxo Recursal ligado (${config.colunas.length} colunas, modo ${config.modo}, documentos ${config.documentos ? 'ligados' : 'desligados'}).`);
 }
 
 await inspecionar();

@@ -5,6 +5,8 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { updateOrganization } from '@/services/functionsService';
+import { secConfig } from '@/services/secretariaService';
+import { ligarFluxoRecursal, desligarFluxoRecursal } from '@/lib/fluxoRecursalLigar';
 import { BUILTIN_MODULE_META, BUILTIN_MODULES, resolveBuiltinModules, getModuleOrder } from '@/lib/organizationModules';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
@@ -61,6 +63,20 @@ export default function ModulesManager({ organization }) {
     const handleSave = async () => {
         try {
             setIsSaving(true);
+            // Fluxo Recursal: o interruptor vale pelo servidor (fluxoRecursal.ativo),
+            // que confere a permissão "Configurar Processo Eletrônico".
+            const fr = BUILTIN_MODULES.FLUXO_RECURSAL;
+            if (enabled[fr] !== initial[fr]) {
+                const cfg = (action, extra) => secConfig(organization.id, action, extra, { timeout: 300000 });
+                if (enabled[fr]) {
+                    const r = await ligarFluxoRecursal(cfg, { peLigado: organization.secretariaConfig?.enabled === true, atual: organization.fluxoRecursal });
+                    toast.success(r.implantou
+                        ? 'Fluxo Recursal ligado com o rito da biblioteca. Lote as pessoas nas unidades do rito em Processo Eletrônico, Unidades.'
+                        : 'Fluxo Recursal ligado.');
+                } else {
+                    await desligarFluxoRecursal(cfg, organization.fluxoRecursal);
+                }
+            }
             // Envia TODOS os módulos built-in (não apenas os alterados), para que
             // o sanitizeModuleConfig do backend receba um payload completo.
             const moduleConfig = {};

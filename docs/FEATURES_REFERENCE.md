@@ -65,6 +65,10 @@ As abas visíveis são calculadas em `getOrganizationTabs`
 `moduleConfig.<módulo>.order` quando houver. Exceção: o calendário
 some só com `false` explícito. O servidor grava o `moduleConfig` módulo a
 módulo, para não apagar módulos que uma versão antiga do site desconheça.
+Outra exceção: o **Fluxo Recursal** aparece em Páginas e módulos de todo
+órgão, mas seu interruptor grava `fluxoRecursal.ativo` pelo servidor
+(`secretariaConfig`), e só a ordem fica em `moduleConfig.fluxo_recursal`;
+nunca liga sozinho, nem em órgão legado (ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md)).
 
 ---
 
