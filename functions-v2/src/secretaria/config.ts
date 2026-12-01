@@ -235,6 +235,7 @@ function membrosDaTela(memSnap: admin.firestore.QuerySnapshot, veEmail: boolean)
             nome: String(m.user_name || (veEmail && m.user_email) || 'Membro'),
             email: veEmail ? String(m.user_email || '') : '',
             funcao: String(m.function || ''),
+            ...(m.provisorio === true ? { provisorio: true } : {}),
         };
     });
 }

@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { secConfig } from '@/services/secretariaService';
 import { lotacoesPorPessoa } from '@/lib/estruturaOrgao';
-import { removeMember, updateMember } from '@/services/functionsService';
+import { membrosProvisorios, removeMember, updateMember } from '@/services/functionsService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
-import { Copy, Crown, Edit2, Loader2, Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Copy, Crown, Edit2, Loader2, Search, ShieldCheck, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { logger } from '@/utils/logger';
@@ -44,7 +44,7 @@ const formatDate = (timestamp) => {
 };
 
 // Painel Administrativo → Membros e convite (só o criador).
-export default function MemberManagement({ organization, members, onOpenSection }) {
+export default function MemberManagement({ organization, members, onOpenSection, onReloadMembers }) {
     const [busca, setBusca] = useState('');
     const [filtro, setFiltro] = useState('ativos');
     const [removendo, setRemovendo] = useState(null); // membro aguardando confirmação
@@ -78,6 +78,7 @@ export default function MemberManagement({ organization, members, onOpenSection 
             await removeMember(organization.id, removendo.user_id);
             toast.success('Membro removido.');
             setRemovendo(null);
+            onReloadMembers?.();
         } catch (error) {
             logger.error('Error removing member:', error);
             toast.error('Erro ao remover membro: ' + error.message);
@@ -134,7 +135,12 @@ export default function MemberManagement({ organization, members, onOpenSection 
                             </button>
                         ))}
                     </div>
+                    <NovosProvisorios organizationId={organization.id} onFeito={onReloadMembers} />
                 </div>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                    Provisório é quem consta só pelo nome (de uma planilha importada, por exemplo): pode ser lotado e ser responsável por
+                    processos, mas não entra. Vira definitivo quando entra no órgão com o e-mail anotado, ou quando você o liga a um membro com conta.
+                </p>
 
                 {visiveis.length === 0 ? (
                     <p className="text-sm text-slate-500 dark:text-slate-400 py-8 text-center">
@@ -159,6 +165,7 @@ export default function MemberManagement({ organization, members, onOpenSection 
                                 {visiveis.map((member) => {
                                     const isActive = member.active !== false;
                                     const isCreator = member.role === 'creator';
+                                    const provisorio = member.provisorio === true;
                                     const nome = formatPersonName(member.user_name || '') || 'Sem nome';
                                     const concedidas = ORG_PERMISSION_KEYS.filter((k) => member.permissions?.[k] === true).length;
                                     return (
@@ -167,8 +174,11 @@ export default function MemberManagement({ organization, members, onOpenSection 
                                                 <p className="font-medium text-slate-900 dark:text-white">
                                                     {nome}
                                                     {!isActive && <span className="ml-2 text-xs font-normal italic text-slate-500 dark:text-slate-400">ex-membro</span>}
+                                                    {provisorio && isActive && <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200">provisório</span>}
                                                 </p>
-                                                <p className="text-sm text-slate-600 dark:text-slate-300 break-all">{member.user_email}</p>
+                                                <p className="text-sm text-slate-600 dark:text-slate-300 break-all">
+                                                    {provisorio ? (member.email_pendente ? `Aguarda entrar com ${member.email_pendente}` : 'Sem conta') : member.user_email}
+                                                </p>
                                             </TableCell>
                                             <TableCell>
                                                 {!isCreator && isActive ? (
@@ -205,7 +215,10 @@ export default function MemberManagement({ organization, members, onOpenSection 
                                             </TableCell>
                                             <TableCell className="text-slate-600 dark:text-slate-300 tabular-nums">{formatDate(member.joined_at)}</TableCell>
                                             <TableCell className="text-slate-600 dark:text-slate-300 tabular-nums">{formatDate(member.left_at)}</TableCell>
-                                            <TableCell className="text-right">
+                                            <TableCell className="text-right whitespace-nowrap">
+                                                {provisorio && isActive && (
+                                                    <TornarDefinitivo member={member} nome={nome} organizationId={organization.id} membros={members} onFeito={onReloadMembers} />
+                                                )}
                                                 {!isCreator && isActive && (
                                                     <Button
                                                         variant="ghost" size="sm" onClick={() => setRemovendo(member)}
@@ -332,6 +345,110 @@ function EditFunctionDialog({ member, nome, organizationId }) {
                         Salvar
                     </Button>
                 </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Adicionar provisórios: um nome por linha (quem já é membro com o mesmo nome não se repete). */
+function NovosProvisorios({ organizationId, onFeito }) {
+    const [open, setOpen] = useState(false);
+    const [texto, setTexto] = useState('');
+    const [salvando, setSalvando] = useState(false);
+    const nomes = [...new Set(texto.split('\n').map((n) => n.trim()).filter(Boolean))];
+    const salvar = async (e) => {
+        e.preventDefault();
+        setSalvando(true);
+        try {
+            const r = await membrosProvisorios({ organizationId, action: 'criar', nomes });
+            const novos = r.membros.filter((m) => m.criado).length;
+            toast.success(`${novos} provisório(s) incluído(s)${novos < r.membros.length ? `; ${r.membros.length - novos} já eram membros` : ''}.`);
+            setOpen(false); setTexto('');
+            onFeito?.();
+        } catch (error) {
+            toast.error('Não foi possível incluir: ' + error.message);
+        } finally { setSalvando(false); }
+    };
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2 self-start"><UserPlus className="w-4 h-4" aria-hidden />Adicionar provisórios</Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Adicionar membros provisórios</DialogTitle>
+                    <DialogDescription>
+                        Um nome por linha. A pessoa passa a constar do órgão para lotação e para ser responsável por processos, sem conta.
+                        Depois, anote o e-mail dela (ou ligue a um membro com conta) para torná-la definitiva.
+                    </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={salvar} className="space-y-3">
+                    <Label htmlFor="nomes-provisorios">Nomes</Label>
+                    <textarea
+                        id="nomes-provisorios" rows={6} value={texto} onChange={(e) => setTexto(e.target.value)}
+                        className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-sm"
+                        placeholder={'Maria da Silva\nJoão Souza'}
+                    />
+                    <Button type="submit" className="w-full gap-2" disabled={salvando || !nomes.length || nomes.length > 200}>
+                        {salvando && <Loader2 className="w-4 h-4 animate-spin" />}
+                        Incluir {nomes.length || ''} {nomes.length === 1 ? 'pessoa' : 'pessoas'}
+                    </Button>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Tornar definitivo: anotar o e-mail (vale quando a pessoa entrar) ou ligar a um membro que já tem conta. */
+function TornarDefinitivo({ member, nome, organizationId, membros, onFeito }) {
+    const [open, setOpen] = useState(false);
+    const [email, setEmail] = useState(member.email_pendente || '');
+    const [alvo, setAlvo] = useState('');
+    const [salvando, setSalvando] = useState(false);
+    const comConta = membros.filter((m) => m.active !== false && m.provisorio !== true).sort((a, b) => String(a.user_name || '').localeCompare(String(b.user_name || '')));
+    const enviar = async (dados) => {
+        setSalvando(true);
+        try {
+            const r = await membrosProvisorios({ organizationId, uid: member.user_id, ...dados });
+            toast.success(r.efetivado
+                ? `${nome} agora é definitivo: ${r.unidades} lotação(ões) e ${r.processos} processo(s) passaram para a conta.`
+                : (dados.email ? `E-mail anotado. Quando ${nome} entrar no órgão com ele, vira definitivo.` : 'E-mail retirado.'));
+            setOpen(false);
+            onFeito?.();
+        } catch (error) {
+            toast.error('Não foi possível: ' + error.message);
+        } finally { setSalvando(false); }
+    };
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1.5" aria-label={`Tornar ${nome} definitivo`}><UserCheck className="w-4 h-4" aria-hidden />Tornar definitivo</Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Tornar {nome} definitivo</DialogTitle>
+                    <DialogDescription>
+                        As lotações e os processos de que é responsável passam para a conta da pessoa, e o provisório deixa de existir.
+                    </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={(e) => { e.preventDefault(); enviar({ action: 'email', email: email.trim() }); }} className="space-y-2">
+                    <Label htmlFor="email-provisorio">E-mail da pessoa</Label>
+                    <Input id="email-provisorio" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@mprs.mp.br" />
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                        Se já houver membro com conta e esse e-mail, liga agora. Senão, envie a ela o código de convite: ao entrar com esse e-mail, vira definitiva.
+                    </p>
+                    <Button type="submit" className="w-full gap-2" disabled={salvando}>{salvando && <Loader2 className="w-4 h-4 animate-spin" />}Salvar e-mail</Button>
+                </form>
+                {comConta.length > 0 && (
+                    <form onSubmit={(e) => { e.preventDefault(); enviar({ action: 'efetivar', membro_uid: alvo }); }} className="space-y-2 border-t border-slate-200 dark:border-slate-700 pt-3">
+                        <Label htmlFor="membro-provisorio">Ou é alguém que já tem conta no órgão</Label>
+                        <select id="membro-provisorio" value={alvo} onChange={(e) => setAlvo(e.target.value)} className="h-9 w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 text-sm">
+                            <option value="">Escolha o membro</option>
+                            {comConta.map((m) => <option key={m.user_id} value={m.user_id}>{formatPersonName(m.user_name || '') || m.user_email}</option>)}
+                        </select>
+                        <Button type="submit" variant="outline" className="w-full gap-2" disabled={salvando || !alvo}>Ligar a este membro</Button>
+                    </form>
+                )}
             </DialogContent>
         </Dialog>
     );

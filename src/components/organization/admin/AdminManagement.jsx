@@ -58,7 +58,7 @@ const PERMISSION_LABEL = Object.fromEntries(ORG_PERMISSIONS.map((p) => [p.key, p
  * A seção aberta fica no endereço (&secao=…), então dá para voltar, recarregar
  * e compartilhar o link de uma configuração.
  */
-export default function AdminManagement({ organization, members, userRole, userMembership }) {
+export default function AdminManagement({ organization, members, onReloadMembers, userRole, userMembership }) {
     const flags = {
         customEntities: useFlag(FEATURE_FLAGS.CUSTOM_ENTITIES.key),
         jurimetria: useFlag(FEATURE_FLAGS.JURIMETRIA.key),
@@ -299,6 +299,7 @@ export default function AdminManagement({ organization, members, userRole, userM
                                     key={active.key}
                                     organization={organization}
                                     members={members}
+                                    onReloadMembers={onReloadMembers}
                                     onOpenSection={openSection}
                                 />
                             )}

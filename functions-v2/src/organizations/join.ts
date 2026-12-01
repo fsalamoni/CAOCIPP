@@ -4,6 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { formatPersonName } from '../shared/normalization';
 import { exigirContaLiberada, orgSuspensa } from '../shared/vinculo';
 import { exigirDentroDaCota } from '../shared/cotas';
+import { efetivarPorEmail } from './provisorios';
 
 interface JoinOrgRequest {
     inviteCode: string;
@@ -38,11 +39,13 @@ export const joinOrganization = onCall<JoinOrgRequest>(
             const meu = await db.collection('userOrganizations').doc(`${userId}_${alvoId}`).get();
             if (!(meu.exists && meu.data()?.active !== false)) {
                 const doOrgao = db.collection('userOrganizations').where('organization_id', '==', alvoId);
-                const [total, inativos] = await Promise.all([
+                // Provisórios (só o nome, sem conta) não contam na cota.
+                const [total, inativos, provisorios] = await Promise.all([
                     doOrgao.count().get(),
                     doOrgao.where('active', '==', false).count().get(),
+                    doOrgao.where('provisorio', '==', true).count().get(),
                 ]);
-                await exigirDentroDaCota('max_members_per_org', total.data().count - inativos.data().count);
+                await exigirDentroDaCota('max_members_per_org', total.data().count - inativos.data().count - provisorios.data().count);
             }
         }
 
@@ -129,6 +132,9 @@ export const joinOrganization = onCall<JoinOrgRequest>(
                 details: { invite_code: inviteCode },
                 timestamp: FieldValue.serverTimestamp()
             });
+
+            // Membro provisório com este e-mail anotado: a conta assume as lotações e processos dele.
+            await efetivarPorEmail(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
 
             return {
                 success: true,

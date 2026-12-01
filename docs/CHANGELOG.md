@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Membros provisórios
+- Nomes de pessoas sem conta (das planilhas importadas, por exemplo) viram membros
+  provisórios: podem ser lotados e ser responsáveis por processos, não entram e não
+  contam na cota. Na importação da base, um clique inclui os nomes sem membro.
+- Em *Membros e convite*, **Tornar definitivo**: anotar o e-mail (vale quando a pessoa
+  entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
+  para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
+
 ### 01/12/2026 — Custos e segurança: avisos por ocorrência
 - Nova seção *Ocorrências* na Administração da plataforma: custo acima da
   franquia, rotina que falhou, acesso negado ao painel e ações sensíveis de

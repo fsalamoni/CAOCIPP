@@ -210,6 +210,7 @@ export function useOrganizationMembers(organizationId) {
     const [members, setMembers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [versao, setVersao] = useState(0); // reload() busca de novo
 
     useEffect(() => {
         if (!organizationId) {
@@ -256,9 +257,9 @@ export function useOrganizationMembers(organizationId) {
 
         fetchMembers();
         return () => { cancelled = true; };
-    }, [organizationId]);
+    }, [organizationId, versao]);
 
-    return { members, isLoading, error };
+    return { members, isLoading, error, reload: () => setVersao((v) => v + 1) };
 }
 
 /**
