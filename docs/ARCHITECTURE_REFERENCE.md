@@ -182,6 +182,13 @@ para a tela em `src/lib/`. Os modelos de rito da plataforma ficam no código
 (`src/lib/modelos/`, catálogo em [MODELOS_DE_RITO.md](./MODELOS_DE_RITO.md));
 o banco guarda só os ritos e modelos de cada órgão.
 
+**Fluxo Recursal** ([FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md)): painel e planilha
+sobre processos do PE de tipos escolhidos pelo órgão. Configuração em
+`organizations/{id}.fluxoRecursal` (só `secretariaConfig` `salvarFluxoRecursal`
+grava); lista em `secretariaProcesso` `listarFluxo`; regras puras em
+`functions-v2/src/shared/fluxoRecursal.ts` (espelho `src/lib/fluxoRecursal.js`);
+aviso de prazo no `secretariaAlertaPrazos`. Telas em `src/components/fluxoRecursal/`.
+
 ---
 
 ## 5. Coleções do Firestore
@@ -190,7 +197,7 @@ o banco guarda só os ritos e modelos de cada órgão.
 |---|---|
 | `users/{uid}` | Perfil do usuário |
 | `userPreferences/{uid}` | Preferências de interface |
-| `organizations/{orgId}` | Órgão: nome, código de convite, `moduleConfig`, configurações de cada módulo, `dashboardConfig`, configurações de automação e segurança, `stats`, `platform_suspension` (órgão suspenso pela plataforma) |
+| `organizations/{orgId}` | Órgão: nome, código de convite, `moduleConfig`, configurações de cada módulo, `dashboardConfig`, configurações de automação e segurança, `stats`, `platform_suspension` (órgão suspenso pela plataforma), `fluxoRecursal` (módulo Fluxo Recursal) |
 | `userOrganizations/{uid}_{orgId}` | Vínculo usuário ↔ órgão: `role`, `function`, `permissions`, `active`, `org_suspended` (+ nome e motivo, quando o órgão está suspenso), `user_blocked` (+ motivo, quando a pessoa está bloqueada) |
 | `platformBlocks/{uid}` | Bloqueio da pessoa no SIGO pela plataforma (`ativa`, `motivo`, quem e quando); só as Functions escrevem |
 | `processes/{id}` (+ `history`, `comments`) | Consultas |

@@ -41,6 +41,7 @@ const unidades_1 = require("./unidades");
 const migrarRito_1 = require("./migrarRito");
 const pacoteRito_1 = require("../shared/pacoteRito");
 const vinculo_1 = require("../shared/vinculo");
+const fluxoRecursal_1 = require("../shared/fluxoRecursal");
 var documentoConfig_2 = require("./documentoConfig");
 Object.defineProperty(exports, "TIPOS_DOCUMENTO_PADRAO", { enumerable: true, get: function () { return documentoConfig_2.TIPOS_DOCUMENTO_PADRAO; } });
 /**
@@ -741,6 +742,33 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         await db.collection(context_1.COL.config).doc(orgId).set({ organization_id: orgId, ciencia_dias: dias, updated_at: agora, updated_by: auth.uid }, { merge: true });
         await audit('SECRETARIA_PREFERENCIAS', { peticao_interrompe: interrompe, ciencia_dias: dias });
         return { success: true };
+    }
+    if (p.action === 'salvarFluxoRecursal') {
+        // Módulo Fluxo Recursal (docs/FLUXO_RECURSAL.md): só o admin. O rito mora no PE,
+        // por isso ligar exige o PE ativo e tipos de processo do próprio órgão.
+        (0, context_1.exigirAdmin)(c);
+        let cfg;
+        try {
+            cfg = (0, fluxoRecursal_1.sanitizeConfig)(p.config);
+        }
+        catch (e) {
+            (0, context_1.erroUsuario)(e);
+        }
+        if (cfg.ativo)
+            exigirAtivo();
+        const tipos = cfg.tipos.length ? await db.getAll(...cfg.tipos.map((id) => db.collection(context_1.COL.tipos).doc(id))) : [];
+        const invalido = tipos.find((t) => { var _a, _b; return !t.exists || ((_a = t.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId || ((_b = t.data()) === null || _b === void 0 ? void 0 : _b.excluido) === true; });
+        if (invalido)
+            throw new https_1.HttpsError('invalid-argument', 'Tipo de processo não encontrado neste órgão');
+        // Cartão e etiquetas só com campos que os tipos do módulo têm; o prazo, só campo de data.
+        const campos = new Map(tipos.flatMap((t) => (0, camposProcesso_1.formularioDe)(t.data()).campos.map((x) => [x.id, x.tipo])));
+        cfg.cartao.campos = cfg.cartao.campos.filter((id) => campos.has(id));
+        if (cfg.cartao.prazo && campos.get(cfg.cartao.prazo) !== 'data')
+            cfg.cartao.prazo = '';
+        cfg.etiquetas = cfg.etiquetas.filter((e) => campos.has(e.campo));
+        await db.collection('organizations').doc(orgId).update({ fluxoRecursal: Object.assign(Object.assign({}, cfg), { updated_at: agora, updated_by: auth.uid }) });
+        await audit('FLUXO_RECURSAL_CONFIG', { ativo: cfg.ativo, modo: cfg.modo, tipos: cfg.tipos, colunas: cfg.colunas.length, documentos: cfg.documentos });
+        return { success: true, config: cfg };
     }
     if (p.action === 'salvarIntegracoes') {
         // Cada módulo do órgão pode entrar nos processos (campo e ação "registro"). Só o admin.

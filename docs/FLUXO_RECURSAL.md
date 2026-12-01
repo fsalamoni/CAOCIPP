@@ -1,0 +1,143 @@
+# Fluxo Recursal
+
+Painel (kanban) e planilha dos casos recursais de um órgão. Disponível para
+qualquer órgão, desligado por padrão, configurado pelo responsável do órgão.
+
+## Ideia central
+
+**Cada caso é um processo eletrônico** (`secProcessos`) de um tipo de processo
+escolhido pelo órgão. O rito do tipo (Processo Eletrônico) define as etapas, as
+ações, quem conclui cada fase e para onde o caso pode ir. Por isso, mesmo quem
+não usa as telas do Processo Eletrônico tem:
+
+- **timeline**: toda movimentação (arrastar no painel, ação marcada, dado
+  alterado, documento) vira evento nos autos, pelo mesmo motor do PE;
+- **documentos e minutas**: redigir, anexar, aprovar e assinar, como no PE
+  (o responsável do órgão liga ou desliga);
+- **PDF dos autos**, inteiro ou em parte (`secretariaExportarPdf`).
+
+Abrir um caso (painel ou planilha) mostra a própria tela do processo
+(`ProcessoView`), com o botão de volta "Casos".
+
+## Onde fica
+
+| Tela | Endereço | Componente |
+|---|---|---|
+| Painel do Fluxo Recursal | `Organization?id=…&tab=fluxo-recursal-painel` | `src/components/fluxoRecursal/PainelFluxo.jsx` |
+| Fluxo Recursal (planilha) | `Organization?id=…&tab=fluxo-recursal` | `src/components/fluxoRecursal/PlanilhaFluxo.jsx` |
+| Caso aberto | as duas acima com `&p=<id do processo>` | `ProcessoView` |
+| Importar planilha | botão Importar | `ImportarCasos.jsx` |
+| Configuração | Painel Administrativo, Módulos de trabalho, Fluxo Recursal (`secao=fluxo_recursal`) | `ConfigFluxoRecursal.jsx` |
+
+As duas abas aparecem só com o Processo Eletrônico ligado
+(`secretariaConfig.enabled`) **e** `fluxoRecursal.ativo` (`src/lib/organizationModules.js`).
+
+## Configuração (`organizations/{id}.fluxoRecursal`)
+
+Gravada só pela Cloud Function `secretariaConfig`, ação `salvarFluxoRecursal`
+(as regras do Firestore não deixam o cliente escrever no órgão). Quem pode:
+criador do órgão ou quem tem a permissão `configure_secretaria`. O servidor
+saneia tudo (`functions-v2/src/shared/fluxoRecursal.ts`, `sanitizeConfig`):
+
+| Campo | O que é |
+|---|---|
+| `ativo` | liga as abas. Ligar exige PE ativo, ao menos um tipo e uma coluna |
+| `modo` | `painel` (só pelo painel: os casos não aparecem nas listas do PE) ou `processo_eletronico` (também nas listas do PE) |
+| `tipos[]` | até 5 tipos de processo do órgão; os processos desses tipos são os casos |
+| `colunas[]` | até 20: `{ id, nome, cor, fases[] }`. Cada fase do rito fica numa coluna só; fase sem coluna aparece em "Sem coluna" |
+| `documentos` | liga ou desliga documentos e minutas nos casos |
+| `cartao` | `campos[]` (até 4 dados do tipo mostrados no cartão) e `prazo` (campo de data que é o prazo do caso; vazio = próximo prazo do rito) |
+| `etiquetas[]` | até 12: `{ campo, valor, rotulo, cor }`; selo quando o dado do caso tem o valor |
+| `prazo_cores` | `vencido` e até 4 `faixas` `{ dias, cor }` |
+| `alertas.dias` | até 5 antecedências (dias) do aviso de prazo |
+
+Cartão, etiquetas e prazo só aceitam campos que os tipos escolhidos têm; o
+prazo, só campo de data. Toda gravação entra na auditoria
+(`FLUXO_RECURSAL_CONFIG`).
+
+### Cores
+
+Todas as cores são do órgão (seletor de cor em cada coluna, etiqueta e faixa).
+As sugestões seguem o padrão da plataforma (`docs/DESIGN_SYSTEM_V2.md`): navy
+`#33495C`, cinza `#64748B` e a paleta de status. A tela deriva da cor escolhida
+o cabeçalho, a borda, o texto e o fundo da coluna, nos temas claro e escuro, no
+mesmo desenho do Painel de Consultas (`temaDaColuna` em `src/lib/fluxoRecursal.js`,
+com `mixHex`); etiquetas e prazo usam `badgeTheme` (contraste garantido).
+
+## Servidor
+
+| Onde | O que faz |
+|---|---|
+| `secretariaProcesso` `listarFluxo` | casos dos tipos do módulo que a pessoa pode ver, com `coluna`, `campos`, `destinos` (fases para onde o rito deixa ir agora, só em tramitação e não suspenso) e `pode_agir` |
+| `secretariaProcesso` `listar` (as duas variantes) | no modo `painel`, deixa de fora os casos do módulo (`ocultoNasListasDoPE`) |
+| `secretariaProcesso` `obter` | devolve `documentos_desligados` |
+| `secretariaDocumento` `criarMinuta` / `upload` | recusa (`failed-precondition`) quando documentos estão desligados para o caso |
+| `secretariaAlertaPrazos` (todo dia, 7h) | `alertarPrazosDoFluxo`: avisa o responsável pelo caso (sem responsável, a equipe da unidade) quando o prazo do cartão chega a um dos dias configurados ou vence hoje. Sino e e-mail, conforme a preferência de cada pessoa |
+
+Arrastar um cartão chama `avancarFase` com a fase de destino: o servidor confere
+tudo (ações obrigatórias, condição da saída, quem pode concluir). Se a saída
+contraria a condição do rito, a janela pede o motivo; se falta algo, mostra a
+mensagem e oferece abrir o caso. Só dá para soltar em coluna que tenha uma fase
+de destino válida (as outras ficam apagadas durante o arraste).
+
+## Modelo da biblioteca
+
+`src/lib/modelos/recursal.js`, id `fluxo-recursal-mprs` (âmbito MPRS): 12 fases,
+unidades Secretaria, Promotores de Justiça, Assessoria e Coordenação, e o tipo
+com os dados do caso (processo judicial, porta de entrada, data de envio, área,
+posição do MP, órgão julgador, solicitação SGR, solicitante, intimação, réu
+preso, peça, estado do prazo, prazo fatal, data de revisão e de interposição).
+`COLUNAS_PADRAO` diz quais fases cada uma das 8 colunas iniciais reúne. Implanta-se
+como qualquer modelo: Processo Eletrônico, Ritos, Começar pela biblioteca. Depois,
+na configuração do Fluxo Recursal, escolher o tipo propõe as colunas, o cartão e
+as etiquetas.
+
+### Implantar num órgão que já tem membros
+
+Pela tela (acima) ou pelo workflow **Implantar Fluxo Recursal**
+(`.github/workflows/implantar-fluxo-recursal.yml`, só sob demanda), que roda
+`scripts/implantar-fluxo-recursal.mjs` com a conta de serviço do deploy:
+
+- `inspecionar` (padrão): só lê e mostra unidades, atribuições, tipos e ritos
+  (contagens e nomes de unidades e atribuições; nenhum dado de pessoa).
+- `aplicar`: liga o PE se estiver desligado; implanta o modelo como o criador do
+  órgão, pelas mesmas Cloud Functions da tela (unidades casadas pelo nome, pula se
+  o tipo "Caso recursal" já existe); acrescenta lotações nas unidades do rito pela
+  atribuição que cada membro já tem (secretaria, promotor, assessor,
+  coordenação/procurador), com a atribuição que o rito usa; e liga o módulo (só
+  pelo painel, documentos ligados). Nada é apagado nem trocado; rodar de novo não
+  duplica. Testado em `scripts/e2e-implantar-fluxo-recursal.mjs` (emuladores).
+
+## Importação
+
+Excel, CSV ou ODS, até 500 linhas por vez. Cada linha vira um caso pelo
+`autuar` do servidor (mesmas regras, número e timeline), na primeira etapa do
+rito. A coluna de cada dado é sugerida pelo nome (igual, ou um contido no outro)
+e pode ser trocada. Linha com o mesmo processo judicial (só os dígitos) e a mesma
+data de envio de um caso existente, ou repetida no arquivo, fica de fora. CSV é
+lido como UTF-8, ou Windows-1252 quando não for UTF-8 válido, e as datas
+`dd/mm/aaaa` não viram data americana (`src/lib/spreadsheet.js`).
+
+## Limites conhecidos
+
+- Casos importados entram na primeira etapa; quem já estava adiantado é levado
+  pelo painel.
+- O PE não guarda a data de entrada na fase; a planilha mostra "Na unidade desde"
+  (`recebido_em`).
+- No modo `painel`, os casos ficam fora das listas do PE (Meu trabalho, Caixa,
+  Todos), mas contam nos contadores e na busca de vínculos do PE, porque
+  continuam sendo processos eletrônicos.
+- Distribuição automática (prevenção, escala) não é automática: o rito orienta e
+  a Secretaria designa.
+- `listarFluxo` lê até o teto de processos por tipo da lista do PE e avisa em
+  `truncado`.
+
+## Testes
+
+- `functions-v2/test/fluxoRecursal.test.js`: saneamento, casos do módulo,
+  listas do PE, documentos, coluna da fase, dias e alerta do prazo.
+- `src/lib/fluxoRecursal.test.js`: colunas a partir do rito, configuração
+  inicial, etiquetas, prazo e ordem.
+- `scripts/e2e-fluxo-recursal.mjs` (emuladores + tela): implantação do modelo,
+  permissão, modos, documentos desligados, coluna pelo rito, PDF, painel com
+  arraste, planilha, importação, ficha do caso, configuração e celular.

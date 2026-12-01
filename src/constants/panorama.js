@@ -350,7 +350,7 @@ export function relativeLuminance(value) {
     return 0.2126 * canal(rgb.r) + 0.7152 * canal(rgb.g) + 0.0722 * canal(rgb.b);
 }
 
-function mixHex(base, alvo, peso) {
+export function mixHex(base, alvo, peso) {
     const a = parseHexColor(base);
     const b = parseHexColor(alvo);
     if (!a || !b) return base;

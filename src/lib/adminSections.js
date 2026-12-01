@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -91,6 +91,12 @@ export const ADMIN_SECTIONS = [
         key: 'secretaria', group: 'modulos', label: 'Processo Eletrônico', icon: Gavel, permission: 'configure_secretaria',
         description: 'Liga o módulo e configura unidades, equipes, tipos de processo, ritos, documentos e calendário.',
         keywords: 'unidades equipes secretaria gabinete assessoria ritos tipos modelos papel timbrado calendário feriados portal partes',
+    },
+    {
+        // Usa o rito do Processo Eletrônico: mesma permissão, e o servidor exige o PE ligado.
+        key: 'fluxo_recursal', group: 'modulos', label: 'Fluxo Recursal', icon: Workflow, permission: 'configure_secretaria',
+        description: 'Painel e planilha dos casos recursais: tipo e rito, colunas, cores, etiquetas, prazo e documentos.',
+        keywords: 'recurso recursal kanban painel planilha colunas cores etiquetas prazo fatal réu preso minutas',
     },
     {
         key: 'stagetime', group: 'regras', label: 'Indicador de tempo', icon: Timer, permission: 'configure_automation', flags: ['stageTime'],

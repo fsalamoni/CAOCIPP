@@ -48,6 +48,14 @@ function readFileAsArrayBuffer(file) {
 }
 
 /**
+ * Texto de um CSV: UTF-8 quando é UTF-8 válido; senão Windows-1252 (o do Excel
+ * em português). Lido como bytes, o CSV em UTF-8 virava "IntimaÃ§Ã£o".
+ */
+export function textoDoCsv(buffer) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^﻿/, ''); } catch { return new TextDecoder('windows-1252').decode(buffer); }
+}
+
+/**
  * Lê um arquivo de planilha e retorna a estrutura tabular.
  * @returns {Promise<{ sheetName, sheetNames, columns, rows }>} onde
  *   columns = [{ index, letter, name, key }]
@@ -55,7 +63,10 @@ function readFileAsArrayBuffer(file) {
  */
 export async function parseSpreadsheetFile(file, opts = {}) {
     const buffer = await readFileAsArrayBuffer(file);
-    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const wb = /\.(csv|txt)$/i.test(file?.name || '')
+        // raw: o CSV fica como texto; sem isso, 06/12/2026 virava 12 de junho (data americana).
+        ? XLSX.read(textoDoCsv(buffer), { type: 'string', raw: true })
+        : XLSX.read(buffer, { type: 'array', cellDates: true });
     const sheetNames = wb.SheetNames || [];
     const sheetName = opts.sheetName && sheetNames.includes(opts.sheetName)
         ? opts.sheetName
