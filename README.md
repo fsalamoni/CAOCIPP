@@ -95,7 +95,7 @@ firestore.rules Regras de segurança do banco
 docs/           Documentação
 ```
 
-Pastas como `functions/`, `Repositório original/` e `.agent/` são legado ou
+Pastas como `functions/` e `.agent/` são legado ou
 ferramentas de desenvolvimento e não entram no deploy (ver
 [Arquitetura](./docs/ARCHITECTURE_REFERENCE.md#pastas-legadas)).
 

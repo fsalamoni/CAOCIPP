@@ -92,8 +92,8 @@ do banco incluem o uso deles.
 - Bibliotecas: o Dependabot (`.github/dependabot.yml`) abre um PR por mês por
   área, agrupado, só com versões menores e correções. Falha de segurança
   conhecida gera PR assim que o GitHub publica o alerta, se as atualizações de
-  segurança estiverem ligadas no repositório. A pasta "Repositório original"
-  (cópia antiga, fora do app) fica de fora (`exclude-paths`). pdfmake, xmldom
+  segurança estiverem ligadas no repositório. A cópia local "Repositório original"
+  saiu do repositório e está no `.gitignore` (gerava PRs e falhas). pdfmake, xmldom
   (0.x, que mudam a forma de uso na versão menor) e firebase-admin 14 (que o
   firebase-functions atual não aceita) ficam fora até um PR próprio.
 - Quando o GitHub não consegue corrigir uma falha de segurança sem quebrar outra

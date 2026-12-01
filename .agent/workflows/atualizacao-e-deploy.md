@@ -10,7 +10,7 @@ publicação. O processo completo está em `docs/DEVELOPMENT_GUIDE.md` (seção 
 ## Passos
 
 // turbo
-1. Sincronizar Backup (`Repositório original`) — opcional, só na máquina local do mantenedor
+1. Sincronizar Backup (`Repositório original`) — opcional, só na máquina local do mantenedor (a pasta está no `.gitignore` e não vai ao GitHub)
 ```powershell
 robocopy "c:\Users\Usuario\Desktop\CAOCIPP" "c:\Users\Usuario\Desktop\CAOCIPP\Repositório original" /MIR /XD .git node_modules "Repositório original" .gemini .agent /XF .env .DS_Store /R:0 /W:0
 ```
