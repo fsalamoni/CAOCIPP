@@ -20,6 +20,13 @@ cada mudança está nas mensagens de commit (`git log`).
   entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
   para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
 
+### 01/12/2026 — Menos gasto sem mudar o uso
+- Presença em tempo real ("fulano também está vendo") renova a cada 60 s, e não
+  mais a cada 15 s, e para com a aba escondida: cerca de 75% menos gravações.
+- Teto de 20 máquinas por função (`setGlobalOptions`); antes, até 100.
+- A rotina das 3h das Parcerias lê só as parcerias com data de aviso atingida,
+  não todos os órgãos e parcerias ativas.
+
 ### 01/12/2026 — Custos e uso: uso atual e custo por órgão
 - *Uso atual do banco*: leituras, gravações e exclusões em 24 h, 7 e 30 dias, e
   o custo do banco em 30 dias (real, com o faturamento ligado; senão estimado

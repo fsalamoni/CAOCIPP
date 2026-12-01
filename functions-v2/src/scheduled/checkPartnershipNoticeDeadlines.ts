@@ -250,19 +250,28 @@ export const checkPartnershipNoticeDeadlines = onSchedule(
         const errors: string[] = [];
 
         try {
-            // Itera todas as Organizações (pode ser otimizado com collectionGroup
-            // + índice no futuro). Hoje: <1k parcerias, aceitável.
-            const orgsSnap = await db.collection('organizations').get();
+            // Só as parcerias com alguma data de aviso já atingida: a leitura
+            // acompanha os avisos do dia, não o acervo inteiro (antes lia todos
+            // os órgãos e todas as parcerias ativas toda madrugada). Faixa num
+            // campo só dispensa índice composto. As datas são texto aaaa-mm-dd;
+            // valor de outro tipo nunca passava na comparação de texto abaixo.
+            const [renov, revis] = await Promise.all([
+                db.collection('parcerias').where('renewal_notice_date', '<=', today).get(),
+                db.collection('parcerias').where('review_notice_date', '<=', today).get(),
+            ]);
+            const candidatas = new Map<string, admin.firestore.QueryDocumentSnapshot>();
+            for (const d of [...renov.docs, ...revis.docs]) {
+                if (d.get('extinguished') === false) candidatas.set(d.id, d);
+            }
+            // Como antes: só parcerias de órgão que existe.
+            const orgIds = [...new Set([...candidatas.values()].map((d) => String(d.get('organization_id') || '')))].filter(Boolean);
+            const orgsExistentes = new Set<string>();
+            for (const id of orgIds) {
+                if ((await db.collection('organizations').doc(id).get()).exists) orgsExistentes.add(id);
+            }
 
-            for (const orgDoc of orgsSnap.docs) {
-                // Parcerias da org (status='Parcerias' OU com aviso atingido).
-                // Como o campo renewal_notice_date e review_notice_date ficam na
-                // Parceria, basta buscar todas as parcerias ativas da org.
-                const parceriasSnap = await db.collection('parcerias')
-                    .where('organization_id', '==', orgDoc.id)
-                    .where('extinguished', '==', false)
-                    .get();
-
+            {
+                const parceriasSnap = { docs: [...candidatas.values()].filter((d) => orgsExistentes.has(String(d.get('organization_id')))) };
                 for (const parDoc of parceriasSnap.docs) {
                     totalChecked += 1;
                     const data = parDoc.data() || {};

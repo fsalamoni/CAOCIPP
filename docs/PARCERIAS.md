@@ -73,7 +73,9 @@ e percorre as mesmas fases da Parceria.
 A Cloud Function agendada `checkPartnershipNoticeDeadlines` roda uma vez por
 dia às 03:00 (horário de Brasília). Quando uma dessas datas é atingida, cria um
 aditivo automático (de prorrogação ou de objeto) em "Pendente", com urgência
-ligada. Depende do Cloud Scheduler (ver
+ligada. Lê só as parcerias com data de aviso já atingida (duas consultas por
+faixa, `renewal_notice_date <= hoje` e `review_notice_date <= hoje`, sem índice
+composto), não o acervo inteiro. Depende do Cloud Scheduler (ver
 [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md)).
 
 ---
