@@ -11,6 +11,7 @@ const webhooks_1 = require("../shared/webhooks");
 const validators_1 = require("../shared/validators");
 const phaseDates_1 = require("../shared/phaseDates");
 const vinculo_1 = require("../shared/vinculo");
+const checkPartnershipNoticeDeadlines_1 = require("../scheduled/checkPartnershipNoticeDeadlines");
 // ============================================================================
 // addDurationToDate — helper inline (espelha src/lib/dateUtils.js e
 // functions-v2/src/parcerias/concludeAditivo.addDurationToDate).
@@ -55,7 +56,7 @@ const FROZEN_WHEN_HAS_ADITIVO = new Set([
     'validity_period', 'end_date', 'renewal_notice_date',
 ]);
 exports.updateParceria = (0, https_1.onCall)({ region: 'southamerica-east1' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Authenticated user required');
     }
@@ -132,7 +133,10 @@ exports.updateParceria = (0, https_1.onCall)({ region: 'southamerica-east1' }, a
             ? ((_g = changes.demp) !== null && _g !== void 0 ? _g : parceriaData.demp)
             : ((_h = changes.signature_date) !== null && _h !== void 0 ? _h : parceriaData.signature_date);
         if (Number.isFinite(period) && period > 0 && ['dias', 'meses', 'anos'].includes(unit) && base) {
-            const computed = addDurationToDate(base, period, unit);
+            const recorrente = ((_j = changes.review_notice_recurring) !== null && _j !== void 0 ? _j : parceriaData.review_notice_recurring) === true;
+            const computed = recorrente
+                ? (0, checkPartnershipNoticeDeadlines_1.proximaRevisao)(base, period, unit, parceriaData.review_notice_handled_date || null)
+                : addDurationToDate(base, period, unit);
             if (computed)
                 changes.review_notice_date = computed;
             else
@@ -142,6 +146,12 @@ exports.updateParceria = (0, https_1.onCall)({ region: 'southamerica-east1' }, a
             delete changes.review_notice_date;
         }
     }
+    // Revisão periódica: opção de quem cadastrou, sempre booleana.
+    if ('review_notice_recurring' in changes)
+        changes.review_notice_recurring = changes.review_notice_recurring === true;
+    // Os marcadores de aviso tratado são só da rotina das 3h.
+    delete changes.renewal_notice_handled_date;
+    delete changes.review_notice_handled_date;
     // Item 6: se a vigência é Indeterminada, end_date DEVE ser null.
     const mergedValidity = (typeof changes.validity_period === 'string'
         ? changes.validity_period

@@ -1,7 +1,14 @@
 // Avisos automáticos das Parcerias: cada data dispara uma vez só. Rodar: npm --prefix functions-v2 test
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { avisoDevido } = require('../lib/scheduled/checkPartnershipNoticeDeadlines');
+const { avisoDevido, proximaRevisao } = require('../lib/scheduled/checkPartnershipNoticeDeadlines');
+
+test('revisão periódica: próxima depois da tratada, contando da base sem escorregar o dia', () => {
+    assert.equal(proximaRevisao('2024-01-31', 12, 'meses', null), '2025-01-31');
+    assert.equal(proximaRevisao('2024-01-31', 12, 'meses', '2025-01-31'), '2026-01-31');
+    assert.equal(proximaRevisao('2024-01-31', 1, 'meses', '2024-02-29'), '2024-03-31');
+    assert.equal(proximaRevisao('2024-01-31', 0, 'meses', null), null);
+});
 
 const hoje = '2026-12-01';
 const base = { extinguished: false, renewal_notice_date: '2026-11-30', renewal_notice_period: 3 };

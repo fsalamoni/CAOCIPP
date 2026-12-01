@@ -25,6 +25,11 @@ cada mudança está nas mensagens de commit (`git log`).
   entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
   para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
 
+### 01/12/2026 — Revisão periódica das Parcerias
+- Na ficha da parceria de vigência indeterminada, a opção **Repetir a revisão a
+  cada período** faz o aviso de revisão voltar a cada período; desmarcada, avisa
+  uma vez só. Quem cadastra decide caso a caso.
+
 ### 01/12/2026 — Avisos das Parcerias sem repetição
 - Cada data de aviso de renovação ou revisão cria um aditivo automático uma
   vez só. Antes, concluir o aditivo sem mudar a data fazia a rotina criar
