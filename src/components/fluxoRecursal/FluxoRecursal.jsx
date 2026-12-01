@@ -16,6 +16,7 @@ import { NovoProcesso } from '@/pages/ProcessoEletronico';
 import PainelFluxo from './PainelFluxo';
 import { Etiqueta } from './comum';
 import PlanilhaFluxo from './PlanilhaFluxo';
+import AcoesEmBloco, { useSelecaoEmBloco } from '@/components/secretaria/AcoesEmBloco';
 const ProcessoView = lazy(() => import('@/components/secretaria/ProcessoView'));
 const ImportarCasos = lazy(() => import('./ImportarCasos'));
 const ImportarBase = lazy(() => import('./ImportarBase'));
@@ -86,6 +87,8 @@ export default function FluxoRecursal({ organization, vista }) {
             return true;
         }));
     }, [casosQ.data, busca, filtros, etiqueta, unidade, organization?.fluxoRecursal, estado?.uid]);
+    // Ações em bloco (gestor da unidade ou administração): a mesma seleção no painel e na planilha.
+    const selecao = useSelecaoEmBloco(estado, casos);
 
     if (!ativo) {
         return (
@@ -195,11 +198,12 @@ export default function FluxoRecursal({ organization, vista }) {
                     </div>
                 )}
 
+                <AcoesEmBloco orgId={orgId} estado={estado} selecao={selecao} />
                 {casosQ.isLoading ? <Carregando texto="Carregando os casos…" />
                     : casosQ.error ? <ErroQuery q={casosQ} />
                         : vista === 'painel'
-                            ? <PainelFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} />
-                            : <PlanilhaFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} />}
+                            ? <PainelFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} selecao={selecao} />
+                            : <PlanilhaFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} selecao={selecao} />}
                 {casosQ.data?.truncado && <p className="text-sm text-amber-800 dark:text-amber-300" role="status">A lista passou do limite e mostra só parte dos casos. Use a busca e os filtros.</p>}
             </div>
             {importar && (

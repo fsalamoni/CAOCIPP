@@ -655,6 +655,11 @@ experiência em vez de falhar visivelmente.
   `ampliarListas` (antes da importação): mesma exigência; só acrescenta opções às listas
   do tipo do órgão (até 80 caracteres cada, 100 por lista), guarda a versão anterior e é
   auditado (`FLUXO_RECURSAL_LISTAS_DA_BASE`).
+- **Ações em bloco** (`secretariaProcesso` `emBloco`): ato só da lista fixa, até 20
+  processos por chamada, dados filtrados por ato; exige administração ou gestor de alguma
+  unidade e, em cada processo, administração ou gestor da unidade atual dele. Cada
+  processo passa pelo mesmo `movimentar` do ato isolado (versão, posse, permissões da
+  fase, exigências, motivo). Auditado (`SECRETARIA_PROCESSOS_EM_BLOCO`).
 - **Membros provisórios** (`membrosProvisorios`): só criador ou admin do órgão (vínculo
   não bloqueado); id `prov` + 20 hexadecimais, que nenhuma conta do Firebase Auth tem,
   então ninguém entra como provisório; sem e-mail em `user_email` (o anotado fica em

@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { secProcesso } from '@/services/secretariaService';
 import { campoDoCaso, colunaDaFase, etiquetasDoCaso, prazoDoCaso, temaDaColuna } from '@/lib/fluxoRecursal';
 import { Etiqueta, SeloPrazo } from './comum';
+import { MarcarProcesso } from '@/components/secretaria/AcoesEmBloco';
 
 const SEM_COLUNA = '__sem_coluna__';
 
@@ -20,7 +21,7 @@ const SEM_COLUNA = '__sem_coluna__';
  * quem pode concluir, condição da saída) e, se faltar algo, a tela diz o quê e
  * oferece abrir o caso.
  */
-export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir }) {
+export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, selecao = null }) {
     const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
     const [arrastando, setArrastando] = useState(null);
     const [mover, setMover] = useState(null); // { caso, coluna, destinos }
@@ -57,7 +58,7 @@ export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir }) {
                 onDragCancel={() => setArrastando(null)} onDragEnd={aoSoltar}>
                 <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${colunas.length}, minmax(220px, 1fr))` }}>
                     {colunas.map((col) => (
-                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir}
+                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao}
                             alvo={arrastando ? (col.id === arrastando.coluna ? 'origem' : destinosNaColuna(arrastando, col.id).length ? 'pode' : 'nao') : null} />
                     ))}
                 </div>
@@ -68,7 +69,10 @@ export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir }) {
     );
 }
 
-function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo }) {
+function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo, selecao }) {
+    // Marcar a coluna inteira: só os casos que a pessoa pode movimentar em bloco.
+    const marcaveis = selecao?.ativo ? col.casos.filter(selecao.podeMarcar) : [];
+    const todosDaColuna = marcaveis.length > 0 && marcaveis.every((c) => selecao.marcado(c.id));
     const { setNodeRef, isOver } = useDroppable({ id: col.id, disabled: alvo === 'nao' || col.id === SEM_COLUNA });
     return (
         <section ref={setNodeRef} data-coluna={col.id} style={temaDaColuna(col.cor)} aria-label={`${col.nome}: ${col.casos.length} ${col.casos.length === 1 ? 'caso' : 'casos'}`}
@@ -78,9 +82,13 @@ function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo }) {
                 <span className="w-2.5 h-2.5 rounded-full bg-[var(--fr-cor)] shrink-0" aria-hidden />
                 <h2 className="text-sm font-semibold truncate" title={col.nome}>{col.nome}</h2>
                 <span className="ml-auto text-xs font-medium tabular-nums">{col.casos.length}</span>
+                {marcaveis.length > 0 && (
+                    <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={todosDaColuna} aria-label={`Selecionar os casos de ${col.nome}`}
+                        onChange={() => selecao.marcarVarios(marcaveis, !todosDaColuna)} />
+                )}
             </header>
             <div className="flex-1 space-y-2 p-2">
-                {col.casos.map((c) => <CartaoArrastavel key={c.id} caso={c} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} variasFases={(col.fases || []).length > 1} />)}
+                {col.casos.map((c) => <CartaoArrastavel key={c.id} caso={c} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao} variasFases={(col.fases || []).length > 1} />)}
                 {!col.casos.length && <p className="px-1 py-4 text-center text-xs text-slate-600 dark:text-slate-300">Nenhum caso</p>}
             </div>
         </section>
@@ -97,12 +105,13 @@ function CartaoArrastavel({ caso, onAbrir, ...resto }) {
     );
 }
 
-function Cartao({ caso, cfg, nomes, unidades, onAbrir, sobre = false, travado = false, variasFases = false }) {
+function Cartao({ caso, cfg, nomes, unidades, onAbrir, sobre = false, travado = false, variasFases = false, selecao = null }) {
     const campos = cfg.cartao.campos.map((id) => campoDoCaso(caso, id)).filter((c) => c && c.texto);
     const etiquetas = etiquetasDoCaso(cfg, caso);
     return (
-        <article className={`rounded-md border bg-card p-2.5 text-sm shadow-sm ${sobre ? 'shadow-lg rotate-1' : 'hover:border-slate-400 dark:hover:border-slate-500'} border-slate-200 dark:border-slate-700`}>
-            <button type="button" onClick={() => onAbrir?.(caso.id)} className="block w-full text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <article className={`flex items-start gap-2 rounded-md border bg-card p-2.5 text-sm shadow-sm ${sobre ? 'shadow-lg rotate-1' : 'hover:border-slate-400 dark:hover:border-slate-500'} ${selecao?.marcado(caso.id) ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200 dark:border-slate-700'}`}>
+            {selecao && !sobre && <MarcarProcesso selecao={selecao} p={caso} className="mt-0.5" />}
+            <button type="button" onClick={() => onAbrir?.(caso.id)} className="block min-w-0 flex-1 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                 <div className="flex items-start gap-1.5">
                     <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 break-all">{caso.numero}</span>
                     {caso.urgente && <AlertTriangle className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" aria-label="Urgente" />}

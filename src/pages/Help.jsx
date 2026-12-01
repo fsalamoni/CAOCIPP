@@ -319,6 +319,7 @@ export default function Help() {
                 "Filtros: Comigo, Prazo próximo, Vencidos, Urgentes, etiqueta e unidade; a busca procura número, processo e resumo",
                 "Planilha: os mesmos casos em linhas, ordenáveis por qualquer coluna, com colunas que você mostra ou esconde e exportação em Excel e PDF",
                 "Importar: traga casos de uma planilha (Excel, CSV ou ODS). Casos com o mesmo processo e a mesma data de envio de um já cadastrado ficam de fora",
+                "Gestor da unidade: marque vários casos (caixa na linha, no cartão ou no cabeçalho da coluna) e aplique o mesmo ato a todos: atribuir, remeter, avançar, sobrestar, arquivar, reativar ou urgência. Os que não podem ficam de fora, com o motivo",
               ]}
             />
             <FeatureCard

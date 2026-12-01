@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Ações em bloco nos processos
+- Gestor de unidade e administração marcam vários processos na lista do Processo
+  Eletrônico e na planilha e no painel do Fluxo Recursal e aplicam o mesmo ato a todos:
+  atribuir, remeter, avançar (caminho único), sobrestar, arquivar, reativar e urgência.
+- Servidor: `secretariaProcesso` `emBloco`, até 20 por chamada, cada processo pelas
+  regras do ato isolado; os que não podem ficam de fora com o motivo. Auditado.
+
 ### 01/12/2026 — Criar conta com e-mail e senha na página inicial
 - A página inicial só tinha "Continuar com Google": quem não tem conta Google
   não conseguia se cadastrar, mesmo com o provedor ligado no Firebase. Agora ela

@@ -37,6 +37,7 @@ const PainelSecretaria = lazy(() => import('@/components/secretaria/PainelSecret
 import MeuTrabalho, { MesaDecisao, gruposDeTrabalho } from '@/components/secretaria/MeuTrabalho';
 import { STATUS_ROTULO, NativeSelect, documentoDaUnidade } from '@/components/secretaria/comum';
 import LinhaProcesso, { lembrarProcesso } from '@/components/secretaria/LinhaProcesso';
+import AcoesEmBloco, { MarcarProcesso, useSelecaoEmBloco } from '@/components/secretaria/AcoesEmBloco';
 import EscolherArquivo from '@/components/secretaria/EscolherArquivo';
 import DetalharDocumentos, { detalheInicial, enviarDetalhados, resumoDetalhe } from '@/components/secretaria/DetalharDocumentos';
 import AjudaTermo, { focoSemAjuda } from '@/components/secretaria/AjudaTermo';
@@ -405,6 +406,8 @@ export function ListaProcessos({ orgId, escopo, estado, onAbrir }) {
         initialPageParam: null,
         getNextPageParam: (ultima) => (ultima.mais ? ultima.cursor : undefined),
     });
+    // Ações em bloco (gestor da unidade ou administração) sobre os processos carregados.
+    const selecao = useSelecaoEmBloco(estado, q.data?.pages.flatMap((pg) => pg.processos));
     if (q.isLoading) return <div className="py-8 text-slate-600 dark:text-slate-400 flex gap-2 items-center"><Loader2 className="w-4 h-4 animate-spin" /> Carregando…</div>;
     if (q.error && !q.data) return <ErroQuery q={q} />;
     const todos = q.data?.pages.flatMap((pg) => pg.processos) || [];
@@ -514,9 +517,24 @@ export function ListaProcessos({ orgId, escopo, estado, onAbrir }) {
                     {!todos.length && !estado.minhasUnidades.length && <p className="text-sm">Peça lotação em uma unidade na aba <b>Unidades</b>.</p>}
                 </div>
             ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-                    {lista.map((p) => <LinhaProcesso key={p.id} p={p} estado={estado} orgId={orgId} hoje={hoje} tempo={escopo === 'caixa'} />)}
-                </div>
+                <>
+                    <AcoesEmBloco orgId={orgId} estado={estado} selecao={selecao} />
+                    {selecao.ativo && lista.some(selecao.podeMarcar) && (
+                        <label className="flex items-center gap-2 px-3 text-sm text-slate-700 dark:text-slate-200">
+                            <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={lista.filter(selecao.podeMarcar).every((p) => selecao.marcado(p.id))}
+                                onChange={(e) => selecao.marcarVarios(lista, e.target.checked)} />
+                            Selecionar os {lista.filter(selecao.podeMarcar).length} da lista que você pode movimentar em bloco
+                        </label>
+                    )}
+                    <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                        {lista.map((p) => (selecao.ativo ? (
+                            <div key={p.id} className="flex items-center gap-1 pl-3">
+                                <MarcarProcesso selecao={selecao} p={p} />
+                                <div className="min-w-0 flex-1"><LinhaProcesso p={p} estado={estado} orgId={orgId} hoje={hoje} tempo={escopo === 'caixa'} /></div>
+                            </div>
+                        ) : <LinhaProcesso key={p.id} p={p} estado={estado} orgId={orgId} hoje={hoje} tempo={escopo === 'caixa'} />))}
+                    </div>
+                </>
             )}
             {q.hasNextPage && (
                 <div className="flex items-center gap-3">

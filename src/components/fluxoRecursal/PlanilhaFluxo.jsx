@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { exportRowsToExcel, exportRowsToPdf } from '@/lib/tableExport';
 import { campoDoCaso, dataBr, diasAte, etiquetasDoCaso, prazoDoCaso } from '@/lib/fluxoRecursal';
 import { Etiqueta, SeloPrazo, textoPrazo } from './comum';
+import { MarcarProcesso } from '@/components/secretaria/AcoesEmBloco';
 
 const chaveColunas = (orgId) => `fr-planilha-colunas-${orgId}`;
 const lerOcultas = (orgId) => {
@@ -17,7 +18,7 @@ const lerOcultas = (orgId) => {
  * mostra e esconde colunas (guardado neste navegador) e exporta em Excel e PDF
  * o que está na tela.
  */
-export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir }) {
+export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, selecao = null }) {
     const nomes = useMemo(() => Object.fromEntries((estado.membros || []).map((m) => [m.uid, m.nome])), [estado.membros]);
     const unidades = useMemo(() => Object.fromEntries((estado.unidades || []).map((u) => [u.id, u.nome])), [estado.unidades]);
     const nomeColuna = useMemo(() => Object.fromEntries(cfg.colunas.map((c) => [c.id, c.nome])), [cfg.colunas]);
@@ -103,6 +104,11 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir }) {
                 <table className="w-full text-sm">
                     <thead className="bg-slate-50 dark:bg-slate-800 text-left">
                         <tr>
+                            {selecao?.ativo && (
+                                <th scope="col" className="px-3 py-2 w-8">
+                                    <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={selecao.todos} disabled={!selecao.total} onChange={selecao.alternarTodos} aria-label="Selecionar todos os casos que você pode movimentar em bloco" />
+                                </th>
+                            )}
                             {visiveis.map((c) => (
                                 <th key={c.id} scope="col" aria-sort={ordem?.id === c.id ? (ordem.asc ? 'ascending' : 'descending') : 'none'} className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                     <button type="button" onClick={() => ordenar(c.id)} className="inline-flex items-center gap-1 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
@@ -117,6 +123,7 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir }) {
                         {linhas.map((caso) => (
                             <tr key={caso.id} className="border-t border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
                                 onClick={() => onAbrir(caso.id)} onKeyDown={(e) => { if (e.key === 'Enter') onAbrir(caso.id); }} tabIndex={0} aria-label={`Abrir ${caso.numero}`}>
+                                {selecao?.ativo && <td className="px-3 py-2 align-top"><MarcarProcesso selecao={selecao} p={caso} /></td>}
                                 {visiveis.map((c) => (
                                     <td key={c.id} className="px-3 py-2 align-top text-slate-800 dark:text-slate-100 max-w-[22rem]">
                                         {c.celula ? c.celula(caso) : <span className="line-clamp-2">{(c.texto || c.valor)(caso)}</span>}
@@ -125,7 +132,7 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir }) {
                             </tr>
                         ))}
                         {!linhas.length && (
-                            <tr><td colSpan={visiveis.length} className="px-3 py-8 text-center text-slate-600 dark:text-slate-300">Nenhum caso aqui. Use "Novo caso" ou "Importar", ou limpe os filtros.</td></tr>
+                            <tr><td colSpan={visiveis.length + (selecao?.ativo ? 1 : 0)} className="px-3 py-8 text-center text-slate-600 dark:text-slate-300">Nenhum caso aqui. Use "Novo caso" ou "Importar", ou limpe os filtros.</td></tr>
                         )}
                     </tbody>
                 </table>
