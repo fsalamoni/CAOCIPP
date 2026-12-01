@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,31 @@ import { createPageUrl } from '@/utils';
 import { secConfig } from '@/services/secretariaService';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { COR_NEUTRA, MODOS, PRAZO_PADRAO, colunasParaRito, configDe, configInicial, temaDaColuna } from '@/lib/fluxoRecursal';
+import { ligarFluxoRecursal, tipoDoModelo } from '@/lib/fluxoRecursalLigar';
 import { Etiqueta } from './comum';
+
+/** Um clique: liga o PE se preciso, implanta o rito da biblioteca (se faltar) e liga o módulo. */
+function BotaoLigarComRito({ organization }) {
+    const qc = useQueryClient();
+    const [indo, setIndo] = useState(false);
+    const ligar = async () => {
+        setIndo(true);
+        try {
+            const cfg = (action, extra) => secConfig(organization.id, action, extra, { timeout: 300000 });
+            const r = await ligarFluxoRecursal(cfg, { peLigado: organization.secretariaConfig?.enabled === true, atual: organization.fluxoRecursal });
+            await qc.invalidateQueries({ queryKey: ['sec-estado', organization.id] });
+            toast.success(r.implantou ? 'Rito implantado e Fluxo Recursal ligado. Lote as pessoas nas unidades do rito.' : 'Fluxo Recursal ligado.');
+        } catch (e) {
+            toast.error(e?.message || 'Não foi possível ligar');
+        } finally { setIndo(false); }
+    };
+    return (
+        <Button onClick={ligar} disabled={indo} className="gap-2">
+            {indo && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
+            Ligar com o rito da biblioteca
+        </Button>
+    );
+}
 
 const MAX_COLUNAS = 20;
 const MAX_ETIQUETAS = 12;
@@ -55,8 +79,11 @@ export default function ConfigFluxoRecursal({ organization }) {
 
     if (!peLigado) {
         return (
-            <Secao titulo="Fluxo Recursal" descricao="O Fluxo Recursal usa o rito do Processo Eletrônico. Ligue o Processo Eletrônico primeiro.">
-                <Button asChild variant="outline"><Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=secretaria`}>Abrir o Processo Eletrônico</Link></Button>
+            <Secao titulo="Fluxo Recursal" descricao="Cada caso é um processo eletrônico. Ligar daqui também liga o Processo Eletrônico e implanta o rito &quot;Fluxo Recursal&quot; da biblioteca, com as unidades e o tipo de processo; depois tudo se ajusta aqui e no Processo Eletrônico.">
+                <div className="flex flex-wrap gap-2">
+                    <BotaoLigarComRito organization={organization} />
+                    <Button asChild variant="outline"><Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=secretaria`}>Abrir o Processo Eletrônico</Link></Button>
+                </div>
             </Secao>
         );
     }
@@ -89,6 +116,7 @@ function Formulario({ organization, estado, linkRitos }) {
     }, [escolhidos]);
     const camposData = campos.filter((c) => c.tipo === 'data');
     const etiquetaveis = campos.filter((c) => ETIQUETAVEIS.includes(c.tipo));
+    const semRito = !tipoDoModelo(estado.tipos) && !cfg.tipos.length;
     const semColuna = fases.filter((f) => !cfg.colunas.some((c) => c.fases.includes(f.id)));
 
     const alternarTipo = (id) => {
@@ -164,7 +192,9 @@ function Formulario({ organization, estado, linkRitos }) {
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                     Ainda não tem o rito? Em <Link className="underline" to={linkRitos}>Processo Eletrônico, Ritos</Link>, use "Começar pela biblioteca" e escolha
                     {' '}<strong>Fluxo Recursal</strong> (Ministério Público do RS): ele cria as unidades, o rito e o tipo com os dados do caso. Depois volte aqui.
+                    {semRito && ' Ou implante e ligue de uma vez:'}
                 </p>
+                {semRito && <BotaoLigarComRito organization={organization} />}
             </Secao>
 
             <Secao titulo="Colunas do painel" descricao="Cada coluna junta uma ou mais etapas do rito. Arrastar um cartão para outra coluna movimenta o caso pelo rito, se a etapa de destino for permitida a partir de onde ele está.">

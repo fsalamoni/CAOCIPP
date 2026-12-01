@@ -264,7 +264,8 @@ function sanitizeThirdParties(input) {
 }
 // Aceita apenas módulos built-in conhecidos, com booleano enabled e order numérico.
 function sanitizeModuleConfig(input) {
-    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar'];
+    // fluxo_recursal: só a ordem vale; ligar e desligar é fluxoRecursal.ativo (secretariaConfig).
+    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal'];
     const out = {};
     for (const key of allowed) {
         const entry = input === null || input === void 0 ? void 0 : input[key];

@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB } from './organizationModules.js';
+import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META } from './organizationModules.js';
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
@@ -21,6 +21,23 @@ test('orgTabUrl leva o Processo Eletrônico à página própria e as demais a /O
     const [pe] = getOrganizationTabs({ secretariaConfig: { enabled: true } }).filter((t) => t.key === PROCESSO_ELETRONICO_TAB);
     assert.equal(orgTabUrl(pe, 'o1'), '/ProcessoEletronico?org=o1');
     assert.equal(orgTabUrl({ key: 'kanban' }, 'o1'), '/Organization?id=o1&tab=kanban');
+});
+
+test('Fluxo Recursal está em Páginas e módulos de todo órgão, desligado até o admin ligar', () => {
+    assert.ok(BUILTIN_MODULE_META.some((m) => m.key === 'fluxo_recursal'));
+    // Legado (sem moduleConfig) não liga sozinho.
+    assert.equal(resolveBuiltinModules({}).fluxo_recursal, false);
+    assert.equal(resolveBuiltinModules({ moduleConfig: { fluxo_recursal: { enabled: true } } }).fluxo_recursal, false);
+    const ligado = { secretariaConfig: { enabled: true }, fluxoRecursal: { ativo: true } };
+    assert.equal(resolveBuiltinModules(ligado).fluxo_recursal, true);
+    assert.equal(resolveBuiltinModules({ fluxoRecursal: { ativo: true } }).fluxo_recursal, false, 'exige o PE');
+    for (const ce of [false, true]) {
+        const k = chaves({ ...ligado, moduleConfig: {} }, { customEntitiesOn: ce });
+        assert.ok(k.includes('fluxo-recursal-painel') && k.includes('fluxo-recursal'));
+    }
+    // A ordem gravada em moduleConfig vale (com páginas personalizadas ligadas).
+    const k = chaves({ ...ligado, moduleConfig: { processes: { enabled: true, order: 1 }, fluxo_recursal: { enabled: true, order: 0 } } }, { customEntitiesOn: true });
+    assert.ok(k.indexOf('fluxo-recursal-painel') < k.indexOf('kanban'));
 });
 
 test('calendário aparece só com o Processo Eletrônico ativo (sem Consultas/Expedientes/Parcerias)', () => {

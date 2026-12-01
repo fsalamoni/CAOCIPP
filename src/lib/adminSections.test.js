@@ -68,7 +68,7 @@ test('busca ignora acento e caixa e olha palavras-chave', () => {
 });
 
 test('ordem dos módulos: padrão sem config, e moduleConfig.order reordena as abas', () => {
-    assert.deepEqual(getModuleOrder({}), ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar']);
+    assert.deepEqual(getModuleOrder({}), ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal']);
     const org = { moduleConfig: {
         processes: { enabled: true, order: 1 }, expedientes: { enabled: true, order: 0 }, summary: { enabled: true },
     } };
