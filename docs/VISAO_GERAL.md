@@ -86,7 +86,7 @@ Os demais módulos estão integrados ao produto.
 
 | Rota | Página |
 |---|---|
-| `/` e `/Landing` | Apresentação e login com Google. |
+| `/` e `/Landing` | Apresentação e login: Google, e-mail e senha (criar conta, esqueci a senha) ou link por e-mail. |
 | `/Dashboard` | Painel inicial do usuário, com KPIs e atividades de todos os seus órgãos. |
 | `/Organization?id=…&tab=…` | Página do órgão; a aba ativa fica na URL (`tab=kanban`, `processes`, `parcerias`, `admin` etc.). |
 | `/Profile` | Perfil do usuário (nome, e-mail de notificação, preferências). A função no órgão é dada pela gestão, em Membros. |

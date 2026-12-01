@@ -190,7 +190,7 @@ callable `membrosProvisorios`, só criador ou admin do órgão):
 - `criar`: até 200 nomes; quem já é membro ativo com o mesmo nome (sem acento e
   maiúsculas) não se repete; com `unidade_ids`, lota os novos nessas unidades;
 - **Tornar definitivo** (Membros e convite): `email` anota o e-mail em `email_pendente`;
-  se já há membro com conta e esse e-mail, liga na hora; senão, quando a pessoa entrar
+  se já há membro com conta e esse e-mail, liga na hora; senão, quando a pessoa (com e-mail confirmado: Google, ou e-mail e senha depois do link de confirmação) entrar
   pelo código de convite com esse e-mail (`joinOrganization`), liga sozinho. `efetivar`
   liga a um membro com conta escolhido;
 - ligar passa para a conta as lotações (`secUnidades.lotacoes`/`membros_uids`), os

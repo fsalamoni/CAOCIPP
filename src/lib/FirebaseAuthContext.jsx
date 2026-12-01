@@ -46,11 +46,14 @@ export const AuthProvider = ({ children }) => {
 
                     } else {
                         // Create initial profile for new user
+                        // Conta por e-mail e senha chega aqui antes de ganhar o nome
+                        // (o cadastro grava o nome logo depois): sem nome, não grava o
+                        // campo, e o merge não apaga o nome se ele chegar primeiro.
+                        const nome = firebaseUser.displayName || '';
                         const newProfile = {
                             uid: firebaseUser.uid,
                             email: firebaseUser.email,
-                            full_name: firebaseUser.displayName || '',
-                            platform_name: firebaseUser.displayName || '',
+                            ...(nome ? { full_name: nome, platform_name: nome } : {}),
                             photo_url: firebaseUser.photoURL || '',
                             function: 'member', // Default role
                             created_at: serverTimestamp(),
@@ -58,8 +61,8 @@ export const AuthProvider = ({ children }) => {
                             last_login: serverTimestamp(),
                         };
 
-                        await setDoc(userDocRef, newProfile);
-                        setUserProfile(newProfile);
+                        await setDoc(userDocRef, newProfile, { merge: true });
+                        setUserProfile({ full_name: '', platform_name: '', ...newProfile });
 
                         logger.info('New user profile created:', firebaseUser.uid);
                     }
