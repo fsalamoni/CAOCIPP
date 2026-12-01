@@ -50,6 +50,7 @@ const fluxoRecursal_1 = require("../shared/fluxoRecursal");
 const normalization_1 = require("../shared/normalization");
 const webhooks_1 = require("../shared/webhooks");
 const portalAvisos_1 = require("./portalAvisos");
+const importarFluxo_1 = require("./importarFluxo");
 const orgaos_1 = require("../shared/orgaos");
 const sessoes_1 = require("../shared/sessoes");
 const orgaos_2 = require("./orgaos");
@@ -764,7 +765,9 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
         if (!(0, fluxoRecursal_1.ativoNoOrgao)(c.org))
             throw new https_1.HttpsError('failed-precondition', 'O Fluxo Recursal não está ligado neste órgão');
         const cfg = (0, fluxoRecursal_1.configDe)(c.org);
-        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(context_1.COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).limit(MAX_LISTA).get()));
+        // Arquivados (a base importada, sobretudo) só quando pedidos: o painel mostra o que está andando.
+        const status = p.arquivados === true ? ['arquivado'] : ['em_tramitacao', 'sobrestado'];
+        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(context_1.COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status).limit(MAX_LISTA).get()));
         const docs = snaps.flatMap((s) => s.docs);
         const casos = docs
             .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx))
@@ -774,6 +777,11 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
             return Object.assign(Object.assign({}, resumo(d.id, x)), { coluna: (0, fluxoRecursal_1.colunaDaFase)(cfg.colunas, fase), campos: (x.campos || []).map((cv) => ({ id: cv.id, valor: cv.valor, texto: (0, camposProcesso_1.valorTexto)(cv) })), destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? (0, secretaria_1.saidasDoProcesso)(x).map((f) => ({ id: f.id, nome: f.nome })) : [], pode_agir: (0, secretaria_1.podeAgir)(x, c.ctx) });
         });
         return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
+    }
+    if (p.action === 'importarLote') {
+        if (!(0, fluxoRecursal_1.configDe)(c.org).tipos.includes(String(p.tipo_id || '')))
+            throw new https_1.HttpsError('failed-precondition', 'Escolha um tipo de processo do Fluxo Recursal');
+        return (0, importarFluxo_1.importarLote)(c, p);
     }
     if (p.action === 'vinculados') {
         // Processos ligados a um registro de outro módulo (ou derivados de outro

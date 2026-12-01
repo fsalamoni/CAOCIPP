@@ -18,6 +18,7 @@ import { Etiqueta } from './comum';
 import PlanilhaFluxo from './PlanilhaFluxo';
 const ProcessoView = lazy(() => import('@/components/secretaria/ProcessoView'));
 const ImportarCasos = lazy(() => import('./ImportarCasos'));
+const ImportarBase = lazy(() => import('./ImportarBase'));
 
 const Carregando = ({ texto = 'Carregando…' }) => (
     <div role="status" className="py-6 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> {texto}</div>
@@ -46,9 +47,12 @@ export default function FluxoRecursal({ organization, vista }) {
     const estadoQ = useQuery({ queryKey: ['sec-estado', orgId], queryFn: () => secConfig(orgId, 'estado'), enabled: ativo, staleTime: 60000 });
     const estado = estadoQ.data;
     useSinalProcessos(orgId, ativo && !!estado?.enabled);
+    // Arquivados (a base importada, sobretudo) só na planilha e quando pedidos.
+    const [arquivados, setArquivados] = useState(false);
+    const verArquivados = arquivados && vista !== 'painel';
     const casosQ = useQuery({
-        queryKey: ['sec-processos', orgId, 'fluxo'],
-        queryFn: () => secProcesso(orgId, 'listarFluxo'),
+        queryKey: ['sec-processos', orgId, 'fluxo', verArquivados],
+        queryFn: () => secProcesso(orgId, 'listarFluxo', verArquivados ? { arquivados: true } : {}),
         enabled: ativo && !!estado?.enabled && !procId,
         staleTime: 15000,
     });
@@ -57,6 +61,7 @@ export default function FluxoRecursal({ organization, vista }) {
     const [etiqueta, setEtiqueta] = useState('');
     const [unidade, setUnidade] = useState('');
     const [importar, setImportar] = useState(false);
+    const [importarBase, setImportarBase] = useState(false);
     const alternar = (k) => setFiltros((f) => (f.includes(k) ? f.filter((x) => x !== k) : [...f, k]));
 
     const abrir = (id) => {
@@ -139,6 +144,9 @@ export default function FluxoRecursal({ organization, vista }) {
                             <Button variant="outline" className="gap-2" onClick={() => setImportar(true)}><Upload className="w-4 h-4" aria-hidden /> Importar</Button>
                         )}
                         {estado.isAdmin && (
+                            <Button variant="outline" className="gap-2" onClick={() => setImportarBase(true)}><Upload className="w-4 h-4" aria-hidden /> Importar a base</Button>
+                        )}
+                        {estado.isAdmin && (
                             <Button asChild variant="outline" className="gap-2" aria-label="Configurar o Fluxo Recursal">
                                 <Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=fluxo_recursal`}><Settings className="w-4 h-4" aria-hidden /> <span className="max-sm:sr-only">Configurar</span></Link>
                             </Button>
@@ -173,6 +181,9 @@ export default function FluxoRecursal({ organization, vista }) {
                             {unidadesComCasos.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
                         </select>
                     )}
+                    {vista !== 'painel' && (
+                        <Button size="sm" variant={arquivados ? 'default' : 'outline'} aria-pressed={arquivados} onClick={() => setArquivados((v) => !v)}>Arquivados</Button>
+                    )}
                     {temFiltro && (
                         <Button size="sm" variant="ghost" className="gap-1" onClick={() => { setBusca(''); setFiltros([]); setEtiqueta(''); setUnidade(''); }}><X className="w-4 h-4" aria-hidden /> Limpar</Button>
                     )}
@@ -194,6 +205,11 @@ export default function FluxoRecursal({ organization, vista }) {
             {importar && (
                 <Suspense fallback={null}>
                     <ImportarCasos orgId={orgId} cfg={cfg} estado={estado} casos={casosQ.data?.casos || []} onFechar={() => setImportar(false)} />
+                </Suspense>
+            )}
+            {importarBase && (
+                <Suspense fallback={null}>
+                    <ImportarBase orgId={orgId} cfg={cfg} estado={estado} onFechar={() => setImportarBase(false)} />
                 </Suspense>
             )}
         </ProvedorRegistros>
