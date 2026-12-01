@@ -21,6 +21,7 @@ preguicoso(() => require('./organizations/getUser'), ['getUserOrganizations']);
 preguicoso(() => require('./organizations/join'), ['joinOrganization']);
 preguicoso(() => require('./organizations/removeMember'), ['removeMember']);
 preguicoso(() => require('./organizations/updateMember'), ['updateMember']);
+preguicoso(() => require('./organizations/provisorios'), ['membrosProvisorios']);
 preguicoso(() => require('./organizations/clearData'), ['clearOrganizationData']);
 preguicoso(() => require('./organizations/delete'), ['deleteOrganization']);
 preguicoso(() => require('./organizations/update'), ['updateOrganization']);

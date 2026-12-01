@@ -6,7 +6,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const vinculo_1 = require("../shared/vinculo");
 exports.removeMember = (0, https_1.onCall)({ region: 'southamerica-east1' }, async (request) => {
-    var _a, _b;
+    var _a, _b, _c;
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -47,11 +47,12 @@ exports.removeMember = (0, https_1.onCall)({ region: 'southamerica-east1' }, asy
         active: false,
         left_at: firestore_1.FieldValue.serverTimestamp()
     });
-    // 4. Update stats
-    const orgRef = db.collection('organizations').doc(organizationId);
-    await orgRef.update({
-        'stats.members_count': firestore_1.FieldValue.increment(-1)
-    });
+    // 4. Update stats (provisório nunca entrou na contagem)
+    if (((_c = targetMembershipSnap.data()) === null || _c === void 0 ? void 0 : _c.provisorio) !== true) {
+        await db.collection('organizations').doc(organizationId).update({
+            'stats.members_count': firestore_1.FieldValue.increment(-1)
+        });
+    }
     // 5. Audit log
     await db.collection('auditLogs').add({
         organization_id: organizationId,

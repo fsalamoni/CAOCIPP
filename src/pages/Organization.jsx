@@ -90,7 +90,7 @@ export default function Organization() {
   const { organization, isLoading: orgLoading } = useOrganizationRealtime(selectedOrgId);
 
   // Fetch members
-  const { members, isLoading: membersLoading, error: membersError } = useOrganizationMembers(selectedOrgId);
+  const { members, isLoading: membersLoading, error: membersError, reload: reloadMembers } = useOrganizationMembers(selectedOrgId);
   const { nameMap: userNameMap } = useOrganizationUserNameMap(selectedOrgId);
 
   // Carregamento por aba (flag): quando ligado, assina apenas os dados que a
@@ -522,6 +522,7 @@ export default function Organization() {
             <AdminManagement
               organization={organization}
               members={members}
+              onReloadMembers={reloadMembers}
               userRole={userRole}
               userMembership={userMembership}
             />

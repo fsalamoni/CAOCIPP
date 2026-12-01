@@ -149,7 +149,10 @@ parte pura em `src/lib/importarBase.js`:
   primeiro valor de cada dado vale; **toda linha vira uma linha de histórico**;
 - cada situação vira uma fase do rito ou "Arquivar"; a primeira situação com regra
   decide, e há uma regra para "sem situação". Valores de lista são traduzidos ("CR" →
-  "Criminal (CR)" por sugestão, trocável); nomes viram membros ("DR. GUSTAVO" → Gustavo);
+  "Criminal (CR)" por sugestão, trocável); nomes viram membros ("DR. GUSTAVO" → Gustavo).
+  Os nomes sem membro podem ser incluídos, num clique, como **membros provisórios**
+  (ver abaixo), lotados na unidade dos casos e nas unidades das fases do rito, e já
+  ficam escolhidos como responsáveis;
 - envia em lotes de 100 a `secretariaProcesso` `importarLote`
   (`functions-v2/src/secretaria/importarFluxo.ts`): exige administração e um tipo do
   módulo; reserva os números num bloco; cria o processo direto na fase (arquivado sem
@@ -162,6 +165,27 @@ parte pura em `src/lib/importarBase.js`:
 O painel e a planilha mostram os casos em tramitação ou sobrestados; os arquivados
 aparecem na planilha com o botão **Arquivados** (`listarFluxo` com `arquivados: true`).
 Testado em `scripts/e2e-importar-base.mjs`.
+
+### Membros provisórios
+
+Pessoa que consta só pelo nome, sem conta (`functions-v2/src/organizations/provisorios.ts`,
+callable `membrosProvisorios`, só criador ou admin do órgão):
+
+- fica em `userOrganizations/prov…_{orgId}` como qualquer membro, com `provisorio: true`,
+  `role: 'member'` e sem e-mail; por isso vale para lotação e para ser responsável no PE
+  (`estado.membros` a marca com `provisorio`). Não entra no sistema (não há conta) e não
+  conta na cota de membros por órgão nem em `stats.members_count`;
+- `criar`: até 200 nomes; quem já é membro ativo com o mesmo nome (sem acento e
+  maiúsculas) não se repete; com `unidade_ids`, lota os novos nessas unidades;
+- **Tornar definitivo** (Membros e convite): `email` anota o e-mail em `email_pendente`;
+  se já há membro com conta e esse e-mail, liga na hora; senão, quando a pessoa entrar
+  pelo código de convite com esse e-mail (`joinOrganization`), liga sozinho. `efetivar`
+  liga a um membro com conta escolhido;
+- ligar passa para a conta as lotações (`secUnidades.lotacoes`/`membros_uids`), os
+  processos de que o provisório é responsável (`secProcessos.responsavel_uid`) e a função,
+  apaga o provisório e audita `EFETIVAR_PROVISORIO` (criação: `CRIAR_PROVISORIOS`).
+
+Testado em `scripts/e2e-provisorios.mjs`.
 
 ## Limites conhecidos
 
@@ -179,6 +203,9 @@ Testado em `scripts/e2e-importar-base.mjs`.
   arquivados mostra só parte e pede busca.
 - Na importação da base, o responsável só vale se a pessoa está lotada na unidade do
   caso; o histórico guarda até 40 linhas por caso.
+- Ao tornar definitivo, só lotações, responsável dos processos e função passam para a
+  conta. Outros usos do provisório (composição de órgão colegiado, relator, autor de
+  movimentos) continuam com o id provisório e o nome dele.
 
 ## Testes
 

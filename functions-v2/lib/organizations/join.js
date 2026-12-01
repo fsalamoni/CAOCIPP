@@ -7,6 +7,7 @@ const https_1 = require("firebase-functions/v2/https");
 const normalization_1 = require("../shared/normalization");
 const vinculo_1 = require("../shared/vinculo");
 const cotas_1 = require("../shared/cotas");
+const provisorios_1 = require("./provisorios");
 exports.joinOrganization = (0, https_1.onCall)({ region: 'southamerica-east1', cors: true }, async (request) => {
     var _a;
     if (!request.auth) {
@@ -31,11 +32,13 @@ exports.joinOrganization = (0, https_1.onCall)({ region: 'southamerica-east1', c
         const meu = await db.collection('userOrganizations').doc(`${userId}_${alvoId}`).get();
         if (!(meu.exists && ((_a = meu.data()) === null || _a === void 0 ? void 0 : _a.active) !== false)) {
             const doOrgao = db.collection('userOrganizations').where('organization_id', '==', alvoId);
-            const [total, inativos] = await Promise.all([
+            // Provisórios (só o nome, sem conta) não contam na cota.
+            const [total, inativos, provisorios] = await Promise.all([
                 doOrgao.count().get(),
                 doOrgao.where('active', '==', false).count().get(),
+                doOrgao.where('provisorio', '==', true).count().get(),
             ]);
-            await (0, cotas_1.exigirDentroDaCota)('max_members_per_org', total.data().count - inativos.data().count);
+            await (0, cotas_1.exigirDentroDaCota)('max_members_per_org', total.data().count - inativos.data().count - provisorios.data().count);
         }
     }
     try {
@@ -112,6 +115,8 @@ exports.joinOrganization = (0, https_1.onCall)({ region: 'southamerica-east1', c
             details: { invite_code: inviteCode },
             timestamp: firestore_1.FieldValue.serverTimestamp()
         });
+        // Membro provisório com este e-mail anotado: a conta assume as lotações e processos dele.
+        await (0, provisorios_1.efetivarPorEmail)(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
         return {
             success: true,
             orgId: result.orgId,

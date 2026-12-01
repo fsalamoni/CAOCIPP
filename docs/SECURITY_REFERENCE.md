@@ -639,6 +639,12 @@ experiência em vez de falhar visivelmente.
   limitado (40 linhas de 2000 caracteres); cada dado passa pela validação do tipo
   (`valorDe`) e o que não passa vai ao histórico como texto; responsável só se está
   lotado na unidade; unidade e fase conferidas contra o órgão e o rito. Auditado.
+- **Membros provisórios** (`membrosProvisorios`): só criador ou admin do órgão (vínculo
+  não bloqueado); id `prov` + 20 hexadecimais, que nenhuma conta do Firebase Auth tem,
+  então ninguém entra como provisório; sem e-mail em `user_email` (o anotado fica em
+  `email_pendente`), logo não recebe e-mails do sistema. Ligar exige membro ativo com
+  conta; ao entrar pelo convite, liga pelo e-mail da conta no token
+  (`request.auth.token.email`), e quem entra já precisa do código de convite. Unidades conferidas contra o órgão. Escrita só por Functions (regras inalteradas). Auditado.
 - **Casos são processos do PE.** `listarFluxo` aplica `podeVer` a cada caso e
   calcula `pode_agir` e os destinos no servidor; arrastar no painel chama
   `avancarFase`, que confere versão, posse, ações e condição como em qualquer
