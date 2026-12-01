@@ -187,7 +187,17 @@ async function createAutoAditivo(
             throw new Error('Aditivo já em andamento (race).');
         }
         t.set(aditivoRef, aditivoData);
+        // Revisão periódica marcada por quem cadastrou: já agenda a próxima.
+        const proxima: Record<string, string> = {};
+        if (isObjeto && fData.review_notice_recurring === true) {
+            const atual = String(fData.review_notice_date || '').trim();
+            const base = String((fData.validity_starts_from === 'demp' ? fData.demp : fData.signature_date) || '').trim();
+            const p = proximaRevisao(base, Number(fData.review_notice_period), String(fData.review_notice_period_unit || ''), atual)
+                || addDurationToDate(atual, Number(fData.review_notice_period), String(fData.review_notice_period_unit || ''));
+            if (p) proxima.review_notice_date = p;
+        }
         t.update(parceria.ref, {
+            ...proxima,
             aditivo_count: (fData.aditivo_count || 0) + 1,
             current_additive_id: aditivoRef.id,
             current_additive_prorrogacao: isProrrogacao,
@@ -241,6 +251,23 @@ export function computeReviewNoticeDate(
     const base = startsFrom === 'demp' ? demp : signatureDate;
     if (!base) return null;
     return addDurationToDate(base, Number(period), unit);
+}
+
+/**
+ * Revisão periódica (opção da parceria, review_notice_recurring): a próxima
+ * data, base + k períodos, depois da última tratada. Conta sempre da base para
+ * o dia do mês não escorregar. Espelha calculateReviewNoticeDate em
+ * src/lib/dateUtils.js. Pura, exportada para teste.
+ */
+export function proximaRevisao(base: string, period: number, unit: string, depoisDe: string | null): string | null {
+    if (!base || !(Number(period) > 0) || !UNIDADES.has(unit)) return null;
+    let k = 1;
+    let d = addDurationToDate(base, Number(period), unit);
+    while (depoisDe && d && d <= depoisDe && k < 1000) {
+        k += 1;
+        d = addDurationToDate(base, Number(period) * k, unit);
+    }
+    return d;
 }
 
 /**

@@ -15,6 +15,15 @@ cada mudança está nas mensagens de commit (`git log`).
 - Membro provisório com e-mail anotado só é assumido sozinho por conta com
   e-mail confirmado.
 
+### 01/12/2026 — Importar a base sem trocar os nomes da planilha
+- Valores de lista (recurso ou peça, área, posição) entram como estão na planilha: só o
+  mesmo nome (maiúscula, acento ou espaço) usa a opção existente; os demais são
+  acrescentados à lista do tipo antes de importar (`ampliarListas`). Fim das sugestões
+  por nome parecido.
+- Coluna opcional "Fase no fluxo" decide a fase do caso; a situação original vai ao
+  histórico sem mudança. Contagens por caso, não por linha.
+- Listas de dados do tipo de processo: até 100 opções (eram 30).
+
 ### 01/12/2026 — Pasta "Repositório original" fora do Git
 - A cópia de segurança antiga saiu do repositório (fica no histórico do Git e na
   máquina do mantenedor, agora no `.gitignore`). Ela gerava cerca de 20 PRs do
@@ -34,6 +43,11 @@ cada mudança está nas mensagens de commit (`git log`).
 - Em *Membros e convite*, **Tornar definitivo**: anotar o e-mail (vale quando a pessoa
   entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
   para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
+
+### 01/12/2026 — Revisão periódica das Parcerias
+- Na ficha da parceria de vigência indeterminada, a opção **Repetir a revisão a
+  cada período** faz o aviso de revisão voltar a cada período; desmarcada, avisa
+  uma vez só. Quem cadastra decide caso a caso.
 
 ### 01/12/2026 — Avisos das Parcerias sem repetição
 - Cada data de aviso de renovação ou revisão cria um aditivo automático uma

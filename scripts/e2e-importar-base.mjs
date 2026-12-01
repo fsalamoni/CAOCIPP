@@ -3,7 +3,7 @@
 //   npx firebase emulators:exec --only auth,firestore,functions --project demo-sigo "node scripts/e2e-importar-base.mjs"
 // Confere: ligar pelo mesmo caminho de Páginas e módulos implanta o rito; importarLote só para a administração,
 // cria cada caso na fase dada ou arquivado, com o histórico nos autos, e não repete; na tela, um arquivo com
-// várias abas vira um caso por processo, "FINALIZADO" vira arquivo, "CR" vira "Criminal (CR)", o membro é
+// várias abas vira um caso por processo, "FINALIZADO" vira arquivo, "CR" entra na lista Área como está, a coluna "Fase no fluxo" decide a fase, o membro é
 // achado pelo nome; a planilha mostra os arquivados só quando pedidos.
 // ARQUIVOS_REAIS (opcional, separados por vírgula): arquivos de verdade só para conferir quantos processos
 // distintos a tela acha (nada deles é gravado). Capturas em E2E_SHOTS (padrão: /tmp).
@@ -84,9 +84,9 @@ assert.equal((await adm.proc('listarFluxo', { arquivados: true })).casos.length,
 // 3) Tela: arquivo com duas abas, o mesmo processo nas duas.
 const wb = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-    ['Prazo fatal', 'Situação', 'Processo', 'Área', 'Membro Responsável'],
-    [new Date(Date.UTC(2026, 11, 20, 12)), 'ASSESSOR', '50044444420268210004', 'CR', 'DR. GUSTAVO'],
-    [new Date(Date.UTC(2026, 11, 22, 12)), 'PROMOTOR', '50055555520268210005', 'CV', 'MARJORIE'],
+    ['Prazo fatal', 'Situação', 'Fase no fluxo', 'Processo', 'Área', 'Membro Responsável'],
+    [new Date(Date.UTC(2026, 11, 20, 12)), 'ASSESSOR', '', '50044444420268210004', 'CR', 'DR. GUSTAVO'],
+    [new Date(Date.UTC(2026, 11, 22, 12)), 'PROMOTOR', fases[3].nome, '50055555520268210005', 'CV', 'MARJORIE'],
 ]), 'Prazos');
 XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['Processo', 'Triagem', 'Providência'],
@@ -136,7 +136,12 @@ try {
     const abaControle = dlg.locator('li', { hasText: 'Controle' });
     await abaControle.locator('label', { hasText: 'Situação (vira fase ou arquivo)' }).locator('select').selectOption({ label: 'C: Providência' });
     await dlg.locator('label', { hasText: /^FINALIZADO/ }).locator('select').selectOption('__arquivar__');
-    await dlg.locator('label', { hasText: /^PROMOTOR/ }).locator('select').selectOption({ label: `Fase: ${fases[3].nome}` });
+    // PROMOTOR já vem com a fase pela coluna "Fase no fluxo": não aparece nas regras.
+    await dlg.getByText(/1 casos já vêm com a fase/).waitFor();
+    assert.equal(await dlg.locator('label', { hasText: /^PROMOTOR/ }).count(), 0);
+    // Área: "CR" e "CV" entram na lista como estão (nada de "Criminal (CR)").
+    assert.equal(await dlg.locator('label', { hasText: /^CR/ }).locator('select').inputValue(), 'CR');
+    await dlg.getByText(/2 valores novos entram na lista/).waitFor();
     // MARJORIE não é membro: vira membro provisório (lotado nas unidades do rito) e responsável.
     await dlg.getByRole('button', { name: 'Incluir 1 nome sem membro como provisórios' }).click();
     await dlg.locator('label', { hasText: /^MARJORIE/ }).locator('select option:checked', { hasText: 'Marjorie (provisório)' }).waitFor({ state: 'attached', timeout: 60000 });
@@ -150,7 +155,9 @@ try {
     const p4 = (await porChave('50044444420268210004')).data();
     assert.equal(p4.status, 'em_tramitacao');
     assert.equal(p4.fase_atual, fases[0].id, 'ASSESSOR e PENDENTE sem regra: fase padrão');
-    assert.equal(p4.campos.find((c) => c.id === 'area').valor, 'Criminal (CR)');
+    assert.equal(p4.campos.find((c) => c.id === 'area').valor, 'CR', 'o nome da planilha, como está');
+    const areaDoTipo = (await db.doc(`secTipos/${tipoId}`).get()).data().formulario.campos.find((c) => c.id === 'area').opcoes;
+    assert.deepEqual(areaDoTipo.slice(-2), ['CR', 'CV'], 'a lista do tipo ganhou os valores da base');
     assert.equal(p4.campos.find((c) => c.id === 'processo_judicial').valor, '5004444-44.2026.8.21.0004');
     assert.equal(p4.campos.find((c) => c.id === 'prazo_fatal').valor, '2026-12-20');
     assert.equal(p4.responsavel_uid, gus.uid, 'DR. GUSTAVO é o membro Gustavo');

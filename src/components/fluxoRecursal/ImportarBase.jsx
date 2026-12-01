@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { secProcesso } from '@/services/secretariaService';
 import { membrosProvisorios } from '@/services/functionsService';
 import { parseSpreadsheetSheets } from '@/lib/spreadsheet';
-import { ARQUIVAR, LOTE, brutosDoCampo, colunaDoProcesso, consolidar, distintos, montarCaso, norm, sugerirFase, sugerirMembro, sugerirOpcao, valorTraduzido } from '@/lib/importarBase';
+import { ARQUIVAR, LOTE, MAX_OPCAO, brutosDoCampo, colunaDoProcesso, comoEsta, consolidar, distintos, montarCaso, norm, novasOpcoes, opcaoIgual, sugerirFase, sugerirMembro, valorTraduzido } from '@/lib/importarBase';
 import { casarColunas } from './ImportarCasos';
 
 const sel = 'h-8 max-w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 text-sm';
@@ -54,11 +54,12 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
                 const processo = colunaDoProcesso(a);
                 // Situação e responsável primeiro: "Situação" não pode virar o dado "Situação da intimação".
                 const achar = (re, fora) => a.columns.find((c) => re.test(norm(c.name)) && !fora.includes(c.index))?.index ?? null;
-                const situacao = achar(/^(situacao|providencia|triagem)/, [processo]);
-                const responsavel = achar(/responsavel|membro|promotor/, [processo, situacao]);
-                const mapa = processo === null ? {} : casarColunas(alvos, a.columns.filter((c) => ![processo, situacao, responsavel].includes(c.index)));
+                const fase = achar(/^fase/, [processo]);
+                const situacao = achar(/^(situacao|providencia|triagem)/, [processo, fase]);
+                const responsavel = achar(/responsavel|membro|promotor/, [processo, situacao, fase]);
+                const mapa = processo === null ? {} : casarColunas(alvos, a.columns.filter((c) => ![processo, situacao, responsavel, fase].includes(c.index)));
                 if (processo !== null && campos.some((c) => c.id === 'processo_judicial')) mapa.processo_judicial = processo;
-                return { ...a, usar: processo !== null, processo, mapa, situacao, responsavel };
+                return { ...a, usar: processo !== null, processo, mapa, situacao, responsavel, fase };
             }));
         } catch (e) { setErro(e?.message || 'Não foi possível ler o arquivo'); }
         finally { setLendo(false); }
@@ -66,25 +67,42 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
     const mudaAba = (i, parcial) => setAbas((l) => l.map((a, j) => (j === i ? { ...a, ...parcial } : a)));
 
     const casos = useMemo(() => (abas ? consolidar(abas.filter((a) => a.usar)) : []), [abas]);
-    const situacoes = useMemo(() => distintos(casos, (c) => c.situacoes.map((s) => s.valor)).slice(0, MAX_DISTINTOS), [casos]);
+    // Coluna "Fase no fluxo" (nome de fase ou "Arquivar…") decide o caso; as situações da planilha valem para os demais.
+    const pelaFase = useMemo(() => casos.filter((c) => c.fases.some((f) => sugerirFase(fases, f))), [casos, fases]);
+    const situacoes = useMemo(() => {
+        const decididos = new Set(pelaFase);
+        return distintos(casos.filter((c) => !decididos.has(c)), (c) => c.situacoes.map((s) => s.valor)).slice(0, MAX_DISTINTOS);
+    }, [casos, pelaFase]);
     const nomes = useMemo(() => distintos(casos, (c) => c.responsaveis).slice(0, MAX_DISTINTOS), [casos]);
     const traduziveis = useMemo(() => campos.filter((c) => TRADUZIVEIS.includes(c.tipo)).map((c) => ({
         campo: c, valores: distintos(casos, brutosDoCampo(c)).slice(0, MAX_DISTINTOS),
     })).filter((x) => x.valores.length), [campos, casos]);
 
-    // Sugestões (o admin troca o que quiser): opção parecida, membro pelo nome.
-    const traducaoDe = (campo, v) => regras.traducoes[campo.id]?.[norm(v)] ?? (campo.tipo === 'sim_nao' ? valorTraduzido(campo, v) || '' : sugerirOpcao(campo.opcoes, v));
+    // Listas: o mesmo nome da lista (só muda maiúscula, acento ou espaço) usa a opção que já existe; o resto
+    // entra na lista como está na planilha. Grafias do mesmo nome com espaço partido viram uma opção só,
+    // a mais frequente. Nada é trocado por um nome "parecido": os nomes valem em outras ferramentas.
+    const canonico = useMemo(() => Object.fromEntries(traduziveis.map(({ campo, valores }) => {
+        const m = new Map();
+        for (const v of valores) { const k = norm(v.valor).replace(/\s/g, ''); if (!m.has(k)) m.set(k, v.valor); }
+        return [campo.id, m];
+    })), [traduziveis]);
+    const sugestaoLista = (campo, v) => opcaoIgual(campo.opcoes, v) || comoEsta(canonico[campo.id]?.get(norm(v).replace(/\s/g, '')) ?? v);
+    const traducaoDe = (campo, v) => regras.traducoes[campo.id]?.[norm(v)] ?? (campo.tipo === 'sim_nao' ? valorTraduzido(campo, v) || '' : sugestaoLista(campo, v));
+    const exatamenteComoEsta = (campo, valores) => setRegras((r) => ({ ...r, traducoes: { ...r.traducoes, [campo.id]: Object.fromEntries(valores.map((v) => [norm(v.valor), comoEsta(v.valor)])) } }));
     const membroDe = (v) => regras.responsaveis[norm(v)] ?? sugerirMembro(membros, v);
     const faseDe = (v) => regras.situacao[norm(v)] ?? sugerirFase(fases, v);
     const regrasFinais = () => ({
         ...regras,
+        fases,
         situacao: Object.fromEntries(situacoes.map((s) => [norm(s.valor), faseDe(s.valor)])),
         traducoes: Object.fromEntries(traduziveis.map(({ campo, valores }) => [campo.id, Object.fromEntries(valores.map((v) => [norm(v.valor), traducaoDe(campo, v.valor)]))])),
         responsaveis: Object.fromEntries(nomes.map((v) => [norm(v.valor), membroDe(v.valor)]).filter(([, u]) => u)),
     });
     const prontos = useMemo(() => (andamento ? [] : casos.map((c) => montarCaso(c, campos, regrasFinais()))),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [casos, campos, regras, traduziveis, nomes, situacoes, fases, andamento]);
+        [casos, campos, regras, traduziveis, canonico, nomes, situacoes, fases, andamento]);
+    // Valores escolhidos que ainda não estão nas listas do tipo: entram nelas antes de importar.
+    const novas = useMemo(() => novasOpcoes(campos, regrasFinais().traducoes),
+        [campos, regras, traduziveis, canonico]);
     const resumo = useMemo(() => {
         const porFase = new Map();
         for (const c of prontos) { const k = c.arquivado ? 'Arquivados' : fases.find((f) => f.id === c.fase_id)?.nome || fases[0]?.nome || '?'; porFase.set(k, (porFase.get(k) || 0) + 1); }
@@ -95,6 +113,15 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
         const total = prontos.length;
         const st = { feitos: 0, total, criados: 0, repetidos: 0, erros: [] };
         setAndamento({ ...st });
+        if (Object.keys(novas).length) {
+            try {
+                await secProcesso(orgId, 'ampliarListas', { tipo_id: tipoId, opcoes: novas });
+                await qc.invalidateQueries({ queryKey: ['sec-estado', orgId] });
+            } catch (e) {
+                setAndamento({ ...st, parou: true, erros: [`Listas do tipo: ${e?.message || 'erro'}. Nada foi importado.`] });
+                return;
+            }
+        }
         for (let i = 0; i < total; i += LOTE) {
             const lote = prontos.slice(i, i + LOTE);
             try {
@@ -180,7 +207,7 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
                                             </label>
                                             {a.usar && (
                                                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
-                                                    {[['processo', 'Número do processo (obrigatório)'], ['situacao', 'Situação (vira fase ou arquivo)'], ['responsavel', 'Responsável (membro)']].map(([k, rot]) => (
+                                                    {[['processo', 'Número do processo (obrigatório)'], ['situacao', 'Situação (vira fase ou arquivo)'], ['fase', 'Fase no fluxo (já decidida, opcional)'], ['responsavel', 'Responsável (membro)']].map(([k, rot]) => (
                                                         <label key={k} className="space-y-0.5"><span className="block text-xs font-medium">{rot}</span>
                                                             <select className={sel} value={a[k] ?? ''} onChange={(e) => mudaAba(i, { [k]: e.target.value === '' ? null : Number(e.target.value) })}>
                                                                 <option value="">Nenhuma</option>
@@ -207,6 +234,10 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
 
                         {casos.length > 0 && (
                             <Passo titulo="2. Situação: fase ou arquivo">
+                                <p className="text-sm text-slate-600 dark:text-slate-300">
+                                    A situação de cada linha entra no histórico do caso exatamente como está na planilha; aqui se escolhe só a fase.
+                                    {pelaFase.length > 0 && <> <strong>{pelaFase.length} casos</strong> já vêm com a fase pela coluna "Fase no fluxo"; as regras abaixo valem para os outros {casos.length - pelaFase.length}.</>}
+                                </p>
                                 <div className="grid gap-1.5 sm:grid-cols-2 text-sm">
                                     {situacoes.map((s) => (
                                         <label key={norm(s.valor)} className="flex items-center justify-between gap-2">
@@ -223,16 +254,37 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
 
                         {traduziveis.map(({ campo, valores }) => (
                             <Passo key={campo.id} titulo={`3. ${campo.rotulo}: valores da planilha`}>
+                                {campo.tipo !== 'sim_nao' && (
+                                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                                        <span>
+                                            O mesmo nome da lista (só muda maiúscula, acento ou espaço) usa a opção que já existe. Os demais entram na lista como estão na planilha.
+                                            {novas[campo.id] && <> <strong>{novas[campo.id].length} {novas[campo.id].length === 1 ? 'valor novo entra' : 'valores novos entram'} na lista</strong> ao importar.</>}
+                                        </span>
+                                        <Button type="button" size="sm" variant="outline" onClick={() => exatamenteComoEsta(campo, valores)}>Usar todos exatamente como na planilha</Button>
+                                    </div>
+                                )}
                                 <div className="grid gap-1.5 sm:grid-cols-2 text-sm">
-                                    {valores.map((v) => (
-                                        <label key={norm(v.valor)} className="flex items-center justify-between gap-2">
-                                            <span className="truncate" title={v.valor}>{v.valor} <span className="text-slate-500">({v.n})</span></span>
-                                            <select className={sel} value={traducaoDe(campo, v.valor)} onChange={(e) => setRegras((r) => ({ ...r, traducoes: { ...r.traducoes, [campo.id]: { ...(r.traducoes[campo.id] || {}), [norm(v.valor)]: e.target.value } } }))}>
-                                                <option value="">Não usar (vai ao histórico)</option>
-                                                {(campo.tipo === 'sim_nao' ? [['sim', 'Sim'], ['nao', 'Não']] : (campo.opcoes || []).map((o) => [o, o])).map(([val, rot]) => <option key={val} value={val}>{rot}</option>)}
-                                            </select>
-                                        </label>
-                                    ))}
+                                    {valores.map((v) => {
+                                        const valor = traducaoDe(campo, v.valor);
+                                        const proprio = campo.tipo !== 'sim_nao' ? comoEsta(v.valor) : '';
+                                        const novo = valor && campo.tipo !== 'sim_nao' && !(campo.opcoes || []).includes(valor);
+                                        const ops = campo.tipo === 'sim_nao' ? [['sim', 'Sim'], ['nao', 'Não']]
+                                            : [...new Set([...(proprio ? [proprio] : []), ...(novo ? [valor] : []), ...(campo.opcoes || [])])]
+                                                .map((o) => [o, (campo.opcoes || []).includes(o) ? o : `Incluir na lista: ${o}`]);
+                                        return (
+                                            <label key={norm(v.valor)} className="flex items-center justify-between gap-2">
+                                                <span className="truncate" title={v.valor}>
+                                                    {v.valor} <span className="text-slate-500">({v.n})</span>
+                                                    {novo && <span className="ml-1 rounded bg-amber-100 dark:bg-amber-900/40 px-1 text-xs text-amber-900 dark:text-amber-200">novo</span>}
+                                                    {campo.tipo !== 'sim_nao' && !proprio && <span className="block text-xs text-amber-800 dark:text-amber-200">Mais de {MAX_OPCAO} caracteres: fica no histórico.</span>}
+                                                </span>
+                                                <select className={sel} value={valor} onChange={(e) => setRegras((r) => ({ ...r, traducoes: { ...r.traducoes, [campo.id]: { ...(r.traducoes[campo.id] || {}), [norm(v.valor)]: e.target.value } } }))}>
+                                                    <option value="">Não usar (vai ao histórico)</option>
+                                                    {ops.map(([val, rot]) => <option key={val} value={val}>{rot}</option>)}
+                                                </select>
+                                            </label>
+                                        );
+                                    })}
                                 </div>
                             </Passo>
                         ))}

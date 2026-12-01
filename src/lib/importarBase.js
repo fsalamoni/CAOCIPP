@@ -46,12 +46,13 @@ export function consolidar(abas) {
             const chave = chaveProcesso(r[aba.processo]);
             if (chave.length < 5) return;
             let c = casos.get(chave);
-            if (!c) { c = { chave, numero: textoCelula(r[aba.processo]), brutos: {}, situacoes: [], responsaveis: [], historico: [] }; casos.set(chave, c); }
+            if (!c) { c = { chave, numero: textoCelula(r[aba.processo]), brutos: {}, situacoes: [], fases: [], responsaveis: [], historico: [] }; casos.set(chave, c); }
             for (const [campo, idx] of Object.entries(aba.mapa || {})) {
                 if (idx === null || idx === undefined || idx === '') continue;
                 if (c.brutos[campo] === undefined && textoCelula(r[idx])) c.brutos[campo] = r[idx];
             }
             if (aba.situacao !== null && aba.situacao !== undefined && textoCelula(r[aba.situacao])) c.situacoes.push({ aba: aba.sheetName, valor: textoCelula(r[aba.situacao]) });
+            if (aba.fase !== null && aba.fase !== undefined && textoCelula(r[aba.fase])) c.fases.push(textoCelula(r[aba.fase]));
             if (aba.responsavel !== null && aba.responsavel !== undefined && textoCelula(r[aba.responsavel])) c.responsaveis.push(textoCelula(r[aba.responsavel]));
             const cel = aba.columns.map((col) => [col.name, textoCelula(r[col.index])]).filter(([, v]) => v);
             c.historico.push(`${aba.sheetName} (linha ${i + 2}): ${cel.map(([k, v]) => `${k}: ${v}`).join('; ')}`.slice(0, 2000));
@@ -60,24 +61,44 @@ export function consolidar(abas) {
     return [...casos.values()];
 }
 
-/** Opção do campo mais parecida com o valor da planilha ("CR" → "Criminal (CR)"), ou ''. */
-export function sugerirOpcao(opcoes, cru) {
-    const v = norm(cru);
-    if (!v) return '';
-    const ops = (opcoes || []).map((o) => [o, norm(o)]);
-    const sigla = (o) => (o.match(/\(([^)]+)\)/) || [])[1] || '';
-    return (ops.find(([, o]) => o === v)
-        || ops.find(([, o]) => sigla(o) === v)
-        || ops.find(([, o]) => o.startsWith(v) || v.startsWith(o))
-        || ops.find(([, o]) => v.length >= 4 && o.includes(v))
-        || [''])[0];
+/** Tamanho máximo de uma opção de lista (igual ao servidor, shared/camposProcesso.ts). */
+export const MAX_OPCAO = 80;
+const compacto = (s) => norm(s).replace(/\s/g, '');
+/**
+ * Opção que já é o mesmo nome (só muda maiúscula, acento ou espaço), ou ''. Nada de
+ * parecido: o nome da planilha é usado em outras ferramentas e não pode ser trocado.
+ */
+export function opcaoIgual(opcoes, cru) {
+    const v = compacto(cru);
+    return v ? (opcoes || []).find((o) => compacto(o) === v) || '' : '';
 }
+/** O valor como está na planilha, para entrar na lista (só junta quebras de linha e espaços). */
+export const comoEsta = (cru) => { const s = textoCelula(cru); return s.length <= MAX_OPCAO ? s : ''; };
 
-/** Valores distintos de um dado (para traduzir), com quantos casos têm cada um. */
+/** Valores distintos de um dado, com em quantos casos aparece cada um (uma vez por caso). */
 export function distintos(casos, ler) {
     const m = new Map();
-    for (const c of casos) for (const v of ler(c)) { const k = norm(v); if (!k) continue; const x = m.get(k) || { valor: v, n: 0 }; x.n += 1; m.set(k, x); }
+    for (const c of casos) {
+        const doCaso = new Set();
+        for (const v of ler(c)) {
+            const k = norm(v);
+            if (!k || doCaso.has(k)) continue;
+            doCaso.add(k);
+            const x = m.get(k) || { valor: v, n: 0 }; x.n += 1; m.set(k, x);
+        }
+    }
     return [...m.values()].sort((a, b) => b.n - a.n);
+}
+
+/** Valores escolhidos que ainda não estão na lista do campo: entram nela antes de importar (ampliarListas). */
+export function novasOpcoes(campos, traducoes) {
+    const out = {};
+    for (const c of campos) {
+        if (!['lista', 'multipla'].includes(c.tipo)) continue;
+        const novas = [...new Set(Object.values(traducoes?.[c.id] || {}).filter((v) => v && !(c.opcoes || []).includes(v)))];
+        if (novas.length) out[c.id] = novas;
+    }
+    return out;
 }
 /** Os valores brutos de um campo, já partidos quando o campo aceita vários. */
 export const brutosDoCampo = (campo) => (c) => {
@@ -98,9 +119,9 @@ export function valorTraduzido(campo, cru, traducao = {}) {
             return SIM.includes(norm(s)) ? 'sim' : NAO.includes(norm(s)) ? 'nao' : undefined;
         }
         // Tradução escolhida ('' = não usar) vale antes da sugestão.
-        case 'lista': return norm(s) in traducao ? traducao[norm(s)] || undefined : sugerirOpcao(campo.opcoes, s) || undefined;
+        case 'lista': return norm(s) in traducao ? traducao[norm(s)] || undefined : opcaoIgual(campo.opcoes, s) || undefined;
         case 'multipla': {
-            const l = s.split(/[;,|]/).map((x) => (norm(x) in traducao ? traducao[norm(x)] : sugerirOpcao(campo.opcoes, x))).filter(Boolean);
+            const l = s.split(/[;,|]/).map((x) => (norm(x) in traducao ? traducao[norm(x)] : opcaoIgual(campo.opcoes, x))).filter(Boolean);
             return l.length ? [...new Set(l)] : undefined;
         }
         default: return s;
@@ -125,7 +146,7 @@ export function sugerirMembro(membros, cru) {
 }
 
 /**
- * Caso pronto para o servidor. regras: { situacao: {norm(valor): faseId|ARQUIVAR}, semSituacao: faseId|ARQUIVAR,
+ * Caso pronto para o servidor. regras: { fases: [fases do rito], situacao: {norm(valor): faseId|ARQUIVAR}, semSituacao: faseId|ARQUIVAR,
  * traducoes: {campoId: {norm(valor): opção}}, responsaveis: {norm(nome): uid} }.
  */
 export function montarCaso(c, campos, regras) {
@@ -136,8 +157,10 @@ export function montarCaso(c, campos, regras) {
         // O número do processo (20 dígitos) entra na máscara do CNJ, igual em todas as abas.
         if (v !== undefined) valores[campo.id] = campo.tipo === 'texto' && c.chave.length === 20 && chaveProcesso(v) === c.chave ? mascaraCnj(c.chave) : v;
     }
-    // A primeira situação (na ordem das abas) que tem regra decide; sem nenhuma, vale a regra de "sem situação".
-    const decidida = c.situacoes.map((s) => regras.situacao?.[norm(s.valor)]).find(Boolean) || regras.semSituacao || '';
+    // A coluna "Fase no fluxo" (nome de fase ou "Arquivar…") decide primeiro; depois, a primeira
+    // situação (na ordem das abas) que tem regra; sem nenhuma, vale a regra de "sem situação".
+    const decidida = (c.fases || []).map((f) => sugerirFase(regras.fases, f)).find(Boolean)
+        || c.situacoes.map((s) => regras.situacao?.[norm(s.valor)]).find(Boolean) || regras.semSituacao || '';
     const resp = c.responsaveis.map((n) => regras.responsaveis?.[norm(n)]).find(Boolean) || null;
     return {
         chave: c.chave,
