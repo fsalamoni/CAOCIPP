@@ -72,12 +72,18 @@ async function serieDiaria(metrica: string, filtroExtra: string, dias: number, g
 /** Lança Error quando o Monitoring não responde (o motivo vai para a tela e para a ocorrência). */
 async function usoDoBanco(dias: number): Promise<Dia[] | null> {
     if (noEmulador() || !projeto()) return null;
-    const filtro = ' AND resource.labels.database_id="(default)"';
-    const [l, e, x] = await Promise.all([
-        serieDiaria('firestore.googleapis.com/document/read_count', filtro, dias),
-        serieDiaria('firestore.googleapis.com/document/write_count', filtro, dias),
-        serieDiaria('firestore.googleapis.com/document/delete_count', filtro, dias),
-    ].map((p) => p.then(somarPorDia)));
+    // Métrica nova por banco (recurso firestore.googleapis.com/Database, rótulo database_id);
+    // se o Google recusar a combinação (400), cai na antiga do projeto inteiro
+    // (document/read_count, recurso firestore_instance, sem rótulo de banco).
+    // Em 01/12/2026 a antiga com database_id deu 400 "not a valid combination".
+    const serie = (tipo: 'read' | 'write' | 'delete') =>
+        serieDiaria(`firestore.googleapis.com/document/${tipo}_ops_count`,
+            ' AND resource.type="firestore.googleapis.com/Database" AND resource.labels.database_id="(default)"', dias)
+            .catch((err) => {
+                if ((err as { status?: number })?.status !== 400) throw err;
+                return serieDiaria(`firestore.googleapis.com/document/${tipo}_count`, '', dias);
+            });
+    const [l, e, x] = await Promise.all([serie('read'), serie('write'), serie('delete')].map((p) => p.then(somarPorDia)));
     const datas = [...new Set([...l.keys(), ...e.keys(), ...x.keys()])].sort();
     return datas.map((dia) => ({ dia, leituras: l.get(dia) || 0, escritas: e.get(dia) || 0, exclusoes: x.get(dia) || 0 }));
 }
@@ -106,7 +112,10 @@ async function usoPorOrgao(db: admin.firestore.Firestore) {
     const orgs = await db.collection('organizations').select('name', 'stats').limit(500).get();
     const linhas = await Promise.all(orgs.docs.map(async (o) => {
         const [acoes, membros] = await Promise.all([
-            db.collection('auditLogs').where('organization_id', '==', o.id).where('timestamp', '>=', desde).count().get().then((s) => s.data().count).catch(() => null),
+            // orderBy desc: usa o índice (organization_id, timestamp desc) que já existe;
+            // sem ele o Firestore pedia um índice ascendente e a tela mostrava "não disponível".
+            db.collection('auditLogs').where('organization_id', '==', o.id).where('timestamp', '>=', desde).orderBy('timestamp', 'desc').count().get()
+                .then((s) => s.data().count).catch((err) => { console.warn('[uso] contagem de ações falhou:', o.id, err?.message); return null; }),
             db.collection('userOrganizations').where('organization_id', '==', o.id).count().get().then((s) => s.data().count).catch(() => null),
         ]);
         return { id: o.id, nome: String(o.get('name') || 'Sem nome'), acoes30d: acoes, membros };
