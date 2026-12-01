@@ -30,7 +30,25 @@ Abrir um caso (painel ou planilha) mostra a própria tela do processo
 | Configuração | Painel Administrativo, Módulos de trabalho, Fluxo Recursal (`secao=fluxo_recursal`) | `ConfigFluxoRecursal.jsx` |
 
 As duas abas aparecem só com o Processo Eletrônico ligado
-(`secretariaConfig.enabled`) **e** `fluxoRecursal.ativo` (`src/lib/organizationModules.js`).
+(`secretariaConfig.enabled`) **e** `fluxoRecursal.ativo` (`fluxoRecursalLigado` em
+`src/lib/organizationModules.js`), na ordem de Páginas e módulos.
+
+### Ligar num órgão
+
+O módulo está em **Painel Administrativo, Páginas e módulos** de todo órgão,
+desligado. Ligar ali (ou no botão "Ligar com o rito da biblioteca" da
+configuração do módulo) chama `ligarFluxoRecursal` (`src/lib/fluxoRecursalLigar.js`):
+
+1. liga o Processo Eletrônico, se estiver desligado;
+2. se o órgão já tinha configuração com tipos válidos, só a religa;
+3. senão, implanta o modelo `fluxo-recursal-mprs` da biblioteca (unidades casadas
+   pelo nome, rito e tipo "Caso recursal"), a menos que o tipo já exista, e salva a
+   configuração inicial (só pelo painel, documentos ligados).
+
+Desligar só esconde as abas: tipo, rito, casos e configuração ficam. Tudo passa
+pelo servidor (`secretariaConfig`), que exige o criador do órgão ou a permissão
+"Configurar Processo Eletrônico". `moduleConfig.fluxo_recursal` guarda só a ordem.
+As pessoas precisam ser lotadas nas unidades do rito para agir nos casos.
 
 ## Configuração (`organizations/{id}.fluxoRecursal`)
 
@@ -101,7 +119,7 @@ Pela tela (acima) ou pelo workflow **Implantar Fluxo Recursal**
 - `inspecionar` (padrão): só lê e mostra unidades, atribuições, tipos e ritos
   (contagens e nomes de unidades e atribuições; nenhum dado de pessoa).
 - `aplicar`: liga o PE se estiver desligado; implanta o modelo como o criador do
-  órgão, pelas mesmas Cloud Functions da tela (unidades casadas pelo nome, pula se
+  órgão, pelas mesmas Cloud Functions e pela mesma função de Páginas e módulos (unidades casadas pelo nome, pula se
   o tipo "Caso recursal" já existe); acrescenta lotações nas unidades do rito pela
   atribuição que cada membro já tem (secretaria, promotor, assessor,
   coordenação/procurador), com a atribuição que o rito usa; e liga o módulo (só
@@ -118,6 +136,33 @@ data de envio de um caso existente, ou repetida no arquivo, fica de fora. CSV é
 lido como UTF-8, ou Windows-1252 quando não for UTF-8 válido, e as datas
 `dd/mm/aaaa` não viram data americana (`src/lib/spreadsheet.js`).
 
+### Importar a base (várias abas)
+
+Botão **Importar a base** (só administração do órgão), em `ImportarBase.jsx`, com a
+parte pura em `src/lib/importarBase.js`:
+
+- lê todas as abas do arquivo (`parseSpreadsheetSheets`); em cada aba marcada, diz a
+  coluna do número do processo (sugerida pelo cabeçalho e pelos números longos), a da
+  situação, a do responsável e a de cada dado do tipo;
+- junta as linhas num caso por processo (só os dígitos; número de 20 dígitos guardado
+  como número no Excel já vem arredondado e não serve de chave). Na ordem das abas, o
+  primeiro valor de cada dado vale; **toda linha vira uma linha de histórico**;
+- cada situação vira uma fase do rito ou "Arquivar"; a primeira situação com regra
+  decide, e há uma regra para "sem situação". Valores de lista são traduzidos ("CR" →
+  "Criminal (CR)" por sugestão, trocável); nomes viram membros ("DR. GUSTAVO" → Gustavo);
+- envia em lotes de 100 a `secretariaProcesso` `importarLote`
+  (`functions-v2/src/secretaria/importarFluxo.ts`): exige administração e um tipo do
+  módulo; reserva os números num bloco; cria o processo direto na fase (arquivado sem
+  fase vai à fase final), na unidade da fase quando ela tem uma; grava a autuação
+  "importado da base anterior", o histórico (com o que não coube nos dados do tipo, como
+  veio) e o arquivamento, encadeados como qualquer movimento; não dispara efeitos de
+  fase, avisos nem prazos; `importacao_chave` impede repetir; auditoria
+  `FLUXO_RECURSAL_IMPORTACAO`.
+
+O painel e a planilha mostram os casos em tramitação ou sobrestados; os arquivados
+aparecem na planilha com o botão **Arquivados** (`listarFluxo` com `arquivados: true`).
+Testado em `scripts/e2e-importar-base.mjs`.
+
 ## Limites conhecidos
 
 - Casos importados entram na primeira etapa; quem já estava adiantado é levado
@@ -129,8 +174,11 @@ lido como UTF-8, ou Windows-1252 quando não for UTF-8 válido, e as datas
   continuam sendo processos eletrônicos.
 - Distribuição automática (prevenção, escala) não é automática: o rito orienta e
   a Secretaria designa.
-- `listarFluxo` lê até o teto de processos por tipo da lista do PE e avisa em
-  `truncado`.
+- `listarFluxo` lê até o teto de processos por tipo da lista do PE (5000, por
+  situação pedida) e avisa em `truncado`; com uma base grande arquivada, a planilha de
+  arquivados mostra só parte e pede busca.
+- Na importação da base, o responsável só vale se a pessoa está lotada na unidade do
+  caso; o histórico guarda até 40 linhas por caso.
 
 ## Testes
 

@@ -57,6 +57,7 @@ export const BUILTIN_MODULES = {
     PANORAMA: 'panorama',
     SUMMARY: 'summary',
     CALENDAR: 'calendar',
+    FLUXO_RECURSAL: 'fluxo_recursal',
 };
 
 // Metadados dos módulos built-in para a UI de administração (liga/desliga).
@@ -103,7 +104,16 @@ export const BUILTIN_MODULE_META = [
         description: 'Prazos de Consultas, Expedientes e Parcerias num calendário. Aparece quando ao menos um desses três módulos estiver ativo.',
         icon: CalendarDays,
     },
+    {
+        key: BUILTIN_MODULES.FLUXO_RECURSAL,
+        label: 'Fluxo Recursal',
+        description: 'Painel (kanban) + planilha dos casos recursais. Cada caso é um processo eletrônico: ligar também liga o Processo Eletrônico e, se o órgão ainda não tiver, implanta o rito "Fluxo Recursal" da biblioteca. Colunas, cores, etiquetas e prazo em Painel Administrativo, Fluxo Recursal.',
+        icon: Workflow,
+    },
 ];
+
+/** Fluxo Recursal ligado: exige o Processo Eletrônico ativo (os casos são processos eletrônicos). */
+export const fluxoRecursalLigado = (organization) => organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true;
 
 /**
  * Resolve quais módulos built-in estão habilitados para um órgão.
@@ -117,6 +127,7 @@ export function resolveBuiltinModules(organization) {
         return {
             processes: true, expedientes: true, parcerias: true,
             jurimetria: true, panorama: true, summary: true, calendar: true,
+            fluxo_recursal: fluxoRecursalLigado(organization),
         };
     }
     return {
@@ -132,6 +143,9 @@ export function resolveBuiltinModules(organization) {
         // todos os órgãos no dia do deploy. Só um `false` explícito, gravado
         // pelo admin em Páginas e Módulos, o esconde.
         calendar: cfg.calendar?.enabled !== false,
+        // O interruptor do Fluxo Recursal grava em organization.fluxoRecursal.ativo
+        // (pelo servidor); moduleConfig.fluxo_recursal só guarda a ordem.
+        fluxo_recursal: fluxoRecursalLigado(organization),
     };
 }
 
@@ -238,6 +252,15 @@ export function getOrganizationTabs(organization, opts = {}) {
             { key: 'calendar', label: 'Calendário de Vencimentos', icon: CalendarDays, module: 'core' },
         ] });
     }
+    // Fluxo Recursal (docs/FLUXO_RECURSAL.md): desligado em todo órgão, inclusive
+    // os antigos sem moduleConfig, até o admin ligar (Páginas e módulos ou a
+    // configuração do módulo). Não depende da flag de páginas personalizadas.
+    if (enabled.fluxo_recursal) {
+        blocks.push({ module: BUILTIN_MODULES.FLUXO_RECURSAL, tabs: [
+            { key: FLUXO_RECURSAL_TABS.painel, label: 'Painel do Fluxo Recursal', icon: LayoutDashboard, module: BUILTIN_MODULES.FLUXO_RECURSAL },
+            { key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: BUILTIN_MODULES.FLUXO_RECURSAL },
+        ] });
+    }
     if (customEntitiesOn) {
         const order = getModuleOrder(organization);
         blocks.sort((a, b) => order.indexOf(a.module) - order.indexOf(b.module));
@@ -253,14 +276,6 @@ export function getOrganizationTabs(organization, opts = {}) {
                 tabs.push({ key: `cpanel:${t.id}`, label: `Painel de ${t.label_plural || t.label_singular || 'Personalizado'}`, icon: LayoutDashboard, custom: true, typeId: t.id });
                 tabs.push({ key: `clist:${t.id}`, label: t.label_plural || t.label_singular || 'Personalizado', icon: FileText, custom: true, typeId: t.id });
             });
-    }
-
-    // Fluxo Recursal (docs/FLUXO_RECURSAL.md): desligado em todo órgão, inclusive
-    // os antigos sem moduleConfig, até o admin ligar na configuração do módulo.
-    // Os casos são processos eletrônicos, então exige o PE ativo.
-    if (organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true) {
-        tabs.push({ key: FLUXO_RECURSAL_TABS.painel, label: 'Painel do Fluxo Recursal', icon: LayoutDashboard, module: 'fluxo_recursal' });
-        tabs.push({ key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: 'fluxo_recursal' });
     }
 
     // Processo Eletrônico: tem página própria (/ProcessoEletronico), mas entra

@@ -1,0 +1,142 @@
+// Importar a base do Fluxo Recursal (docs/FLUXO_RECURSAL.md, "Importar a base"):
+// várias abas de uma planilha viram um caso por processo judicial. Esta parte é
+// pura (sem tela nem servidor): juntar as linhas, sugerir as traduções e montar o
+// caso que o servidor recebe (secretariaProcesso, importarLote).
+import { normalizeHeader, parseDateCell, parseNumberCell } from './spreadsheet.js';
+
+export const ARQUIVAR = '__arquivar__';
+export const LOTE = 100;
+const SIM = ['sim', 's', 'true', 'verdadeiro', 'yes', 'x', '1'];
+const NAO = ['nao', 'n', 'false', 'falso', 'no', '0'];
+
+/** Só os dígitos do número do processo: o mesmo processo em abas diferentes vira um caso só. */
+// Número de 20 dígitos guardado como NÚMERO na planilha já perdeu os últimos dígitos
+// (o Excel só guarda 15 com precisão): não serve de chave, para não juntar processos diferentes.
+export const chaveProcesso = (v) => (typeof v === 'number' && !Number.isSafeInteger(v) ? '' : String(v ?? '').replace(/\D/g, '').slice(0, 40));
+export const mascaraCnj = (d) => `${d.slice(0, 7)}-${d.slice(7, 9)}.${d.slice(9, 13)}.${d.slice(13, 14)}.${d.slice(14, 16)}.${d.slice(16, 20)}`;
+export const norm =(s) => normalizeHeader(String(s ?? '').replace(/\s+/g, ' '));
+
+const pad = (n) => String(n).padStart(2, '0');
+/** Célula como texto legível (datas em dd/mm/aaaa). */
+export function textoCelula(v) {
+    if (v === null || v === undefined) return '';
+    if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : `${pad(v.getDate())}/${pad(v.getMonth() + 1)}/${v.getFullYear()}`;
+    return String(v).replace(/\s+/g, ' ').trim();
+}
+
+/** Coluna que parece ser o número do processo (cabeçalho com "processo"; a que mais tem números longos). */
+export function colunaDoProcesso(aba) {
+    const cand = aba.columns.filter((c) => /processo|numero/.test(norm(c.name)) && !/fisic|tipo|solicit/.test(norm(c.name)));
+    const nota = (c) => aba.rows.slice(0, 200).filter((r) => chaveProcesso(r[c.index]).length >= 10).length;
+    const melhor = cand.map((c) => [c, nota(c)]).sort((a, b) => b[1] - a[1])[0];
+    return melhor && melhor[1] > 0 ? melhor[0].index : null;
+}
+
+/**
+ * Junta as abas: um caso por processo. Na ordem das abas, o primeiro valor não
+ * vazio de cada dado vale; situações e responsáveis ficam na ordem em que
+ * aparecem; toda linha vira uma linha de histórico (nada se perde).
+ * abas: [{ sheetName, columns, rows, processo: idx, mapa: {campoId: idx}, situacao: idx|null, responsavel: idx|null }]
+ */
+export function consolidar(abas) {
+    const casos = new Map();
+    for (const aba of abas) {
+        if (aba.processo === null || aba.processo === undefined) continue;
+        aba.rows.forEach((r, i) => {
+            const chave = chaveProcesso(r[aba.processo]);
+            if (chave.length < 5) return;
+            let c = casos.get(chave);
+            if (!c) { c = { chave, numero: textoCelula(r[aba.processo]), brutos: {}, situacoes: [], responsaveis: [], historico: [] }; casos.set(chave, c); }
+            for (const [campo, idx] of Object.entries(aba.mapa || {})) {
+                if (idx === null || idx === undefined || idx === '') continue;
+                if (c.brutos[campo] === undefined && textoCelula(r[idx])) c.brutos[campo] = r[idx];
+            }
+            if (aba.situacao !== null && aba.situacao !== undefined && textoCelula(r[aba.situacao])) c.situacoes.push({ aba: aba.sheetName, valor: textoCelula(r[aba.situacao]) });
+            if (aba.responsavel !== null && aba.responsavel !== undefined && textoCelula(r[aba.responsavel])) c.responsaveis.push(textoCelula(r[aba.responsavel]));
+            const cel = aba.columns.map((col) => [col.name, textoCelula(r[col.index])]).filter(([, v]) => v);
+            c.historico.push(`${aba.sheetName} (linha ${i + 2}): ${cel.map(([k, v]) => `${k}: ${v}`).join('; ')}`.slice(0, 2000));
+        });
+    }
+    return [...casos.values()];
+}
+
+/** Opção do campo mais parecida com o valor da planilha ("CR" → "Criminal (CR)"), ou ''. */
+export function sugerirOpcao(opcoes, cru) {
+    const v = norm(cru);
+    if (!v) return '';
+    const ops = (opcoes || []).map((o) => [o, norm(o)]);
+    const sigla = (o) => (o.match(/\(([^)]+)\)/) || [])[1] || '';
+    return (ops.find(([, o]) => o === v)
+        || ops.find(([, o]) => sigla(o) === v)
+        || ops.find(([, o]) => o.startsWith(v) || v.startsWith(o))
+        || ops.find(([, o]) => v.length >= 4 && o.includes(v))
+        || [''])[0];
+}
+
+/** Valores distintos de um dado (para traduzir), com quantos casos têm cada um. */
+export function distintos(casos, ler) {
+    const m = new Map();
+    for (const c of casos) for (const v of ler(c)) { const k = norm(v); if (!k) continue; const x = m.get(k) || { valor: v, n: 0 }; x.n += 1; m.set(k, x); }
+    return [...m.values()].sort((a, b) => b.n - a.n);
+}
+/** Os valores brutos de um campo, já partidos quando o campo aceita vários. */
+export const brutosDoCampo = (campo) => (c) => {
+    const v = c.brutos[campo.id];
+    if (v === undefined) return [];
+    return campo.tipo === 'multipla' ? textoCelula(v).split(/[;,|]/).map((x) => x.trim()).filter(Boolean) : [textoCelula(v)];
+};
+
+/** Valor no formato do campo, com a tradução escolhida para listas. undefined = não usar. */
+export function valorTraduzido(campo, cru, traducao = {}) {
+    const s = textoCelula(cru);
+    if (!s) return undefined;
+    switch (campo.tipo) {
+        case 'data': return parseDateCell(cru) || undefined;
+        case 'numero': { const n = parseNumberCell(cru); return n === null ? undefined : n; }
+        case 'sim_nao': {
+            if (norm(s) in traducao) return traducao[norm(s)] || undefined;
+            return SIM.includes(norm(s)) ? 'sim' : NAO.includes(norm(s)) ? 'nao' : undefined;
+        }
+        // Tradução escolhida ('' = não usar) vale antes da sugestão.
+        case 'lista': return norm(s) in traducao ? traducao[norm(s)] || undefined : sugerirOpcao(campo.opcoes, s) || undefined;
+        case 'multipla': {
+            const l = s.split(/[;,|]/).map((x) => (norm(x) in traducao ? traducao[norm(x)] : sugerirOpcao(campo.opcoes, x))).filter(Boolean);
+            return l.length ? [...new Set(l)] : undefined;
+        }
+        default: return s;
+    }
+}
+
+/** Membro do órgão pelo nome escrito na planilha ("DR. GUSTAVO", "LOUISE"): primeiro nome ou nome inteiro. */
+export function sugerirMembro(membros, cru) {
+    const v = norm(cru).replace(/^(dra?|sra?)\.?\s+/, '').trim();
+    if (v.length < 3) return '';
+    const m = membros.find((x) => norm(x.nome) === v)
+        || membros.find((x) => norm(x.nome).split(' ')[0] === v.split(' ')[0] && (v.split(' ').length === 1 || norm(x.nome).includes(v)));
+    return m?.uid || '';
+}
+
+/**
+ * Caso pronto para o servidor. regras: { situacao: {norm(valor): faseId|ARQUIVAR}, semSituacao: faseId|ARQUIVAR,
+ * traducoes: {campoId: {norm(valor): opção}}, responsaveis: {norm(nome): uid} }.
+ */
+export function montarCaso(c, campos, regras) {
+    const valores = {};
+    for (const campo of campos) {
+        if (c.brutos[campo.id] === undefined) continue;
+        const v = valorTraduzido(campo, c.brutos[campo.id], regras.traducoes?.[campo.id]);
+        // O número do processo (20 dígitos) entra na máscara do CNJ, igual em todas as abas.
+        if (v !== undefined) valores[campo.id] = campo.tipo === 'texto' && c.chave.length === 20 && chaveProcesso(v) === c.chave ? mascaraCnj(c.chave) : v;
+    }
+    // A primeira situação (na ordem das abas) que tem regra decide; sem nenhuma, vale a regra de "sem situação".
+    const decidida = c.situacoes.map((s) => regras.situacao?.[norm(s.valor)]).find(Boolean) || regras.semSituacao || '';
+    const resp = c.responsaveis.map((n) => regras.responsaveis?.[norm(n)]).find(Boolean) || null;
+    return {
+        chave: c.chave,
+        campos: valores,
+        fase_id: decidida === ARQUIVAR ? '' : decidida,
+        arquivado: decidida === ARQUIVAR,
+        responsavel_uid: resp,
+        historico: c.historico,
+    };
+}

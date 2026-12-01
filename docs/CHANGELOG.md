@@ -21,6 +21,24 @@ cada mudança está nas mensagens de commit (`git log`).
 - Paginação do banco e carregamento por aba ligados por padrão (leem menos do
   banco). Removidas bibliotecas sem uso (three, Stripe, react-leaflet).
 
+### 01/12/2026 — Fluxo Recursal: importar a base
+- Botão "Importar a base" (administração): um arquivo com várias abas vira um
+  caso por processo judicial, direto na fase ou arquivado, com toda linha das
+  abas no histórico dos autos; traduz valores de lista e acha membros pelo nome;
+  não repete. Servidor: `secretariaProcesso` `importarLote`.
+- Painel e planilha mostram só casos em andamento; arquivados pelo botão
+  "Arquivados" da planilha.
+- `spreadsheet.js`: `parseSpreadsheetSheets` (todas as abas).
+
+### 01/12/2026 — Fluxo Recursal em Páginas e módulos
+- O Fluxo Recursal entra em Painel Administrativo, Páginas e módulos, em todo
+  órgão (desligado). Ligar ali, ou pelo botão "Ligar com o rito da biblioteca"
+  na configuração do módulo, liga o Processo Eletrônico se preciso, implanta o
+  rito "Fluxo Recursal" da biblioteca quando o órgão ainda não tem e liga o
+  módulo; desligar só esconde as abas. Mesmo caminho do workflow de implantação
+  (`src/lib/fluxoRecursalLigar.js`). As abas passam a seguir a ordem de
+  Páginas e módulos.
+
 ### 01/12/2026 — Fluxo Recursal
 - Novo módulo, para qualquer órgão, desligado por padrão: Painel (kanban) e
   Planilha dos casos recursais. Cada caso é um processo eletrônico de um tipo

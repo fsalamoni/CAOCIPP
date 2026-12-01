@@ -10,7 +10,7 @@
 // ============================================================================
 
 import * as XLSX from 'xlsx';
-import { emptyValueForType } from '@/lib/fieldTypes';
+import { emptyValueForType } from './fieldTypes.js';
 
 /** Converte um índice 0-based na letra da coluna (0 -> A, 26 -> AA). */
 export function columnLetter(index) {
@@ -72,10 +72,21 @@ export async function parseSpreadsheetFile(file, opts = {}) {
         ? opts.sheetName
         : sheetNames[0];
     if (!sheetName) throw new Error('A planilha não tem abas legíveis.');
+    const aba = lerAba(wb, sheetName);
+    if (!aba) throw new Error('A planilha está vazia.');
+    return { sheetName, sheetNames, ...aba };
+}
 
+/** Todas as abas com dados (as vazias ficam de fora), cada uma com cabeçalho e linhas. */
+export async function parseSpreadsheetSheets(file) {
+    const wb = XLSX.read(await readFileAsArrayBuffer(file), { type: 'array', cellDates: true });
+    return (wb.SheetNames || []).map((sheetName) => ({ sheetName, ...lerAba(wb, sheetName) })).filter((a) => a.rows?.length);
+}
+
+function lerAba(wb, sheetName) {
     const ws = wb.Sheets[sheetName];
     const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: false });
-    if (!matrix.length) throw new Error('A planilha está vazia.');
+    if (!matrix.length) return null;
 
     // Primeira linha não vazia vira o cabeçalho.
     let headerRowIdx = matrix.findIndex((r) => Array.isArray(r) && r.some((c) => c !== null && c !== ''));
@@ -104,7 +115,7 @@ export async function parseSpreadsheetFile(file, opts = {}) {
         rows.push(aligned);
     }
 
-    return { sheetName, sheetNames, columns, rows };
+    return { columns, rows };
 }
 
 // ---------------------------------------------------------------------------

@@ -355,7 +355,8 @@ function sanitizeThirdParties(input: unknown): string[] {
 function sanitizeModuleConfig(
     input: Record<string, { enabled: boolean; order?: number }>
 ): Record<string, { enabled: boolean; order?: number }> {
-    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar'];
+    // fluxo_recursal: só a ordem vale; ligar e desligar é fluxoRecursal.ativo (secretariaConfig).
+    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal'];
     const out: Record<string, { enabled: boolean; order?: number }> = {};
     for (const key of allowed) {
         const entry = input?.[key];

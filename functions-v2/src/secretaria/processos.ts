@@ -41,6 +41,7 @@ import { ativoNoOrgao, colunaDaFase, configDe, documentosDesligados, ocultoNasLi
 import { formatPersonName } from '../shared/normalization';
 import { fireOrgWebhook } from '../shared/webhooks';
 import { avisarPartesDoMovimento } from './portalAvisos';
+import { importarLote } from './importarFluxo';
 import { nomeOrgao } from '../shared/orgaos';
 import { julgamentoPendente } from '../shared/sessoes';
 import { lerOrgaos } from './orgaos';
@@ -67,7 +68,7 @@ interface ProcRequest {
     action: 'listar' | 'obter' | 'autuar' | 'tramitar' | 'atribuir' | 'avancarFase' | 'alterarStatus'
         | 'abrirPendencia' | 'resolverPendencia' | 'abrirPrazo' | 'abrirCronograma' | 'encerrarPrazo' | 'prorrogarPrazo' | 'devolverPrazo' | 'convidarParte' | 'revogarParte'
         | 'marcarAcao' | 'concluirOrientacao' | 'contadores' | 'alterarDados' | 'urgencia' | 'expedirComunicacao' | 'tornarSemEfeito'
-        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo';
+        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo' | 'importarLote';
     /** devolverMinuta: a minuta que volta para correção e o que corrigir (fica na minuta e no registro interno, nunca nos autos). */
     docId?: string;
     correcao?: string;
@@ -826,7 +827,9 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
         // com a coluna do painel, os dados do tipo e as fases para onde o rito deixa ir.
         if (!ativoNoOrgao(c.org)) throw new HttpsError('failed-precondition', 'O Fluxo Recursal não está ligado neste órgão');
         const cfg = configDe(c.org);
-        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).limit(MAX_LISTA).get()));
+        // Arquivados (a base importada, sobretudo) só quando pedidos: o painel mostra o que está andando.
+        const status = (p as { arquivados?: unknown }).arquivados === true ? ['arquivado'] : ['em_tramitacao', 'sobrestado'];
+        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status).limit(MAX_LISTA).get()));
         const docs = snaps.flatMap((s) => s.docs);
         const casos = docs
             .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx))
@@ -842,6 +845,11 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
                 };
             });
         return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
+    }
+
+    if (p.action === 'importarLote') {
+        if (!configDe(c.org).tipos.includes(String((p as { tipo_id?: unknown }).tipo_id || ''))) throw new HttpsError('failed-precondition', 'Escolha um tipo de processo do Fluxo Recursal');
+        return importarLote(c, p as unknown as Record<string, unknown>);
     }
 
     if (p.action === 'vinculados') {

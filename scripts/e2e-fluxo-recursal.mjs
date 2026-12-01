@@ -180,7 +180,7 @@ try {
     await page.getByRole('heading', { name: 'Fluxo Recursal', exact: true }).waitFor({ timeout: 60000 });
     await page.locator('tbody tr', { hasText: '5001234' }).waitFor();
     await foto(page, 'planilha-1366');
-    await page.getByRole('button', { name: 'Importar' }).click();
+    await page.getByRole('button', { name: 'Importar', exact: true }).click();
     await page.locator('input[type=file]').setInputFiles(csv);
     await page.waitForTimeout(2500); await foto(page, 'importar-antes'); await page.getByText('de 2 linha(s) prontas', { exact: false }).waitFor();
     await page.getByText('Já existe: fica de fora.').waitFor();
