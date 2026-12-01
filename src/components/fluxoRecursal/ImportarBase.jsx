@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { secProcesso } from '@/services/secretariaService';
 import { membrosProvisorios } from '@/services/functionsService';
 import { parseSpreadsheetSheets } from '@/lib/spreadsheet';
-import { ARQUIVAR, LOTE, brutosDoCampo, colunaDoProcesso, consolidar, distintos, montarCaso, norm, sugerirMembro, sugerirOpcao, valorTraduzido } from '@/lib/importarBase';
+import { ARQUIVAR, LOTE, brutosDoCampo, colunaDoProcesso, consolidar, distintos, montarCaso, norm, sugerirFase, sugerirMembro, sugerirOpcao, valorTraduzido } from '@/lib/importarBase';
 import { casarColunas } from './ImportarCasos';
 
 const sel = 'h-8 max-w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 text-sm';
@@ -75,14 +75,16 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
     // Sugestões (o admin troca o que quiser): opção parecida, membro pelo nome.
     const traducaoDe = (campo, v) => regras.traducoes[campo.id]?.[norm(v)] ?? (campo.tipo === 'sim_nao' ? valorTraduzido(campo, v) || '' : sugerirOpcao(campo.opcoes, v));
     const membroDe = (v) => regras.responsaveis[norm(v)] ?? sugerirMembro(membros, v);
+    const faseDe = (v) => regras.situacao[norm(v)] ?? sugerirFase(fases, v);
     const regrasFinais = () => ({
         ...regras,
+        situacao: Object.fromEntries(situacoes.map((s) => [norm(s.valor), faseDe(s.valor)])),
         traducoes: Object.fromEntries(traduziveis.map(({ campo, valores }) => [campo.id, Object.fromEntries(valores.map((v) => [norm(v.valor), traducaoDe(campo, v.valor)]))])),
         responsaveis: Object.fromEntries(nomes.map((v) => [norm(v.valor), membroDe(v.valor)]).filter(([, u]) => u)),
     });
     const prontos = useMemo(() => (andamento ? [] : casos.map((c) => montarCaso(c, campos, regrasFinais()))),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [casos, campos, regras, traduziveis, nomes, andamento]);
+        [casos, campos, regras, traduziveis, nomes, situacoes, fases, andamento]);
     const resumo = useMemo(() => {
         const porFase = new Map();
         for (const c of prontos) { const k = c.arquivado ? 'Arquivados' : fases.find((f) => f.id === c.fase_id)?.nome || fases[0]?.nome || '?'; porFase.set(k, (porFase.get(k) || 0) + 1); }
@@ -209,7 +211,7 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
                                     {situacoes.map((s) => (
                                         <label key={norm(s.valor)} className="flex items-center justify-between gap-2">
                                             <span className="truncate" title={s.valor}>{s.valor} <span className="text-slate-500">({s.n})</span></span>
-                                            <select className={sel} value={regras.situacao[norm(s.valor)] || ''} onChange={(e) => setRegras((r) => ({ ...r, situacao: { ...r.situacao, [norm(s.valor)]: e.target.value } }))}>{opcoesFase}</select>
+                                            <select className={sel} value={faseDe(s.valor)} onChange={(e) => setRegras((r) => ({ ...r, situacao: { ...r.situacao, [norm(s.valor)]: e.target.value } }))}>{opcoesFase}</select>
                                         </label>
                                     ))}
                                 </div>

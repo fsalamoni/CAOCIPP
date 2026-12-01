@@ -107,6 +107,14 @@ export function valorTraduzido(campo, cru, traducao = {}) {
     }
 }
 
+/** Situação que já é o nome de uma fase do rito vira essa fase; "Arquivar…" vira arquivar (planilha já padronizada). */
+export function sugerirFase(fases, cru) {
+    const n = norm(cru);
+    if (!n) return '';
+    if (n.startsWith('arquivar')) return ARQUIVAR;
+    return (fases || []).find((f) => norm(f.nome) === n)?.id || '';
+}
+
 /** Membro do órgão pelo nome escrito na planilha ("DR. GUSTAVO", "LOUISE"): primeiro nome ou nome inteiro. */
 export function sugerirMembro(membros, cru) {
     const v = norm(cru).replace(/^(dra?|sra?)\.?\s+/, '').trim();

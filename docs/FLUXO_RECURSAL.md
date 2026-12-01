@@ -148,7 +148,9 @@ parte pura em `src/lib/importarBase.js`:
   como número no Excel já vem arredondado e não serve de chave). Na ordem das abas, o
   primeiro valor de cada dado vale; **toda linha vira uma linha de histórico**;
 - cada situação vira uma fase do rito ou "Arquivar"; a primeira situação com regra
-  decide, e há uma regra para "sem situação". Valores de lista são traduzidos ("CR" →
+  decide, e há uma regra para "sem situação". Situação escrita com o nome de uma fase
+  já vem com essa fase, e "Arquivar…" já vem como arquivar (`sugerirFase`), para
+  planilhas já padronizadas. Valores de lista são traduzidos ("CR" →
   "Criminal (CR)" por sugestão, trocável); nomes viram membros ("DR. GUSTAVO" → Gustavo).
   Os nomes sem membro podem ser incluídos, num clique, como **membros provisórios**
   (ver abaixo), lotados na unidade dos casos e nas unidades das fases do rito, e já
