@@ -68,7 +68,12 @@ e percorre as mesmas fases da Parceria.
   no formulário e no servidor; editar a data à mão desliga o recálculo até o
   período mudar.
 - **Aviso de revisão** (`review_notice_date`) vale para Parcerias de vigência
-  indeterminada com período de revisão configurado.
+  indeterminada com período de revisão configurado. Por padrão avisa uma vez
+  (data-base + período). Com **Repetir a revisão a cada período** marcado na
+  ficha (`review_notice_recurring`), ao criar o aditivo a rotina já agenda a
+  próxima: data-base + k períodos, a primeira depois da tratada, contando
+  sempre da data-base (`proximaRevisao` no servidor, `calculateReviewNoticeDate`
+  na tela).
 
 A Cloud Function agendada `checkPartnershipNoticeDeadlines` roda uma vez por
 dia às 03:00 (horário de Brasília). Quando uma dessas datas é atingida, cria um

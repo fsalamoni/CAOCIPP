@@ -4,6 +4,7 @@ exports.checkPartnershipNoticeDeadlines = void 0;
 exports.avisoDevido = avisoDevido;
 exports.computeRenewalNoticeDate = computeRenewalNoticeDate;
 exports.computeReviewNoticeDate = computeReviewNoticeDate;
+exports.proximaRevisao = proximaRevisao;
 // ============================================================================
 // checkPartnershipNoticeDeadlines — Cloud Function agendada
 // ----------------------------------------------------------------------------
@@ -187,18 +188,21 @@ async function createAutoAditivo(db, parceria, reason) {
             throw new Error('Aditivo já em andamento (race).');
         }
         t.set(aditivoRef, aditivoData);
-        t.update(parceria.ref, {
-            aditivo_count: (fData.aditivo_count || 0) + 1,
-            current_additive_id: aditivoRef.id,
-            current_additive_prorrogacao: isProrrogacao,
-            current_additive_objeto: isObjeto,
+        // Revisão periódica marcada por quem cadastrou: já agenda a próxima.
+        const proxima = {};
+        if (isObjeto && fData.review_notice_recurring === true) {
+            const atual = String(fData.review_notice_date || '').trim();
+            const base = String((fData.validity_starts_from === 'demp' ? fData.demp : fData.signature_date) || '').trim();
+            const p = proximaRevisao(base, Number(fData.review_notice_period), String(fData.review_notice_period_unit || ''), atual)
+                || addDurationToDate(atual, Number(fData.review_notice_period), String(fData.review_notice_period_unit || ''));
+            if (p)
+                proxima.review_notice_date = p;
+        }
+        t.update(parceria.ref, Object.assign(Object.assign({}, proxima), { aditivo_count: (fData.aditivo_count || 0) + 1, current_additive_id: aditivoRef.id, current_additive_prorrogacao: isProrrogacao, current_additive_objeto: isObjeto, 
             // Marca o aviso desta data como tratado: sem isto, ao concluir o
             // aditivo sem mudar a data (revisão de objeto, ou prorrogação sem
             // prazo), a rotina da madrugada seguinte criava outro igual.
-            [isProrrogacao ? 'renewal_notice_handled_date' : 'review_notice_handled_date']: String((isProrrogacao ? fData.renewal_notice_date : fData.review_notice_date) || '').trim() || null,
-            status: 'Pendente',
-            updated_at: admin.firestore.FieldValue.serverTimestamp(),
-        });
+            [isProrrogacao ? 'renewal_notice_handled_date' : 'review_notice_handled_date']: String((isProrrogacao ? fData.renewal_notice_date : fData.review_notice_date) || '').trim() || null, status: 'Pendente', updated_at: admin.firestore.FieldValue.serverTimestamp() }));
     });
     return aditivoRef.id;
 }
@@ -234,6 +238,23 @@ function computeReviewNoticeDate(signatureDate, demp, startsFrom, period, unit) 
     if (!base)
         return null;
     return addDurationToDate(base, Number(period), unit);
+}
+/**
+ * Revisão periódica (opção da parceria, review_notice_recurring): a próxima
+ * data, base + k períodos, depois da última tratada. Conta sempre da base para
+ * o dia do mês não escorregar. Espelha calculateReviewNoticeDate em
+ * src/lib/dateUtils.js. Pura, exportada para teste.
+ */
+function proximaRevisao(base, period, unit, depoisDe) {
+    if (!base || !(Number(period) > 0) || !UNIDADES.has(unit))
+        return null;
+    let k = 1;
+    let d = addDurationToDate(base, Number(period), unit);
+    while (depoisDe && d && d <= depoisDe && k < 1000) {
+        k += 1;
+        d = addDurationToDate(base, Number(period) * k, unit);
+    }
+    return d;
 }
 /**
  * Cloud Function agendada — 1x por dia às 03:00 horário de Brasília.

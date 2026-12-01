@@ -343,6 +343,7 @@ export default function EditParceriaDialog({
             review_notice_period_unit: ['dias','meses','anos'].includes(src.review_notice_period_unit)
                 ? src.review_notice_period_unit : 'meses',
             review_notice_date: formatDateForInput(src.review_notice_date),
+            review_notice_recurring: src.review_notice_recurring === true,
             responsible_user_id: respId,
             responsible_user_name: respName,
             responsibility_date: formatDateForInput(src.responsibility_date),
@@ -460,6 +461,8 @@ export default function EditParceriaDialog({
                 formData.validity_starts_from || 'signature_date',
                 formData.review_notice_period,
                 formData.review_notice_period_unit,
+                formData.review_notice_recurring === true,
+                parceria?.review_notice_handled_date || null,
             );
             if (newReview && newReview !== formData.review_notice_date) {
                 setFormData((prev) => ({ ...prev, review_notice_date: newReview }));
@@ -477,6 +480,7 @@ export default function EditParceriaDialog({
         formData.renewal_notice_period_unit,
         formData.review_notice_period,
         formData.review_notice_period_unit,
+        formData.review_notice_recurring,
     ]);
 
     // Status derivado — usa a função canônica (com aliases e prioridade do
@@ -1503,6 +1507,22 @@ export default function EditParceriaDialog({
                                                 className="mt-1"
                                             />
                                         </div>
+                                        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+                                            <input
+                                                type="checkbox"
+                                                checked={formData.review_notice_recurring === true}
+                                                disabled={isLocked}
+                                                onChange={(e) => {
+                                                    setReviewNoticeTouched(false);
+                                                    setFormData({ ...formData, review_notice_recurring: e.target.checked });
+                                                }}
+                                                className="mt-0.5 w-4 h-4 accent-cyan-600"
+                                            />
+                                            <span>
+                                                Repetir a revisão a cada período
+                                                <span className="block text-[11px] text-slate-500 dark:text-slate-400">Marcado: depois de cada aviso, a próxima revisão fica para o período seguinte, enquanto a vigência for indeterminada. Desmarcado: avisa uma vez só.</span>
+                                            </span>
+                                        </label>
                                     </div>
                                 )}
 

@@ -236,14 +236,23 @@ export function calculateRenewalNoticeDate(endDate, period, unit) {
  * @param {string} unit 'dias' | 'meses' | 'anos'
  * @returns {string|null} data 'yyyy-MM-dd' ou null
  */
-export function calculateReviewNoticeDate(signatureDate, demp, startsFrom, period, unit) {
+export function calculateReviewNoticeDate(signatureDate, demp, startsFrom, period, unit, recurring = false, handledDate = null) {
     if (!period || !unit) return null;
     const n = Number(period);
     if (!Number.isFinite(n) || n <= 0) return null;
     if (!VIGENCIA_UNITS.includes(unit)) return null;
     const base = startsFrom === 'demp' ? demp : signatureDate;
     if (!base) return null;
-    return addDurationToDate(base, n, unit);
+    // Revisão periódica: a próxima (base + k períodos) depois da última já
+    // tratada. Conta sempre da base, para o dia do mês não escorregar.
+    // Espelha proximaRevisao em functions-v2/src/scheduled/checkPartnershipNoticeDeadlines.ts.
+    let k = 1;
+    let d = addDurationToDate(base, n, unit);
+    while (recurring && handledDate && d && d <= handledDate && k < 1000) {
+        k += 1;
+        d = addDurationToDate(base, n * k, unit);
+    }
+    return d;
 }
 
 /**

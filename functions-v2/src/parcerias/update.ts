@@ -8,6 +8,7 @@ import { fireOrgWebhook } from '../shared/webhooks';
 import { validateParceriaPhaseTransition } from '../shared/validators';
 import { applyAutoDateForPhase } from '../shared/phaseDates';
 import { vinculoBloqueado } from '../shared/vinculo';
+import { proximaRevisao } from '../scheduled/checkPartnershipNoticeDeadlines';
 
 // ============================================================================
 // addDurationToDate — helper inline (espelha src/lib/dateUtils.js e
@@ -147,13 +148,22 @@ export const updateParceria = onCall<UpdateParceriaRequest>(
                 ? (changes.demp ?? parceriaData.demp)
                 : (changes.signature_date ?? parceriaData.signature_date);
             if (Number.isFinite(period) && period > 0 && ['dias','meses','anos'].includes(unit) && base) {
-                const computed = addDurationToDate(base, period, unit);
+                const recorrente = (changes.review_notice_recurring ?? parceriaData.review_notice_recurring) === true;
+                const computed = recorrente
+                    ? proximaRevisao(base, period, unit, parceriaData.review_notice_handled_date || null)
+                    : addDurationToDate(base, period, unit);
                 if (computed) changes.review_notice_date = computed;
                 else delete changes.review_notice_date;
             } else {
                 delete changes.review_notice_date;
             }
         }
+
+        // Revisão periódica: opção de quem cadastrou, sempre booleana.
+        if ('review_notice_recurring' in changes) changes.review_notice_recurring = changes.review_notice_recurring === true;
+        // Os marcadores de aviso tratado são só da rotina das 3h.
+        delete changes.renewal_notice_handled_date;
+        delete changes.review_notice_handled_date;
 
         // Item 6: se a vigência é Indeterminada, end_date DEVE ser null.
         const mergedValidity = (typeof changes.validity_period === 'string'
