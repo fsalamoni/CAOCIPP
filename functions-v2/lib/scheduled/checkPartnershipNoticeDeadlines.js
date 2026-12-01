@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkPartnershipNoticeDeadlines = void 0;
+exports.avisoDevido = avisoDevido;
 exports.computeRenewalNoticeDate = computeRenewalNoticeDate;
 exports.computeReviewNoticeDate = computeReviewNoticeDate;
 // ============================================================================
@@ -72,6 +73,25 @@ function isIndeterminate(validity) {
         return false;
     const s = String(validity).toLowerCase().trim();
     return s.startsWith('indeterm');
+}
+/**
+ * Qual aviso a parceria deve hoje, ou null. Cada data de aviso dispara uma vez
+ * só: depois de tratada (…_handled_date igual à data), só volta quando a data
+ * mudar (por exemplo, a prorrogação recalcula a do aviso de renovação).
+ * Pura, exportada para teste.
+ */
+function avisoDevido(data, today) {
+    if (data.extinguished !== false || data.current_additive_id || data.status === 'Extintos')
+        return null;
+    const renov = String(data.renewal_notice_date || '').trim();
+    if (renov && renov <= today && Number(data.renewal_notice_period) > 0
+        && renov !== data.renewal_notice_handled_date)
+        return 'renewal_notice';
+    const revis = String(data.review_notice_date || '').trim();
+    if (revis && revis <= today && isIndeterminate(data.validity_period) && Number(data.review_notice_period) > 0
+        && revis !== data.review_notice_handled_date)
+        return 'review_notice';
+    return null;
 }
 /**
  * Cria um aditivo automático em "Pendente" para a Parceria, com urgência.
@@ -172,6 +192,10 @@ async function createAutoAditivo(db, parceria, reason) {
             current_additive_id: aditivoRef.id,
             current_additive_prorrogacao: isProrrogacao,
             current_additive_objeto: isObjeto,
+            // Marca o aviso desta data como tratado: sem isto, ao concluir o
+            // aditivo sem mudar a data (revisão de objeto, ou prorrogação sem
+            // prazo), a rotina da madrugada seguinte criava outro igual.
+            [isProrrogacao ? 'renewal_notice_handled_date' : 'review_notice_handled_date']: String((isProrrogacao ? fData.renewal_notice_date : fData.review_notice_date) || '').trim() || null,
             status: 'Pendente',
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         });
@@ -268,12 +292,11 @@ exports.checkPartnershipNoticeDeadlines = (0, scheduler_1.onSchedule)({
                     continue;
                 if (data.status === 'Extintos')
                     continue;
+                const aviso = avisoDevido(data, today);
                 // === Aviso de Renovação (item 7) ===
                 // Vale SEMPRE (independe de vigência determinada/indeterminada):
                 // basta ter renewal_notice_date atingida e período configurado.
-                if (data.renewal_notice_date
-                    && String(data.renewal_notice_date).trim() <= today
-                    && Number(data.renewal_notice_period) > 0) {
+                if (aviso === 'renewal_notice') {
                     try {
                         const aditivoId = await createAutoAditivo(db, parDoc, 'renewal_notice');
                         if (aditivoId)
@@ -285,10 +308,7 @@ exports.checkPartnershipNoticeDeadlines = (0, scheduler_1.onSchedule)({
                     continue; // não processa o outro aviso no mesmo loop
                 }
                 // === Aviso de Revisão (item 8) ===
-                if (data.review_notice_date
-                    && String(data.review_notice_date).trim() <= today
-                    && isIndeterminate(data.validity_period)
-                    && Number(data.review_notice_period) > 0) {
+                if (aviso === 'review_notice') {
                     try {
                         const aditivoId = await createAutoAditivo(db, parDoc, 'review_notice');
                         if (aditivoId)

@@ -25,6 +25,11 @@ cada mudança está nas mensagens de commit (`git log`).
   entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
   para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
 
+### 01/12/2026 — Avisos das Parcerias sem repetição
+- Cada data de aviso de renovação ou revisão cria um aditivo automático uma
+  vez só. Antes, concluir o aditivo sem mudar a data fazia a rotina criar
+  outro igual na madrugada seguinte. Ver [PARCERIAS.md](./PARCERIAS.md).
+
 ### 01/12/2026 — Menos gasto sem mudar o uso
 - Presença em tempo real ("fulano também está vendo") renova a cada 60 s, e não
   mais a cada 15 s, e para com a aba escondida: cerca de 75% menos gravações.
