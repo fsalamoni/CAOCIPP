@@ -14,7 +14,11 @@ cada mudança está nas mensagens de commit (`git log`).
 - O sensor de uso passou de diário para a cada hora (últimas 24 h), com
   degraus automáticos; o alerta diário por e-mail virou *Limite próprio de uso*.
 - *Custos e uso* mostra o motivo real quando o Google Cloud não entrega os
-  números, em vez de ficar vazia.
+  números, em vez de ficar vazia. O uso do banco passou a ser lido pela métrica
+  por banco do Firestore (`document/*_ops_count`, banco `(default)`), com a
+  métrica antiga do projeto como reserva; a antiga filtrada por banco era
+  recusada pelo Google (400). O uso por órgão deixou de aparecer como "não
+  disponível" (a contagem agora usa o índice existente).
 - Publicação publica só o que mudou desde a última que deu certo e apaga
   imagens antigas das funções; falhas de publicação e de testes no `main` abrem
   issue no GitHub. Dependabot mensal e agrupado.
