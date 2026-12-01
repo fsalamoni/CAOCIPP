@@ -180,6 +180,33 @@ jobs:
           [ -n "$BILLING_BQ_TABLE" ] && printf 'BILLING_BQ_TABLE=%s\n' "$BILLING_BQ_TABLE" >> "$ENV_FILE"
           echo "$(wc -l < "$ENV_FILE") variável(is) de ambiente escrita(s) em $ENV_FILE."
 
+      # Funções agendadas que a conta de serviço do CI não consegue ATUALIZAR:
+      # na atualização o Firebase lê a permissão de quem chama o serviço
+      # (run.services.getIamPolicy), que a conta não tem; na criação não lê.
+      # Por isso são removidas (função e job do Cloud Scheduler) e o deploy as
+      # recria. Medido em 01/12/2026: sem este passo, a publicação falhou
+      # em "Failed to set invoker" nestas duas. Remédio definitivo: dar à conta
+      # do CI o papel Cloud Run Admin (ou Cloud Functions Admin) e tirar o passo.
+      - name: Recreate scheduled functions the CI cannot update
+        if: steps.pre.outputs.ready == 'true' && steps.alvo.outputs.functions == 'true'
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          TOKEN_ARGS=""
+          if [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -n "$FIREBASE_TOKEN" ]; then
+            TOKEN_ARGS="--token $FIREBASE_TOKEN"
+          fi
+          [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && python3 -m pip install --quiet cryptography 2>&1 | tail -1
+          for F in checkPartnershipNoticeDeadlines verificarUsoDiario; do
+            OUT=$(npx firebase functions:delete "$F" --region southamerica-east1 --project protagonista-rpg --force --non-interactive $TOKEN_ARGS 2>&1) \
+              && echo "✓ $F removida para ser recriada." \
+              || { echo "$OUT" | grep -qiE "not found|NOT_FOUND|no function" && echo "✓ $F não existe." || { echo "::warning::Não removeu $F:"; echo "$OUT" | head -5; }; }
+            if [ -f "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+              python3 .github/scripts/delete_scheduler_job.py "$GOOGLE_APPLICATION_CREDENTIALS" protagonista-rpg southamerica-east1 \
+                "firebase-schedule-$F-southamerica-east1" || true
+            fi
+          done
+
       - name: Deploy to Firebase
         if: steps.pre.outputs.ready == 'true'
         env:
