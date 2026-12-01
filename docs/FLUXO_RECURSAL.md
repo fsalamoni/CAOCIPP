@@ -29,6 +29,12 @@ Abrir um caso (painel ou planilha) mostra a própria tela do processo
 | Importar planilha | botão Importar | `ImportarCasos.jsx` |
 | Configuração | Painel Administrativo, Módulos de trabalho, Fluxo Recursal (`secao=fluxo_recursal`) | `ConfigFluxoRecursal.jsx` |
 
+Gestor de unidade e administração marcam vários casos na planilha (caixa por linha e
+no cabeçalho) ou no painel (caixa no cartão e no cabeçalho da coluna) e aplicam o mesmo
+ato a todos: atribuir, remeter, avançar (quando o rito tem um caminho só), sobrestar,
+arquivar, reativar ou marcar a urgência. As regras são as do ato feito caso a caso; ver
+"Ações em bloco" em [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md).
+
 As duas abas aparecem só com o Processo Eletrônico ligado
 (`secretariaConfig.enabled`) **e** `fluxoRecursal.ativo` (`fluxoRecursalLigado` em
 `src/lib/organizationModules.js`), na ordem de Páginas e módulos.
@@ -225,6 +231,9 @@ Testado em `scripts/e2e-provisorios.mjs`.
   listas do PE, documentos, coluna da fase, dias e alerta do prazo.
 - `src/lib/fluxoRecursal.test.js`: colunas a partir do rito, configuração
   inicial, etiquetas, prazo e ordem.
+- `scripts/e2e-em-bloco.mjs` (emuladores + tela): ações em bloco no servidor (quem
+  pode, motivo exigido, atribuir, sobrestar, reativar, avançar com mais de um caminho,
+  autos e auditoria) e na tela (planilha, urgência em dois casos, painel, lista do PE).
 - `scripts/e2e-fluxo-recursal.mjs` (emuladores + tela): implantação do modelo,
   permissão, modos, documentos desligados, coluna pelo rito, PDF, painel com
   arraste, planilha, importação, ficha do caso, configuração e celular.

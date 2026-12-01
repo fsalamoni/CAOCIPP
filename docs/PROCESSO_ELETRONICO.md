@@ -3265,6 +3265,41 @@ além das do sistema. Lógica pura em `functions-v2/src/shared/listasOrgao.ts`.
 - **Parte:** tipo de manifestação "Pedido de urgência" no portal; a decisão é
   do gabinete, e a secretaria marca a urgência.
 
+## Ações em bloco (dez/2026)
+
+Para quem gere unidade (gestor de alguma unidade) e para a administração do órgão:
+marcar vários processos e fazer o mesmo ato em todos, quando o ato não pede dado
+próprio de cada processo.
+
+- **Onde:** lista do Processo Eletrônico (caixa "Selecionar os N da lista…" acima
+  das linhas e uma caixa por linha), planilha do Fluxo Recursal (caixa no cabeçalho e
+  em cada linha) e painel do Fluxo Recursal (caixa no cartão e no cabeçalho de cada
+  coluna). Só aparece caixa nos processos que a pessoa pode movimentar em bloco: os da
+  unidade que ela gere, ou todos para a administração (`podeSelecionar` em
+  `src/lib/emBloco.js`). Até 500 marcados por vez.
+- **Barra** (`AcoesEmBloco.jsx`): "N processos selecionados", os atos e "Limpar
+  seleção". Cada ato abre uma janela com o que ele pede e o botão "Aplicar a N".
+- **Atos:** Atribuir (responsável escolhido entre quem está lotado em todas as unidades
+  dos marcados, ou ninguém); Remeter (unidade de destino e motivo, se o rito pedir);
+  Avançar (próxima fase prevista, só quando o rito tem um caminho só a partir da fase
+  atual); Situação (sobrestar, arquivar ou reativar, com motivo obrigatório); Urgência
+  (marcar ou retirar, com motivo obrigatório). O motivo vale para todos e fica em cada
+  processo.
+- **Execução:** a tela manda os marcados em partes de 20 para `secretariaProcesso`
+  `emBloco` (`{ acao, ids, dados }`) e mostra o andamento e, ao fim, quais ficaram
+  de fora e por quê. Os que ficaram de fora seguem iguais.
+- **Servidor** (`functions-v2/src/secretaria/emBloco.ts` e `processos.ts`): ato só
+  da lista `ACOES_EM_BLOCO` (`atribuir`, `tramitar`, `avancarFase`,
+  `alterarStatus`, `urgencia`), até 20 ids sem repetir, dados filtrados por ato
+  (`dadosDoBloco`). Exige administração ou gestor de alguma unidade e, por processo,
+  administração ou gestor da unidade atual dele. Cada processo passa pelo mesmo
+  `movimentar` do ato feito um a um (versão, posse, permissões da fase, exigências,
+  motivo), em transação própria, com o movimento e o termo nos autos de cada um.
+  `avancarFase` recusa o processo quando o rito oferece mais de um caminho. Auditado
+  como `SECRETARIA_PROCESSOS_EM_BLOCO` (ato, quantos pedidos e quantos feitos).
+- **Fora do bloco:** atos que pedem dado próprio de cada processo (documento, resposta
+  de exigência, escolha entre caminhos, prazo) seguem na tela do processo.
+
 ## Comunicações às partes (nov/2026)
 
 Intimação, notificação, citação, ciência e comunicação. Lógica pura em

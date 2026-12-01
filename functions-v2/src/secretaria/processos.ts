@@ -8,6 +8,7 @@ import {
     hojeBrasil, lotacoesDe, MAX_MINUTAS_REMESSA, MIN_MOTIVO_CORRECAO, destinoDaCorrecao, minutaAcessivel, podeAgir, podeExcluirProcesso, podeVer, saidaAutomatica, saidasDoProcesso, Espera, Origem, RefOrigem, ehParte, sanitizeOrigem, sha256, texto, unidadeDecide, verificarCadeia,
 } from '../shared/secretaria';
 import { auditar } from './config';
+import { ACOES_EM_BLOCO, dadosDoBloco, idsDoBloco } from './emBloco';
 import { eventosSemEfeito, extrasDoEvento, numerarEventos, urgentesPrimeiro } from '../shared/autos';
 import {
     Consolidacao, Cumpridas, ItemCertidao, MAX_ITEM_CERTIDAO, RegraAcao, cabeNaCertidao, textoDoItem, acoesObrigatoriasPendentes, camposAoEntrarNaFase, destinoDaAcao,
@@ -68,7 +69,7 @@ interface ProcRequest {
     action: 'listar' | 'obter' | 'autuar' | 'tramitar' | 'atribuir' | 'avancarFase' | 'alterarStatus'
         | 'abrirPendencia' | 'resolverPendencia' | 'abrirPrazo' | 'abrirCronograma' | 'encerrarPrazo' | 'prorrogarPrazo' | 'devolverPrazo' | 'convidarParte' | 'revogarParte'
         | 'marcarAcao' | 'concluirOrientacao' | 'contadores' | 'alterarDados' | 'urgencia' | 'expedirComunicacao' | 'tornarSemEfeito'
-        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo' | 'importarLote' | 'ampliarListas';
+        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo' | 'importarLote' | 'ampliarListas' | 'emBloco';
     /** devolverMinuta: a minuta que volta para correção e o que corrigir (fica na minuta e no registro interno, nunca nos autos). */
     docId?: string;
     correcao?: string;
@@ -1362,8 +1363,44 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
     }
 
     if (p.action === 'devolverMinuta') return devolverMinuta(c, p);
+    if (p.action === 'emBloco') return emBloco(c, p as unknown as Record<string, unknown>);
     return movimentar(c, p);
 }));
+
+/**
+ * Ações em bloco (docs/PROCESSO_ELETRONICO.md, "Ações em bloco"): quem gere a unidade que tem
+ * os processos (ou a administração) aplica o mesmo ato, sem dado próprio de cada um, a vários
+ * de uma vez. Cada processo passa pelas mesmas regras do ato feito um a um (`movimentar`): posse,
+ * permissões da fase, exigências, motivo; o que não pode fica de fora, com o motivo, e o resto segue.
+ */
+async function emBloco(c: Ctx, p: Record<string, unknown>) {
+    const { db, orgId } = c;
+    const acao = String(p.acao || '');
+    if (!(ACOES_EM_BLOCO as readonly string[]).includes(acao)) throw new HttpsError('invalid-argument', 'Ação em bloco inválida');
+    const ids = idsDoBloco(p.ids);
+    if (!c.ctx.isAdmin && !c.gestorDe.length) throw new HttpsError('permission-denied', 'Ações em bloco são de quem gere uma unidade ou da administração do órgão');
+    const dados = dadosDoBloco(acao, p.dados);
+    const resultados: Array<{ id: string; numero: string; ok: boolean; erro?: string }> = [];
+    // Um por vez: cada ato é uma transação própria, com as mesmas regras e efeitos do ato isolado.
+    for (const id of ids) {
+        let numero = '';
+        try {
+            const d = (await db.collection(COL.processos).doc(id).get()).data();
+            if (!d || d.organization_id !== orgId || d.status === 'excluido') throw new Error('Processo não encontrado');
+            numero = String(d.numero || '');
+            if (!c.ctx.isAdmin && !c.gestorDe.includes(String(d.unidade_atual))) throw new Error('O processo está com uma unidade que você não gere');
+            // Avançar em bloco só quando o rito tem um caminho só: escolher entre caminhos é decisão de cada processo.
+            if (acao === 'avancarFase' && saidasDoProcesso(d).filter((f) => !f.espera).length > 1) throw new Error('O rito oferece mais de um caminho a partir desta fase: avance este processo pela tela dele');
+            await movimentar(c, { ...dados, organizationId: orgId, action: acao, id, version: d.version } as unknown as ProcRequest);
+            resultados.push({ id, numero, ok: true });
+        } catch (e) {
+            resultados.push({ id, numero, ok: false, erro: (e as Error)?.message || 'Não foi possível' });
+        }
+    }
+    const feitos = resultados.filter((r) => r.ok).length;
+    await auditar(db, orgId, c.ctx.uid, c.userName, 'SECRETARIA_PROCESSOS_EM_BLOCO', { acao, pedidos: ids.length, feitos, processos: resultados.filter((r) => r.ok).map((r) => r.numero) });
+    return { resultados, feitos };
+}
 
 /**
  * Avanço automático da fase (`avanco: 'auto'`): cumprido o último item
