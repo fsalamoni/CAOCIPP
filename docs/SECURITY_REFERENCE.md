@@ -619,3 +619,26 @@ hook avisa ao se aproximar. Não é controle de segurança, é limite de recurso
 mas está documentado aqui porque é o ponto em que uma base grande degrada a
 experiência em vez de falhar visivelmente.
 
+
+---
+
+## 10. Fluxo Recursal — decisões de segurança
+
+- **Configuração só pelo servidor.** `organizations/{id}` é fechado para escrita
+  direta; `fluxoRecursal` só muda por `secretariaConfig` `salvarFluxoRecursal`,
+  que exige o admin do PE (criador ou `configure_secretaria`), saneia tudo
+  (`sanitizeConfig`: ids, tamanhos, tetos, cores só `#rrggbb`), confere que os
+  tipos são do órgão e não estão excluídos e limita cartão, etiquetas e prazo aos
+  campos desses tipos. `updateOrganization` não aceita o campo. Audita
+  `FLUXO_RECURSAL_CONFIG`.
+- **Cores injetadas em CSS** só depois de normalizadas (`normalizeHexColor`), como
+  no Panorama: valor fora do formato vira a cor neutra.
+- **Casos são processos do PE.** `listarFluxo` aplica `podeVer` a cada caso e
+  calcula `pode_agir` e os destinos no servidor; arrastar no painel chama
+  `avancarFase`, que confere versão, posse, ações e condição como em qualquer
+  movimentação. O modo "só pelo painel" só esconde das listas; não muda acesso.
+- **Documentos desligados** são recusados no servidor (`criarMinuta` e `upload`),
+  não só escondidos na tela.
+- **Importação** passa linha a linha pelo `autuar` (lotação, tipo, formulário
+  validados no servidor); a planilha é lida no navegador e nada dela é gravado
+  além dos valores aceitos pelo formulário.

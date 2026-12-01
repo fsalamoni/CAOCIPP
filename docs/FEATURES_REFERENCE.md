@@ -55,6 +55,7 @@ As abas visíveis são calculadas em `getOrganizationTabs`
 | **Resumos Inteligentes** (`summary`) | Indicadores por período de Consultas e Expedientes (taxa de conclusão, tempo médio, urgentes, localidade, status, temporalidade em dias úteis, comparação com o período anterior). |
 | **Calendário de Vencimentos** (`calendar`) | Prazos dos três módulos de fluxo. Aparece se ao menos um deles estiver ativo. |
 | Páginas personalizadas (`cpanel:`/`clist:`) | Ver seção 5. |
+| **Painel do Fluxo Recursal** (`fluxo-recursal-painel`) e **Fluxo Recursal** (`fluxo-recursal`) | Kanban e planilha dos casos recursais, que são processos eletrônicos de tipos escolhidos pelo órgão. Aparecem com o Processo Eletrônico ligado e `fluxoRecursal.ativo`. Ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md). |
 | **Processo Eletrônico** (`processo-eletronico`) | Página própria (`/ProcessoEletronico?org=`), listada aqui quando o módulo está ativo no órgão. Ver [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md). |
 | **Painel Administrativo** (`admin`) | Configuração do órgão (seção 4). |
 
@@ -96,6 +97,7 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Módulos de trabalho | Jurimetria (`jurimetria`) | `configure_jurimetria` | `jurimetriaSettings` |
 | Módulos de trabalho | Panorama (`panorama`) | `configure_panorama` | coleção `panoramaBases` |
 | Módulos de trabalho | Processo Eletrônico (`secretaria`) | `configure_secretaria` | ver [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md) |
+| Módulos de trabalho | Fluxo Recursal (`fluxo_recursal`) | `configure_secretaria` | `organizations.fluxoRecursal`, ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md) |
 | Regras e automação | Indicador de tempo (`stagetime`) | `configure_automation` | `stageTimeConfig` |
 | Regras e automação | Metas, alertas e relatórios (`automation`) | `configure_automation` | `goalsConfig`, `escalationConfig`, `reportsConfig` |
 | Dados e segurança | Padronização em bloco (`padronizacao`) | `bulk_standardize` | registros (troca de valores em lote) |

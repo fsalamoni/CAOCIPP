@@ -78,6 +78,12 @@ O poder de movimentar vem da **posse**: o processo está sempre com uma unidade
 - Membro do órgão sem lotação não vê processo nenhum (salvo o admin). A página
   mostra a ele a aba Unidades, de onde pode pedir lotação.
 - Membro com vínculo inativo no órgão não acessa o módulo.
+- **Fluxo Recursal** ([FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md)): processos dos
+  tipos do módulo, no modo "só pelo painel", ficam fora das listas do PE
+  (`listar`, Meu trabalho, Caixa, Todos), mas seguem as mesmas regras de
+  visibilidade acima no painel e na planilha do módulo. Com documentos e minutas
+  desligados no módulo, `criarMinuta` e `upload` recusam e `obter` devolve
+  `documentos_desligados` (a tela esconde "Novo documento").
 
 ## Unidades de lotação e equipes
 

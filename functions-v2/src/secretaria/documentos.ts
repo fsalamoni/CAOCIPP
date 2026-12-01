@@ -27,6 +27,7 @@ import { renderizarDocumento } from './pdfDocumento';
 import { arquivoParaEditor } from './paraEditor';
 import { docParaDocx } from './docxExportar';
 import { reabrirSala } from './audienciaSala';
+import { MSG_DOCUMENTOS as MSG_DOCUMENTOS_FR, documentosDesligados } from '../shared/fluxoRecursal';
 
 /**
  * Documentos do processo. Todo documento nasce como MINUTA da unidade que tem
@@ -270,6 +271,8 @@ export const secretariaDocumento = onCall<DocRequest>(
 
         if (p.action === 'criarMinuta' || p.action === 'upload') {
             exigirPosse(c, proc);
+            // Fluxo Recursal: redigir e enviar documentos é chave do órgão (desligada, recusa aqui).
+            if (documentosDesligados(c.org, proc)) throw new HttpsError('failed-precondition', MSG_DOCUMENTOS_FR);
             const titulo = texto(p.titulo) || (p.action === 'upload' ? texto(p.nomeArquivo) : '');
             if (!titulo) throw new HttpsError('invalid-argument', 'Informe o título do documento');
             const ref = docsCol.doc();

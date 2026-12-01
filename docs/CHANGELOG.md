@@ -5,6 +5,23 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Fluxo Recursal
+- Novo módulo, para qualquer órgão, desligado por padrão: Painel (kanban) e
+  Planilha dos casos recursais. Cada caso é um processo eletrônico de um tipo
+  escolhido pelo órgão: anda pelo rito, toda movimentação entra na timeline e o
+  PDF dos autos sai inteiro ou em parte, mesmo no modo "só pelo painel", em que
+  os casos não aparecem nas listas do Processo Eletrônico.
+- Painel Administrativo, Fluxo Recursal: tipo, modo, colunas (nome, cor e
+  etapas), dados do cartão, prazo do caso e cores das faixas, etiquetas com cor,
+  dias de aviso de prazo e documentos e minutas ligados ou não. Todas as cores
+  são do órgão; as sugeridas seguem o padrão da plataforma.
+- Arrastar o cartão movimenta o caso pelo rito; a janela pede o motivo ou diz o
+  que falta. Importação de planilha com repetidos de fora; aviso diário de prazo
+  pelo sino e por e-mail.
+- Biblioteca de ritos: modelo "Fluxo Recursal (Procuradoria de Recursos)" (MPRS).
+- Importação de planilhas (também nas páginas personalizadas): CSV com acentos
+  em UTF-8 e datas dd/mm/aaaa lidas corretamente.
+
 ### 30/11/2026 — Revisão de função, lotação e atribuição
 - Quem saiu do órgão e continua lotado numa unidade não é mais designado
   responsável pela fase do Processo Eletrônico nem conta como gestor para o

@@ -26,6 +26,7 @@ import SecuritySettings from './SecuritySettings';
 import StageTimeSettings from './StageTimeSettings';
 import ProcessoEletronicoAdmin from '@/components/secretaria/ProcessoEletronicoAdmin';
 import EstruturaOrgao from './EstruturaOrgao';
+import ConfigFluxoRecursal from '@/components/fluxoRecursal/ConfigFluxoRecursal';
 
 // Componente de cada seção. O que cada uma é, a que grupo pertence e quem pode
 // abrir está em src/lib/adminSections.js.
@@ -42,6 +43,7 @@ const SECTION_COMPONENTS = {
     jurimetria: JurimetriaConfiguration,
     panorama: PanoramaConfiguration,
     secretaria: ProcessoEletronicoAdmin,
+    fluxo_recursal: ConfigFluxoRecursal,
     stagetime: StageTimeSettings,
     automation: AutomationSettings,
     padronizacao: BulkReplaceTool,
@@ -118,6 +120,7 @@ export default function AdminManagement({ organization, members, userRole, userM
         if (s.key === 'members') return { text: `${ativos.length} ${ativos.length === 1 ? 'ativo' : 'ativos'}` };
         if (s.key === 'permissions') return { text: comAtribuicoes === 0 ? 'Ninguém delegado' : `${comAtribuicoes} com atribuições`, tone: comAtribuicoes === 0 ? 'muted' : undefined };
         if (s.key === 'secretaria') return { text: peLigado ? 'Ligado' : 'Desligado', tone: peLigado ? 'on' : 'muted' };
+        if (s.key === 'fluxo_recursal') return peLigado && organization?.fluxoRecursal?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
         if (s.key === 'estrutura') return { text: 'Vale para todo o órgão', tone: 'muted' };
         return null;
     };

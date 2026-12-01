@@ -542,7 +542,11 @@ const PAGINA = 100;
 const MAX_MB_ANEXO = MAX_ENVIO_MB;
 const MAX_ANEXOS = 10;
 
-function NovoProcesso({ orgId, estado, onCriado, semente = null, onSementeUsada }) {
+/**
+ * Autuação. `tiposPermitidos` (Fluxo Recursal) restringe aos tipos do módulo, sem
+ * "Sem tipo"; `rotulo` troca o texto do botão.
+ */
+export function NovoProcesso({ orgId, estado, onCriado, semente = null, onSementeUsada, tiposPermitidos = null, rotulo = 'Novo processo' }) {
     const qc = useQueryClient();
     const [aberto, setAberto] = useState(false);
     const [salvando, setSalvando] = useState(false);
@@ -551,12 +555,13 @@ function NovoProcesso({ orgId, estado, onCriado, semente = null, onSementeUsada 
     const [detalhando, setDetalhando] = useState(null); // {inicio, itens, troca?}
     const ritosAtivos = estado.ritos.filter((r) => r.ativo);
     // Rito que só se autua por tipo não aparece em "Sem tipo".
-    const ritosSemTipo = ritosAtivos.filter((r) => !r.exigir_tipo);
+    const ritosSemTipo = tiposPermitidos ? [] : ritosAtivos.filter((r) => !r.exigir_tipo);
     // Tipo próprio de um órgão interno: só aparece para quem está lotado em unidade dele.
     const orgaoDe = (unidadeId) => estado.unidades.find((u) => u.id === unidadeId)?.orgao_id || null;
     const restrito = (t) => (t?.orgao_id && (estado.orgaos || []).some((o) => o.id === t.orgao_id) ? t.orgao_id : null);
     const unidadesPara = (t) => estado.minhasUnidades.filter((id) => !restrito(t) || orgaoDe(id) === restrito(t));
-    const tiposAtivos = (estado.tipos || []).filter((t) => t.ativo && ritosAtivos.some((r) => r.id === t.rito_id) && unidadesPara(t).length > 0);
+    const tiposAtivos = (estado.tipos || []).filter((t) => t.ativo && ritosAtivos.some((r) => r.id === t.rito_id) && unidadesPara(t).length > 0
+        && (!tiposPermitidos || tiposPermitidos.includes(t.id)));
     const vazio = { assunto: '', descricao: '', tipo_id: '', rito_id: ritosSemTipo[0]?.id || '', unidade_id: estado.minhasUnidades[0] || '', sigilo: 'normal', urgente: false, motivo_urgencia: '', origem: { tipo: '', descricao: '' }, partes: [], campos: {} };
     const [f, setF] = useState(vazio);
     const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -590,7 +595,7 @@ function NovoProcesso({ orgId, estado, onCriado, semente = null, onSementeUsada 
         if (f.tipo_id || f.assunto || f.origem?.ref) return;
         let ultimo = '';
         try { ultimo = localStorage.getItem(`pe-ultimo-tipo-${orgId}`) || ''; } catch { /* sem armazenamento */ }
-        const sugerido = tiposAtivos.find((t) => t.id === ultimo) || (tiposAtivos.length === 1 && ultimo !== '-' ? tiposAtivos[0] : null);
+        const sugerido = tiposAtivos.find((t) => t.id === ultimo) || (tiposAtivos.length === 1 && (ultimo !== '-' || tiposPermitidos) ? tiposAtivos[0] : null);
         if (sugerido) escolherTipo(sugerido.id);
         else escolherRito(f.rito_id);
     };
@@ -661,7 +666,7 @@ function NovoProcesso({ orgId, estado, onCriado, semente = null, onSementeUsada 
 
     return (
         <Dialog open={aberto} onOpenChange={(o) => { setAberto(o); if (!o && f.origem?.ref) setF(vazio); }}>
-            <Button className="gap-2 max-sm:order-first max-sm:w-full" onClick={abrirNovo}><Plus className="w-4 h-4" aria-hidden /> Novo processo</Button>
+            <Button className="gap-2 max-sm:order-first max-sm:w-full" onClick={abrirNovo}><Plus className="w-4 h-4" aria-hidden /> {rotulo}</Button>
             <DialogContent onOpenAutoFocus={focoSemAjuda} className="max-w-2xl p-0 gap-0 flex flex-col max-h-[90vh] overflow-hidden max-sm:max-w-none max-sm:w-screen max-sm:h-[100dvh] max-sm:max-h-none max-sm:rounded-none">
                 <DialogHeader className="px-4 pt-4 pr-12 pb-3 sm:px-6"><div className="flex items-center justify-center gap-1 sm:justify-start"><DialogTitle>Autuar processo</DialogTitle><AjudaTermo id="autuar" /></div></DialogHeader>
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pb-4 space-y-4">

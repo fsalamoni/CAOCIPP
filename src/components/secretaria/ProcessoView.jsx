@@ -69,7 +69,7 @@ const folhas = (d) => (d.folha_inicial ? (d.folha_final > d.folha_inicial ? `fls
 const diasDesde = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : null);
 const emCampo = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
 
-export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
+export default function ProcessoView({ orgId, procId, estado, onVoltar, rotuloVoltar = 'Processos' }) {
     const qc = useQueryClient();
     const navigate = useNavigate();
     const { paginas: paginasDoOrgao } = useContext(RegistroContexto);
@@ -100,6 +100,8 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
     const julgador = q.data?.leitura_julgador === true;
     const arquivado = p?.status === 'arquivado';
     const podeMexer = !!posse && !arquivado;
+    // Fluxo Recursal com documentos e minutas desligados pelo órgão: sem redigir nem enviar (o servidor também recusa).
+    const podeRedigir = podeMexer && p?.documentos_desligados !== true;
     const algoAberto = !!(acao || editor || pdf || novoDoc || leitura || linkConvite || detalhar);
 
     // Atalhos: N novo documento, T tramitar, J ir às pendências. Só com nada aberto e fora de campos.
@@ -107,7 +109,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
         const aoTeclar = (e) => {
             if (algoAberto || emCampo(e) || e.ctrlKey || e.metaKey || e.altKey) return;
             const k = e.key.toLowerCase();
-            if (k === 'n' && podeMexer) { e.preventDefault(); setNovoDoc(true); }
+            if (k === 'n' && podeRedigir) { e.preventDefault(); setNovoDoc(true); }
             if (k === 't' && podeMexer) { e.preventDefault(); setAcao({ tipo: 'tramitar' }); }
             if (k === 'j') {
                 e.preventDefault();
@@ -311,7 +313,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
     // Dados que o tipo de processo exige para sair desta fase e ainda faltam.
     const camposFalta = camposFaltandoNaFase(p, formDoTipo(estado, p));
     const itemExigencia = (e) => (
-        <ItemExigencia e={e} podeMexer={podeMexer} ocupado={ocupado} comMinuta={minutas.some((d) => d.id === e.cumprida?.documento_id)} modelo={(estado.modelos || []).find((m) => m.id === e.modelo_id)}
+        <ItemExigencia e={e} podeMexer={podeRedigir} ocupado={ocupado} comMinuta={minutas.some((d) => d.id === e.cumprida?.documento_id)} modelo={(estado.modelos || []).find((m) => m.id === e.modelo_id)}
             onModelo={usarModelo} onNovo={() => setNovoDoc(true)} />
     );
     const pendenciasAbertas = p.pendencias.filter((x) => x.status === 'aberta');
@@ -432,16 +434,16 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
                 <div className="sm:hidden fixed bottom-0 inset-x-0 z-20 flex gap-2 border-t bg-white/95 dark:bg-slate-950/95 backdrop-blur p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
                     {principal && <Button className="flex-1 gap-2" disabled={ocupado} onClick={principal.acao}><principal.icone className="w-4 h-4" aria-hidden /> <span className="truncate">{principal.rotulo}</span></Button>}
                     {aguardaDecisor && <Button variant="outline" className="flex-1 gap-2 border-amber-300 text-amber-900 dark:border-amber-700 dark:text-amber-100" onClick={verPendencia}><AlertCircle className="w-4 h-4 shrink-0" aria-hidden /> <span className="truncate">Fase interrompida: ver a pendência</span></Button>}
-                    {podeMexer && <Button variant="outline" size="icon" disabled={ocupado} onClick={() => setNovoDoc(true)} aria-label="Novo documento"><Plus className="w-4 h-4" aria-hidden /></Button>}
+                    {podeRedigir && <Button variant="outline" size="icon" disabled={ocupado} onClick={() => setNovoDoc(true)} aria-label="Novo documento"><Plus className="w-4 h-4" aria-hidden /></Button>}
                 </div>
             )}
             <div className="sm:hidden sticky top-16 z-10 -mx-6 !-mt-6 px-6 h-12 flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-950/95 backdrop-blur">
-                <Button variant="ghost" size="sm" className="gap-1 -ml-2 h-11 shrink-0" onClick={onVoltar}><ArrowLeft className="w-4 h-4" aria-hidden /> Processos</Button>
+                <Button variant="ghost" size="sm" className="gap-1 -ml-2 h-11 shrink-0" onClick={onVoltar}><ArrowLeft className="w-4 h-4" aria-hidden /> {rotuloVoltar}</Button>
                 <span className="font-mono text-sm text-indigo-700 dark:text-indigo-300 truncate">{p.numero}</span>
             </div>
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
-                    <Button variant="ghost" size="sm" className="hidden sm:inline-flex gap-1 -ml-2" onClick={onVoltar}><ArrowLeft className="w-4 h-4" aria-hidden /> Processos</Button>
+                    <Button variant="ghost" size="sm" className="hidden sm:inline-flex gap-1 -ml-2" onClick={onVoltar}><ArrowLeft className="w-4 h-4" aria-hidden /> {rotuloVoltar}</Button>
                     <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white break-words"><span className="hidden sm:inline"><span className="font-mono">{p.numero}</span> · </span>{p.assunto}</h2>
                     <div className="flex flex-wrap gap-2 text-sm">
                         <Badge>{p.fase_nome}</Badge>
@@ -543,7 +545,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
                             <AlertCircle className="w-4 h-4" aria-hidden /> Fase interrompida: ver a pendência
                         </Button>
                     )}
-                    {podeMexer && <Button variant="outline" className="gap-2 hidden sm:inline-flex" disabled={ocupado} onClick={() => setNovoDoc(true)} title="Atalho: N"><Plus className="w-4 h-4" /> Novo documento</Button>}
+                    {podeRedigir && <Button variant="outline" className="gap-2 hidden sm:inline-flex" disabled={ocupado} onClick={() => setNovoDoc(true)} title="Atalho: N"><Plus className="w-4 h-4" /> Novo documento</Button>}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="outline" className="gap-1" aria-label="Mais ações"><MoreHorizontal className="w-4 h-4" /> Mais <ChevronDown className="w-3 h-3" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
@@ -809,7 +811,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
                             as remessas entre unidades durante esta fase, {ROTULO_DESTINO[niveis.remessas]}. Documento juntado continua nos autos.
                         </p>
                     )}
-                    {modelosDaFase.length > 0 && podeMexer && (
+                    {modelosDaFase.length > 0 && podeRedigir && (
                         <div className="flex flex-wrap gap-2">
                             {modelosDaFase.map((m) => (
                                 <Button key={m.id} size="sm" variant="outline" className="gap-1" disabled={ocupado} onClick={() => usarModelo(m)}><FilePen className="w-4 h-4" /> Redigir {m.nome}</Button>
@@ -852,7 +854,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar }) {
                                             <ListChecks className="w-4 h-4" /> {finalizaComDocumentos ? rotuloFinalizar(faseAtual) : 'Juntar em conjunto'}
                                         </Button>
                                     )}
-                                    <Button size="sm" variant="outline" className="gap-1" disabled={!podeMexer || ocupado} onClick={() => setNovoDoc(true)}><Plus className="w-4 h-4" /> Novo documento</Button>
+                                    {p.documentos_desligados !== true && <Button size="sm" variant="outline" className="gap-1" disabled={!podeRedigir || ocupado} onClick={() => setNovoDoc(true)}><Plus className="w-4 h-4" /> Novo documento</Button>}
                                 </div>
                             </CardHeader>
                             <CardContent className="space-y-2">

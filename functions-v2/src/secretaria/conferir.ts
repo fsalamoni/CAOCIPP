@@ -21,6 +21,7 @@ import { lembrarSessoes } from './painelAta';
 import { avisarPartesDoMovimento } from './portalAvisos';
 import { peSuspensoPlataforma } from '../shared/vinculo';
 import { comRegistro } from '../shared/rotinas';
+import { alertaDoPrazo, ativoNoOrgao, configDe } from '../shared/fluxoRecursal';
 
 export const CONFERENCIAS_POR_HORA = 60;
 
@@ -217,6 +218,41 @@ export const secretariaAlertaPrazos = onSchedule(
                 }).catch(() => false);
             }
         }
+        await alertarPrazosDoFluxo(db, hoje).catch((e) => console.warn('[fluxo-recursal] alertas de prazo falharam', e));
         await enviarResumosDiarios(db);
     })
 );
+
+/**
+ * Fluxo Recursal: avisa (sino e e-mail, conforme a preferência de cada um) o
+ * responsável pelo caso, ou a equipe da unidade com o caso, quando o prazo
+ * escolhido pelo órgão (campo de data do cartão) chega a um dos dias de
+ * antecedência configurados ou vence hoje.
+ */
+async function alertarPrazosDoFluxo(db: admin.firestore.Firestore, hoje: string) {
+    const orgs = await db.collection('organizations').where('fluxoRecursal.ativo', '==', true).limit(500).get();
+    for (const org of orgs.docs) {
+        if (!ativoNoOrgao(org.data()) || peSuspensoPlataforma(org.data())) continue;
+        const cfg = configDe(org.data());
+        if (!cfg.cartao.prazo) continue;
+        const unidades = new Map((await db.collection(COL.unidades).where('organization_id', '==', org.id).get()).docs.map((u) => [u.id, u.data()]));
+        for (const tipoId of cfg.tipos) {
+            const snap = await db.collection(COL.processos).where('organization_id', '==', org.id).where('tipo_id', '==', tipoId).where('status', '==', 'em_tramitacao').limit(2000).get();
+            for (const p of snap.docs) {
+                const d = p.data();
+                if (d.excluido === true) continue;
+                const a = alertaDoPrazo(cfg, d, hoje);
+                if (!a) continue;
+                const uids = (d.responsavel_uid ? [String(d.responsavel_uid)] : (unidades.get(d.unidade_atual)?.membros_uids || []) as string[])
+                    .filter((u) => !(d.partes_uids || []).includes(u));
+                const quando = a.dias === 0 ? 'vence hoje' : `vence em ${a.dias} dia(s), em ${br(a.data)}`;
+                await notificarPessoas(db, org.id, uids, {
+                    subtipo: 'prazo', procId: p.id,
+                    titulo: `Fluxo Recursal: prazo do caso ${d.numero} ${a.dias === 0 ? 'vence hoje' : `em ${a.dias} dia(s)`}`,
+                    mensagem: `${d.assunto || ''}: ${quando}`.slice(0, 300),
+                    html: `<p>O prazo do caso <b>${escapar(String(d.numero))}</b> (${escapar(String(d.assunto || ''))}) ${quando}.</p><p><a href="${APP_URL}/Organization?id=${org.id}&tab=fluxo-recursal-painel&p=${p.id}">Abrir o caso</a></p><p style="color:#64748b;font-size:12px">Os dias de aviso são definidos em Painel Administrativo, Fluxo Recursal.</p>`,
+                });
+            }
+        }
+    }
+}

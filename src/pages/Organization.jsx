@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, PROCESSO_ELETRONICO_TAB } from '@/lib/organizationModules';
+import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB } from '@/lib/organizationModules';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
 import { useJuris } from '@/hooks/useJuris';
@@ -36,6 +36,7 @@ import ExpedienteKanbanBoard from '../components/organization/ExpedienteKanbanBo
 import ParceriaKanbanBoard from '../components/organization/ParceriaKanbanBoard';
 const AdminManagement = lazy(() => import('../components/organization/admin/AdminManagement'));
 const CustomEntityView = lazy(() => import('../components/organization/custom/CustomEntityView'));
+const FluxoRecursal = lazy(() => import('@/components/fluxoRecursal/FluxoRecursal'));
 
 export default function Organization() {
   const navigate = useNavigate();
@@ -511,6 +512,10 @@ export default function Organization() {
               pe={peCalendario.data?.processos || []}
               peEstado={!peCalendario.isFetched && peCalendario.fetchStatus === 'fetching' ? 'carregando' : peCalendario.isError ? 'erro' : 'ok'}
             />
+          )}
+
+          {(activeTab === FLUXO_RECURSAL_TABS.painel || activeTab === FLUXO_RECURSAL_TABS.planilha) && (
+            <FluxoRecursal key={activeTab} organization={organization} vista={activeTab === FLUXO_RECURSAL_TABS.painel ? 'painel' : 'planilha'} />
           )}
 
           {activeTab === 'admin' && (userRole === 'creator' || hasAnyAdminPermission(userMembership)) && (

@@ -31,6 +31,7 @@ import {
 import { migrarRito } from './migrarRito';
 import { pacoteDoRito, paginasCitadas } from '../shared/pacoteRito';
 import { peSuspensoPlataforma } from '../shared/vinculo';
+import { Config as FluxoConfig, sanitizeConfig as sanitizeFluxo } from '../shared/fluxoRecursal';
 
 export { TIPOS_DOCUMENTO_PADRAO } from './documentoConfig';
 
@@ -144,7 +145,7 @@ type Acao = 'estado' | 'ativar' | 'salvarUnidade' | 'salvarRito' | 'salvarPrefer
     | 'importarModelo' | 'baixarModelo' | 'extrairTextoRito' | 'aplicarPropostaRito'
     | 'versoes' | 'restaurarVersao' | 'excluirRito' | 'salvarOrgao' | 'removerOrgao' | 'criarEstrutura' | 'salvarTextosComunicacao' | 'salvarListas' | 'excluirUnidade' | 'migrarRito'
     | 'excluirTipo' | 'excluirModelo' | 'restaurar' | 'salvarIntegracoes' | 'historico' | 'exportarRito' | 'lerListas' | 'excluirDefinitivo'
-    | 'estrutura';
+    | 'estrutura' | 'salvarFluxoRecursal';
 
 interface ConfigRequest extends Record<string, unknown> {
     organizationId: string;
@@ -705,6 +706,26 @@ export const secretariaConfig = onCall<ConfigRequest>({ region: REGION }, async 
         await db.collection(COL.config).doc(orgId).set({ organization_id: orgId, ciencia_dias: dias, updated_at: agora, updated_by: auth.uid }, { merge: true });
         await audit('SECRETARIA_PREFERENCIAS', { peticao_interrompe: interrompe, ciencia_dias: dias });
         return { success: true };
+    }
+
+    if (p.action === 'salvarFluxoRecursal') {
+        // Módulo Fluxo Recursal (docs/FLUXO_RECURSAL.md): só o admin. O rito mora no PE,
+        // por isso ligar exige o PE ativo e tipos de processo do próprio órgão.
+        exigirAdmin(c);
+        let cfg: FluxoConfig;
+        try { cfg = sanitizeFluxo(p.config); } catch (e) { erroUsuario(e); }
+        if (cfg!.ativo) exigirAtivo();
+        const tipos = cfg!.tipos.length ? await db.getAll(...cfg!.tipos.map((id) => db.collection(COL.tipos).doc(id))) : [];
+        const invalido = tipos.find((t) => !t.exists || t.data()?.organization_id !== orgId || t.data()?.excluido === true);
+        if (invalido) throw new HttpsError('invalid-argument', 'Tipo de processo não encontrado neste órgão');
+        // Cartão e etiquetas só com campos que os tipos do módulo têm; o prazo, só campo de data.
+        const campos = new Map(tipos.flatMap((t) => formularioDe(t.data()).campos.map((x) => [x.id, x.tipo] as [string, string])));
+        cfg!.cartao.campos = cfg!.cartao.campos.filter((id) => campos.has(id));
+        if (cfg!.cartao.prazo && campos.get(cfg!.cartao.prazo) !== 'data') cfg!.cartao.prazo = '';
+        cfg!.etiquetas = cfg!.etiquetas.filter((e) => campos.has(e.campo));
+        await db.collection('organizations').doc(orgId).update({ fluxoRecursal: { ...cfg!, updated_at: agora, updated_by: auth.uid } });
+        await audit('FLUXO_RECURSAL_CONFIG', { ativo: cfg!.ativo, modo: cfg!.modo, tipos: cfg!.tipos, colunas: cfg!.colunas.length, documentos: cfg!.documentos });
+        return { success: true, config: cfg! };
     }
 
     if (p.action === 'salvarIntegracoes') {

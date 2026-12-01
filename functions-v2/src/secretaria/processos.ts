@@ -37,6 +37,7 @@ import type { EntityTypeDef, FieldDef } from '../customEntities/schema';
 import { AoRegistro, CAMPOS_CRIACAO, ModuloPainel, NOME_CRIACAO, camposParaModulo, camposParaPagina, defDaCriacao, docDoModulo, paresDaAcao } from '../shared/painelModulos';
 import { CriaRegistro, DadosDaAutuacao, PaginaDef, faseDoRegistro, sanitizeCriaRegistro, valoresDoRegistro } from '../shared/registroCriado';
 import { historyEntryId } from '../shared/history';
+import { ativoNoOrgao, colunaDaFase, configDe, documentosDesligados, ocultoNasListasDoPE } from '../shared/fluxoRecursal';
 import { formatPersonName } from '../shared/normalization';
 import { fireOrgWebhook } from '../shared/webhooks';
 import { avisarPartesDoMovimento } from './portalAvisos';
@@ -66,7 +67,7 @@ interface ProcRequest {
     action: 'listar' | 'obter' | 'autuar' | 'tramitar' | 'atribuir' | 'avancarFase' | 'alterarStatus'
         | 'abrirPendencia' | 'resolverPendencia' | 'abrirPrazo' | 'abrirCronograma' | 'encerrarPrazo' | 'prorrogarPrazo' | 'devolverPrazo' | 'convidarParte' | 'revogarParte'
         | 'marcarAcao' | 'concluirOrientacao' | 'contadores' | 'alterarDados' | 'urgencia' | 'expedirComunicacao' | 'tornarSemEfeito'
-        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta';
+        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo';
     /** devolverMinuta: a minuta que volta para correção e o que corrigir (fica na minuta e no registro interno, nunca nos autos). */
     docId?: string;
     correcao?: string;
@@ -813,11 +814,34 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
         if (p.cursor) q = q.startAfter(Timestamp.fromMillis(Number(p.cursor)));
         const snap = await q.limit(limite).get();
         const processos = urgentesPrimeiro(snap.docs
-            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx))
+            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx) && !ocultoNasListasDoPE(c.org, d.data()))
             .filter((d) => p.escopo !== 'caixa' || podeAgir(d.data() as never, c.ctx))
             .map((d) => resumo(d.id, d.data())));
         const ultimo = snap.docs[snap.docs.length - 1];
         return { processos, cursor: ultimo?.data().updated_at?.toMillis?.() || null, mais: snap.size === limite };
+    }
+
+    if (p.action === 'listarFluxo') {
+        // Fluxo Recursal (docs/FLUXO_RECURSAL.md): os casos dos tipos do módulo que a pessoa vê,
+        // com a coluna do painel, os dados do tipo e as fases para onde o rito deixa ir.
+        if (!ativoNoOrgao(c.org)) throw new HttpsError('failed-precondition', 'O Fluxo Recursal não está ligado neste órgão');
+        const cfg = configDe(c.org);
+        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).limit(MAX_LISTA).get()));
+        const docs = snaps.flatMap((s) => s.docs);
+        const casos = docs
+            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx))
+            .map((d) => {
+                const x = d.data();
+                const fase = ((x.fases || []) as Fase[]).find((f) => f.id === x.fase_atual);
+                return {
+                    ...resumo(d.id, x),
+                    coluna: colunaDaFase(cfg.colunas, fase),
+                    campos: ((x.campos || []) as CampoValor[]).map((cv) => ({ id: cv.id, valor: cv.valor, texto: valorTexto(cv) })),
+                    destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? saidasDoProcesso(x as never).map((f) => ({ id: f.id, nome: f.nome })) : [],
+                    pode_agir: podeAgir(x as never, c.ctx),
+                };
+            });
+        return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
     }
 
     if (p.action === 'vinculados') {
@@ -921,8 +945,9 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
             }
         }
         const truncado = docs.length >= MAX_LISTA;
+        // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
         const lista = docs.slice(0, MAX_LISTA)
-            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx))
+            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx) && !ocultoNasListasDoPE(c.org, d.data()))
             .filter((d) => p.escopo !== 'caixa' || podeAgir(d.data() as never, c.ctx))
             .map((d) => ({ ...resumo(d.id, d.data()), _t: d.data().updated_at?.toMillis?.() || 0 }))
             .sort((a, b) => b._t - a._t)
@@ -1085,6 +1110,8 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
         return {
             processo: {
                 ...resumo(ref.id, data),
+                // Fluxo Recursal com documentos e minutas desligados pelo órgão: a tela esconde a redação e o envio.
+                documentos_desligados: documentosDesligados(c.org, data),
                 descricao: data.descricao,
                 campos: camposLidos.map((x) => (fechada(x.ref) ? { ...x, ref: { ...x.ref, restrito: true } } : x)),
                 partes: (data.partes || []).map(({ convite_hash, uid, representantes, ...x }: Record<string, unknown>) => ({

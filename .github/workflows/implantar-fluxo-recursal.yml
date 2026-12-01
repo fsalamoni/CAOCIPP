@@ -1,0 +1,50 @@
+# Implanta e liga o Fluxo Recursal num órgão existente (docs/FLUXO_RECURSAL.md).
+# Só sob demanda. "inspecionar" (padrão) só lê e mostra a estrutura do órgão;
+# "aplicar" liga o PE se preciso, implanta o modelo da biblioteca, acrescenta
+# lotações pela atribuição atual de cada membro e liga o módulo. Nada é apagado
+# nem sobrescrito; rodar de novo não duplica (scripts/implantar-fluxo-recursal.mjs).
+name: Implantar Fluxo Recursal
+
+on:
+  workflow_dispatch:
+    inputs:
+      orgao:
+        description: Nome exato do órgão
+        required: true
+        default: PROCREC
+      modo:
+        description: inspecionar (só lê) ou aplicar
+        required: true
+        default: inspecionar
+        type: choice
+        options: [inspecionar, aplicar]
+
+permissions:
+  contents: read
+
+# Mesma fila do deploy: só roda depois que as Functions novas estão no ar.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  implantar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions-v2/package-lock.json
+      - run: npm ci
+      - run: npm --prefix functions-v2 ci
+      - name: Implantar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          ORG_NOME: ${{ inputs.orgao }}
+          MODO: ${{ inputs.modo }}
+        run: node scripts/implantar-fluxo-recursal.mjs
