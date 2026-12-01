@@ -634,6 +634,11 @@ experiência em vez de falhar visivelmente.
   `FLUXO_RECURSAL_CONFIG`.
 - **Cores injetadas em CSS** só depois de normalizadas (`normalizeHexColor`), como
   no Panorama: valor fora do formato vira a cor neutra.
+- **Importar a base** (`importarLote`): só administração do órgão (`exigirAdmin`) e
+  só para tipo do módulo; até 100 casos por chamada, chave só com dígitos, histórico
+  limitado (40 linhas de 2000 caracteres); cada dado passa pela validação do tipo
+  (`valorDe`) e o que não passa vai ao histórico como texto; responsável só se está
+  lotado na unidade; unidade e fase conferidas contra o órgão e o rito. Auditado.
 - **Casos são processos do PE.** `listarFluxo` aplica `podeVer` a cada caso e
   calcula `pode_agir` e os destinos no servidor; arrastar no painel chama
   `avancarFase`, que confere versão, posse, ações e condição como em qualquer

@@ -5,7 +5,7 @@
 // formatação para exibição. O servidor permanece como fonte da verdade.
 // ============================================================================
 
-import { RS_CITIES } from '@/utils/cities';
+import { RS_CITIES } from '../utils/cities.js';
 
 export const FIELD_TYPE_LIST = [
     { type: 'text', label: 'Texto curto', icon: 'Type', hasOptions: false, group: 'Básico' },
