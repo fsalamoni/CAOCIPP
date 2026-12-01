@@ -27,19 +27,19 @@ export const FEATURE_FLAGS = {
         key: 'db_pagination',
         label: 'Paginação no banco de dados',
         description:
-            'As tabelas de processos e expedientes passam a paginar diretamente no Firestore (limit + cursor) em vez de baixar a coleção inteira para o navegador. Reduz drasticamente leituras e uso de memória.',
+            'As abas de lista (processos, expedientes e parcerias) carregam os 500 mais recentes, com um botão para carregar o restante, em vez de baixar a coleção inteira. Kanban e resumos continuam com tudo. Reduz leituras do banco, o maior custo quando o uso cresce. Ligada por padrão desde 12/2026.',
         category: 'Escala',
         risk: 'medium',
-        default: false,
+        default: true,
     },
     PER_TAB_LOADING: {
         key: 'per_tab_loading',
         label: 'Carregar apenas a aba ativa',
         description:
-            'A página do Órgão carrega somente os dados da aba aberta, em vez de carregar processos, expedientes, membros e resumos ao mesmo tempo.',
+            'A página do Órgão carrega somente os dados da aba aberta, em vez de carregar processos, expedientes, membros e resumos ao mesmo tempo. Ligada por padrão desde 12/2026, para economizar leituras.',
         category: 'Escala',
         risk: 'medium',
-        default: false,
+        default: true,
     },
     DASHBOARD_SUMMARIES: {
         key: 'dashboard_summaries',

@@ -30,8 +30,14 @@ Este papel dá as permissões:
 ## Estado atual
 
 - **Avisos automáticos das Parcerias**: schema, UI e backend ativos em produção.
-- **Cloud Function agendada `checkPartnershipNoticeDeadlines`**: **exportada** em `functions-v2/src/index.ts` desde 19/08/2026, e os deploys de `main` concluem com sucesso (último verificado: 23/09/2026). Antes de cada deploy, o workflow remove a função e o job do Scheduler caso estejam órfãos (`.github/scripts/delete_scheduler_job.py`).
+- **Cloud Function agendada `checkPartnershipNoticeDeadlines`**: **exportada** em `functions-v2/src/index.ts` desde 19/08/2026, e os deploys de `main` concluem com sucesso (último verificado: 23/09/2026). A remoção prévia de função e job órfãos saiu do workflow em 01/12/2026 (não era mais necessária).
+- **Limpeza de imagens das functions**: depois de publicar as functions, o workflow roda `firebase functions:artifacts:setpolicy --location southamerica-east1 --days 3 --force`. Se a conta de serviço não puder mexer no Artifact Registry (papel *Artifact Registry Administrator*), o passo só avisa e a publicação segue.
+- **Issues automáticas**: falha da publicação abre a issue "Publicação em produção falhou"; falha do CI no `main` abre "Testes falharam no main". Usam o `GITHUB_TOKEN` com `issues: write`, sem papel extra no Google.
 - **Outras três agendadas** (`autoEscalateStalledUrgent`, `sendDailyUrgentSummary`, `sendWeeklyOrgReport`) continuam **comentadas** em `functions-v2/src/index.ts`. Para reativá-las: confirmar que a API `cloudscheduler.googleapis.com` está habilitada e a conta de serviço tem *Cloud Scheduler Admin*, descomentar as exportações e fazer o deploy.
+
+## Para o sensor de uso e custo (tela Custos e uso e ocorrências de custo)
+
+A conta de serviço **das functions** (não a do CI) precisa ler o Cloud Monitoring: papel **Monitoring Viewer** (`roles/monitoring.viewer`), com a API `monitoring.googleapis.com` habilitada. Sem isso a tela Custos e uso mostra o motivo, e o sensor abre a ocorrência alta "O sensor de uso e custo não consegue ler o Google Cloud". Ver [OCORRENCIAS.md](./OCORRENCIAS.md).
 
 ## Histórico de deploys que falharam por permissão
 

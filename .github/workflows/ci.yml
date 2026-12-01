@@ -7,6 +7,16 @@ on:
       - development
   pull_request:
 
+# Commit novo no mesmo PR cancela a rodada antiga (só a mais recente importa).
+# No main cada rodada vai até o fim.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -56,3 +66,19 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Report failure on main (GitHub issue)
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITULO="Testes falharam no main"
+          CORPO="Os testes do commit ${{ github.sha }} falharam no main. Registro: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          O que está no main pode já ter sido publicado (a publicação não espera os testes). Corrija e feche esta issue quando os testes voltarem a passar."
+          N=$(gh api "repos/${{ github.repository }}/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$N" ]; then
+            gh api "repos/${{ github.repository }}/issues/$N/comments" -f body="$CORPO" > /dev/null
+          else
+            gh api "repos/${{ github.repository }}/issues" -f title="$TITULO" -f body="$CORPO" > /dev/null
+          fi

@@ -1,0 +1,58 @@
+# Atualizações de bibliotecas, com pouco ruído (ver docs/OCORRENCIAS.md):
+# - Falha de segurança conhecida: PR assim que o GitHub publica o alerta
+#   (atualizações de segurança do Dependabot, ligadas nas configurações do
+#   repositório), num PR só por área.
+# - Atualização comum: uma vez por mês, um PR por área (app, funções, ações do
+#   GitHub), só versões menores e correções. Versões grandes (que mudam a forma
+#   de usar a biblioteca) ficam fora: entram uma por vez, num PR com testes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels: [dependencias]
+    commit-message:
+      prefix: "deps(app)"
+    groups:
+      app:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      app-seguranca:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: "/functions-v2"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels: [dependencias]
+    commit-message:
+      prefix: "deps(funcoes)"
+    groups:
+      funcoes:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      funcoes-seguranca:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    labels: [dependencias]
+    commit-message:
+      prefix: "deps(ci)"
+    groups:
+      acoes:
+        patterns: ["*"]

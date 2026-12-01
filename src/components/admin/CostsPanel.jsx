@@ -62,7 +62,7 @@ function Alerta({ alerta, ultimoAviso, cota, onSalvo }) {
         setSalvando(true);
         try {
             await platformUso('salvarAlerta', { leiturasDia: Number(l), escritasDia: Number(e), ativo });
-            toast.success(ativo ? 'Alerta salvo. A conferência é todo dia às 6h.' : 'Alerta desligado.');
+            toast.success(ativo ? 'Limite salvo. O sensor confere as últimas 24 horas a cada hora.' : 'Limite desligado.');
             onSalvo();
         } catch (err) {
             toast.error(err?.message || 'Não foi possível salvar.');
@@ -73,7 +73,7 @@ function Alerta({ alerta, ultimoAviso, cota, onSalvo }) {
     return (
         <div className={`${caixa} p-4 space-y-3`}>
             <p className="text-sm text-slate-700 dark:text-slate-200">
-                Todo dia às 6h o SIGO confere o uso do banco no dia anterior e manda e-mail para os administradores da plataforma se passar de um destes limites. Deixe 0 para não conferir.
+                Limite próprio, além dos degraus automáticos. A cada hora o sensor soma as últimas 24 horas; se passar de um destes números, abre uma ocorrência alta, que avisa os administradores da plataforma no sino e por e-mail. Deixe 0 para não usar.
             </p>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="space-y-1">
@@ -92,7 +92,7 @@ function Alerta({ alerta, ultimoAviso, cota, onSalvo }) {
                 </Button>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sugestão: a cota gratuita ({fmtNum(cota.leituras)} leituras e {fmtNum(cota.escritas)} gravações por dia). O e-mail sai pela chave configurada em <Link to="/Admin?secao=setup" className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline">Configuração inicial</Link>.
+                Os degraus automáticos já cobrem a franquia gratuita ({fmtNum(cota.leituras)} leituras e {fmtNum(cota.escritas)} gravações por dia), 5 vezes e 20 vezes ela; veja em <Link to="/Admin?secao=ocorrencias" className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline">Ocorrências</Link>. O e-mail sai pela chave configurada em <Link to="/Admin?secao=setup" className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline">Configuração inicial</Link>.
                 {alerta?.em && ` Última alteração em ${fmtData(alerta.em)}${alerta.por ? ` por ${alerta.por}` : ''}.`}
             </p>
             {ultimoAviso && (
@@ -136,7 +136,7 @@ function Faturamento() {
     );
 }
 
-/** Custos e uso: banco e funções por dia, uso por órgão, alerta diário e custo em reais. */
+/** Custos e uso: banco e funções por dia, uso por órgão, limite próprio (vira ocorrência) e custo em reais. */
 export default function CostsPanel() {
     const { data, isLoading, error, refetch, isFetching } = useQuery({ queryKey: ['platformUso'], queryFn: () => platformUso('painel') });
 
@@ -150,7 +150,7 @@ export default function CostsPanel() {
         );
     }
 
-    const { banco, funcoes, orgaos, cotaGratis } = data;
+    const { banco, bancoErro, funcoes, funcoesErro, orgaos, cotaGratis } = data;
     const maxOrg = Math.max(1, ...orgaos.map((o) => o.acoes30d || 0));
 
     return (
@@ -163,8 +163,13 @@ export default function CostsPanel() {
                     </div>
                     <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="gap-1.5"><RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} aria-hidden />Atualizar</Button>
                 </div>
-                {!banco ? (
-                    <p className={`${caixa} p-4 text-sm text-slate-600 dark:text-slate-300`}>Não disponível agora: o monitoramento do Google Cloud não respondeu.</p>
+                {!banco || !banco.length ? (
+                    <div role="alert" className={`${caixa} p-4 space-y-2 text-sm text-slate-700 dark:text-slate-200`}>
+                        <p className="flex gap-2 font-medium text-amber-800 dark:text-amber-300"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />{banco ? 'O Google não devolveu nenhum número para o banco nos últimos 30 dias.' : 'O uso do banco não pôde ser lido.'}</p>
+                        {bancoErro && <p className="break-words">{bancoErro}</p>}
+                        {funcoesErro && funcoesErro !== bancoErro && <p className="break-words">Funções: {funcoesErro}</p>}
+                        <p className="text-slate-600 dark:text-slate-300">Enquanto isso, o sensor horário abre uma ocorrência alta dizendo que está sem leitura, para não passar despercebido.</p>
+                    </div>
                 ) : (
                     <div className={`${caixa} p-4 space-y-6`}>
                         <p className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
@@ -200,7 +205,7 @@ export default function CostsPanel() {
             </section>
 
             <section aria-labelledby="uso-alerta" className="space-y-3">
-                <h3 id="uso-alerta" className="font-semibold text-slate-900 dark:text-white">Alerta de uso por e-mail</h3>
+                <h3 id="uso-alerta" className="font-semibold text-slate-900 dark:text-white">Limite próprio de uso</h3>
                 <Alerta alerta={data.alerta} ultimoAviso={data.ultimoAviso} cota={cotaGratis} onSalvo={() => refetch()} />
             </section>
 
@@ -214,7 +219,7 @@ export default function CostsPanel() {
                     <summary className="cursor-pointer font-medium text-slate-900 dark:text-white rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">Criar um orçamento com aviso no Google Cloud</summary>
                     <ol className="mt-3 list-decimal pl-5 space-y-1 text-slate-700 dark:text-slate-200">
                         <li>Abra <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-300 hover:underline">Faturamento, Orçamentos e alertas<ExternalLink className="w-3.5 h-3.5" aria-hidden /></a> com a conta dona do faturamento.</li>
-                        <li><strong>Criar orçamento</strong>, escolha o projeto do SIGO e um valor mensal (por exemplo, R$ 50).</li>
+                        <li><strong>Criar orçamento</strong>, escolha o projeto do SIGO e um valor mensal (sugestão: R$ 100; ajuste depois de ver o custo real).</li>
                         <li>Mantenha os avisos em 50%, 90% e 100% e marque o envio de e-mail aos administradores do faturamento.</li>
                     </ol>
                     <p className="mt-2 text-slate-600 dark:text-slate-300">O orçamento só avisa: ele não desliga nada sozinho.</p>

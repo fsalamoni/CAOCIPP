@@ -35,6 +35,7 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 | Órgãos e pessoas | Usuários | Para ver quem usa o SIGO e em que órgãos. |
 | Órgãos e pessoas | Administradores da plataforma | Para dar ou tirar o acesso a esta página. |
 | Módulos | Processo Eletrônico | Para ver os órgãos com Processo Eletrônico e suspender ou reativar o módulo de um órgão. |
+| Operação e diagnóstico | Ocorrências | Quando chegar um aviso no sino ou por e-mail: o que pediu atenção (custo acima da franquia, rotina que falhou, acesso negado, novo super-admin), por gravidade, para marcar *Estou vendo* ou *Resolvida* com nota. Ver [OCORRENCIAS.md](./OCORRENCIAS.md). |
 | Operação e diagnóstico | Central de segurança | Para ver a nota de segurança, o que falta resolver, quem administra e tudo o que super-admins fizeram (com exportação). |
 | Operação e diagnóstico | Movimentações | Para saber quem fez o quê, filtrando por órgão ou ação. |
 | Operação e diagnóstico | Diagnóstico e saúde | Quando algo parecer errado: serviços, versão no ar, rotinas automáticas, erros do servidor nas últimas 24 h e espaço dos arquivos. |
@@ -42,7 +43,7 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 | Dados e custos | Cópias e exportação | Para ligar a cópia diária do banco, ver as cópias guardadas e exportar os dados de um órgão ou a configuração da plataforma. |
 | Dados e custos | Armazenamento | Para ver o espaço que cada coleção ocupa. |
 | Dados e custos | Ferramentas de dados | Para conferir e recalcular contadores ou migrar o histórico. |
-| Dados e custos | Custos e uso | Para ver se o uso está dentro da cota gratuita, quais órgãos mais usam, ligar o alerta diário e ver o custo em reais. |
+| Dados e custos | Custos e uso | Para ver se o uso está dentro da cota gratuita, quais órgãos mais usam, definir um limite próprio de uso e ver o custo em reais. Se o Google não responder, a tela diz por quê. |
 
 ## Identidade e termos: receitas
 
@@ -146,10 +147,16 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
   leituras e gravações por dia ficam azuis abaixo da linha tracejada (cota
   gratuita do Google) e amarelas acima dela. O banco é compartilhado com os
   outros apps do mesmo projeto, então os números incluem o uso deles.
-- **Ser avisado quando passar:** em *Alerta de uso por e-mail*, deixe os
-  limites (a sugestão é a própria cota gratuita) e *Salvar*. Todo dia às 6h o
-  SIGO confere o dia anterior e manda e-mail para os administradores da
-  plataforma. A conferência aparece em *Diagnóstico e saúde* como rotina.
+- **Ser avisado quando passar:** não precisa ligar nada. A cada hora o sensor
+  de uso soma as últimas 24 horas e abre uma ocorrência quando passa da
+  franquia (média, só no painel), de 5 vezes a franquia (alta, sino e e-mail)
+  ou de 20 vezes (crítica). Em *Limite próprio de uso* dá para pôr um número
+  seu, que abre ocorrência alta ao ser passado (0 desliga). O sensor aparece
+  em *Diagnóstico e saúde* como rotina. Detalhes em
+  [OCORRENCIAS.md](./OCORRENCIAS.md).
+- **Barras vazias ou aviso "não foi possível ler":** a conta de serviço das
+  funções não lê o Cloud Monitoring. A tela mostra o motivo que o Google deu;
+  o remédio usual é o papel *Monitoring Viewer* (ver OCORRENCIAS.md).
 - **Ver quem mais usa:** *Uso por órgão* ordena os órgãos pelas ações dos
   últimos 30 dias.
 - **Custo em reais e teto com aviso do Google:** o custo aparece quando a

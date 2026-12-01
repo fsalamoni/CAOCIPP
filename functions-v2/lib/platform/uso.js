@@ -1,8 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.verificarUsoDiario = exports.platformUso = exports.COTA_GRATIS = void 0;
+exports.verificarUsoDiario = exports.NIVEIS_USO = exports.platformUso = exports.COTA_GRATIS = void 0;
 exports.somarPorDia = somarPorDia;
 exports.limitesPassados = limitesPassados;
+exports.explicarFalha = explicarFalha;
+exports.nivelDoUso = nivelDoUso;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
@@ -10,16 +12,18 @@ const scheduler_1 = require("firebase-functions/v2/scheduler");
 const helpers_1 = require("./helpers");
 const googleApi_1 = require("../shared/googleApi");
 const rotinas_1 = require("../shared/rotinas");
-const email_1 = require("../shared/email");
+const ocorrencias_1 = require("./ocorrencias");
 /**
  * Uso e custos da plataforma (só super-admin).
  *
  *  - platformUso painel: operações do banco por dia (30 dias, Cloud
  *    Monitoring) contra a cota gratuita diária do Firestore, chamadas às
  *    funções do SIGO por dia, atividade de cada órgão em 30 dias e o alerta.
- *  - platformUso salvarAlerta: limites diários de leituras e gravações; a
- *    rotina `verificarUsoDiario` (6h) avisa por e-mail os super-admins quando
- *    o dia anterior passou de um deles.
+ *    Se o Monitoring recusar, devolve o motivo (bancoErro/funcoesErro).
+ *  - platformUso salvarAlerta: limites próprios de leituras e gravações.
+ *  - verificarUsoDiario (o nome ficou; roda a cada hora): sensor que registra
+ *    ocorrência quando as últimas 24 h passam de um degrau ou de um limite
+ *    próprio, ou quando não consegue ler o Monitoring (ver ocorrencias.ts).
  *
  * O banco é o (default) do projeto, compartilhado com outros apps: os números
  * do banco incluem o uso deles. O custo em reais vem do faturamento
@@ -68,37 +72,37 @@ async function serieDiaria(metrica, filtroExtra, dias, groupBy) {
     const r = await (0, googleApi_1.googleApi)(`https://monitoring.googleapis.com/v3/projects/${(0, googleApi_1.projeto)()}/timeSeries?${q}`);
     return (r.timeSeries || []);
 }
+/** Lança Error quando o Monitoring não responde (o motivo vai para a tela e para a ocorrência). */
 async function usoDoBanco(dias) {
     if ((0, googleApi_1.noEmulador)() || !(0, googleApi_1.projeto)())
         return null;
-    try {
-        const filtro = ' AND resource.labels.database_id="(default)"';
-        const [l, e, x] = await Promise.all([
-            serieDiaria('firestore.googleapis.com/document/read_count', filtro, dias),
-            serieDiaria('firestore.googleapis.com/document/write_count', filtro, dias),
-            serieDiaria('firestore.googleapis.com/document/delete_count', filtro, dias),
-        ].map((p) => p.then(somarPorDia)));
-        const datas = [...new Set([...l.keys(), ...e.keys(), ...x.keys()])].sort();
-        return datas.map((dia) => ({ dia, leituras: l.get(dia) || 0, escritas: e.get(dia) || 0, exclusoes: x.get(dia) || 0 }));
-    }
-    catch (err) {
-        console.warn('platformUso: banco indisponível', err.message);
-        return null;
-    }
+    const filtro = ' AND resource.labels.database_id="(default)"';
+    const [l, e, x] = await Promise.all([
+        serieDiaria('firestore.googleapis.com/document/read_count', filtro, dias),
+        serieDiaria('firestore.googleapis.com/document/write_count', filtro, dias),
+        serieDiaria('firestore.googleapis.com/document/delete_count', filtro, dias),
+    ].map((p) => p.then(somarPorDia)));
+    const datas = [...new Set([...l.keys(), ...e.keys(), ...x.keys()])].sort();
+    return datas.map((dia) => ({ dia, leituras: l.get(dia) || 0, escritas: e.get(dia) || 0, exclusoes: x.get(dia) || 0 }));
 }
 async function chamadasDasFuncoes(dias) {
     if ((0, googleApi_1.noEmulador)() || !(0, googleApi_1.projeto)())
         return null;
-    try {
-        const nossas = new Set(Object.keys(require('../index')).map((n) => n.toLowerCase()));
-        const series = await serieDiaria('run.googleapis.com/request_count', ' AND resource.type="cloud_run_revision"', dias, 'resource.labels.service_name');
-        const so = series.filter((s) => { var _a, _b; return nossas.has(String(((_b = (_a = s.resource) === null || _a === void 0 ? void 0 : _a.labels) === null || _b === void 0 ? void 0 : _b.service_name) || '').toLowerCase()); });
-        return [...somarPorDia(so).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, chamadas]) => ({ dia, chamadas }));
+    const nossas = new Set(Object.keys(require('../index')).map((n) => n.toLowerCase()));
+    const series = await serieDiaria('run.googleapis.com/request_count', ' AND resource.type="cloud_run_revision"', dias, 'resource.labels.service_name');
+    const so = series.filter((s) => { var _a, _b; return nossas.has(String(((_b = (_a = s.resource) === null || _a === void 0 ? void 0 : _a.labels) === null || _b === void 0 ? void 0 : _b.service_name) || '').toLowerCase()); });
+    return [...somarPorDia(so).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, chamadas]) => ({ dia, chamadas }));
+}
+/** Motivo de o Monitoring não responder, em palavras do painel. Pura, exportada para teste. */
+function explicarFalha(err) {
+    const status = err === null || err === void 0 ? void 0 : err.status;
+    const bruto = String((err === null || err === void 0 ? void 0 : err.message) || err || '').slice(0, 200);
+    if (status === 403) {
+        return 'O Google recusou a leitura do monitoramento (403). A conta de serviço das funções precisa do papel "Leitor do Monitoring" (roles/monitoring.viewer) no projeto, ou a API Cloud Monitoring está desligada. Passo a passo em docs/OCORRENCIAS.md. Resposta: ' + bruto;
     }
-    catch (err) {
-        console.warn('platformUso: funções indisponíveis', err.message);
-        return null;
-    }
+    if (status === 401)
+        return 'A conta de serviço das funções não conseguiu se autenticar no Google Cloud (401). Resposta: ' + bruto;
+    return `O monitoramento do Google Cloud não respondeu. Resposta: ${bruto || 'sem detalhe'}`;
 }
 async function usoPorOrgao(db) {
     const desde = firestore_1.Timestamp.fromMillis(Date.now() - 30 * DIA * 1000);
@@ -133,40 +137,95 @@ exports.platformUso = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSec
     }
     if (p.action !== 'painel')
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
-    const [banco, funcoes, orgaos, cfg] = await Promise.all([usoDoBanco(30), chamadasDasFuncoes(30), usoPorOrgao(db), lerAlerta(db)]);
+    let bancoErro = null;
+    let funcoesErro = null;
+    const [banco, funcoes, orgaos, cfg] = await Promise.all([
+        usoDoBanco(30).catch((e) => { bancoErro = explicarFalha(e); console.warn('platformUso: banco', e.message); return null; }),
+        chamadasDasFuncoes(30).catch((e) => { funcoesErro = explicarFalha(e); console.warn('platformUso: funções', e.message); return null; }),
+        usoPorOrgao(db), lerAlerta(db),
+    ]);
     const iso = (v) => ((v === null || v === void 0 ? void 0 : v.toDate) ? v.toDate().toISOString() : null);
     return {
         geradoEm: new Date().toISOString(),
         cotaGratis: exports.COTA_GRATIS,
+        niveis: exports.NIVEIS_USO,
         banco,
+        bancoErro: (0, googleApi_1.noEmulador)() ? 'No emulador não há monitoramento do Google Cloud.' : bancoErro,
         funcoes,
+        funcoesErro,
         orgaos,
         alerta: cfg.alerta ? { ativo: cfg.alerta.ativo !== false, leiturasDia: cfg.alerta.leiturasDia || 0, escritasDia: cfg.alerta.escritasDia || 0, por: cfg.alerta.por || null, em: iso(cfg.alerta.em) } : null,
         ultimoAviso: cfg.ultimo_aviso ? Object.assign(Object.assign({}, cfg.ultimo_aviso), { em: iso(cfg.ultimo_aviso.em) }) : null,
     };
 });
-/** Todo dia às 6h: o dia anterior passou de algum limite? Avisa os super-admins por e-mail. */
-exports.verificarUsoDiario = (0, scheduler_1.onSchedule)({ schedule: 'every day 06:00', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION }, (0, rotinas_1.comRegistro)('verificarUsoDiario', async () => {
+/**
+ * Degraus do sensor, sobre as últimas 24 h do projeto inteiro (os outros apps
+ * do projeto entram na conta). Passar da franquia gratuita é média (começa a
+ * cobrar); 5 vezes é alta; 20 vezes é crítica (uso fora do normal: erro em
+ * laço ou abuso). Funções: a franquia mensal de 2 milhões dividida por 30.
+ */
+exports.NIVEIS_USO = {
+    leituras: { media: exports.COTA_GRATIS.leituras, alta: exports.COTA_GRATIS.leituras * 5, critica: exports.COTA_GRATIS.leituras * 20 },
+    escritas: { media: exports.COTA_GRATIS.escritas, alta: exports.COTA_GRATIS.escritas * 5, critica: exports.COTA_GRATIS.escritas * 20 },
+    chamadas: { media: 66000, alta: 330000, critica: 1300000 },
+};
+/** Degrau que um total de 24 h alcança, ou null. Pura, exportada para teste. */
+function nivelDoUso(total, n) {
+    if (total > n.critica)
+        return 'critica';
+    if (total > n.alta)
+        return 'alta';
+    if (total > n.media)
+        return 'media';
+    return null;
+}
+const soma = (dias, campo) => (dias || []).reduce((t, d) => t + (Number(d[campo]) || 0), 0);
+const fmt = (n) => n.toLocaleString('pt-BR');
+/**
+ * Sensor de uso e custo, a cada hora. Não avisa por horário: só registra uma
+ * ocorrência quando as últimas 24 h passam de um degrau (NIVEIS_USO) ou do
+ * limite que o super-admin definiu, ou quando o próprio sensor fica cego.
+ * Quem decide se avisa é a política das ocorrências.
+ */
+exports.verificarUsoDiario = (0, scheduler_1.onSchedule)({ schedule: 'every 1 hours', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION }, (0, rotinas_1.comRegistro)('verificarUsoDiario', async () => {
+    if ((0, googleApi_1.noEmulador)() || !(0, googleApi_1.projeto)())
+        return;
     const db = admin.firestore();
-    const cfg = await lerAlerta(db);
-    const alerta = cfg.alerta;
-    if (!alerta || alerta.ativo === false || (!alerta.leiturasDia && !alerta.escritasDia))
+    let banco = null;
+    let funcoes = null;
+    try {
+        [banco, funcoes] = await Promise.all([usoDoBanco(1), chamadasDasFuncoes(1)]);
+    }
+    catch (e) {
+        await (0, ocorrencias_1.registrarOcorrencia)({
+            chave: 'custos:sensor-cego', categoria: 'custos', gravidade: 'alta',
+            titulo: 'O sensor de uso e custo não consegue ler o Google Cloud',
+            detalhe: explicarFalha(e),
+        });
         return;
-    const dias = await usoDoBanco(3);
-    if (!dias)
-        throw new Error('Cloud Monitoring indisponível: uso do banco não lido.');
-    const ontem = new Date(Date.now() - DIA * 1000).toISOString().slice(0, 10);
-    const d = dias.find((x) => x.dia === ontem) || dias[dias.length - 1];
-    if (!d)
+    }
+    const totais = { leituras: soma(banco, 'leituras'), escritas: soma(banco, 'escritas'), chamadas: soma(funcoes, 'chamadas') };
+    const nomes = { leituras: 'Leituras do banco', escritas: 'Gravações no banco', chamadas: 'Chamadas às funções do SIGO' };
+    for (const k of Object.keys(nomes)) {
+        const g = nivelDoUso(totais[k], exports.NIVEIS_USO[k]);
+        if (!g)
+            continue;
+        await (0, ocorrencias_1.registrarOcorrencia)({
+            chave: `custos:${k}`, categoria: 'custos', gravidade: g,
+            titulo: `${nomes[k]} nas últimas 24 h: ${fmt(totais[k])}`,
+            detalhe: `Degraus: franquia ${fmt(exports.NIVEIS_USO[k].media)}, alta ${fmt(exports.NIVEIS_USO[k].alta)}, crítica ${fmt(exports.NIVEIS_USO[k].critica)}. Inclui os outros apps do projeto.`,
+        });
+    }
+    const alerta = (await lerAlerta(db)).alerta;
+    if (!alerta || alerta.ativo === false)
         return;
-    const fora = limitesPassados(d, alerta);
+    const fora = limitesPassados({ leituras: totais.leituras, escritas: totais.escritas }, alerta);
     if (!fora.length)
         return;
-    const admins = await db.collection('platformAdmins').where('active', '==', true).get();
-    const emails = admins.docs.map((a) => String(a.get('email') || '')).filter(Boolean);
-    const html = `<p>O banco do SIGO passou do limite de uso em ${d.dia}:</p><ul>${fora.map((f) => `<li>${f}</li>`).join('')}</ul><p>Veja os detalhes em Administração da plataforma, Custos e uso. O banco é compartilhado com outros apps do mesmo projeto.</p>`;
-    for (const to of emails)
-        await (0, email_1.sendEmail)({ to, subject: 'SIGO: uso do banco acima do limite', html }).catch(() => false);
-    await db.collection('platformConfig').doc('custos').set({ ultimo_aviso: { dia: d.dia, fora, em: firestore_1.FieldValue.serverTimestamp(), para: emails.length } }, { merge: true });
+    await (0, ocorrencias_1.registrarOcorrencia)({
+        chave: 'custos:limite-definido', categoria: 'custos', gravidade: 'alta',
+        titulo: 'O banco passou do limite definido em Custos e uso', detalhe: `Últimas 24 h: ${fora.join('; ')}.`,
+    });
+    await db.collection('platformConfig').doc('custos').set({ ultimo_aviso: { dia: new Date().toISOString().slice(0, 10), fora, em: firestore_1.FieldValue.serverTimestamp() } }, { merge: true });
 }));
 //# sourceMappingURL=uso.js.map

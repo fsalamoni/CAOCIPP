@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { ACOES_AUDITADAS, registrarOcorrencia } from './ocorrencias';
 
 /**
  * Região padrão das funções (São Paulo).
@@ -34,7 +35,9 @@ function getBootstrapEmails(): string[] {
  * Lança HttpsError quando não autorizado.
  */
 export async function assertPlatformAdmin(
-    request: CallableRequest<unknown>
+    request: CallableRequest<unknown>,
+    /** true quando só se pergunta "é super-admin?" (isPlatformAdmin): a negativa não vira ocorrência. */
+    silencioso = false
 ): Promise<{ uid: string; email: string; name: string }> {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Usuário não autenticado.');
@@ -51,6 +54,7 @@ export async function assertPlatformAdmin(
     const db = admin.firestore();
     const adminDoc = await db.collection('platformAdmins').doc(uid).get();
     if (adminDoc.exists && adminDoc.data()?.active === false) {
+        if (!silencioso) await registrarNegativa(uid, email);
         throw new HttpsError('permission-denied', 'Acesso restrito ao super-administrador da plataforma.');
     }
 
@@ -71,14 +75,25 @@ export async function assertPlatformAdmin(
         return { uid, email, name };
     }
 
+    if (!silencioso) await registrarNegativa(uid, email);
     throw new HttpsError(
         'permission-denied',
         'Acesso restrito ao super-administrador da plataforma.'
     );
 }
 
+/** Conta logada tentou usar o painel da plataforma sem ser super-admin: média, que acumula (10 em 1 h vira alta). */
+function registrarNegativa(uid: string, email: string) {
+    return registrarOcorrencia({
+        chave: `seguranca:painel-negado:${uid}`, categoria: 'seguranca', gravidade: 'media',
+        titulo: `Acesso negado ao painel da plataforma para ${email || uid}`,
+        detalhe: 'Uma conta sem permissão de super-administrador chamou uma função do painel da plataforma.',
+    });
+}
+
 /**
  * Registra uma ação administrativa de plataforma no auditLogs global.
+ * As ações de ACOES_AUDITADAS também viram ocorrência (ver ocorrencias.ts).
  */
 export async function writePlatformAudit(
     actorUid: string,
@@ -96,4 +111,11 @@ export async function writePlatformAudit(
         details,
         timestamp: FieldValue.serverTimestamp(),
     });
+    const o = ACOES_AUDITADAS[action];
+    if (o) {
+        await registrarOcorrencia({
+            chave: `seguranca:acao:${action}:${Date.now()}`, categoria: 'seguranca', gravidade: o.gravidade,
+            titulo: `${o.titulo} (por ${actorName})`, detalhe: JSON.stringify(details || {}).slice(0, 500),
+        });
+    }
 }
