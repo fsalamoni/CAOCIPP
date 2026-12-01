@@ -185,8 +185,10 @@ jobs:
       # (run.services.getIamPolicy), que a conta não tem; na criação não lê.
       # Por isso são removidas (função e job do Cloud Scheduler) e o deploy as
       # recria. Medido em 01/12/2026: sem este passo, a publicação falhou
-      # em "Failed to set invoker" nestas duas. Remédio definitivo: dar à conta
-      # do CI o papel Cloud Run Admin (ou Cloud Functions Admin) e tirar o passo.
+      # em "Failed to set invoker" em toda função agendada que mudou. A lista
+      # vem do código (todo `export const X = onSchedule(`), então uma agendada
+      # nova entra sozinha; as que não estão no ar só dão "não existe".
+      # Remédio definitivo: dar à conta do CI o papel Cloud Run Admin e tirar o passo.
       - name: Recreate scheduled functions the CI cannot update
         if: steps.pre.outputs.ready == 'true' && steps.alvo.outputs.functions == 'true'
         env:
@@ -197,7 +199,9 @@ jobs:
             TOKEN_ARGS="--token $FIREBASE_TOKEN"
           fi
           [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && python3 -m pip install --quiet cryptography 2>&1 | tail -1
-          for F in checkPartnershipNoticeDeadlines verificarUsoDiario; do
+          AGENDADAS=$(grep -rhoE 'export const [A-Za-z0-9_]+ = onSchedule\(' functions-v2/src | awk '{print $3}' | sort -u)
+          echo "Funções agendadas no código: $(echo $AGENDADAS)"
+          for F in $AGENDADAS; do
             OUT=$(npx firebase functions:delete "$F" --region southamerica-east1 --project protagonista-rpg --force --non-interactive $TOKEN_ARGS 2>&1) \
               && echo "✓ $F removida para ser recriada." \
               || { echo "$OUT" | grep -qiE "not found|NOT_FOUND|no function" && echo "✓ $F não existe." || { echo "::warning::Não removeu $F:"; echo "$OUT" | head -5; }; }
