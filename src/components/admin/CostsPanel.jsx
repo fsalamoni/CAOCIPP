@@ -102,6 +102,93 @@ function Alerta({ alerta, ultimoAviso, cota, onSalvo }) {
     );
 }
 
+/** Números de agora: leituras e gravações em 24 h, 7 e 30 dias e o custo do mês. */
+function Resumo({ resumo, custoReal }) {
+    const linhas = [
+        ['Leituras', 'leituras'],
+        ['Gravações', 'escritas'],
+        ['Exclusões', 'exclusoes'],
+    ];
+    return (
+        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <div className={`${caixa} overflow-x-auto`}>
+                <table className="w-full text-sm">
+                    <caption className="sr-only">Operações do banco por período</caption>
+                    <thead>
+                        <tr className="text-left text-slate-500 dark:text-slate-400">
+                            <th scope="col" className="p-3 font-medium">Operação</th>
+                            <th scope="col" className="p-3 font-medium text-right">Últimas 24 h</th>
+                            <th scope="col" className="p-3 font-medium text-right">7 dias</th>
+                            <th scope="col" className="p-3 font-medium text-right">30 dias</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+                        {linhas.map(([rotulo, k]) => (
+                            <tr key={k}>
+                                <th scope="row" className="p-3 text-left font-medium text-slate-900 dark:text-white">{rotulo}</th>
+                                <td className="p-3 text-right text-slate-900 dark:text-white">{fmtNum(resumo.ultimas24h[k])}</td>
+                                <td className="p-3 text-right text-slate-700 dark:text-slate-200">{fmtNum(resumo.ultimos7d[k])}</td>
+                                <td className="p-3 text-right text-slate-700 dark:text-slate-200">{fmtNum(resumo.ultimos30d[k])}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <div className={`${caixa} p-4 space-y-1`}>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{custoReal ? 'Custo real do banco, 30 dias' : 'Custo estimado do banco, 30 dias'}</p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{moeda(custoReal ? custoReal.cost : resumo.custoReais, custoReal?.currency)}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {custoReal ? 'Do faturamento do Google Cloud (Firestore).' : 'Só o que passa da franquia diária, pelos preços abaixo.'} Sem a franquia gratuita, o mesmo uso custaria cerca de {moeda(resumo.semFranquiaReais)}.
+                </p>
+            </div>
+        </div>
+    );
+}
+
+/** Preços usados na estimativa: o super-admin corrige quando o Google ou o dólar mudar. */
+function Precos({ precos, ajustados, onSalvo }) {
+    const [v, setV] = useState(() => Object.fromEntries(Object.entries(precos).map(([k, n]) => [k, String(n)])));
+    const [salvando, setSalvando] = useState(false);
+    const campos = [
+        ['leitura', 'Leituras (US$ por 100 mil)'],
+        ['escrita', 'Gravações (US$ por 100 mil)'],
+        ['exclusao', 'Exclusões (US$ por 100 mil)'],
+        ['dolar', 'Dólar (R$)'],
+    ];
+    const salvar = async () => {
+        setSalvando(true);
+        try {
+            await platformUso('salvarPrecos', { precos: Object.fromEntries(Object.entries(v).map(([k, n]) => [k, Number(String(n).replace(',', '.'))])) });
+            toast.success('Preços salvos. As estimativas já usam os novos valores.');
+            onSalvo();
+        } catch (err) {
+            toast.error(err?.message || 'Não foi possível salvar.');
+        } finally {
+            setSalvando(false);
+        }
+    };
+    return (
+        <details className={`${caixa} p-4 text-sm`}>
+            <summary className="cursor-pointer font-medium text-slate-900 dark:text-white rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">Preços usados na estimativa</summary>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">
+                Preço do Firestore em São Paulo acima da franquia gratuita, conforme a <a href="https://cloud.google.com/firestore/pricing" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-300 hover:underline">página de preços do Google<ExternalLink className="w-3.5 h-3.5" aria-hidden /></a>, e a cotação do dólar. Corrija se mudarem.
+                {ajustados?.em && ` Última alteração em ${fmtData(ajustados.em)}${ajustados.por ? ` por ${ajustados.por}` : ''}.`}
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+                {campos.map(([k, rotulo]) => (
+                    <div key={k} className="space-y-1">
+                        <Label htmlFor={`preco-${k}`}>{rotulo}</Label>
+                        <Input id={`preco-${k}`} inputMode="decimal" value={v[k]} onChange={(ev) => setV((s) => ({ ...s, [k]: ev.target.value }))} className="w-44" />
+                    </div>
+                ))}
+                <Button onClick={salvar} disabled={salvando} className="gap-1.5">
+                    {salvando ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Save className="w-4 h-4" aria-hidden />}Salvar preços
+                </Button>
+            </div>
+        </details>
+    );
+}
+
 function Faturamento() {
     const [dias, setDias] = useState(30);
     const { data: r, isLoading } = useQuery({ queryKey: ['platformCostReport', dias], queryFn: () => getCostReport(dias) });
@@ -139,6 +226,9 @@ function Faturamento() {
 /** Custos e uso: banco e funções por dia, uso por órgão, limite próprio (vira ocorrência) e custo em reais. */
 export default function CostsPanel() {
     const { data, isLoading, error, refetch, isFetching } = useQuery({ queryKey: ['platformUso'], queryFn: () => platformUso('painel') });
+    // Mesma chave da seção "Custo em reais" (30 dias): uma consulta só.
+    const fat = useQuery({ queryKey: ['platformCostReport', 30], queryFn: () => getCostReport(30) });
+    const custoReal = fat.data?.status === 'ok' ? (fat.data.byService || []).find((s) => /firestore/i.test(s.service)) || null : null;
 
     if (isLoading) return <div role="status" className="flex items-center justify-center py-16 text-slate-500 dark:text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden />Lendo o uso da plataforma...</div>;
     if (error || !data) {
@@ -150,11 +240,24 @@ export default function CostsPanel() {
         );
     }
 
-    const { banco, bancoErro, funcoes, funcoesErro, orgaos, cotaGratis } = data;
+    const { banco, bancoErro, funcoes, funcoesErro, orgaos, cotaGratis, resumo } = data;
     const maxOrg = Math.max(1, ...orgaos.map((o) => o.acoes30d || 0));
+    // Custo por órgão: a mesma parte das ações, aplicada ao custo real quando houver.
+    const custoBase = custoReal ? custoReal.cost : resumo?.custoReais || 0;
 
     return (
         <div className="space-y-8">
+            {resumo && (
+                <section aria-labelledby="uso-agora" className="space-y-3">
+                    <div>
+                        <h3 id="uso-agora" className="font-semibold text-slate-900 dark:text-white">Uso atual do banco</h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-300">Totais do projeto inteiro no Google Cloud, contando os outros apps que usam o mesmo banco.</p>
+                    </div>
+                    <Resumo resumo={resumo} custoReal={custoReal} />
+                    {data.precos && <Precos key={JSON.stringify(data.precos)} precos={data.precos} ajustados={data.precosAjustados} onSalvo={() => refetch()} />}
+                </section>
+            )}
+
             <section aria-labelledby="uso-banco" className="space-y-3">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                     <div>
@@ -186,7 +289,9 @@ export default function CostsPanel() {
             <section aria-labelledby="uso-orgaos" className="space-y-3">
                 <div>
                     <h3 id="uso-orgaos" className="font-semibold text-slate-900 dark:text-white">Uso por órgão nos últimos 30 dias</h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300">Ações registradas na auditoria de cada órgão: mostra quem mais usa o sistema.</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                        Ações registradas na auditoria de cada órgão. Leituras e custo por órgão são estimativa: o Google não separa o banco por órgão, então o total de 30 dias é repartido pela parte de cada órgão nas ações{custoReal ? ', sobre o custo real' : ''}.
+                    </p>
                 </div>
                 <ol className={`${caixa} divide-y divide-slate-100 dark:divide-slate-800`}>
                     {orgaos.map((o) => (
@@ -195,6 +300,11 @@ export default function CostsPanel() {
                                 <Link to={`/Admin?secao=orgs&orgao=${encodeURIComponent(o.id)}`} className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline truncate">{o.nome}</Link>
                                 <span className="text-slate-600 dark:text-slate-300 tabular-nums">{o.acoes30d == null ? 'não disponível' : `${fmtNum(o.acoes30d)} ${o.acoes30d === 1 ? 'ação' : 'ações'}`} · {fmtNum(o.membros)} {o.membros === 1 ? 'vínculo' : 'vínculos'}</span>
                             </div>
+                            {resumo && o.parte > 0 && (
+                                <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                                    {Math.round(o.parte * 1000) / 10}% do uso · cerca de {fmtNum(o.leiturasEstimadas)} leituras · {moeda(custoBase * o.parte, custoReal?.currency)} em 30 dias
+                                </p>
+                            )}
                             <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden" aria-hidden>
                                 <div className="h-full rounded-full bg-indigo-500 dark:bg-indigo-400" style={{ width: `${((o.acoes30d || 0) / maxOrg) * 100}%` }} />
                             </div>
