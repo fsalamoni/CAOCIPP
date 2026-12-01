@@ -2,11 +2,11 @@ import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { Fase, derivados, hojeBrasil } from '../shared/secretaria';
-import { CampoValor, camposExigidos, formularioDe, valorDe, valorTexto } from '../shared/camposProcesso';
+import { CampoValor, MAX_OPCOES, camposExigidos, formularioDe, valorDe, valorTexto } from '../shared/camposProcesso';
 import { chaveContador, faltasCodigo, formatarNumero, identificadorSemNumero, numeracaoDe, numeracaoTipoDe } from '../shared/numeracao';
 import { marcasDoDestino } from '../shared/exigencias';
 import { lerOrgaos } from './orgaos';
-import { auditar } from './config';
+import { CAMPOS_TIPO, auditar, guardarVersao } from './config';
 import { COL, Contexto, exigirAdmin, registrarMovimento } from './context';
 
 /**
@@ -24,6 +24,7 @@ const MAX_HISTORICO = 40;
 const MAX_LINHA = 2000;
 // ponytail: 4 gravações por caso no máximo (processo + 3 movimentos); 100 casos cabem em 2 lotes de 450.
 const GRAVACOES_POR_LOTE = 450;
+const MAX_OPCAO = 80; // tamanho de uma opção de lista (sanitizeFormulario)
 
 const textoLimpo = (v: unknown, max: number) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '');
 export const chaveDoProcesso = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(0, 40);
@@ -74,6 +75,48 @@ export function camposDoCaso(form: ReturnType<typeof formularioDe>, valores: Rec
         }
     }
     return { campos, recusados };
+}
+
+/**
+ * Valores das listas do tipo vindos da base (Importar a base): os nomes da planilha
+ * entram nas opções como estão, sem trocar por outro nome parecido, para valerem
+ * nos casos importados. Só acrescenta (nada sai da lista); guarda a versão anterior do tipo.
+ * novas: { campoId: [valores] } → { campoId: [valores acrescentados] }.
+ */
+export function acrescentarOpcoes(form: ReturnType<typeof formularioDe>, novas: unknown): { campos: ReturnType<typeof formularioDe>['campos']; acrescentadas: Record<string, string[]> } {
+    const pedidas = novas && typeof novas === 'object' && !Array.isArray(novas) ? novas as Record<string, unknown> : {};
+    const acrescentadas: Record<string, string[]> = {};
+    const campos = form.campos.map((c) => {
+        const lista = pedidas[c.id];
+        if (!['lista', 'multipla'].includes(c.tipo) || !Array.isArray(lista)) return c;
+        const opcoes = [...(c.opcoes || [])];
+        for (const v of lista) {
+            const s = textoLimpo(v, MAX_OPCAO + 1);
+            if (!s || opcoes.includes(s)) continue;
+            if (s.length > MAX_OPCAO) throw new HttpsError('invalid-argument', `"${c.rotulo}": a opção "${s.slice(0, 40)}…" passa de ${MAX_OPCAO} caracteres`);
+            if (opcoes.length >= MAX_OPCOES) throw new HttpsError('invalid-argument', `"${c.rotulo}" já tem ${MAX_OPCOES} opções, o máximo. Marque "Não usar" nos valores que sobram: eles ficam no histórico do caso.`);
+            opcoes.push(s);
+            (acrescentadas[c.id] ||= []).push(s);
+        }
+        return acrescentadas[c.id] ? { ...c, opcoes } : c;
+    });
+    return { campos, acrescentadas };
+}
+
+export async function ampliarListas(c: Contexto, p: Record<string, unknown>) {
+    exigirAdmin(c);
+    const { db, orgId } = c;
+    const ref = db.collection(COL.tipos).doc(String(p.tipo_id || '_'));
+    const tipo = (await ref.get()).data();
+    if (!tipo || tipo.organization_id !== orgId || tipo.excluido === true) throw new HttpsError('invalid-argument', 'Escolha um tipo de processo ativo');
+    const form = formularioDe(tipo);
+    const { campos, acrescentadas } = acrescentarOpcoes(form, p.opcoes);
+    if (!Object.keys(acrescentadas).length) return { acrescentadas };
+    await guardarVersao(ref, tipo, CAMPOS_TIPO);
+    const agora = new Date().toISOString();
+    await ref.update({ formulario: { ...(tipo.formulario || {}), campos }, versao: (Number(tipo.versao) || 1) + 1, updated_at: agora, updated_by: c.ctx.uid });
+    await auditar(db, orgId, c.ctx.uid, c.userName, 'FLUXO_RECURSAL_LISTAS_DA_BASE', { tipo_id: ref.id, acrescentadas });
+    return { acrescentadas };
 }
 
 export async function importarLote(c: Contexto, p: Record<string, unknown>) {

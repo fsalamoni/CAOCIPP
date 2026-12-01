@@ -31,3 +31,18 @@ test('dados do caso: o que o tipo aceita entra; o resto vai ao histórico como v
     assert.deepEqual(r.campos.map((c) => [c.id, c.valor]), [['prazo', '2026-11-05'], ['preso', true]]);
     assert.deepEqual(r.recusados, ['Área: CR']);
 });
+
+test('listas da base: os nomes entram como estão, só acrescentando, com teto e tamanho', () => {
+    const form = { campos: [
+        { id: 'peca', rotulo: 'Recurso ou peça', tipo: 'lista', opcoes: ['Petição'] },
+        { id: 'nome', rotulo: 'Nome', tipo: 'texto', opcoes: [] },
+    ] };
+    const r = imp.acrescentarOpcoes(form, { peca: ['PETIÇÃO CRIME', 'Petição', ' RECURSO  ESPECIAL ', 'PETIÇÃO CRIME'], nome: ['x'], outro: ['y'] });
+    assert.deepEqual(r.campos[0].opcoes, ['Petição', 'PETIÇÃO CRIME', 'RECURSO ESPECIAL']);
+    assert.deepEqual(r.acrescentadas, { peca: ['PETIÇÃO CRIME', 'RECURSO ESPECIAL'] });
+    assert.equal(r.campos[1], form.campos[1], 'campo que não é lista fica igual');
+    assert.deepEqual(imp.acrescentarOpcoes(form, null).acrescentadas, {});
+    assert.throws(() => imp.acrescentarOpcoes(form, { peca: ['x'.repeat(81)] }), /80 caracteres/);
+    const cheio = { campos: [{ id: 'peca', rotulo: 'Peça', tipo: 'lista', opcoes: Array.from({ length: 100 }, (_, i) => `P${i}`) }] };
+    assert.throws(() => imp.acrescentarOpcoes(cheio, { peca: ['nova'] }), /100 opções/);
+});

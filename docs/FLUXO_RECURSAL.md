@@ -143,15 +143,25 @@ parte pura em `src/lib/importarBase.js`:
 
 - lê todas as abas do arquivo (`parseSpreadsheetSheets`); em cada aba marcada, diz a
   coluna do número do processo (sugerida pelo cabeçalho e pelos números longos), a da
-  situação, a do responsável e a de cada dado do tipo;
+  situação, a da "Fase no fluxo" (opcional, cabeçalho que começa com "Fase"), a do
+  responsável e a de cada dado do tipo;
 - junta as linhas num caso por processo (só os dígitos; número de 20 dígitos guardado
   como número no Excel já vem arredondado e não serve de chave). Na ordem das abas, o
   primeiro valor de cada dado vale; **toda linha vira uma linha de histórico**;
-- cada situação vira uma fase do rito ou "Arquivar"; a primeira situação com regra
-  decide, e há uma regra para "sem situação". Situação escrita com o nome de uma fase
-  já vem com essa fase, e "Arquivar…" já vem como arquivar (`sugerirFase`), para
-  planilhas já padronizadas. Valores de lista são traduzidos ("CR" →
-  "Criminal (CR)" por sugestão, trocável); nomes viram membros ("DR. GUSTAVO" → Gustavo).
+- a coluna "Fase no fluxo", quando tem o nome de uma fase ou "Arquivar…", decide a fase
+  do caso (`sugerirFase`); nos demais casos, cada situação vira uma fase do rito ou
+  "Arquivar", a primeira situação com regra decide, e há uma regra para "sem situação".
+  A situação de cada linha não é reescrita: vai ao histórico como está na planilha;
+- **valores de lista não são trocados por nomes "parecidos"** (os nomes valem em outras
+  ferramentas): o mesmo nome da lista, mudando só maiúscula, acento ou espaço
+  (`opcaoIgual`), usa a opção existente; o resto entra na lista como está na planilha
+  (`comoEsta`, só junta quebras de linha e espaços), e grafias do mesmo nome com espaço
+  partido viram uma opção só, a mais frequente. "Usar todos exatamente como na planilha"
+  inclui cada grafia como veio. Valor com mais de 80 caracteres não cabe numa opção e fica
+  no histórico. Antes do primeiro lote, a tela chama `secretariaProcesso` `ampliarListas`,
+  que acrescenta os valores novos às listas do tipo (só acrescenta; guarda a versão anterior
+  do tipo; até 100 opções por lista; auditoria `FLUXO_RECURSAL_LISTAS_DA_BASE`);
+- nomes viram membros ("DR. GUSTAVO" → Gustavo).
   Os nomes sem membro podem ser incluídos, num clique, como **membros provisórios**
   (ver abaixo), lotados na unidade dos casos e nas unidades das fases do rito, e já
   ficam escolhidos como responsáveis;

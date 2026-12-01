@@ -643,6 +643,9 @@ experiência em vez de falhar visivelmente.
   limitado (40 linhas de 2000 caracteres); cada dado passa pela validação do tipo
   (`valorDe`) e o que não passa vai ao histórico como texto; responsável só se está
   lotado na unidade; unidade e fase conferidas contra o órgão e o rito. Auditado.
+  `ampliarListas` (antes da importação): mesma exigência; só acrescenta opções às listas
+  do tipo do órgão (até 80 caracteres cada, 100 por lista), guarda a versão anterior e é
+  auditado (`FLUXO_RECURSAL_LISTAS_DA_BASE`).
 - **Membros provisórios** (`membrosProvisorios`): só criador ou admin do órgão (vínculo
   não bloqueado); id `prov` + 20 hexadecimais, que nenhuma conta do Firebase Auth tem,
   então ninguém entra como provisório; sem e-mail em `user_email` (o anotado fica em

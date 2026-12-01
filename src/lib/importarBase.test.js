@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARQUIVAR, chaveProcesso, colunaDoProcesso, consolidar, montarCaso, sugerirFase, sugerirMembro, sugerirOpcao, valorTraduzido } from './importarBase.js';
+import { ARQUIVAR, chaveProcesso, colunaDoProcesso, consolidar, montarCaso, sugerirFase, comoEsta, distintos, novasOpcoes, opcaoIgual, sugerirMembro, valorTraduzido } from './importarBase.js';
 
 const col = (nomes) => nomes.map((name, index) => ({ index, name, letter: String.fromCharCode(65 + index) }));
 
@@ -34,10 +34,17 @@ test('consolida as abas num caso por processo, com o histórico de toda linha', 
     assert.match(c.historico[1], /^Controle \(linha 2\): Processo: 50022215820238210015; Área: CV; Triagem: RECURSO; Promotor: DR GUSTAVO$/);
 });
 
-test('sugestões: sigla entre parênteses, começo do nome, membro pelo primeiro nome', () => {
-    assert.equal(sugerirOpcao(['Cível (CV)', 'Criminal (CR)'], 'CR'), 'Criminal (CR)');
-    assert.equal(sugerirOpcao(['Intimado', 'Aguardando intimação'], 'aguardando'), 'Aguardando intimação');
-    assert.equal(sugerirOpcao(['A', 'B'], 'zzz'), '');
+test('listas: só o mesmo nome casa; o resto entra como está na planilha', () => {
+    assert.equal(opcaoIgual(['Recurso especial'], 'RECURSO ESPEC IAL'), 'Recurso especial', 'maiúscula e espaço não mudam o nome');
+    assert.equal(opcaoIgual(['Cível (CV)', 'Criminal (CR)'], 'CR'), '', 'sigla não vira outro nome');
+    assert.equal(opcaoIgual(['Petição'], 'PETIÇÃO CRIME'), '');
+    assert.equal(comoEsta('CONTRARRAZÃO EM\nRECURSO EXTRAORDINÁRIO'), 'CONTRARRAZÃO EM RECURSO EXTRAORDINÁRIO');
+    assert.equal(comoEsta('x'.repeat(81)), '', 'maior que uma opção: fica no histórico');
+    const campos = [{ id: 'peca', tipo: 'lista', opcoes: ['Petição'] }, { id: 'n', tipo: 'texto' }];
+    assert.deepEqual(novasOpcoes(campos, { peca: { a: 'PETIÇÃO CRIME', b: 'Petição', c: '', d: 'PETIÇÃO CRIME' } }), { peca: ['PETIÇÃO CRIME'] });
+    assert.deepEqual(novasOpcoes(campos, {}), {});
+    // Um caso com o mesmo valor em várias linhas conta uma vez.
+    assert.deepEqual(distintos([{ v: ['A', 'a', 'B'] }, { v: ['A'] }], (c) => c.v), [{ valor: 'A', n: 2 }, { valor: 'B', n: 1 }]);
     const membros = [{ uid: 'u1', nome: 'Gustavo Silva' }, { uid: 'u2', nome: 'Louise Souza' }];
     assert.equal(sugerirMembro(membros, 'DR. GUSTAVO'), 'u1');
     assert.equal(sugerirMembro(membros, 'LOUISE'), 'u2');
@@ -46,7 +53,9 @@ test('sugestões: sigla entre parênteses, começo do nome, membro pelo primeiro
 
 test('tradução escolhida vence a sugestão, e "não usar" não usa', () => {
     const area = { id: 'area', tipo: 'lista', opcoes: ['Cível (CV)', 'Criminal (CR)'] };
-    assert.equal(valorTraduzido(area, 'CR'), 'Criminal (CR)');
+    assert.equal(valorTraduzido(area, 'CR'), undefined, 'sem escolha, só o mesmo nome entra');
+    assert.equal(valorTraduzido(area, 'criminal (cr)'), 'Criminal (CR)');
+    assert.equal(valorTraduzido(area, 'CR', { cr: 'CR' }), 'CR');
     assert.equal(valorTraduzido(area, 'CR', { cr: '' }), undefined);
     assert.equal(valorTraduzido(area, 'CR', { cr: 'Cível (CV)' }), 'Cível (CV)');
     const preso = { id: 'p', tipo: 'sim_nao' };
@@ -58,13 +67,21 @@ test('tradução escolhida vence a sugestão, e "não usar" não usa', () => {
 test('montarCaso: a primeira situação com regra decide; sem regra vale a padrão', () => {
     const c = { chave: '123456', brutos: { area: 'CR' }, situacoes: [{ valor: 'INTIMAÇÃO' }, { valor: 'FINALIZADO' }], responsaveis: ['DR GUSTAVO'], historico: ['x'] };
     const campos = [{ id: 'area', tipo: 'lista', opcoes: ['Criminal (CR)'] }];
-    const base = { traducoes: {}, responsaveis: { 'dr gustavo': 'u1' } };
+    const base = { traducoes: { area: { cr: 'Criminal (CR)' } }, responsaveis: { 'dr gustavo': 'u1' } };
     const arq = montarCaso(c, campos, { ...base, situacao: { finalizado: ARQUIVAR }, semSituacao: 'f1' });
     assert.deepEqual([arq.arquivado, arq.fase_id, arq.responsavel_uid, arq.campos.area], [true, '', 'u1', 'Criminal (CR)']);
     const emFase = montarCaso(c, campos, { ...base, situacao: { intimacao: 'f3', finalizado: ARQUIVAR }, semSituacao: 'f1' });
     assert.deepEqual([emFase.arquivado, emFase.fase_id], [false, 'f3']);
     const padrao = montarCaso(c, campos, { ...base, situacao: {}, semSituacao: 'f1' });
     assert.equal(padrao.fase_id, 'f1');
+    // Coluna "Fase no fluxo" decide antes da situação; valor que não é fase não decide.
+    const fases = [{ id: 'f1', nome: 'Entrada e classificação' }, { id: 'f3', nome: 'Triagem' }];
+    const porFase = montarCaso({ ...c, fases: ['Triagem'] }, campos, { ...base, fases, situacao: { finalizado: ARQUIVAR } });
+    assert.deepEqual([porFase.arquivado, porFase.fase_id], [false, 'f3']);
+    const arqFase = montarCaso({ ...c, fases: ['Arquivar (intimação com mais de 30 dias)'] }, campos, { ...base, fases, situacao: {} });
+    assert.equal(arqFase.arquivado, true);
+    const semFase = montarCaso({ ...c, fases: ['qualquer'] }, campos, { ...base, fases, situacao: { finalizado: ARQUIVAR } });
+    assert.equal(semFase.arquivado, true);
     const cnj = montarCaso({ ...c, chave: '50108472920248210016', brutos: { pj: '50108472920248210016' } }, [{ id: 'pj', tipo: 'texto' }], { ...base, situacao: {} });
     assert.equal(cnj.campos.pj, '5010847-29.2024.8.21.0016');
 });

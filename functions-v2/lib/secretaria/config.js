@@ -11,7 +11,8 @@ var __rest = (this && this.__rest) || function (s, e) {
     return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.secretariaConfig = exports.TIPOS_DOCUMENTO_PADRAO = void 0;
+exports.secretariaConfig = exports.CAMPOS_TIPO = exports.TIPOS_DOCUMENTO_PADRAO = void 0;
+exports.guardarVersao = guardarVersao;
 exports.auditar = auditar;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
@@ -134,7 +135,7 @@ async function guardarVersao(ref, atual, campos) {
 }
 const CAMPOS_RITO = ['nome', 'descricao', 'fases', 'exigir_tipo'];
 /** Tipo de processo: o que o editor do tipo grava (a versão é aberta no editor, não restaurada direto). */
-const CAMPOS_TIPO = ['nome', 'sigla', 'descricao', 'rito_id', 'formulario', 'numeracao', 'pode_nascer_de', 'sigilo_padrao', 'urgente', 'unidade_inicial', 'orgao_id', 'cria_registro'];
+exports.CAMPOS_TIPO = ['nome', 'sigla', 'descricao', 'rito_id', 'formulario', 'numeracao', 'pode_nascer_de', 'sigilo_padrao', 'urgente', 'unidade_inicial', 'orgao_id', 'cria_registro'];
 /** `conteudo` é o mapa antigo; `conteudo_json`, o texto do editor em JSON (shared/arquivo.ts). */
 const CAMPOS_MODELO = ['nome', 'tipo_documento', 'descricao', 'conteudo', 'conteudo_json'];
 const RITO_PADRAO = {
@@ -1146,7 +1147,7 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
             if ((atual === null || atual === void 0 ? void 0 : atual.organization_id) !== orgId || (atual === null || atual === void 0 ? void 0 : atual.excluido) === true)
                 throw new https_1.HttpsError('not-found', 'Tipo não encontrado');
             await exigirIntegracoes(c, modulosDoTipo(dados), modulosDoTipo(atual));
-            await guardarVersao(ref, atual, CAMPOS_TIPO);
+            await guardarVersao(ref, atual, exports.CAMPOS_TIPO);
             await ref.update(Object.assign(Object.assign({}, dados), { versao: (Number(atual.versao) || 1) + 1 }));
         }
         else {

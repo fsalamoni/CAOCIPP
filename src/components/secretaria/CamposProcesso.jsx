@@ -351,7 +351,7 @@ export function EditorCampos({ campos, onChange, fases = [], max = MAX_CAMPOS, p
                                 {COM_OPCOES.includes(c.tipo) && (
                                     <div>
                                         <Label htmlFor={p(`op-${c.id}`)}>Opções (uma por linha)</Label>
-                                        <Textarea id={p(`op-${c.id}`)} className="mt-1" rows={4} value={(c.opcoes || []).join('\n')} onChange={(e) => setCampo(i, { opcoes: e.target.value.split('\n').slice(0, 30) })} placeholder={'Ouvidoria\nOfício\nRepresentação'} />
+                                        <Textarea id={p(`op-${c.id}`)} className="mt-1" rows={4} value={(c.opcoes || []).join('\n')} onChange={(e) => setCampo(i, { opcoes: e.target.value.split('\n').slice(0, 100) })} placeholder={'Ouvidoria\nOfício\nRepresentação'} />
                                     </div>
                                 )}
                                 <div><Label htmlFor={p(`ajuda-${c.id}`)}>Orientação para quem preenche</Label><Input id={p(`ajuda-${c.id}`)} className="mt-1" maxLength={200} value={c.ajuda || ''} onChange={(e) => setCampo(i, { ajuda: e.target.value })} placeholder="Opcional; aparece abaixo do campo" /></div>

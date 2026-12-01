@@ -25,7 +25,7 @@ const COM_OPCOES: TipoCampo[] = ['lista', 'multipla'];
 /** Campos que podem decidir se outro aparece. */
 const CONDICIONANTES: TipoCampo[] = ['lista', 'multipla', 'sim_nao'];
 export const MAX_CAMPOS = 40;
-export const MAX_OPCOES = 30;
+export const MAX_OPCOES = 100;
 const USOS = ['opcional', 'obrigatorio', 'oculto'] as const;
 export type UsoCampo = typeof USOS[number];
 
