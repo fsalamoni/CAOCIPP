@@ -157,8 +157,19 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 - **Barras vazias ou aviso "não foi possível ler":** a conta de serviço das
   funções não lê o Cloud Monitoring. A tela mostra o motivo que o Google deu;
   o remédio usual é o papel *Monitoring Viewer* (ver OCORRENCIAS.md).
+- **Ver o uso de agora e quanto custa:** *Uso atual do banco* mostra leituras,
+  gravações e exclusões nas últimas 24 horas, em 7 e em 30 dias, e o custo do
+  banco em 30 dias. Sem a exportação do faturamento, o custo é estimado: só o que
+  passa da franquia diária, pelos preços de *Preços usados na estimativa*
+  (padrão: Firestore em São Paulo, US$ 0,06 por 100 mil leituras, 0,18 por 100
+  mil gravações, 0,02 por 100 mil exclusões, dólar a R$ 5,40; confira na página
+  de preços do Google e corrija ali). Com o faturamento ligado, mostra o custo
+  real do Firestore. Ao lado, quanto o mesmo uso custaria sem a franquia.
 - **Ver quem mais usa:** *Uso por órgão* ordena os órgãos pelas ações dos
-  últimos 30 dias.
+  últimos 30 dias e mostra, por órgão, a parte do uso, as leituras e o custo em
+  30 dias. É estimativa: o Google não separa o banco por órgão, então o total é
+  repartido pela parte de cada órgão nas ações da auditoria (sobre o custo real,
+  quando houver). Inclui o uso dos outros apps do projeto, repartido igual.
 - **Custo em reais e teto com aviso do Google:** o custo aparece quando a
   exportação do faturamento estiver ligada (*Configuração inicial*). Para um
   teto, siga *Criar um orçamento com aviso no Google Cloud* na mesma tela.

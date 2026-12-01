@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.verificarUsoDiario = exports.NIVEIS_USO = exports.platformUso = exports.COTA_GRATIS = void 0;
+exports.verificarUsoDiario = exports.NIVEIS_USO = exports.platformUso = exports.PRECOS_PADRAO = exports.COTA_GRATIS = void 0;
 exports.somarPorDia = somarPorDia;
+exports.resumirUso = resumirUso;
+exports.repartirPorOrgao = repartirPorOrgao;
 exports.limitesPassados = limitesPassados;
 exports.explicarFalha = explicarFalha;
 exports.nivelDoUso = nivelDoUso;
@@ -20,7 +22,10 @@ const ocorrencias_1 = require("./ocorrencias");
  *    Monitoring) contra a cota gratuita diária do Firestore, chamadas às
  *    funções do SIGO por dia, atividade de cada órgão em 30 dias e o alerta.
  *    Se o Monitoring recusar, devolve o motivo (bancoErro/funcoesErro).
+ *    Inclui o resumo (24 h, 7 e 30 dias), o custo estimado em reais acima da
+ *    franquia e, por órgão, leituras e custo estimados (repartidos pelas ações).
  *  - platformUso salvarAlerta: limites próprios de leituras e gravações.
+ *  - platformUso salvarPrecos: preço por 100 mil operações e cotação do dólar.
  *  - verificarUsoDiario (o nome ficou; roda a cada hora): sensor que registra
  *    ocorrência quando as últimas 24 h passam de um degrau ou de um limite
  *    próprio, ou quando não consegue ler o Monitoring (ver ocorrencias.ts).
@@ -46,6 +51,53 @@ function somarPorDia(series) {
         }
     }
     return m;
+}
+/**
+ * Preço do Firestore acima da franquia, em dólar por 100 mil operações, e a
+ * cotação usada para reais. Padrão: tabela de São Paulo (southamerica-east1)
+ * na página de preços do Google em 01/12/2026 (0,06 / 0,18 / 0,02, a confirmar);
+ * o super-admin corrige em Custos e uso (platformConfig/custos.precos).
+ */
+exports.PRECOS_PADRAO = { leitura: 0.06, escrita: 0.18, exclusao: 0.02, dolar: 5.4 };
+const total3 = (ds) => ({
+    leituras: ds.reduce((t, d) => t + d.leituras, 0),
+    escritas: ds.reduce((t, d) => t + d.escritas, 0),
+    exclusoes: ds.reduce((t, d) => t + d.exclusoes, 0),
+});
+/**
+ * Totais e custo estimado: cada ponto do Monitoring é uma janela de 24 h;
+ * só o que passa da franquia diária custa. Pura, exportada para teste.
+ */
+function resumirUso(banco, precos) {
+    let usd = 0;
+    for (const d of banco) {
+        usd += (Math.max(0, d.leituras - exports.COTA_GRATIS.leituras) * precos.leitura
+            + Math.max(0, d.escritas - exports.COTA_GRATIS.escritas) * precos.escrita
+            + Math.max(0, d.exclusoes - exports.COTA_GRATIS.exclusoes) * precos.exclusao) / 100000;
+    }
+    const t30 = total3(banco);
+    // O que custaria sem a franquia: mostra quanto falta para pesar no bolso.
+    const usdSemFranquia = (t30.leituras * precos.leitura + t30.escritas * precos.escrita + t30.exclusoes * precos.exclusao) / 100000;
+    return {
+        ultimas24h: total3(banco.slice(-1)),
+        ultimos7d: total3(banco.slice(-7)),
+        ultimos30d: t30,
+        dias: banco.length,
+        custoReais: usd * precos.dolar,
+        semFranquiaReais: usdSemFranquia * precos.dolar,
+    };
+}
+/**
+ * Leituras e custo por órgão: estimativa. O Google não separa o uso do banco
+ * por órgão, então o total é repartido pela parte de cada órgão nas ações da
+ * auditoria em 30 dias. Pura, exportada para teste.
+ */
+function repartirPorOrgao(orgaos, leituras30d, custoReais) {
+    const total = orgaos.reduce((t, o) => t + (o.acoes30d || 0), 0);
+    return orgaos.map((o) => {
+        const parte = total ? (o.acoes30d || 0) / total : 0;
+        return Object.assign(Object.assign({}, o), { parte, leiturasEstimadas: Math.round(leituras30d * parte), custoEstimadoReais: custoReais * parte });
+    });
 }
 /** Quais limites o dia passou. Pura, exportada para teste. */
 function limitesPassados(d, alerta) {
@@ -125,7 +177,9 @@ async function usoPorOrgao(db) {
     return linhas.sort((a, b) => (b.acoes30d || 0) - (a.acoes30d || 0));
 }
 const lerAlerta = async (db) => (await db.collection('platformConfig').doc('custos').get()).data() || {};
+const lerPrecos = (cfg) => (Object.assign(Object.assign({}, exports.PRECOS_PADRAO), (cfg.precos || {})));
 exports.platformUso = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120 }, async (request) => {
+    var _a;
     const ator = await (0, helpers_1.assertPlatformAdmin)(request);
     const db = admin.firestore();
     const p = request.data || {};
@@ -143,6 +197,18 @@ exports.platformUso = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSec
         await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_USAGE_ALERT_SET', alerta);
         return { success: true };
     }
+    if (p.action === 'salvarPrecos') {
+        const precos = {};
+        for (const k of Object.keys(exports.PRECOS_PADRAO)) {
+            const n = Number((_a = p.precos) === null || _a === void 0 ? void 0 : _a[k]);
+            if (!Number.isFinite(n) || n <= 0 || n > 1000)
+                throw new https_1.HttpsError('invalid-argument', 'Use números maiores que zero (até 1000).');
+            precos[k] = n;
+        }
+        await db.collection('platformConfig').doc('custos').set({ precos: Object.assign(Object.assign({}, precos), { por: ator.name, em: firestore_1.FieldValue.serverTimestamp() }) }, { merge: true });
+        await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_USAGE_PRICES_SET', precos);
+        return { success: true };
+    }
     if (p.action !== 'painel')
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     let bancoErro = null;
@@ -153,7 +219,12 @@ exports.platformUso = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSec
         usoPorOrgao(db), lerAlerta(db),
     ]);
     const iso = (v) => ((v === null || v === void 0 ? void 0 : v.toDate) ? v.toDate().toISOString() : null);
+    const precos = lerPrecos(cfg);
+    const resumo = (banco === null || banco === void 0 ? void 0 : banco.length) ? resumirUso(banco, precos) : null;
     return {
+        precos: { leitura: precos.leitura, escrita: precos.escrita, exclusao: precos.exclusao, dolar: precos.dolar },
+        precosAjustados: cfg.precos ? { por: cfg.precos.por || null, em: iso(cfg.precos.em) } : null,
+        resumo,
         geradoEm: new Date().toISOString(),
         cotaGratis: exports.COTA_GRATIS,
         niveis: exports.NIVEIS_USO,
@@ -161,7 +232,7 @@ exports.platformUso = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSec
         bancoErro: (0, googleApi_1.noEmulador)() ? 'No emulador não há monitoramento do Google Cloud.' : bancoErro,
         funcoes,
         funcoesErro,
-        orgaos,
+        orgaos: repartirPorOrgao(orgaos, (resumo === null || resumo === void 0 ? void 0 : resumo.ultimos30d.leituras) || 0, (resumo === null || resumo === void 0 ? void 0 : resumo.custoReais) || 0),
         alerta: cfg.alerta ? { ativo: cfg.alerta.ativo !== false, leiturasDia: cfg.alerta.leiturasDia || 0, escritasDia: cfg.alerta.escritasDia || 0, por: cfg.alerta.por || null, em: iso(cfg.alerta.em) } : null,
         ultimoAviso: cfg.ultimo_aviso ? Object.assign(Object.assign({}, cfg.ultimo_aviso), { em: iso(cfg.ultimo_aviso.em) }) : null,
     };
