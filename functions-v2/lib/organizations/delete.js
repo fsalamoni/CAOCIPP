@@ -44,7 +44,7 @@ const ORG_SCOPED_COLLECTIONS = [
 async function isPlatformAdmin(request) {
     // Uma regra só (assertPlatformAdmin): acesso retirado vale aqui também.
     try {
-        await (0, helpers_1.assertPlatformAdmin)(request);
+        await (0, helpers_1.assertPlatformAdmin)(request, true);
         return true;
     }
     catch (_a) {

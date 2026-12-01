@@ -50,7 +50,7 @@ export async function isPlatformAdmin(
 ): Promise<boolean> {
     // Uma regra só (assertPlatformAdmin): acesso retirado vale aqui também.
     try {
-        await assertPlatformAdmin(request);
+        await assertPlatformAdmin(request, true);
         return true;
     } catch {
         return false;

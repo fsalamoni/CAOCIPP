@@ -5,6 +5,22 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Custos e segurança: avisos por ocorrência
+- Nova seção *Ocorrências* na Administração da plataforma: custo acima da
+  franquia, rotina que falhou, acesso negado ao painel e ações sensíveis de
+  super-admin viram ocorrências com gravidade (crítica, alta, média, baixa).
+  Alta e crítica avisam na hora no sino e por e-mail; médias repetidas sobem de
+  gravidade ou avisam em conjunto. Ver [OCORRENCIAS.md](./OCORRENCIAS.md).
+- O sensor de uso passou de diário para a cada hora (últimas 24 h), com
+  degraus automáticos; o alerta diário por e-mail virou *Limite próprio de uso*.
+- *Custos e uso* mostra o motivo real quando o Google Cloud não entrega os
+  números, em vez de ficar vazia.
+- Publicação publica só o que mudou desde a última que deu certo e apaga
+  imagens antigas das funções; falhas de publicação e de testes no `main` abrem
+  issue no GitHub. Dependabot mensal e agrupado.
+- Paginação do banco e carregamento por aba ligados por padrão (leem menos do
+  banco). Removidas bibliotecas sem uso (three, Stripe, react-leaflet).
+
 ### 01/12/2026 — Fluxo Recursal
 - Novo módulo, para qualquer órgão, desligado por padrão: Painel (kanban) e
   Planilha dos casos recursais. Cada caso é um processo eletrônico de um tipo

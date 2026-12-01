@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { registrarOcorrencia } from '../platform/ocorrencias';
 
 /**
  * Rotinas agendadas do SIGO: catálogo e registro de cada execução em
@@ -13,7 +14,7 @@ export const ROTINAS: Record<string, { nome: string; agenda: string; horas: numb
     checkPartnershipNoticeDeadlines: { nome: 'Prazos de aviso das parcerias', agenda: 'Todo dia, 3h', horas: 24 },
     autoEscalateStalledUrgent: { nome: 'Escalonamento de urgentes parados', agenda: 'Todo dia, 7h', horas: 24 },
     secretariaAlertaPrazos: { nome: 'Processo Eletrônico: prazos, decursos e limpeza', agenda: 'Todo dia, 7h', horas: 24 },
-    verificarUsoDiario: { nome: 'Alerta de uso do banco', agenda: 'Todo dia, 6h', horas: 24 },
+    verificarUsoDiario: { nome: 'Sensor de uso e custo (banco e funções, últimas 24 h)', agenda: 'A cada hora', horas: 1 },
 };
 
 const HISTORICO = 10;
@@ -45,6 +46,11 @@ export function comRegistro<E>(chave: string, corpo: (evento: E) => Promise<unkn
             await corpo(evento);
         } catch (e) {
             await gravar(chave, inicio, e || 'falha').catch(() => undefined);
+            await registrarOcorrencia({
+                chave: `rotina:${chave}`, categoria: 'rotinas', gravidade: 'alta',
+                titulo: `A rotina "${ROTINAS[chave]?.nome || chave}" falhou`,
+                detalhe: String((e as Error)?.message || e || 'falha').slice(0, 500),
+            });
             throw e;
         }
         await gravar(chave, inicio, null).catch((e) => console.warn('[rotinas] registro falhou', chave, e));

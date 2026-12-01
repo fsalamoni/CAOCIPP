@@ -167,11 +167,26 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
 ### Fluxo
 
 1. Trabalhe num branch e abra um pull request para `main`.
-2. O **CI** (`.github/workflows/ci.yml`) roda lint, typecheck e os dois builds.
+2. O **CI** (`.github/workflows/ci.yml`) roda lint, typecheck, testes, regras
+   no emulador e os dois builds. Commit novo no mesmo PR cancela a rodada
+   antiga. Se o CI falhar num push em `main`, abre (ou comenta) a issue
+   "Testes falharam no main".
 3. Ao fazer merge em `main`, o workflow **Deploy to Firebase**
-   (`.github/workflows/deploy.yml`) publica hosting, functions, regras e índices
-   no projeto `protagonista-rpg`. Também pode ser disparado à mão
-   (*Actions → Deploy to Firebase → Run workflow*).
+   (`.github/workflows/deploy.yml`) publica **só o que mudou** desde a última
+   publicação que deu certo, no projeto `protagonista-rpg`:
+   - `functions-v2/` (fora `test/` e `.md`) → functions;
+   - `src/`, `public/`, `index.html`, configuração do Vite/Tailwind e
+     `package*.json` → hosting;
+   - `firestore.rules` / `firestore.indexes.json` → firestore;
+   - `storage.rules` → storage;
+   - mudança em `firebase.json` ou no próprio `deploy.yml` → tudo.
+   Mudança só em documentação não publica nada. O disparo à mão
+   (*Actions → Deploy to Firebase → Run workflow*) publica tudo.
+   Motivo: cada publicação das functions reconstrói as ~93 funções no Cloud
+   Build e guarda imagens no Artifact Registry, o que custa. Depois de publicar
+   as functions, o workflow aplica uma limpeza de imagens antigas (3 dias).
+   Se a publicação falhar, abre (ou comenta) a issue "Publicação em produção
+   falhou". Ver [OCORRENCIAS.md](./OCORRENCIAS.md).
 4. Confira em <https://sigo-caocipp.web.app>.
 
 ### Segredos do repositório (GitHub → Settings → Secrets and variables → Actions)
@@ -187,11 +202,8 @@ Sem os obrigatórios, o deploy termina verde **sem publicar nada**.
 
 ### Particularidades
 
-- **ID do site.** `firebase.json` declara o site `sigo`, que é reservado por
-  outro projeto. O workflow tenta `sigo`, `sigo-caocipp`, `sigo-mp-rs` e
-  `sigo-protagonista`, usa o primeiro disponível (hoje `sigo-caocipp`) e
-  reescreve o `firebase.json` só durante o deploy
-  (`.github/scripts/update-firebase-site.cjs`).
+- **ID do site.** `firebase.json` declara o site `sigo-caocipp` (o ID `sigo`
+  é reservado por outro projeto).
 - **Projeto compartilhado.** `protagonista-rpg` hospeda outros apps. As
   functions do SIGO usam o codebase `sigo` e o deploy roda em dois passos:
   hosting, functions e storage com `--force`; regras e índices do Firestore
@@ -199,10 +211,9 @@ Sem os obrigatórios, o deploy termina verde **sem publicar nada**.
   [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md#projeto-firebase-compartilhado-isolamento).
 - **Site legado.** `consultascao` serve `dist-redirect/` e redireciona tudo
   (301) para `https://sigo-caocipp.web.app`.
-- **Função agendada.** Antes do deploy, o workflow remove a função
-  `checkPartnershipNoticeDeadlines` e o job do Cloud Scheduler, se estiverem
-  órfãos, e o deploy os recria. A conta de serviço precisa do papel *Cloud
-  Scheduler Admin* — ver [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md).
+- **Funções agendadas.** O deploy cria e atualiza os jobs do Cloud Scheduler;
+  a conta de serviço precisa do papel *Cloud Scheduler Admin* — ver
+  [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md).
 - **Domínio próprio.** `*.web.app` não pode ser domínio personalizado de outro
   site. Para um endereço como `sigo.mp.rs.gov.br`, é preciso registrar o
   domínio e associá-lo ao site `sigo-caocipp` no console do Firebase, além de
@@ -213,9 +224,8 @@ Sem os obrigatórios, o deploy termina verde **sem publicar nada**.
 ```bash
 npx firebase login
 npm --prefix functions-v2 run build:local && npm run build
-CREATED_SITE=sigo-caocipp node .github/scripts/update-firebase-site.cjs   # troca "sigo" no firebase.json
-npx firebase deploy --only hosting,functions,firestore --project protagonista-rpg
-git checkout firebase.json                                                # não commitar a troca
+npx firebase deploy --only hosting,functions --project protagonista-rpg --force
+npx firebase deploy --only firestore --project protagonista-rpg   # sem --force: não apaga índices de outros apps
 ```
 
 ---

@@ -10,6 +10,7 @@ import {
 } from '@/lib/platformAdminSections';
 import PlatformOverview from '@/components/admin/PlatformOverview';
 import CostsPanel from '@/components/admin/CostsPanel';
+import OcorrenciasPanel from '@/components/admin/OcorrenciasPanel';
 import FeatureFlagsPanel from '@/components/admin/FeatureFlagsPanel';
 import PlatformAdminsPanel from '@/components/admin/PlatformAdminsPanel';
 import BrandingPanel from '@/components/admin/BrandingPanel';
@@ -47,6 +48,7 @@ const SECTION_COMPONENTS = {
     footprint: FootprintPanel,
     datatools: DataToolsPanel,
     costs: CostsPanel,
+    ocorrencias: OcorrenciasPanel,
 };
 
 const GROUPS = PLATFORM_GROUPS

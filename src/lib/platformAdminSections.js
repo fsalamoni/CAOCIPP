@@ -9,7 +9,7 @@
 
 import {
     Settings, Flag, Mail, Building2, Users, ShieldCheck, Gavel, Activity,
-    HeartPulse, SlidersHorizontal, HardDrive, Wrench, DollarSign, Palette, Megaphone, Lock, DatabaseBackup,
+    HeartPulse, SlidersHorizontal, HardDrive, Wrench, DollarSign, Palette, Megaphone, Lock, DatabaseBackup, Siren,
 } from 'lucide-react';
 
 export { searchAdminSections as searchPlatformSections } from './adminSections.js';
@@ -64,6 +64,11 @@ export const PLATFORM_SECTIONS = [
         keywords: 'secretaria processo eletrônico suspender reativar ritos unidades',
     },
     {
+        key: 'ocorrencias', group: 'operacao', label: 'Ocorrências', icon: Siren,
+        description: 'O que pediu atenção na plataforma (custos acima da franquia, rotina que falhou, acesso negado, novo super-admin), por gravidade, com aviso no sino e por e-mail quando é alta ou crítica.',
+        keywords: 'ocorrências incidentes alertas avisos gravidade crítica alta média baixa custos uso falha rotina segurança acesso negado notificação e-mail sino teste',
+    },
+    {
         key: 'seguranca', group: 'operacao', label: 'Central de segurança', icon: Lock,
         description: 'Checklist com pontuação (cópia do banco, código por e-mail, quem administra), revisão de acessos e auditoria da administração com exportação.',
         keywords: 'segurança proteção checklist pontuação score backup cópia pitr app check chave api 2fa dois fatores auditoria exportar csv acessos revisão',
@@ -105,7 +110,7 @@ export const PLATFORM_SECTIONS = [
     },
     {
         key: 'costs', group: 'dados', label: 'Custos e uso', icon: DollarSign,
-        description: 'Uso do banco e das funções por dia contra a cota gratuita, uso por órgão, alerta diário por e-mail e o custo em reais do faturamento.',
+        description: 'Uso do banco e das funções por dia contra a cota gratuita, uso por órgão, limite próprio de uso e o custo em reais do faturamento.',
         keywords: 'dinheiro gastos faturamento billing bigquery reais uso consumo leituras gravações cota gratuita orçamento alerta tendência órgão',
     },
 ];

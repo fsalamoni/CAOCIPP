@@ -39,6 +39,7 @@
 | [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md) | Regras do Firestore, autenticação, autorização, LGPD, decisões de segurança por módulo |
 | [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md) | Ambiente local, emuladores, convenções, verificação, deploy |
 | [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md) | Permissões do Google Cloud exigidas pelo deploy automático |
+| [OCORRENCIAS.md](./OCORRENCIAS.md) | Ocorrências da plataforma: gravidades, avisos por fato (custo, rotinas, segurança), publicação só do que mudou e o que configurar no Google e no GitHub |
 | [DESIGN_SYSTEM_V2.md](./DESIGN_SYSTEM_V2.md) | Padrão visual atual (V2, minimalista) e como construir telas novas |
 | [DESIGN_SYSTEM_REFERENCE.md](./DESIGN_SYSTEM_REFERENCE.md) | Padrão visual anterior (V1), que só volta a valer se a flag `frontend_v2` for desligada |
 

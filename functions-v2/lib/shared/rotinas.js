@@ -5,6 +5,7 @@ exports.comRegistro = comRegistro;
 exports.situacaoRotina = situacaoRotina;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
+const ocorrencias_1 = require("../platform/ocorrencias");
 /**
  * Rotinas agendadas do SIGO: catálogo e registro de cada execução em
  * `platformRoutines/{chave}` (só as Functions escrevem; o painel lê pela
@@ -17,7 +18,7 @@ exports.ROTINAS = {
     checkPartnershipNoticeDeadlines: { nome: 'Prazos de aviso das parcerias', agenda: 'Todo dia, 3h', horas: 24 },
     autoEscalateStalledUrgent: { nome: 'Escalonamento de urgentes parados', agenda: 'Todo dia, 7h', horas: 24 },
     secretariaAlertaPrazos: { nome: 'Processo Eletrônico: prazos, decursos e limpeza', agenda: 'Todo dia, 7h', horas: 24 },
-    verificarUsoDiario: { nome: 'Alerta de uso do banco', agenda: 'Todo dia, 6h', horas: 24 },
+    verificarUsoDiario: { nome: 'Sensor de uso e custo (banco e funções, últimas 24 h)', agenda: 'A cada hora', horas: 1 },
 };
 const HISTORICO = 10;
 async function gravar(chave, inicio, erro) {
@@ -32,12 +33,18 @@ async function gravar(chave, inicio, erro) {
 /** Envolve o corpo de uma rotina agendada: grava início, duração e resultado. */
 function comRegistro(chave, corpo) {
     return async (evento) => {
+        var _a;
         const inicio = Date.now();
         try {
             await corpo(evento);
         }
         catch (e) {
             await gravar(chave, inicio, e || 'falha').catch(() => undefined);
+            await (0, ocorrencias_1.registrarOcorrencia)({
+                chave: `rotina:${chave}`, categoria: 'rotinas', gravidade: 'alta',
+                titulo: `A rotina "${((_a = exports.ROTINAS[chave]) === null || _a === void 0 ? void 0 : _a.nome) || chave}" falhou`,
+                detalhe: String((e === null || e === void 0 ? void 0 : e.message) || e || 'falha').slice(0, 500),
+            });
             throw e;
         }
         await gravar(chave, inicio, null).catch((e) => console.warn('[rotinas] registro falhou', chave, e));

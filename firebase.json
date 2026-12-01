@@ -32,7 +32,7 @@
             ]
         },
         {
-            "site": "sigo",
+            "site": "sigo-caocipp",
             "public": "dist",
             "ignore": [
                 "firebase.json",

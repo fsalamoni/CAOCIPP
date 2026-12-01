@@ -147,6 +147,10 @@ const saLogin = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:
 }).then((x) => x.json());
 const saTok = { uid: sa.uid, token: saLogin.idToken };
 assert.equal(await pedir(saTok, 'GET', 'platformConfig/emailProvider'), 200, 'super-admin lê a config');
+// Ocorrências: só as Functions leem e escrevem (o painel lê pela função).
+await semear('platformOcorrencias/teste', { titulo: 'x', status: 'aberta' });
+assert.equal(await pedir(saTok, 'GET', 'platformOcorrencias/teste'), 403, 'ocorrências fechadas ao navegador, até para super-admin');
+assert.equal(await pedir(estranho, 'PATCH', 'platformOcorrencias/teste', { fields: { status: { stringValue: 'resolvida' } } }), 403, 'ninguém resolve ocorrência pelo navegador');
 await semear(`platformAdmins/${sa.uid}`, { active: false });
 assert.equal(await pedir(saTok, 'GET', 'platformConfig/emailProvider'), 403, 'acesso retirado vale na hora');
 
