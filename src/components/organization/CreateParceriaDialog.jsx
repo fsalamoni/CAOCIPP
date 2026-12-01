@@ -145,7 +145,7 @@ export default function CreateParceriaDialog({ open, setOpen, organization, memb
                                     <SelectValue placeholder="Selecione o responsável (opcional)" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <ItensResponsavel orgId={organization?.id} members={members} rotulo={(m) => <>{m.user_name} {m.function && `(${m.function})`}</>} />
+                                    <ItensResponsavel orgId={organization?.id} members={members} />
                                 </SelectContent>
                             </Select>
                         </div>

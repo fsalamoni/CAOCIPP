@@ -110,7 +110,7 @@ export default function UserDetail({ uid, onBack }) {
                         {f.bloqueio ? <Selo tom="perigo"><Ban className="w-3.5 h-3.5" aria-hidden />Bloqueada no SIGO</Selo> : <Selo tom="ok">Ativa</Selo>}
                         {f.super_admin && <Selo><ShieldCheck className="w-3.5 h-3.5" aria-hidden />Super-admin</Selo>}
                     </div>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 break-all">{f.email || 'sem e-mail'}{f.funcao ? ` · ${f.funcao}` : ''}</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 break-all">{f.email || 'sem e-mail'}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
                     {f.bloqueio ? (

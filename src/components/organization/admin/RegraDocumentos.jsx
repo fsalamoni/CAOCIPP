@@ -20,7 +20,7 @@ const REDIGE = [
 ];
 const APROVA = [
     ['gestor', 'Quem gere uma unidade onde o responsável está lotado'],
-    ['decisoria', 'Quem tem a função decisória'],
+    ['decisoria', 'Quem tem a função decisória ou gere uma unidade que decide (gabinete)'],
     ['membros', 'Qualquer membro do órgão'],
 ];
 const ASSINA = [

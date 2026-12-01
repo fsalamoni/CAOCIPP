@@ -334,6 +334,7 @@ function EditFunctionDialog({ member, organizationId }) {
               <option value="assessoria">Assessoria</option>
               <option value="secretaria">Secretaria</option>
               <option value="decisória">Decisória</option>
+              {!['', 'assessoria', 'secretaria', 'decisória'].includes(functionValue) && <option value={functionValue}>{functionValue} (antiga, escolha uma da lista)</option>}
             </select>
           </div>
           <Button type="submit" className="w-full" disabled={isUpdating}>

@@ -48,6 +48,14 @@ await chamar('joinOrganization', { inviteCode: 'OUTRO1' });
 assert.equal((await db.doc(`userOrganizations/${contas.beto}_orgg`).get()).data().function, 'Membro');
 console.log('ok 1: o Perfil não dá função no órgão');
 
+// 1b) Quem saiu do órgão e continua lotado não conta: nem para designar, nem para avisar.
+const { lotacoesAtivas } = req('./lib/secretaria/avisosEquipe');
+await db.doc(`userOrganizations/${contas.pro}_orgf`).update({ active: false });
+const lots = [{ uid: contas.pro, gestor: true, atribuicao: '' }, { uid: contas.rita, gestor: false, atribuicao: 'Analista' }];
+assert.deepEqual((await lotacoesAtivas(db, 'orgf', lots)).map((l) => l.uid), [contas.rita]);
+await db.doc(`userOrganizations/${contas.pro}_orgf`).update({ active: true });
+console.log('ok 1b: lotação de quem saiu não conta');
+
 // 2) Regra "decisória": quem gere o gabinete aprova; o membro sem função não.
 await db.doc('organizations/orgf').update({ documentosRegistros: { processes: { enabled: true, fases_aprovacao: ['Em revisão'], quem_aprova: 'decisoria' } } });
 await db.doc('processes/pf2').set({ organization_id: 'orgf', process_number: '10/2026', subject: 'Em revisão', status: 'Em revisão', analysis_start_date: hoje, review_submission_date: hoje, responsible_user_id: contas.rita, entry_date: hoje, activity_log: [] });
@@ -99,10 +107,19 @@ try {
     await page.waitForTimeout(300);
     await page.mouse.up();
     await page.locator('#assessor-select').click({ timeout: 30000 }).catch(erro(page, 'dialogo'));
-    await page.getByRole('option', { name: /Rita Assessora/ }).waitFor({ timeout: 30000 }).catch(erro(page, 'opcao'));
+    await page.getByRole('option', { name: /Rita Assessora · Analista/ }).waitFor({ timeout: 30000 }).catch(erro(page, 'opcao'));
     assert.equal(await page.getByRole('option', { name: /Beto/ }).count(), 0);
     await page.screenshot({ path: `${SHOTS}/funcao-assessores-pc.png` });
-    console.log('ok 4: assessores pela lotação no Kanban');
+    console.log('ok 4: assessores pela lotação no Kanban, com a atribuição');
+
+    // 5) Início mostra a lotação da pessoa no lugar da função antiga.
+    await page.keyboard.press('Escape');
+    await entrar(page, 'rita@fun.dev');
+    await page.goto(`${SITE}/Dashboard`);
+    await page.getByText('Sua lotação:').first().waitFor({ timeout: 60000 }).catch(erro(page, 'inicio'));
+    await page.getByText('Assessoria · Analista').first().waitFor({ timeout: 30000 });
+    await page.screenshot({ path: `${SHOTS}/funcao-inicio-pc.png` });
+    console.log('ok 5: início mostra a lotação');
     await page.close();
 } finally {
     await browser.close();

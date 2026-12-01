@@ -284,7 +284,7 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
                   <SelectValue placeholder="Selecione o responsável" />
                 </SelectTrigger>
                 <SelectContent>
-                  <ItensResponsavel orgId={organization?.id} members={members} rotulo={(member) => <>{member.user_name} {member.function && `(${member.function})`}</>} />
+                  <ItensResponsavel orgId={organization?.id} members={members} />
                 </SelectContent>
               </Select>
             </div>

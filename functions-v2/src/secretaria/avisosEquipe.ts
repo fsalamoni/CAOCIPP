@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { Fase, ehParte, lotacoesDe, unidadeDecide } from '../shared/secretaria';
+import { Fase, Lotacao, ehParte, lotacoesDe, unidadeDecide } from '../shared/secretaria';
+import { vinculoBloqueado } from '../shared/vinculo';
 import { destinatariosDoAviso } from '../shared/efeitosFase';
 import { sendEmail } from '../shared/email';
 import { APP_URL } from './autos';
@@ -37,6 +38,16 @@ export function prefDe(prefs: unknown): PrefAvisos {
 }
 
 interface Pessoa { uid: string; email: string; nome: string; pref: PrefAvisos }
+
+/**
+ * Lotações de quem ainda é membro ativo do órgão. Quem saiu continua na equipe
+ * até a gestão tirar (a tela avisa), mas não é designado nem conta como gestor.
+ */
+export async function lotacoesAtivas(db: admin.firestore.Firestore, orgId: string, lotacoes: Lotacao[]): Promise<Lotacao[]> {
+    if (!lotacoes.length) return [];
+    const mems = await db.getAll(...lotacoes.map((l) => db.collection('userOrganizations').doc(`${l.uid}_${orgId}`)));
+    return lotacoes.filter((_, i) => !vinculoBloqueado(mems[i].data()));
+}
 
 /** Membros ativos do órgão com os uids dados, com e-mail e preferência de aviso. */
 async function pessoas(db: admin.firestore.Firestore, orgId: string, uids: string[]): Promise<Pessoa[]> {
@@ -130,7 +141,7 @@ export async function avisarEntradaNaFase(c: Contexto, fase: Fase, unidadeId: st
     const para = fase.aviso?.para;
     const unidade = c.unidades.find((u) => u.id === unidadeId);
     if (!para || para === 'ninguem' || !unidade) return;
-    const uids = destinatariosDoAviso(para, lotacoesDe(unidade), proc.responsavel_uid ? String(proc.responsavel_uid) : null);
+    const uids = destinatariosDoAviso(para, await lotacoesAtivas(c.db, c.orgId, lotacoesDe(unidade)), proc.responsavel_uid ? String(proc.responsavel_uid) : null);
     const recado = fase.aviso?.mensagem || '';
     const onde = remessa ? `chegou em ${unidade.nome}, na fase ${fase.nome}` : `entrou na fase ${fase.nome}`;
     await notificarPessoas(c.db, c.orgId, semPartes(proc, uids), {

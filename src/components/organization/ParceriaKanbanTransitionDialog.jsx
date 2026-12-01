@@ -219,7 +219,7 @@ export default function ParceriaKanbanTransitionDialog({
                                     <SelectValue placeholder="Selecione o assessor..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <ItensResponsavel orgId={orgId} members={assessors} rotulo={(m) => <>{m.user_name} {m.function ? `(${m.function})` : ''}</>} />
+                                    <ItensResponsavel orgId={orgId} members={assessors} />
                                 </SelectContent>
                             </Select>
                             {assessors.length === 0 && (
