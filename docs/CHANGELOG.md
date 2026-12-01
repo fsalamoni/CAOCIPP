@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Publicação e Dependabot sem falhas falsas
+- Publicar tudo à mão (*Run workflow*) parava em "Quota Exceeded" da API do
+  Cloud Functions; agora o passo tenta de novo até 3 vezes.
+- Dependabot deixa de abrir PRs para a pasta "Repositório original" (cópia
+  antiga) e de propor pdfmake 0.3, xmldom 0.9 e firebase-admin 14, que quebram o
+  build das funções.
+
 ### 01/12/2026 — Membros provisórios
 - Nomes de pessoas sem conta (das planilhas importadas, por exemplo) viram membros
   provisórios: podem ser lotados e ser responsáveis por processos, não entram e não

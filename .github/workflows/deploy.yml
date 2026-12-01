@@ -238,7 +238,15 @@ jobs:
           ALVOS="${ALVOS#,}"
           if [ -n "$ALVOS" ]; then
             echo "Publicando: $ALVOS"
-            npx firebase deploy --only "$ALVOS" --project protagonista-rpg --non-interactive --force $TOKEN_ARGS
+            # Publicar tudo de uma vez (Run workflow) passa da cota de escrita da API
+            # do Cloud Functions ("Quota Exceeded"). A cota volta em um minuto, e a CLI
+            # pula as funções que já estão iguais: tenta de novo até 3 vezes.
+            for TENTATIVA in 1 2 3; do
+              if npx firebase deploy --only "$ALVOS" --project protagonista-rpg --non-interactive --force $TOKEN_ARGS; then break; fi
+              if [ "$TENTATIVA" = 3 ]; then exit 1; fi
+              echo "::warning title=Publicação::Tentativa $TENTATIVA falhou; nova tentativa em 90 s (cota da API das funções)."
+              sleep 90
+            done
           fi
           if [ "$FS" = true ]; then
             echo "Publicando: firestore"

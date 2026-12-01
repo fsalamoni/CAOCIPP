@@ -92,7 +92,17 @@ do banco incluem o uso deles.
 - Bibliotecas: o Dependabot (`.github/dependabot.yml`) abre um PR por mês por
   área, agrupado, só com versões menores e correções. Falha de segurança
   conhecida gera PR assim que o GitHub publica o alerta, se as atualizações de
-  segurança estiverem ligadas no repositório.
+  segurança estiverem ligadas no repositório. A pasta "Repositório original"
+  (cópia antiga, fora do app) fica de fora (`exclude-paths`). pdfmake, xmldom
+  (0.x, que mudam a forma de uso na versão menor) e firebase-admin 14 (que o
+  firebase-functions atual não aceita) ficam fora até um PR próprio.
+- Quando o GitHub não consegue corrigir uma falha de segurança sem quebrar outra
+  biblioteca, o próprio Dependabot registra uma execução com falha
+  (`security_update_not_possible`). Isso não afeta CI nem publicação: some quando
+  a biblioteca de cima lançar a correção.
+- Publicar tudo de uma vez pode bater na cota de escrita da API do Cloud
+  Functions ("Quota Exceeded"); o passo de publicação tenta de novo até 3 vezes,
+  com 90 s de intervalo, e a CLI pula as funções que já estão iguais.
 
 ## O que precisa ser feito fora do código (uma vez)
 
