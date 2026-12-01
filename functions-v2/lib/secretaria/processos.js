@@ -778,10 +778,10 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
         });
         return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
     }
-    if (p.action === 'importarLote') {
+    if (p.action === 'importarLote' || p.action === 'ampliarListas') {
         if (!(0, fluxoRecursal_1.configDe)(c.org).tipos.includes(String(p.tipo_id || '')))
             throw new https_1.HttpsError('failed-precondition', 'Escolha um tipo de processo do Fluxo Recursal');
-        return (0, importarFluxo_1.importarLote)(c, p);
+        return (p.action === 'importarLote' ? importarFluxo_1.importarLote : importarFluxo_1.ampliarListas)(c, p);
     }
     if (p.action === 'vinculados') {
         // Processos ligados a um registro de outro módulo (ou derivados de outro

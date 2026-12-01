@@ -112,7 +112,7 @@ const MAX_VERSOES = 20;
  * Guarda a versão atual de um rito ou modelo em `versoes/{n}` antes de
  * sobrescrever, para o admin poder voltar atrás. Só os campos editáveis.
  */
-async function guardarVersao(ref: admin.firestore.DocumentReference, atual: admin.firestore.DocumentData, campos: string[]) {
+export async function guardarVersao(ref: admin.firestore.DocumentReference, atual: admin.firestore.DocumentData, campos: string[]) {
     const n = Number(atual.versao) || 1;
     const dados: Record<string, unknown> = { versao: n, salvo_em: atual.updated_at || atual.created_at || null, salvo_por: atual.updated_by || atual.created_by || null };
     for (const k of campos) if (atual[k] !== undefined) dados[k] = atual[k];
@@ -122,7 +122,7 @@ async function guardarVersao(ref: admin.firestore.DocumentReference, atual: admi
 }
 const CAMPOS_RITO = ['nome', 'descricao', 'fases', 'exigir_tipo'];
 /** Tipo de processo: o que o editor do tipo grava (a versão é aberta no editor, não restaurada direto). */
-const CAMPOS_TIPO = ['nome', 'sigla', 'descricao', 'rito_id', 'formulario', 'numeracao', 'pode_nascer_de', 'sigilo_padrao', 'urgente', 'unidade_inicial', 'orgao_id', 'cria_registro'];
+export const CAMPOS_TIPO = ['nome', 'sigla', 'descricao', 'rito_id', 'formulario', 'numeracao', 'pode_nascer_de', 'sigilo_padrao', 'urgente', 'unidade_inicial', 'orgao_id', 'cria_registro'];
 /** `conteudo` é o mapa antigo; `conteudo_json`, o texto do editor em JSON (shared/arquivo.ts). */
 const CAMPOS_MODELO = ['nome', 'tipo_documento', 'descricao', 'conteudo', 'conteudo_json'];
 

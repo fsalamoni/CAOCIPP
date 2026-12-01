@@ -41,7 +41,7 @@ import { ativoNoOrgao, colunaDaFase, configDe, documentosDesligados, ocultoNasLi
 import { formatPersonName } from '../shared/normalization';
 import { fireOrgWebhook } from '../shared/webhooks';
 import { avisarPartesDoMovimento } from './portalAvisos';
-import { importarLote } from './importarFluxo';
+import { ampliarListas, importarLote } from './importarFluxo';
 import { nomeOrgao } from '../shared/orgaos';
 import { julgamentoPendente } from '../shared/sessoes';
 import { lerOrgaos } from './orgaos';
@@ -68,7 +68,7 @@ interface ProcRequest {
     action: 'listar' | 'obter' | 'autuar' | 'tramitar' | 'atribuir' | 'avancarFase' | 'alterarStatus'
         | 'abrirPendencia' | 'resolverPendencia' | 'abrirPrazo' | 'abrirCronograma' | 'encerrarPrazo' | 'prorrogarPrazo' | 'devolverPrazo' | 'convidarParte' | 'revogarParte'
         | 'marcarAcao' | 'concluirOrientacao' | 'contadores' | 'alterarDados' | 'urgencia' | 'expedirComunicacao' | 'tornarSemEfeito'
-        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo' | 'importarLote';
+        | 'excluir' | 'restaurar' | 'excluidos' | 'excluirDefinitivo' | 'emitirCertidao' | 'vinculados' | 'indice' | 'devolverMinuta' | 'listarFluxo' | 'importarLote' | 'ampliarListas';
     /** devolverMinuta: a minuta que volta para correção e o que corrigir (fica na minuta e no registro interno, nunca nos autos). */
     docId?: string;
     correcao?: string;
@@ -847,9 +847,9 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
         return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
     }
 
-    if (p.action === 'importarLote') {
+    if (p.action === 'importarLote' || p.action === 'ampliarListas') {
         if (!configDe(c.org).tipos.includes(String((p as { tipo_id?: unknown }).tipo_id || ''))) throw new HttpsError('failed-precondition', 'Escolha um tipo de processo do Fluxo Recursal');
-        return importarLote(c, p as unknown as Record<string, unknown>);
+        return (p.action === 'importarLote' ? importarLote : ampliarListas)(c, p as unknown as Record<string, unknown>);
     }
 
     if (p.action === 'vinculados') {

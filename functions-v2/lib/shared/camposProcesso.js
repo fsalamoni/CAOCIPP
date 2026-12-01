@@ -50,7 +50,7 @@ const COM_OPCOES = ['lista', 'multipla'];
 /** Campos que podem decidir se outro aparece. */
 const CONDICIONANTES = ['lista', 'multipla', 'sim_nao'];
 exports.MAX_CAMPOS = 40;
-exports.MAX_OPCOES = 30;
+exports.MAX_OPCOES = 100;
 const USOS = ['opcional', 'obrigatorio', 'oculto'];
 /** Campos padrão do "Novo processo". Os de escolha (sigilo, urgência, unidade) só se mostram ou não. */
 exports.PADROES = ['assunto', 'descricao', 'partes', 'origem', 'sigilo', 'urgencia', 'unidade'];

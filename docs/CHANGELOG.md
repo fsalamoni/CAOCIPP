@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Importar a base sem trocar os nomes da planilha
+- Valores de lista (recurso ou peça, área, posição) entram como estão na planilha: só o
+  mesmo nome (maiúscula, acento ou espaço) usa a opção existente; os demais são
+  acrescentados à lista do tipo antes de importar (`ampliarListas`). Fim das sugestões
+  por nome parecido.
+- Coluna opcional "Fase no fluxo" decide a fase do caso; a situação original vai ao
+  histórico sem mudança. Contagens por caso, não por linha.
+- Listas de dados do tipo de processo: até 100 opções (eram 30).
+
 ### 01/12/2026 — Pasta "Repositório original" fora do Git
 - A cópia de segurança antiga saiu do repositório (fica no histórico do Git e na
   máquina do mantenedor, agora no `.gitignore`). Ela gerava cerca de 20 PRs do
