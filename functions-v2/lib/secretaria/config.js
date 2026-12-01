@@ -205,12 +205,7 @@ async function exigirIntegracoes(c, usados, antes) {
 function membrosDaTela(memSnap, veEmail) {
     return memSnap.docs.filter((d) => d.data().active !== false).map((d) => {
         const m = d.data();
-        return {
-            uid: String(m.user_id || d.id.split('_')[0]),
-            nome: String(m.user_name || (veEmail && m.user_email) || 'Membro'),
-            email: veEmail ? String(m.user_email || '') : '',
-            funcao: String(m.function || ''),
-        };
+        return Object.assign({ uid: String(m.user_id || d.id.split('_')[0]), nome: String(m.user_name || (veEmail && m.user_email) || 'Membro'), email: veEmail ? String(m.user_email || '') : '', funcao: String(m.function || '') }, (m.provisorio === true ? { provisorio: true } : {}));
     });
 }
 /** Unidades vivas como as telas as mostram: equipe, papéis resolvidos e, para quem gere, os pedidos de lotação. */

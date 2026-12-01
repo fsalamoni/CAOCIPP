@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { secProcesso } from '@/services/secretariaService';
+import { membrosProvisorios } from '@/services/functionsService';
 import { parseSpreadsheetSheets } from '@/lib/spreadsheet';
 import { ARQUIVAR, LOTE, brutosDoCampo, colunaDoProcesso, consolidar, distintos, montarCaso, norm, sugerirMembro, sugerirOpcao, valorTraduzido } from '@/lib/importarBase';
 import { casarColunas } from './ImportarCasos';
@@ -106,6 +107,23 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
             setAndamento({ ...st });
         }
         qc.invalidateQueries({ queryKey: ['sec-processos', orgId] });
+    };
+
+    // Nomes sem membro viram membros provisórios, lotados nas unidades do rito (e na dos casos),
+    // para valerem como responsáveis; depois a gestão os torna definitivos em Membros.
+    const semMembro = nomes.filter((v) => !membroDe(v.valor));
+    const [criandoProv, setCriandoProv] = useState(false);
+    const criarProvisorios = async () => {
+        setCriandoProv(true); setErro('');
+        try {
+            const limpo = (v) => v.replace(/^dra?\.?\s+/i, '').trim();
+            const unidadesRito = [...new Set([unidadeId, ...fases.map((f) => f.unidade_id)].filter((id) => unidades.some((u) => u.id === id)))];
+            const r = await membrosProvisorios({ organizationId: orgId, action: 'criar', nomes: semMembro.map((v) => limpo(v.valor)), unidade_ids: unidadesRito });
+            const porNome = new Map(r.membros.map((m) => [norm(m.nome), m.uid]));
+            setRegras((rg) => ({ ...rg, responsaveis: { ...rg.responsaveis, ...Object.fromEntries(semMembro.map((v) => [norm(v.valor), porNome.get(norm(limpo(v.valor))) || ''])) } }));
+            await qc.invalidateQueries({ queryKey: ['sec-estado', orgId] });
+        } catch (e) { setErro(e?.message || 'Não foi possível criar os provisórios'); }
+        finally { setCriandoProv(false); }
     };
 
     const rodando = andamento && andamento.feitos < andamento.total && !andamento.parou;
@@ -220,13 +238,22 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
                         {nomes.length > 0 && (
                             <Passo titulo="4. Responsáveis">
                                 <p className="text-sm text-slate-600 dark:text-slate-300">Só vale quem está lotado na unidade do caso; os demais nomes ficam no histórico.</p>
+                                {semMembro.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                                        <Button type="button" size="sm" variant="outline" className="gap-2" onClick={criarProvisorios} disabled={criandoProv || !unidadeId}>
+                                            {criandoProv ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <UserPlus className="w-4 h-4" aria-hidden />}
+                                            Incluir {semMembro.length} {semMembro.length === 1 ? 'nome' : 'nomes'} sem membro como provisórios
+                                        </Button>
+                                        <span className="text-slate-600 dark:text-slate-300">Ficam lotados nas unidades do rito; em Membros, viram definitivos com o e-mail.</span>
+                                    </div>
+                                )}
                                 <div className="grid gap-1.5 sm:grid-cols-2 text-sm">
                                     {nomes.map((v) => (
                                         <label key={norm(v.valor)} className="flex items-center justify-between gap-2">
                                             <span className="truncate">{v.valor} <span className="text-slate-500">({v.n})</span></span>
                                             <select className={sel} value={membroDe(v.valor)} onChange={(e) => setRegras((r) => ({ ...r, responsaveis: { ...r.responsaveis, [norm(v.valor)]: e.target.value } }))}>
                                                 <option value="">Ninguém</option>
-                                                {membros.map((m) => <option key={m.uid} value={m.uid}>{m.nome}</option>)}
+                                                {membros.map((m) => <option key={m.uid} value={m.uid}>{m.nome}{m.provisorio ? ' (provisório)' : ''}</option>)}
                                             </select>
                                         </label>
                                     ))}

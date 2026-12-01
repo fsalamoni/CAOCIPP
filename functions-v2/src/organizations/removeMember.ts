@@ -63,11 +63,12 @@ export const removeMember = onCall<RemoveMemberRequest>(
             left_at: FieldValue.serverTimestamp()
         });
 
-        // 4. Update stats
-        const orgRef = db.collection('organizations').doc(organizationId);
-        await orgRef.update({
-            'stats.members_count': FieldValue.increment(-1)
-        });
+        // 4. Update stats (provisório nunca entrou na contagem)
+        if (targetMembershipSnap.data()?.provisorio !== true) {
+            await db.collection('organizations').doc(organizationId).update({
+                'stats.members_count': FieldValue.increment(-1)
+            });
+        }
 
         // 5. Audit log
         await db.collection('auditLogs').add({

@@ -48,6 +48,13 @@ export const updateMember = async (data) => {
     }
 };
 
+// Membros provisórios (só o nome): criar, anotar e-mail, ligar a um membro com conta.
+// data: { organizationId, action: 'criar'|'email'|'efetivar', nomes?, unidade_ids?, uid?, email?, membro_uid? }
+export const membrosProvisorios = async (data) => {
+    const result = await httpsCallable(functions, 'membrosProvisorios')(data);
+    return result.data;
+};
+
 // Define as permissões especiais de um membro (apenas o criador pode chamar).
 // permissions: mapa { [permissionKey]: boolean }.
 export const setMemberPermissions = async ({ organizationId, userIdToUpdate, permissions }) => {

@@ -137,6 +137,9 @@ try {
     await abaControle.locator('label', { hasText: 'Situação (vira fase ou arquivo)' }).locator('select').selectOption({ label: 'C: Providência' });
     await dlg.locator('label', { hasText: /^FINALIZADO/ }).locator('select').selectOption('__arquivar__');
     await dlg.locator('label', { hasText: /^PROMOTOR/ }).locator('select').selectOption({ label: `Fase: ${fases[3].nome}` });
+    // MARJORIE não é membro: vira membro provisório (lotado nas unidades do rito) e responsável.
+    await dlg.getByRole('button', { name: 'Incluir 1 nome sem membro como provisórios' }).click();
+    await dlg.locator('label', { hasText: /^MARJORIE/ }).locator('select option:checked', { hasText: 'Marjorie (provisório)' }).waitFor({ state: 'attached', timeout: 60000 });
     await foto(page, 'regras');
     await dlg.getByText(/^4 casos:/).waitFor();
     await dlg.getByRole('button', { name: /Importar 4 casos/ }).click();
@@ -152,7 +155,9 @@ try {
     assert.equal(p4.campos.find((c) => c.id === 'prazo_fatal').valor, '2026-12-20');
     assert.equal(p4.responsavel_uid, gus.uid, 'DR. GUSTAVO é o membro Gustavo');
     const p5 = (await porChave('50055555520268210005')).data();
-    assert.deepEqual([p5.fase_atual, p5.responsavel_uid], [fases[3].id, null]);
+    assert.equal(p5.fase_atual, fases[3].id);
+    const marjorie = (await db.collection('userOrganizations').where('organization_id', '==', 'org1').where('user_name', '==', 'Marjorie').get()).docs[0].data();
+    assert.deepEqual([marjorie.provisorio, p5.responsavel_uid], [true, marjorie.user_id], 'o provisório é o responsável');
     assert.equal((await porChave('50066666620268210006')).data().status, 'arquivado');
     assert.equal((await porChave('50011111120268210001')).data().status, 'em_tramitacao', 'o que já estava na base não muda');
 
@@ -162,6 +167,17 @@ try {
     await foto(page, 'arquivados');
     org = (await db.doc('organizations/org1').get()).data();
     assert.ok(org.fluxoRecursal.ativo);
+
+    // Membros: o provisório aparece marcado; "Tornar definitivo" anota o e-mail.
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=members`);
+    const linha = page.locator('tr', { hasText: 'Marjorie' });
+    await linha.getByText('provisório').waitFor({ timeout: 60000 });
+    await foto(page, 'membros');
+    await linha.getByRole('button', { name: 'Tornar Marjorie definitivo' }).click();
+    await dlg.getByLabel('E-mail da pessoa').fill('marjorie@teste.dev');
+    await foto(page, 'definitivo');
+    await dlg.getByRole('button', { name: 'Salvar e-mail' }).click();
+    await page.locator('tr', { hasText: 'Aguarda entrar com marjorie@teste.dev' }).waitFor({ timeout: 60000 });
 } finally {
     await browser.close();
 }
