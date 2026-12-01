@@ -1,7 +1,27 @@
 // Uso e custos: séries diárias e limites do alerta. Rodar: npm --prefix functions-v2 test
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { somarPorDia, limitesPassados } = require('../lib/platform/uso');
+const { somarPorDia, limitesPassados, resumirUso, repartirPorOrgao } = require('../lib/platform/uso');
+
+test('custo estimado: só o que passa da franquia diária, convertido em reais', () => {
+    const precos = { leitura: 0.06, escrita: 0.18, exclusao: 0.02, dolar: 5 };
+    const r = resumirUso([
+        { dia: '2026-11-29', leituras: 40000, escritas: 1000, exclusoes: 0 },
+        { dia: '2026-11-30', leituras: 150000, escritas: 30000, exclusoes: 0 },
+    ], precos);
+    // 100 mil leituras acima (0,06) + 10 mil gravações acima (0,018) = US$ 0,078
+    assert.ok(Math.abs(r.custoReais - 0.078 * 5) < 1e-9);
+    assert.deepEqual(r.ultimas24h, { leituras: 150000, escritas: 30000, exclusoes: 0 });
+    assert.equal(r.ultimos30d.leituras, 190000);
+    assert.ok(Math.abs(r.semFranquiaReais - ((190000 * 0.06 + 31000 * 0.18) / 100000) * 5) < 1e-9);
+});
+
+test('por órgão: total repartido pela parte nas ações; sem ações, zero', () => {
+    const r = repartirPorOrgao([{ acoes30d: 30 }, { acoes30d: 10 }, { acoes30d: null }], 1000, 8);
+    assert.deepEqual(r.map((o) => o.leiturasEstimadas), [750, 250, 0]);
+    assert.deepEqual(r.map((o) => o.custoEstimadoReais), [6, 2, 0]);
+    assert.equal(repartirPorOrgao([{ acoes30d: 0 }], 1000, 8)[0].parte, 0);
+});
 
 test('séries do Monitoring somadas por dia', () => {
     const m = somarPorDia([

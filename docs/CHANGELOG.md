@@ -13,6 +13,14 @@ cada mudança está nas mensagens de commit (`git log`).
   entrar pelo convite) ou ligar a um membro com conta; lotações e processos passam
   para a conta. Ver [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md#membros-provisórios).
 
+### 01/12/2026 — Custos e uso: uso atual e custo por órgão
+- *Uso atual do banco*: leituras, gravações e exclusões em 24 h, 7 e 30 dias, e
+  o custo do banco em 30 dias (real, com o faturamento ligado; senão estimado
+  acima da franquia, com preços e dólar editáveis em *Preços usados na
+  estimativa*, `platformUso` `salvarPrecos`, `platformConfig/custos.precos`).
+- *Uso por órgão*: parte do uso, leituras e custo estimados de cada órgão,
+  repartidos pelas ações da auditoria em 30 dias.
+
 ### 01/12/2026 — Custos e segurança: avisos por ocorrência
 - Nova seção *Ocorrências* na Administração da plataforma: custo acima da
   franquia, rotina que falhou, acesso negado ao painel e ações sensíveis de
