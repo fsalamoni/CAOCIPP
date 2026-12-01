@@ -2,6 +2,7 @@
 // Initialize Firebase app, auth, firestore, and functions
 
 import { initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
@@ -77,6 +78,19 @@ if (shouldUseFallbackConfig && import.meta.env.PROD) {
 
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
+
+// App Check: cada pedido ao banco e às funções leva a prova de que veio do
+// site verdadeiro (reCAPTCHA v3, invisível). Só liga em produção e com a chave
+// do site em VITE_RECAPTCHA_SITE_KEY; sem ela, nada muda. Exigir a prova é
+// outro passo (console do Firebase / enforceAppCheck), ver docs/SECURITY_REFERENCE.md.
+const appCheckKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+if (import.meta.env.PROD && appCheckKey) {
+    try {
+        initializeAppCheck(app, { provider: new ReCaptchaV3Provider(appCheckKey), isTokenAutoRefreshEnabled: true });
+    } catch (error) {
+        console.warn('App Check não iniciou:', error);
+    }
+}
 
 // Initialize services
 export const auth = getAuth(app);

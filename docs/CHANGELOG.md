@@ -26,6 +26,9 @@ cada mudança está nas mensagens de commit (`git log`).
 - Teto de 20 máquinas por função (`setGlobalOptions`); antes, até 100.
 - A rotina das 3h das Parcerias lê só as parcerias com data de aviso atingida,
   não todos os órgãos e parcerias ativas.
+- App Check pronto no site (reCAPTCHA v3): liga quando o secret
+  `VITE_RECAPTCHA_SITE_KEY` existir no GitHub, primeiro só medindo. Ver
+  [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md).
 
 ### 01/12/2026 — Custos e uso: uso atual e custo por órgão
 - *Uso atual do banco*: leituras, gravações e exclusões em 24 h, 7 e 30 dias, e
