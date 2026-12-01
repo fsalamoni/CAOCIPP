@@ -116,7 +116,11 @@ exports.joinOrganization = (0, https_1.onCall)({ region: 'southamerica-east1', c
             timestamp: firestore_1.FieldValue.serverTimestamp()
         });
         // Membro provisório com este e-mail anotado: a conta assume as lotações e processos dele.
-        await (0, provisorios_1.efetivarPorEmail)(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
+        // Só com e-mail confirmado (Google sempre; e-mail e senha depois do link de confirmação),
+        // senão quem criasse conta com o e-mail de outra pessoa herdaria o lugar dela.
+        if (request.auth.token.email_verified === true) {
+            await (0, provisorios_1.efetivarPorEmail)(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
+        }
         return {
             success: true,
             orgId: result.orgId,

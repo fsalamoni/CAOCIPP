@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 01/12/2026 — Criar conta com e-mail e senha na página inicial
+- A página inicial só tinha "Continuar com Google": quem não tem conta Google
+  não conseguia se cadastrar, mesmo com o provedor ligado no Firebase. Agora ela
+  usa o mesmo formulário do Portal das partes: Google, entrar com e-mail e senha,
+  criar conta (com nome), esqueci a senha e link por e-mail.
+- Ao criar conta, o nome vai para o perfil e o Firebase manda o e-mail de
+  confirmação (o envio é do Firebase, não do Resend).
+- Membro provisório com e-mail anotado só é assumido sozinho por conta com
+  e-mail confirmado.
+
 ### 01/12/2026 — Pasta "Repositório original" fora do Git
 - A cópia de segurança antiga saiu do repositório (fica no histórico do Git e na
   máquina do mantenedor, agora no `.gitignore`). Ela gerava cerca de 20 PRs do

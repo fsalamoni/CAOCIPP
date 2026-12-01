@@ -10,7 +10,7 @@ de interface, isso é dito.
 
 | Camada | Onde | O que garante |
 |---|---|---|
-| Autenticação | Firebase Authentication (Google) | Toda leitura e escrita exige usuário autenticado. |
+| Autenticação | Firebase Authentication (Google, e-mail e senha, link por e-mail) | Toda leitura e escrita exige usuário autenticado. |
 | Regras do Firestore | `firestore.rules` | Leitura só para membros do órgão dono do documento; coleções sensíveis fechadas para escrita do cliente. |
 | Cloud Functions | `functions-v2/src/**` | Validação de dados, papel, atribuições, fase, IDOR (o `organization_id` do documento é comparado ao da requisição) e auditoria. |
 | Interface | `src/**` | Esconde o que o usuário não pode fazer. **Nunca é a garantia** — o servidor confere de novo. |
@@ -226,6 +226,15 @@ dependem de autorização expressa; nenhuma foi feita.
 
 - **Google Sign-In** (`src/lib/FirebaseAuthContext.jsx`), com seleção de conta
   sempre exibida.
+- **E-mail e senha e link por e-mail** (`src/components/EntrarComEmail.jsx`), na
+  página inicial, no Portal das partes e nas Disputas: entrar, criar conta (pede
+  o nome), esqueci a senha. Os e-mails (confirmação, nova senha, link) saem pelo
+  próprio Firebase Auth, não pelo Resend, então chegam a qualquer endereço. Ao
+  criar conta, o SIGO manda o e-mail de confirmação, mas entrar não depende dele.
+  O e-mail dessas contas só conta como confirmado depois do link: por isso o
+  membro provisório com e-mail anotado só é assumido automaticamente, ao entrar
+  pelo convite, por conta com e-mail confirmado (Google sempre é). Sem isso, a
+  gestão liga a pessoa pelo "ligar a um membro com conta".
 - **2FA por e-mail** (flag opcional `two_factor_auth`): não é o MFA nativo do
   Firebase. Código de 6 dígitos, válido por 5 minutos, guardado com hash em
   `otpCodes/{uid}` (inacessível ao cliente), com intervalo mínimo entre envios.

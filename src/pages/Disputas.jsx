@@ -11,7 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { secPortal } from '@/services/secretariaService';
-import { Entrar } from './Portal';
+import { Entrar } from '@/components/EntrarComEmail';
 import { SalaLancesFornecedor } from '@/components/secretaria/SalaLances';
 import { JulgamentoFornecedor } from '@/components/secretaria/JulgamentoDisputa';
 import {

@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { FileText, TrendingUp, Users, Shield, Chrome, AlertCircle, Loader2 } from 'lucide-react';
 import Logo from '@/components/Logo';
 import { useBranding, useAvisos } from '@/lib/BrandingContext';
 import { AvisoPlataforma } from '@/components/AvisoPlataforma';
+import { Entrar } from '@/components/EntrarComEmail';
 import { logger } from '@/utils/logger';
 
 export default function Landing() {
@@ -104,39 +105,14 @@ export default function Landing() {
             </Alert>
           )}
 
-          {/* Google Sign In Card */}
-          <Card className="max-w-md mx-auto">
-            <CardHeader>
-              <CardTitle>Acesse sua conta</CardTitle>
-              <CardDescription>
-                Faça login com sua conta Google para começar
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button
-                onClick={handleGoogleSignIn}
-                disabled={isSigningIn}
-                size="lg"
-                className="w-full gap-3 text-base"
-              >
-                {isSigningIn ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Conectando...
-                  </>
-                ) : (
-                  <>
-                    <Chrome className="w-5 h-5" />
-                    Continuar com Google
-                  </>
-                )}
-              </Button>
-
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-4">
-                Ao continuar, você concorda com nossos Termos de Uso e Política de Privacidade.
-              </p>
-            </CardContent>
-          </Card>
+          {/* Entrar: Google ou e-mail e senha (com criar conta e esqueci a senha) */}
+          <div className="text-left">
+            <Entrar
+              titulo="Acesse sua conta"
+              texto="Entre com sua conta Google ou com e-mail e senha. Primeira vez? Use “Criar conta com senha”."
+              rodape="Ao continuar, você concorda com nossos Termos de Uso e Política de Privacidade."
+            />
+          </div>
         </div>
 
         {/* Features Grid */}

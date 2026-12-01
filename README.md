@@ -46,7 +46,7 @@ Tudo está em [`docs/`](./docs/README.md). Para começar:
 
 ## Tecnologias
 
-React 18 + Vite · Tailwind CSS + shadcn/ui · Firebase Authentication (Google)
+React 18 + Vite · Tailwind CSS + shadcn/ui · Firebase Authentication (Google e e-mail e senha)
 · Cloud Firestore · Cloud Functions v2 (Node 22, TypeScript, região São Paulo)
 · Firebase Hosting · GitHub Actions.
 

@@ -3,10 +3,7 @@ import { fraseDoCronograma, reais } from '@/lib/cronograma';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import {
-    createUserWithEmailAndPassword, isSignInWithEmailLink, sendPasswordResetEmail, sendSignInLinkToEmail, signInWithEmailAndPassword,
-    signInWithEmailLink, updateProfile,
-} from 'firebase/auth';
+import { Entrar } from '@/components/EntrarComEmail';
 import {
     ArrowLeft, Bell, BookOpen, CalendarCheck, CalendarClock, Download, FileCheck, FilePlus, FileText, Flag, Gavel, GitBranch, Loader2,
     LogOut, Mail, Printer, Search, Send, ShieldAlert, ShieldCheck, UserCheck, Camera, RefreshCw, Building2, LayoutDashboard,
@@ -43,7 +40,6 @@ import { etapasAteOFim } from '@/lib/secretariaRito';
 // termos internos da equipe: a parte "se manifesta", "baixa o processo
 // completo", vê "em que ponto está".
 
-const CHAVE_EMAIL = 'portal-email';
 const brData = (iso) => (iso || '').split('-').reverse().join('/');
 const hojeIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const diasAte = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hojeIso()}T12:00:00`)) / 86400000);
@@ -171,112 +167,6 @@ function Avisos() {
                 </DialogFooter>
             </DialogContent>
         </Dialog>
-    );
-}
-
-export function Entrar({ convite, titulo, texto }) {
-    const { signInWithGoogle } = useAuth();
-    const [modo, setModo] = useState('entrar'); // entrar | criar | link
-    const [nome, setNome] = useState('');
-    const [email, setEmail] = useState(() => { try { return localStorage.getItem(CHAVE_EMAIL) || ''; } catch { return ''; } });
-    const [senha, setSenha] = useState('');
-    const [ocupado, setOcupado] = useState(false);
-    const [linkEnviado, setLinkEnviado] = useState(false);
-    const [pedirEmailDoLink, setPedirEmailDoLink] = useState(false);
-
-    // Volta do link mágico: termina o acesso com o e-mail guardado (ou pede para confirmar).
-    useEffect(() => {
-        if (!isSignInWithEmailLink(auth, window.location.href)) return;
-        let guardado = '';
-        try { guardado = localStorage.getItem(CHAVE_EMAIL) || ''; } catch { guardado = ''; }
-        if (!guardado) { setPedirEmailDoLink(true); setModo('link'); return; }
-        setOcupado(true);
-        signInWithEmailLink(auth, guardado, window.location.href)
-            .catch(() => toast.error('O link de acesso venceu ou já foi usado. Peça outro.'))
-            .finally(() => setOcupado(false));
-    }, []);
-
-    const guardarEmail = (e) => { try { localStorage.setItem(CHAVE_EMAIL, e); } catch { /* sem armazenamento */ } };
-
-    const enviar = async (e) => {
-        e.preventDefault();
-        setOcupado(true);
-        try {
-            guardarEmail(email.trim());
-            if (modo === 'criar') {
-                const cred = await createUserWithEmailAndPassword(auth, email.trim(), senha);
-                if (nome.trim()) await updateProfile(cred.user, { displayName: nome.trim() });
-                await cred.user.getIdToken(true);
-            } else if (modo === 'link') {
-                if (pedirEmailDoLink) {
-                    await signInWithEmailLink(auth, email.trim(), window.location.href);
-                } else {
-                    await sendSignInLinkToEmail(auth, email.trim(), { url: window.location.href, handleCodeInApp: true });
-                    setLinkEnviado(true);
-                }
-            } else {
-                await signInWithEmailAndPassword(auth, email.trim(), senha);
-            }
-        } catch (err) {
-            const c = err?.code || '';
-            toast.error(c.includes('invalid-credential') || c.includes('wrong-password') ? 'E-mail ou senha incorretos'
-                : c.includes('email-already-in-use') ? 'Já existe conta com este e-mail. Use “Entrar”.'
-                    : c.includes('weak-password') ? 'Use uma senha com pelo menos 6 caracteres'
-                        : c.includes('invalid-action-code') ? 'O link de acesso venceu ou já foi usado. Peça outro.'
-                            : 'Não foi possível entrar');
-        } finally {
-            setOcupado(false);
-        }
-    };
-
-    const recuperar = async () => {
-        if (!email.trim()) { toast.error('Informe o e-mail'); return; }
-        try {
-            await sendPasswordResetEmail(auth, email.trim());
-            toast.success('Se houver conta com este e-mail, enviamos o link para criar nova senha');
-        } catch {
-            toast.error('Não foi possível enviar o e-mail');
-        }
-    };
-
-    return (
-        <div className="max-w-md mx-auto space-y-4">
-            <div className="text-center space-y-1">
-                <h1 className="text-2xl font-semibold">{convite ? 'Entre para aceitar o convite' : titulo || 'Portal das partes'}</h1>
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                    {texto || <>Aqui você acompanha os processos em que participa, lê todos os documentos, baixa o processo completo e se manifesta a qualquer momento.
-                        Para entrar pela primeira vez, use o link de convite que recebeu.</>}
-                </p>
-            </div>
-            <Card>
-                <CardContent className="pt-6 space-y-4">
-                    <Button variant="outline" className="w-full" disabled={ocupado} onClick={() => signInWithGoogle().catch(() => {})}>Entrar com Google</Button>
-                    <div className="text-center text-xs text-slate-400">ou</div>
-                    {linkEnviado ? (
-                        <div role="status" className="rounded-md bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 p-3 text-sm">
-                            Enviamos um link de acesso para <b>{email}</b>. Abra o e-mail neste aparelho e toque no link. Ele vale por pouco tempo.
-                        </div>
-                    ) : (
-                        <form onSubmit={enviar} className="space-y-3">
-                            {modo === 'criar' && <div><Label htmlFor="pt-nome">Nome</Label><Input id="pt-nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" /></div>}
-                            <div><Label htmlFor="pt-email">E-mail</Label><Input id="pt-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" /></div>
-                            {modo !== 'link' && <div><Label htmlFor="pt-senha">Senha</Label><Input id="pt-senha" type="password" required minLength={6} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete={modo === 'criar' ? 'new-password' : 'current-password'} /></div>}
-                            {modo === 'link' && <p className="text-xs text-slate-600 dark:text-slate-400">{pedirEmailDoLink ? 'Confirme o e-mail que recebeu o link para concluir o acesso.' : 'Você recebe um link por e-mail e entra sem senha.'}</p>}
-                            <Button type="submit" className="w-full" disabled={ocupado}>
-                                {ocupado && <Loader2 className="w-4 h-4 animate-spin mr-2" aria-hidden />}{modo === 'criar' ? 'Criar conta' : modo === 'link' ? (pedirEmailDoLink ? 'Concluir acesso' : 'Enviar link de acesso') : 'Entrar'}
-                            </Button>
-                        </form>
-                    )}
-                    <div className="flex flex-wrap justify-between gap-2 text-sm">
-                        <Button variant="link" className="px-0 h-auto" onClick={() => { setModo(modo === 'criar' ? 'entrar' : 'criar'); setLinkEnviado(false); }}>{modo === 'criar' ? 'Já tenho conta' : 'Criar conta com senha'}</Button>
-                        {modo !== 'link' && <Button variant="link" className="px-0 h-auto" onClick={() => setModo('link')}>Entrar sem senha (link por e-mail)</Button>}
-                        {modo === 'link' && <Button variant="link" className="px-0 h-auto" onClick={() => { setModo('entrar'); setLinkEnviado(false); }}>Entrar com senha</Button>}
-                        {modo === 'entrar' && <Button variant="link" className="px-0 h-auto" onClick={recuperar}>Esqueci a senha</Button>}
-                    </div>
-                </CardContent>
-            </Card>
-            <p className="text-xs text-slate-600 dark:text-slate-400 text-center">Convite vencido ou não recebido? Peça um novo à secretaria do órgão que conduz o processo.</p>
-        </div>
     );
 }
 

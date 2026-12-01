@@ -134,7 +134,11 @@ export const joinOrganization = onCall<JoinOrgRequest>(
             });
 
             // Membro provisório com este e-mail anotado: a conta assume as lotações e processos dele.
-            await efetivarPorEmail(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
+            // Só com e-mail confirmado (Google sempre; e-mail e senha depois do link de confirmação),
+            // senão quem criasse conta com o e-mail de outra pessoa herdaria o lugar dela.
+            if (request.auth.token.email_verified === true) {
+                await efetivarPorEmail(db, result.orgId, userId, userEmail).catch((e) => console.error('[joinOrganization] provisório', e));
+            }
 
             return {
                 success: true,
