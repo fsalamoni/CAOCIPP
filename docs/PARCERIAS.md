@@ -75,7 +75,12 @@ dia às 03:00 (horário de Brasília). Quando uma dessas datas é atingida, cria
 aditivo automático (de prorrogação ou de objeto) em "Pendente", com urgência
 ligada. Lê só as parcerias com data de aviso já atingida (duas consultas por
 faixa, `renewal_notice_date <= hoje` e `review_notice_date <= hoje`, sem índice
-composto), não o acervo inteiro. Depende do Cloud Scheduler (ver
+composto), não o acervo inteiro. Cada data de aviso dispara uma vez só: ao
+criar o aditivo, a parceria guarda a data tratada
+(`renewal_notice_handled_date` / `review_notice_handled_date`), e o aviso só
+volta quando a data mudar (a prorrogação recalcula a de renovação). Antes,
+concluir um aditivo sem mudar a data (revisão de objeto, ou prorrogação sem
+prazo) fazia a rotina criar outro igual na madrugada seguinte. Depende do Cloud Scheduler (ver
 [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md)).
 
 ---
