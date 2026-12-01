@@ -5,10 +5,17 @@
 # - Atualização comum: uma vez por mês, um PR por área (app, funções, ações do
 #   GitHub), só versões menores e correções. Versões grandes (que mudam a forma
 #   de usar a biblioteca) ficam fora: entram uma por vez, num PR com testes.
+# - "Repositório original" é uma cópia antiga, fora do app e da publicação:
+#   nada dela gera PR (exclude-paths).
+# - Bibliotecas 0.x mudam a forma de uso na versão "menor" (pdfmake 0.2→0.3,
+#   xmldom 0.8→0.9) e firebase-admin 14 não é aceito pelo firebase-functions
+#   atual: ficam fora até entrarem num PR próprio, com testes.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: "/"
+    exclude-paths:
+      - "Repositório original/**"
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
@@ -28,6 +35,8 @@ updates:
 
   - package-ecosystem: npm
     directory: "/functions-v2"
+    exclude-paths:
+      - "Repositório original/**"
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
@@ -44,6 +53,14 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "pdfmake"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@types/pdfmake"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@xmldom/xmldom"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "firebase-admin"
+        versions: [">=14"]
 
   - package-ecosystem: github-actions
     directory: "/"

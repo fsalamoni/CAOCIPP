@@ -181,7 +181,9 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
    - `storage.rules` → storage;
    - mudança em `firebase.json` ou no próprio `deploy.yml` → tudo.
    Mudança só em documentação não publica nada. O disparo à mão
-   (*Actions → Deploy to Firebase → Run workflow*) publica tudo.
+   (*Actions → Deploy to Firebase → Run workflow*) publica tudo; se a API do
+   Cloud Functions recusar por cota ("Quota Exceeded"), o passo tenta de novo
+   até 3 vezes, com 90 s de intervalo.
    Motivo: cada publicação das functions reconstrói as ~93 funções no Cloud
    Build e guarda imagens no Artifact Registry, o que custa. Depois de publicar
    as functions, o workflow aplica uma limpeza de imagens antigas (3 dias).
