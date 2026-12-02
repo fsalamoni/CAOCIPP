@@ -397,6 +397,9 @@ Busca do acervo pelo assunto, não só pelas palavras: cada trecho do documento 
 ### Busca híbrida (Laboratório)
 Ordem do resultado que junta a busca por palavras e a por sentido, com os pesos definidos pelo órgão.
 
+### Fonte interna (Laboratório)
+Regra que põe no acervo registros do próprio órgão (Processo Eletrônico, Consultas, Expedientes, Parcerias) por vínculo: o acervo guarda só o texto para busca e IA, e quem vê é decidido pelo módulo de origem, na hora.
+
 ### Trecho (Laboratório)
 Pedaço de cerca de 700 palavras de um documento do acervo, com as páginas de onde veio, usado na busca por sentido.
 

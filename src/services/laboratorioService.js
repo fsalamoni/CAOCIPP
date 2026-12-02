@@ -20,6 +20,10 @@ export const labIA = (organizationId, action, extra = {}) =>
 export const labAcervo = (organizationId, action, extra = {}) =>
     call('laboratorioAcervo', { organizationId, action, ...extra });
 
+/** Fontes internas do acervo (docs/LABORATORIO.md, seção 6.9). */
+export const labFontes = (organizationId, action, extra = {}) =>
+    call('laboratorioFontes', { organizationId, action, ...extra });
+
 /** Tipos aceitos no acervo (o mesmo de functions-v2/src/shared/labAcervo.ts). */
 export const TIPOS_ACERVO = {
     pdf: 'application/pdf',

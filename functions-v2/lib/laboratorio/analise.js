@@ -252,6 +252,9 @@ async function processarFila(db, a) {
 exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, (0, rotinas_1.comRegistro)('laboratorioFilaAcervo', async () => {
     var _a, _b, _c;
     const db = admin.firestore();
+    // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
+    const { sincronizarFontes } = require('./fontes');
+    await sincronizarFontes(db, Date.now() + 2 * 60000);
     const largados = await db.collection(acervoDados_1.COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
     for (const x of largados.docs) {
         if (Date.now() - (((_c = (_b = (_a = x.data().ia) === null || _a === void 0 ? void 0 : _a.desde) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0) > PRAZO_PROCESSANDO_MS)

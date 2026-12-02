@@ -13,7 +13,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 3. Acervo básico, sem IA: envio (um, vários ou ZIP), original intacto, versão de leitura, texto estruturado, busca por palavras e filtros, coleções, etiquetas, acesso por documento, versões, lixeira | **no ar** |
 | 4. IA no acervo: leitura de imagens e PDF digitalizado, classificação pela taxonomia do órgão, ementa, pontos relevantes, revisão de quem cura, fila, estimativa de custo, "não enviar à IA" | **no ar** |
 | 5. Busca por sentido: trechos com vetores do modelo de busca do órgão, busca híbrida (palavras + sentido) com pesos, troca de modelo sem parar a busca | **no ar** |
-| 6 em diante: fontes internas, assistente, ações e automações | ainda não existem |
+| 6. Fontes internas: regras por módulo (Processo Eletrônico, Consultas, Expedientes, Parcerias), prévia e custo, sincronização, vínculo ao vivo (nada copiado), sigilo restrito só com marcação | **no ar** |
+| 7 em diante: assistente, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -69,7 +70,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
 - **Painel Administrativo › Laboratório**, em abas:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
-  - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7).
+  - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
+  - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
   - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
@@ -87,7 +89,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
-| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
+| `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -108,6 +111,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.vetores` | `ativo` (modelo de busca em uso), `alvo` (modelo em troca), `peso_palavras`, `peso_sentido`, `limpar` (modelos cujos trechos ainda serão apagados) | só Functions |
 | `labDocs/{id}.vetores` | `chave` (provedor::modelo), `trechos`, `dim`, `em` | só Functions |
 | `labTrechos/{id}` | trecho do documento (≈700 palavras, 100 de sobreposição): órgão, documento, modelo, páginas, texto e `vetor_{384\|768\|1024\|1536}` | só Functions (sem regra: nunca vai ao navegador) |
+| `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
+| `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
 | `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
 | `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
@@ -126,7 +131,9 @@ e `scripts/e2e-laboratorio-acervo-ia.mjs` (etapa 4, com o provedor simulado). Re
 `functions-v2/src/shared/labAnalise.ts` (`functions-v2/test/labAnalise.test.js`); fila em
 `functions-v2/src/laboratorio/analise.ts`; telas em `src/components/laboratorio/AnaliseIA.jsx`. Busca por sentido:
 regras em `functions-v2/src/shared/labTrechos.ts` (`functions-v2/test/labTrechos.test.js`), servidor em
-`functions-v2/src/laboratorio/vetores.ts`, e2e `scripts/e2e-laboratorio-busca.mjs` (etapa 5).
+`functions-v2/src/laboratorio/vetores.ts`, e2e `scripts/e2e-laboratorio-busca.mjs` (etapa 5). Fontes internas: regras em
+`functions-v2/src/shared/labFontes.ts` (`functions-v2/test/labFontes.test.js`), servidor em `functions-v2/src/laboratorio/fontes.ts`,
+tela em `src/components/laboratorio/FontesInternas.jsx`, e2e `scripts/e2e-laboratorio-fontes.mjs` (etapa 6).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -347,6 +354,48 @@ documentos e os trechos vão para a mesma limpeza.
 **Limites conhecidos**: o corte de distância é fixo (não calibrado por modelo); a busca por sentido
 olha os 60 trechos mais próximos, então em acervos grandes um documento pouco parecido pode ficar
 de fora; o filtro do índice é por órgão e modelo, e os demais filtros são conferidos depois.
+
+### 6.9 Fontes internas (etapa 6)
+**Regras** (Painel Administrativo › Laboratório › *Fontes internas*, quem tem *Configurar o Laboratório*;
+auditadas como `LABORATORIO_FONTE_SALVA` e `LABORATORIO_FONTE_EXCLUIDA`). Cada regra é de um módulo:
+
+| Módulo | Filtros | O que entra |
+|---|---|---|
+| Processo Eletrônico (precisa estar ativo) | situação (em tramitação, arquivado), tipo de processo, unidade onde está, período de autuação | capa (número, tipo, rito, assunto, descrição, situação, unidade, partes por nome e polo, campos) e, por escolha, todos os documentos juntados ou só alguns tipos (Parecer, Decisão...) |
+| Consultas | fase do quadro, matéria, período de entrada | capa (os campos do Panorama) e documentos aprovados e/ou anexos |
+| Expedientes | fase do quadro, período | idem |
+| Parcerias | fase do quadro, tipo de parceria, período | idem, inclusive documentos dos aditivos |
+
+Minuta, documento desentranhado e processo excluído nunca entram. **Sigilo (D4):** processo com sigilo
+restrito e consulta com restrição de acesso (ou anonimizada) ficam fora, salvo com a marcação expressa
+*Incluir... com sigilo*. *Classificar e fazer a ementa com a IA* é opcional (com custo); os vetores da busca
+por sentido vêm sempre que há modelo de busca. Antes de salvar, a tela mostra a **prévia**: quantos registros e
+documentos entram, quantos ficam fora pelo sigilo e o custo estimado (documentos contados numa amostra de até
+100 registros; tamanho médio suposto; o real fica em *Uso*). Quem salva a regra paga a IA pelo orçamento.
+
+**Vínculo, não cópia (D7):** o acervo guarda só o texto estruturado, a análise e os trechos, com a referência
+`fonte` ao registro. O arquivo continua no módulo: *Original* baixa o arquivo do módulo (quando há), e
+*Abrir em...* leva ao registro. Itens de fonte não se editam, não ganham nova versão e não vão à lixeira:
+mudam no módulo, e a regra decide o que entra.
+
+**Acesso ao vivo:** a cada lista, busca (por palavras e por sentido) e abertura, `fontesVisiveis` confere no
+módulo: a regra existe e está ligada; PE ativo, processo do órgão e não excluído, a pessoa lê os autos
+(`podeVer` do PE: admin, posse, lotação; sigilo restrito só para as unidades por onde passou) e o documento segue
+juntado e não desentranhado; Consultas, Expedientes e Parcerias: registro e documento ainda existem no órgão
+(como no módulo, todo membro vê). Sigilo que mudou no módulo vale na hora. **Quem cura o acervo não passa por
+cima disso.**
+
+**Sincronização:** sem gatilhos no SIGO, a rotina `laboratorioFilaAcervo` sincroniza cada regra de hora em hora
+(e na hora em que a regra é salva ou com *Sincronizar*). Só refaz o que mudou: assinatura do registro
+(`updated_at`, resumo dos documentos, situação, sigilo) e de cada documento; os documentos de Consultas,
+Expedientes e Parcerias são conferidos uma vez por dia, porque não mudam o `updated_at` do registro. O que saiu
+da regra sai do acervo (com trechos). Regra desligada ou excluída tira todos os seus itens.
+
+**Limites conhecidos:** cada sincronização lê todos os registros do módulo no órgão (servir a milhares de
+registros pede leitura incremental); um documento que entra por duas regras aparece duas vezes; o filtro
+por tipo de Consultas e Parcerias compara o texto (sem acento e caixa); os campos do processo entram pelo
+identificador do campo, não pelo rótulo; o julgador do colegiado e a equipe da disputa, que leem os autos por
+outro caminho no PE, não veem esses itens no acervo.
 
 ## 7. Piloto
 

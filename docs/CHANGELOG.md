@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 6: fontes internas
+- Painel Administrativo › Laboratório › Fontes internas: regras que põem no acervo processos eletrônicos, consultas,
+  expedientes e parcerias (capa e documentos juntados, aprovados ou anexos), com filtros, prévia e custo estimado.
+- Vínculo, não cópia: o acervo guarda só o texto, a análise e os trechos; quem vê cada item é decidido ao vivo pelo
+  módulo (lotação, sigilo, documento desentranhado). Sigilo restrito e restrição de acesso só com marcação expressa.
+- Sincronização de hora em hora, na hora ao salvar e pelo botão; só refaz o que mudou.
+- Acervo: filtro de origem, selo "De ..." e "Abrir em ..." no item. Banco: coleção nova `labFontes` (só Functions)
+  e campo `labDocs.fonte`. Nenhuma migração.
+
 ### 02/12/2026 — Laboratório, etapa 5: busca por sentido
 - Painel Administrativo › Laboratório › IA do acervo › Busca por sentido: modelo de vetores do catálogo do órgão
   e pesos de palavras e de sentido, com estimativa de custo e confirmação antes de salvar.

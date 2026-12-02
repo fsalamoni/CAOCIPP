@@ -18,9 +18,15 @@ import VisorPdf from '@/components/secretaria/VisorPdf';
 import { baixarResposta, prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, mimeAcervo } from '@/services/laboratorioService';
 import { AbaAnalise, AnaliseLoteDialog, SeloIA, useProcessarFila } from './AnaliseIA';
+import { createPageUrl } from '@/utils';
+import { abaDoRegistro } from '@/lib/camposProcesso';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CATEGORIAS = { pdf: 'PDF', texto: 'Texto', planilha: 'Planilha', apresentacao: 'Apresentação', imagem: 'Imagem', outro: 'Outro' };
+/** Endereço do registro de origem de um item de fonte interna (o módulo confere o acesso de novo). */
+const linkDaFonte = (orgId, f) => (f.modulo === 'pe'
+    ? `${createPageUrl('ProcessoEletronico')}?org=${encodeURIComponent(orgId)}&p=${encodeURIComponent(f.registro_id)}`
+    : `${createPageUrl('Organization')}?id=${encodeURIComponent(orgId)}&tab=${encodeURIComponent(abaDoRegistro({ modulo: f.modulo }))}&abrir=${encodeURIComponent(f.registro_id)}`);
 const ACESSOS = { orgao: 'Todo o órgão', pessoas: 'Pessoas escolhidas', restrito: 'Restrito (quem enviou e quem cura)' };
 const ACOES = { enviado: 'Enviado', nova_versao: 'Nova versão', editado: 'Dados editados', excluido: 'Enviado à lixeira', restaurado: 'Restaurado' };
 const ACEITOS = Object.keys(TIPOS_ACERVO).map((e) => `.${e}`).join(',');
@@ -232,12 +238,15 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila }
                         <DialogHeader>
                             <DialogTitle className="pr-6">{d.titulo}</DialogTitle>
                             <DialogDescription>
-                                {CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · enviado por {d.enviado_por} em {data(d.criado_em)}{d.versao > 1 ? ` · versão ${d.versao}` : ''}
+                                {d.fonte
+                                    ? <>De {d.fonte.rotulo}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · {d.enviado_por}. Quem vê aqui é quem vê no módulo de origem.</>
+                                    : <>{CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · enviado por {d.enviado_por} em {data(d.criado_em)}{d.versao > 1 ? ` · versão ${d.versao}` : ''}</>}
                             </DialogDescription>
                         </DialogHeader>
                         {d.aviso && <Alert><AlertDescription>{d.aviso}</AlertDescription></Alert>}
                         <div className="flex flex-wrap gap-2">
-                            <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => baixar('original')}><Download className="w-4 h-4" aria-hidden /> Original</Button>
+                            {d.fonte && <Button size="sm" asChild><a href={linkDaFonte(orgId, d.fonte)}>Abrir em {d.fonte.rotulo}</a></Button>}
+                            {(!d.fonte || d.arquivo.tem_original) && <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => baixar('original')}><Download className="w-4 h-4" aria-hidden /> Original</Button>}
                             {d.arquivo.tem_leitura && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => baixar('leitura')}>PDF de leitura</Button>}
                             {d.arquivo.tem_texto && ['json', 'markdown', 'texto'].map((f) => (
                                 <Button key={f} size="sm" variant="outline" disabled={!!ocupado} onClick={() => baixar(f)}>{f === 'json' ? 'Texto em JSON' : f === 'markdown' ? 'Markdown' : 'Texto simples'}</Button>
@@ -276,7 +285,7 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila }
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
                             <TabsContent value="documento">
-                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">Este arquivo não tem versão de leitura. Baixe o original.</p>}
+                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
                                 {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" />}
@@ -410,7 +419,7 @@ export default function Acervo({ organization, nomeAcervo }) {
     const orgId = organization?.id;
     const qc = useQueryClient();
     const estado = useQuery({ queryKey: ['lab-acervo-estado', orgId], queryFn: () => labAcervo(orgId, 'estado'), enabled: !!orgId, retry: false });
-    const [filtros, setFiltros] = useState({ q: '', colecao: '', etiqueta: '', categoria: '', de: '', ate: '', tipo: '', area: '', assunto: '', natureza: '', situacao_ia: '', ordem: 'recentes' });
+    const [filtros, setFiltros] = useState({ q: '', colecao: '', etiqueta: '', categoria: '', de: '', ate: '', tipo: '', area: '', assunto: '', natureza: '', situacao_ia: '', origem: '', ordem: 'recentes' });
     const [lote, setLote] = useState(false);
     const [busca, setBusca] = useState(filtros);
     const [lixeira, setLixeira] = useState(false);
@@ -502,6 +511,13 @@ export default function Acervo({ organization, nomeAcervo }) {
                                     </select>
                                 </label>
                             ))}
+                            <label>Origem
+                                <select id="acervo-origem" className={`${SEL} mt-1`} value={filtros.origem} onChange={(ev) => setFiltros({ ...filtros, origem: ev.target.value })}>
+                                    <option value="">Todas</option>
+                                    <option value="envio">Enviados ao acervo</option>
+                                    <option value="fonte">Fontes internas (processos e registros)</option>
+                                </select>
+                            </label>
                             <label>Situação na IA
                                 <select className={`${SEL} mt-1`} value={filtros.situacao_ia} onChange={(ev) => setFiltros({ ...filtros, situacao_ia: ev.target.value })}>
                                     <option value="">Todas</option>
@@ -555,7 +571,8 @@ export default function Acervo({ organization, nomeAcervo }) {
                                             </p>
                                         )}
                                         {it.ementa_assunto && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">{it.ementa_assunto}</p>}
-                                        {it.acesso.modo !== 'orgao' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
+                                        {it.fonte && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">De {it.fonte.rotulo} (fonte interna)</p>}
+                                        {!it.fonte && it.acesso.modo !== 'orgao' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
                                     </td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{it.classificacao?.tipo || CATEGORIAS[it.categoria]}{it.sem_texto ? <span className="block text-xs text-slate-500 dark:text-slate-400">sem texto</span> : null}<SeloIA ia={it.ia} situacoes={e.ia.situacoes} /></td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{dataDoc(it.data_documento) || '—'}</td>
