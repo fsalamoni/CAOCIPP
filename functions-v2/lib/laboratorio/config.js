@@ -10,8 +10,9 @@ const vinculo_1 = require("../shared/vinculo");
 const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const motor_1 = require("./motor");
+const labAssistente_1 = require("../shared/labAssistente");
 exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -43,7 +44,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
     const atual = (0, laboratorio_1.labDoOrgao)(org);
     if (p.action === 'estado') {
         // Passos de implantação da IA (só contagens; nada de chave nem preço).
-        const [cfgIA, platIA] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA)]);
+        const [cfgIA, platIA, labDoc] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), db.collection('labConfig').doc(orgId).get()]);
         const aut = (_c = platIA.autorizacoes) === null || _c === void 0 ? void 0 : _c[orgId];
         const provedoresIA = new Set([...Object.keys(cfgIA.provedores), ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).filter((id) => platIA.provedores[id])]);
         return {
@@ -52,6 +53,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 modelos: Object.entries(cfgIA.catalogo).filter(([id]) => provedoresIA.has(id)).reduce((t, [, l]) => t + l.length, 0),
                 orcamento: Number((_d = cfgIA.orcamento) === null || _d === void 0 ? void 0 : _d.mensal_brl) > 0 || Number(aut === null || aut === void 0 ? void 0 : aut.orcamento_brl) > 0,
                 plataforma_autorizou: !!aut,
+                assistente_pronto: (0, labAssistente_1.pronto)((0, labAssistente_1.configAssistente)((_e = labDoc.data()) === null || _e === void 0 ? void 0 : _e.assistente)),
             },
             laboratorio: atual,
             disponivel: !bloqueio,
@@ -59,10 +61,10 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
             situacao: plataforma.situacao,
             pode_configurar: podeConfigurar,
             termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO },
-            aceite: ((_e = org.laboratorio) === null || _e === void 0 ? void 0 : _e.aceite) ? {
+            aceite: ((_f = org.laboratorio) === null || _f === void 0 ? void 0 : _f.aceite) ? {
                 versao: org.laboratorio.aceite.versao,
                 por: org.laboratorio.aceite.por,
-                em: ((_h = (_g = (_f = org.laboratorio.aceite.em) === null || _f === void 0 ? void 0 : _f.toDate) === null || _g === void 0 ? void 0 : _g.call(_f)) === null || _h === void 0 ? void 0 : _h.toISOString()) || null,
+                em: ((_j = (_h = (_g = org.laboratorio.aceite.em) === null || _g === void 0 ? void 0 : _g.toDate) === null || _h === void 0 ? void 0 : _h.call(_g)) === null || _j === void 0 ? void 0 : _j.toISOString()) || null,
             } : null,
         };
     }

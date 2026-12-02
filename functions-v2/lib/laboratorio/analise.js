@@ -255,6 +255,9 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
     // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
     const { sincronizarFontes } = require('./fontes');
     await sincronizarFontes(db, Date.now() + 2 * 60000);
+    // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
+    const { retomarTurnos } = require('./assistente');
+    await retomarTurnos(db, Date.now() + 3 * 60000);
     const largados = await db.collection(acervoDados_1.COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
     for (const x of largados.docs) {
         if (Date.now() - (((_c = (_b = (_a = x.data().ia) === null || _a === void 0 ? void 0 : _a.desde) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0) > PRAZO_PROCESSANDO_MS)

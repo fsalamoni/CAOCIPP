@@ -1,0 +1,145 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import ErroQuery from '@/components/secretaria/ErroQuery';
+import { labConversa } from '@/services/laboratorioService';
+
+const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
+const CAIXA = 'space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
+const ROTULO = 'block text-sm font-medium text-slate-900 dark:text-white';
+const PAPEIS = [
+    { id: 'orquestrador', nome: 'Orquestrador', texto: 'Entende o pedido, planeja e decide cada passo. Obrigatório. Sugestão: modelo equilibrado.' },
+    { id: 'redator', nome: 'Redator', texto: 'Escreve a resposta com as citações. Obrigatório. Sugestão: equilibrado ou premium.' },
+    { id: 'pesquisador', nome: 'Pesquisador do acervo', texto: 'Resume as páginas longas que o orquestrador manda ler. Sem modelo, o texto vai cortado ao redator. Sugestão: rápido.' },
+    { id: 'critico', nome: 'Crítico', texto: 'Confere fidelidade às fontes nos esforços com crítico. Sem modelo, usa os do orquestrador.' },
+];
+const ESFORCO_NOME = { rapido: 'Rápido', medio: 'Médio', profundo: 'Profundo', pesquisa: 'Pesquisa profunda' };
+const chave = (m) => (m ? `${m.provedor}::${m.modelo}` : '');
+const escolha = (s) => (s ? { provedor: s.split('::')[0], modelo: s.split('::').slice(1).join('::') } : null);
+
+/** Painel Administrativo › Laboratório › Assistente: identidade, modelos por papel (com reservas) e esforço. */
+export function ConfigAssistente({ organization }) {
+    const qc = useQueryClient();
+    const q = useQuery({ queryKey: ['lab-assist-estado', organization.id], queryFn: () => labConversa(organization.id, 'estado'), retry: false });
+    const [form, setForm] = useState(null);
+    const [salvando, setSalvando] = useState(false);
+    if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
+    if (q.isError) return <ErroQuery q={q} />;
+    if (!q.data.config) return <Alert><AlertDescription>Só quem tem a atribuição "Configurar o Laboratório" configura o assistente.</AlertDescription></Alert>;
+    const cfg = q.data.config;
+    const modelos = q.data.modelos || [];
+    const v = form || {
+        ...cfg.identidade,
+        sugestoes: cfg.identidade.sugestoes.join('\n'),
+        modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave(cfg.modelos[p.id][i]))])),
+        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima,
+    };
+    const set = (k, x) => setForm({ ...v, [k]: x });
+    const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
+    const setEsforco = (id, k, x) => set('esforcos', { ...v.esforcos, [id]: { ...v.esforcos[id], [k]: x } });
+    const salvar = async () => {
+        setSalvando(true);
+        try {
+            await labConversa(organization.id, 'config_salvar', {
+                config: {
+                    identidade: { nome: v.nome, descricao: v.descricao, saudacao: v.saudacao, sugestoes: v.sugestoes.split('\n'), tom: v.tom, instrucoes: v.instrucoes, limites: v.limites },
+                    modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
+                    esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
+                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima),
+                },
+            });
+            setForm(null);
+            await qc.invalidateQueries({ queryKey: ['lab-assist-estado', organization.id] });
+            await qc.invalidateQueries({ queryKey: ['lab-estado', organization.id] });
+            toast.success('Assistente salvo.');
+        } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
+    };
+    const opcoes = modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}{m.nivel ? ` (${m.nivel})` : ''}</option>);
+
+    return (
+        <div className="max-w-4xl space-y-4">
+            {!q.data.disponivel && <Alert><AlertDescription>{q.data.motivo} A configuração pode ser feita assim mesmo.</AlertDescription></Alert>}
+            {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos nas abas Provedores e chaves e Modelos.</AlertDescription></Alert>}
+
+            <section className={CAIXA} aria-labelledby="asst-identidade">
+                <h4 id="asst-identidade" className="font-semibold text-slate-900 dark:text-white">Identidade</h4>
+                <div className="grid gap-3 md:grid-cols-2">
+                    <label className={ROTULO}>Nome<Input id="asst-nome" className="mt-1" maxLength={40} value={v.nome} onChange={(e) => set('nome', e.target.value)} /></label>
+                    <label className={ROTULO}>Tom
+                        <select id="asst-tom" className={`${SEL} mt-1`} value={v.tom} onChange={(e) => set('tom', e.target.value)}>
+                            <option value="formal">Formal</option><option value="cordial">Cordial</option><option value="direto">Direto</option>
+                        </select>
+                    </label>
+                </div>
+                <label className={ROTULO}>Descrição curta<Input className="mt-1" maxLength={300} value={v.descricao} onChange={(e) => set('descricao', e.target.value)} /></label>
+                <label className={ROTULO}>Saudação (aparece na conversa nova)<Textarea className="mt-1" rows={2} maxLength={500} value={v.saudacao} onChange={(e) => set('saudacao', e.target.value)} /></label>
+                <label className={ROTULO}>Sugestões de perguntas (uma por linha, até 6)<Textarea id="asst-sugestoes" className="mt-1" rows={3} value={v.sugestoes} onChange={(e) => set('sugestoes', e.target.value)} /></label>
+                <label className={ROTULO}>Instruções gerais (o "manual" do assistente: escopo, como citar, padrões do órgão)<Textarea className="mt-1" rows={4} maxLength={6000} value={v.instrucoes} onChange={(e) => set('instrucoes', e.target.value)} /></label>
+                <label className={ROTULO}>Limites de escopo (o que recusar)<Textarea className="mt-1" rows={2} maxLength={3000} value={v.limites} onChange={(e) => set('limites', e.target.value)} /></label>
+                <p className="text-xs text-slate-500 dark:text-slate-400">"Quem é você?" é respondida por esta identidade, sem gastar IA.</p>
+            </section>
+
+            <section className={CAIXA} aria-labelledby="asst-modelos">
+                <h4 id="asst-modelos" className="font-semibold text-slate-900 dark:text-white">Modelos por papel</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">O primeiro é o principal. As reservas entram só quando o modelo anterior está fora do ar, limitado ou demora demais; recusa por orçamento nunca troca de modelo. Toda troca aparece na trilha.</p>
+                {PAPEIS.map((p) => (
+                    <fieldset key={p.id} className="space-y-1">
+                        <legend className="text-sm font-medium text-slate-900 dark:text-white">{p.nome}</legend>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{p.texto}</p>
+                        <div className="grid gap-2 md:grid-cols-3">
+                            {[0, 1, 2].map((i) => (
+                                <select key={i} id={`asst-${p.id}-${i}`} aria-label={`${p.nome}: ${i ? `reserva ${i}` : 'principal'}`} className={SEL} value={v.modelos[p.id][i]} onChange={(e) => setModelo(p.id, i, e.target.value)}>
+                                    <option value="">{i ? `Reserva ${i}: nenhuma` : 'Principal: nenhum'}</option>
+                                    {opcoes}
+                                </select>
+                            ))}
+                        </div>
+                    </fieldset>
+                ))}
+            </section>
+
+            <section className={CAIXA} aria-labelledby="asst-esforco">
+                <h4 id="asst-esforco" className="font-semibold text-slate-900 dark:text-white">Esforço</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">A pessoa escolhe o esforço a cada pergunta. O teto em reais vale para a pesquisa do turno: ao chegar nele, o assistente para de pesquisar e redige com o que tem (a redação final sempre acontece). O orçamento do mês continua valendo por cima de tudo.</p>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead><tr className="text-left text-slate-600 dark:text-slate-300"><th className="p-1">Nível</th><th className="p-1">Passos</th><th className="p-1">Teto (R$)</th><th className="p-1">Fontes por busca</th><th className="p-1">Tamanho da resposta (tokens)</th><th className="p-1">Crítico</th></tr></thead>
+                        <tbody>
+                            {Object.keys(ESFORCO_NOME).map((id) => (
+                                <tr key={id} className="border-t border-slate-200 dark:border-slate-700">
+                                    <th scope="row" className="p-1 text-left font-medium text-slate-900 dark:text-white">{ESFORCO_NOME[id]}</th>
+                                    <td className="p-1"><Input type="number" min={1} max={20} aria-label={`${ESFORCO_NOME[id]}: passos`} value={v.esforcos[id].iteracoes} onChange={(e) => setEsforco(id, 'iteracoes', e.target.value)} /></td>
+                                    <td className="p-1"><Input inputMode="decimal" aria-label={`${ESFORCO_NOME[id]}: teto em reais`} value={v.esforcos[id].teto_brl} onChange={(e) => setEsforco(id, 'teto_brl', e.target.value)} /></td>
+                                    <td className="p-1"><Input type="number" min={1} max={20} aria-label={`${ESFORCO_NOME[id]}: fontes por busca`} value={v.esforcos[id].fontes} onChange={(e) => setEsforco(id, 'fontes', e.target.value)} /></td>
+                                    <td className="p-1"><Input type="number" min={300} max={16000} step={100} aria-label={`${ESFORCO_NOME[id]}: tamanho da resposta`} value={v.esforcos[id].max_tokens} onChange={(e) => setEsforco(id, 'max_tokens', e.target.value)} /></td>
+                                    <td className="p-1 text-center"><Checkbox aria-label={`${ESFORCO_NOME[id]}: crítico`} checked={!!v.esforcos[id].critico} onCheckedChange={(x) => setEsforco(id, 'critico', !!x)} /></td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                    <label className={ROTULO}>Esforço padrão
+                        <select className={`${SEL} mt-1`} value={v.esforco_padrao} onChange={(e) => set('esforco_padrao', e.target.value)}>
+                            {Object.entries(ESFORCO_NOME).map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+                        </select>
+                    </label>
+                    <label className={ROTULO}>Nota mínima do crítico (0 a 10; abaixo dela, reescreve uma vez)
+                        <Input type="number" min={0} max={10} className="mt-1" value={v.nota_minima} onChange={(e) => set('nota_minima', e.target.value)} />
+                    </label>
+                </div>
+            </section>
+
+            <div className="flex gap-2">
+                <Button id="asst-salvar" onClick={salvar} disabled={salvando}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Salvar</Button>
+                {form && <Button variant="outline" onClick={() => setForm(null)} disabled={salvando}>Descartar alterações</Button>}
+            </div>
+        </div>
+    );
+}

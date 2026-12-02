@@ -1,0 +1,75 @@
+// Laboratório, etapa 7: assistente. Configuração, atalho da identidade, protocolo do orquestrador, crítico, citações e exportação.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const A = require('../lib/shared/labAssistente');
+
+test('config: padrão, limites e validação do nome', () => {
+    const c = A.configAssistente(undefined);
+    assert.equal(c.identidade.nome, 'Assistente');
+    assert.equal(c.esforco_padrao, 'medio');
+    assert.equal(A.pronto(c), false, 'sem modelos não está pronto');
+    const x = A.configAssistente({
+        identidade: { nome: '  Lia  ', tom: 'gritado', sugestoes: ['a', '', 'b', 'c', 'd', 'e', 'f', 'g'] },
+        modelos: { orquestrador: [{ provedor: 'openai', modelo: 'm1' }, { provedor: 'openai', modelo: 'm1' }, { provedor: '', modelo: 'x' }], redator: [{ provedor: 'openai', modelo: 'm2' }] },
+        esforcos: { rapido: { iteracoes: 99, teto_brl: -1, critico: true } },
+        esforco_padrao: 'turbo', nota_minima: 50,
+    });
+    assert.equal(x.identidade.nome, 'Lia');
+    assert.equal(x.identidade.tom, 'formal');
+    assert.equal(x.identidade.sugestoes.length, 6);
+    assert.equal(x.modelos.orquestrador.length, 1, 'sem repetir e sem vazio');
+    assert.equal(x.esforcos.rapido.iteracoes, 20);
+    assert.equal(x.esforcos.rapido.teto_brl, 0.05);
+    assert.equal(x.esforcos.rapido.critico, true);
+    assert.equal(x.esforco_padrao, 'medio');
+    assert.equal(x.nota_minima, 10);
+    assert.equal(A.pronto(x), true);
+    assert.throws(() => A.configAssistenteLimpa({ identidade: { nome: '' } }), A.InvalidoAssistente);
+    assert.throws(() => A.configAssistenteLimpa({ identidade: { nome: '<b>x</b>' } }), /sinais/);
+});
+
+test('atalho "quem é você": reconhece as formas comuns e não confunde perguntas de verdade', () => {
+    for (const s of ['Quem é você?', 'quem e vc', 'Olá, quem é você?', 'Qual é o seu nome?', 'o que você faz?', 'Como você se chama']) assert.ok(A.perguntaIdentidade(s), s);
+    for (const s of ['quem é você para decidir o prazo do processo 5/2026?', 'Quem é o promotor responsável?', 'resuma o parecer']) assert.ok(!A.perguntaIdentidade(s), s);
+    const r = A.respostaIdentidade(A.configAssistente({ identidade: { nome: 'Lia', descricao: 'Ajuda o CAO.' } }).identidade);
+    assert.match(r, /Sou Lia\. Ajuda o CAO\./);
+    assert.match(r, /sem uso de IA/);
+});
+
+test('orquestrador: lê a ação em JSON (com cerca e texto em volta), recusa o resto, detecta repetição', () => {
+    assert.deepEqual(A.lerAcao('Vou buscar.\n```json\n{"acao":"buscar_acervo","consulta":"nepotismo { cargo }","passo":1}\n```'), { acao: 'buscar_acervo', consulta: 'nepotismo { cargo }', passo: 1 });
+    assert.deepEqual(A.lerAcao('{"acao":"ler","fonte":2}'), { acao: 'ler', fonte: 2 });
+    assert.deepEqual(A.lerAcao('{"acao":"finalizar"}'), { acao: 'finalizar' });
+    assert.equal(A.lerAcao('{"acao":"plano","passos":[]}'), null);
+    assert.equal(A.lerAcao('{"acao":"apagar_tudo"}'), null);
+    assert.equal(A.lerAcao('{"acao":"ler","fonte":"1"}'), null);
+    assert.equal(A.lerAcao('sem json'), null);
+    assert.equal(A.lerAcao('{"acao": "buscar_acervo", "consulta": '), null);
+    assert.equal(A.assinaturaAcao({ acao: 'ler', fonte: 1, passo: 2 }), A.assinaturaAcao({ acao: 'ler', fonte: 1 }));
+    const s = A.sistemaOrquestrador({ nome: 'Lia', acervo: false, anexos: 0 });
+    assert.ok(!s.includes('"buscar_acervo"'), 'sem acervo não oferece busca');
+    const e = A.estadoParaOrquestrador({ pergunta: 'p', historico: '', plano: [], buscas: [], fontes: [], lidas: [], anexos: [], passo: 1, total: 4 });
+    assert.match(e, /PLANO: \(nenhum\)/);
+    assert.match(e, /PASSO 1 de 4/);
+});
+
+test('crítico, citações, fontes e exportação', () => {
+    assert.deepEqual(A.lerNota('```json\n{"nota":12,"problemas":["a"]}\n```'), { nota: 10, problemas: ['a'] });
+    assert.equal(A.lerNota('nota boa'), null);
+    assert.deepEqual(A.citacoesUsadas('a [2] b [1] c [2] d [9] [x]', 3), [1, 2]);
+    const fontes = [{ n: 1, doc_id: 'd', titulo: 'Parecer 1', pag_ini: 3, pag_fim: 4, trecho: 'trecho curto', rotulo: null }];
+    const b = A.blocoFontes(fontes, { 1: 'leitura longa' }, [{ n: 1, nome: 'a.txt', texto: 'texto do anexo' }]);
+    assert.match(b, /\[1\] Parecer 1 \(p\. 3-4\)\nleitura longa/);
+    assert.match(b, /ANEXO 1 \(a\.txt\)/);
+    assert.equal(A.tituloDaPergunta('x'.repeat(80)).length, 58);
+    assert.equal(A.tituloDaPergunta('   '), 'Nova conversa');
+    const md = A.conversaEmMarkdown({ titulo: 'T', assistente: 'Lia' }, [
+        { pergunta: 'P?', resposta: 'R [1]', status: 'concluido', fontes, custo_brl: 0.1234, em: '2026-12-02 10:00' },
+        { pergunta: 'Q?', resposta: '', status: 'erro', fontes: [], custo_brl: 0, em: null, erro: 'sem orçamento' },
+    ], { 0: [{ texto: 'Plano', tecnico: 'm1' }] });
+    assert.match(md, /^# T/);
+    assert.match(md, /1\. Parecer 1, p\. 3/);
+    assert.match(md, /- Plano \(m1\)/);
+    assert.match(md, /Sem resposta: sem orçamento/);
+    assert.match(md, /R\$ 0,12/);
+});

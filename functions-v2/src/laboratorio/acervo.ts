@@ -47,7 +47,7 @@ const semExtensao = (n: string) => n.replace(/\.[^.]+$/, '').trim() || n;
 
 type Pedido = Record<string, any>;
 
-interface Pessoa { uid: string; nome: string; curador: boolean; enviar: boolean; configurar: boolean }
+export interface Pessoa { uid: string; nome: string; curador: boolean; enviar: boolean; configurar: boolean }
 
 async function lerConfigAcervo(db: admin.firestore.Firestore, orgId: string): Promise<ConfigAcervo> {
     return configAcervo((await db.collection('labConfig').doc(orgId).get()).data()?.acervo || CONFIG_ACERVO_PADRAO);
@@ -109,31 +109,14 @@ function resumo(id: string, d: Record<string, any>, termos: string[] = []) {
     };
 }
 
-export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
-    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
-    const p = request.data || {};
-    const uid = request.auth.uid;
-    const orgId = String(p.organizationId || '');
-    if (!orgId) throw new HttpsError('invalid-argument', 'Órgão não informado.');
-    const db = admin.firestore();
-    const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
-    if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    const { motivo, org } = await bloqueioDoOrgao(db, orgId);
-    if (motivo) throw new HttpsError('failed-precondition', motivo);
-    if (!labDoOrgao(org).acervo.ativo) throw new HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
-    const eu: Pessoa = {
-        uid, nome: String(vinculo.user_name || request.auth.token.name || 'Usuário'),
-        curador: hasOrgPermission(vinculo as any, 'acervo_curar'),
-        enviar: hasOrgPermission(vinculo as any, 'acervo_enviar'),
-        configurar: hasOrgPermission(vinculo as any, 'configure_laboratorio'),
-    };
+/**
+ * Leitura do acervo com o acesso de quem pede: filtros, busca por palavras e busca
+ * híbrida. Usada pela tela (laboratorioAcervo) e pelo assistente (etapa 7), que
+ * assim só acha o que a pessoa veria na tela.
+ */
+export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vinculo: Record<string, any>, eu: Pessoa, p: Pedido) {
+    const uid = eu.uid;
     const docs = db.collection(COL_DOCS);
-    const historico = (id: string, acao: string, detalhes: Record<string, unknown> = {}) =>
-        docs.doc(id).collection('historico').add({ acao, por: eu.nome, por_uid: uid, em: FieldValue.serverTimestamp(), ...detalhes });
-    const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
-        organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: FieldValue.serverTimestamp(),
-    });
-
     /** Itens de fonte interna que a pessoa vê agora (pelo módulo de origem); os outros documentos seguem o acesso do acervo. */
     const vis = new Set<string>();
     const conferirFontes = async (itens: Array<{ id: string; d: Record<string, any> }>) => {
@@ -141,20 +124,6 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         if (faltam.length) (await fontesVisiveis(db, orgId, uid, vinculo, faltam)).forEach((id) => vis.add(id));
     };
     const ve = (id: string, d: Record<string, any>) => (d.fonte ? vis.has(id) : podeVer(d as any, eu));
-
-    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador (nunca item de fonte interna). */
-    const carregar = async (idBruto: unknown, opcoes: { editar?: boolean; lixeira?: boolean } = {}) => {
-        const id = String(idBruto || '');
-        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'Documento inválido.');
-        const s = await docs.doc(id).get();
-        const d = s.data();
-        if (s.exists && d?.organization_id === orgId) await conferirFontes([{ id, d }]);
-        if (!s.exists || d?.organization_id !== orgId || !ve(id, d)) throw new HttpsError('not-found', 'Documento não encontrado.');
-        if (opcoes.editar && d.fonte) throw new HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
-        if (!!d!.excluido !== !!opcoes.lixeira) throw new HttpsError('failed-precondition', d!.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
-        if (opcoes.editar && !eu.curador && d!.enviado_por_uid !== uid) throw new HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo altera.');
-        return { id, d: d as Record<string, any> };
-    };
 
     /** Filtros da lista e da busca (menos as palavras), sobre um documento já lido. */
     const passaFiltros = (id: string, d: Record<string, any>) => {
@@ -190,6 +159,98 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         await conferirFontes(candidatos);
         const lista = candidatos.filter(({ id, d }) => passaFiltros(id, d));
         return { lista, termos, limitado: snap.size >= 500 };
+    };
+
+    /** Busca híbrida: palavras + sentido (vetores), fundidas por RRF; acesso conferido em cada documento. */
+    const buscarHibrido = async (q: unknown) => {
+        p = { ...p, q };
+        // Busca híbrida: palavras (lista acima) + sentido (vetores), fundidas por RRF; acesso conferido em cada documento.
+        const consulta = String(p.q || '').trim().slice(0, 500);
+        if (!consulta) throw new InvalidoAcervo('Escreva o que procura.');
+        const cfgV = await lerVetores(db, orgId);
+        const { lista, termos } = await porPalavras(false);
+        const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const noTitulo = (d: Record<string, any>) => termos.filter((t) => normal(`${d.titulo} ${d.ementa?.assunto || ''}`).includes(t)).length;
+        const palavras = [...lista].sort((a, b) => noTitulo(b.d) - noTitulo(a.d) || (b.d.criado_em?.toMillis?.() || 0) - (a.d.criado_em?.toMillis?.() || 0));
+        const dados = new Map(lista.map((x) => [x.id, x.d]));
+        const trechoDe = new Map<string, { texto: string; pag_ini: number; pag_fim: number }>();
+        let sentido: string[] = [];
+        let aviso: string | null = cfgV.ativo ? null : 'A busca por sentido não está ligada: o órgão não escolheu o modelo (Painel Administrativo › Laboratório › IA do acervo). Resultados só por palavras.';
+        if (cfgV.ativo) {
+            try {
+                const { achados } = await buscarSentido(db, { orgId, escolha: cfgV.ativo, consulta, quem: eu });
+                const melhor = new Map<string, (typeof achados)[number]>();
+                for (const a of achados) if (!melhor.has(a.doc_id)) melhor.set(a.doc_id, a);
+                const faltam = [...melhor.keys()].filter((id) => !dados.has(id));
+                for (let i = 0; i < faltam.length; i += 100) {
+                    const lidos = await db.getAll(...faltam.slice(i, i + 100).map((id) => docs.doc(id)), { fieldMask: CAMPOS_LISTA });
+                    lidos.forEach((x) => x.exists && dados.set(x.id, x.data()!));
+                }
+                await conferirFontes([...melhor.keys()].filter((id) => dados.get(id)?.organization_id === orgId).map((id) => ({ id, d: dados.get(id)! })));
+                sentido = [...melhor.keys()].filter((id) => {
+                    const d = dados.get(id);
+                    return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(id, d);
+                });
+                for (const id of sentido) {
+                    const a = melhor.get(id)!;
+                    trechoDe.set(id, { texto: a.texto.slice(0, 600), pag_ini: a.pag_ini, pag_fim: a.pag_fim });
+                }
+            } catch (e) {
+                if (!(e instanceof Recusa || e instanceof ErroIA || e instanceof InvalidoVetores)) throw e;
+                aviso = `A busca por sentido falhou agora (${e.message}). Resultados só por palavras.`;
+            }
+        }
+        const fundidos = fundir([{ ids: palavras.map((x) => x.id), peso: cfgV.peso_palavras }, { ids: sentido, peso: cfgV.peso_sentido }]);
+        const porPalavra = new Set(palavras.map((x) => x.id));
+        const porSentido = new Set(sentido);
+        const itens = fundidos.slice(0, 50).map(({ id }) => ({
+            ...resumo(id, dados.get(id)!, termos),
+            achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null },
+        }));
+        return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso };
+    };
+    return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
+}
+
+export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const p = request.data || {};
+    const uid = request.auth.uid;
+    const orgId = String(p.organizationId || '');
+    if (!orgId) throw new HttpsError('invalid-argument', 'Órgão não informado.');
+    const db = admin.firestore();
+    const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+    if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
+    const { motivo, org } = await bloqueioDoOrgao(db, orgId);
+    if (motivo) throw new HttpsError('failed-precondition', motivo);
+    if (!labDoOrgao(org).acervo.ativo) throw new HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
+    const eu: Pessoa = {
+        uid, nome: String(vinculo.user_name || request.auth.token.name || 'Usuário'),
+        curador: hasOrgPermission(vinculo as any, 'acervo_curar'),
+        enviar: hasOrgPermission(vinculo as any, 'acervo_enviar'),
+        configurar: hasOrgPermission(vinculo as any, 'configure_laboratorio'),
+    };
+    const docs = db.collection(COL_DOCS);
+    const { conferirFontes, ve, porPalavras, buscarHibrido } = leitorDoAcervo(db, orgId, vinculo, eu, p);
+    const historico = (id: string, acao: string, detalhes: Record<string, unknown> = {}) =>
+        docs.doc(id).collection('historico').add({ acao, por: eu.nome, por_uid: uid, em: FieldValue.serverTimestamp(), ...detalhes });
+    const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: FieldValue.serverTimestamp(),
+    });
+
+
+    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador (nunca item de fonte interna). */
+    const carregar = async (idBruto: unknown, opcoes: { editar?: boolean; lixeira?: boolean } = {}) => {
+        const id = String(idBruto || '');
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'Documento inválido.');
+        const s = await docs.doc(id).get();
+        const d = s.data();
+        if (s.exists && d?.organization_id === orgId) await conferirFontes([{ id, d }]);
+        if (!s.exists || d?.organization_id !== orgId || !ve(id, d)) throw new HttpsError('not-found', 'Documento não encontrado.');
+        if (opcoes.editar && d.fonte) throw new HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
+        if (!!d!.excluido !== !!opcoes.lixeira) throw new HttpsError('failed-precondition', d!.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
+        if (opcoes.editar && !eu.curador && d!.enviado_por_uid !== uid) throw new HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo altera.');
+        return { id, d: d as Record<string, any> };
     };
 
     /** Metadados do pedido, limpos (as coleções precisam existir no órgão). */
@@ -345,52 +406,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado };
         }
 
-        if (p.action === 'buscar') {
-            // Busca híbrida: palavras (lista acima) + sentido (vetores), fundidas por RRF; acesso conferido em cada documento.
-            const consulta = String(p.q || '').trim().slice(0, 500);
-            if (!consulta) throw new InvalidoAcervo('Escreva o que procura.');
-            const cfgV = await lerVetores(db, orgId);
-            const { lista, termos } = await porPalavras(false);
-            const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            const noTitulo = (d: Record<string, any>) => termos.filter((t) => normal(`${d.titulo} ${d.ementa?.assunto || ''}`).includes(t)).length;
-            const palavras = [...lista].sort((a, b) => noTitulo(b.d) - noTitulo(a.d) || (b.d.criado_em?.toMillis?.() || 0) - (a.d.criado_em?.toMillis?.() || 0));
-            const dados = new Map(lista.map((x) => [x.id, x.d]));
-            const trechoDe = new Map<string, { texto: string; pag_ini: number; pag_fim: number }>();
-            let sentido: string[] = [];
-            let aviso: string | null = cfgV.ativo ? null : 'A busca por sentido não está ligada: o órgão não escolheu o modelo (Painel Administrativo › Laboratório › IA do acervo). Resultados só por palavras.';
-            if (cfgV.ativo) {
-                try {
-                    const { achados } = await buscarSentido(db, { orgId, escolha: cfgV.ativo, consulta, quem: eu });
-                    const melhor = new Map<string, (typeof achados)[number]>();
-                    for (const a of achados) if (!melhor.has(a.doc_id)) melhor.set(a.doc_id, a);
-                    const faltam = [...melhor.keys()].filter((id) => !dados.has(id));
-                    for (let i = 0; i < faltam.length; i += 100) {
-                        const lidos = await db.getAll(...faltam.slice(i, i + 100).map((id) => docs.doc(id)), { fieldMask: CAMPOS_LISTA });
-                        lidos.forEach((x) => x.exists && dados.set(x.id, x.data()!));
-                    }
-                    await conferirFontes([...melhor.keys()].filter((id) => dados.get(id)?.organization_id === orgId).map((id) => ({ id, d: dados.get(id)! })));
-                    sentido = [...melhor.keys()].filter((id) => {
-                        const d = dados.get(id);
-                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(id, d);
-                    });
-                    for (const id of sentido) {
-                        const a = melhor.get(id)!;
-                        trechoDe.set(id, { texto: a.texto.slice(0, 600), pag_ini: a.pag_ini, pag_fim: a.pag_fim });
-                    }
-                } catch (e) {
-                    if (!(e instanceof Recusa || e instanceof ErroIA || e instanceof InvalidoVetores)) throw e;
-                    aviso = `A busca por sentido falhou agora (${e.message}). Resultados só por palavras.`;
-                }
-            }
-            const fundidos = fundir([{ ids: palavras.map((x) => x.id), peso: cfgV.peso_palavras }, { ids: sentido, peso: cfgV.peso_sentido }]);
-            const porPalavra = new Set(palavras.map((x) => x.id));
-            const porSentido = new Set(sentido);
-            const itens = fundidos.slice(0, 50).map(({ id }) => ({
-                ...resumo(id, dados.get(id)!, termos),
-                achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null },
-            }));
-            return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso };
-        }
+        if (p.action === 'buscar') return await buscarHibrido(p.q);
 
         if (p.action === 'abrir') {
             const { id, d } = await carregar(p.id, { lixeira: !!p.lixeira });

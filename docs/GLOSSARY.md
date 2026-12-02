@@ -397,6 +397,12 @@ Busca do acervo pelo assunto, não só pelas palavras: cada trecho do documento 
 ### Busca híbrida (Laboratório)
 Ordem do resultado que junta a busca por palavras e a por sentido, com os pesos definidos pelo órgão.
 
+### Turno (Laboratório)
+Uma pergunta e a resposta do assistente. Roda no servidor (na fila, rodando, concluído, parado, erro ou interrompido) e guarda a trilha: plano, buscas, fontes, trocas de modelo, crítica e custo.
+
+### Esforço (Laboratório)
+Nível escolhido a cada pergunta ao assistente (Rápido, Médio, Profundo, Pesquisa profunda): quantos passos ele dá, quanto pode gastar na pesquisa, quantas fontes traz e se o crítico confere a resposta.
+
 ### Fonte interna (Laboratório)
 Regra que põe no acervo registros do próprio órgão (Processo Eletrônico, Consultas, Expedientes, Parcerias) por vínculo: o acervo guarda só o texto para busca e IA, e quem vê é decidido pelo módulo de origem, na hora.
 

@@ -217,7 +217,7 @@ async function provedorSimulado(db) {
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
     return async (url, init) => {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e, _f, _g;
         const corpo = JSON.parse(String(init.body || '{}'));
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
@@ -236,8 +236,31 @@ async function provedorSimulado(db) {
             return new Response(JSON.stringify({ data: entradas.map((t, index) => ({ index, embedding: vetor(t) })), usage: { prompt_tokens: entradas.join(' ').length / 4 | 0 } }), { status: 200 });
         }
         const ultima = (_b = (_a = corpo.messages) === null || _a === void 0 ? void 0 : _a[corpo.messages.length - 1]) === null || _b === void 0 ? void 0 : _b.content;
+        const sistema = String(((_d = (_c = corpo.messages) === null || _c === void 0 ? void 0 : _c.find((m) => m.role === 'system')) === null || _d === void 0 ? void 0 : _d.content) || '');
+        const pedido = Array.isArray(ultima) ? String(((_e = ultima.find((x) => x.type === 'text')) === null || _e === void 0 ? void 0 : _e.text) || '') : String(ultima || '');
+        const responder = (texto) => new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+        // Modelo "fora do ar" de propósito, para o e2e conferir a troca pelo modelo reserva.
+        if (String(corpo.model || '').includes('fora-do-ar'))
+            return new Response('indisponível', { status: 503 });
+        // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
+        if (sistema.includes('ORQUESTRADOR')) {
+            const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
+                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_f = /PEDIDO: (.*)/.exec(pedido)) === null || _f === void 0 ? void 0 : _f[1]) || '').slice(0, 120), passo: 1 }
+                    : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
+                        : { acao: 'finalizar' };
+            return responder(JSON.stringify(acao));
+        }
+        if (sistema.includes('CRÍTICO'))
+            return responder(JSON.stringify(pedido.includes('REESCREVA') ? { nota: 9, problemas: [] } : { nota: 6, problemas: ['Faltou citar a página.'] }));
+        if (sistema.includes('PESQUISADOR'))
+            return responder('Trecho relevante simulado [p. 1].');
+        if (sistema.includes('REDATOR')) {
+            const temFonte = pedido.includes('[1] ');
+            const imagem = Array.isArray(ultima) && ultima.some((x) => x.type === 'image_url');
+            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
+        }
         let texto;
-        if (Array.isArray(ultima) || ((_c = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _c === void 0 ? void 0 : _c.type))
+        if (Array.isArray(ultima) || ((_g = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _g === void 0 ? void 0 : _g.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };

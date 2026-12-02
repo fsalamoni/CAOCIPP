@@ -429,6 +429,28 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ========== LABORATÓRIO: CONVERSAS DO ASSISTENTE ==========
+    // Só a dona da conversa lê (e só enquanto membro ativo do órgão), para a
+    // trilha ao vivo na tela. Tudo é gravado pelas Functions (laboratorioConversa).
+    // As outras coleções lab* não têm regra: fechadas ao navegador.
+    function donaDaConversa(conv) {
+      let c = get(/databases/$(database)/documents/labConversas/$(conv)).data;
+      return c.uid == request.auth.uid && isMemberOf(c.organization_id);
+    }
+
+    match /labConversas/{conv} {
+      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid && isMemberOf(resource.data.organization_id);
+      allow write: if false;
+      match /turnos/{turno} {
+        allow read: if isAuthenticated() && donaDaConversa(conv);
+        allow write: if false;
+        match /eventos/{ev} {
+          allow read: if isAuthenticated() && donaDaConversa(conv);
+          allow write: if false;
+        }
+      }
+    }
+
     // ========== PLATAFORMA: ESTATÍSTICAS AGREGADAS ==========
 
     match /platformBlocks/{uid} {

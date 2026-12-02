@@ -1,0 +1,390 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { toast } from 'sonner';
+import {
+    Bot, Check, Circle, Copy, Download, FileText, Loader2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
+    Plus, Send, Square, ThumbsDown, ThumbsUp, Trash2, X,
+} from 'lucide-react';
+import { db } from '@/config/firebase';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import ErroQuery from '@/components/secretaria/ErroQuery';
+import { prepararEnvio } from '@/services/secretariaService';
+import { TIPOS_ACERVO, labAcervo, labConversa, mimeAcervo } from '@/services/laboratorioService';
+import { DocumentoDialog } from './Acervo';
+
+const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
+const ATIVOS = ['na_fila', 'rodando'];
+const EXT_ANEXO = Object.entries(TIPOS_ACERVO).filter(([, m]) => m !== 'application/zip' && (!m.startsWith('image/') || m === 'image/png' || m === 'image/jpeg')).map(([e]) => `.${e}`).join(',');
+const reais = (n) => `R$ ${(Number(n) || 0).toFixed(2).replace('.', ',')}`;
+const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const MENSAGEM_STATUS = { parado: 'Parado por você.', interrompido: 'O turno foi interrompido no servidor.' };
+
+/** Uma coleção do Firestore ao vivo (a regra só deixa a dona da conversa ler). */
+function useAoVivo(caminho, ordem) {
+    const [estado, setEstado] = useState({ itens: [], carregando: !!caminho, erro: null });
+    const chave = caminho ? caminho.join('/') : '';
+    useEffect(() => {
+        if (!caminho) { setEstado({ itens: [], carregando: false, erro: null }); return undefined; }
+        setEstado((e) => ({ ...e, carregando: true }));
+        return onSnapshot(query(collection(db, ...caminho), orderBy(ordem)),
+            (s) => setEstado({ itens: s.docs.map((d) => ({ id: d.id, ...d.data() })), carregando: false, erro: null }),
+            (erro) => setEstado({ itens: [], carregando: false, erro }));
+         
+    }, [chave, ordem]);
+    return estado;
+}
+
+/** Resposta em Markdown seguro: sem HTML, links só https ou internos, [N] vira botão que abre a fonte. */
+function Resposta({ texto, fontes, abrir }) {
+    const comLinks = String(texto || '').replace(/\[(\d{1,3})\](?!\()/g, (m, n) => (Number(n) >= 1 && Number(n) <= fontes.length ? `[\\[${n}\\]](#fonte-${n})` : m));
+    return (
+        <div className="space-y-2 text-sm leading-relaxed text-slate-900 dark:text-slate-100 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-1 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-1 dark:[&_th]:bg-slate-800 dark:[&_td]:border-slate-600 dark:[&_th]:border-slate-600 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 dark:[&_code]:bg-slate-800 overflow-x-auto">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                a: ({ href = '', children }) => {
+                    if (href.startsWith('#fonte-')) {
+                        const f = fontes[Number(href.slice(7)) - 1];
+                        return <button type="button" className="mx-0.5 rounded bg-indigo-100 px-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-200 dark:bg-indigo-900 dark:text-indigo-200" title={f ? `${f.titulo}${f.pag_ini ? `, p. ${f.pag_ini}` : ''}` : ''} onClick={() => f && abrir(f)}>{children}</button>;
+                    }
+                    if (/^https:\/\//.test(href) || href.startsWith('/')) return <a href={href} target={href.startsWith('/') ? undefined : '_blank'} rel="noreferrer noopener" className="text-indigo-700 underline dark:text-indigo-300">{children}</a>;
+                    return <span>{children}</span>;
+                },
+            }}>{comLinks}</ReactMarkdown>
+        </div>
+    );
+}
+
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar }) {
+    const fontes = t.fontes || [];
+    const ativo = ATIVOS.includes(t.status);
+    const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
+    return (
+        <li className="space-y-2">
+            <div className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2 text-sm text-white">{t.pergunta}</div>
+            <div className={`max-w-[95%] rounded-2xl rounded-bl-sm border bg-white px-4 py-3 dark:bg-slate-900 ${selecionado ? 'border-indigo-400 dark:border-indigo-500' : 'border-slate-200 dark:border-slate-700'}`}>
+                {ativo && (
+                    <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        {t.status === 'na_fila' ? 'Na fila…' : 'Trabalhando…'} <span className="text-slate-500 dark:text-slate-400">acompanhe na trilha</span>
+                        <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={() => parar(t)}><Square className="h-3.5 w-3.5" aria-hidden /> Parar</Button>
+                    </div>
+                )}
+                {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
+                {MENSAGEM_STATUS[t.status] && <p className="text-sm text-slate-600 dark:text-slate-300">{MENSAGEM_STATUS[t.status]}{t.erro ? ` ${t.erro}` : ''}</p>}
+                {t.status === 'erro' && <Alert variant="destructive"><AlertDescription>{t.erro || 'Não foi possível responder.'}</AlertDescription></Alert>}
+                {!!ordenadas.length && t.status === 'concluido' && (
+                    <div className="mt-3 border-t border-slate-200 pt-2 dark:border-slate-700">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Fontes</p>
+                        <ul className="mt-1 space-y-1">
+                            {ordenadas.map((f) => (
+                                <li key={f.n}>
+                                    <button type="button" className="w-full rounded px-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => abrir(f)}>
+                                        <span className="font-semibold text-indigo-700 dark:text-indigo-300">[{f.n}]</span>{' '}
+                                        <span className="text-slate-900 dark:text-white">{f.titulo}</span>
+                                        <span className="text-slate-500 dark:text-slate-400">{f.pag_ini ? ` · p. ${f.pag_ini}` : ''}{f.rotulo ? ` · ${f.rotulo}` : ''}{f.usada ? '' : ' · consultada, não citada'}</span>
+                                        {f.trecho && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{f.trecho}</span>}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                {!ativo && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                        {t.status === 'concluido' && (
+                            <>
+                                <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => navigator.clipboard.writeText(t.resposta || '').then(() => toast.success('Resposta copiada.'))}><Copy className="h-3.5 w-3.5" aria-hidden /> Copiar</Button>
+                                <Button size="sm" variant={t.avaliacao?.util === true ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Útil" aria-pressed={t.avaliacao?.util === true} onClick={() => avaliar(t, true)}><ThumbsUp className="h-3.5 w-3.5" /></Button>
+                                <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
+                            </>
+                        )}
+                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => verTrilha(t.id)}>Ver trilha</Button>
+                        <span className="ml-auto">{reais(t.custo_brl)}{t.ms ? ` · ${Math.round(t.ms / 1000)} s` : ''}</span>
+                    </div>
+                )}
+            </div>
+        </li>
+    );
+}
+
+function Trilha({ conversa, turno, fechar }) {
+    const [tecnico, setTecnico] = useState(false);
+    const ev = useAoVivo(conversa && turno ? ['labConversas', conversa, 'turnos', turno.id, 'eventos'] : null, 'seq');
+    const fim = useRef(null);
+    useEffect(() => { fim.current?.scrollIntoView({ block: 'nearest' }); }, [ev.itens.length]);
+    const itens = ev.itens.filter((e) => tecnico || e.tipo !== 'chamada');
+    return (
+        <aside aria-label="Trilha do turno" className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center gap-2 border-b border-slate-200 p-3 dark:border-slate-700">
+                <h3 className="font-semibold text-slate-900 dark:text-white">Trilha</h3>
+                <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200"><Checkbox checked={tecnico} onCheckedChange={(v) => setTecnico(!!v)} /> Detalhe técnico</label>
+                <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Recolher a trilha" onClick={fechar}><PanelRightClose className="h-4 w-4" /></Button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm" aria-live="polite">
+                {!turno && <p className="text-slate-500 dark:text-slate-400">A trilha mostra o que o assistente fez em cada resposta: plano, buscas, fontes, modelos, críticas e custo.</p>}
+                {turno?.plano?.length > 0 && (
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Plano</p>
+                        <ol className="mt-1 space-y-1">
+                            {turno.plano.map((p, i) => (
+                                <li key={i} className="flex items-start gap-1.5">
+                                    {p.feito ? <Check className="mt-0.5 h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-label="Feito" /> : <Circle className="mt-0.5 h-4 w-4 text-slate-400" aria-label="A fazer" />}
+                                    <span className="text-slate-800 dark:text-slate-200">{i + 1}. {p.texto}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                )}
+                {ev.erro && <p className="text-red-700 dark:text-red-300">Não foi possível ler a trilha agora.</p>}
+                {ev.carregando && <p role="status" className="text-slate-500">Carregando…</p>}
+                <ol className="space-y-2">
+                    {itens.map((e) => (
+                        <li key={e.id} className={`border-l-2 pl-2 ${e.tipo === 'erro' ? 'border-red-500' : e.tipo === 'fallback' || e.tipo === 'aviso' ? 'border-amber-500' : e.tipo === 'chamada' ? 'border-slate-300' : 'border-indigo-400'}`}>
+                            <p className={e.tipo === 'chamada' ? 'text-xs text-slate-600 dark:text-slate-300' : 'text-slate-800 dark:text-slate-100'}>{e.texto}</p>
+                            {tecnico && e.tecnico && <p className="break-words text-xs text-slate-500 dark:text-slate-400">{e.tecnico}</p>}
+                        </li>
+                    ))}
+                </ol>
+                <div ref={fim} />
+            </div>
+        </aside>
+    );
+}
+
+export default function Assistente({ organization }) {
+    const orgId = organization.id;
+    const qc = useQueryClient();
+    const estado = useQuery({ queryKey: ['lab-assist-estado', orgId], queryFn: () => labConversa(orgId, 'estado'), retry: false, staleTime: 60_000 });
+    const lista = useQuery({ queryKey: ['lab-conversas', orgId], queryFn: () => labConversa(orgId, 'listar'), retry: false, enabled: !!estado.data?.disponivel && !!estado.data?.pode?.usar });
+    const [sel, setSel] = useState(null);
+    const [trilhaDe, setTrilhaDe] = useState(null);
+    const [trilhaAberta, setTrilhaAberta] = useState(true);
+    const [texto, setTexto] = useState('');
+    const [esforco, setEsforco] = useState('');
+    const [ocupado, setOcupado] = useState('');
+    const [filtro, setFiltro] = useState('');
+    const [renomear, setRenomear] = useState(null);
+    const [apagar, setApagar] = useState(null);
+    const [fonteAberta, setFonteAberta] = useState(null);
+    const arquivo = useRef(null);
+    const fimConversa = useRef(null);
+    const turnos = useAoVivo(sel ? ['labConversas', sel, 'turnos'] : null, 'criado_em');
+    const acervo = useQuery({ queryKey: ['lab-acervo-estado', orgId], queryFn: () => labAcervo(orgId, 'estado'), enabled: !!fonteAberta, retry: false });
+    const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-conversas', orgId] });
+
+    // Quando um turno termina, a lista (situação, ordem) se atualiza.
+    const ultimo = turnos.itens[turnos.itens.length - 1];
+    const ultimoAtivo = !!ultimo && ATIVOS.includes(ultimo.status);
+    useEffect(() => { if (ultimo && !ultimoAtivo) recarregar(); }, [ultimo?.id, ultimoAtivo]);
+    useEffect(() => { fimConversa.current?.scrollIntoView({ block: 'end' }); }, [turnos.itens.length, ultimo?.status]);
+
+    const conversas = lista.data?.conversas || [];
+    const atual = conversas.find((c) => c.id === sel) || null;
+    const visiveis = useMemo(() => conversas.filter((c) => !filtro.trim() || c.titulo.toLowerCase().includes(filtro.trim().toLowerCase())), [conversas, filtro]);
+
+    if (estado.isLoading) return <div role="status" className="flex items-center gap-2 py-6 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
+    if (estado.isError) return <ErroQuery q={estado} />;
+    const e = estado.data;
+    if (!e.disponivel) return <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>;
+    if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Membros).</AlertDescription></Alert>;
+    const nomeIA = e.identidade.nome;
+    const esforcoAtual = esforco || e.esforco_padrao;
+    const turnoTrilha = turnos.itens.find((t) => t.id === trilhaDe) || ultimo || null;
+
+    const enviar = async (pergunta) => {
+        const q = String(pergunta || '').trim();
+        if (!q || ocupado || ultimoAtivo) return;
+        setOcupado('enviar');
+        try {
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual });
+            setTexto('');
+            setSel(r.conversa);
+            setTrilhaDe(r.turno);
+            recarregar();
+            // Roda em seguida; o servidor continua mesmo se a tela fechar. O resultado chega pela trilha ao vivo.
+            labConversa(orgId, 'rodar', { conversa: r.conversa, turno: r.turno }).catch((err) => {
+                if (!/deadline|tempo/i.test(err?.message || '')) toast.error(err?.message || 'Não foi possível rodar a pergunta.');
+            });
+        } catch (err) { toast.error(err?.message || 'Não foi possível enviar.'); } finally { setOcupado(''); }
+    };
+    const parar = async (t) => {
+        try { await labConversa(orgId, 'parar', { conversa: sel, turno: t.id }); toast.success('Pedido de parada enviado.'); } catch (err) { toast.error(err?.message || 'Não foi possível parar.'); }
+    };
+    const avaliar = async (t, util) => {
+        try { await labConversa(orgId, 'avaliar', { conversa: sel, turno: t.id, util }); toast.success('Obrigado pela avaliação.'); } catch (err) { toast.error(err?.message || 'Não foi possível avaliar.'); }
+    };
+    const anexar = async (file) => {
+        if (!file) return;
+        const mime = mimeAcervo(file.name);
+        setOcupado('anexar');
+        try {
+            const env = await prepararEnvio(file, { mime, tipos: [mime] });
+            const r = await labConversa(orgId, 'anexar', { conversa: sel, ...(env.envio ? { envio: env.envio } : { base64: env.base64 }), mime, nome_arquivo: file.name });
+            setSel(r.conversa);
+            await recarregar();
+            toast.success(r.anexo.cortado ? `${file.name} anexado. O texto é longo: só o começo vai ao assistente; para o documento inteiro, use o acervo.` : `${file.name} anexado.`);
+        } catch (err) { toast.error(err?.message || 'Não foi possível anexar.'); } finally { setOcupado(''); if (arquivo.current) arquivo.current.value = ''; }
+    };
+    const acao = async (nome, extra, ok) => {
+        try { await labConversa(orgId, nome, extra); await recarregar(); if (ok) toast.success(ok); return true; } catch (err) { toast.error(err?.message || 'Não foi possível concluir.'); return false; }
+    };
+    const exportar = async (c) => {
+        try {
+            const r = await labConversa(orgId, 'exportar', { conversa: c.id, trilha: true });
+            const url = URL.createObjectURL(new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }));
+            const a = Object.assign(document.createElement('a'), { href: url, download: r.nome });
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (err) { toast.error(err?.message || 'Não foi possível exportar.'); }
+    };
+
+    return (
+        <div className="space-y-3">
+            {!e.pronto && (
+                <Alert><AlertDescription>
+                    {nomeIA} ainda não foi configurado: falta escolher os modelos do orquestrador e do redator{e.pode.configurar ? ' em Painel Administrativo › Laboratório › Assistente' : '. Peça a quem configura o Laboratório'}.
+                </AlertDescription></Alert>
+            )}
+            <div className={`grid gap-3 lg:h-[72vh] ${trilhaAberta ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+                {/* Conversas */}
+                <nav aria-label="Conversas" className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                    <Button className="gap-1.5" onClick={() => { setSel(null); setTrilhaDe(null); }}><Plus className="h-4 w-4" aria-hidden /> Nova conversa</Button>
+                    <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" />
+                    <ul className="min-h-0 max-h-60 flex-1 space-y-1 overflow-y-auto lg:max-h-none">
+                        {lista.isLoading && <li role="status" className="text-sm text-slate-500">Carregando…</li>}
+                        {lista.isError && <li><ErroQuery q={lista} /></li>}
+                        {lista.isSuccess && !conversas.length && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa ainda.</li>}
+                        {visiveis.map((c) => (
+                            <li key={c.id} className={`group flex items-center gap-1 rounded-md ${c.id === sel ? 'bg-indigo-50 dark:bg-indigo-950' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                                <button type="button" className="min-w-0 flex-1 px-2 py-1.5 text-left" aria-current={c.id === sel ? 'true' : undefined} onClick={() => { setSel(c.id); setTrilhaDe(null); }}>
+                                    <span className="flex items-center gap-1 text-sm text-slate-900 dark:text-white">
+                                        {c.fixada && <Pin className="h-3 w-3 shrink-0 text-indigo-600" aria-label="Fixada" />}
+                                        <span className="truncate">{c.titulo}</span>
+                                        {ATIVOS.includes(c.status_turno) && <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Respondendo" />}
+                                    </span>
+                                    <span className="block text-xs text-slate-500 dark:text-slate-400">{quando(c.atualizada_em)}</span>
+                                </button>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Ações da conversa ${c.titulo}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onSelect={() => acao('fixar', { conversa: c.id, fixada: !c.fixada })}>{c.fixada ? <><PinOff className="mr-2 h-4 w-4" /> Desafixar</> : <><Pin className="mr-2 h-4 w-4" /> Fixar</>}</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setRenomear({ id: c.id, titulo: c.titulo })}><Pencil className="mr-2 h-4 w-4" /> Renomear</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => exportar(c)}><Download className="mr-2 h-4 w-4" /> Exportar (Markdown)</DropdownMenuItem>
+                                        <DropdownMenuItem className="text-red-700 dark:text-red-300" onSelect={() => setApagar(c)}><Trash2 className="mr-2 h-4 w-4" /> Apagar</DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+
+                {/* Conversa */}
+                <section aria-label={atual ? `Conversa: ${atual.titulo}` : 'Nova conversa'} className="flex min-h-[28rem] flex-col rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
+                    <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
+                        <Bot className="h-5 w-5 text-indigo-600 dark:text-indigo-300" aria-hidden />
+                        <h3 className="truncate font-semibold text-slate-900 dark:text-white">{atual ? atual.titulo : nomeIA}</h3>
+                        {!trilhaAberta && <Button size="sm" variant="ghost" className="ml-auto gap-1.5" onClick={() => setTrilhaAberta(true)}><PanelRightOpen className="h-4 w-4" aria-hidden /> Trilha</Button>}
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                        {!sel || (!turnos.carregando && !turnos.itens.length) ? (
+                            <div className="mx-auto max-w-xl space-y-4 py-6 text-center">
+                                <Bot className="mx-auto h-10 w-10 text-indigo-500" aria-hidden />
+                                <p className="font-semibold text-slate-900 dark:text-white">{nomeIA}</p>
+                                <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{e.identidade.saudacao}</p>
+                                {!e.acervo && <p className="text-xs text-slate-500 dark:text-slate-400">O acervo está desligado neste órgão: as respostas não terão fontes do acervo.</p>}
+                                {e.identidade.sugestoes.length > 0 && (
+                                    <ul className="flex flex-wrap justify-center gap-2">
+                                        {e.identidade.sugestoes.map((s) => <li key={s}><Button size="sm" variant="outline" disabled={!e.pronto || !!ocupado} onClick={() => enviar(s)}>{s}</Button></li>)}
+                                    </ul>
+                                )}
+                            </div>
+                        ) : (
+                            <ol className="space-y-5">
+                                {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={setFonteAberta} verTrilha={(id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
+                                <li ref={fimConversa} aria-hidden />
+                            </ol>
+                        )}
+                    </div>
+                    <form className="space-y-2 border-t border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900" onSubmit={(ev) => { ev.preventDefault(); enviar(texto); }}>
+                        {atual?.anexos?.length > 0 && (
+                            <ul className="flex flex-wrap gap-1.5" aria-label="Anexos da conversa">
+                                {atual.anexos.map((a) => (
+                                    <li key={a.id} className="flex items-center gap-1 rounded-full border border-slate-300 bg-slate-50 py-0.5 pl-2 pr-1 text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                                        <FileText className="h-3 w-3" aria-hidden /> {a.nome}
+                                        <button type="button" className="rounded-full p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" aria-label={`Remover ${a.nome}`} disabled={ultimoAtivo} onClick={() => acao('anexo_remover', { conversa: atual.id, anexo: a.id }, 'Anexo removido.')}><X className="h-3 w-3" /></button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <label htmlFor="assistente-pergunta" className="sr-only">Pergunta para {nomeIA}</label>
+                        <Textarea id="assistente-pergunta" rows={3} value={texto} maxLength={8000} placeholder={`Pergunte a ${nomeIA}… (Enter envia, Shift+Enter quebra a linha)`}
+                            onChange={(ev) => setTexto(ev.target.value)}
+                            onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); enviar(texto); } }} />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input ref={arquivo} type="file" className="hidden" accept={EXT_ANEXO} onChange={(ev) => anexar(ev.target.files?.[0])} aria-hidden tabIndex={-1} />
+                            <Button type="button" size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado || ultimoAtivo} onClick={() => arquivo.current?.click()}>
+                                {ocupado === 'anexar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Paperclip className="h-4 w-4" aria-hidden />} Anexar
+                            </Button>
+                            <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Esforço
+                                <select id="assistente-esforco" className={`${SEL} w-auto`} value={esforcoAtual} onChange={(ev) => setEsforco(ev.target.value)}>
+                                    {e.esforcos.map((x) => <option key={x.id} value={x.id}>{x.nome} (até {reais(x.teto_brl)})</option>)}
+                                </select>
+                            </label>
+                            <Button type="submit" className="ml-auto gap-1.5" disabled={!texto.trim() || !!ocupado || ultimoAtivo || !e.pronto}>
+                                {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
+                            </Button>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.</p>
+                    </form>
+                </section>
+
+                {trilhaAberta && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
+            </div>
+
+            <Dialog open={!!renomear} onOpenChange={(o) => !o && setRenomear(null)}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>Renomear conversa</DialogTitle><DialogDescription>O nome aparece só na sua lista de conversas.</DialogDescription></DialogHeader>
+                    <Input id="conversa-titulo" value={renomear?.titulo || ''} maxLength={120} onChange={(ev) => setRenomear({ ...renomear, titulo: ev.target.value })} aria-label="Nome da conversa" />
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setRenomear(null)}>Cancelar</Button>
+                        <Button onClick={async () => { if (await acao('renomear', { conversa: renomear.id, titulo: renomear.titulo }, 'Conversa renomeada.')) setRenomear(null); }}>Salvar</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={!!apagar} onOpenChange={(o) => !o && setApagar(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Apagar a conversa?</AlertDialogTitle>
+                        <AlertDialogDescription>"{apagar?.titulo}" some de vez, com as respostas, a trilha e os anexos. O registro de uso e custo da IA continua para a prestação de contas.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={async () => { const id = apagar.id; if (await acao('apagar', { conversa: id }, 'Conversa apagada.') && id === sel) setSel(null); setApagar(null); }}>Apagar</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {fonteAberta && acervo.isLoading && <div role="status" className="fixed bottom-4 right-4 rounded-md bg-white p-3 text-sm shadow dark:bg-slate-900">Abrindo a fonte…</div>}
+            {fonteAberta && acervo.isError && (
+                <Dialog open onOpenChange={() => setFonteAberta(null)}><DialogContent><DialogHeader><DialogTitle>Não foi possível abrir a fonte</DialogTitle><DialogDescription>{acervo.error?.message}</DialogDescription></DialogHeader></DialogContent></Dialog>
+            )}
+            {fonteAberta && acervo.data && (
+                <DocumentoDialog orgId={orgId} estado={acervo.data} id={fonteAberta.doc_id} lixeira={false} pagina={fonteAberta.pag_ini || 0}
+                    fechar={() => setFonteAberta(null)} aoMudar={() => undefined} aoFila={() => undefined} />
+            )}
+        </div>
+    );
+}

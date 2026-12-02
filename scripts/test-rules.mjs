@@ -145,6 +145,16 @@ for (const caminho of [`labConfig/${org}`, `labChaves/${org}__openai`, 'labCofre
     assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
 }
 
+// Etapa 7: conversa do assistente. Só a dona lê (trilha ao vivo); ninguém grava pelo navegador.
+await semear('labConversas/cv1', { uid: criador.uid, organization_id: org, titulo: 'x' });
+await semear('labConversas/cv1/turnos/t1', { pergunta: 'x' });
+await semear('labConversas/cv1/turnos/t1/eventos/0001', { texto: 'x' });
+for (const caminho of ['labConversas/cv1', 'labConversas/cv1/turnos/t1', 'labConversas/cv1/turnos/t1/eventos/0001']) {
+    assert.equal(await pedir(criador, 'GET', caminho), 200, `${caminho}: a dona lê`);
+    assert.equal(await pedir(estranho, 'GET', caminho), 403, `${caminho}: outra pessoa não lê`);
+    assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
+}
+
 // Super-admin: o claim abre a config; acesso retirado na lista fecha na hora,
 // mesmo com o claim ainda no token (não revogamos tokens do Auth compartilhado).
 const sa = await usuario('sa@x.com');

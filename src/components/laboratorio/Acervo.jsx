@@ -190,7 +190,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
 }
 
 /** Um documento: visor, texto extraído, dados, versões e histórico. */
-function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila }) {
+export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila, pagina = 0 }) {
     const qc = useQueryClient();
     const q = useQuery({ queryKey: ['lab-acervo-doc', orgId, id], queryFn: () => labAcervo(orgId, 'abrir', { id, lixeira }), enabled: !!id, retry: false });
     const [aba, setAba] = useState('documento');
@@ -288,7 +288,7 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila }
                                 {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
-                                {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" />}
+                                {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" pagina={pagina} />}
                             </TabsContent>
                             <TabsContent value="texto" className="space-y-2">
                                 {!d.arquivo.tem_texto

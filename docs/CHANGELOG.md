@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 7: assistente
+- Aba Assistente no Laboratório: conversas da própria pessoa, trilha ao vivo, esforço por pergunta, parar, anexos de
+  texto e imagem, citações que abrem o documento do acervo na página, útil/não útil e exportar em Markdown.
+- No servidor, o turno roda fora da tela (segue se a aba fechar; a rotina retoma o que ficou na fila): orquestrador,
+  busca no acervo com o acesso de quem pergunta, pesquisador, redator com citações e crítico; modelo reserva por papel
+  quando o provedor falha. "Quem é você?" sem IA.
+- Painel Administrativo › Laboratório › Assistente: identidade, modelos por papel e esforço com teto em reais.
+- Banco: coleção `labConversas` (com `turnos` e `eventos`), lida só pela dona por regra nova; `labConfig.assistente`.
+  Visor de PDF abre numa página. Dependência nova `remark-gfm` (tabelas nas respostas). Nenhuma migração.
+
 ### 02/12/2026 — Laboratório, etapa 6: fontes internas
 - Painel Administrativo › Laboratório › Fontes internas: regras que põem no acervo processos eletrônicos, consultas,
   expedientes e parcerias (capa e documentos juntados, aprovados ou anexos), com filtros, prévia e custo estimado.

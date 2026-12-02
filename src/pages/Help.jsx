@@ -396,6 +396,8 @@ export default function Help() {
                 "Aba Acervo: tamanho máximo por arquivo, quem vê por padrão o que for enviado e quantos dias os documentos ficam na lixeira",
                 "Aba IA do acervo: escolha o leitor de imagens e o analista, ligue os pontos relevantes e a análise automática se precisar, e ajuste a taxonomia do órgão (um item por linha)",
                 "Busca por sentido (na mesma aba): escolha o modelo de busca e os pesos de palavras e de sentido; confira quantos documentos e o custo antes de confirmar. Trocar o modelo refaz o acervo sem parar a busca",
+                "Aba Assistente (Painel Administrativo › Laboratório): dê nome e saudação ao assistente e escolha os modelos do orquestrador e do redator (obrigatórios), com reservas para quando o provedor falhar. Ajuste o esforço: passos, teto em reais e crítico",
+                "Na página do Laboratório, aba Assistente: pergunte, escolha o esforço e acompanhe a trilha. Clique em [1], [2]... para abrir o documento na página citada. (sem fonte) marca o que não veio do acervo. Pode fechar a página: a resposta continua e fica na conversa",
                 "Aba Fontes internas: crie regras que põem no acervo processos eletrônicos, consultas, expedientes e parcerias (filtros, documentos, sigilo só marcando). Veja a prévia e o custo antes de salvar. Nada é copiado: cada pessoa só vê o que vê no módulo de origem",
                 "Aba Provedores e chaves: escolha o provedor, siga os passos, cole a chave e marque a ciência de que os dados vão ao provedor. A chave fica cifrada e só o final aparece. Use Testar conexão",
                 "Aba Modelos: busque os modelos no provedor e marque os que o órgão usa, conferindo o preço",
