@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Painel, planilha e listas mais rápidos
+- Com 2.700 casos: painel abre em 2,7 s (era 7,4 s), planilha em 2,0 s (era 7,8 s); o servidor
+  responde em 1,0 s (era 3,4 s) e a resposta caiu de 5,8 MB para 1,75 MB.
+- Listas leem só os campos usados, sem a cópia do rito de cada processo; o painel recebe só o que
+  mostra; o último andamento das listas vai com 200 caracteres.
+- Painel desenha 40 cartões por coluna e a planilha 100 linhas, com "Mostrar mais"; busca, filtros,
+  ordem, marcar e exportar valem para todos.
+- Casos pedidos junto com o estado do órgão e guardados 30 min; parar o mouse num caso já lê os autos.
+
 ### 02/12/2026 — Painel do Fluxo Recursal com a base importada
 - Depois da importação da base, o painel dava "internal": a função lia milhares de casos de uma
   vez (cada um com a cópia do rito) e passava da memória. Agora o painel, os arquivados e as

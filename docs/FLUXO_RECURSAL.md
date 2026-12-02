@@ -228,10 +228,32 @@ Testado em `scripts/e2e-provisorios.mjs`.
 ## Testes
 
 - `scripts/carga-fluxo-recursal.mjs` (emuladores, sob demanda): importa milhares de casos e mede o
-  painel, os arquivados e a lista do PE. Com 2.700 ativos, cada caso tem cerca de 15 KB (a cópia do
-  rito ocupa 13 KB) e a resposta do painel cerca de 6 MB. Ler tudo de uma vez não coube em 192 MB de
-  memória; por isso `listarFluxo` e `listar` leem em partes de 300 (`LOTE_FLUXO`), guardam só o
-  resumo, e `secretariaProcesso` tem 512 MiB.
+  servidor, o tamanho da resposta (e o peso de cada campo), o tempo para abrir o painel e a planilha,
+  quantos elementos a tela desenha e o filtro (`TELA=1`, com o Vite nos emuladores). Os outros
+  números deste item são dessa medição.
+
+### Desempenho com milhares de casos (dez/2026)
+
+Medido com 2.700 casos ativos nos emuladores (antes → agora): servidor 3,4 s → 1,0 s; resposta
+5,8 MB → 1,75 MB; painel aberto em 7,4 s → 2,7 s (36 mil → 2,6 mil elementos); planilha 7,8 s →
+2,0 s (92 mil → 3,9 mil elementos). O que mudou:
+
+- **Leitura sem a cópia do rito.** Cada caso guarda as fases do rito (13 dos 15 KB). `listarFluxo`
+  e `listar` leem só os campos usados (`select`, `CAMPOS_PAINEL` e `CAMPOS_RESUMO`) e tiram as
+  fases do rito na versão do caso, lido uma vez por versão (`leitorDeFases`: `secRitos` ou
+  `secRitos/…/versoes`). Se a fase atual não estiver nelas, o caso é lido inteiro (`comFases`).
+- **Em partes.** Leitura de 300 em 300 (`LOTE_FLUXO`), guardando só o resumo; `secretariaProcesso`
+  tem 512 MiB. Ler tudo de uma vez não coube em 192 MB.
+- **Resposta enxuta.** O painel recebe só o que usa (número, assunto, situação, fase, coluna, unidade,
+  responsável, dados do tipo, destinos, versão); o último andamento das listas do PE vai com 200
+  caracteres (`MAX_DESCRICAO_LISTA`).
+- **Tela.** Cada coluna do painel desenha 40 cartões e oferece "Mostrar mais"; a planilha desenha 100
+  linhas, com "Mostrar mais" e "Mostrar todas". Busca, filtros, ordem, marcar e exportar valem para
+  todos os casos.
+- **Menos espera.** Os casos são pedidos junto com o estado do órgão, não depois; ficam 30 min no
+  cache (voltar de um caso mostra a lista na hora e atualiza por trás). Parar o mouse ou focar num
+  cartão, linha da planilha ou linha das listas do PE já lê os autos (`usePrefetchProcesso`), e o
+  processo abre com os dados prontos.
 
 - `functions-v2/test/fluxoRecursal.test.js`: saneamento, casos do módulo,
   listas do PE, documentos, coluna da fase, dias e alerta do prazo.

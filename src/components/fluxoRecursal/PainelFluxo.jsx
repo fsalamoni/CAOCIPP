@@ -11,6 +11,10 @@ import { secProcesso } from '@/services/secretariaService';
 import { campoDoCaso, colunaDaFase, etiquetasDoCaso, prazoDoCaso, temaDaColuna } from '@/lib/fluxoRecursal';
 import { Etiqueta, SeloPrazo } from './comum';
 import { MarcarProcesso } from '@/components/secretaria/AcoesEmBloco';
+import { usePrefetchProcesso } from '@/hooks/usePrefetchProcesso';
+
+// Cartões desenhados por coluna de cada vez: com milhares de casos, desenhar todos travava a tela.
+export const CARTOES_POR_VEZ = 40;
 
 const SEM_COLUNA = '__sem_coluna__';
 
@@ -58,7 +62,7 @@ export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, seleca
                 onDragCancel={() => setArrastando(null)} onDragEnd={aoSoltar}>
                 <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${colunas.length}, minmax(220px, 1fr))` }}>
                     {colunas.map((col) => (
-                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao}
+                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao} orgId={orgId}
                             alvo={arrastando ? (col.id === arrastando.coluna ? 'origem' : destinosNaColuna(arrastando, col.id).length ? 'pode' : 'nao') : null} />
                     ))}
                 </div>
@@ -69,11 +73,13 @@ export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, seleca
     );
 }
 
-function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo, selecao }) {
+function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo, selecao, orgId }) {
     // Marcar a coluna inteira: só os casos que a pessoa pode movimentar em bloco.
     const marcaveis = selecao?.ativo ? col.casos.filter(selecao.podeMarcar) : [];
     const todosDaColuna = marcaveis.length > 0 && marcaveis.every((c) => selecao.marcado(c.id));
     const { setNodeRef, isOver } = useDroppable({ id: col.id, disabled: alvo === 'nao' || col.id === SEM_COLUNA });
+    const [ate, setAte] = useState(CARTOES_POR_VEZ);
+    const resta = col.casos.length - ate;
     return (
         <section ref={setNodeRef} data-coluna={col.id} style={temaDaColuna(col.cor)} aria-label={`${col.nome}: ${col.casos.length} ${col.casos.length === 1 ? 'caso' : 'casos'}`}
             className={`flex flex-col rounded-lg border min-h-[12rem] bg-[var(--fr-fundo)] border-[var(--fr-borda)] dark:bg-[var(--fr-fundo-escuro)] dark:border-[var(--fr-borda-escuro)] transition-opacity
@@ -88,7 +94,12 @@ function Coluna({ col, cfg, nomes, unidades, onAbrir, alvo, selecao }) {
                 )}
             </header>
             <div className="flex-1 space-y-2 p-2">
-                {col.casos.map((c) => <CartaoArrastavel key={c.id} caso={c} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao} variasFases={(col.fases || []).length > 1} />)}
+                {col.casos.slice(0, ate).map((c) => <CartaoArrastavel key={c.id} caso={c} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao} orgId={orgId} variasFases={(col.fases || []).length > 1} />)}
+                {resta > 0 && (
+                    <Button type="button" variant="ghost" size="sm" className="w-full text-[var(--fr-texto)] dark:text-[var(--fr-texto-escuro)]" onClick={() => setAte((n) => n + CARTOES_POR_VEZ * 5)}>
+                        Mostrar mais {Math.min(resta, CARTOES_POR_VEZ * 5)} de {resta}
+                    </Button>
+                )}
                 {!col.casos.length && <p className="px-1 py-4 text-center text-xs text-slate-600 dark:text-slate-300">Nenhum caso</p>}
             </div>
         </section>
@@ -105,13 +116,14 @@ function CartaoArrastavel({ caso, onAbrir, ...resto }) {
     );
 }
 
-function Cartao({ caso, cfg, nomes, unidades, onAbrir, sobre = false, travado = false, variasFases = false, selecao = null }) {
+function Cartao({ caso, cfg, nomes, unidades, onAbrir, sobre = false, travado = false, variasFases = false, selecao = null, orgId }) {
+    const antecipar = usePrefetchProcesso(orgId);
     const campos = cfg.cartao.campos.map((id) => campoDoCaso(caso, id)).filter((c) => c && c.texto);
     const etiquetas = etiquetasDoCaso(cfg, caso);
     return (
         <article className={`flex items-start gap-2 rounded-md border bg-card p-2.5 text-sm shadow-sm ${sobre ? 'shadow-lg rotate-1' : 'hover:border-slate-400 dark:hover:border-slate-500'} ${selecao?.marcado(caso.id) ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200 dark:border-slate-700'}`}>
             {selecao && !sobre && <MarcarProcesso selecao={selecao} p={caso} className="mt-0.5" />}
-            <button type="button" onClick={() => onAbrir?.(caso.id)} className="block min-w-0 flex-1 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <button type="button" onClick={() => onAbrir?.(caso.id)} {...(sobre ? {} : antecipar(caso.id))} className="block min-w-0 flex-1 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                 <div className="flex items-start gap-1.5">
                     <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 break-all">{caso.numero}</span>
                     {caso.urgente && <AlertTriangle className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" aria-label="Urgente" />}

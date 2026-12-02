@@ -3879,6 +3879,15 @@ misturam dentro de um processo.
   (`/Help#processo-eletronico`), por perfil (equipe, gabinete, avisos e
   celular, partes), com botão "?" no cabeçalho do módulo.
 
+## Listas rápidas (dez/2026)
+
+As listas (`listar`, paginada ou inteira) leem só os campos do resumo (`CAMPOS_RESUMO`), sem a
+cópia do rito que cada processo guarda, e tiram o nome da fase do rito na versão do processo
+(`leitorDeFases`/`comFases`, com leitura do processo inteiro se a fase não bater). A lista inteira
+lê em partes de 300. O último andamento vai com 200 caracteres. Parar o mouse ou focar numa linha já
+lê os autos do processo (`usePrefetchProcesso`). Medição e números em FLUXO_RECURSAL.md, "Desempenho
+com milhares de casos".
+
 ## Admin e escala (etapa 7, nov/2026)
 
 - **Primeiros passos:** no Painel Administrativo → Processo Eletrônico, um
