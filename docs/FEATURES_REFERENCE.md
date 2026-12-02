@@ -103,6 +103,7 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Módulos de trabalho | Panorama (`panorama`) | `configure_panorama` | coleção `panoramaBases` |
 | Módulos de trabalho | Processo Eletrônico (`secretaria`) | `configure_secretaria` | ver [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md) |
 | Módulos de trabalho | Fluxo Recursal (`fluxo_recursal`) | `configure_secretaria` | `organizations.fluxoRecursal`, ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md) |
+| Módulos de trabalho | Laboratório (`laboratorio`, com a flag `laboratorio_enabled`) | `configure_laboratorio` | `organizations.laboratorio`, pela function `laboratorioConfig`, ver [LABORATORIO.md](LABORATORIO.md) |
 | Regras e automação | Indicador de tempo (`stagetime`) | `configure_automation` | `stageTimeConfig` |
 | Regras e automação | Metas, alertas e relatórios (`automation`) | `configure_automation` | `goalsConfig`, `escalationConfig`, `reportsConfig` |
 | Dados e segurança | Padronização em bloco (`padronizacao`) | `bulk_standardize` | registros (troca de valores em lote) |
@@ -128,8 +129,8 @@ seção pode ser delegada e por qual atribuição. O servidor
   fixa (Secretaria, Assessoria, Decisória ou sem função; os painéis usam a
   função para saber quem é assessor) e remoção com confirmação. Remover não
   apaga o histórico: a pessoa vira ex-membro.
-- **Atribuições especiais:** as 12 atribuições são agrupadas por área (Órgão,
-  Módulos de trabalho, Regras e automação, Dados), com "marcar a área toda" e
+- **Atribuições especiais:** as 17 atribuições são agrupadas por área (Órgão,
+  Módulos de trabalho, Regras e automação, Dados, Laboratório), com "marcar a área toda" e
   "todas". A tabela mostra, por pessoa, quantas ela tem em cada área.
 - O papel `admin` existe no servidor (ver seção 2), mas o painel não oferece
   trocar o papel de um membro; o que distingue os membros na prática são as
@@ -320,6 +321,7 @@ pendências da configuração inicial (`platformAlerts`, a partir de
 | Órgãos e pessoas | Usuários (`users`) | Só pessoas do SIGO (vínculo, perfil com `platform_name` ou super-admin), com busca e filtros (bloqueadas, sem órgão, sem acesso há 90 dias, super-admins); ficha em `&pessoa=<uid>` com órgãos e papéis, conta (provedor, e-mail confirmado, duas etapas, último acesso), termos e atividade; bloquear e desbloquear no SIGO | `platformUser` (`listar`, `ficha`, `bloquear`, `desbloquear`) |
 | Órgãos e pessoas | Administradores da plataforma (`admins`) | Concede/revoga super-admin | `grantPlatformAdmin`, `revokePlatformAdmin`, `listPlatformAdmins` |
 | Módulos | Processo Eletrônico (`secretaria`) | Órgãos com PE e suspensão | `secretariaPlataforma` |
+| Módulos | Laboratório (`laboratorio`) | Chave geral, nome do módulo e do acervo, órgãos autorizados, piloto/definitivo, pausa de emergência | `platformLaboratorio` (`obter`, `salvar`, `emergencia`) |
 | Operação e diagnóstico | Ocorrências (`ocorrencias`) | Fatos que pedem atenção (custo, rotina que falhou, acesso negado ao painel, ações sensíveis de super-admin) com gravidade, contagem, escalonamento por repetição e aviso no sino e por e-mail para alta e crítica; *Estou vendo*, *Resolvida* com nota e aviso de teste. Ver [OCORRENCIAS.md](./OCORRENCIAS.md) | `platformOcorrencias` (`listar`, `testar`, `reconhecer`, `resolver`) |
 | Operação e diagnóstico | Central de segurança (`seguranca`) | Checklist com pontuação de 0 a 100 (quantos super-admins, inativos há 90 dias, e-mail confirmado, código por e-mail no login, acesso por e-mail fixo, cópia diária, PITR e proteção contra exclusão lidos da API do Firestore, termos publicados, e dois itens de console que a administração confirma: App Check e chave de API restrita); revisão de quem administra (último login, código por e-mail, e-mail confirmado, acessos retirados); auditoria só das ações de super-admin, com filtro por ação e período e exportação em CSV | `platformSecurity` (`painel`, `confirmar`, `auditoria`) |
 | Operação e diagnóstico | Avisos e manutenção (`avisos`) | Aviso para todos (tom, título, texto, link, período, dispensável, prévia; aparece no topo das telas e na tela de entrada) e modo manutenção (mensagem e previsão; só super-admin usa o sistema) | `platformAvisos` (`publicarAviso`, `encerrarAviso`, `ligarManutencao`, `desligarManutencao`) |

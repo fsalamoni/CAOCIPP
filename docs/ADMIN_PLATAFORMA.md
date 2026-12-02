@@ -35,6 +35,7 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 | Órgãos e pessoas | Usuários | Para ver quem usa o SIGO e em que órgãos. |
 | Órgãos e pessoas | Administradores da plataforma | Para dar ou tirar o acesso a esta página. |
 | Módulos | Processo Eletrônico | Para ver os órgãos com Processo Eletrônico e suspender ou reativar o módulo de um órgão. |
+| Módulos | Laboratório | Para ligar o Laboratório na plataforma (chave geral), trocar o nome do módulo e do acervo, escolher os órgãos que podem ligar (lista ou todos), marcar piloto ou definitivo e pausar tudo numa emergência. Não mostra acervo nem conversas dos órgãos. Ver [LABORATORIO.md](./LABORATORIO.md). |
 | Operação e diagnóstico | Ocorrências | Quando chegar um aviso no sino ou por e-mail: o que pediu atenção (custo acima da franquia, rotina que falhou, acesso negado, novo super-admin), por gravidade, para marcar *Estou vendo* ou *Resolvida* com nota. Ver [OCORRENCIAS.md](./OCORRENCIAS.md). |
 | Operação e diagnóstico | Central de segurança | Para ver a nota de segurança, o que falta resolver, quem administra e tudo o que super-admins fizeram (com exportação). |
 | Operação e diagnóstico | Movimentações | Para saber quem fez o quê, filtrando por órgão ou ação. |

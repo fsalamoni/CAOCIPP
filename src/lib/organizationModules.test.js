@@ -5,6 +5,14 @@ import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltin
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
+test('Laboratório: só com a chave geral e o órgão ligado; órgão antigo sem moduleConfig fica sem', () => {
+    assert.equal(chaves({}, { laboratorioOn: true }).includes('laboratorio'), false, 'legado não ganha IA');
+    assert.equal(chaves({ laboratorio: { ativo: true } }, { laboratorioOn: false }).includes('laboratorio'), false, 'chave geral desligada');
+    const abas = getOrganizationTabs({ laboratorio: { ativo: true } }, { laboratorioOn: true, nomeLaboratorio: 'Lab IA' });
+    assert.equal(abas.find((t) => t.key === 'laboratorio')?.label, 'Lab IA', 'nome vem da plataforma');
+    assert.equal(abas.at(-1).key, 'admin');
+});
+
 test('Processo Eletrônico entra nas abas do órgão só quando o módulo está ligado', () => {
     assert.ok(!chaves({}).includes(PROCESSO_ELETRONICO_TAB));
     assert.ok(!chaves({ secretariaConfig: { enabled: false } }).includes(PROCESSO_ELETRONICO_TAB));

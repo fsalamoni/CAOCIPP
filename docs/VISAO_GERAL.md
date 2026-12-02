@@ -24,10 +24,13 @@ junto. O SIGO transforma essas planilhas numa plataforma única:
 - a chefia enxerga o conjunto em quadros (Kanban), listas, métricas e
   relatórios, sem precisar pedir a planilha de ninguém.
 
-**Não há inteligência artificial em nenhum cálculo.** Status, métricas,
+**Não há inteligência artificial nos módulos de trabalho.** Status, métricas,
 relatórios, inferência de colunas do Panorama e pontuação da Jurimetria são
-regras determinísticas escritas no código e documentadas aqui. Nenhuma função
-do sistema chama um serviço de IA.
+regras determinísticas escritas no código e documentadas aqui. A IA fica
+restrita ao módulo **Laboratório** ([LABORATORIO.md](./LABORATORIO.md)), que é
+desligado em todo órgão até o administrador ligar com aceite de termo, e que
+não chama nenhum serviço de IA sem provedor, chave e orçamento configurados
+(hoje, na etapa 1 do módulo, ainda não há provedor: nenhuma chamada de IA existe).
 
 ---
 
@@ -75,9 +78,11 @@ do sistema chama um serviço de IA.
 | **Calendário de Vencimentos** | Prazos de Consultas, Expedientes e Parcerias num calendário. | [FEATURES_REFERENCE.md](./FEATURES_REFERENCE.md) |
 | **Páginas personalizadas** | O órgão cria seus próprios tipos de registro (campos, fases, Kanban, lista e resumo) sem código. | [FEATURES_REFERENCE.md](./FEATURES_REFERENCE.md) |
 | **Processo Eletrônico** | Processo eletrônico com ritos configuráveis (fases, ações, saídas condicionais, permissões e efeitos), biblioteca de 62 modelos de rito (todos com painel e planilha de acompanhamento opcionais), autuação, editor de documentos, assinatura, juntada com paginação, prazos, comunicações às partes, audiências, sessões de julgamento e reuniões de colegiado, disputa de preços, portal das partes, PDF com código de verificação e pacote para levar ritos e modelos a outro órgão. Liberado pelo admin do órgão. | [PROCESSO_ELETRONICO.md](./PROCESSO_ELETRONICO.md) |
+| **Laboratório** | Acervo de documentos e assistente com IA por órgão (piloto). Liberado pela plataforma e ligado pelo admin do órgão com aceite de termo. Hoje (etapa 1): liga/desliga, partes do módulo e atribuições; provedores, acervo e assistente chegam nas próximas etapas. | [LABORATORIO.md](./LABORATORIO.md) |
 
-Jurimetria e Panorama são **opcionais**: só aparecem quando o super-admin liga
-as flags `jurimetria_enabled` / `panorama_enabled` **e** o órgão ativa o módulo.
+Jurimetria, Panorama e Laboratório são **opcionais**: só aparecem quando o super-admin liga
+as flags `jurimetria_enabled` / `panorama_enabled` / `laboratorio_enabled` **e** o órgão ativa o módulo
+(o Laboratório também exige o órgão autorizado pela plataforma).
 Os demais módulos estão integrados ao produto.
 
 ---

@@ -1,0 +1,98 @@
+import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';
+import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, nomeSimples } from '../shared/laboratorio';
+
+/**
+ * platformLaboratorio — controles do super-admin sobre o Laboratório (docs/LABORATORIO.md).
+ *
+ * - obter:      chave geral, órgãos autorizados, situação (piloto/definitivo),
+ *               pausa de emergência, nomes e o estado de cada órgão. Não lê
+ *               conteúdo de acervo nem conversas: só números e situação.
+ * - salvar:     chave geral (flag `laboratorio_enabled`), quem pode ligar, situação e nomes.
+ * - emergencia: pausa (ou retoma) o Laboratório em todos os órgãos, com motivo.
+ *
+ * platformConfig/laboratorio fica fechado ao navegador; o nome do módulo vai em
+ * platformConfig/branding.modulos.laboratorio (público, lido pelo BrandingContext).
+ */
+
+interface Pedido {
+    action?: 'obter' | 'salvar' | 'emergencia';
+    disponivel?: boolean;
+    orgaos_modo?: string;
+    orgaos?: unknown;
+    situacao?: string;
+    nome?: string;
+    nome_acervo?: string;
+    ativa?: boolean;
+    motivo?: string;
+}
+
+export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (request) => {
+    const ator = await assertPlatformAdmin(request);
+    const db = admin.firestore();
+    const cfgRef = db.collection('platformConfig').doc('laboratorio');
+    const flagsRef = db.collection('platformConfig').doc('featureFlags');
+    const brandRef = db.collection('platformConfig').doc('branding');
+    const p = request.data || {};
+
+    if (p.action === 'obter') {
+        const [cfg, flags, brand, orgs] = await Promise.all([
+            cfgRef.get(), flagsRef.get(), brandRef.get(),
+            db.collection('organizations').select('name', 'laboratorio', 'platform_suspension').limit(1000).get(),
+        ]);
+        const plataforma = mesclarPlataforma(cfg.data());
+        return {
+            disponivel: flags.data()?.flags?.[FLAG_LABORATORIO] === true,
+            ...plataforma,
+            nome: brand.data()?.modulos?.laboratorio?.nome || '',
+            nome_acervo: brand.data()?.modulos?.laboratorio?.acervo || '',
+            orgs: orgs.docs.map((d) => {
+                const lab = labDoOrgao(d.data());
+                return {
+                    id: d.id,
+                    nome: String(d.data().name || d.id),
+                    autorizado: plataforma.orgaos_modo === 'todos' || plataforma.orgaos.includes(d.id),
+                    ligado: lab.ativo,
+                    acervo: lab.acervo.ativo,
+                    assistente: lab.assistente.ativo,
+                    suspenso: d.data().platform_suspension?.ativa === true,
+                };
+            }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+        };
+    }
+
+    if (p.action === 'salvar') {
+        const orgaos = Array.isArray(p.orgaos) ? [...new Set(p.orgaos.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))] : [];
+        if (orgaos.length > 1000) throw new HttpsError('invalid-argument', 'Lista de órgãos grande demais.');
+        const cfg = {
+            orgaos_modo: p.orgaos_modo === 'todos' ? 'todos' : 'lista',
+            orgaos,
+            situacao: p.situacao === 'definitivo' ? 'definitivo' : 'piloto',
+        };
+        const nome = nomeSimples(p.nome || 'Laboratório', 'Nome do módulo');
+        const nomeAcervo = nomeSimples(p.nome_acervo || 'Acervo', 'Nome do acervo');
+        const disponivel = p.disponivel === true;
+        await Promise.all([
+            cfgRef.set({ ...cfg, atualizado_em: FieldValue.serverTimestamp(), atualizado_por: ator.name }, { merge: true }),
+            flagsRef.set({ flags: { [FLAG_LABORATORIO]: disponivel }, updated_at: FieldValue.serverTimestamp(), updated_by: ator.name, updated_by_uid: ator.uid }, { merge: true }),
+            brandRef.set({ modulos: { laboratorio: { nome, acervo: nomeAcervo } } }, { merge: true }),
+        ]);
+        await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_LABORATORIO_UPDATED', {
+            disponivel, orgaos_modo: cfg.orgaos_modo, orgaos: orgaos.length, situacao: cfg.situacao, nome, nome_acervo: nomeAcervo,
+        });
+        return { success: true };
+    }
+
+    if (p.action === 'emergencia') {
+        const ativa = p.ativa === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        if (ativa && !motivo) throw new HttpsError('invalid-argument', 'Escreva o motivo da pausa (aparece para os órgãos).');
+        await cfgRef.set({ emergencia: { ativa, motivo: ativa ? motivo : '', em: FieldValue.serverTimestamp(), por: ator.name } }, { merge: true });
+        await writePlatformAudit(ator.uid, ator.name, ativa ? 'PLATFORM_LABORATORIO_PAUSADO' : 'PLATFORM_LABORATORIO_RETOMADO', { motivo });
+        return { success: true };
+    }
+
+    throw new HttpsError('invalid-argument', 'Ação desconhecida.');
+});

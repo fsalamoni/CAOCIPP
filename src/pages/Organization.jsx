@@ -6,8 +6,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
+import { useBranding } from '@/lib/BrandingContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB } from '@/lib/organizationModules';
+import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB } from '@/lib/organizationModules';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
 import { useJuris } from '@/hooks/useJuris';
@@ -37,6 +38,7 @@ import ParceriaKanbanBoard from '../components/organization/ParceriaKanbanBoard'
 const AdminManagement = lazy(() => import('../components/organization/admin/AdminManagement'));
 const CustomEntityView = lazy(() => import('../components/organization/custom/CustomEntityView'));
 const FluxoRecursal = lazy(() => import('@/components/fluxoRecursal/FluxoRecursal'));
+const Laboratorio = lazy(() => import('@/components/laboratorio/Laboratorio'));
 
 export default function Organization() {
   const navigate = useNavigate();
@@ -116,6 +118,8 @@ export default function Organization() {
   // desligada, a aba de Jurimetria não aparece em nenhum órgão.
   const jurimetriaOn = useFlag(FEATURE_FLAGS.JURIMETRIA.key);
   const panoramaOn = useFlag(FEATURE_FLAGS.PANORAMA.key);
+  const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
+  const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
 
   // Tipos de entidade personalizados (apenas quando a flag está ligada).
   const { entityTypes: customTypes } = useEntityTypes(customEntitiesOn ? selectedOrgId : null);
@@ -216,12 +220,12 @@ export default function Organization() {
   // usuário de uma aba de Parceria para Informações Gerais.
   useEffect(() => {
     if (!customEntitiesOn || !organization) return;
-    const visible = isTabVisible(activeTab, organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn });
+    const visible = isTabVisible(activeTab, organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio });
     // 'admin' depende do papel; mantém o comportamento atual (só creator vê).
     if (!visible && activeTab !== 'admin') {
       navigate(`/Organization?id=${selectedOrgId}&tab=info`, { replace: true });
     }
-  }, [customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn]);
+  }, [customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio]);
 
   // Loading state
   if (isLoadingAuth || orgsLoading || orgLoading) {
@@ -503,7 +507,7 @@ export default function Organization() {
               isto, um link salvo para o calendário desligado o montaria por um
               instante antes do redirecionamento para Informações Gerais. */}
           {activeTab === 'calendar' && deadlineCalendarOn
-            && isTabVisible('calendar', organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn }) && (
+            && isTabVisible('calendar', organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio }) && (
             <DeadlineCalendar
               organization={organization}
               processes={processes}
@@ -516,6 +520,11 @@ export default function Organization() {
 
           {(activeTab === FLUXO_RECURSAL_TABS.painel || activeTab === FLUXO_RECURSAL_TABS.planilha) && (
             <FluxoRecursal key={activeTab} organization={organization} vista={activeTab === FLUXO_RECURSAL_TABS.painel ? 'painel' : 'planilha'} />
+          )}
+
+          {activeTab === LABORATORIO_TAB && laboratorioOn && (
+            <Laboratorio organization={organization} membership={userRole === 'creator' ? { ...userMembership, role: 'creator' } : userMembership}
+              onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=laboratorio`)} />
           )}
 
           {activeTab === 'admin' && (userRole === 'creator' || hasAnyAdminPermission(userMembership)) && (

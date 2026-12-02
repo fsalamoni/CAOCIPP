@@ -27,6 +27,8 @@ import StageTimeSettings from './StageTimeSettings';
 import ProcessoEletronicoAdmin from '@/components/secretaria/ProcessoEletronicoAdmin';
 import EstruturaOrgao from './EstruturaOrgao';
 import ConfigFluxoRecursal from '@/components/fluxoRecursal/ConfigFluxoRecursal';
+import ConfigLaboratorio from '@/components/laboratorio/ConfigLaboratorio';
+import { useBranding } from '@/lib/BrandingContext';
 
 // Componente de cada seção. O que cada uma é, a que grupo pertence e quem pode
 // abrir está em src/lib/adminSections.js.
@@ -44,6 +46,7 @@ const SECTION_COMPONENTS = {
     panorama: PanoramaConfiguration,
     secretaria: ProcessoEletronicoAdmin,
     fluxo_recursal: ConfigFluxoRecursal,
+    laboratorio: ConfigLaboratorio,
     stagetime: StageTimeSettings,
     automation: AutomationSettings,
     padronizacao: BulkReplaceTool,
@@ -63,6 +66,7 @@ export default function AdminManagement({ organization, members, onReloadMembers
         customEntities: useFlag(FEATURE_FLAGS.CUSTOM_ENTITIES.key),
         jurimetria: useFlag(FEATURE_FLAGS.JURIMETRIA.key),
         panorama: useFlag(FEATURE_FLAGS.PANORAMA.key),
+        laboratorio: useFlag(FEATURE_FLAGS.LABORATORIO.key),
         stageTime: useFlag(FEATURE_FLAGS.STAGE_TIME_INDICATOR.key),
         goals: useFlag(FEATURE_FLAGS.ASSESSOR_GOALS.key),
         escalation: useFlag(FEATURE_FLAGS.AUTO_ESCALATION.key),
@@ -76,13 +80,14 @@ export default function AdminManagement({ organization, members, onReloadMembers
     const [searchParams, setSearchParams] = useSearchParams();
     const [busca, setBusca] = useState('');
 
+    const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
     const sections = useMemo(
         () => resolveAdminSections({
             membership: isCreator ? { ...userMembership, role: 'creator' } : userMembership,
             organization,
             flags: JSON.parse(flagsKey),
-        }),
-        [isCreator, userMembership, organization, flagsKey]
+        }).map((s) => (s.key === 'laboratorio' ? { ...s, label: nomeLaboratorio } : s)),
+        [isCreator, userMembership, organization, flagsKey, nomeLaboratorio]
     );
     const groups = useMemo(
         () => ADMIN_GROUPS
@@ -121,6 +126,7 @@ export default function AdminManagement({ organization, members, onReloadMembers
         if (s.key === 'permissions') return { text: comAtribuicoes === 0 ? 'Ninguém delegado' : `${comAtribuicoes} com atribuições`, tone: comAtribuicoes === 0 ? 'muted' : undefined };
         if (s.key === 'secretaria') return { text: peLigado ? 'Ligado' : 'Desligado', tone: peLigado ? 'on' : 'muted' };
         if (s.key === 'fluxo_recursal') return peLigado && organization?.fluxoRecursal?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
+        if (s.key === 'laboratorio') return organization?.laboratorio?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
         if (s.key === 'estrutura') return { text: 'Vale para todo o órgão', tone: 'muted' };
         return null;
     };

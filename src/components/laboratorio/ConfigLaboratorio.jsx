@@ -1,0 +1,141 @@
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Loader2, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import ErroQuery from '@/components/secretaria/ErroQuery';
+import { useBranding } from '@/lib/BrandingContext';
+import { labConfig } from '@/services/laboratorioService';
+import { SeloPiloto, useLabEstado } from './comum';
+
+const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+
+/**
+ * Painel Administrativo › Laboratório: ligar com aceite do termo, desligar e
+ * escolher os submódulos. A autorização de verdade é do servidor (laboratorioConfig).
+ */
+export default function ConfigLaboratorio({ organization, onOpenSection }) {
+    const { nome, acervo: nomeAcervo } = useBranding().modulos.laboratorio;
+    const qc = useQueryClient();
+    const q = useLabEstado(organization?.id);
+    const [termoAberto, setTermoAberto] = useState(false);
+    const [aceito, setAceito] = useState(false);
+    const [ocupado, setOcupado] = useState('');
+
+    if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
+    if (q.isError) return <ErroQuery q={q} />;
+    const e = q.data;
+    const lab = e.laboratorio;
+
+    const executar = async (chave, fn, ok) => {
+        setOcupado(chave);
+        try {
+            await fn();
+            await qc.invalidateQueries({ queryKey: ['lab-estado', organization.id] });
+            toast.success(ok);
+            return true;
+        } catch (err) {
+            toast.error(err?.message || 'Não foi possível concluir');
+            return false;
+        } finally { setOcupado(''); }
+    };
+
+    const ligar = () => executar('ligar', () => labConfig(organization.id, 'ligar', { aceite_versao: e.termo.versao }), `${nome} ligado.`)
+        .then((ok) => { if (ok) { setTermoAberto(false); setAceito(false); } });
+    const desligar = () => executar('desligar', () => labConfig(organization.id, 'desligar'), `${nome} desligado. Nada foi apagado.`);
+    const sub = (k, v) => executar(k, () => labConfig(organization.id, 'submodulos', { submodulos: { [k]: v } }), 'Salvo.');
+
+    const submodulos = [
+        { key: 'acervo', titulo: nomeAcervo, texto: 'Biblioteca de documentos do órgão. Funciona sem o assistente.' },
+        { key: 'assistente', titulo: 'Assistente', texto: 'Conversa com o assistente do órgão. Funciona sem o acervo, só com os módulos.' },
+        { key: 'agente_tela', titulo: 'Agente na tela', texto: 'O assistente num painel flutuante sobre as páginas. Exige o Assistente ligado.', exige: 'assistente' },
+    ];
+
+    return (
+        <div className="space-y-5 max-w-4xl">
+            {e.situacao !== 'definitivo' && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                    <SeloPiloto situacao={e.situacao} /> Em fase piloto: prefira documentos sem dados pessoais sensíveis até o RIPD ser concluído.
+                </p>
+            )}
+
+            {!e.disponivel && <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>}
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 space-y-3">
+                <div className="flex flex-wrap items-start gap-3">
+                    <div className="flex-1 min-w-[16rem]">
+                        <p className="font-semibold text-slate-900 dark:text-white">Módulo {lab.ativo ? 'ligado' : 'desligado'}</p>
+                        <p className="text-sm text-slate-600 dark:text-slate-300">
+                            {lab.ativo
+                                ? `A página ${nome} aparece para a equipe. Desligar esconde as telas e não apaga nada.`
+                                : `Ligar mostra a página ${nome} para a equipe. É preciso ler e aceitar o termo.`}
+                        </p>
+                        {e.aceite && (
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                Termo (versão {e.aceite.versao}) aceito por {e.aceite.por}{e.aceite.em ? ` em ${dataHora(e.aceite.em)}` : ''}.
+                            </p>
+                        )}
+                    </div>
+                    {lab.ativo
+                        ? <Button variant="outline" disabled={!!ocupado} onClick={desligar}>{ocupado === 'desligar' && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Desligar</Button>
+                        : <Button disabled={!!ocupado || !e.disponivel} onClick={() => setTermoAberto(true)}>Ler o termo e ligar</Button>}
+                </div>
+                {!lab.ativo && !e.disponivel && <p className="text-sm text-slate-600 dark:text-slate-300">Para ligar, falta a liberação da administração da plataforma.</p>}
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <h4 className="font-semibold text-slate-900 dark:text-white">Partes do módulo</h4>
+                <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                    {submodulos.map((s) => {
+                        const ligado = lab[s.key].ativo;
+                        const faltaExigido = s.exige && !lab[s.exige].ativo;
+                        const bloqueado = !!ocupado || (!ligado && (!lab.ativo || !e.disponivel || faltaExigido));
+                        const motivo = !ligado && (!lab.ativo ? 'Ligue o módulo primeiro.' : !e.disponivel ? 'Indisponível no momento.' : faltaExigido ? 'Ligue o Assistente primeiro.' : '');
+                        return (
+                            <li key={s.key} className="flex items-start gap-3 py-3">
+                                <div className="flex-1">
+                                    <label htmlFor={`lab-${s.key}`} className="font-medium text-slate-900 dark:text-white">{s.titulo}</label>
+                                    <p className="text-sm text-slate-600 dark:text-slate-300">{s.texto}</p>
+                                    {motivo && <p className="text-xs text-slate-500 dark:text-slate-400">{motivo}</p>}
+                                </div>
+                                <Switch id={`lab-${s.key}`} checked={ligado} disabled={bloqueado} onCheckedChange={(v) => sub(s.key, v)} />
+                            </li>
+                        );
+                    })}
+                </ul>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <h4 className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><ShieldCheck className="w-4 h-4" aria-hidden /> Quem usa</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                    As atribuições do {nome} (configurar, enviar ao acervo, curar o acervo, usar o assistente, criar scripts) se dão em Atribuições especiais, na área "{nome}".
+                </p>
+                {onOpenSection && <Button variant="outline" size="sm" className="mt-2" onClick={() => onOpenSection('permissions')}>Abrir Atribuições especiais</Button>}
+            </section>
+
+            <Dialog open={termoAberto} onOpenChange={(v) => { if (!v) { setTermoAberto(false); setAceito(false); } }}>
+                <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Termo de uso do {nome}</DialogTitle>
+                        <DialogDescription>Versão {e.termo.versao}. O aceite fica registrado na auditoria do órgão.</DialogDescription>
+                    </DialogHeader>
+                    <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-200">
+                        {e.termo.texto.map((t) => <li key={t}>{t}</li>)}
+                    </ul>
+                    <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+                        <Checkbox checked={aceito} onCheckedChange={(v) => setAceito(v === true)} className="mt-0.5" />
+                        Li e aceito o termo em nome do órgão.
+                    </label>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setTermoAberto(false)}>Cancelar</Button>
+                        <Button disabled={!aceito || !!ocupado} onClick={ligar}>{ocupado === 'ligar' && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Aceitar e ligar</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+}

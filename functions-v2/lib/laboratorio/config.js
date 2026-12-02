@@ -1,0 +1,101 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.laboratorioConfig = void 0;
+const admin = require("firebase-admin");
+const firestore_1 = require("firebase-admin/firestore");
+const https_1 = require("firebase-functions/v2/https");
+const helpers_1 = require("../platform/helpers");
+const permissions_1 = require("../shared/permissions");
+const vinculo_1 = require("../shared/vinculo");
+const laboratorio_1 = require("../shared/laboratorio");
+exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
+    var _a, _b, _c, _d, _e, _f;
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
+    const p = request.data || {};
+    const orgId = String(p.organizationId || '');
+    if (!orgId)
+        throw new https_1.HttpsError('invalid-argument', 'Órgão não informado.');
+    const db = admin.firestore();
+    const uid = request.auth.uid;
+    const [vinculoSnap, orgSnap, flagsSnap, platSnap] = await Promise.all([
+        db.collection('userOrganizations').doc(`${uid}_${orgId}`).get(),
+        db.collection('organizations').doc(orgId).get(),
+        db.collection('platformConfig').doc('featureFlags').get(),
+        db.collection('platformConfig').doc('laboratorio').get(),
+    ]);
+    const vinculo = vinculoSnap.data();
+    if (!vinculoSnap.exists || (0, vinculo_1.vinculoBloqueado)(vinculo))
+        throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
+    if (!orgSnap.exists)
+        throw new https_1.HttpsError('not-found', 'Órgão não encontrado.');
+    const org = orgSnap.data() || {};
+    const plataforma = (0, laboratorio_1.mesclarPlataforma)(platSnap.data());
+    const bloqueio = (0, laboratorio_1.motivoBloqueio)({
+        flagLigada: ((_b = (_a = flagsSnap.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true,
+        plataforma,
+        orgId,
+        orgSuspensa: (0, vinculo_1.orgSuspensa)(org),
+    });
+    const podeConfigurar = (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio');
+    const atual = (0, laboratorio_1.labDoOrgao)(org);
+    if (p.action === 'estado') {
+        return {
+            laboratorio: atual,
+            disponivel: !bloqueio,
+            motivo: bloqueio,
+            situacao: plataforma.situacao,
+            pode_configurar: podeConfigurar,
+            termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO },
+            aceite: ((_c = org.laboratorio) === null || _c === void 0 ? void 0 : _c.aceite) ? {
+                versao: org.laboratorio.aceite.versao,
+                por: org.laboratorio.aceite.por,
+                em: ((_f = (_e = (_d = org.laboratorio.aceite.em) === null || _d === void 0 ? void 0 : _d.toDate) === null || _e === void 0 ? void 0 : _e.call(_d)) === null || _f === void 0 ? void 0 : _f.toISOString()) || null,
+            } : null,
+        };
+    }
+    if (!podeConfigurar)
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o módulo.');
+    const nome = String((vinculo === null || vinculo === void 0 ? void 0 : vinculo.user_name) || request.auth.token.name || 'Usuário');
+    const ref = db.collection('organizations').doc(orgId);
+    const auditar = (acao, detalhes) => db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),
+    });
+    if (p.action === 'ligar') {
+        if (bloqueio)
+            throw new https_1.HttpsError('failed-precondition', bloqueio);
+        if (p.aceite_versao !== laboratorio_1.TERMO_VERSAO)
+            throw new https_1.HttpsError('failed-precondition', 'Leia e aceite o termo para ligar o Laboratório.');
+        await ref.update({
+            'laboratorio.ativo': true,
+            'laboratorio.aceite': { versao: laboratorio_1.TERMO_VERSAO, por: nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() },
+            'laboratorio.atualizado_em': firestore_1.FieldValue.serverTimestamp(),
+            'laboratorio.atualizado_por': nome,
+        });
+        await auditar('LABORATORIO_LIGADO', { termo_versao: laboratorio_1.TERMO_VERSAO });
+        return { success: true };
+    }
+    if (p.action === 'desligar') {
+        // Desligar vale mesmo com a plataforma bloqueando: é sempre seguro.
+        await ref.update({ 'laboratorio.ativo': false, 'laboratorio.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'laboratorio.atualizado_por': nome });
+        await auditar('LABORATORIO_DESLIGADO', {});
+        return { success: true };
+    }
+    if (p.action === 'submodulos') {
+        const prox = (0, laboratorio_1.aplicarSubmodulos)(atual, p.submodulos || {});
+        const ligando = ['acervo', 'assistente', 'agente_tela'].some((k) => prox[k].ativo && !atual[k].ativo);
+        if (ligando && (bloqueio || !atual.ativo))
+            throw new https_1.HttpsError('failed-precondition', bloqueio || 'Ligue o Laboratório antes dos submódulos.');
+        await ref.update({
+            'laboratorio.acervo': prox.acervo,
+            'laboratorio.assistente': prox.assistente,
+            'laboratorio.agente_tela': prox.agente_tela,
+            'laboratorio.atualizado_em': firestore_1.FieldValue.serverTimestamp(),
+            'laboratorio.atualizado_por': nome,
+        });
+        await auditar('LABORATORIO_SUBMODULOS', { acervo: prox.acervo.ativo, assistente: prox.assistente.ativo, agente_tela: prox.agente_tela.ativo });
+        return { success: true, laboratorio: prox };
+    }
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+});
+//# sourceMappingURL=config.js.map

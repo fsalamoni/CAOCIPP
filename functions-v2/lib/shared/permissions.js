@@ -27,6 +27,11 @@ exports.ORG_PERMISSION_KEYS = [
     'configure_automation',
     'bulk_standardize',
     'delete_records',
+    'configure_laboratorio',
+    'acervo_enviar',
+    'acervo_curar',
+    'laboratorio_usar',
+    'laboratorio_scripts',
 ];
 /**
  * Indica se o membership possui a permissão informada. O criador sempre possui

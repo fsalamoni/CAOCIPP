@@ -22,7 +22,12 @@ export type OrgPermissionKey =
     | 'manage_modules'
     | 'configure_automation'
     | 'bulk_standardize'
-    | 'delete_records';
+    | 'delete_records'
+    | 'configure_laboratorio'
+    | 'acervo_enviar'
+    | 'acervo_curar'
+    | 'laboratorio_usar'
+    | 'laboratorio_scripts';
 
 export const ORG_PERMISSION_KEYS: OrgPermissionKey[] = [
     'edit_details',
@@ -38,6 +43,11 @@ export const ORG_PERMISSION_KEYS: OrgPermissionKey[] = [
     'configure_automation',
     'bulk_standardize',
     'delete_records',
+    'configure_laboratorio',
+    'acervo_enviar',
+    'acervo_curar',
+    'laboratorio_usar',
+    'laboratorio_scripts',
 ];
 
 /**

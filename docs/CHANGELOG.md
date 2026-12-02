@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 1: fundamentos
+- Novo módulo Laboratório ([LABORATORIO.md](./LABORATORIO.md)), desligado em todo órgão. Chave geral
+  `laboratorio_enabled` e painel próprio na Administração da plataforma: nome do módulo e do acervo,
+  órgãos autorizados (lista ou todos), situação piloto/definitivo e pausa de emergência.
+- Painel Administrativo do órgão › Laboratório: ligar com aceite de termo (auditado), desligar sem apagar,
+  partes do módulo (Acervo, Assistente, Agente na tela, este exigindo o Assistente).
+- Cinco atribuições novas: Configurar o Laboratório, Enviar ao acervo, Curar o acervo, Usar o assistente e
+  Criar scripts e automações. As quatro de uso não abrem o Painel Administrativo.
+- Página do Laboratório com selo Piloto, partes ligadas e os passos de implantação. Ainda sem IA.
+
 ### 02/12/2026 — Importações: vale a data mais recente
 - Regra única em todas as importações de planilha ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)):
   o estado atual do registro é o da data mais recente, não o da última planilha importada. Linhas de
