@@ -359,9 +359,21 @@ export default function Help() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Acervo de documentos e assistente com inteligência artificial do órgão, em fase piloto. Fica desligado até a administração da plataforma liberar o órgão
             e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o responsável já
-            configura provedores, chaves, modelos e orçamento; acervo e assistente chegam nas próximas atualizações.
+            configura provedores, chaves, modelos e orçamento, e o acervo já guarda, mostra e busca documentos (sem inteligência artificial ainda); o assistente chega nas próximas atualizações.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
+            <FeatureCard
+              icon={FlaskConical}
+              title="Acervo"
+              items={[
+                "Enviar documentos: escolha um ou vários arquivos (ou um ZIP, que vira um documento por arquivo), preencha título, descrição, data, etiquetas, coleções e quem vê",
+                "Se o mesmo arquivo já estiver no acervo, o SIGO avisa e só envia com Enviar mesmo assim",
+                "Busque por palavras do título ou do texto inteiro (sem se preocupar com acento) e filtre por coleção, tipo, etiqueta e data",
+                "Ao abrir um documento: veja no visor, leia o texto extraído, baixe o original, o PDF de leitura ou o texto em JSON, Markdown ou texto simples",
+                "Nova versão guarda a anterior, que continua baixável. Imagens e PDFs digitalizados ficam sem texto até o órgão configurar a inteligência artificial",
+                "Restrito: só quem enviou e quem cura o acervo veem. Excluir manda à lixeira, de onde quem cura restaura ou apaga de vez",
+              ]}
+            />
             <FeatureCard
               icon={Users}
               title="Quem usa"
@@ -377,6 +389,7 @@ export default function Help() {
                 `Painel Administrativo, ${nomeLaboratorio}: leia o termo, aceite e ligue. O aceite fica na auditoria`,
                 "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
                 "Desligar esconde as telas e não apaga nada",
+                "Aba Acervo: tamanho máximo por arquivo, quem vê por padrão o que for enviado e quantos dias os documentos ficam na lixeira",
                 "Aba Provedores e chaves: escolha o provedor, siga os passos, cole a chave e marque a ciência de que os dados vão ao provedor. A chave fica cifrada e só o final aparece. Use Testar conexão",
                 "Aba Modelos: busque os modelos no provedor e marque os que o órgão usa, conferindo o preço",
                 "Aba Orçamento: defina o valor mensal (obrigatório; sem ele nenhuma IA funciona) e, se quiser, limites por pessoa. Avisos chegam aos 50%, 80% e 100%",

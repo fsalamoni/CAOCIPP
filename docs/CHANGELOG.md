@@ -5,6 +5,18 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 3: acervo básico (sem IA)
+- Aba do acervo na página do Laboratório: enviar um, vários ou um ZIP (PDF, Word, LibreOffice, RTF, texto,
+  Markdown, HTML, planilhas, apresentações e imagens, até 50 MB), com título, descrição, data, etiquetas,
+  coleções e quem vê (todo o órgão, pessoas escolhidas ou restrito).
+- Original intacto com SHA-256, versão de leitura em PDF no visor e texto estruturado (JSON v2) baixável em
+  JSON, Markdown ou texto. Imagem fica sem texto até haver IA configurada.
+- Duplicado avisado antes de gravar; busca por palavras do texto inteiro, sem acento, com trecho; filtros por
+  coleção, tipo, etiqueta e data; novas versões com as anteriores baixáveis; histórico.
+- Lixeira com prazo (30 dias, configurável) e restauração para quem cura o acervo; apagar de vez auditado.
+- Painel Administrativo › Laboratório › Acervo: tamanho máximo, acesso padrão e dias na lixeira.
+- Banco: coleções novas `labDocs` e `labColecoes` (só Functions) e três índices de `labDocs`. Nenhuma migração.
+
 ### 02/12/2026 — Laboratório, etapa 2: provedores, chaves, modelos e orçamento
 - Os 18 provedores do Lexio, como são, mais o Personalizado, configuráveis no Painel Administrativo ›
   Laboratório (abas Provedores e chaves, Modelos, Orçamento e Uso). Nenhum vem ligado nem é recomendado.

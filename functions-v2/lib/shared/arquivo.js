@@ -28,9 +28,16 @@ function conteudoConfere(buf, mime) {
         case 'application/pdf': return buf.subarray(0, 1024).includes('%PDF-');
         case 'image/png': return comeca(buf, 0x89, 0x50, 0x4e, 0x47);
         case 'image/jpeg': return comeca(buf, 0xff, 0xd8, 0xff);
-        case 'application/msword': return comeca(buf, 0xd0, 0xcf, 0x11, 0xe0);
-        case 'text/plain': return !buf.subarray(0, 65536).includes(0);
-        default: return comeca(buf, 0x50, 0x4b); // docx, xlsx e odt são pacotes ZIP
+        case 'image/webp': return buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
+        case 'image/tiff': return comeca(buf, 0x49, 0x49, 0x2a, 0x00) || comeca(buf, 0x4d, 0x4d, 0x00, 0x2a);
+        case 'image/heic': return buf.subarray(4, 8).toString('latin1') === 'ftyp';
+        case 'application/msword':
+        case 'application/vnd.ms-excel': return comeca(buf, 0xd0, 0xcf, 0x11, 0xe0);
+        case 'application/rtf': return buf.subarray(0, 5).toString('latin1') === '{\\rtf';
+        default:
+            if (mime.startsWith('text/'))
+                return !buf.subarray(0, 65536).includes(0);
+            return comeca(buf, 0x50, 0x4b); // docx, xlsx, pptx, odt, ods e zip são pacotes ZIP
     }
 }
 /**

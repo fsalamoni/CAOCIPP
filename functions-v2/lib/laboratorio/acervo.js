@@ -1,0 +1,424 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.laboratorioAcervo = void 0;
+const admin = require("firebase-admin");
+const firestore_1 = require("firebase-admin/firestore");
+const crypto_1 = require("crypto");
+const zlib_1 = require("zlib");
+const https_1 = require("firebase-functions/v2/https");
+const helpers_1 = require("../platform/helpers");
+const permissions_1 = require("../shared/permissions");
+const vinculo_1 = require("../shared/vinculo");
+const arquivo_1 = require("../shared/arquivo");
+const laboratorio_1 = require("../shared/laboratorio");
+const labAcervo_1 = require("../shared/labAcervo");
+const arquivos_1 = require("../secretaria/arquivos");
+const motor_1 = require("./motor");
+const extrair_1 = require("./extrair");
+/**
+ * laboratorioAcervo — biblioteca de documentos do órgão (docs/LABORATORIO.md,
+ * etapa 3), sem IA. Original intacto (SHA-256), versão de leitura em PDF e
+ * texto estruturado (JSON v2) no Storage; metadados e palavras de busca em
+ * `labDocs`. Tudo exige o Laboratório e o Acervo ligados.
+ *
+ * Quem faz o quê:
+ *  - membro ativo: lista, abre e baixa o que o acesso do documento permite
+ *  - "Enviar ao acervo" (acervo_enviar): envia; edita e exclui o que enviou
+ *  - "Curar o acervo" (acervo_curar): vê e edita tudo, coleções, lixeira
+ *  - "Configurar o Laboratório": limites e padrões do acervo
+ */
+const COL_DOCS = 'labDocs';
+const COL_COLECOES = 'labColecoes';
+const MAX_ZIP_ARQUIVOS = 200;
+const MAX_LISTA = 200;
+const bucket = () => admin.storage().bucket();
+const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
+const novoId = () => (0, crypto_1.randomBytes)(10).toString('hex');
+const semExtensao = (n) => n.replace(/\.[^.]+$/, '').trim() || n;
+async function lerConfigAcervo(db, orgId) {
+    var _a;
+    return (0, labAcervo_1.configAcervo)(((_a = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _a === void 0 ? void 0 : _a.acervo) || labAcervo_1.CONFIG_ACERVO_PADRAO);
+}
+/** Grava original, leitura e texto de um arquivo; devolve o registro e o que vai à busca. */
+async function guardarArquivo(orgId, docId, buf, mime, nome, titulo, por) {
+    const id = novoId();
+    const base = `laboratorio/${orgId}/acervo/${docId}/${id}`;
+    const sha256 = (0, crypto_1.createHash)('sha256').update(buf).digest('hex');
+    const g = await (0, arquivos_1.gravarOriginal)(`${base}/original`, buf, mime);
+    let texto = null;
+    let aviso = null;
+    try {
+        texto = await (0, extrair_1.extrairTexto)(buf, mime);
+    }
+    catch (_a) {
+        aviso = 'Não foi possível ler o texto do arquivo (danificado ou protegido por senha).';
+    }
+    let leitura = null;
+    try {
+        leitura = await (0, extrair_1.leituraDe)(buf, mime, titulo, texto);
+    }
+    catch (_b) {
+        aviso = aviso || 'Sem versão de leitura: baixe o original.';
+    }
+    if (leitura)
+        await bucket().file(`${base}/leitura.pdf`).save(Buffer.from(leitura), { resumable: false, contentType: 'application/pdf' });
+    if (texto)
+        await bucket().file(`${base}/texto.json.gz`).save((0, zlib_1.gzipSync)(Buffer.from(JSON.stringify(texto), 'utf8')), { resumable: false, contentType: 'application/gzip' });
+    const plano = texto ? (0, labAcervo_1.paraTexto)(texto) : '';
+    if (!aviso && mime.startsWith('image/'))
+        aviso = 'Imagem sem texto: a leitura de imagens chega com a IA configurada pelo órgão.';
+    return {
+        arquivo: {
+            id, nome: nome.slice(0, 200), mime, tamanho: buf.length, sha256, original_path: `${base}/original`, compactado: g.compactado || null,
+            leitura_path: leitura ? `${base}/leitura.pdf` : null, texto_path: texto ? `${base}/texto.json.gz` : null,
+            paginas: (texto === null || texto === void 0 ? void 0 : texto.paginas.length) || null, aviso, por, em: new Date(),
+        },
+        plano,
+    };
+}
+const termosDoDoc = (d, plano) => (0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, plano].filter(Boolean).join(' '));
+async function textoGuardado(arquivo) {
+    if (!(arquivo === null || arquivo === void 0 ? void 0 : arquivo.texto_path))
+        return null;
+    const [buf] = await bucket().file(arquivo.texto_path).download();
+    return JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8'));
+}
+async function excluirDeVez(db, orgId, id) {
+    await bucket().deleteFiles({ prefix: `laboratorio/${orgId}/acervo/${id}/` }).catch(() => undefined);
+    await db.recursiveDelete(db.collection(COL_DOCS).doc(id));
+}
+function resumo(id, d, termos = []) {
+    var _a, _b, _c, _d, _e;
+    return {
+        id, titulo: d.titulo, descricao: d.descricao || '', categoria: (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || ''), mime: (_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.mime, nome: (_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.nome,
+        tamanho: (_d = d.arquivo) === null || _d === void 0 ? void 0 : _d.tamanho, data_documento: d.data_documento || null, colecoes: d.colecoes || [], etiquetas: d.etiquetas || [],
+        enviado_por: d.enviado_por, enviado_por_uid: d.enviado_por_uid, criado_em: iso(d.criado_em), atualizado_em: iso(d.atualizado_em),
+        acesso: d.acesso || { modo: 'orgao', uids: [] }, sem_texto: !!d.sem_texto, versao: d.versao || 1, aviso: ((_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.aviso) || null,
+        excluido_em: iso(d.excluido_em), excluido_por: d.excluido_por || null,
+        trecho: termos.length && d.inicio ? (0, labAcervo_1.trechoCom)(d.inicio, termos) : '',
+    };
+}
+exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
+    var _a;
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
+    const p = request.data || {};
+    const uid = request.auth.uid;
+    const orgId = String(p.organizationId || '');
+    if (!orgId)
+        throw new https_1.HttpsError('invalid-argument', 'Órgão não informado.');
+    const db = admin.firestore();
+    const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+    if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
+        throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
+    const { motivo, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
+    if (motivo)
+        throw new https_1.HttpsError('failed-precondition', motivo);
+    if (!(0, laboratorio_1.labDoOrgao)(org).acervo.ativo)
+        throw new https_1.HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
+    const eu = {
+        uid, nome: String(vinculo.user_name || request.auth.token.name || 'Usuário'),
+        curador: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_curar'),
+        enviar: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_enviar'),
+        configurar: (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'),
+    };
+    const docs = db.collection(COL_DOCS);
+    const historico = (id, acao, detalhes = {}) => docs.doc(id).collection('historico').add(Object.assign({ acao, por: eu.nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() }, detalhes));
+    const auditar = (acao, detalhes) => db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),
+    });
+    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador. */
+    const carregar = async (idBruto, opcoes = {}) => {
+        const id = String(idBruto || '');
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+            throw new https_1.HttpsError('invalid-argument', 'Documento inválido.');
+        const s = await docs.doc(id).get();
+        const d = s.data();
+        if (!s.exists || (d === null || d === void 0 ? void 0 : d.organization_id) !== orgId || !(0, labAcervo_1.podeVer)(d, eu))
+            throw new https_1.HttpsError('not-found', 'Documento não encontrado.');
+        if (!!d.excluido !== !!opcoes.lixeira)
+            throw new https_1.HttpsError('failed-precondition', d.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
+        if (opcoes.editar && !eu.curador && d.enviado_por_uid !== uid)
+            throw new https_1.HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo altera.');
+        return { id, d: d };
+    };
+    /** Metadados do pedido, limpos (as coleções precisam existir no órgão). */
+    const metadados = async (cfg) => {
+        const colecoes = (0, labAcervo_1.idsLimpos)(p.colecoes);
+        if (colecoes.length) {
+            const existentes = await db.getAll(...colecoes.map((c) => db.collection(COL_COLECOES).doc(c)));
+            if (existentes.some((c) => { var _a; return ((_a = c.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId; }))
+                throw new labAcervo_1.InvalidoAcervo('Coleção não encontrada.');
+        }
+        return {
+            descricao: String(p.descricao || '').trim().slice(0, 2000),
+            data_documento: (0, labAcervo_1.dataLimpa)(p.data_documento),
+            colecoes,
+            etiquetas: (0, labAcervo_1.etiquetasLimpas)(p.etiquetas),
+            acesso: p.acesso ? (0, labAcervo_1.acessoLimpo)(p.acesso) : { modo: cfg.acesso_padrao, uids: [] },
+        };
+    };
+    try {
+        if (p.action === 'estado') {
+            const [cfg, cols, membros] = await Promise.all([
+                lerConfigAcervo(db, orgId),
+                db.collection(COL_COLECOES).where('organization_id', '==', orgId).get(),
+                db.collection('userOrganizations').where('organization_id', '==', orgId).select('user_id', 'user_name', 'active', 'org_suspended', 'user_blocked').get(),
+            ]);
+            return {
+                config: cfg,
+                pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
+                eu: uid,
+                colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+                membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
+                    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+            };
+        }
+        if (p.action === 'enviar') {
+            const mime = String(p.mime || '');
+            if (!labAcervo_1.MIMES_ACERVO.has(mime))
+                throw new labAcervo_1.InvalidoAcervo('Tipo de arquivo não aceito no acervo.');
+            const nomeArquivo = String(p.nome_arquivo || 'arquivo').slice(0, 200);
+            const cfg = await lerConfigAcervo(db, orgId);
+            const buf = await (0, arquivos_1.lerArquivoEnviado)(p, uid, mime);
+            if (buf.length > cfg.max_mb * 1024 * 1024)
+                throw new labAcervo_1.InvalidoAcervo(`O órgão aceita arquivos de até ${cfg.max_mb} MB.`);
+            // Nova versão de um documento que já existe.
+            if (p.doc_id) {
+                if (mime === labAcervo_1.MIME_ZIP)
+                    throw new labAcervo_1.InvalidoAcervo('Uma nova versão é um arquivo só, não um ZIP.');
+                const { id, d } = await carregar(p.doc_id, { editar: true });
+                const g = await guardarArquivo(orgId, id, buf, mime, nomeArquivo, d.titulo, eu.nome);
+                await docs.doc(id).collection('versoes').doc(d.arquivo.id).set(Object.assign(Object.assign({}, d.arquivo), { versao: d.versao || 1 }));
+                await docs.doc(id).update({
+                    arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500),
+                    termos: termosDoDoc(Object.assign(Object.assign({}, d), { nome: nomeArquivo }), g.plano), atualizado_em: firestore_1.FieldValue.serverTimestamp(),
+                });
+                await historico(id, 'nova_versao', { versao: (d.versao || 1) + 1, nome: nomeArquivo });
+                return { criados: [{ id, titulo: d.titulo }], duplicados: [], recusados: [] };
+            }
+            if (!eu.enviar && !eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Sua conta não tem a atribuição "Enviar ao acervo".');
+            const meta = await metadados(cfg);
+            const arquivos = [];
+            const recusados = [];
+            if (mime === labAcervo_1.MIME_ZIP) {
+                const { abrirZip } = require('../secretaria/conversaoComum');
+                const zip = await abrirZip(buf, 'O ZIP não pôde ser aberto (danificado ou protegido por senha).');
+                for (const f of Object.values(zip.files)) {
+                    const nome = f.name.split('/').pop() || '';
+                    if (f.dir || !nome || nome.startsWith('.') || f.name.startsWith('__MACOSX/'))
+                        continue;
+                    const m = (0, labAcervo_1.mimeDoNome)(nome);
+                    if (!m || m === labAcervo_1.MIME_ZIP) {
+                        recusados.push({ nome, motivo: 'tipo não aceito' });
+                        continue;
+                    }
+                    if (arquivos.length >= MAX_ZIP_ARQUIVOS) {
+                        recusados.push({ nome, motivo: `o ZIP passa de ${MAX_ZIP_ARQUIVOS} arquivos` });
+                        continue;
+                    }
+                    const b = await f.async('nodebuffer');
+                    if (b.length > cfg.max_mb * 1024 * 1024) {
+                        recusados.push({ nome, motivo: `acima de ${cfg.max_mb} MB` });
+                        continue;
+                    }
+                    if (!(0, arquivo_1.conteudoConfere)(b, m)) {
+                        recusados.push({ nome, motivo: 'o conteúdo não confere com o tipo' });
+                        continue;
+                    }
+                    arquivos.push({ nome, mime: m, buf: b });
+                }
+            }
+            else
+                arquivos.push({ nome: nomeArquivo, mime, buf });
+            const criados = [];
+            const duplicados = [];
+            for (const a of arquivos) {
+                const sha = (0, crypto_1.createHash)('sha256').update(a.buf).digest('hex');
+                if (!p.forcar) {
+                    const igual = (await docs.where('organization_id', '==', orgId).where('sha256', '==', sha).limit(1).get()).docs[0];
+                    if (igual) {
+                        duplicados.push({ nome: a.nome, existente: { id: igual.id, titulo: igual.data().titulo, na_lixeira: !!igual.data().excluido } });
+                        continue;
+                    }
+                }
+                const titulo = (arquivos.length === 1 && String(p.titulo || '').trim()) ? String(p.titulo).trim().slice(0, 300) : semExtensao(a.nome).slice(0, 300);
+                const id = docs.doc().id;
+                const g = await guardarArquivo(orgId, id, a.buf, a.mime, a.nome, titulo, eu.nome);
+                await docs.doc(id).set(Object.assign(Object.assign({ organization_id: orgId, titulo }, meta), { arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), termos: termosDoDoc(Object.assign(Object.assign({ titulo }, meta), { nome: a.nome }), g.plano), enviado_por: eu.nome, enviado_por_uid: uid, criado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
+                await historico(id, 'enviado', Object.assign({ nome: a.nome }, (mime === labAcervo_1.MIME_ZIP ? { zip: nomeArquivo } : {})));
+                criados.push({ id, titulo });
+            }
+            return { criados, duplicados, recusados };
+        }
+        if (p.action === 'listar' || p.action === 'lixeira') {
+            const naLixeira = p.action === 'lixeira';
+            if (naLixeira && !eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo vê a lixeira.');
+            if (naLixeira) {
+                // Limpeza preguiçosa: o que passou do prazo sai de vez quando alguém abre a lixeira.
+                const cfg = await lerConfigAcervo(db, orgId);
+                const velhos = (await docs.where('organization_id', '==', orgId).where('excluido', '==', true).select('excluido_em').limit(500).get()).docs
+                    .filter((x) => { var _a, _b; return (0, labAcervo_1.lixeiraVencida)(((_b = (_a = x.data().excluido_em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) || null, cfg.lixeira_dias); }).slice(0, 50);
+                for (const v of velhos)
+                    await excluirDeVez(db, orgId, v.id);
+            }
+            const termos = naLixeira ? [] : (0, labAcervo_1.termosDaBusca)(String(p.q || ''));
+            const colecao = (0, labAcervo_1.idsLimpos)([p.colecao])[0];
+            const etiqueta = (0, labAcervo_1.etiquetasLimpas)([p.etiqueta])[0];
+            let q = docs.where('organization_id', '==', orgId).where('excluido', '==', naLixeira);
+            if (termos.length)
+                q = q.where('termos', 'array-contains', termos[0]);
+            else if (colecao)
+                q = q.where('colecoes', 'array-contains', colecao);
+            else if (etiqueta)
+                q = q.where('etiquetas', 'array-contains', etiqueta);
+            // ponytail: até 500 candidatos por busca; a busca por significado (etapa 4) cobre acervos maiores.
+            const campos = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por'];
+            const snap = await q.select(...campos, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
+            const cat = String(p.categoria || '');
+            const de = String(p.de || '');
+            const ate = String(p.ate || '');
+            const itens = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+                .filter(({ d }) => (0, labAcervo_1.podeVer)(d, eu))
+                .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)))
+                .filter(({ d }) => !colecao || (d.colecoes || []).includes(colecao))
+                .filter(({ d }) => !etiqueta || (d.etiquetas || []).includes(etiqueta))
+                .filter(({ d }) => { var _a; return !cat || (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || '') === cat; })
+                .filter(({ d }) => !p.enviado_por || d.enviado_por_uid === p.enviado_por)
+                .filter(({ d }) => (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate))
+                .map(({ id, d }) => resumo(id, d, termos));
+            const ordem = String(p.ordem || 'recentes');
+            itens.sort((a, b) => (ordem === 'titulo' ? a.titulo.localeCompare(b.titulo, 'pt-BR')
+                : ordem === 'data' ? String(b.data_documento || '').localeCompare(String(a.data_documento || ''))
+                    : String(b.criado_em || '').localeCompare(String(a.criado_em || ''))));
+            return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado: snap.size >= 500 };
+        }
+        if (p.action === 'abrir') {
+            const { id, d } = await carregar(p.id, { lixeira: !!p.lixeira });
+            const [versoes, hist] = await Promise.all([
+                docs.doc(id).collection('versoes').get(),
+                docs.doc(id).collection('historico').orderBy('em', 'desc').limit(100).get(),
+            ]);
+            return Object.assign(Object.assign({}, resumo(id, d)), { arquivo: { nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas, tem_leitura: !!d.arquivo.leitura_path || d.arquivo.mime === 'application/pdf', tem_texto: !!d.arquivo.texto_path }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
+                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: eu.curador || d.enviado_por_uid === uid });
+        }
+        if (p.action === 'texto') {
+            const { d } = await carregar(p.id);
+            const t = await textoGuardado(d.arquivo);
+            if (!t)
+                return { formato: 'texto', conteudo: '', vazio: true };
+            const f = String(p.formato || 'markdown');
+            return { formato: f, conteudo: f === 'json' ? JSON.stringify(t, null, 2) : f === 'texto' ? (0, labAcervo_1.paraTexto)(t) : (0, labAcervo_1.paraMarkdown)(t), vazio: !(0, labAcervo_1.paraTexto)(t).trim() };
+        }
+        if (p.action === 'baixar') {
+            const { id, d } = await carregar(p.id, { lixeira: !!p.lixeira });
+            let arq = d.arquivo;
+            if (p.versao_id && p.versao_id !== arq.id) {
+                const v = await docs.doc(id).collection('versoes').doc(String(p.versao_id)).get();
+                if (!v.exists)
+                    throw new https_1.HttpsError('not-found', 'Versão não encontrada.');
+                arq = v.data();
+            }
+            const base = (0, labAcervo_1.nomeSeguro)(semExtensao(d.titulo));
+            const formato = String(p.formato || 'original');
+            if (formato === 'original')
+                return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), (0, labAcervo_1.nomeSeguro)(arq.nome), arq.mime, uid);
+            if (formato === 'leitura') {
+                if (arq.leitura_path) {
+                    const [b] = await bucket().file(arq.leitura_path).download();
+                    return (0, arquivos_1.entregar)(b, `${base}.pdf`, 'application/pdf', uid);
+                }
+                if (arq.mime === 'application/pdf')
+                    return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), `${base}.pdf`, 'application/pdf', uid);
+                throw new https_1.HttpsError('failed-precondition', 'Este documento não tem versão de leitura. Baixe o original.');
+            }
+            const t = await textoGuardado(arq);
+            if (!t)
+                throw new https_1.HttpsError('failed-precondition', 'Este documento não tem texto extraído.');
+            if (formato === 'json')
+                return (0, arquivos_1.entregar)(Buffer.from(JSON.stringify(t, null, 2), 'utf8'), `${base}.json`, 'application/json', uid);
+            if (formato === 'markdown')
+                return (0, arquivos_1.entregar)(Buffer.from((0, labAcervo_1.paraMarkdown)(t), 'utf8'), `${base}.md`, 'text/markdown', uid);
+            return (0, arquivos_1.entregar)(Buffer.from((0, labAcervo_1.paraTexto)(t), 'utf8'), `${base}.txt`, 'text/plain', uid);
+        }
+        if (p.action === 'editar') {
+            const { id, d } = await carregar(p.id, { editar: true });
+            const cfg = await lerConfigAcervo(db, orgId);
+            const titulo = String(p.titulo || '').trim().slice(0, 300);
+            if (!titulo)
+                throw new labAcervo_1.InvalidoAcervo('Dê um título ao documento.');
+            const meta = await metadados(cfg);
+            const t = await textoGuardado(d.arquivo);
+            await docs.doc(id).update(Object.assign(Object.assign({ titulo }, meta), { termos: termosDoDoc(Object.assign(Object.assign({ titulo }, meta), { nome: d.arquivo.nome }), t ? (0, labAcervo_1.paraTexto)(t) : ''), atualizado_em: firestore_1.FieldValue.serverTimestamp() }));
+            await historico(id, 'editado');
+            return { success: true };
+        }
+        if (p.action === 'excluir') {
+            const { id } = await carregar(p.id, { editar: true });
+            await docs.doc(id).update({ excluido: true, excluido_em: firestore_1.FieldValue.serverTimestamp(), excluido_por: eu.nome });
+            await historico(id, 'excluido');
+            return { success: true };
+        }
+        if (p.action === 'restaurar' || p.action === 'excluir_de_vez') {
+            if (!eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo mexe na lixeira.');
+            const { id, d } = await carregar(p.id, { lixeira: true });
+            if (p.action === 'restaurar') {
+                await docs.doc(id).update({ excluido: false, excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() });
+                await historico(id, 'restaurado');
+            }
+            else {
+                await excluirDeVez(db, orgId, id);
+                await auditar('LABORATORIO_ACERVO_EXCLUIDO_DE_VEZ', { documento: id, titulo: d.titulo, sha256: d.sha256 });
+            }
+            return { success: true };
+        }
+        if (p.action === 'colecao_salvar' || p.action === 'colecao_excluir') {
+            if (!eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo cria e altera coleções.');
+            const id = (0, labAcervo_1.idsLimpos)([p.id])[0];
+            const ref = id ? db.collection(COL_COLECOES).doc(id) : db.collection(COL_COLECOES).doc();
+            if (id && ((_a = (await ref.get()).data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
+                throw new https_1.HttpsError('not-found', 'Coleção não encontrada.');
+            if (p.action === 'colecao_excluir') {
+                if (!id)
+                    throw new labAcervo_1.InvalidoAcervo('Coleção não informada.');
+                // Os documentos ficam; só saem da coleção.
+                const com = await docs.where('organization_id', '==', orgId).where('colecoes', 'array-contains', id).select().get();
+                for (let i = 0; i < com.docs.length; i += 400) {
+                    const lote = db.batch();
+                    com.docs.slice(i, i + 400).forEach((x) => lote.update(x.ref, { colecoes: firestore_1.FieldValue.arrayRemove(id) }));
+                    await lote.commit();
+                }
+                await ref.delete();
+                return { success: true };
+            }
+            const nome = String(p.nome || '').trim().slice(0, 80);
+            if (!nome)
+                throw new labAcervo_1.InvalidoAcervo('Dê um nome à coleção.');
+            await ref.set({ organization_id: orgId, nome, descricao: String(p.descricao || '').trim().slice(0, 500), atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: eu.nome }, { merge: true });
+            return { success: true, id: ref.id };
+        }
+        if (p.action === 'config_salvar') {
+            if (!eu.configurar)
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o acervo.');
+            const cfg = (0, labAcervo_1.configAcervo)(p.config);
+            await db.collection('labConfig').doc(orgId).set({ acervo: cfg }, { merge: true });
+            await auditar('LABORATORIO_ACERVO_CONFIG', Object.assign({}, cfg));
+            return { success: true, config: cfg };
+        }
+    }
+    catch (e) {
+        if (e instanceof labAcervo_1.InvalidoAcervo)
+            throw new https_1.HttpsError('invalid-argument', e.message);
+        if (e instanceof https_1.HttpsError)
+            throw e;
+        if (e instanceof Error && /danificado|protegido|grande demais|partes internas/.test(e.message))
+            throw new https_1.HttpsError('invalid-argument', e.message);
+        throw e;
+    }
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+});
+//# sourceMappingURL=acervo.js.map
