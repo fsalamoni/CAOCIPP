@@ -113,6 +113,7 @@ preguicoso(() => require('./laboratorio/provedores'), ['laboratorioIA']);
 preguicoso(() => require('./laboratorio/acervo'), ['laboratorioAcervo']);
 preguicoso(() => require('./laboratorio/analise'), ['laboratorioFilaAcervo']);
 preguicoso(() => require('./laboratorio/fontes'), ['laboratorioFontes']);
+preguicoso(() => require('./laboratorio/assistente'), ['laboratorioConversa']);
 preguicoso(() => require('./platform/laboratorioIA'), ['platformLaboratorioIA']);
 preguicoso(() => require('./platform/avisos'), ['platformAvisos']);
 preguicoso(() => require('./platform/security'), ['platformSecurity']);

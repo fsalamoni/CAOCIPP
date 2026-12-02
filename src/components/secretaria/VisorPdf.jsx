@@ -25,7 +25,7 @@ const bytesDe = (base64) => {
     return b;
 };
 
-export default function VisorPdf({ fonte, titulo = 'Documento', onBaixar, className = '' }) {
+export default function VisorPdf({ fonte, titulo = 'Documento', onBaixar, className = '', pagina = 0 }) {
     const [blobUrl, setBlobUrl] = useState(null);
     const embutido = leitorEmbutido();
 
@@ -45,11 +45,11 @@ export default function VisorPdf({ fonte, titulo = 'Documento', onBaixar, classN
             </div>
         );
     }
-    if (embutido) return blobUrl ? <iframe title={titulo} src={blobUrl} className={`w-full h-full ${className}`} /> : null;
-    return <PaginasPdf base64={fonte.base64} titulo={titulo} className={className} />;
+    if (embutido) return blobUrl ? <iframe title={titulo} src={pagina > 1 ? `${blobUrl}#page=${pagina}` : blobUrl} className={`w-full h-full ${className}`} /> : null;
+    return <PaginasPdf base64={fonte.base64} titulo={titulo} className={className} pagina={pagina} />;
 }
 
-function PaginasPdf({ base64, titulo, className }) {
+function PaginasPdf({ base64, titulo, className, pagina }) {
     const caixa = useRef(null);
     const [doc, setDoc] = useState(null);
     const [erro, setErro] = useState('');
@@ -81,6 +81,11 @@ function PaginasPdf({ base64, titulo, className }) {
         setLargura(el.clientWidth);
         return () => ro.disconnect();
     }, []);
+
+    // Abre já na página pedida (citação do assistente).
+    useEffect(() => {
+        if (doc && pagina > 1) caixa.current?.querySelector(`[data-pagina="${pagina}"]`)?.scrollIntoView({ block: 'start' });
+    }, [doc, pagina]);
 
     const n = doc?.numPages || 0;
     return (
@@ -137,7 +142,7 @@ function Pagina({ doc, numero, total, largura, raiz }) {
     }, [doc, numero, visivel, largura]);
 
     return (
-        <div ref={quadro} className="mx-auto mb-2 bg-white shadow" style={{ width: largura, height: largura * proporcao }}>
+        <div ref={quadro} data-pagina={numero} className="mx-auto mb-2 bg-white shadow" style={{ width: largura, height: largura * proporcao }}>
             <canvas ref={tela} role="img" aria-label={`Página ${numero} de ${total}`} style={{ width: '100%', height: '100%', display: 'block' }} />
         </div>
     );

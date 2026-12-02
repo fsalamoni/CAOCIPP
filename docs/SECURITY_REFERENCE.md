@@ -733,6 +733,15 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 7 (assistente):** `laboratorioConversa` exige vínculo ativo, Laboratório e Assistente ligados e
+  `laboratorio_usar` (configurar: `configure_laboratorio`, auditado). Cada conversa é da dona: o servidor confere `uid` e
+  órgão em toda ação, e a regra nova de `labConversas` (com `turnos` e `eventos`) só deixa a dona ler, e só enquanto
+  membro ativo; ninguém grava pelo navegador (testado). Na hora de rodar, o servidor confere de novo vínculo, atribuição
+  e módulo. A busca do assistente usa o mesmo leitor da tela do acervo com o acesso de quem pergunta (acesso por
+  documento e fontes internas ao vivo): o assistente nunca acha o que a pessoa não veria. Toda chamada de IA passa por
+  `executarIA` (orçamento, uso, pausa); a reserva de modelo não troca em recusa por orçamento. Resposta em Markdown sem
+  HTML; links só `https` ou internos. Anexos: tipo conferido pelo conteúdo, até 20 MB, guardados só no Storage sob o
+  prefixo fechado `laboratorio/`.
 - **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
   sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
   acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos

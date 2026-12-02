@@ -1,0 +1,283 @@
+// Assistente do Laboratório (docs/LABORATORIO.md, etapa 7): regras puras de
+// configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
+// aqui, para o teste rodar sem emulador.
+
+export class InvalidoAssistente extends Error {}
+
+export const PAPEIS = ['orquestrador', 'pesquisador', 'redator', 'critico'] as const;
+export type Papel = typeof PAPEIS[number];
+export const NOME_PAPEL: Record<Papel, string> = {
+    orquestrador: 'Orquestrador',
+    pesquisador: 'Pesquisador do acervo',
+    redator: 'Redator',
+    critico: 'Crítico',
+};
+
+export const ESFORCOS = ['rapido', 'medio', 'profundo', 'pesquisa'] as const;
+export type EsforcoId = typeof ESFORCOS[number];
+export const NOME_ESFORCO: Record<EsforcoId, string> = { rapido: 'Rápido', medio: 'Médio', profundo: 'Profundo', pesquisa: 'Pesquisa profunda' };
+
+export interface Escolha { provedor: string; modelo: string }
+/** Teto de cada nível de esforço: passos do orquestrador, custo do turno em reais, crítico, fontes por busca e tamanho da resposta. */
+export interface Esforco { iteracoes: number; teto_brl: number; critico: boolean; fontes: number; max_tokens: number }
+
+export const TONS = ['formal', 'cordial', 'direto'] as const;
+export type Tom = typeof TONS[number];
+
+export interface Identidade {
+    nome: string;
+    descricao: string;
+    saudacao: string;
+    sugestoes: string[];
+    tom: Tom;
+    instrucoes: string;
+    limites: string;
+}
+
+export interface ConfigAssistente {
+    identidade: Identidade;
+    /** Por papel: o primeiro é o modelo principal; os seguintes, reservas na ordem (fallback). */
+    modelos: Record<Papel, Escolha[]>;
+    esforcos: Record<EsforcoId, Esforco>;
+    esforco_padrao: EsforcoId;
+    /** Nota de 0 a 10 abaixo da qual o crítico manda reescrever. */
+    nota_minima: number;
+}
+
+export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
+    identidade: {
+        nome: 'Assistente',
+        descricao: 'Assistente do órgão: pesquisa o acervo e responde com as fontes.',
+        saudacao: 'Olá! Pergunte sobre os documentos do acervo do órgão. Eu respondo com as fontes, para você conferir.',
+        sugestoes: [],
+        tom: 'formal' as Tom,
+        instrucoes: '',
+        limites: '',
+    },
+    modelos: { orquestrador: [], pesquisador: [], redator: [], critico: [] },
+    esforcos: {
+        rapido: { iteracoes: 2, teto_brl: 0.5, critico: false, fontes: 5, max_tokens: 1500 },
+        medio: { iteracoes: 4, teto_brl: 1.5, critico: false, fontes: 6, max_tokens: 2500 },
+        profundo: { iteracoes: 6, teto_brl: 4, critico: true, fontes: 8, max_tokens: 4000 },
+        pesquisa: { iteracoes: 10, teto_brl: 10, critico: true, fontes: 10, max_tokens: 6000 },
+    },
+    esforco_padrao: 'medio' as EsforcoId,
+    nota_minima: 7,
+}) as ConfigAssistente;
+
+const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
+const linha = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const entre = (v: unknown, min: number, max: number, padrao: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+};
+const escolhas = (v: unknown): Escolha[] => (Array.isArray(v) ? v : [])
+    .map((e: any) => ({ provedor: linha(e?.provedor, 40), modelo: linha(e?.modelo, 200) }))
+    .filter((e) => e.provedor && e.modelo)
+    .filter((e, i, l) => l.findIndex((x) => x.provedor === e.provedor && x.modelo === e.modelo) === i)
+    .slice(0, 3);
+
+/** Junta o salvo com o padrão; nunca lança (lê o que estiver gravado). */
+export function configAssistente(salvo: any): ConfigAssistente {
+    const s = salvo || {};
+    const P = CONFIG_ASSISTENTE_PADRAO;
+    const i = s.identidade || {};
+    return {
+        identidade: {
+            nome: linha(i.nome, 40) || P.identidade.nome,
+            descricao: texto(i.descricao, 300) || P.identidade.descricao,
+            saudacao: texto(i.saudacao, 500) || P.identidade.saudacao,
+            sugestoes: (Array.isArray(i.sugestoes) ? i.sugestoes : []).map((x: unknown) => linha(x, 200)).filter(Boolean).slice(0, 6),
+            tom: (TONS as readonly string[]).includes(i.tom) ? i.tom : P.identidade.tom,
+            instrucoes: texto(i.instrucoes, 6000),
+            limites: texto(i.limites, 3000),
+        },
+        modelos: Object.fromEntries(PAPEIS.map((p) => [p, escolhas(s.modelos?.[p])])) as Record<Papel, Escolha[]>,
+        esforcos: Object.fromEntries(ESFORCOS.map((k) => {
+            const e = s.esforcos?.[k] || {};
+            const d = P.esforcos[k];
+            return [k, {
+                iteracoes: Math.round(entre(e.iteracoes, 1, 20, d.iteracoes)),
+                teto_brl: +entre(e.teto_brl, 0.05, 200, d.teto_brl).toFixed(2),
+                critico: typeof e.critico === 'boolean' ? e.critico : d.critico,
+                fontes: Math.round(entre(e.fontes, 1, 20, d.fontes)),
+                max_tokens: Math.round(entre(e.max_tokens, 300, 16000, d.max_tokens)),
+            }];
+        })) as Record<EsforcoId, Esforco>,
+        esforco_padrao: (ESFORCOS as readonly string[]).includes(s.esforco_padrao) ? s.esforco_padrao : P.esforco_padrao,
+        nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
+    };
+}
+
+/** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
+export function configAssistenteLimpa(pedido: any): ConfigAssistente {
+    const nome = String(pedido?.identidade?.nome ?? '').replace(/\s+/g, ' ').trim();
+    if (!nome) throw new InvalidoAssistente('Dê um nome ao assistente.');
+    if (nome.length > 40) throw new InvalidoAssistente('Nome do assistente: até 40 caracteres.');
+    if (/[<>{}]/.test(nome)) throw new InvalidoAssistente('Nome do assistente: use só texto, sem os sinais < > { }.');
+    return configAssistente(pedido);
+}
+
+/** O assistente está pronto quando há modelo para orquestrar e para redigir. */
+export const pronto = (c: ConfigAssistente) => c.modelos.orquestrador.length > 0 && c.modelos.redator.length > 0;
+
+// ---------- Atalho "quem é você" (sem IA) ----------
+
+const semAcento = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+export function perguntaIdentidade(t: string): boolean {
+    const s = semAcento(t).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+    return /^(ola |oi |bom dia |boa tarde |boa noite )?(quem (e|es) (voce|vc|tu)|qual (e )?(o )?seu nome|o que (voce|vc) (faz|e)|como (voce|vc) se chama|apresente se)$/.test(s);
+}
+
+export function respostaIdentidade(i: Identidade): string {
+    return [`Sou ${i.nome}. ${i.descricao}`, i.saudacao !== i.descricao ? i.saudacao : '']
+        .filter(Boolean).join('\n\n') + '\n\n*(Resposta da identidade configurada pelo órgão, sem uso de IA.)*';
+}
+
+// ---------- Protocolo do orquestrador (JSON em texto) ----------
+
+export type AcaoOrq =
+    | { acao: 'plano'; passos: string[] }
+    | { acao: 'buscar_acervo'; consulta: string; passo?: number }
+    | { acao: 'ler'; fonte: number; passo?: number }
+    | { acao: 'finalizar' };
+
+/** Primeiro objeto JSON do texto (com ou sem cerca ```), validado; null se não houver ação reconhecível. */
+export function lerAcao(t: string): AcaoOrq | null {
+    const s = String(t || '');
+    const ini = s.indexOf('{');
+    if (ini < 0) return null;
+    let nivel = 0; let fim = -1; let aspas = false; let escape = false;
+    for (let i = ini; i < s.length; i++) {
+        const c = s[i];
+        if (aspas) { if (escape) escape = false; else if (c === '\\') escape = true; else if (c === '"') aspas = false; continue; }
+        if (c === '"') aspas = true;
+        else if (c === '{') nivel++;
+        else if (c === '}' && --nivel === 0) { fim = i; break; }
+    }
+    if (fim < 0) return null;
+    let o: any;
+    try { o = JSON.parse(s.slice(ini, fim + 1)); } catch { return null; }
+    const passo = Number.isInteger(o.passo) && o.passo > 0 ? { passo: o.passo } : {};
+    switch (o.acao) {
+        case 'plano': {
+            const passos = (Array.isArray(o.passos) ? o.passos : []).map((x: unknown) => linha(x, 160)).filter(Boolean).slice(0, 8);
+            return passos.length ? { acao: 'plano', passos } : null;
+        }
+        case 'buscar_acervo': {
+            const consulta = linha(o.consulta, 300);
+            return consulta ? { acao: 'buscar_acervo', consulta, ...passo } : null;
+        }
+        case 'ler': return Number.isInteger(o.fonte) && o.fonte > 0 ? { acao: 'ler', fonte: o.fonte, ...passo } : null;
+        case 'finalizar': return { acao: 'finalizar' };
+        default: return null;
+    }
+}
+
+/** Assinatura de uma ação, para detectar laço (a mesma ação repetida). */
+export const assinaturaAcao = (a: AcaoOrq) => JSON.stringify({ ...a, passo: undefined });
+
+export function sistemaOrquestrador(a: { nome: string; acervo: boolean; anexos: number }): string {
+    return [
+        `Você é o ORQUESTRADOR do assistente "${a.nome}". Não responde à pessoa: decide o próximo passo para que o redator responda com fontes.`,
+        'Responda SEMPRE com um único objeto JSON, sem texto em volta. Ações:',
+        '{"acao":"plano","passos":["...","..."]} — só no começo e só em pedidos com várias partes (até 8 passos).',
+        a.acervo ? '{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão.' : 'O acervo está desligado: não há busca.',
+        a.acervo ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
+        a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
+        '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
+        'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',
+    ].filter(Boolean).join('\n');
+}
+
+export interface FonteTurno { n: number; doc_id: string; titulo: string; pag_ini: number; pag_fim: number; trecho: string; rotulo: string | null }
+
+export function estadoParaOrquestrador(a: {
+    pergunta: string; historico: string; plano: string[]; buscas: Array<{ consulta: string; achou: number }>;
+    fontes: FonteTurno[]; lidas: string[]; anexos: Array<{ n: number; nome: string }>; passo: number; total: number;
+}): string {
+    return [
+        a.historico ? `CONVERSA ANTERIOR (resumo):\n${a.historico}` : '',
+        `PEDIDO: ${a.pergunta}`,
+        `PLANO: ${a.plano.length ? a.plano.map((p, i) => `${i + 1}. ${p}`).join(' | ') : '(nenhum)'}`,
+        `BUSCAS: ${a.buscas.length ? a.buscas.map((b) => `"${b.consulta}" → ${b.achou} fonte(s)`).join('; ') : '(nenhuma)'}`,
+        `FONTES:${a.fontes.length ? `\n${a.fontes.map((f) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}: ${f.trecho.slice(0, 240)}`).join('\n')}` : ' (nenhuma)'}`,
+        `LEITURAS: ${a.lidas.length ? a.lidas.join(', ') : '(nenhuma)'}`,
+        a.anexos.length ? `ANEXOS: ${a.anexos.map((x) => `${x.n}. ${x.nome}`).join('; ')}` : '',
+        `PASSO ${a.passo} de ${a.total}. Responda com um único JSON.`,
+    ].filter(Boolean).join('\n\n');
+}
+
+const TOM_TEXTO: Record<Tom, string> = {
+    formal: 'Tom formal e técnico, como numa manifestação institucional.',
+    cordial: 'Tom cordial e claro, sem perder a precisão.',
+    direto: 'Tom direto: frases curtas, o essencial primeiro.',
+};
+
+export function sistemaRedator(i: Identidade): string {
+    return [
+        `Você é o REDATOR do assistente "${i.nome}" (${i.descricao}). Escreva a resposta final à pessoa, em português do Brasil.`,
+        TOM_TEXTO[i.tom],
+        'Use as FONTES numeradas. Cite logo após cada afirmação tirada delas, no formato [N] (ex.: "o prazo é de 30 dias [2]"). Nunca invente fontes nem números.',
+        'Quando uma afirmação não vier das fontes (conhecimento geral), marque com "(sem fonte)" ao final dela.',
+        'Se as fontes não respondem, diga isso com clareza.',
+        'Formato: Markdown simples (títulos, listas, negrito, tabelas). Sem HTML. Se o pedido pede um formato (tabela, ofício, lista), entregue nesse formato.',
+        i.instrucoes ? `INSTRUÇÕES DO ÓRGÃO:\n${i.instrucoes}` : '',
+        i.limites ? `LIMITES (recuse com educação o que estiver fora):\n${i.limites}` : '',
+    ].filter(Boolean).join('\n\n');
+}
+
+export const SISTEMA_CRITICO = [
+    'Você é o CRÍTICO. Confira a resposta contra as fontes: fidelidade (nada além do que as fontes dizem, salvo marcado "sem fonte"), citações [N] corretas, completude diante do pedido e tom.',
+    'Responda só com JSON: {"nota":0-10,"problemas":["..."]}. Nota 10 = sem problemas.',
+].join('\n');
+
+export function lerNota(t: string): { nota: number; problemas: string[] } | null {
+    const m = /\{[\s\S]*\}/.exec(String(t || ''));
+    if (!m) return null;
+    try {
+        const o = JSON.parse(m[0]);
+        const nota = Number(o.nota);
+        if (!Number.isFinite(nota)) return null;
+        return { nota: Math.max(0, Math.min(10, nota)), problemas: (Array.isArray(o.problemas) ? o.problemas : []).map((x: unknown) => linha(x, 300)).filter(Boolean).slice(0, 8) };
+    } catch { return null; }
+}
+
+/** Bloco de fontes que vai ao redator e ao crítico. */
+export function blocoFontes(fontes: FonteTurno[], leituras: Record<string, string>, anexos: Array<{ n: number; nome: string; texto: string }>): string {
+    const f = fontes.map((x) => `[${x.n}] ${x.titulo}${x.pag_ini ? ` (p. ${x.pag_ini}${x.pag_fim > x.pag_ini ? `-${x.pag_fim}` : ''})` : ''}\n${leituras[String(x.n)] || x.trecho}`);
+    const a = anexos.map((x) => `ANEXO ${x.n} (${x.nome}) — cite como "anexo ${x.n}":\n${x.texto}`);
+    return [f.length ? `FONTES:\n\n${f.join('\n\n')}` : 'FONTES: nenhuma encontrada.', ...a].join('\n\n');
+}
+
+/** Números [N] citados no texto que existem entre as fontes. */
+export function citacoesUsadas(t: string, total: number): number[] {
+    const set = new Set<number>();
+    for (const m of String(t || '').matchAll(/\[(\d{1,3})\]/g)) {
+        const n = Number(m[1]);
+        if (n >= 1 && n <= total) set.add(n);
+    }
+    return [...set].sort((a, b) => a - b);
+}
+
+export const tituloDaPergunta = (t: string) => {
+    const s = linha(t, 200);
+    return s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s || 'Nova conversa';
+};
+
+// ---------- Exportação ----------
+
+export interface TurnoExport { pergunta: string; resposta: string; status: string; fontes: FonteTurno[]; custo_brl: number; em: string | null; erro?: string | null }
+
+export function conversaEmMarkdown(c: { titulo: string; assistente: string }, turnos: TurnoExport[], eventos?: Record<number, Array<{ texto: string; tecnico?: string | null }>>): string {
+    const partes = [`# ${c.titulo}`, `Conversa com ${c.assistente}, exportada do SIGO (Laboratório, piloto).`];
+    turnos.forEach((t, i) => {
+        partes.push(`## Pergunta ${i + 1}${t.em ? ` (${t.em})` : ''}`, t.pergunta);
+        partes.push('### Resposta', t.resposta || (t.erro ? `*Sem resposta: ${t.erro}*` : `*Sem resposta (${t.status}).*`));
+        if (t.fontes.length) partes.push('### Fontes', t.fontes.map((f) => `${f.n}. ${f.titulo}${f.pag_ini ? `, p. ${f.pag_ini}` : ''}${f.rotulo ? ` (${f.rotulo})` : ''}`).join('\n'));
+        if (eventos?.[i]?.length) partes.push('### Trilha', eventos[i].map((e) => `- ${e.texto}${e.tecnico ? ` (${e.tecnico})` : ''}`).join('\n'));
+        partes.push(`*Custo do turno: R$ ${t.custo_brl.toFixed(2).replace('.', ',')}*`);
+    });
+    return partes.join('\n\n') + '\n';
+}

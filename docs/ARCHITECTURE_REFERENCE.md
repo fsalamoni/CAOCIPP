@@ -183,6 +183,9 @@ por `laboratorio/analise.ts` (ação `processar_fila` e rotina `laboratorioFilaA
 regras puras em `shared/labAnalise.ts`. Busca por sentido: trechos com vetores em `labTrechos`
 (índice vetorial por órgão e modelo, `findNearest`), em `laboratorio/vetores.ts`, regras puras em
 `shared/labTrechos.ts`; vetorização pela mesma fila; ação `buscar` faz a busca híbrida. Fontes internas:
+`laboratorioConversa` (assistente: `laboratorio/assistente.ts`, regras puras em `shared/labAssistente.ts`; o turno roda
+na ação `rodar` e, se largado, pela rotina do acervo; trilha em `labConversas/{c}/turnos/{t}/eventos`, que a tela ouve
+com `onSnapshot`; a busca reaproveita `leitorDoAcervo` de `laboratorio/acervo.ts`, com o acesso de quem pergunta).
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

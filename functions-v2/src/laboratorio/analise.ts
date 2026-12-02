@@ -220,6 +220,9 @@ export const laboratorioFilaAcervo = onSchedule(
         // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
         const { sincronizarFontes } = require('./fontes') as typeof import('./fontes');
         await sincronizarFontes(db, Date.now() + 2 * 60_000);
+        // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
+        const { retomarTurnos } = require('./assistente') as typeof import('./assistente');
+        await retomarTurnos(db, Date.now() + 3 * 60_000);
         const largados = await db.collection(COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
         for (const x of largados.docs) {
             if (Date.now() - (x.data().ia?.desde?.toMillis?.() || 0) > PRAZO_PROCESSANDO_MS) await x.ref.update({ 'ia.situacao': 'na_fila' });

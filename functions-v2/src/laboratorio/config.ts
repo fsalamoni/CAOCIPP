@@ -9,6 +9,7 @@ import {
 } from '../shared/laboratorio';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
 import { lerConfig } from './motor';
+import { configAssistente, pronto } from '../shared/labAssistente';
 
 /**
  * laboratorioConfig — liga, desliga e mostra o estado do Laboratório no órgão
@@ -58,7 +59,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
 
     if (p.action === 'estado') {
         // Passos de implantação da IA (só contagens; nada de chave nem preço).
-        const [cfgIA, platIA] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA)]);
+        const [cfgIA, platIA, labDoc] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), db.collection('labConfig').doc(orgId).get()]);
         const aut = platIA.autorizacoes?.[orgId];
         const provedoresIA = new Set([...Object.keys(cfgIA.provedores), ...(aut?.provedores || []).filter((id) => platIA.provedores[id])]);
         return {
@@ -67,6 +68,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
                 modelos: Object.entries(cfgIA.catalogo).filter(([id]) => provedoresIA.has(id)).reduce((t, [, l]) => t + l.length, 0),
                 orcamento: Number(cfgIA.orcamento?.mensal_brl) > 0 || Number(aut?.orcamento_brl) > 0,
                 plataforma_autorizou: !!aut,
+                assistente_pronto: pronto(configAssistente(labDoc.data()?.assistente)),
             },
             laboratorio: atual,
             disponivel: !bloqueio,

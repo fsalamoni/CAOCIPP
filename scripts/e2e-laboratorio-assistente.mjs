@@ -1,0 +1,255 @@
+// E2E da etapa 7 do Laboratório (docs/LABORATORIO.md): o assistente, nos emuladores e na tela.
+//   npx firebase emulators:exec --only auth,firestore,functions,storage --project demo-sigo "node scripts/e2e-laboratorio-assistente.mjs"
+// (com o site no ar: sh scripts/vite-emulador.sh &)
+// Sem rede: `labTeste/ia_simulada` liga o provedor simulado do emulador (orquestrador planeja, busca, lê e
+// finaliza; crítico dá nota 6 e manda reescrever; um modelo "fora-do-ar" responde 503 para testar a reserva).
+// Confere: permissões; atalho "quem é você" sem IA; assistente sem modelos; modelos fora do catálogo; turno
+// completo com plano, busca, leitura, reserva de modelo, crítico, citação [1] e custo; acesso do acervo
+// respeitado; uma resposta por vez; parar; turno largado retomado pela rotina; anexos de texto e imagem;
+// exportar; renomear, fixar, apagar; as telas (citação abre o documento, trilha ao vivo, configuração).
+import { createRequire } from 'module';
+import assert from 'node:assert/strict';
+const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
+const raiz = createRequire(new URL('../package.json', import.meta.url));
+const admin = req('firebase-admin');
+const { initializeApp } = raiz('firebase/app');
+const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } = raiz('firebase/auth');
+const { getFunctions, connectFunctionsEmulator, httpsCallable } = raiz('firebase/functions');
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SITE = process.env.E2E_SITE || 'http://localhost:5173';
+const SHOTS = process.env.E2E_SHOTS || '/tmp';
+const PROJ = 'demo-sigo';
+admin.initializeApp({ projectId: PROJ, storageBucket: `${PROJ}.appspot.com` });
+const db = admin.firestore();
+const app = initializeApp({ apiKey: 'demo', projectId: PROJ, appId: 'x' });
+const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+const fns = getFunctions(app, 'southamerica-east1'); connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+fns.customDomain = null;
+const chamar = (nome) => (action, extra) => httpsCallable(fns, nome, { timeout: 300_000 })({ action, ...extra }).then((r) => r.data);
+const cfg = (action, extra) => chamar('laboratorioConfig')(action, { organizationId: 'org1', ...extra });
+const ac = (action, extra) => chamar('laboratorioAcervo')(action, { organizationId: 'org1', ...extra });
+const ia = (action, extra) => chamar('laboratorioIA')(action, { organizationId: 'org1', ...extra });
+const cv = (action, extra) => chamar('laboratorioConversa')(action, { organizationId: 'org1', ...extra });
+const plat = chamar('platformLaboratorio');
+const recusa = async (p, re) => { await assert.rejects(p, (e) => re.test(e.message), String(re)); };
+const b64 = (s) => Buffer.from(s).toString('base64');
+const como = (email) => signInWithEmailAndPassword(auth, email, 'segredo123');
+const turno = async (c, t) => (await db.doc(`labConversas/${c}/turnos/${t}`).get()).data();
+const eventos = async (c, t) => (await db.collection(`labConversas/${c}/turnos/${t}/eventos`).orderBy('seq').get()).docs.map((x) => x.data());
+const usos = async () => (await db.collection('labUso').get()).size;
+/** Envia e roda (como a tela faz), devolvendo o turno pronto. */
+const perguntar = async (pergunta, extra = {}) => {
+    const r = await cv('enviar', { pergunta, ...extra });
+    await cv('rodar', { conversa: r.conversa, turno: r.turno });
+    return { ...r, t: await turno(r.conversa, r.turno) };
+};
+
+const termos = { accepted_terms: true, terms_accepted_at: new Date().toISOString() };
+const pessoa = async (email, nome, extra) => {
+    const u = await admin.auth().createUser({ email, password: 'segredo123' });
+    await db.doc(`users/${u.uid}`).set({ email, full_name: nome, ...termos });
+    await db.doc(`userOrganizations/${u.uid}_org1`).set({ id: `${u.uid}_org1`, user_id: u.uid, organization_id: 'org1', active: true, user_name: nome, joined_at: new Date().toISOString(), ...extra });
+    return u.uid;
+};
+const { user } = await createUserWithEmailAndPassword(auth, 'admin@teste.dev', 'segredo123');
+const uid = user.uid;
+await db.doc(`users/${uid}`).set({ email: 'admin@teste.dev', full_name: 'Admin', ...termos });
+await db.doc('organizations/org1').set({ name: 'Órgão de Teste', created_by: uid });
+await db.doc(`userOrganizations/${uid}_org1`).set({ id: `${uid}_org1`, user_id: uid, organization_id: 'org1', role: 'creator', active: true, user_name: 'Admin', joined_at: new Date().toISOString() });
+await db.doc(`platformAdmins/${uid}`).set({ active: true });
+await pessoa('le@teste.dev', 'Só Lê', { role: 'member', permissions: {} });
+await pessoa('usa@teste.dev', 'Usa o Assistente', { role: 'member', permissions: { laboratorio_usar: true } });
+await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
+await cfg('ligar', { aceite_versao: 1 });
+await cfg('submodulos', { submodulos: { acervo: true, assistente: true } });
+await db.doc('labTeste/ia_simulada').set({ ligada: true });
+await ia('salvar_chave', { provedor: 'openai', chave: 'sk-teste-0123456789abcdefghij', ciencia: true });
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [
+    { id: 'gpt-4o-mini', nome: 'Mini', entrada: 0.15, saida: 0.6, capacidades: ['texto', 'imagem'], nivel: 'rapido' },
+    { id: 'gpt-fora-do-ar', nome: 'Fora do ar', entrada: 1, saida: 1, capacidades: ['texto'] },
+    { id: 'text-embedding-3-small', nome: 'Embedding', entrada: 0.02, capacidades: ['embedding'] },
+] });
+await ia('salvar_orcamento', { orcamento: { mensal_brl: 50 } });
+await ac('vetores_salvar', { modelo: { provedor: 'openai', modelo: 'text-embedding-3-small' }, peso_palavras: 1, peso_sentido: 1 });
+
+// 1) Permissões: sem "Usar o assistente" não conversa; configurar exige "Configurar o Laboratório".
+await como('le@teste.dev');
+let e = await cv('estado');
+assert.deepEqual([e.disponivel, e.pode.usar, e.pode.configurar, e.config], [true, false, false, undefined]);
+await recusa(cv('enviar', { pergunta: 'oi' }), /Usar o assistente/);
+await recusa(cv('config_salvar', { config: { identidade: { nome: 'X' } } }), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+
+// 2) "Quem é você" responde pela identidade, sem IA; sem modelos, o resto dá erro claro.
+let antes = await usos();
+let r = await perguntar('Quem é você?');
+assert.equal(r.t.status, 'concluido');
+assert.match(r.t.resposta, /Sou Assistente/);
+assert.equal(await usos(), antes, 'atalho sem chamada de IA');
+const convIdentidade = r.conversa;
+r = await perguntar('Qual o prazo do transporte escolar?', { conversa: convIdentidade });
+assert.equal(r.t.status, 'erro');
+assert.match(r.t.erro, /não foi configurado/);
+
+// 3) Configuração: modelo fora do catálogo recusado; orquestrador com reserva; crítico no esforço Profundo.
+const M = (modelo) => ({ provedor: 'openai', modelo });
+await recusa(cv('config_salvar', { config: { identidade: { nome: 'Lia' }, modelos: { orquestrador: [M('gpt-9')], redator: [M('gpt-4o-mini')] } } }), /catálogo/);
+await recusa(cv('config_salvar', { config: { identidade: { nome: '' } } }), /nome/);
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-fora-do-ar'), M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 7,
+} });
+e = await cv('estado');
+assert.deepEqual([e.pronto, e.identidade.nome, e.esforcos.find((x) => x.id === 'profundo').critico], [true, 'Lia', true]);
+assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_ASSISTENTE_SALVO').get()).size === 1);
+assert.equal((await cfg('estado')).ia.assistente_pronto, true);
+
+// 4) Acervo: o parecer (todos veem) e uma nota restrita (só o admin).
+const enviar = async (nome, texto, extra = {}) => (await ac('enviar', { base64: b64(texto), mime: 'text/plain', nome_arquivo: nome, ...extra })).criados[0].id;
+const idParecer = await enviar('parecer-transporte.txt', `Parecer sobre o transporte escolar do município. ${'O município deve garantir o transporte dos alunos da zona rural. '.repeat(80)}\n\nConclusão: recomenda nova licitação do transporte escolar.`);
+const idSigilo = await enviar('nota-transporte-reservada.txt', `Nota reservada sobre o transporte escolar do município e a licitação. ${'Detalhes reservados da apuração em curso. '.repeat(120)}`, { acesso: { modo: 'restrito' } });
+await ac('processar_fila');
+
+// 5) Turno completo, esforço Profundo: plano, busca, leitura (pesquisador), reserva do orquestrador, crítico reescreve, citação.
+antes = await usos();
+r = await perguntar('transporte escolar do município', { esforco: 'profundo' });
+const conv = r.conversa;
+assert.equal(r.t.status, 'concluido', r.t.erro);
+assert.match(r.t.resposta, /^Resposta revisada\./, 'o crítico mandou reescrever');
+assert.match(r.t.resposta, /\[1\]/);
+assert.ok(r.t.fontes.length >= 1 && r.t.fontes[0].usada, 'fonte [1] citada');
+assert.ok(r.t.fontes.some((f) => f.doc_id === idParecer));
+assert.ok(r.t.custo_brl > 0 && r.t.ms >= 0);
+assert.ok(r.t.plano.length === 3 && r.t.plano.every((p) => p.feito), 'plano concluído');
+const ev = await eventos(conv, r.turno);
+const tipos = new Set(ev.map((x) => x.tipo));
+for (const t of ['entendimento', 'plano', 'busca', 'fonte', 'leitura', 'fallback', 'chamada', 'redacao', 'critica', 'fim']) assert.ok(tipos.has(t), `evento ${t}`);
+assert.match(ev.find((x) => x.tipo === 'fallback').texto, /gpt-fora-do-ar não respondeu agora; continuei com gpt-4o-mini/);
+assert.ok(ev.filter((x) => x.tipo === 'chamada').every((x) => /tokens/.test(x.tecnico)), 'detalhe técnico nas chamadas');
+const finalidades = new Set((await db.collection('labUso').get()).docs.slice(0).map((x) => x.data().finalidade));
+for (const f of ['assistente:orquestrador', 'assistente:redator', 'assistente:critico', 'assistente:pesquisador']) assert.ok(finalidades.has(f), f);
+assert.ok((await db.collection('labUso').where('erro', '!=', null).get()).docs.some((x) => x.data().modelo === 'gpt-fora-do-ar'), 'falha registrada no uso');
+assert.ok(await usos() > antes);
+// O admin vê a nota restrita; a outra pessoa não (busca com o acesso de quem pergunta).
+assert.ok(r.t.fontes.some((f) => f.doc_id === idSigilo), 'admin (quem enviou) vê a nota restrita');
+
+// 6) Uma resposta por vez; parar; o turno largado é retomado pela rotina.
+const fila = await cv('enviar', { conversa: conv, pergunta: 'Quem é você?' });
+await recusa(cv('enviar', { conversa: conv, pergunta: 'outra' }), /Espere/);
+await cv('parar', { conversa: conv, turno: fila.turno });
+assert.equal((await turno(conv, fila.turno)).status, 'parado');
+const largado = await cv('enviar', { conversa: conv, pergunta: 'Quem é você?' });
+await db.doc(`labConversas/${conv}/turnos/${largado.turno}`).update({ criado_em: new Date(Date.now() - 5 * 60_000) });
+const { retomarTurnos } = req('./lib/laboratorio/assistente.js');
+await retomarTurnos(db, Date.now() + 60_000);
+assert.equal((await turno(conv, largado.turno)).status, 'concluido', 'rotina rodou o turno largado');
+assert.equal((await db.doc(`labConversas/${conv}`).get()).data().status_turno, null);
+
+// 7) Outra pessoa: só o que ela vê no acervo; não abre a conversa alheia.
+await como('usa@teste.dev');
+await recusa(cv('rodar', { conversa: conv, turno: r.turno }), /não encontrada/);
+await recusa(cv('exportar', { conversa: conv }), /não encontrada/);
+const dela = await perguntar('transporte escolar do município', { esforco: 'rapido' });
+assert.equal(dela.t.status, 'concluido', dela.t.erro);
+assert.ok(dela.t.fontes.some((f) => f.doc_id === idParecer));
+assert.ok(!dela.t.fontes.some((f) => f.doc_id === idSigilo), 'nota restrita fora das fontes de quem não a vê');
+await como('admin@teste.dev');
+
+// 8) Anexos: texto vai ao redator; imagem PNG lida pelo modelo com leitura de imagem; tipos recusados.
+const an = await cv('anexar', { base64: b64('Ata da reunião: o conselho aprovou o novo contrato de transporte.'), mime: 'text/plain', nome_arquivo: 'ata.txt' });
+assert.ok(an.conversa && an.anexo.caracteres > 10);
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+await cv('anexar', { conversa: an.conversa, base64: png, mime: 'image/png', nome_arquivo: 'foto.png' });
+await recusa(cv('anexar', { conversa: an.conversa, base64: b64('x'), mime: 'application/zip', nome_arquivo: 'a.zip' }), /não aceito/);
+let ra = await cv('enviar', { conversa: an.conversa, pergunta: 'O que diz a ata anexada?', esforco: 'rapido' });
+await cv('rodar', { conversa: ra.conversa, turno: ra.turno });
+const ta = await turno(ra.conversa, ra.turno);
+assert.equal(ta.status, 'concluido', ta.erro);
+assert.match(ta.resposta, /O anexo 1 foi considerado/);
+assert.match(ta.resposta, /A imagem foi lida/);
+let lista = (await cv('listar')).conversas;
+assert.equal(lista.find((c) => c.id === an.conversa).anexos.length, 2);
+await cv('anexo_remover', { conversa: an.conversa, anexo: lista.find((c) => c.id === an.conversa).anexos[1].id });
+
+// 9) Exportar, avaliar, renomear, fixar, apagar.
+const ex = await cv('exportar', { conversa: conv, trilha: true });
+assert.match(ex.markdown, /^# transporte escolar do município/);
+assert.match(ex.markdown, /### Fontes/);
+assert.match(ex.markdown, /### Trilha/);
+await cv('avaliar', { conversa: conv, turno: r.turno, util: true });
+assert.equal((await turno(conv, r.turno)).avaliacao.util, true);
+await cv('renomear', { conversa: conv, titulo: 'Transporte escolar' });
+await cv('fixar', { conversa: an.conversa, fixada: true });
+lista = (await cv('listar')).conversas;
+assert.equal(lista[0].id, an.conversa, 'fixada primeiro');
+assert.ok(lista.some((c) => c.titulo === 'Transporte escolar'));
+await cv('apagar', { conversa: convIdentidade });
+assert.equal((await db.collection(`labConversas/${convIdentidade}/turnos`).get()).size, 0);
+assert.ok(!(await cv('listar')).conversas.some((c) => c.id === convIdentidade));
+
+// 10) Telas.
+const entrar = async (page, email, url) => {
+    await page.goto(`${SITE}/`);
+    await page.waitForLoadState('load');
+    await page.evaluate(async (em) => {
+        const c = await import('/src/config/firebase.js');
+        const fonte = await (await fetch('/src/config/firebase.js')).text();
+        const u = fonte.match(/from\s+["']([^"']*firebase_auth[^"']*)["']/)[1];
+        const { signInWithEmailAndPassword: entra } = await import(u);
+        await entra(c.auth, em, 'segredo123');
+    }, email);
+    await page.goto(`${SITE}${url}`);
+};
+const foto = async (page, nome) => { await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/laboratorio-assistente-${nome}.png`, fullPage: true }); };
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await page.getByRole('tab', { name: 'Assistente' }).waitFor();
+    await page.getByText('Olá! Eu pesquiso o acervo do órgão.').waitFor();
+    await foto(page, 'vazio');
+    await page.getByRole('button', { name: /^Transporte escolar/ }).click();
+    await page.getByText(/Resposta revisada/).waitFor();
+    await page.locator('li', { hasText: 'Resposta revisada' }).getByRole('button', { name: 'Ver trilha' }).click();
+    await page.getByText(/continuei com gpt-4o-mini/).first().waitFor();
+    await foto(page, 'conversa');
+    // Pergunta nova pela tela: a trilha chega ao vivo e a resposta aparece.
+    await page.locator('#assistente-esforco').selectOption('rapido');
+    await page.locator('#assistente-pergunta').fill('Qual a conclusão do parecer de transporte escolar?');
+    await page.getByRole('button', { name: 'Enviar' }).click();
+    await page.getByText('Qual a conclusão do parecer de transporte escolar?').first().waitFor();
+    await page.getByText(/Pronto em/).last().waitFor({ timeout: 60_000 });
+    await page.getByText(/Segundo o acervo/).last().waitFor();
+    // A citação abre o documento.
+    await page.getByRole('button', { name: '[1]', exact: true }).last().click();
+    await page.getByRole('dialog').getByText(/parecer-transporte|nota-transporte-reservada/).first().waitFor();
+    await foto(page, 'fonte-aberta');
+    await page.keyboard.press('Escape');
+
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.getByRole('tab', { name: 'Assistente' }).click();
+    await page.locator('#asst-nome').waitFor();
+    assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
+    assert.equal(await page.locator('#asst-orquestrador-1').inputValue(), 'openai::gpt-4o-mini');
+    await foto(page, 'config');
+
+    const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
+    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await p2.getByRole('button', { name: /^transporte escolar do município/ }).click();
+    await p2.getByText(/Segundo o acervo/).waitFor();
+    await p2.screenshot({ path: `${SHOTS}/laboratorio-assistente-escuro.png`, fullPage: true });
+
+    const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await p3.getByText(/Usar o assistente/).waitFor();
+    await p3.screenshot({ path: `${SHOTS}/laboratorio-assistente-sem-permissao-celular.png`, fullPage: true });
+    console.log('E2E Laboratório (etapa 7): ok');
+} catch (err) {
+    for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser.close();
+}
+process.exit(0);

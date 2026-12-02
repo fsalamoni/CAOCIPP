@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SeloPiloto, Situacao, useLabEstado } from './comum';
 
 const Acervo = lazy(() => import('./Acervo'));
+const Assistente = lazy(() => import('./Assistente'));
 
 /**
  * Início do Laboratório (docs/LABORATORIO.md): o que está ligado no órgão,
@@ -39,7 +40,7 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
         { feito: (e.ia?.provedores || 0) > 0, texto: e.ia?.plataforma_autorizou ? 'Provedor de IA e chave (do órgão ou da plataforma, que autorizou o órgão)' : 'Provedor de IA e chave do órgão' },
         { feito: (e.ia?.modelos || 0) > 0, texto: 'Marcar os modelos que o órgão usa' },
         { feito: !!e.ia?.orcamento, texto: 'Definir o orçamento mensal (sem ele, nenhuma chamada de IA acontece)' },
-        { feito: false, texto: 'Personalizar o assistente', depois: true },
+        ...(lab.assistente.ativo ? [{ feito: !!e.ia?.assistente_pronto, texto: 'Configurar o assistente: identidade e modelos do orquestrador e do redator' }] : []),
     ];
 
     const cabecalho = (
@@ -55,6 +56,8 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
         </header>
     );
     const acervoAberto = lab.ativo && lab.acervo.ativo && e.disponivel;
+    const assistenteAberto = lab.ativo && lab.assistente.ativo && e.disponivel;
+    const carregando = <div role="status" className="py-4 text-slate-600 dark:text-slate-300">Carregando…</div>;
     const inicio = (
         <div className="space-y-6">
             <section aria-labelledby="lab-sub" className="space-y-3">
@@ -86,7 +89,6 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                                 : <Circle className="mt-0.5 w-4 h-4 text-slate-400" aria-label="A fazer" />}
                             <span className={p.feito ? 'text-slate-700 dark:text-slate-200' : 'text-slate-900 dark:text-white'}>
                                 {p.texto}
-                                {p.depois && <span className="text-slate-500 dark:text-slate-400"> — chega numa próxima atualização do SIGO</span>}
                             </span>
                         </li>
                     ))}
@@ -104,17 +106,23 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
             {!e.disponivel && (
                 <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
             )}
-            {acervoAberto ? (
-                <Tabs defaultValue="acervo">
+            {acervoAberto || assistenteAberto ? (
+                <Tabs defaultValue={assistenteAberto ? 'assistente' : 'acervo'}>
                     <TabsList>
-                        <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>
+                        {assistenteAberto && <TabsTrigger value="assistente">Assistente</TabsTrigger>}
+                        {acervoAberto && <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>}
                         <TabsTrigger value="inicio">Implantação</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="acervo">
-                        <Suspense fallback={<div role="status" className="py-4 text-slate-600 dark:text-slate-300">Carregando…</div>}>
-                            <Acervo organization={organization} nomeAcervo={nomeAcervo} />
-                        </Suspense>
-                    </TabsContent>
+                    {assistenteAberto && (
+                        <TabsContent value="assistente">
+                            <Suspense fallback={carregando}><Assistente organization={organization} /></Suspense>
+                        </TabsContent>
+                    )}
+                    {acervoAberto && (
+                        <TabsContent value="acervo">
+                            <Suspense fallback={carregando}><Acervo organization={organization} nomeAcervo={nomeAcervo} /></Suspense>
+                        </TabsContent>
+                    )}
                     <TabsContent value="inicio">{inicio}</TabsContent>
                 </Tabs>
             ) : inicio}

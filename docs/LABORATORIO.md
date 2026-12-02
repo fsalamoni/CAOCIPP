@@ -14,7 +14,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 4. IA no acervo: leitura de imagens e PDF digitalizado, classificação pela taxonomia do órgão, ementa, pontos relevantes, revisão de quem cura, fila, estimativa de custo, "não enviar à IA" | **no ar** |
 | 5. Busca por sentido: trechos com vetores do modelo de busca do órgão, busca híbrida (palavras + sentido) com pesos, troca de modelo sem parar a busca | **no ar** |
 | 6. Fontes internas: regras por módulo (Processo Eletrônico, Consultas, Expedientes, Parcerias), prévia e custo, sincronização, vínculo ao vivo (nada copiado), sigilo restrito só com marcação | **no ar** |
-| 7 em diante: assistente, ações e automações | ainda não existem |
+| 7. Assistente: conversas, turno no servidor com trilha ao vivo, orquestrador, pesquisador, redator e crítico, esforço com teto em reais, modelos reserva, citações que abrem o documento na página, anexos, exportar, parar | **no ar** |
+| 8 em diante: agente na tela, agentes configuráveis, ferramentas sobre os módulos, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -64,14 +65,16 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 
 ## 3. Telas
 
-- **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Acervo
-  ligado, abre na aba do acervo (seção 6) e tem a aba *Implantação*; sem ele, só a implantação: as três
+- **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Assistente
+  ligado, abre na aba *Assistente* (seção 6.10); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
+  *Implantação*. Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
 - **Painel Administrativo › Laboratório**, em abas:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
+  - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
   - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
@@ -90,7 +93,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10) |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -113,6 +117,11 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labTrechos/{id}` | trecho do documento (≈700 palavras, 100 de sobreposição): órgão, documento, modelo, páginas, texto e `vetor_{384\|768\|1024\|1536}` | só Functions (sem regra: nunca vai ao navegador) |
 | `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
 | `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
+| `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
+| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual` | **a dona** (regra; membro ativo) |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
+| `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
+| Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
 | `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
 | `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
@@ -133,7 +142,10 @@ e `scripts/e2e-laboratorio-acervo-ia.mjs` (etapa 4, com o provedor simulado). Re
 regras em `functions-v2/src/shared/labTrechos.ts` (`functions-v2/test/labTrechos.test.js`), servidor em
 `functions-v2/src/laboratorio/vetores.ts`, e2e `scripts/e2e-laboratorio-busca.mjs` (etapa 5). Fontes internas: regras em
 `functions-v2/src/shared/labFontes.ts` (`functions-v2/test/labFontes.test.js`), servidor em `functions-v2/src/laboratorio/fontes.ts`,
-tela em `src/components/laboratorio/FontesInternas.jsx`, e2e `scripts/e2e-laboratorio-fontes.mjs` (etapa 6).
+tela em `src/components/laboratorio/FontesInternas.jsx`, e2e `scripts/e2e-laboratorio-fontes.mjs` (etapa 6). Assistente: regras em
+`functions-v2/src/shared/labAssistente.ts` (`functions-v2/test/labAssistente.test.js`), servidor em
+`functions-v2/src/laboratorio/assistente.ts`, telas em `src/components/laboratorio/Assistente.jsx` e `ConfigAssistente.jsx`,
+e2e `scripts/e2e-laboratorio-assistente.mjs` (etapa 7).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -396,6 +408,54 @@ registros pede leitura incremental); um documento que entra por duas regras apar
 por tipo de Consultas e Parcerias compara o texto (sem acento e caixa); os campos do processo entram pelo
 identificador do campo, não pelo rótulo; o julgador do colegiado e a equipe da disputa, que leem os autos por
 outro caminho no PE, não veem esses itens no acervo.
+
+### 6.10 Assistente (etapa 7)
+**Quem usa:** quem tem *Usar o assistente* (`laboratorio_usar`), com o Laboratório e o Assistente ligados. Cada conversa é
+só da pessoa que a abriu: ninguém mais lê (nem o administrador), e a regra do Firestore só deixa a dona ler, enquanto
+for membro ativo. **Quem configura:** *Configurar o Laboratório*, em Painel Administrativo › Laboratório › *Assistente*
+(auditado como `LABORATORIO_ASSISTENTE_SALVO`):
+
+- **Identidade:** nome (até 40), descrição, saudação, até 6 sugestões de perguntas, tom (formal, cordial, direto),
+  instruções gerais e limites de escopo. "Quem é você?" (e variações) é respondida pela identidade, **sem IA**.
+- **Modelos por papel**, do catálogo do órgão, cada um com principal e até duas reservas: *orquestrador* e *redator*
+  (obrigatórios: sem eles a tela avisa e não envia), *pesquisador do acervo* (resume páginas longas; sem ele, o texto
+  vai cortado ao redator) e *crítico* (sem ele, usa os do orquestrador).
+- **Esforço** (Rápido, Médio, Profundo, Pesquisa profunda): passos do orquestrador, teto em reais da pesquisa, fontes por
+  busca, tamanho da resposta e crítico ligado. Padrão: 2/4/6/10 passos, R$ 0,50/1,50/4/10, crítico só nos dois últimos.
+  Nota mínima do crítico (padrão 7).
+
+**Como um turno roda.** *Enviar* grava o turno na fila e a tela chama *rodar* em seguida (até 9 minutos no servidor).
+Fechar a aba não para o turno; se nem *rodar* chegou, a rotina `laboratorioFilaAcervo` roda o turno parado na fila há
+mais de 90 s, e fecha como *interrompido* o que ficou "rodando" sem pulso por 10 minutos. Uma resposta por vez em cada
+conversa. *Parar* grava o pedido, que o laço confere a cada passo.
+
+1. **Orquestrador**: a cada passo devolve uma ação em JSON (`plano`, `buscar_acervo`, `ler` uma fonte, `finalizar`). O
+   plano aparece na trilha e vai sendo marcado. Ação repetida, JSON inválido duas vezes, teto de custo ou tempo
+   acabando encerram a pesquisa e seguem para a redação (a redação final sempre acontece).
+2. **Busca**: a mesma busca híbrida da tela do acervo, **com o acesso de quem pergunta** (`leitorDoAcervo`: acesso por
+   documento, fontes internas conferidas ao vivo no módulo). O que a pessoa não vê no acervo não entra.
+3. **Leitura**: páginas em volta do trecho achado; acima de 4.000 caracteres, o pesquisador resume.
+4. **Redator**: escreve em Markdown com citações `[N]` e marca "(sem fonte)" o que não veio das fontes. Anexos de
+   texto vão inteiros (até 15.000 caracteres cada); imagens PNG/JPEG vão ao redator só se o catálogo indicar leitura de
+   imagem no modelo dele (senão a trilha avisa).
+5. **Crítico** (conforme o esforço): nota de 0 a 10; abaixo da mínima, o redator reescreve uma vez com as observações.
+
+**Reserva de modelo (fallback):** erro temporário do provedor (fora do ar, limite de requisições, demora) troca para o
+próximo modelo do papel e a trilha diz qual; recusa por orçamento, bloqueio ou chave nunca troca. Toda chamada passa
+por `executarIA` (orçamento do mês, uso por pessoa, avisos) com a finalidade `assistente:<papel>`.
+
+**Tela** (aba *Assistente*): conversas à esquerda (nova, buscar pelo título, fixar, renomear, exportar, apagar), conversa
+ao centro (saudação e sugestões na conversa nova, esforço por pergunta, anexar, Enter envia, *Parar*), trilha à direita
+(recolhível; plano, buscas, fontes, trocas de modelo, crítica, custo e tempo; *Detalhe técnico* mostra modelo, tokens,
+custo e chave de cada chamada). Respostas com citações clicáveis que abrem o documento do acervo **na página**; lista de
+fontes (citadas e só consultadas), copiar, útil/não útil, custo. Exportar baixa a conversa em Markdown com fontes e trilha.
+
+**Limites conhecidos:** sem texto saindo aos poucos (a resposta aparece inteira; a trilha mostra o andamento); a busca do
+assistente é só no acervo (módulos chegam na etapa 10); anexos não vão ao acervo pela conversa (o envio ao acervo pelo
+assistente chega com as ações, etapa 11); exportar só em Markdown (PDF e DOCX com os artefatos, etapa 13); apagar
+conversa apaga de vez (lixeira e retenção chegam na etapa 15); o protocolo do orquestrador é JSON em texto, sem a
+chamada de ferramentas nativa dos provedores; o teto de custo é conferido entre chamadas, então um turno pode passar
+dele pelo valor da redação e da crítica; até 300 conversas por pessoa na lista.
 
 ## 7. Piloto
 

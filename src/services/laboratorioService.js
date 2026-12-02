@@ -24,6 +24,13 @@ export const labAcervo = (organizationId, action, extra = {}) =>
 export const labFontes = (organizationId, action, extra = {}) =>
     call('laboratorioFontes', { organizationId, action, ...extra });
 
+/**
+ * Assistente: conversas, envio, parar, anexos, exportar e configuração (laboratorioConversa).
+ * `rodar` executa o turno e pode levar minutos: prazo longo; se a tela fechar, o servidor segue.
+ */
+export const labConversa = async (organizationId, action, extra = {}) =>
+    (await httpsCallable(functions, 'laboratorioConversa', action === 'rodar' ? { timeout: 540_000 } : undefined)({ organizationId, action, ...extra })).data;
+
 /** Tipos aceitos no acervo (o mesmo de functions-v2/src/shared/labAcervo.ts). */
 export const TIPOS_ACERVO = {
     pdf: 'application/pdf',
