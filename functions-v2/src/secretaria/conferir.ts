@@ -237,7 +237,9 @@ async function alertarPrazosDoFluxo(db: admin.firestore.Firestore, hoje: string)
         if (!cfg.cartao.prazo) continue;
         const unidades = new Map((await db.collection(COL.unidades).where('organization_id', '==', org.id).get()).docs.map((u) => [u.id, u.data()]));
         for (const tipoId of cfg.tipos) {
-            const snap = await db.collection(COL.processos).where('organization_id', '==', org.id).where('tipo_id', '==', tipoId).where('status', '==', 'em_tramitacao').limit(2000).get();
+            // Só os campos usados aqui: o documento inteiro traz a cópia do rito, e 2000 deles estouram a memória.
+            const snap = await db.collection(COL.processos).where('organization_id', '==', org.id).where('tipo_id', '==', tipoId).where('status', '==', 'em_tramitacao')
+                .select('excluido', 'numero', 'assunto', 'responsavel_uid', 'unidade_atual', 'partes_uids', 'campos').limit(2000).get();
             for (const p of snap.docs) {
                 const d = p.data();
                 if (d.excluido === true) continue;

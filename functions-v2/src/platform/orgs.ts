@@ -21,6 +21,8 @@ const AVG_DOC_BYTES = {
     processes: 3_000,
     expedientes: 2_500,
     members: 600,
+    // Processo eletrônico: a capa traz a cópia do rito (cerca de 15 KB), fora os autos.
+    pe: 16_000,
 };
 
 interface OrgRow {
@@ -31,6 +33,7 @@ interface OrgRow {
     members_count: number;
     processes_count: number;
     expedientes_count: number;
+    pe_processes_count: number;
     active_processes: number;
     storageEstimateBytes: number;
     suspended: boolean;
@@ -105,11 +108,16 @@ export const getOrgsReport = onCall<{ limit?: number }>(
                 const expedientesCount = await countWhere(
                     db.collection('expedientes').where('organization_id', '==', orgId)
                 );
+                // Processos eletrônicos (inclui os casos do Fluxo Recursal e os arquivados).
+                const peCount = await countWhere(
+                    db.collection('secProcessos').where('organization_id', '==', orgId)
+                );
 
                 const storageEstimateBytes =
                     processesCount * AVG_DOC_BYTES.processes +
                     expedientesCount * AVG_DOC_BYTES.expedientes +
-                    membersCount * AVG_DOC_BYTES.members;
+                    membersCount * AVG_DOC_BYTES.members +
+                    peCount * AVG_DOC_BYTES.pe;
 
                 return {
                     id: orgId,
@@ -119,6 +127,7 @@ export const getOrgsReport = onCall<{ limit?: number }>(
                     members_count: membersCount,
                     processes_count: processesCount,
                     expedientes_count: expedientesCount,
+                    pe_processes_count: peCount,
                     active_processes:
                         typeof stats.active_processes === 'number'
                             ? stats.active_processes

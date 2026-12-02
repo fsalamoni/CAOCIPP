@@ -21,6 +21,8 @@ const AVG_DOC_BYTES = {
     processes: 3000,
     expedientes: 2500,
     members: 600,
+    // Processo eletrônico: a capa traz a cópia do rito (cerca de 15 KB), fora os autos.
+    pe: 16000,
 };
 function tsToIso(value) {
     if (value && typeof value.toDate === 'function') {
@@ -64,9 +66,12 @@ exports.getOrgsReport = (0, https_1.onCall)({ region: helpers_1.REGION }, async 
                 .collection('processes')
                 .where('organization_id', '==', orgId));
         const expedientesCount = await countWhere(db.collection('expedientes').where('organization_id', '==', orgId));
+        // Processos eletrônicos (inclui os casos do Fluxo Recursal e os arquivados).
+        const peCount = await countWhere(db.collection('secProcessos').where('organization_id', '==', orgId));
         const storageEstimateBytes = processesCount * AVG_DOC_BYTES.processes +
             expedientesCount * AVG_DOC_BYTES.expedientes +
-            membersCount * AVG_DOC_BYTES.members;
+            membersCount * AVG_DOC_BYTES.members +
+            peCount * AVG_DOC_BYTES.pe;
         return {
             id: orgId,
             name: String(data.name || 'Sem nome'),
@@ -75,6 +80,7 @@ exports.getOrgsReport = (0, https_1.onCall)({ region: helpers_1.REGION }, async 
             members_count: membersCount,
             processes_count: processesCount,
             expedientes_count: expedientesCount,
+            pe_processes_count: peCount,
             active_processes: typeof stats.active_processes === 'number'
                 ? stats.active_processes
                 : 0,

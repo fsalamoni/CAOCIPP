@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Painel do Fluxo Recursal com a base importada
+- Depois da importação da base, o painel dava "internal": a função lia milhares de casos de uma
+  vez (cada um com a cópia do rito) e passava da memória. Agora o painel, os arquivados e as
+  listas do Processo Eletrônico leem em partes de 300 e guardam só o resumo; a função
+  `secretariaProcesso` passou a 512 MiB. O aviso diário de prazo do Fluxo Recursal lê só os
+  campos que usa.
+- Administração da plataforma, Órgãos: mostra os processos eletrônicos de cada órgão e não põe
+  em "Sem registros" quem só tem processos eletrônicos.
+
 ### 01/12/2026 — Ações em bloco nos processos
 - Gestor de unidade e administração marcam vários processos na lista do Processo
   Eletrônico e na planilha e no painel do Fluxo Recursal e aplicam o mesmo ato a todos:

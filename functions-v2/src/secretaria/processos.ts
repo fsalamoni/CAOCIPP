@@ -134,6 +134,8 @@ interface ProcRequest {
 
 const CONVITE_DIAS = 7;
 const MAX_LISTA = 5000;
+/** Documentos lidos por vez no painel do Fluxo Recursal (memória da função). */
+const LOTE_FLUXO = 300;
 const APP_URL = process.env.APP_URL || 'https://sigo-caocipp.web.app';
 const escapar = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
@@ -794,7 +796,8 @@ function resumo(id: string, d: admin.firestore.DocumentData) {
     };
 }
 
-export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSinal(async (request) => {
+// 512 MiB: o painel do Fluxo Recursal e as listas montam milhares de resumos numa chamada.
+export const secretariaProcesso = onCall<ProcRequest>({ region: REGION, memory: '512MiB' }, comSinal(async (request) => {
     const auth = exigirAuth(request);
     const p = request.data || ({} as ProcRequest);
     const c = await carregarContexto(auth, p.organizationId);
@@ -830,22 +833,35 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
         const cfg = configDe(c.org);
         // Arquivados (a base importada, sobretudo) só quando pedidos: o painel mostra o que está andando.
         const status = (p as { arquivados?: unknown }).arquivados === true ? ['arquivado'] : ['em_tramitacao', 'sobrestado'];
-        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status).limit(MAX_LISTA).get()));
-        const docs = snaps.flatMap((s) => s.docs);
-        const casos = docs
-            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx))
-            .map((d) => {
-                const x = d.data();
-                const fase = ((x.fases || []) as Fase[]).find((f) => f.id === x.fase_atual);
-                return {
-                    ...resumo(d.id, x),
-                    coluna: colunaDaFase(cfg.colunas, fase),
-                    campos: ((x.campos || []) as CampoValor[]).map((cv) => ({ id: cv.id, valor: cv.valor, texto: valorTexto(cv) })),
-                    destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? saidasDoProcesso(x as never).map((f) => ({ id: f.id, nome: f.nome })) : [],
-                    pode_agir: podeAgir(x as never, c.ctx),
-                };
-            });
-        return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
+        // Lido em partes (LOTE_FLUXO): cada documento traz a cópia do rito (cerca de 15 KB), e milhares
+        // de uma vez estouram a memória da função. Cada parte vira o resumo e é descartada.
+        const casos: Record<string, unknown>[] = [];
+        let truncado = false;
+        for (const t of cfg.tipos) {
+            const base = db.collection(COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status);
+            let ultimo: admin.firestore.QueryDocumentSnapshot | null = null;
+            let lidos = 0;
+            for (;;) {
+                const parte: admin.firestore.QuerySnapshot = await (ultimo ? base.startAfter(ultimo) : base).limit(LOTE_FLUXO).get();
+                for (const d of parte.docs) {
+                    const x = d.data();
+                    if (x.status === 'excluido' || !podeVer(x as never, c.ctx)) continue;
+                    const fase = ((x.fases || []) as Fase[]).find((f) => f.id === x.fase_atual);
+                    casos.push({
+                        ...resumo(d.id, x),
+                        coluna: colunaDaFase(cfg.colunas, fase),
+                        campos: ((x.campos || []) as CampoValor[]).map((cv) => ({ id: cv.id, valor: cv.valor, texto: valorTexto(cv) })),
+                        destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? saidasDoProcesso(x as never).map((f) => ({ id: f.id, nome: f.nome })) : [],
+                        pode_agir: podeAgir(x as never, c.ctx),
+                    });
+                }
+                lidos += parte.size;
+                if (parte.size < LOTE_FLUXO) break;
+                if (lidos >= MAX_LISTA) { truncado = true; break; }
+                ultimo = parte.docs[parte.docs.length - 1];
+            }
+        }
+        return { casos, truncado };
     }
 
     if (p.action === 'importarLote' || p.action === 'ampliarListas') {
@@ -937,30 +953,36 @@ export const secretariaProcesso = onCall<ProcRequest>({ region: REGION }, comSin
     if (p.action === 'listar') {
         // Lista inteira (Meu trabalho, Mesa, Painel). A caixa lê só as unidades
         // da pessoa; "todos" percorre o órgão em páginas de 500. O teto evita
-        // resposta grande demais e é avisado em `truncado`.
-        const docs: admin.firestore.QueryDocumentSnapshot[] = [];
+        // resposta grande demais e é avisado em `truncado`. Lido em partes: cada parte
+        // vira resumo e é descartada (os documentos inteiros estouram a memória da função).
+        const achados: { r: ReturnType<typeof resumo>; t: number }[] = [];
+        let lidos = 0;
+        const ler = async (consulta: admin.firestore.Query) => {
+            let ultimo: admin.firestore.QueryDocumentSnapshot | null = null;
+            for (;;) {
+                const parte: admin.firestore.QuerySnapshot = await (ultimo ? consulta.startAfter(ultimo) : consulta).limit(LOTE_FLUXO).get();
+                for (const d of parte.docs) {
+                    const x = d.data();
+                    // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
+                    if (x.status === 'excluido' || !podeVer(x as never, c.ctx) || ocultoNasListasDoPE(c.org, x)) continue;
+                    if (p.escopo === 'caixa' && !podeAgir(x as never, c.ctx)) continue;
+                    achados.push({ r: resumo(d.id, x), t: x.updated_at?.toMillis?.() || 0 });
+                }
+                lidos += parte.size;
+                if (parte.size < LOTE_FLUXO || lidos >= MAX_LISTA) return;
+                ultimo = parte.docs[parte.docs.length - 1];
+            }
+        };
         const base = db.collection(COL.processos).where('organization_id', '==', orgId);
         if (p.escopo === 'caixa') {
-            for (let i = 0; i < c.ctx.unidadeIds.length; i += 30) {
-                docs.push(...(await base.where('unidade_atual', 'in', c.ctx.unidadeIds.slice(i, i + 30)).limit(MAX_LISTA).get()).docs);
+            for (let i = 0; i < c.ctx.unidadeIds.length && lidos < MAX_LISTA; i += 30) {
+                await ler(base.where('unidade_atual', 'in', c.ctx.unidadeIds.slice(i, i + 30)));
             }
         } else {
-            let q = base.orderBy('updated_at', 'desc').limit(500);
-            for (;;) {
-                const snap = await q.get();
-                docs.push(...snap.docs);
-                if (snap.size < 500 || docs.length >= MAX_LISTA) break;
-                q = base.orderBy('updated_at', 'desc').startAfter(snap.docs[snap.size - 1]).limit(500);
-            }
+            await ler(base.orderBy('updated_at', 'desc'));
         }
-        const truncado = docs.length >= MAX_LISTA;
-        // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
-        const lista = docs.slice(0, MAX_LISTA)
-            .filter((d) => d.data().status !== 'excluido' && podeVer(d.data() as never, c.ctx) && !ocultoNasListasDoPE(c.org, d.data()))
-            .filter((d) => p.escopo !== 'caixa' || podeAgir(d.data() as never, c.ctx))
-            .map((d) => ({ ...resumo(d.id, d.data()), _t: d.data().updated_at?.toMillis?.() || 0 }))
-            .sort((a, b) => b._t - a._t)
-            .map(({ _t, ...r }) => r);
+        const truncado = lidos >= MAX_LISTA;
+        const lista = achados.sort((a, b) => b.t - a.t).map((a) => a.r);
         return { processos: urgentesPrimeiro(lista), truncado };
     }
 

@@ -227,6 +227,12 @@ Testado em `scripts/e2e-provisorios.mjs`.
 
 ## Testes
 
+- `scripts/carga-fluxo-recursal.mjs` (emuladores, sob demanda): importa milhares de casos e mede o
+  painel, os arquivados e a lista do PE. Com 2.700 ativos, cada caso tem cerca de 15 KB (a cópia do
+  rito ocupa 13 KB) e a resposta do painel cerca de 6 MB. Ler tudo de uma vez não coube em 192 MB de
+  memória; por isso `listarFluxo` e `listar` leem em partes de 300 (`LOTE_FLUXO`), guardam só o
+  resumo, e `secretariaProcesso` tem 512 MiB.
+
 - `functions-v2/test/fluxoRecursal.test.js`: saneamento, casos do módulo,
   listas do PE, documentos, coluna da fase, dias e alerta do prazo.
 - `src/lib/fluxoRecursal.test.js`: colunas a partir do rito, configuração
