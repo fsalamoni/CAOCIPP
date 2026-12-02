@@ -970,3 +970,72 @@ export const JURI_COMPARABLE_FIELDS: string[] = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
 ];
+
+/**
+ * Campos que descrevem a SESSÃO (mudam de uma data para outra). Um dado de data
+ * mais antiga nunca os toca; os demais (comarca, matéria, vara, promotor e
+ * colunas próprias) ele só completa quando estão vazios.
+ */
+export const JURI_CAMPOS_DA_SESSAO: string[] = [
+    'data_juri', 'realizacao', 'resultado', 'horario_inicio', 'horario', 'observacoes',
+];
+
+// ----------------------------------------------------------------------------
+// Fatos anteriores vindos de importação (regra da data mais recente)
+// ----------------------------------------------------------------------------
+// Ver shared/maisRecente.ts e docs/IMPORTACAO_DE_DADOS.md. O estado do júri é o
+// da data mais recente; cada situação de data anterior (júri remarcado,
+// cancelado, sessão antiga) vira uma entrada do histórico de datas.
+
+export interface FatoJuri {
+    /** Data do júri naquele fato (AAAA-MM-DD; '' quando a linha não trazia). */
+    data: string;
+    realizacao: JuriRealizacao;
+    /** De onde veio: "planilha X, linha N" ou "registro anterior no SIGO". */
+    origem: string;
+}
+
+const ROTULO_REALIZACAO: Record<JuriRealizacao, string> = {
+    realizado: 'realizado',
+    redesignado: 'redesignado (remarcado)',
+    cancelado: 'cancelado',
+};
+
+/**
+ * Entradas do histórico de datas para os fatos anteriores ao estado atual.
+ * Em ordem cronológica, cada fato aponta para a data seguinte (o cancelado,
+ * para "sem data"). Fato da mesma data do estado atual é a mesma sessão e não
+ * entra; fato que o histórico já tem (mesma data e situação) também não, para
+ * que reimportar a mesma planilha não duplique nada.
+ */
+export function historicoDosFatos(
+    fatos: FatoJuri[],
+    dataAtual: string,
+    existentes: Array<Partial<JuriDateHistoryEntry>>,
+    meta: { userId: string; userName: string; agora: string }
+): JuriDateHistoryEntry[] {
+    const vistos = new Set(
+        (existentes || []).map((e) => `${String(e.from || '')}|${normalizeRealizacao(e.realizacao)}`)
+    );
+    const ordenados = fatos
+        .filter((f) => !(f.data && f.data === dataAtual))
+        .sort((a, b) => (a.data === b.data ? 0 : a.data < b.data ? -1 : 1));
+    const out: JuriDateHistoryEntry[] = [];
+    ordenados.forEach((fato, i) => {
+        const chave = `${fato.data}|${fato.realizacao}`;
+        if (vistos.has(chave)) return;
+        vistos.add(chave);
+        const seguinte = i + 1 < ordenados.length ? ordenados[i + 1].data : dataAtual;
+        const fmt = fato.data ? fato.data.split('-').reverse().join('/') : 'sem data';
+        out.push({
+            from: fato.data,
+            to: fato.realizacao === 'cancelado' ? '' : seguinte,
+            realizacao: fato.realizacao,
+            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${ROTULO_REALIZACAO[fato.realizacao]}.`.slice(0, 1000),
+            changed_at: meta.agora,
+            user_id: meta.userId,
+            user_name: meta.userName,
+        });
+    });
+    return out;
+}

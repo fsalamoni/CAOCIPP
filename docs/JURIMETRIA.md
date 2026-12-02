@@ -277,22 +277,34 @@ nunca vira um segundo registro.
 | Número novo no órgão | **novo** — será adicionado |
 | Número existente, dados idênticos | **sem mudança** — nada é feito |
 | Número existente, a planilha preenche campos **vazios** no banco | **atualização** — o registro é completado |
-| Número existente, a planilha traz valor **diferente** do gravado | **conflito** — depende da política |
-| Número vazio, sem dígitos, repetido no arquivo, ou data inválida (salvo cancelados) | **inválido** |
+| Número existente, **mesma data**, a planilha traz valor **diferente** do gravado | **conflito** — depende da política |
+| Número existente, a planilha traz data **mais recente** | **mais_recente** — passa a valer sob qualquer política; o estado gravado vai ao `date_history` |
+| Data **mais antiga** que a do júri gravado, ou que outra linha do mesmo processo no arquivo | **historico** — fato anterior no `date_history`; só completa campos que não são da sessão |
+| Número vazio, sem dígitos, ou data inválida (salvo cancelados) | **inválido** |
+
+**A data mais recente prevalece** (regra comum a todas as importações, ver
+[IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)): processo repetido no
+arquivo deixou de ser inválido; a linha de data mais recente é a candidata e as
+outras viram fatos anteriores (júri remarcado, cancelado), seja qual for a ordem
+das linhas ou dos arquivos. Cada fato entra no `date_history` com
+`justificativa` "Fato anterior (arquivo, linha N): júri de dd/mm/aaaa, situação";
+reimportar não repete fatos.
 
 A distinção entre **atualização** e **conflito** é o que permite reimportar uma
 planilha mais completa sem transformar todo o arquivo em conflito: preencher
 uma lacuna é ganho puro de informação e acontece sob qualquer política;
 substituir um valor existente é divergência e só acontece sob `update`.
 
-**Política de conflito** (`importPolicy`, sobreponível a cada importação):
+**Política de conflito** (`importPolicy`, sobreponível a cada importação), que
+vale só para divergências da **mesma data**:
 
 - `preserve` (padrão) — o banco vence na **divergência**; lacunas continuam
   sendo preenchidas.
 - `update` — a planilha vence, campo a campo, com registro no histórico.
 
 Em ambos os casos, **célula vazia na planilha nunca apaga** um dado já gravado,
-e uma data alterada pela importação também entra no `date_history`.
+e toda data substituída pela importação entra no `date_history` como fato
+anterior.
 
 ### Formatos aceitos
 

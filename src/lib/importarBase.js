@@ -32,33 +32,68 @@ export function colunaDoProcesso(aba) {
     return melhor && melhor[1] > 0 ? melhor[0].index : null;
 }
 
+const temValor = (idx) => idx !== null && idx !== undefined && idx !== '';
+
 /**
- * Junta as abas: um caso por processo. Na ordem das abas, o primeiro valor não
- * vazio de cada dado vale; situações e responsáveis ficam na ordem em que
- * aparecem; toda linha vira uma linha de histórico (nada se perde).
- * abas: [{ sheetName, columns, rows, processo: idx, mapa: {campoId: idx}, situacao: idx|null, responsavel: idx|null }]
+ * Data da linha (regra da data mais recente, docs/IMPORTACAO_DE_DADOS.md): a mais
+ * recente entre as colunas de data da aba, que são as ligadas a campos de data
+ * (camposData) e as que têm "data" no nome. '' quando a linha não traz data.
  */
-export function consolidar(abas) {
-    const casos = new Map();
+export function dataDaLinha(aba, r, camposData = []) {
+    const idx = new Set(camposData.map((c) => aba.mapa?.[c]).filter(temValor));
+    for (const col of aba.columns) if (/\bdata\b|^dt\b/.test(norm(col.name))) idx.add(col.index);
+    let max = '';
+    for (const i of idx) { const d = parseDateCell(r[i]); if (d > max) max = d; }
+    return max;
+}
+
+/**
+ * Junta as abas: um caso por processo. Vale a DATA MAIS RECENTE: as linhas do
+ * mesmo processo são lidas da data mais recente para a mais antiga (sem data por
+ * último; no empate, na ordem das abas), e o primeiro valor não vazio de cada dado
+ * vale. Situações, fases e responsáveis seguem essa mesma ordem, então a situação
+ * de data mais recente decide a fase, mesmo que a aba dela venha depois. Toda linha
+ * vira uma linha de histórico, em ordem cronológica (nada se perde).
+ * abas: [{ sheetName, columns, rows, processo: idx, mapa: {campoId: idx}, situacao: idx|null, responsavel: idx|null }]
+ * camposData: ids dos campos do tipo "data" (as colunas ligadas a eles datam a linha).
+ */
+export function consolidar(abas, camposData = []) {
+    const linhas = new Map();
+    let ordem = 0;
     for (const aba of abas) {
-        if (aba.processo === null || aba.processo === undefined) continue;
+        if (!temValor(aba.processo)) continue;
         aba.rows.forEach((r, i) => {
             const chave = chaveProcesso(r[aba.processo]);
             if (chave.length < 5) return;
-            let c = casos.get(chave);
-            if (!c) { c = { chave, numero: textoCelula(r[aba.processo]), brutos: {}, situacoes: [], fases: [], responsaveis: [], historico: [] }; casos.set(chave, c); }
-            for (const [campo, idx] of Object.entries(aba.mapa || {})) {
-                if (idx === null || idx === undefined || idx === '') continue;
-                if (c.brutos[campo] === undefined && textoCelula(r[idx])) c.brutos[campo] = r[idx];
-            }
-            if (aba.situacao !== null && aba.situacao !== undefined && textoCelula(r[aba.situacao])) c.situacoes.push({ aba: aba.sheetName, valor: textoCelula(r[aba.situacao]) });
-            if (aba.fase !== null && aba.fase !== undefined && textoCelula(r[aba.fase])) c.fases.push(textoCelula(r[aba.fase]));
-            if (aba.responsavel !== null && aba.responsavel !== undefined && textoCelula(r[aba.responsavel])) c.responsaveis.push(textoCelula(r[aba.responsavel]));
-            const cel = aba.columns.map((col) => [col.name, textoCelula(r[col.index])]).filter(([, v]) => v);
-            c.historico.push(`${aba.sheetName} (linha ${i + 2}): ${cel.map(([k, v]) => `${k}: ${v}`).join('; ')}`.slice(0, 2000));
+            if (!linhas.has(chave)) linhas.set(chave, []);
+            linhas.get(chave).push({ aba, r, i, ordem: ordem++, data: dataDaLinha(aba, r, camposData) });
         });
     }
-    return [...casos.values()];
+    const casos = [];
+    for (const [chave, doCaso] of linhas) {
+        // Mais recente primeiro; sem data por último; empate na ordem das abas.
+        const recentes = [...doCaso].sort((a, b) => (a.data === b.data ? a.ordem - b.ordem : a.data < b.data ? 1 : -1));
+        const primeira = doCaso[0];
+        const c = { chave, numero: textoCelula(primeira.r[primeira.aba.processo]), data: recentes[0].data, brutos: {}, situacoes: [], fases: [], responsaveis: [], historico: [] };
+        for (const { aba, r } of recentes) {
+            for (const [campo, idx] of Object.entries(aba.mapa || {})) {
+                if (!temValor(idx)) continue;
+                if (c.brutos[campo] === undefined && textoCelula(r[idx])) c.brutos[campo] = r[idx];
+            }
+            if (temValor(aba.situacao) && textoCelula(r[aba.situacao])) c.situacoes.push({ aba: aba.sheetName, valor: textoCelula(r[aba.situacao]) });
+            if (temValor(aba.fase) && textoCelula(r[aba.fase])) c.fases.push(textoCelula(r[aba.fase]));
+            if (temValor(aba.responsavel) && textoCelula(r[aba.responsavel])) c.responsaveis.push(textoCelula(r[aba.responsavel]));
+        }
+        // Histórico em ordem cronológica: as linhas sem data, na ordem das abas, no fim.
+        const cronologica = [...doCaso].sort((a, b) => (a.data === b.data ? a.ordem - b.ordem : !a.data ? 1 : !b.data ? -1 : a.data < b.data ? -1 : 1));
+        for (const { aba, r, i, data } of cronologica) {
+            const cel = aba.columns.map((col) => [col.name, textoCelula(r[col.index])]).filter(([, v]) => v);
+            const quando = data ? `${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}, ` : '';
+            c.historico.push(`${quando}${aba.sheetName} (linha ${i + 2}): ${cel.map(([k, v]) => `${k}: ${v}`).join('; ')}`.slice(0, 2000));
+        }
+        casos.push(c);
+    }
+    return casos;
 }
 
 /** Tamanho máximo de uma opção de lista (igual ao servidor, shared/camposProcesso.ts). */

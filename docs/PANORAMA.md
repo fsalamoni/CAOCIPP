@@ -384,8 +384,17 @@ que só valem para parte dos registros.
 **Reimportar a mesma planilha duplica tudo?**
 Não, desde que exista uma coluna no papel de **identificador**. O sistema
 reconhece o registro pelo identificador normalizado e classifica a linha como
-*sem mudança*, *atualização* ou *conflito*. Sem identificador, duplica — e é por
-isso que a tela de mapeamento insiste nesse ponto.
+*sem mudança*, *atualização*, *conflito*, *data mais recente* ou *fato
+anterior*. Sem identificador, duplica — e é por isso que a tela de mapeamento
+insiste nesse ponto.
+
+**Importei uma planilha antiga depois de uma mais nova. Perdi o estado atual?**
+Não. Vale a **data mais recente** entre as colunas de data da linha, não a
+ordem de importação ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)). A
+linha mais antiga só completa campos vazios e fica no histórico do registro
+como fato anterior. A mais recente prevalece mesmo com "Preservar o banco", e
+os valores que ela substitui também ficam no histórico. O identificador
+repetido na mesma planilha segue a mesma regra.
 
 **Mudei os pesos. Os dados anteriores se perderam?**
 Não. Peso, cor, região e regra de prescrição são configuração, não dado. Mudar

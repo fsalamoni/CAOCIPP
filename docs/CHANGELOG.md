@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Importações: vale a data mais recente
+- Regra única em todas as importações de planilha ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)):
+  o estado atual do registro é o da data mais recente, não o da última planilha importada. Linhas de
+  data mais antiga, mesmo importadas depois, viram fatos anteriores no histórico e só completam campos vazios.
+- Jurimetria: processo repetido no arquivo deixou de ser inválido; júri remarcado ou cancelado em data
+  anterior entra no histórico de datas; data mais recente prevalece sob qualquer política. Tela com os
+  cartões "Data mais recente" e "Fatos anteriores".
+- Panorama, Consultas, Expedientes e Parcerias seguem a mesma regra (histórico no registro); a base do
+  Fluxo Recursal junta as abas pela data mais recente, com histórico em ordem cronológica.
+
 ### 02/12/2026 — Processo Eletrônico e Fluxo Recursal, juntos ou separados
 - Páginas e módulos ganha o interruptor "Processo Eletrônico": esconde a página sem desligar o motor
   que o Fluxo Recursal usa. Só o Fluxo Recursal: página escondida e casos só pelo painel.

@@ -5,15 +5,24 @@ import { calculateStatus } from '../shared/status';
 import { formatPersonName } from '../shared/normalization';
 import { historyEntryId } from '../shared/history';
 import { vinculoBloqueado } from '../shared/vinculo';
+import { decidirLinha, mensagemDaRegra } from '../shared/maisRecente';
 
 interface ImportExpedientesRequest {
     organizationId: string;
     fileData: string; // Base64
 }
 
+/** Colunas de data do expediente: a mais recente é a "data do dado" (shared/maisRecente.ts). */
+const DATAS_DO_EXPEDIENTE = [
+    'entry_date', 'distribution_date', 'analysis_start_date',
+    'review_submission_date', 'review_return_date', 'archived_date',
+];
+
 interface ImportStats {
     created: number;
     updated: number;
+    newer: number;
+    older: number;
     errors: number;
     errorDetails: Array<{
         row: number;
@@ -104,8 +113,11 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
             const importUserName = request.auth.token.name || 'Usuário desconhecido';
 
             const stats: ImportStats = {
-                created: 0, updated: 0, errors: 0, errorDetails: []
+                created: 0, updated: 0, newer: 0, older: 0, errors: 0, errorDetails: []
             };
+            // Registros já gravados nesta importação, por chave (o mesmo expediente
+            // repetido no arquivo é comparado com a linha anterior, não duplicado).
+            const vistos = new Map<string, { ref: FirebaseFirestore.DocumentReference; dados: Record<string, any> }>();
 
             for (let i = 0; i < rows.length; i += lookupBatchSize) {
                 const chunk = rows.slice(i, i + lookupBatchSize);
@@ -178,8 +190,15 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
 
                     try {
                         const { row, expedienteNumber, entryDate, existingDoc, systemVal, originVal, objectVal } = res;
-                        const isUpdate = !!existingDoc;
-                        const expedienteRef = isUpdate ? existingDoc!.ref : db.collection('expedientes').doc();
+                        const chave = `${expedienteNumber}|${entryDate || ''}`;
+                        const jaNestaImportacao = vistos.get(chave);
+                        const base = jaNestaImportacao
+                            ? jaNestaImportacao.dados
+                            : existingDoc ? (existingDoc.data() || {}) : null;
+                        const isUpdate = !!base;
+                        const expedienteRef = jaNestaImportacao
+                            ? jaNestaImportacao.ref
+                            : existingDoc ? existingDoc.ref : db.collection('expedientes').doc();
 
                         const expedienteData: any = {
                             organization_id: organizationId,
@@ -252,9 +271,20 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
                             status: 'Status',
                         };
 
+                        // Regra da data mais recente (shared/maisRecente.ts).
+                        const decisao = decidirLinha(base, expedienteData, {
+                            camposData: DATAS_DO_EXPEDIENTE,
+                            rotulos: fieldLabels,
+                            origem: `planilha, linha ${res.rowIndex + 2}`,
+                        });
+
                         let importAction = '';
-                        if (isUpdate) {
-                            const oldData = existingDoc!.data() || {};
+                        if (decisao.modo === 'lacunas') {
+                            const completados = Object.keys(decisao.patch).map((k) => fieldLabels[k] || k);
+                            importAction = `Linha de data mais antiga que a atual: não alterou o estado atual`
+                                + (completados.length ? `; completou ${completados.join(', ')}` : '');
+                        } else if (isUpdate) {
+                            const oldData = base || {};
                             const changedLabels: string[] = [];
                             for (const [key, label] of Object.entries(fieldLabels)) {
                                 const oldVal = (oldData[key] ?? '').toString().trim();
@@ -270,23 +300,40 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
                             importAction = 'Expediente criado via importação de planilha';
                         }
 
-                        const importLogEntry = {
+                        const logDe = (action: string) => ({
                             date: importLogDate,
                             time: importLogTime,
                             user_id: userId,
                             user_name: importUserName,
-                            action: importAction,
+                            action,
                             timestamp: importNow.toISOString(),
-                        };
+                        });
+                        const importLogEntry = logDe(importAction);
+                        const entradas = decisao.fato ? [importLogEntry, logDe(decisao.fato)] : [importLogEntry];
 
-                        if (isUpdate) {
+                        if (decisao.modo === 'lacunas') {
+                            const merged = { ...base, ...decisao.patch };
+                            batch.update(expedienteRef, {
+                                ...decisao.patch,
+                                status: calculateStatus(merged as any),
+                                updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                                last_imported_at: admin.firestore.FieldValue.serverTimestamp(),
+                                activity_log: admin.firestore.FieldValue.arrayUnion(...entradas),
+                            });
+                            vistos.set(chave, { ref: expedienteRef, dados: merged });
+                            stats.updated++;
+                            stats.older++;
+                        } else if (isUpdate) {
                             Object.keys(expedienteData).forEach(key => {
                                 if (expedienteData[key] === undefined) delete expedienteData[key];
                             });
-                            expedienteData.activity_log = admin.firestore.FieldValue.arrayUnion(importLogEntry);
+                            vistos.set(chave, { ref: expedienteRef, dados: { ...base, ...expedienteData } });
+                            expedienteData.activity_log = admin.firestore.FieldValue.arrayUnion(...entradas);
                             batch.update(expedienteRef, expedienteData);
                             stats.updated++;
+                            if (decisao.comparacao === 'mais_recente') stats.newer++;
                         } else {
+                            vistos.set(chave, { ref: expedienteRef, dados: { ...expedienteData } });
                             expedienteData.id = expedienteRef.id;
                             expedienteData.created_by = userId;
                             expedienteData.created_at = admin.firestore.FieldValue.serverTimestamp();
@@ -297,12 +344,14 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
 
                         // Dual-write aditivo: espelha a entrada no histórico (subcoleção),
                         // no mesmo batch (atômico) e com id determinístico (idempotente).
-                        batch.set(
-                            expedienteRef.collection('history').doc(historyEntryId(importLogEntry)),
-                            { ...importLogEntry, created_at: admin.firestore.FieldValue.serverTimestamp() }
-                        );
+                        for (const entrada of entradas) {
+                            batch.set(
+                                expedienteRef.collection('history').doc(historyEntryId(entrada)),
+                                { ...entrada, created_at: admin.firestore.FieldValue.serverTimestamp() }
+                            );
+                        }
 
-                        batchCount += 2;
+                        batchCount += 1 + entradas.length;
 
                         if (batchCount >= batchSize) {
                             await batch.commit();
@@ -345,6 +394,7 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
                 if (message) message += ', ';
                 message += `${stats.errors} erros`;
             }
+            message += mensagemDaRegra(stats);
 
             console.log(`[ImportExpedientes] ✅ Complete:`, {
                 total: rows.length, created: stats.created,
@@ -355,6 +405,8 @@ export const importExpedientesFromExcel = onCall<ImportExpedientesRequest>(
                 success: stats.errors < rows.length,
                 created: stats.created,
                 updated: stats.updated,
+                newer: stats.newer,
+                older: stats.older,
                 errors: stats.errors,
                 errorDetails: stats.errorDetails.slice(0, 20),
                 total: rows.length,

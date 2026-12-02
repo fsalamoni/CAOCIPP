@@ -147,6 +147,14 @@ A importação faz **upsert**: uma linha com o mesmo número e a mesma data de
 entrada atualiza o registro existente; as demais criam registros novos. Linhas
 totalmente vazias são ignoradas.
 
+**A data mais recente prevalece** ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)):
+a "data do dado" é a mais recente entre entrada, distribuição, início da análise,
+remessa, devolução e arquivamento. Linha de data mais antiga que a consulta
+gravada (ou que outra linha da mesma consulta no arquivo) não muda o estado
+atual: só completa campos vazios, e o que trazia de diferente vai ao histórico
+como fato anterior. A mais recente vale, e os valores que ela substitui também
+ficam no histórico.
+
 ---
 
 ## 6. Configuração (Painel Administrativo)

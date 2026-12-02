@@ -4,15 +4,21 @@ import * as XLSX from 'xlsx';
 import { calculateParceriaStatus } from '../shared/status';
 import { historyEntryId } from '../shared/history';
 import { vinculoBloqueado } from '../shared/vinculo';
+import { decidirLinha, mensagemDaRegra } from '../shared/maisRecente';
 
 interface ImportParceriasRequest {
     organizationId: string;
     fileData: string; // Base64
 }
 
+/** Colunas de data da parceria: a mais recente é a "data do dado" (shared/maisRecente.ts). */
+const DATAS_DA_PARCERIA = ['signature_date', 'end_date', 'renewal_notice_date'];
+
 interface ImportStats {
     created: number;
     updated: number;
+    newer: number;
+    older: number;
     errors: number;
     errorDetails: Array<{
         row: number;
@@ -133,7 +139,10 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
             const importLogTime = importNow.toTimeString().split(' ')[0];
             const importUserName = request.auth.token.name || 'Usuário desconhecido';
 
-            const stats: ImportStats = { created: 0, updated: 0, errors: 0, errorDetails: [] };
+            const stats: ImportStats = { created: 0, updated: 0, newer: 0, older: 0, errors: 0, errorDetails: [] };
+            // Registros já gravados nesta importação, pelo PGEA (a mesma parceria
+            // repetida no arquivo é comparada com a linha anterior, não duplicada).
+            const vistos = new Map<string, { ref: FirebaseFirestore.DocumentReference; dados: Record<string, any> }>();
 
             for (let i = 0; i < rows.length; i += lookupBatchSize) {
                 const chunk = rows.slice(i, i + lookupBatchSize);
@@ -273,10 +282,16 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
 
                     try {
                         const r = res as any;
-                        const isUpdate = !!r.existingDoc;
-                        const parceriaRef = isUpdate
-                            ? r.existingDoc.ref
-                            : db.collection('parcerias').doc();
+                        // A busca no banco casa pelo PGEA; aqui também.
+                        const chave = String(r.pgea);
+                        const jaNestaImportacao = vistos.get(chave);
+                        const base: Record<string, any> | null = jaNestaImportacao
+                            ? jaNestaImportacao.dados
+                            : r.existingDoc ? (r.existingDoc.data() || {}) : null;
+                        const isUpdate = !!base;
+                        const parceriaRef = jaNestaImportacao
+                            ? jaNestaImportacao.ref
+                            : r.existingDoc ? r.existingDoc.ref : db.collection('parcerias').doc();
 
                         const parceriaData: Record<string, any> = {
                             organization_id: organizationId,
@@ -325,9 +340,20 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
                             status: 'Status',
                         };
 
+                        // Regra da data mais recente (shared/maisRecente.ts).
+                        const decisao = decidirLinha(base, parceriaData, {
+                            camposData: DATAS_DA_PARCERIA,
+                            rotulos: fieldLabels,
+                            origem: `planilha, linha ${r.rowIndex + 2}`,
+                        });
+
                         let importAction = '';
-                        if (isUpdate) {
-                            const oldData = r.existingDoc.data() || {};
+                        if (decisao.modo === 'lacunas') {
+                            const completados = Object.keys(decisao.patch).map((k) => fieldLabels[k] || k);
+                            importAction = `Linha de data mais antiga que a atual: não alterou o estado atual`
+                                + (completados.length ? `; completou ${completados.join(', ')}` : '');
+                        } else if (isUpdate) {
+                            const oldData = base || {};
                             const changedLabels: string[] = [];
                             for (const [key, label] of Object.entries(fieldLabels)) {
                                 const oldVal = (oldData[key] ?? '').toString().trim();
@@ -343,23 +369,40 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
                             importAction = 'Parceria criada via importação de planilha';
                         }
 
-                        const importLogEntry = {
+                        const logDe = (action: string) => ({
                             date: importLogDate,
                             time: importLogTime,
                             user_id: userId,
                             user_name: importUserName,
-                            action: importAction,
+                            action,
                             timestamp: importNow.toISOString(),
-                        };
+                        });
+                        const importLogEntry = logDe(importAction);
+                        const entradas = decisao.fato ? [importLogEntry, logDe(decisao.fato)] : [importLogEntry];
 
-                        if (isUpdate) {
+                        if (decisao.modo === 'lacunas') {
+                            const merged = { ...base, ...decisao.patch };
+                            batch.update(parceriaRef, {
+                                ...decisao.patch,
+                                status: calculateParceriaStatus(merged as any),
+                                updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                                last_imported_at: admin.firestore.FieldValue.serverTimestamp(),
+                                activity_log: admin.firestore.FieldValue.arrayUnion(...entradas),
+                            });
+                            vistos.set(chave, { ref: parceriaRef, dados: merged });
+                            stats.updated++;
+                            stats.older++;
+                        } else if (isUpdate) {
                             Object.keys(parceriaData).forEach((key) => {
                                 if (parceriaData[key] === undefined) delete parceriaData[key];
                             });
-                            parceriaData.activity_log = admin.firestore.FieldValue.arrayUnion(importLogEntry);
+                            vistos.set(chave, { ref: parceriaRef, dados: { ...base, ...parceriaData } });
+                            parceriaData.activity_log = admin.firestore.FieldValue.arrayUnion(...entradas);
                             batch.update(parceriaRef, parceriaData);
                             stats.updated++;
+                            if (decisao.comparacao === 'mais_recente') stats.newer++;
                         } else {
+                            vistos.set(chave, { ref: parceriaRef, dados: { ...parceriaData } });
                             parceriaData.id = parceriaRef.id;
                             parceriaData.created_by = userId;
                             parceriaData.created_at = admin.firestore.FieldValue.serverTimestamp();
@@ -369,15 +412,17 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
                         }
 
                         // Dual-write do log no histórico.
-                        batch.set(
-                            parceriaRef.collection('history').doc(historyEntryId(importLogEntry)),
-                            {
-                                ...importLogEntry,
-                                created_at: admin.firestore.FieldValue.serverTimestamp(),
-                            }
-                        );
+                        for (const entrada of entradas) {
+                            batch.set(
+                                parceriaRef.collection('history').doc(historyEntryId(entrada)),
+                                {
+                                    ...entrada,
+                                    created_at: admin.firestore.FieldValue.serverTimestamp(),
+                                }
+                            );
+                        }
 
-                        batchCount += 2;
+                        batchCount += 1 + entradas.length;
 
                         if (batchCount >= batchSize) {
                             await batch.commit();
@@ -418,6 +463,7 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
                 if (message) message += ', ';
                 message += `${stats.errors} erros`;
             }
+            message += mensagemDaRegra(stats);
 
             console.log(`[ImportParcerias] Complete:`, {
                 total: rows.length,
@@ -430,6 +476,8 @@ export const importParceriasFromExcel = onCall<ImportParceriasRequest>(
                 success: stats.errors < rows.length,
                 created: stats.created,
                 updated: stats.updated,
+                newer: stats.newer,
+                older: stats.older,
                 errors: stats.errors,
                 errorDetails: stats.errorDetails.slice(0, 20),
                 total: rows.length,
