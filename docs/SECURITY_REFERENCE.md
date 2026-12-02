@@ -733,6 +733,13 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
+  sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
+  acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos
+  autos (lotação e sigilo) e documento ainda juntado; registros pela existência no órgão. O curador do acervo não
+  passa por cima. Sigilo restrito do PE e restrição de acesso de Consultas só entram com a marcação expressa
+  (`incluir_restrito`, D4), e a mudança de sigilo no módulo esconde na hora. A capa leva as partes só por nome e
+  polo (sem documento nem e-mail). Itens de fonte não se editam nem se excluem pelo acervo.
 - Endereço de servidor informado pelo órgão: só https, sem credenciais, sem localhost,
   IP privado, link-local ou metadados; DNS conferido na hora da chamada; redirecionamento
   recusado (SSRF).

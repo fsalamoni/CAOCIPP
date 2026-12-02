@@ -217,6 +217,9 @@ export const laboratorioFilaAcervo = onSchedule(
     { schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: REGION, timeoutSeconds: 540, memory: '2GiB' },
     comRegistro('laboratorioFilaAcervo', async () => {
         const db = admin.firestore();
+        // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
+        const { sincronizarFontes } = require('./fontes') as typeof import('./fontes');
+        await sincronizarFontes(db, Date.now() + 2 * 60_000);
         const largados = await db.collection(COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
         for (const x of largados.docs) {
             if (Date.now() - (x.data().ia?.desde?.toMillis?.() || 0) > PRAZO_PROCESSANDO_MS) await x.ref.update({ 'ia.situacao': 'na_fila' });

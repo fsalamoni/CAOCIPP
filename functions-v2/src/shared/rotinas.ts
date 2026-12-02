@@ -15,7 +15,7 @@ export const ROTINAS: Record<string, { nome: string; agenda: string; horas: numb
     autoEscalateStalledUrgent: { nome: 'Escalonamento de urgentes parados', agenda: 'Todo dia, 7h', horas: 24 },
     secretariaAlertaPrazos: { nome: 'Processo Eletrônico: prazos, decursos e limpeza', agenda: 'Todo dia, 7h', horas: 24 },
     verificarUsoDiario: { nome: 'Sensor de uso e custo (banco e funções, últimas 24 h)', agenda: 'A cada hora', horas: 1 },
-    laboratorioFilaAcervo: { nome: 'Laboratório: fila da IA do acervo', agenda: 'A cada 5 minutos', horas: 1 },
+    laboratorioFilaAcervo: { nome: 'Laboratório: fila da IA do acervo e fontes internas', agenda: 'A cada 5 minutos', horas: 1 },
 };
 
 const HISTORICO = 10;

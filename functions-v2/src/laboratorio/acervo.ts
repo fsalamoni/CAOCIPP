@@ -15,6 +15,7 @@ import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../sec
 import { Recusa, bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
 import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
+import { fontesVisiveis } from './fontes';
 import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, modeloParaVetorizar, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
@@ -103,6 +104,7 @@ function resumo(id: string, d: Record<string, any>, termos: string[] = []) {
         ia: { situacao: d.ia?.situacao || null, erro: d.ia?.erro || null, motivo: d.ia?.motivo || null }, sem_ia: !!d.sem_ia,
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: d.ementa?.assunto || '',
+        fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
         trecho: termos.length && d.inicio ? trechoCom(d.inicio, termos) : '',
     };
 }
@@ -132,25 +134,36 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: FieldValue.serverTimestamp(),
     });
 
-    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador. */
+    /** Itens de fonte interna que a pessoa vê agora (pelo módulo de origem); os outros documentos seguem o acesso do acervo. */
+    const vis = new Set<string>();
+    const conferirFontes = async (itens: Array<{ id: string; d: Record<string, any> }>) => {
+        const faltam = itens.filter((x) => x.d.fonte && !vis.has(x.id));
+        if (faltam.length) (await fontesVisiveis(db, orgId, uid, vinculo, faltam)).forEach((id) => vis.add(id));
+    };
+    const ve = (id: string, d: Record<string, any>) => (d.fonte ? vis.has(id) : podeVer(d as any, eu));
+
+    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador (nunca item de fonte interna). */
     const carregar = async (idBruto: unknown, opcoes: { editar?: boolean; lixeira?: boolean } = {}) => {
         const id = String(idBruto || '');
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'Documento inválido.');
         const s = await docs.doc(id).get();
         const d = s.data();
-        if (!s.exists || d?.organization_id !== orgId || !podeVer(d as any, eu)) throw new HttpsError('not-found', 'Documento não encontrado.');
+        if (s.exists && d?.organization_id === orgId) await conferirFontes([{ id, d }]);
+        if (!s.exists || d?.organization_id !== orgId || !ve(id, d)) throw new HttpsError('not-found', 'Documento não encontrado.');
+        if (opcoes.editar && d.fonte) throw new HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
         if (!!d!.excluido !== !!opcoes.lixeira) throw new HttpsError('failed-precondition', d!.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
         if (opcoes.editar && !eu.curador && d!.enviado_por_uid !== uid) throw new HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo altera.');
         return { id, d: d as Record<string, any> };
     };
 
     /** Filtros da lista e da busca (menos as palavras), sobre um documento já lido. */
-    const passaFiltros = (d: Record<string, any>) => {
+    const passaFiltros = (id: string, d: Record<string, any>) => {
         const colecao = idsLimpos([p.colecao])[0];
         const etiqueta = etiquetasLimpas([p.etiqueta])[0];
         const cat = String(p.categoria || '');
         const de = String(p.de || ''); const ate = String(p.ate || '');
-        return podeVer(d as any, eu)
+        return ve(id, d)
+            && (!p.origem || (p.origem === 'fonte') === !!d.fonte)
             && (!colecao || (d.colecoes || []).includes(colecao))
             && (!etiqueta || (d.etiquetas || []).includes(etiqueta))
             && (!cat || categoria(d.arquivo?.mime || '') === cat)
@@ -159,7 +172,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             && (!p.situacao_ia || (d.ia?.situacao || 'sem_analise') === p.situacao_ia)
             && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
     };
-    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id'];
+    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte'];
 
     /** Busca por palavras e filtros (até 500 candidatos). */
     const porPalavras = async (naLixeira: boolean) => {
@@ -172,9 +185,10 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         else if (etiqueta) q = q.where('etiquetas', 'array-contains', etiqueta);
         // ponytail: até 500 candidatos por busca; a busca por sentido (etapa 5) cobre acervos maiores.
         const snap = await q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
-        const lista = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)))
-            .filter(({ d }) => passaFiltros(d));
+        const candidatos = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+            .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)));
+        await conferirFontes(candidatos);
+        const lista = candidatos.filter(({ id, d }) => passaFiltros(id, d));
         return { lista, termos, limitado: snap.size >= 500 };
     };
 
@@ -206,7 +220,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
     /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
     const escopo = async () => {
         if (p.escopo === 'doc') {
-            const { id, d } = await carregar(p.id, { editar: true });
+            const { id, d } = await carregar(p.id);
+            if (!eu.curador && (d.fonte || d.enviado_por_uid !== uid)) throw new HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo pede a análise.');
             return [{ id, d }];
         }
         if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo analisa em lote.');
@@ -353,9 +368,10 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                         const lidos = await db.getAll(...faltam.slice(i, i + 100).map((id) => docs.doc(id)), { fieldMask: CAMPOS_LISTA });
                         lidos.forEach((x) => x.exists && dados.set(x.id, x.data()!));
                     }
+                    await conferirFontes([...melhor.keys()].filter((id) => dados.get(id)?.organization_id === orgId).map((id) => ({ id, d: dados.get(id)! })));
                     sentido = [...melhor.keys()].filter((id) => {
                         const d = dados.get(id);
-                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(d);
+                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(id, d);
                     });
                     for (const id of sentido) {
                         const a = melhor.get(id)!;
@@ -384,11 +400,15 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             ]);
             return {
                 ...resumo(id, d),
-                arquivo: { nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas, tem_leitura: !!d.arquivo.leitura_path || d.arquivo.mime === 'application/pdf', tem_texto: !!d.arquivo.texto_path },
+                arquivo: {
+                    nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas,
+                    tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path), tem_texto: !!d.arquivo.texto_path,
+                    tem_original: !!d.arquivo.original_path,
+                },
                 versoes: versoes.docs.map((v) => ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: v.data().em?.toDate?.()?.toISOString?.() || null }))
                     .sort((a, b) => b.versao - a.versao),
                 historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })),
-                pode_editar: eu.curador || d.enviado_por_uid === uid,
+                pode_editar: !d.fonte && (eu.curador || d.enviado_por_uid === uid),
                 pode_revisar: eu.curador,
                 analise: {
                     ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
@@ -415,6 +435,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             }
             const base = nomeSeguro(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
+            if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
+                throw new HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.` : 'Este documento não tem o arquivo original.');
+            }
             if (formato === 'original') return entregar(await lerOriginal({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), nomeSeguro(arq.nome), arq.mime, uid);
             if (formato === 'leitura') {
                 if (arq.leitura_path) { const [b] = await bucket().file(arq.leitura_path).download(); return entregar(b, `${base}.pdf`, 'application/pdf', uid); }

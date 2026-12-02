@@ -15,6 +15,7 @@ import { labAcervo, labConfig, labIA } from '@/services/laboratorioService';
 import { SeloPiloto, useLabEstado } from './comum';
 import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 import { ConfigIAAcervo } from './AnaliseIA';
+import { ConfigFontes } from './FontesInternas';
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
@@ -217,6 +218,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
                 <TabsTrigger value="modulo">Módulo</TabsTrigger>
                 <TabsTrigger value="acervo">Acervo</TabsTrigger>
                 <TabsTrigger value="acervo_ia">IA do acervo</TabsTrigger>
+                <TabsTrigger value="fontes">Fontes internas</TabsTrigger>
                 <TabsTrigger value="provedores">Provedores e chaves</TabsTrigger>
                 <TabsTrigger value="modelos">Modelos</TabsTrigger>
                 <TabsTrigger value="orcamento">Orçamento</TabsTrigger>
@@ -225,6 +227,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="modulo"><ModuloLaboratorio organization={organization} onOpenSection={onOpenSection} /></TabsContent>
             <TabsContent value="acervo">{acervoLigado ? <ConfigAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar o acervo.</p>}</TabsContent>
             <TabsContent value="acervo_ia">{acervoLigado ? <ConfigIAAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar a IA do acervo.</p>}</TabsContent>
+            <TabsContent value="fontes">{acervoLigado ? <ConfigFontes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar as fontes internas.</p>}</TabsContent>
             <TabsContent value="provedores">{conteudoIA((d) => <ProvedoresIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="modelos">{conteudoIA((d) => <CatalogoIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="orcamento">{conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />)}</TabsContent>

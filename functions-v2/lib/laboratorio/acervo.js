@@ -15,6 +15,7 @@ const arquivos_1 = require("../secretaria/arquivos");
 const motor_1 = require("./motor");
 const ia_1 = require("./ia");
 const vetores_1 = require("./vetores");
+const fontes_1 = require("./fontes");
 const labTrechos_1 = require("../shared/labTrechos");
 const labProvedores_1 = require("../shared/labProvedores");
 const extrair_1 = require("./extrair");
@@ -111,6 +112,7 @@ function resumo(id, d, termos = []) {
         ia: { situacao: ((_f = d.ia) === null || _f === void 0 ? void 0 : _f.situacao) || null, erro: ((_g = d.ia) === null || _g === void 0 ? void 0 : _g.erro) || null, motivo: ((_h = d.ia) === null || _h === void 0 ? void 0 : _h.motivo) || null }, sem_ia: !!d.sem_ia,
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: ((_j = d.ementa) === null || _j === void 0 ? void 0 : _j.assunto) || '',
+        fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
         trecho: termos.length && d.inicio ? (0, labAcervo_1.trechoCom)(d.inicio, termos) : '',
     };
 }
@@ -143,15 +145,27 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
     const auditar = (acao, detalhes) => db.collection('auditLogs').add({
         organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),
     });
-    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador. */
+    /** Itens de fonte interna que a pessoa vê agora (pelo módulo de origem); os outros documentos seguem o acesso do acervo. */
+    const vis = new Set();
+    const conferirFontes = async (itens) => {
+        const faltam = itens.filter((x) => x.d.fonte && !vis.has(x.id));
+        if (faltam.length)
+            (await (0, fontes_1.fontesVisiveis)(db, orgId, uid, vinculo, faltam)).forEach((id) => vis.add(id));
+    };
+    const ve = (id, d) => (d.fonte ? vis.has(id) : (0, labAcervo_1.podeVer)(d, eu));
+    /** O documento, conferido o órgão e o acesso. `editar`: só quem enviou ou o curador (nunca item de fonte interna). */
     const carregar = async (idBruto, opcoes = {}) => {
         const id = String(idBruto || '');
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
             throw new https_1.HttpsError('invalid-argument', 'Documento inválido.');
         const s = await docs.doc(id).get();
         const d = s.data();
-        if (!s.exists || (d === null || d === void 0 ? void 0 : d.organization_id) !== orgId || !(0, labAcervo_1.podeVer)(d, eu))
+        if (s.exists && (d === null || d === void 0 ? void 0 : d.organization_id) === orgId)
+            await conferirFontes([{ id, d }]);
+        if (!s.exists || (d === null || d === void 0 ? void 0 : d.organization_id) !== orgId || !ve(id, d))
             throw new https_1.HttpsError('not-found', 'Documento não encontrado.');
+        if (opcoes.editar && d.fonte)
+            throw new https_1.HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
         if (!!d.excluido !== !!opcoes.lixeira)
             throw new https_1.HttpsError('failed-precondition', d.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
         if (opcoes.editar && !eu.curador && d.enviado_por_uid !== uid)
@@ -159,14 +173,15 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         return { id, d: d };
     };
     /** Filtros da lista e da busca (menos as palavras), sobre um documento já lido. */
-    const passaFiltros = (d) => {
+    const passaFiltros = (id, d) => {
         var _a, _b;
         const colecao = (0, labAcervo_1.idsLimpos)([p.colecao])[0];
         const etiqueta = (0, labAcervo_1.etiquetasLimpas)([p.etiqueta])[0];
         const cat = String(p.categoria || '');
         const de = String(p.de || '');
         const ate = String(p.ate || '');
-        return (0, labAcervo_1.podeVer)(d, eu)
+        return ve(id, d)
+            && (!p.origem || (p.origem === 'fonte') === !!d.fonte)
             && (!colecao || (d.colecoes || []).includes(colecao))
             && (!etiqueta || (d.etiquetas || []).includes(etiqueta))
             && (!cat || (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || '') === cat)
@@ -175,7 +190,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             && (!p.situacao_ia || (((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao) || 'sem_analise') === p.situacao_ia)
             && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
     };
-    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id'];
+    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte'];
     /** Busca por palavras e filtros (até 500 candidatos). */
     const porPalavras = async (naLixeira) => {
         const termos = naLixeira ? [] : (0, labAcervo_1.termosDaBusca)(String(p.q || ''));
@@ -190,9 +205,10 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             q = q.where('etiquetas', 'array-contains', etiqueta);
         // ponytail: até 500 candidatos por busca; a busca por sentido (etapa 5) cobre acervos maiores.
         const snap = await q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
-        const lista = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)))
-            .filter(({ d }) => passaFiltros(d));
+        const candidatos = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+            .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)));
+        await conferirFontes(candidatos);
+        const lista = candidatos.filter(({ id, d }) => passaFiltros(id, d));
         return { lista, termos, limitado: snap.size >= 500 };
     };
     /** Metadados do pedido, limpos (as coleções precisam existir no órgão). */
@@ -223,7 +239,9 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
     /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
     const escopo = async () => {
         if (p.escopo === 'doc') {
-            const { id, d } = await carregar(p.id, { editar: true });
+            const { id, d } = await carregar(p.id);
+            if (!eu.curador && (d.fonte || d.enviado_por_uid !== uid))
+                throw new https_1.HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo pede a análise.');
             return [{ id, d }];
         }
         if (!eu.curador)
@@ -379,9 +397,10 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                         const lidos = await db.getAll(...faltam.slice(i, i + 100).map((id) => docs.doc(id)), { fieldMask: CAMPOS_LISTA });
                         lidos.forEach((x) => x.exists && dados.set(x.id, x.data()));
                     }
+                    await conferirFontes([...melhor.keys()].filter((id) => { var _a; return ((_a = dados.get(id)) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId; }).map((id) => ({ id, d: dados.get(id) })));
                     sentido = [...melhor.keys()].filter((id) => {
                         const d = dados.get(id);
-                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(d);
+                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(id, d);
                     });
                     for (const id of sentido) {
                         const a = melhor.get(id);
@@ -406,8 +425,12 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 docs.doc(id).collection('versoes').get(),
                 docs.doc(id).collection('historico').orderBy('em', 'desc').limit(100).get(),
             ]);
-            return Object.assign(Object.assign({}, resumo(id, d)), { arquivo: { nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas, tem_leitura: !!d.arquivo.leitura_path || d.arquivo.mime === 'application/pdf', tem_texto: !!d.arquivo.texto_path }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
-                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: eu.curador || d.enviado_por_uid === uid, pode_revisar: eu.curador, analise: {
+            return Object.assign(Object.assign({}, resumo(id, d)), { arquivo: {
+                    nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas,
+                    tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path), tem_texto: !!d.arquivo.texto_path,
+                    tem_original: !!d.arquivo.original_path,
+                }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
+                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: !d.fonte && (eu.curador || d.enviado_por_uid === uid), pode_revisar: eu.curador, analise: {
                     ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
                     classificacao: semData(d.classificacao), ementa: semData(d.ementa), pontos: semData(d.pontos),
                 } });
@@ -431,6 +454,9 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             }
             const base = (0, labAcervo_1.nomeSeguro)(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
+            if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
+                throw new https_1.HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.` : 'Este documento não tem o arquivo original.');
+            }
             if (formato === 'original')
                 return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), (0, labAcervo_1.nomeSeguro)(arq.nome), arq.mime, uid);
             if (formato === 'leitura') {
