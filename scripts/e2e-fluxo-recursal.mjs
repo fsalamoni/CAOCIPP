@@ -195,8 +195,16 @@ try {
     assert.equal(importado.campos.find((x) => x.id === 'prazo_fatal').valor, dia(5));
     assert.equal(importado.campos.find((x) => x.id === 'reu_preso').valor, true);
 
-    // Ficha do caso: a tela do processo, com timeline, documentos e PDF.
+    // Visualização rápida na lateral: dados, documentos dos autos e timeline, sem sair da planilha.
     await page.locator('tbody tr', { hasText: '5001234' }).click();
+    const lateral = page.getByRole('dialog');
+    await lateral.getByRole('heading', { name: 'Timeline' }).waitFor({ timeout: 60000 });
+    await lateral.getByText(/Documentos nos autos \(\d+\)/).waitFor();
+    await lateral.getByText('Principais informações').waitFor();
+    assert.ok(await lateral.locator('ol li').count() > 0, 'timeline sem eventos');
+    await foto(page, 'visualizacao-rapida');
+    // Ficha do caso: a tela do processo, com timeline, documentos e PDF.
+    await lateral.getByRole('button', { name: /Abrir o caso/ }).first().click();
     await page.getByText('Contrarrazões ao recurso especial').first().waitFor({ timeout: 60000 });
     await foto(page, 'ficha');
 
@@ -211,6 +219,11 @@ try {
     await entrar(page, '/Organization?id=org1&tab=fluxo-recursal-painel');
     await page.getByText('5001234-11.2026.8.21.0001').first().waitFor({ timeout: 60000 });
     await foto(page, 'painel-1920-escuro');
+    // No painel, o cartão também abre a visualização rápida.
+    await page.getByRole('button', { name: /5001234-11\.2026\.8\.21\.0001/ }).first().click();
+    await page.getByRole('dialog').getByRole('heading', { name: 'Timeline' }).waitFor({ timeout: 60000 });
+    await foto(page, 'visualizacao-rapida-1920-escuro');
+    await page.keyboard.press('Escape');
     await page.close();
 
     // Celular: sem rolagem lateral da página (o quadro rola por dentro).

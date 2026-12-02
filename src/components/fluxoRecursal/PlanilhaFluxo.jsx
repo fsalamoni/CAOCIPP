@@ -22,7 +22,7 @@ const lerOcultas = (orgId) => {
  * mostra e esconde colunas (guardado neste navegador) e exporta em Excel e PDF
  * o que está na tela.
  */
-export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, selecao = null }) {
+export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, onVer = onAbrir, selecao = null }) {
     const nomes = useMemo(() => Object.fromEntries((estado.membros || []).map((m) => [m.uid, m.nome])), [estado.membros]);
     const unidades = useMemo(() => Object.fromEntries((estado.unidades || []).map((u) => [u.id, u.nome])), [estado.unidades]);
     const nomeColuna = useMemo(() => Object.fromEntries(cfg.colunas.map((c) => [c.id, c.nome])), [cfg.colunas]);
@@ -128,7 +128,7 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, sele
                     <tbody>
                         {linhas.slice(0, ate).map((caso) => (
                             <tr key={caso.id} className="border-t border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
-                                onClick={() => onAbrir(caso.id)} onKeyDown={(e) => { if (e.key === 'Enter') onAbrir(caso.id); }} tabIndex={0} aria-label={`Abrir ${caso.numero}`} {...antecipar(caso.id)}>
+                                onClick={() => onVer(caso.id)} onKeyDown={(e) => { if (e.key === 'Enter') onVer(caso.id); }} tabIndex={0} aria-label={`Ver ${caso.numero}`} {...antecipar(caso.id)}>
                                 {selecao?.ativo && <td className="px-3 py-2 align-top"><MarcarProcesso selecao={selecao} p={caso} /></td>}
                                 {visiveis.map((c) => (
                                     <td key={c.id} className="px-3 py-2 align-top text-slate-800 dark:text-slate-100 max-w-[22rem]">

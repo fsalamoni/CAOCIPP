@@ -16,6 +16,7 @@ import { NovoProcesso } from '@/pages/ProcessoEletronico';
 import PainelFluxo from './PainelFluxo';
 import { Etiqueta } from './comum';
 import PlanilhaFluxo from './PlanilhaFluxo';
+import ResumoCaso from './ResumoCaso';
 import AcoesEmBloco, { useSelecaoEmBloco } from '@/components/secretaria/AcoesEmBloco';
 const ProcessoView = lazy(() => import('@/components/secretaria/ProcessoView'));
 const ImportarCasos = lazy(() => import('./ImportarCasos'));
@@ -67,11 +68,13 @@ export default function FluxoRecursal({ organization, vista }) {
     const [unidade, setUnidade] = useState('');
     const [importar, setImportar] = useState(false);
     const [importarBase, setImportarBase] = useState(false);
+    const [rapido, setRapido] = useState(null); // caso na visualização rápida (lateral)
     const alternar = (k) => setFiltros((f) => (f.includes(k) ? f.filter((x) => x !== k) : [...f, k]));
 
     const abrir = (id) => {
         const n = new URLSearchParams(params);
         if (id) n.set('p', id); else n.delete('p');
+        setRapido(null);
         setParams(n);
     };
 
@@ -206,10 +209,11 @@ export default function FluxoRecursal({ organization, vista }) {
                 {casosQ.isLoading ? <Carregando texto="Carregando os casos…" />
                     : casosQ.error ? <ErroQuery q={casosQ} />
                         : vista === 'painel'
-                            ? <PainelFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} selecao={selecao} />
-                            : <PlanilhaFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} selecao={selecao} />}
+                            ? <PainelFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} onVer={setRapido} selecao={selecao} />
+                            : <PlanilhaFluxo orgId={orgId} cfg={cfg} casos={casos} estado={estado} onAbrir={abrir} onVer={setRapido} selecao={selecao} />}
                 {casosQ.data?.truncado && <p className="text-sm text-amber-800 dark:text-amber-300" role="status">A lista passou do limite e mostra só parte dos casos. Use a busca e os filtros.</p>}
             </div>
+            <ResumoCaso orgId={orgId} procId={rapido} cfg={cfg} caso={(casosQ.data?.casos || []).find((c) => c.id === rapido)} estado={estado} onFechar={() => setRapido(null)} onAbrir={abrir} />
             {importar && (
                 <Suspense fallback={null}>
                     <ImportarCasos orgId={orgId} cfg={cfg} estado={estado} casos={casosQ.data?.casos || []} onFechar={() => setImportar(false)} />

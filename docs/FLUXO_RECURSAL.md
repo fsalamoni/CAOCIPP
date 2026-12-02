@@ -16,8 +16,13 @@ não usa as telas do Processo Eletrônico tem:
   (o responsável do órgão liga ou desliga);
 - **PDF dos autos**, inteiro ou em parte (`secretariaExportarPdf`).
 
-Abrir um caso (painel ou planilha) mostra a própria tela do processo
-(`ProcessoView`), com o botão de volta "Casos".
+Clicar num cartão do painel ou numa linha da planilha abre a **visualização rápida** na lateral
+(`ResumoCaso`, o mesmo padrão das laterais de Consultas e Expedientes): número, tipo, situação,
+prazo e urgência; fase, unidade, responsável, assunto, dados do tipo e partes; os documentos
+juntados aos autos (cada um abre no leitor dos autos); e os últimos 8 eventos da timeline. Só leitura.
+Ela lê com a mesma consulta da tela do caso (`secretariaProcesso` `obter`, mesmas permissões), que
+fica no cache: o botão **Abrir o caso** mostra a própria tela do processo (`ProcessoView`, com o botão
+de volta "Casos") já com os dados. Minutas não aparecem na lateral, só a contagem das da sua unidade.
 
 ## Onde fica
 
@@ -264,4 +269,5 @@ Medido com 2.700 casos ativos nos emuladores (antes → agora): servidor 3,4 s �
   autos e auditoria) e na tela (planilha, urgência em dois casos, painel, lista do PE).
 - `scripts/e2e-fluxo-recursal.mjs` (emuladores + tela): implantação do modelo,
   permissão, modos, documentos desligados, coluna pelo rito, PDF, painel com
-  arraste, planilha, importação, ficha do caso, configuração e celular.
+  arraste, planilha, visualização rápida (planilha e painel), importação, ficha do caso,
+  configuração e celular.

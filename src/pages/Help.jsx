@@ -306,7 +306,7 @@ export default function Help() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Painel (kanban) e planilha dos casos recursais. Cada caso é um processo eletrônico do tipo escolhido pelo órgão: anda pelo rito do Processo Eletrônico,
             toda movimentação entra na timeline e o PDF dos autos sai inteiro ou em parte, mesmo que o órgão não use as telas do Processo Eletrônico.
-            Abrir um caso mostra a tela do processo, com ações da fase, dados, documentos e minutas (quando ligados) e eventos.
+            Clicar num cartão ou numa linha abre a visualização rápida na lateral: dados principais, documentos dos autos e a timeline. Dali, "Abrir o caso" mostra a tela do processo, com ações da fase, dados, documentos e minutas (quando ligados) e eventos.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             <FeatureCard
