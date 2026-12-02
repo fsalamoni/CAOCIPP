@@ -12,13 +12,15 @@ export const TIPO_FLUXO_RECURSAL = 'Caso recursal';
 export const tipoDoModelo = (tipos) => (tipos || []).find((t) => t.nome === TIPO_FLUXO_RECURSAL && (t.formulario?.campos || []).some((c) => c.id === 'processo_judicial'));
 
 /**
- * Liga o módulo sem apagar nada: liga o PE se preciso; se o órgão ainda não tem tipo
+ * Liga o módulo sem apagar nada: liga o motor do PE se preciso (página escondida); se o órgão ainda não tem tipo
  * escolhido nem o tipo do modelo, implanta o rito "Fluxo Recursal" da biblioteca
  * (unidades casadas pelo nome); e salva a configuração ligada. Configuração que já
  * existia é mantida (só volta a ficar ativa).
  */
 export async function ligarFluxoRecursal(cfg, { peLigado, atual, log = () => {} } = {}) {
-    if (!peLigado) { await cfg('ativar', { enabled: true }); log('Processo Eletrônico ligado.'); }
+    // Órgão sem Processo Eletrônico: liga só o motor, com a página dele escondida (os casos
+    // andam só pelo painel). O admin mostra a página em Páginas e módulos se quiser.
+    if (!peLigado) { await cfg('ativar', { enabled: true, so_motor: true }); log('Motor do Processo Eletrônico ligado (página escondida).'); }
     let estado = await cfg('estado');
     const existentes = (atual?.tipos || []).filter((id) => (estado.tipos || []).some((t) => t.id === id));
     if (existentes.length) {

@@ -9,7 +9,7 @@ const permissions_1 = require("../shared/permissions");
 const jurimetria_1 = require("../shared/jurimetria");
 const vinculo_1 = require("../shared/vinculo");
 exports.updateOrganization = (0, https_1.onCall)({ region: 'southamerica-east1' }, async (request) => {
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -106,6 +106,10 @@ exports.updateOrganization = (0, https_1.onCall)({ region: 'southamerica-east1' 
         const sanitizado = sanitizeModuleConfig(data.moduleConfig);
         for (const [modulo, valor] of Object.entries(sanitizado)) {
             updates[`moduleConfig.${modulo}`] = valor;
+        }
+        // Sem a página do Processo Eletrônico, os casos do Fluxo Recursal tramitam só pelo painel.
+        if (((_c = sanitizado.processo_eletronico) === null || _c === void 0 ? void 0 : _c.enabled) === false && ((_e = (_d = (await db.collection('organizations').doc(organizationId).get()).data()) === null || _d === void 0 ? void 0 : _d.fluxoRecursal) === null || _e === void 0 ? void 0 : _e.modo) === 'processo_eletronico') {
+            updates['fluxoRecursal.modo'] = 'painel';
         }
     }
     if (data.dashboardConfig !== undefined)
@@ -265,7 +269,8 @@ function sanitizeThirdParties(input) {
 // Aceita apenas módulos built-in conhecidos, com booleano enabled e order numérico.
 function sanitizeModuleConfig(input) {
     // fluxo_recursal: só a ordem vale; ligar e desligar é fluxoRecursal.ativo (secretariaConfig).
-    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal'];
+    // processo_eletronico: só a visibilidade da página (o motor é secretariaConfig.enabled).
+    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal', 'processo_eletronico'];
     const out = {};
     for (const key of allowed) {
         const entry = input === null || input === void 0 ? void 0 : input[key];

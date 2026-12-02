@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Processo Eletrônico e Fluxo Recursal, juntos ou separados
+- Páginas e módulos ganha o interruptor "Processo Eletrônico": esconde a página sem desligar o motor
+  que o Fluxo Recursal usa. Só o Fluxo Recursal: página escondida e casos só pelo painel.
+- Tramitar também no Processo Eletrônico mostra a página na hora, com os casos nas listas; esconder
+  a página volta o Fluxo ao modo só pelo painel. O motor não desliga com o Fluxo ligado.
+- Com a página escondida, `/ProcessoEletronico` avisa e leva ao Fluxo Recursal; links de aviso para um
+  caso continuam abrindo.
+
 ### 02/12/2026 — Visualização rápida no Fluxo Recursal
 - Cartão do painel e linha da planilha abrem uma lateral com os dados principais do caso, os
   documentos dos autos (abrem no leitor) e os últimos eventos; "Abrir o caso" entra na tela completa.

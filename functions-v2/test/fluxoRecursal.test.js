@@ -57,6 +57,17 @@ test('listas do PE: no modo só pelo painel, os casos saem das listas; no modo P
     assert.equal(fr.ocultoNasListasDoPE(org(BASE), { tipo_id: 'outro' }), false);
 });
 
+test('página do PE escondida: o modo vale "só pelo painel" e os casos saem das listas', () => {
+    const oculta = (fluxo) => ({ ...org(fluxo), moduleConfig: { processo_eletronico: { enabled: false } } });
+    const modoPE = { ...BASE, modo: 'processo_eletronico' };
+    assert.equal(fr.paginaPEVisivel(org(BASE)), true); // ausente = visível (órgãos antigos)
+    assert.equal(fr.paginaPEVisivel(oculta(BASE)), false);
+    assert.equal(fr.paginaPEVisivel(org(BASE, false)), false); // motor desligado
+    assert.equal(fr.configDe(oculta(modoPE)).modo, 'painel');
+    assert.equal(fr.ocultoNasListasDoPE(oculta(modoPE), { tipo_id: 't1' }), true);
+    assert.equal(fr.configDe(org(modoPE)).modo, 'processo_eletronico');
+});
+
 test('documentos: desligados por padrão nos casos do módulo, nunca nos outros processos', () => {
     assert.equal(fr.documentosDesligados(org(BASE), { tipo_id: 't1' }), true);
     assert.equal(fr.documentosDesligados(org({ ...BASE, documentos: true }), { tipo_id: 't1' }), false);

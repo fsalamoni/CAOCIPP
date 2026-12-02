@@ -249,7 +249,7 @@ async function estadoEstrutura(c, uid) {
     };
 }
 exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x;
     const auth = (0, context_1.exigirAuth)(request);
     const p = request.data || {};
     // Convite de equipe: quem aceita pode ainda não ser membro do órgão.
@@ -705,11 +705,11 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
     }
     if (p.action === 'ativar') {
         const ligar = p.enabled === true;
-        await db.collection('organizations').doc(orgId).update({
-            'secretariaConfig.enabled': ligar,
-            'secretariaConfig.updated_at': agora,
-            'secretariaConfig.updated_by': auth.uid,
-        });
+        // Os casos do Fluxo Recursal são processos eletrônicos: o motor fica ligado enquanto ele estiver.
+        if (!ligar && (0, fluxoRecursal_1.configDe)(c.org).ativo) {
+            throw new https_1.HttpsError('failed-precondition', 'O Fluxo Recursal usa o Processo Eletrônico. Desligue antes o Fluxo Recursal, ou só esconda a página do Processo Eletrônico em Páginas e módulos.');
+        }
+        await db.collection('organizations').doc(orgId).update(Object.assign({ 'secretariaConfig.enabled': ligar, 'secretariaConfig.updated_at': agora, 'secretariaConfig.updated_by': auth.uid }, (ligar ? { 'moduleConfig.processo_eletronico.enabled': p.so_motor !== true } : {})));
         // Primeira ativação: deixa o órgão pronto para autuar, com uma
         // secretaria (o admin lotado e gestor) e um rito comum. Nada é criado
         // se já existir unidade ou rito.
@@ -762,9 +762,11 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         if (cfg.cartao.prazo && campos.get(cfg.cartao.prazo) !== 'data')
             cfg.cartao.prazo = '';
         cfg.etiquetas = cfg.etiquetas.filter((e) => campos.has(e.campo));
-        await db.collection('organizations').doc(orgId).update({ fluxoRecursal: Object.assign(Object.assign({}, cfg), { updated_at: agora, updated_by: auth.uid }) });
+        // Tramitar também no Processo Eletrônico pede a página dele visível: liga junto, sem passo a mais.
+        const mostrarPE = cfg.ativo && cfg.modo === 'processo_eletronico' && ((_p = (_o = (_m = c.org) === null || _m === void 0 ? void 0 : _m.moduleConfig) === null || _o === void 0 ? void 0 : _o.processo_eletronico) === null || _p === void 0 ? void 0 : _p.enabled) === false;
+        await db.collection('organizations').doc(orgId).update(Object.assign({ fluxoRecursal: Object.assign(Object.assign({}, cfg), { updated_at: agora, updated_by: auth.uid }) }, (mostrarPE ? { 'moduleConfig.processo_eletronico.enabled': true } : {})));
         await audit('FLUXO_RECURSAL_CONFIG', { ativo: cfg.ativo, modo: cfg.modo, tipos: cfg.tipos, colunas: cfg.colunas.length, documentos: cfg.documentos });
-        return { success: true, config: cfg };
+        return { success: true, config: cfg, pagina_pe_ligada: mostrarPE };
     }
     if (p.action === 'salvarIntegracoes') {
         // Cada módulo do órgão pode entrar nos processos (campo e ação "registro"). Só o admin.
@@ -865,7 +867,7 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         }
         await db.collection(context_1.COL.config).doc(orgId).set({ organization_id: orgId, listas, updated_at: agora, updated_by: auth.uid }, { merge: true });
         const importado = (0, secretaria_1.texto)(p.arquivo_nome, 160);
-        await audit('SECRETARIA_LISTAS', Object.assign({ comunicacao: ((_m = listas.comunicacao) === null || _m === void 0 ? void 0 : _m.length) || 0, audiencia: ((_o = listas.audiencia) === null || _o === void 0 ? void 0 : _o.length) || 0, origem: ((_p = listas.origem) === null || _p === void 0 ? void 0 : _p.length) || 0, peticao: ((_q = listas.peticao) === null || _q === void 0 ? void 0 : _q.length) || 0 }, (importado ? { importado_de: importado, itens_importados: Math.max(0, Math.min(listasOrgao_1.MAX_ITENS_PROPOSTA, Number(p.itens_importados) || 0)) } : {})));
+        await audit('SECRETARIA_LISTAS', Object.assign({ comunicacao: ((_q = listas.comunicacao) === null || _q === void 0 ? void 0 : _q.length) || 0, audiencia: ((_r = listas.audiencia) === null || _r === void 0 ? void 0 : _r.length) || 0, origem: ((_s = listas.origem) === null || _s === void 0 ? void 0 : _s.length) || 0, peticao: ((_t = listas.peticao) === null || _t === void 0 ? void 0 : _t.length) || 0 }, (importado ? { importado_de: importado, itens_importados: Math.max(0, Math.min(listasOrgao_1.MAX_ITENS_PROPOSTA, Number(p.itens_importados) || 0)) } : {})));
         return { success: true };
     }
     if (p.action === 'lerListas') {
@@ -1034,7 +1036,7 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
             }
             const ref = db.collection(context_1.COL.tipos).doc();
             tipoId = ref.id;
-            batch.set(ref, Object.assign(Object.assign(Object.assign({}, (formulario ? { formulario } : {})), (criaRegistro ? { cria_registro: criaRegistro } : {})), { nome: (0, secretaria_1.texto)(tp.nome), sigla: (0, secretaria_1.texto)(tp.sigla, 12), descricao: (0, secretaria_1.texto)(tp.descricao, secretaria_1.MAX_TEXTO_LONGO), rito_id: ritoRef.id, sigilo_padrao: tp.sigilo_padrao === 'restrito' ? 'restrito' : 'normal', unidade_inicial: ((_r = rito.fases[0]) === null || _r === void 0 ? void 0 : _r.unidade_id) || null, ativo: true, organization_id: orgId, created_at: agora, created_by: auth.uid, updated_at: agora, updated_by: auth.uid }));
+            batch.set(ref, Object.assign(Object.assign(Object.assign({}, (formulario ? { formulario } : {})), (criaRegistro ? { cria_registro: criaRegistro } : {})), { nome: (0, secretaria_1.texto)(tp.nome), sigla: (0, secretaria_1.texto)(tp.sigla, 12), descricao: (0, secretaria_1.texto)(tp.descricao, secretaria_1.MAX_TEXTO_LONGO), rito_id: ritoRef.id, sigilo_padrao: tp.sigilo_padrao === 'restrito' ? 'restrito' : 'normal', unidade_inicial: ((_u = rito.fases[0]) === null || _u === void 0 ? void 0 : _u.unidade_id) || null, ativo: true, organization_id: orgId, created_at: agora, created_by: auth.uid, updated_at: agora, updated_by: auth.uid }));
         }
         await batch.commit();
         await audit(editarId ? 'SECRETARIA_RITO_SALVO' : 'SECRETARIA_RITO_IMPLANTADO', {
@@ -1057,13 +1059,13 @@ exports.secretariaConfig = (0, https_1.onCall)({ region: context_1.REGION }, asy
         if (p.id) {
             const ref = col.doc(p.id);
             const snap = await ref.get();
-            if (!snap.exists || ((_s = snap.data()) === null || _s === void 0 ? void 0 : _s.organization_id) !== orgId || ((_t = snap.data()) === null || _t === void 0 ? void 0 : _t.excluido) === true)
+            if (!snap.exists || ((_v = snap.data()) === null || _v === void 0 ? void 0 : _v.organization_id) !== orgId || ((_w = snap.data()) === null || _w === void 0 ? void 0 : _w.excluido) === true)
                 throw new https_1.HttpsError('not-found', 'Rito não encontrado');
             await exigirIntegracoes(c, modulosDoRito(rito), modulosDoRito(snap.data()));
             // Processos guardam a cópia das fases com que foram autuados; mudar
             // o rito só vale para os próximos. A versão anterior fica guardada.
             await guardarVersao(ref, snap.data(), CAMPOS_RITO);
-            await ref.update(Object.assign(Object.assign({}, rito), { ativo: p.ativo !== false, versao: (Number((_u = snap.data()) === null || _u === void 0 ? void 0 : _u.versao) || 1) + 1, updated_at: agora, updated_by: auth.uid }));
+            await ref.update(Object.assign(Object.assign({}, rito), { ativo: p.ativo !== false, versao: (Number((_x = snap.data()) === null || _x === void 0 ? void 0 : _x.versao) || 1) + 1, updated_at: agora, updated_by: auth.uid }));
         }
         else {
             const qtd = (await col.where('organization_id', '==', orgId).select('excluido').get()).docs.filter((d) => d.data().excluido !== true).length;

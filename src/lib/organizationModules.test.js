@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META } from './organizationModules.js';
+import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
@@ -47,4 +47,19 @@ test('calendário aparece só com o Processo Eletrônico ativo (sem Consultas/Ex
     assert.equal(tem({ moduleConfig: {} }), false);
     assert.equal(tem(org, false), false);
     assert.equal(tem({ moduleConfig: {}, secretariaConfig: { enabled: true, suspensa_plataforma: true } }), false);
+});
+
+test('página do Processo Eletrônico: o admin a esconde em Páginas e módulos sem desligar o Fluxo Recursal', () => {
+    const fr = { ativo: true, tipos: ['t1'], modo: 'painel' };
+    // Só o Fluxo Recursal: motor ligado, página escondida; as abas do Fluxo aparecem.
+    const soFluxo = chaves({ secretariaConfig: { enabled: true }, moduleConfig: { processo_eletronico: { enabled: false } }, fluxoRecursal: fr });
+    assert.ok(!soFluxo.includes(PROCESSO_ELETRONICO_TAB));
+    assert.ok(soFluxo.includes('fluxo-recursal'));
+    // Os dois: página e Fluxo.
+    const ambos = chaves({ secretariaConfig: { enabled: true }, moduleConfig: { processo_eletronico: { enabled: true } }, fluxoRecursal: fr });
+    assert.ok(ambos.includes(PROCESSO_ELETRONICO_TAB) && ambos.includes('fluxo-recursal'));
+    // Só o PE: sem Fluxo.
+    const soPE = chaves({ secretariaConfig: { enabled: true }, moduleConfig: {} });
+    assert.ok(soPE.includes(PROCESSO_ELETRONICO_TAB) && !soPE.includes('fluxo-recursal'));
+    assert.equal(paginaPEVisivel({ secretariaConfig: { enabled: false }, moduleConfig: { processo_eletronico: { enabled: true } } }), false);
 });

@@ -112,10 +112,26 @@ export function sanitizeConfig(input: unknown): Config {
     };
 }
 
-/** O que está gravado no órgão, lido sem lançar (o que não serve vira o padrão). */
+/**
+ * Página do Processo Eletrônico visível na navegação do órgão: o motor ligado
+ * (secretariaConfig.enabled) e o admin não a escondeu em Páginas e módulos
+ * (moduleConfig.processo_eletronico.enabled === false). Ausente = visível.
+ */
+export function paginaPEVisivel(org: unknown): boolean {
+    const o = org as { secretariaConfig?: { enabled?: unknown }; moduleConfig?: { processo_eletronico?: { enabled?: unknown } } } | null;
+    return o?.secretariaConfig?.enabled === true && o?.moduleConfig?.processo_eletronico?.enabled !== false;
+}
+
+/**
+ * O que está gravado no órgão, lido sem lançar (o que não serve vira o padrão).
+ * Com a página do Processo Eletrônico escondida, o modo vale "só pelo painel",
+ * seja qual for o gravado: não há listas do PE por onde tramitar.
+ */
 export function configDe(org: unknown): Config {
     const fr = (org as { fluxoRecursal?: unknown } | null)?.fluxoRecursal;
-    try { return sanitizeConfig(fr); } catch { return { ...sanitizeConfig({ ...(fr as object), ativo: false }), ativo: false }; }
+    let c: Config;
+    try { c = sanitizeConfig(fr); } catch { c = { ...sanitizeConfig({ ...(fr as object), ativo: false }), ativo: false }; }
+    return c.modo === 'processo_eletronico' && !paginaPEVisivel(org) ? { ...c, modo: 'painel' } : c;
 }
 
 /** Módulo ligado e o motor do rito (Processo Eletrônico) também. */

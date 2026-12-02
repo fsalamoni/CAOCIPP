@@ -13,7 +13,7 @@ import { createPageUrl } from '@/utils';
 import { useOrganizations, useOrganizationRealtime } from '@/hooks/useFirestore';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { useSinalProcessos } from '@/hooks/useSinalProcessos';
-import { PROCESSO_ELETRONICO_TAB } from '@/lib/organizationModules';
+import { FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, fluxoRecursalLigado, paginaPEVisivel } from '@/lib/organizationModules';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import OrgTabBar from '@/components/organization/OrgTabBar';
@@ -179,6 +179,35 @@ export default function ProcessoEletronico() {
         );
     }
 
+    // Página escondida pelo admin em Páginas e módulos (o motor segue ligado, por exemplo para o
+    // Fluxo Recursal só pelo painel): as listas não abrem. Link direto para um processo ou uma
+    // sessão (avisos por e-mail) continua abrindo; voltar leva ao Fluxo Recursal ou ao órgão.
+    const orgLido = resolvedId === orgId ? orgAoVivo : null;
+    const paginaOculta = !!orgLido && !paginaPEVisivel(orgLido);
+    const comFluxo = !!orgLido && fluxoRecursalLigado(orgLido);
+    const destinoOculta = `${createPageUrl('Organization')}?id=${orgId}${comFluxo ? `&tab=${FLUXO_RECURSAL_TABS.planilha}` : ''}`;
+    if (paginaOculta && !procId && !params.get('sessao')) {
+        return (
+            <>{barra}
+            <div className="py-2 space-y-3 max-w-xl">
+                <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Página do Processo Eletrônico escondida</h1>
+                <p className="text-slate-600 dark:text-slate-300">
+                    {comFluxo
+                        ? 'Neste órgão, os casos do Fluxo Recursal tramitam só pelo painel e pela planilha do Fluxo Recursal.'
+                        : 'O administrador do órgão escondeu esta página.'}
+                    {estado.isAdmin ? ' Para mostrá-la, use Painel Administrativo, Páginas e módulos.' : ''}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    {comFluxo && <Button onClick={() => navigate(destinoOculta)}>Abrir o Fluxo Recursal</Button>}
+                    {estado.isAdmin && (
+                        <Button variant="outline" onClick={() => navigate(`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=modules`)}>Abrir Páginas e módulos</Button>
+                    )}
+                </div>
+            </div>
+            </>
+        );
+    }
+
     // Pedidos de lotação esperando nas unidades que a pessoa gere.
     const pedidosPendentes = estado.unidades
         .filter((u) => estado.gestorDe?.includes(u.id))
@@ -247,7 +276,7 @@ export default function ProcessoEletronico() {
             {!procId && <DisputasEmQueAtuo orgId={orgId} onAbrir={abrir} />}
             <Suspense fallback={<Carregando />}>
             {procId ? (
-                <ProcessoView orgId={orgId} procId={procId} estado={estado} onVoltar={() => abrir(null)} />
+                <ProcessoView orgId={orgId} procId={procId} estado={estado} onVoltar={() => (paginaOculta ? navigate(destinoOculta) : abrir(null))} rotuloVoltar={paginaOculta && comFluxo ? 'Casos' : undefined} />
             ) : (
                 <Tabs value={aba} onValueChange={trocarAba}>
                     {/* No celular, as abas ficam numa linha só, que rola para o lado. */}

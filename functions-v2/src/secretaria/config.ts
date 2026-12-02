@@ -31,7 +31,7 @@ import {
 import { migrarRito } from './migrarRito';
 import { pacoteDoRito, paginasCitadas } from '../shared/pacoteRito';
 import { peSuspensoPlataforma } from '../shared/vinculo';
-import { Config as FluxoConfig, sanitizeConfig as sanitizeFluxo } from '../shared/fluxoRecursal';
+import { Config as FluxoConfig, configDe, sanitizeConfig as sanitizeFluxo } from '../shared/fluxoRecursal';
 
 export { TIPOS_DOCUMENTO_PADRAO } from './documentoConfig';
 
@@ -671,10 +671,17 @@ export const secretariaConfig = onCall<ConfigRequest>({ region: REGION }, async 
 
     if (p.action === 'ativar') {
         const ligar = p.enabled === true;
+        // Os casos do Fluxo Recursal são processos eletrônicos: o motor fica ligado enquanto ele estiver.
+        if (!ligar && configDe(c.org).ativo) {
+            throw new HttpsError('failed-precondition', 'O Fluxo Recursal usa o Processo Eletrônico. Desligue antes o Fluxo Recursal, ou só esconda a página do Processo Eletrônico em Páginas e módulos.');
+        }
         await db.collection('organizations').doc(orgId).update({
             'secretariaConfig.enabled': ligar,
             'secretariaConfig.updated_at': agora,
             'secretariaConfig.updated_by': auth.uid,
+            // Ligar o Processo Eletrônico mostra a página dele. Só o motor (so_motor: o Fluxo Recursal
+            // ligado num órgão sem PE) deixa a página escondida: os casos andam só pelo painel.
+            ...(ligar ? { 'moduleConfig.processo_eletronico.enabled': p.so_motor !== true } : {}),
         });
         // Primeira ativação: deixa o órgão pronto para autuar, com uma
         // secretaria (o admin lotado e gestor) e um rito comum. Nada é criado
@@ -724,9 +731,14 @@ export const secretariaConfig = onCall<ConfigRequest>({ region: REGION }, async 
         cfg!.cartao.campos = cfg!.cartao.campos.filter((id) => campos.has(id));
         if (cfg!.cartao.prazo && campos.get(cfg!.cartao.prazo) !== 'data') cfg!.cartao.prazo = '';
         cfg!.etiquetas = cfg!.etiquetas.filter((e) => campos.has(e.campo));
-        await db.collection('organizations').doc(orgId).update({ fluxoRecursal: { ...cfg!, updated_at: agora, updated_by: auth.uid } });
+        // Tramitar também no Processo Eletrônico pede a página dele visível: liga junto, sem passo a mais.
+        const mostrarPE = cfg!.ativo && cfg!.modo === 'processo_eletronico' && (c.org as { moduleConfig?: { processo_eletronico?: { enabled?: unknown } } })?.moduleConfig?.processo_eletronico?.enabled === false;
+        await db.collection('organizations').doc(orgId).update({
+            fluxoRecursal: { ...cfg!, updated_at: agora, updated_by: auth.uid },
+            ...(mostrarPE ? { 'moduleConfig.processo_eletronico.enabled': true } : {}),
+        });
         await audit('FLUXO_RECURSAL_CONFIG', { ativo: cfg!.ativo, modo: cfg!.modo, tipos: cfg!.tipos, colunas: cfg!.colunas.length, documentos: cfg!.documentos });
-        return { success: true, config: cfg! };
+        return { success: true, config: cfg!, pagina_pe_ligada: mostrarPE };
     }
 
     if (p.action === 'salvarIntegracoes') {

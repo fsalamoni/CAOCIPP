@@ -122,7 +122,10 @@ try {
     await foto(page, 'painel');
     // Lista do Processo Eletrônico: mesmas caixas e a barra (no modo "pelo Processo Eletrônico",
     // em que os casos do Fluxo Recursal aparecem também nas listas do PE).
-    await db.doc('organizations/org1').update({ 'fluxoRecursal.modo': 'processo_eletronico' });
+    // Pelo servidor, como na tela: o órgão só com o Fluxo Recursal tem a página do PE escondida,
+    // e escolher este modo a mostra de novo.
+    const { updated_at: _u, updated_by: _b, ...frAtual } = (await db.doc('organizations/org1').get()).data().fluxoRecursal;
+    assert.equal((await adm.cfg('salvarFluxoRecursal', { config: { ...frAtual, modo: 'processo_eletronico' } })).pagina_pe_ligada, true);
     await page.goto(`${SITE}/ProcessoEletronico?org=org1&aba=todos`);
     await page.getByRole('checkbox', { name: `Selecionar ${ids2[0]}` }).first().check({ timeout: 60000 });
     await page.getByRole('toolbar', { name: 'Ações em bloco' }).getByText('1 processo selecionado').waitFor();

@@ -172,6 +172,10 @@ export const updateOrganization = onCall<UpdateOrganizationRequest>(
             for (const [modulo, valor] of Object.entries(sanitizado)) {
                 updates[`moduleConfig.${modulo}`] = valor;
             }
+            // Sem a página do Processo Eletrônico, os casos do Fluxo Recursal tramitam só pelo painel.
+            if (sanitizado.processo_eletronico?.enabled === false && (await db.collection('organizations').doc(organizationId).get()).data()?.fluxoRecursal?.modo === 'processo_eletronico') {
+                updates['fluxoRecursal.modo'] = 'painel';
+            }
         }
         if (data.dashboardConfig !== undefined) updates.dashboardConfig = sanitizeDashboardConfig(data.dashboardConfig);
         if (data.goalsConfig !== undefined) updates.goalsConfig = sanitizeGoalsConfig(data.goalsConfig);
@@ -356,7 +360,8 @@ function sanitizeModuleConfig(
     input: Record<string, { enabled: boolean; order?: number }>
 ): Record<string, { enabled: boolean; order?: number }> {
     // fluxo_recursal: só a ordem vale; ligar e desligar é fluxoRecursal.ativo (secretariaConfig).
-    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal'];
+    // processo_eletronico: só a visibilidade da página (o motor é secretariaConfig.enabled).
+    const allowed = ['processes', 'expedientes', 'parcerias', 'jurimetria', 'panorama', 'summary', 'calendar', 'fluxo_recursal', 'processo_eletronico'];
     const out: Record<string, { enabled: boolean; order?: number }> = {};
     for (const key of allowed) {
         const entry = input?.[key];

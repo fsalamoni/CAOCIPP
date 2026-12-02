@@ -50,7 +50,8 @@ O módulo está em **Painel Administrativo, Páginas e módulos** de todo órgã
 desligado. Ligar ali (ou no botão "Ligar com o rito da biblioteca" da
 configuração do módulo) chama `ligarFluxoRecursal` (`src/lib/fluxoRecursalLigar.js`):
 
-1. liga o Processo Eletrônico, se estiver desligado;
+1. se o Processo Eletrônico estiver desligado, liga só o motor (`ativar` com `so_motor`),
+   com a página dele escondida: os casos andam só pelo painel;
 2. se o órgão já tinha configuração com tipos válidos, só a religa;
 3. senão, implanta o modelo `fluxo-recursal-mprs` da biblioteca (unidades casadas
    pelo nome, rito e tipo "Caso recursal"), a menos que o tipo já exista, e salva a
@@ -60,6 +61,38 @@ Desligar só esconde as abas: tipo, rito, casos e configuração ficam. Tudo pas
 pelo servidor (`secretariaConfig`), que exige o criador do órgão ou a permissão
 "Configurar Processo Eletrônico". `moduleConfig.fluxo_recursal` guarda só a ordem.
 As pessoas precisam ser lotadas nas unidades do rito para agir nos casos.
+
+### Processo Eletrônico e Fluxo Recursal juntos ou separados (dez/2026)
+
+Duas coisas diferentes: o **motor** do Processo Eletrônico (`secretariaConfig.enabled`, onde moram
+rito, unidades e processos) e a **página** dele na navegação (`moduleConfig.processo_eletronico.enabled`;
+ausente = visível). Os casos do Fluxo Recursal são processos eletrônicos, então o motor fica ligado
+enquanto o módulo estiver; a página é escolha do admin em Páginas e módulos (interruptor "Processo
+Eletrônico"). `paginaPEVisivel` (servidor em `shared/fluxoRecursal.ts`, tela em
+`organizationModules.js`) junta as duas condições.
+
+| Situação | Página do PE | Por onde os casos andam |
+|---|---|---|
+| Só o Fluxo Recursal | escondida (padrão ao ligar o Fluxo num órgão sem PE) | só pelo painel e pela planilha |
+| Os dois | visível | o admin escolhe no Fluxo Recursal: só pelo painel ou também nas listas do PE |
+| Só o Processo Eletrônico | visível | não há Fluxo Recursal; outros processos eletrônicos andam pela página |
+
+As trocas são automáticas e feitas no servidor:
+
+- Escolher "Também no Processo Eletrônico" e salvar com a página escondida mostra a página
+  (`salvarFluxoRecursal` grava `moduleConfig.processo_eletronico.enabled = true` e devolve
+  `pagina_pe_ligada`). Os casos entram nas listas na hora, porque o filtro (`ocultoNasListasDoPE`)
+  é calculado a cada leitura.
+- Esconder a página leva o Fluxo ao modo "só pelo painel" (`updateOrganization` grava
+  `fluxoRecursal.modo = 'painel'`), e `configDe` já trata o modo assim enquanto a página estiver
+  escondida.
+- Desligar o motor (`ativar` com `enabled: false`) é recusado enquanto o Fluxo Recursal estiver ligado.
+  Em Páginas e módulos, esconder a página sem o Fluxo desliga o motor (nada é apagado); mostrar a
+  página religa. Ligar o PE (`ativar`) mostra a página, salvo com `so_motor`.
+- Com a página escondida, `/ProcessoEletronico` mostra um aviso com o caminho para o Fluxo Recursal
+  (e, para o admin, Páginas e módulos), sem as listas. Link direto para um processo ou sessão (avisos
+  por e-mail) continua abrindo, e voltar leva aos casos do Fluxo Recursal. A busca (Ctrl+K) só oferece
+  a página quando visível.
 
 ## Configuração (`organizations/{id}.fluxoRecursal`)
 
@@ -216,6 +249,8 @@ Testado em `scripts/e2e-provisorios.mjs`.
   pelo painel.
 - O PE não guarda a data de entrada na fase; a planilha mostra "Na unidade desde"
   (`recebido_em`).
+- Os avisos por e-mail dos casos apontam para `/ProcessoEletronico?p=`, que abre o caso mesmo com a
+  página escondida.
 - No modo `painel`, os casos ficam fora das listas do PE (Meu trabalho, Caixa,
   Todos), mas contam nos contadores e na busca de vínculos do PE, porque
   continuam sendo processos eletrônicos.
@@ -268,6 +303,7 @@ Medido com 2.700 casos ativos nos emuladores (antes → agora): servidor 3,4 s �
   pode, motivo exigido, atribuir, sobrestar, reativar, avançar com mais de um caminho,
   autos e auditoria) e na tela (planilha, urgência em dois casos, painel, lista do PE).
 - `scripts/e2e-fluxo-recursal.mjs` (emuladores + tela): implantação do modelo,
-  permissão, modos, documentos desligados, coluna pelo rito, PDF, painel com
+  permissão, modos, página do PE escondida (modo volta a só pelo painel, motor protegido,
+  página volta ao escolher o modo PE, aviso na página e volta aos casos), documentos desligados, coluna pelo rito, PDF, painel com
   arraste, planilha, visualização rápida (planilha e painel), importação, ficha do caso,
   configuração e celular.

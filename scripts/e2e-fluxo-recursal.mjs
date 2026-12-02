@@ -34,7 +34,7 @@ const pessoa = async (email, nome) => {
     await db.doc(`users/${user.uid}`).set({ email, full_name: nome, accepted_terms: true, terms_accepted_at: new Date().toISOString() });
     const fns = getFunctions(app, 'southamerica-east1'); connectFunctionsEmulator(fns, '127.0.0.1', 5001);
     const chamar = (fn) => (action, extra) => httpsCallable(fns, fn, { timeout: 300000 })({ organizationId: 'org1', action, ...extra }).then((r) => r.data);
-    return { uid: user.uid, nome, proc: chamar('secretariaProcesso'), cfg: chamar('secretariaConfig'), doc: chamar('secretariaDocumento'), pdf: (processoId) => httpsCallable(fns, 'secretariaExportarPdf', { timeout: 300000 })({ organizationId: 'org1', processoId }).then((r) => r.data) };
+    return { uid: user.uid, nome, fn: (nome, dados) => httpsCallable(fns, nome, { timeout: 300000 })(dados).then((r) => r.data), proc: chamar('secretariaProcesso'), cfg: chamar('secretariaConfig'), doc: chamar('secretariaDocumento'), pdf: (processoId) => httpsCallable(fns, 'secretariaExportarPdf', { timeout: 300000 })({ organizationId: 'org1', processoId }).then((r) => r.data) };
 };
 const adm = await pessoa('admin@teste.dev', 'Flávia Coordenadora');
 const ana = await pessoa('ana@teste.dev', 'Ana Assessora');
@@ -94,6 +94,18 @@ assert.equal(lista.casos.find((c) => c.id === A.id).campos.find((x) => x.id === 
 const noPE = async () => (await adm.proc('listar', { escopo: 'todos' })).processos.map((x) => x.id);
 assert.ok(!(await noPE()).includes(A.id));
 await adm.cfg('salvarFluxoRecursal', { config: { ...cfg, modo: 'processo_eletronico' } });
+assert.ok((await noPE()).includes(A.id));
+// Página do PE escondida em Páginas e módulos: o modo volta a "só pelo painel" e o motor fica.
+await adm.fn('updateOrganization', { organizationId: 'org1', data: { moduleConfig: { processo_eletronico: { enabled: false } } } });
+let orgAgora = (await db.doc('organizations/org1').get()).data();
+assert.equal(orgAgora.fluxoRecursal.modo, 'painel');
+assert.equal(orgAgora.secretariaConfig.enabled, true);
+assert.ok(!(await noPE()).includes(A.id));
+await assert.rejects(adm.cfg('ativar', { enabled: false }), /Fluxo Recursal/);
+// Voltar a tramitar também no PE mostra a página de novo, com os casos nas listas.
+assert.equal((await adm.cfg('salvarFluxoRecursal', { config: { ...cfg, modo: 'processo_eletronico' } })).pagina_pe_ligada, true);
+orgAgora = (await db.doc('organizations/org1').get()).data();
+assert.equal(orgAgora.moduleConfig.processo_eletronico.enabled, true);
 assert.ok((await noPE()).includes(A.id));
 await adm.cfg('salvarFluxoRecursal', { config: cfg });
 
@@ -212,6 +224,28 @@ try {
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=fluxo_recursal`);
     await page.getByRole('heading', { name: 'Colunas do painel' }).waitFor({ timeout: 60000 });
     await foto(page, 'config');
+
+    // Páginas e módulos: esconder a página do PE deixa o Fluxo Recursal só pelo painel.
+    await db.doc('platformConfig/featureFlags').set({ flags: { custom_entities: true } }, { merge: true });
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=modules`);
+    const interruptorPE = page.getByRole('switch', { name: 'Mostrar a página Processo Eletrônico' });
+    await interruptorPE.waitFor({ timeout: 60000 });
+    await interruptorPE.click();
+    await page.getByText(/Oculta\. O Fluxo Recursal continua funcionando/).waitFor();
+    await foto(page, 'paginas-pe-oculta');
+    await page.getByRole('button', { name: 'Salvar páginas' }).click();
+    await page.getByText('Páginas atualizadas com sucesso!').waitFor({ timeout: 60000 });
+    const depoisDeSalvar = (await db.doc('organizations/org1').get()).data();
+    assert.equal(depoisDeSalvar.moduleConfig.processo_eletronico.enabled, false);
+    assert.equal(depoisDeSalvar.secretariaConfig.enabled, true);
+    assert.equal(depoisDeSalvar.fluxoRecursal.ativo, true);
+    await page.goto(`${SITE}/ProcessoEletronico?org=org1`);
+    await page.getByRole('heading', { name: 'Página do Processo Eletrônico escondida' }).waitFor({ timeout: 60000 });
+    await foto(page, 'pe-escondida');
+    // O caso abre direto (link de aviso) e volta aos casos do Fluxo Recursal.
+    await page.goto(`${SITE}/ProcessoEletronico?org=org1&p=${A.id}`);
+    await page.getByRole('button', { name: 'Casos' }).click({ timeout: 60000 });
+    await page.waitForURL(/tab=fluxo-recursal/, { timeout: 60000 });
     await page.close();
 
     // Tela larga e tema escuro.
