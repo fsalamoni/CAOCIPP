@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 4: IA no acervo
+- Painel Administrativo › Laboratório › IA do acervo: leitor de imagens e analista (modelos do catálogo
+  do órgão), pontos relevantes, análise automática do que for enviado e taxonomia do órgão.
+- A IA lê imagens e PDF digitalizado (o texto entra na busca), classifica pela taxonomia e faz a ementa.
+  Aba Análise no documento, com "Analisar agora" (estimativa antes) e revisão de quem cura, que a IA não refaz.
+- Quem cura: "Analisar com IA" em lote (não analisados, uma coleção ou tudo), com estimativa e confirmação.
+- Fila com aviso na tela; a rotina `laboratorioFilaAcervo` processa o que sobrar a cada 5 minutos.
+- "Não enviar à IA" no envio e na edição. Filtros por tipo, área, assunto, natureza e situação na IA.
+
 ### 02/12/2026 — Laboratório, etapa 3: acervo básico (sem IA)
 - Aba do acervo na página do Laboratório: enviar um, vários ou um ZIP (PDF, Word, LibreOffice, RTF, texto,
   Markdown, HTML, planilhas, apresentações e imagens, até 50 MB), com título, descrição, data, etiquetas,

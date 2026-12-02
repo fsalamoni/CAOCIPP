@@ -11,13 +11,16 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 1. Fundamentos: chave geral, autorização por órgão, nome, liga/desliga com aceite, partes do módulo, atribuições, pausa de emergência | **no ar** |
 | 2. Provedores, chaves, catálogos e orçamento obrigatório; registro e painel de uso; autorização de órgãos para a chave da plataforma | **no ar** |
 | 3. Acervo básico, sem IA: envio (um, vários ou ZIP), original intacto, versão de leitura, texto estruturado, busca por palavras e filtros, coleções, etiquetas, acesso por documento, versões, lixeira | **no ar** |
-| 4 em diante: IA no acervo, busca por significado, assistente, ações e automações | ainda não existem |
+| 4. IA no acervo: leitura de imagens e PDF digitalizado, classificação pela taxonomia do órgão, ementa, pontos relevantes, revisão de quem cura, fila, estimativa de custo, "não enviar à IA" | **no ar** |
+| 5 em diante: busca por significado, assistente, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
-dos provedores que não listam modelos (uma chamada de 1 token, pelo orçamento).
-O acervo da etapa 3 não usa IA. As partes com IA (leitura de imagens, ementa, busca por significado, assistente) chamam a mesma porta (`executarIA`) quando chegarem.
+dos provedores que não listam modelos (uma chamada de 1 token, pelo orçamento)
+e a **IA do acervo** (seção 6.7), que só age com os modelos escolhidos pelo órgão.
+Toda chamada passa pela mesma porta (`executarIA`): orçamento, registro de uso e
+pausa de emergência valem igual.
 
 ---
 
@@ -65,6 +68,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
 - **Painel Administrativo › Laboratório**, em abas:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
+  - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
   - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
@@ -81,7 +85,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioConfig` | `estado`, `ligar` (`aceite_versao`), `desligar`, `submodulos` |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
-| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar` (seção 6) |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar` (seção 6) |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: devolve à fila o que travou em "processando" e analisa o que está na fila |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -97,6 +102,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
+| `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
+| `labDocs/{id}.ia`, `.classificacao`, `.ementa`, `.pontos`, `.sem_ia` | situação na fila e passos; resultado da análise com modelo, data e `revisado` quando uma pessoa corrigiu | só Functions |
+| `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
 | `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
 | `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
 | `labColecoes/{id}` | coleções do órgão | só Functions |
@@ -109,7 +117,10 @@ Regras puras e testadas em `functions-v2/src/shared/laboratorio.ts` e
 `functions-v2/src/platform/laboratorioIA.ts`. Tela em `src/components/laboratorio/`
 (`ConfigIA.jsx`) e `src/components/admin/LaboratorioPanel.jsx` +
 `LaboratorioIAPlataforma.jsx`. E2E: `scripts/e2e-laboratorio.mjs` (etapa 1) e
-`scripts/e2e-laboratorio-ia.mjs` (etapa 2), `scripts/e2e-laboratorio-acervo.mjs` (etapa 3, com o emulador de Storage).
+`scripts/e2e-laboratorio-ia.mjs` (etapa 2), `scripts/e2e-laboratorio-acervo.mjs` (etapa 3, com o emulador de Storage)
+e `scripts/e2e-laboratorio-acervo-ia.mjs` (etapa 4, com o provedor simulado). Regras da análise em
+`functions-v2/src/shared/labAnalise.ts` (`functions-v2/test/labAnalise.test.js`); fila em
+`functions-v2/src/laboratorio/analise.ts`; telas em `src/components/laboratorio/AnaliseIA.jsx`.
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -198,7 +209,7 @@ chave da plataforma:* órgão, provedores, orçamento mensal em R$ e motivo
 (obrigatórios), com quem e quando; revogar vale na hora. Auditoria:
 `PLATFORM_LABORATORIO_AUTORIZADO` e `PLATFORM_LABORATORIO_REVOGADO`.
 
-## 6. Acervo (etapa 3, sem IA)
+## 6. Acervo (etapas 3 e 4)
 
 ### 6.1 Envio
 - *Enviar documentos* (quem tem "Enviar ao acervo" ou "Curar o acervo"): um ou vários arquivos,
@@ -221,8 +232,8 @@ chave da plataforma:* órgão, provedores, orçamento mensal em R$ e motivo
 - **Texto estruturado (JSON v2):** páginas com blocos de título, parágrafo e tabela. PDF:
   uma página por página (até 1.000); planilhas: uma página por aba (até 50 abas, 5.000
   linhas); apresentação: uma por slide. Markdown e texto simples saem dele na hora.
-- **Imagem não tem texto** nesta etapa: ler imagem exige um modelo de IA configurado
-  (D2, sem OCR padrão). PDF digitalizado também fica sem texto. O documento mostra o aviso.
+- **Imagem e PDF digitalizado** só ganham texto se o órgão escolheu um *leitor de imagens*
+  (seção 6.7; D2, sem OCR padrão). Sem ele, ficam sem texto e o documento mostra o aviso.
 
 ### 6.3 Busca e lista
 - Palavras (sem acento e sem palavras vazias) do título, descrição, etiquetas, nome do
@@ -242,8 +253,8 @@ continua baixável; a busca passa a usar o texto novo.
 `orgao` (todo o órgão, padrão), `pessoas` (lista escolhida) ou `restrito` (só quem enviou e
 quem cura). Quem cura e quem enviou sempre veem. A conferência é no servidor em toda ação:
 documento fora do acesso some da lista e responde "não encontrado" pelo endereço.
-O sigilo restrito no sentido da D4 (marcação expressa que tira o documento da IA) chega
-com a IA no acervo.
+O sigilo no sentido da D4 é a marcação expressa **Não enviar à IA** (`sem_ia`), no envio ou
+em *Editar dados*: o documento nunca entra na fila, nem em lote, nem com "analisar sozinho".
 
 ### 6.6 Lixeira e configuração
 - *Excluir* manda à lixeira (some das buscas). Quem cura restaura ou apaga de vez (apaga
@@ -253,6 +264,48 @@ com a IA no acervo.
 - Excluir uma coleção não apaga documentos: só os tira dela.
 - Configuração (*Configurar o Laboratório*): tamanho máximo, acesso padrão (órgão ou
   restrito) e dias na lixeira; auditada como `LABORATORIO_ACERVO_CONFIG`.
+
+### 6.7 IA no acervo (etapa 4)
+**Configuração** (Painel Administrativo › Laboratório › *IA do acervo*, quem tem
+*Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_IA`):
+- *Leitor de imagens* e *Analista*: modelos do catálogo do órgão (próprios ou da plataforma,
+  quando autorizada). Sem modelo, o passo não acontece; o servidor recusa modelo fora do catálogo.
+- *Pontos relevantes* (pessoas e cargos, citações, pontos tratados): desligado por padrão,
+  porque traz dados pessoais.
+- *Analisar sozinho o que for enviado*: desligado por padrão. Ligado, todo envio e nova versão
+  (menos os marcados "Não enviar à IA") vão à fila, com o custo em nome de quem enviou.
+- *Taxonomia*: tipos de documento, áreas, assuntos e naturezas, um por linha; começa com uma
+  lista própria do Ministério Público. A IA e a revisão só aceitam valores destas listas.
+
+**O que a IA faz em cada documento** (`processarDoc`):
+1. *Leitura*: imagem (PNG, JPEG, WEBP, TIFF, HEIC) ou PDF com menos de 40 caracteres por página.
+   A imagem vai reduzida (até 2.000 px, JPEG); do PDF digitalizado vai a maior imagem JPEG de cada
+   página (até 100 páginas). O texto lido vira o texto estruturado do documento e entra na busca.
+2. *Análise*: classificação, ementa (tipo, número, data, autor, destinatário, assunto, síntese,
+   fundamentação, conclusão, palavras-chave) e, se ligados, pontos relevantes. Documento longo
+   vai cortado no tamanho que cabe no modelo, e a tela diz que só o começo foi lido.
+3. Cada chamada passa por `executarIA` (finalidades `acervo_leitura` e `acervo_analise`): orçamento,
+   uso e pausa valem. Falha passageira volta à fila (até 3 tentativas); depois, situação *Erro*.
+
+**Fila**: quem pede (tela) põe na fila; a tela roda `processar_fila` enquanto está aberta e a
+rotina `laboratorioFilaAcervo` cuida do resto a cada 5 minutos. Um documento é pego por vez
+(transação), e o que ficar 15 minutos em "processando" volta à fila.
+
+**Quem faz o quê**:
+| Ação | Quem |
+|---|---|
+| Ver a análise | quem vê o documento |
+| *Analisar agora* de um documento (com estimativa antes) | quem enviou ou quem cura |
+| *Analisar com IA* em lote (ainda não analisados, uma coleção ou todo o acervo), com estimativa e confirmação | quem cura |
+| Rodar a fila | quem envia ou cura |
+| *Revisar* classificação e ementa | quem cura; o revisado fica com nome e data e a IA não muda mais aquela parte |
+
+**Lista e filtros**: a coluna Tipo mostra o tipo classificado e a situação na IA; o assunto da
+ementa aparece sob o título. *Mais filtros* tem tipo, área, assunto, natureza e situação na IA.
+
+**Limites conhecidos**: PDF digitalizado com imagens que não são JPEG (por exemplo, CCITT ou
+JBIG2) não é lido; documento maior que o contexto do modelo é analisado só no começo; a
+estimativa usa o tamanho do texto e o preço do catálogo (o valor real fica em *Uso*).
 
 ## 7. Piloto
 

@@ -20,7 +20,20 @@ export interface Destino {
     chave: string;
 }
 
-export interface Mensagem { role: 'user' | 'assistant'; content: string }
+/** Parte de uma mensagem com imagem (leitura de imagens, etapa 4). */
+export type Parte = { tipo: 'texto'; texto: string } | { tipo: 'imagem'; mime: 'image/jpeg' | 'image/png'; base64: string };
+export interface Mensagem { role: 'user' | 'assistant'; content: string | Parte[] }
+
+/** Conteúdo no formato de cada API: texto puro passa igual; imagens viram o bloco de cada formato. */
+export function conteudoPara(formato: string, c: string | Parte[]): unknown {
+    if (typeof c === 'string') return c;
+    return c.map((x) => (x.tipo === 'texto'
+        ? { type: 'text', text: x.texto }
+        : formato === 'anthropic'
+            ? { type: 'image', source: { type: 'base64', media_type: x.mime, data: x.base64 } }
+            : { type: 'image_url', image_url: { url: `data:${x.mime};base64,${x.base64}` } }));
+}
+const mensagensPara = (formato: string, ms: Mensagem[]) => ms.map((m) => ({ role: m.role, content: conteudoPara(formato, m.content) }));
 export interface Resposta { texto: string; tokens_entrada: number; tokens_saida: number; ms: number }
 
 export class ErroIA extends Error {
@@ -107,7 +120,7 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
     if (d.prov.formato === 'anthropic') {
         const r = await pedir(d, `${d.base_url}/messages`, {
             method: 'POST',
-            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.sistema ? { system: a.sistema } : {}), messages: a.mensagens }),
+            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.sistema ? { system: a.sistema } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
         }, buscar, 120_000);
         return {
             texto: (r.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
@@ -120,7 +133,7 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
         method: 'POST',
         body: JSON.stringify({
             model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, stream: false,
-            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...a.mensagens],
+            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
         }),
     }, buscar, 120_000);
     return {

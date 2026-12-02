@@ -682,7 +682,7 @@ experiência em vez de falhar visivelmente.
 
 ---
 
-## Laboratório (02/12/2026, etapas 1 a 3)
+## Laboratório (02/12/2026, etapas 1 a 4)
 
 - **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`:
   `organizations.laboratorio` ausente = desligado. Ligar exige a flag
@@ -718,6 +718,15 @@ experiência em vez de falhar visivelmente.
   conferido contra o tipo (`conteudoConfere`, que passou a reconhecer WEBP, TIFF, HEIC, RTF,
   XLS e textos); ZIP passa pelos limites de `conferirZip`. Downloads grandes saem por link
   temporário (`entregar`), como no PE.
+- **Etapa 4 (IA no acervo):** nada vai à IA sem modelo escolhido pelo órgão (`ia_salvar`,
+  `configure_laboratorio`, só modelos do catálogo do órgão, auditado). Documento marcado
+  "Não enviar à IA" (`sem_ia`, a marcação expressa da D4) nunca entra na fila. Pedir análise de
+  um documento: quem enviou ou `acervo_curar`; em lote e revisão: `acervo_curar`; rodar a fila:
+  `acervo_enviar` ou `acervo_curar`. Cada chamada passa por `executarIA` (orçamento, uso por
+  pessoa, pausa). Pontos relevantes (dados pessoais) só com a opção ligada. A resposta da IA é
+  validada (`lerAnalise`): classificação fora da taxonomia vira vazio. O provedor simulado dos e2e
+  só existe com `FUNCTIONS_EMULATOR=true` e `labTeste/ia_simulada` (coleção sem regra, negada ao
+  navegador, testado).
 - Endereço de servidor informado pelo órgão: só https, sem credenciais, sem localhost,
   IP privado, link-local ou metadados; DNS conferido na hora da chamada; redirecionamento
   recusado (SSRF).

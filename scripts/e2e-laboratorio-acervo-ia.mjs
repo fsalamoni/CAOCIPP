@@ -1,0 +1,206 @@
+// E2E da etapa 4 do Laboratório (docs/LABORATORIO.md): IA no acervo, nos emuladores e na tela.
+//   npx firebase emulators:exec --only auth,firestore,functions,storage --project demo-sigo "node scripts/e2e-laboratorio-acervo-ia.mjs"
+// (com o site no ar: sh scripts/vite-emulador.sh &)
+// Sem rede: liga `labTeste/ia_simulada`, que só vale no emulador (laboratorio/motor.ts, provedorSimulado).
+// Confere: sem modelos escolhidos nada vai à IA; configuração validada; imagem lida pela IA vira texto
+// pesquisável; classificação só com a taxonomia; ementa; revisão de pessoa não é refeita pela IA;
+// estimativa; "não enviar à IA"; quem não pode não processa nem revisa; uso registrado; as telas.
+import { createRequire } from 'module';
+import assert from 'node:assert/strict';
+const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
+const raiz = createRequire(new URL('../package.json', import.meta.url));
+const admin = req('firebase-admin');
+const sharp = req('sharp');
+const { initializeApp } = raiz('firebase/app');
+const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } = raiz('firebase/auth');
+const { getFunctions, connectFunctionsEmulator, httpsCallable } = raiz('firebase/functions');
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SITE = process.env.E2E_SITE || 'http://localhost:5173';
+const SHOTS = process.env.E2E_SHOTS || '/tmp';
+const PROJ = 'demo-sigo';
+admin.initializeApp({ projectId: PROJ, storageBucket: `${PROJ}.appspot.com` });
+const db = admin.firestore();
+const app = initializeApp({ apiKey: 'demo', projectId: PROJ, appId: 'x' });
+const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+const fns = getFunctions(app, 'southamerica-east1'); connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+fns.customDomain = null;
+const chamar = (nome) => (action, extra) => httpsCallable(fns, nome, { timeout: 300_000 })({ action, ...extra }).then((r) => r.data);
+const cfg = (action, extra) => chamar('laboratorioConfig')(action, { organizationId: 'org1', ...extra });
+const ac = (action, extra) => chamar('laboratorioAcervo')(action, { organizationId: 'org1', ...extra });
+const ia = (action, extra) => chamar('laboratorioIA')(action, { organizationId: 'org1', ...extra });
+const plat = chamar('platformLaboratorio');
+const recusa = async (p, re) => { await assert.rejects(p, (e) => re.test(e.message), String(re)); };
+const b64 = (s) => Buffer.from(s).toString('base64');
+const como = (email) => signInWithEmailAndPassword(auth, email, 'segredo123');
+
+const termos = { accepted_terms: true, terms_accepted_at: new Date().toISOString() };
+const pessoa = async (email, nome, extra) => {
+    const u = await admin.auth().createUser({ email, password: 'segredo123' });
+    await db.doc(`users/${u.uid}`).set({ email, full_name: nome, ...termos });
+    await db.doc(`userOrganizations/${u.uid}_org1`).set({ id: `${u.uid}_org1`, user_id: u.uid, organization_id: 'org1', active: true, user_name: nome, joined_at: new Date().toISOString(), ...extra });
+    return u.uid;
+};
+const { user } = await createUserWithEmailAndPassword(auth, 'admin@teste.dev', 'segredo123');
+const uid = user.uid;
+await db.doc(`users/${uid}`).set({ email: 'admin@teste.dev', full_name: 'Admin', ...termos });
+await db.doc('organizations/org1').set({ name: 'Órgão de Teste', created_by: uid });
+await db.doc(`userOrganizations/${uid}_org1`).set({ id: `${uid}_org1`, user_id: uid, organization_id: 'org1', role: 'creator', active: true, user_name: 'Admin', joined_at: new Date().toISOString() });
+await db.doc(`platformAdmins/${uid}`).set({ active: true });
+await pessoa('envia@teste.dev', 'Quem Envia', { role: 'member', permissions: { acervo_enviar: true } });
+await pessoa('le@teste.dev', 'Só Lê', { role: 'member', permissions: {} });
+await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
+await cfg('ligar', { aceite_versao: 1 });
+await cfg('submodulos', { submodulos: { acervo: true } });
+await db.doc('labTeste/ia_simulada').set({ ligada: true });
+
+// 1) Sem modelos escolhidos: o documento fica fora da fila e a análise é recusada com o caminho da configuração.
+let r = await ac('enviar', { base64: b64('Parecer sobre o transporte escolar. Recomenda nova licitação.'), mime: 'text/plain', nome_arquivo: 'parecer.txt' });
+const idParecer = r.criados[0].id;
+assert.equal(r.na_fila, 0);
+let est = await ac('estado');
+assert.deepEqual([est.ia.leitura, est.ia.analise, est.ia.fila.na_fila], [null, null, 0]);
+await recusa(ac('enfileirar', { escopo: 'doc', id: idParecer }), /IA do acervo/);
+
+// 2) Provedor, catálogo e orçamento (etapa 2); a configuração só aceita modelos do catálogo.
+await ia('salvar_chave', { provedor: 'openai', chave: 'sk-teste-0123456789abcdefghij', ciencia: true });
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o', nome: 'GPT-4o', entrada: 2.5, saida: 10 }] });
+await ia('salvar_orcamento', { orcamento: { mensal_brl: 50 } });
+const TAX = { tipos: ['Ofício', 'Parecer', 'Recomendação'], areas: ['Educação', 'Saúde'], assuntos: ['Licitação', 'Transporte escolar'], naturezas: ['Extrajudicial'] };
+const IA = { leitura: { provedor: 'openai', modelo: 'gpt-4o' }, analise: { provedor: 'openai', modelo: 'gpt-4o' }, pontos: true, automatico: true };
+await recusa(ac('ia_salvar', { ia: { ...IA, analise: { provedor: 'openai', modelo: 'fora-do-catalogo' } }, taxonomia: TAX }), /catálogo/);
+await recusa(ac('ia_salvar', { ia: IA, taxonomia: { ...TAX, tipos: [] } }), /tipos|lista/i);
+await como('envia@teste.dev');
+await recusa(ac('ia_salvar', { ia: IA, taxonomia: TAX }), /Configurar|configura/i);
+await como('admin@teste.dev');
+await ac('ia_salvar', { ia: IA, taxonomia: TAX });
+est = await ac('estado');
+assert.deepEqual(est.ia.taxonomia.tipos, TAX.tipos);
+assert.equal(est.modelos.length, 1, 'quem configura recebe os modelos do órgão');
+
+// 3) Imagem enviada com "analisar sozinho": vai à fila; a IA lê, classifica e faz a ementa.
+const png = await sharp({ create: { width: 600, height: 800, channels: 3, background: '#fff' } }).png().toBuffer();
+await como('envia@teste.dev');
+r = await ac('enviar', { base64: png.toString('base64'), mime: 'image/png', nome_arquivo: 'oficio-digitalizado.png' });
+const idImagem = r.criados[0].id;
+assert.equal(r.na_fila, 1);
+let f = await ac('processar_fila');
+assert.equal(f.restantes, 0);
+let d = await ac('abrir', { id: idImagem });
+assert.equal(d.analise.ia.situacao, 'concluido');
+assert.equal(d.arquivo.tem_texto, true, 'a leitura da imagem virou texto');
+assert.match((await ac('texto', { id: idImagem, formato: 'texto' })).conteudo, /OFÍCIO Nº 45\/2026/);
+assert.equal(d.analise.classificacao.tipo, 'Ofício', 'só valores da taxonomia do órgão');
+assert.equal(d.analise.ementa.numero, '12/2026');
+assert.ok(d.analise.pontos, 'pontos relevantes ligados');
+assert.ok(d.analise.ia.custo_brl > 0);
+assert.equal(d.pode_revisar, false, 'quem só envia não revisa');
+await recusa(ac('revisar', { id: idImagem, tipo: 'classificacao', valor: { tipo: 'Parecer' } }), /cura o acervo/);
+assert.deepEqual((await ac('listar', { q: 'transporte escolar' })).itens.map((i) => i.id).includes(idImagem), true, 'texto lido entra na busca');
+assert.equal((await ac('listar', { tipo: 'Ofício' })).itens.length, 1);
+
+// 4) Quem só lê não pede análise nem roda a fila.
+await como('le@teste.dev');
+await recusa(ac('processar_fila'), /atribuição/);
+await recusa(ac('enfileirar', { escopo: 'todos' }), /cura|editar|atribuição/);
+await como('admin@teste.dev');
+
+// 5) Estimativa e análise em lote dos pendentes (o parecer de antes).
+const e1 = await ac('estimar', { escopo: 'pendentes' });
+assert.equal(e1.documentos, 1);
+assert.ok(e1.estimativa_brl >= 0);
+assert.equal((await ac('enfileirar', { escopo: 'pendentes' })).na_fila, 1);
+await ac('processar_fila');
+d = await ac('abrir', { id: idParecer });
+assert.equal(d.analise.ia.situacao, 'concluido');
+
+// 6) Revisão de quem cura fica: a IA refaz a ementa, mas não toca a classificação revisada.
+await recusa(ac('revisar', { id: idParecer, tipo: 'classificacao', valor: { tipo: 'Inventado' } }), /taxonomia/);
+await ac('revisar', { id: idParecer, tipo: 'classificacao', valor: { tipo: 'Parecer', area: 'Educação', assunto: 'Transporte escolar', natureza: 'Extrajudicial' } });
+await ac('enfileirar', { escopo: 'doc', id: idParecer });
+await ac('processar_fila');
+d = await ac('abrir', { id: idParecer });
+assert.equal(d.analise.classificacao.tipo, 'Parecer');
+assert.equal(d.analise.classificacao.revisado.por, 'Admin');
+assert.equal(d.analise.ementa.revisado, undefined);
+assert.ok(d.historico.some((h) => h.acao === 'revisado'));
+
+// 7) "Não enviar à IA": fica fora da fila, mesmo com "analisar sozinho".
+r = await ac('enviar', { base64: b64('Nota interna que não vai à IA.'), mime: 'text/plain', nome_arquivo: 'nota.txt', sem_ia: true });
+assert.equal(r.na_fila, 0);
+
+assert.equal((await ac('estimar', { escopo: 'todos' })).documentos, 2, 'todos menos o marcado');
+
+// 8) Uso registrado no orçamento do órgão, por finalidade.
+const usos = (await db.collection('labUso').where('organization_id', '==', 'org1').get()).docs.map((x) => x.data().finalidade);
+assert.ok(usos.includes('acervo_leitura') && usos.includes('acervo_analise'), usos.join(','));
+
+const entrar = async (page, email, url) => {
+    await page.goto(`${SITE}/`);
+    await page.waitForLoadState('load');
+    await page.evaluate(async (em) => {
+        const c = await import('/src/config/firebase.js');
+        const fonte = await (await fetch('/src/config/firebase.js')).text();
+        const u = fonte.match(/from\s+["']([^"']*firebase_auth[^"']*)["']/)[1];
+        const { signInWithEmailAndPassword: entra } = await import(u);
+        await entra(c.auth, em, 'segredo123');
+    }, email);
+    await page.goto(`${SITE}${url}`);
+};
+const foto = async (page, nome) => { await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/laboratorio-acervo-ia-${nome}.png`, fullPage: true }); };
+
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+
+    // 9) Lista com a situação da IA e o tipo classificado; aba Análise; revisão pela tela.
+    await page.getByRole('button', { name: /oficio-digitalizado/ }).waitFor();
+    assert.ok(await page.getByText('Análise simulada do documento').count() > 0, 'assunto da ementa na lista');
+    await foto(page, 'lista');
+    await page.getByRole('button', { name: /oficio-digitalizado/ }).click();
+    await page.getByRole('tab', { name: 'Análise' }).click();
+    await page.getByRole('dialog').getByText('Síntese simulada para teste.').waitFor();
+    await foto(page, 'analise');
+    await page.getByRole('dialog').getByRole('button', { name: 'Revisar' }).first().click();
+    await page.getByRole('dialog').getByLabel('Tipo').selectOption('Recomendação');
+    await page.getByRole('button', { name: 'Salvar revisão' }).click();
+    await page.getByRole('dialog').getByText(/Revisado por Admin/).waitFor();
+    assert.equal((await db.doc(`labDocs/${idImagem}`).get()).data().classificacao.tipo, 'Recomendação');
+    await page.keyboard.press('Escape');
+
+    // 10) Análise em lote com estimativa.
+    await page.getByRole('button', { name: 'Analisar com IA' }).click();
+    await page.getByRole('dialog').getByText(/Custo estimado/).waitFor();
+    await foto(page, 'lote');
+    await page.keyboard.press('Escape');
+
+    // 11) "Não enviar à IA" no documento.
+    await page.getByRole('button', { name: /^nota/ }).click();
+    await page.getByRole('tab', { name: 'Análise' }).click();
+    await page.getByRole('dialog').getByText('Este documento está marcado para não ir à IA.').waitFor();
+    await page.keyboard.press('Escape');
+
+    // 12) Configuração no Painel Administrativo.
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.getByRole('tab', { name: 'IA do acervo' }).click();
+    await page.locator('#ia-analise').waitFor();
+    assert.equal(await page.locator('#ia-analise').inputValue(), 'openai::gpt-4o');
+    assert.match(await page.locator('#tax-tipos').inputValue(), /Ofício\nParecer/);
+    await foto(page, 'config');
+
+    // 13) Quem só lê, no escuro: vê a análise, sem botão de lote nem de revisar.
+    const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
+    await entrar(p2, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await p2.getByRole('button', { name: /oficio-digitalizado/ }).waitFor();
+    assert.equal(await p2.getByRole('button', { name: 'Analisar com IA' }).count(), 0);
+    await p2.getByRole('button', { name: /oficio-digitalizado/ }).click();
+    await p2.getByRole('tab', { name: 'Análise' }).click();
+    await p2.getByRole('dialog').getByText('Síntese simulada para teste.').waitFor();
+    assert.equal(await p2.getByRole('dialog').getByRole('button', { name: 'Revisar' }).count(), 0);
+    await p2.screenshot({ path: `${SHOTS}/laboratorio-acervo-ia-leitor-escuro.png`, fullPage: true });
+    console.log('E2E Laboratório (etapa 4): ok');
+} finally {
+    await browser.close();
+}
+process.exit(0);

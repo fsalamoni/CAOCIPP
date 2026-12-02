@@ -359,7 +359,7 @@ export default function Help() {
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Acervo de documentos e assistente com inteligência artificial do órgão, em fase piloto. Fica desligado até a administração da plataforma liberar o órgão
             e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o responsável já
-            configura provedores, chaves, modelos e orçamento, e o acervo já guarda, mostra e busca documentos (sem inteligência artificial ainda); o assistente chega nas próximas atualizações.
+            configura provedores, chaves, modelos e orçamento, e o acervo guarda, mostra e busca documentos, com leitura, classificação e ementa pela inteligência artificial quando o órgão escolhe os modelos; o assistente chega nas próximas atualizações.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             <FeatureCard
@@ -370,7 +370,10 @@ export default function Help() {
                 "Se o mesmo arquivo já estiver no acervo, o SIGO avisa e só envia com Enviar mesmo assim",
                 "Busque por palavras do título ou do texto inteiro (sem se preocupar com acento) e filtre por coleção, tipo, etiqueta e data",
                 "Ao abrir um documento: veja no visor, leia o texto extraído, baixe o original, o PDF de leitura ou o texto em JSON, Markdown ou texto simples",
-                "Nova versão guarda a anterior, que continua baixável. Imagens e PDFs digitalizados ficam sem texto até o órgão configurar a inteligência artificial",
+                "Nova versão guarda a anterior, que continua baixável. Imagens e PDFs digitalizados só ganham texto com o leitor de imagens configurado",
+                "Aba Análise do documento: classificação, ementa e pontos relevantes feitos pela IA. Analisar agora mostra o custo estimado antes de confirmar",
+                "Quem cura revisa a classificação e a ementa; o que foi revisado fica com o nome de quem revisou e a IA não muda mais. Analisar com IA analisa em lote",
+                "Marque Não enviar à IA nos documentos que não podem ir ao provedor de IA",
                 "Restrito: só quem enviou e quem cura o acervo veem. Excluir manda à lixeira, de onde quem cura restaura ou apaga de vez",
               ]}
             />
@@ -390,6 +393,7 @@ export default function Help() {
                 "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
                 "Desligar esconde as telas e não apaga nada",
                 "Aba Acervo: tamanho máximo por arquivo, quem vê por padrão o que for enviado e quantos dias os documentos ficam na lixeira",
+                "Aba IA do acervo: escolha o leitor de imagens e o analista, ligue os pontos relevantes e a análise automática se precisar, e ajuste a taxonomia do órgão (um item por linha)",
                 "Aba Provedores e chaves: escolha o provedor, siga os passos, cole a chave e marque a ciência de que os dados vão ao provedor. A chave fica cifrada e só o final aparece. Use Testar conexão",
                 "Aba Modelos: busque os modelos no provedor e marque os que o órgão usa, conferindo o preço",
                 "Aba Orçamento: defina o valor mensal (obrigatório; sem ele nenhuma IA funciona) e, se quiser, limites por pessoa. Avisos chegam aos 50%, 80% e 100%",
