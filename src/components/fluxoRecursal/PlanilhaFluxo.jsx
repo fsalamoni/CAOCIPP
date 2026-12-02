@@ -6,6 +6,10 @@ import { exportRowsToExcel, exportRowsToPdf } from '@/lib/tableExport';
 import { campoDoCaso, dataBr, diasAte, etiquetasDoCaso, prazoDoCaso } from '@/lib/fluxoRecursal';
 import { Etiqueta, SeloPrazo, textoPrazo } from './comum';
 import { MarcarProcesso } from '@/components/secretaria/AcoesEmBloco';
+import { usePrefetchProcesso } from '@/hooks/usePrefetchProcesso';
+
+// Linhas desenhadas de cada vez: com milhares de casos, desenhar todas travava a tela.
+const LINHAS_POR_VEZ = 100;
 
 const chaveColunas = (orgId) => `fr-planilha-colunas-${orgId}`;
 const lerOcultas = (orgId) => {
@@ -75,6 +79,8 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, sele
             return ordem.asc ? r : -r;
         });
     }, [casos, ordem, colunas]);
+    const [ate, setAte] = useState(LINHAS_POR_VEZ);
+    const antecipar = usePrefetchProcesso(orgId);
     const ordenar = (id) => setOrdem((o) => (o?.id === id ? (o.asc ? { id, asc: false } : null) : { id, asc: true }));
     const exportar = (fmt) => {
         const cols = visiveis.map((c) => ({ label: c.rotulo, value: c.texto || c.valor }));
@@ -120,9 +126,9 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, sele
                         </tr>
                     </thead>
                     <tbody>
-                        {linhas.map((caso) => (
+                        {linhas.slice(0, ate).map((caso) => (
                             <tr key={caso.id} className="border-t border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
-                                onClick={() => onAbrir(caso.id)} onKeyDown={(e) => { if (e.key === 'Enter') onAbrir(caso.id); }} tabIndex={0} aria-label={`Abrir ${caso.numero}`}>
+                                onClick={() => onAbrir(caso.id)} onKeyDown={(e) => { if (e.key === 'Enter') onAbrir(caso.id); }} tabIndex={0} aria-label={`Abrir ${caso.numero}`} {...antecipar(caso.id)}>
                                 {selecao?.ativo && <td className="px-3 py-2 align-top"><MarcarProcesso selecao={selecao} p={caso} /></td>}
                                 {visiveis.map((c) => (
                                     <td key={c.id} className="px-3 py-2 align-top text-slate-800 dark:text-slate-100 max-w-[22rem]">
@@ -137,6 +143,13 @@ export default function PlanilhaFluxo({ orgId, cfg, casos, estado, onAbrir, sele
                     </tbody>
                 </table>
             </div>
+            {linhas.length > ate && (
+                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+                    <span>Mostrando {ate.toLocaleString('pt-BR')} de {linhas.length.toLocaleString('pt-BR')} linhas. Busca, filtros, ordem, Excel e PDF usam todas.</span>
+                    <Button size="sm" variant="outline" onClick={() => setAte((n) => n + LINHAS_POR_VEZ * 5)}>Mostrar mais {Math.min(linhas.length - ate, LINHAS_POR_VEZ * 5)}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setAte(linhas.length)}>Mostrar todas</Button>
+                </div>
+            )}
         </div>
     );
 }

@@ -4,6 +4,7 @@ import { Lock, UserCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { STATUS_ROTULO, SeloUrgente } from './comum';
 import { unidadeComOrgao } from '@/lib/orgaos';
+import { usePrefetchProcesso } from '@/hooks/usePrefetchProcesso';
 
 // Linha de processo, a mesma em Meu trabalho, Caixa da unidade, Mesa de decisão e Todos.
 // Lê-se de cima para baixo como a capa: número, assunto, de quem é (tipo e partes),
@@ -40,6 +41,7 @@ function ultimoProcesso(orgId) {
 export default function LinhaProcesso({ p, estado, orgId, hoje, selos = null, acoes = null, oculta = {}, tempo = false }) {
     const [params] = useSearchParams();
     const ref = useRef(null);
+    const antecipar = usePrefetchProcesso(orgId);
     const destino = new URLSearchParams(params);
     destino.set('p', p.id);
     const vencido = p.proximo_vencimento && p.proximo_vencimento < hoje;
@@ -60,7 +62,7 @@ export default function LinhaProcesso({ p, estado, orgId, hoje, selos = null, ac
     }, []);
 
     return (
-        <div ref={ref} data-processo={p.id}
+        <div ref={ref} data-processo={p.id} {...antecipar(p.id)}
             // A linha inteira abre o processo; selecionar texto (copiar o número) não abre.
             onClick={(e) => {
                 if (e.defaultPrevented || e.target.closest?.('a,button,[data-copiavel]') || window.getSelection()?.toString()) return;

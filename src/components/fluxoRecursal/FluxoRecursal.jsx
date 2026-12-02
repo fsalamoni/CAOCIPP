@@ -54,8 +54,12 @@ export default function FluxoRecursal({ organization, vista }) {
     const casosQ = useQuery({
         queryKey: ['sec-processos', orgId, 'fluxo', verArquivados],
         queryFn: () => secProcesso(orgId, 'listarFluxo', verArquivados ? { arquivados: true } : {}),
-        enabled: ativo && !!estado?.enabled && !procId,
+        // Junto com o estado, não depois dele (o órgão já diz se o módulo está ligado): uma ida
+        // ao servidor a menos ao abrir. Fica no cache por 30 min: voltar de um caso ou de outra
+        // aba mostra a lista na hora e atualiza por trás.
+        enabled: ativo && !procId,
         staleTime: 15000,
+        gcTime: 30 * 60 * 1000,
     });
     const [busca, setBusca] = useState('');
     const [filtros, setFiltros] = useState([]);
