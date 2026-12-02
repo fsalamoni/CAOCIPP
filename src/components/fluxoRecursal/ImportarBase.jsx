@@ -66,7 +66,9 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
     };
     const mudaAba = (i, parcial) => setAbas((l) => l.map((a, j) => (j === i ? { ...a, ...parcial } : a)));
 
-    const casos = useMemo(() => (abas ? consolidar(abas.filter((a) => a.usar)) : []), [abas]);
+    // Vale a data mais recente: as colunas dos campos de data (e as que têm "data" no nome) datam cada linha.
+    const camposData = useMemo(() => campos.filter((c) => c.tipo === 'data').map((c) => c.id), [campos]);
+    const casos = useMemo(() => (abas ? consolidar(abas.filter((a) => a.usar), camposData) : []), [abas, camposData]);
     // Coluna "Fase no fluxo" (nome de fase ou "Arquivar…") decide o caso; as situações da planilha valem para os demais.
     const pelaFase = useMemo(() => casos.filter((c) => c.fases.some((f) => sugerirFase(fases, f))), [casos, fases]);
     const situacoes = useMemo(() => {
@@ -197,7 +199,7 @@ export default function ImportarBase({ orgId, cfg, estado, onFechar }) {
 
                         {abas && (
                             <Passo titulo="1. Abas e colunas">
-                                <p className="text-sm text-slate-600 dark:text-slate-300">Marque as abas que entram. Na ordem das abas, o primeiro valor de cada dado vale.</p>
+                                <p className="text-sm text-slate-600 dark:text-slate-300">Marque as abas que entram. Quando o mesmo processo aparece mais de uma vez, vale a linha de <strong>data mais recente</strong> (pelas colunas de data), seja qual for a aba; as linhas mais antigas ficam no histórico do caso, em ordem cronológica.</p>
                                 <ul className="space-y-2">
                                     {abas.map((a, i) => (
                                         <li key={a.sheetName} className="rounded-md border border-slate-200 dark:border-slate-700 p-2 space-y-2">

@@ -58,6 +58,11 @@ export default function Help() {
             title="Acompanhar Status"
             description="O status dos processos é calculado automaticamente baseado nas datas preenchidas. Acompanhe no dashboard."
           />
+          <HelpItem
+            number="5"
+            title="Importar planilhas: vale a data mais recente"
+            description="Em toda importação (Jurimetria, Panorama, Consultas, Expedientes, Parcerias e a base do Fluxo Recursal), quando o mesmo registro aparece mais de uma vez, na planilha ou já no SIGO, fica valendo a informação de data mais recente, não a da última planilha enviada. As linhas de data mais antiga, mesmo que cheguem depois, entram no histórico do registro como fatos anteriores e só completam o que estiver vazio. Exemplo: júri remarcado em maio e realizado em agosto fica realizado em agosto, com a remarcação no histórico de datas, em qualquer ordem de importação. Reimportar a mesma planilha não repete nada."
+          />
         </CardContent>
       </Card>
 
@@ -318,7 +323,7 @@ export default function Help() {
                 "O cartão mostra os dados escolhidos pelo órgão, o prazo com a cor da faixa (vencido, poucos dias) e as etiquetas, como Réu preso",
                 "Filtros: Comigo, Prazo próximo, Vencidos, Urgentes, etiqueta e unidade; a busca procura número, processo e resumo",
                 "Planilha: os mesmos casos em linhas, ordenáveis por qualquer coluna, com colunas que você mostra ou esconde e exportação em Excel e PDF",
-                "Importar: traga casos de uma planilha (Excel, CSV ou ODS). Casos com o mesmo processo e a mesma data de envio de um já cadastrado ficam de fora",
+                "Importar: traga casos de uma planilha (Excel, CSV ou ODS). Casos com o mesmo processo e a mesma data de envio de um já cadastrado ficam de fora. Na Importar a base, o mesmo processo em várias linhas fica com a de data mais recente; as outras vão ao histórico do caso",
                 "Gestor da unidade: marque vários casos (caixa na linha, no cartão ou no cabeçalho da coluna) e aplique o mesmo ato a todos: atribuir, remeter, avançar, sobrestar, arquivar, reativar ou urgência. Os que não podem ficam de fora, com o motivo",
               ]}
             />

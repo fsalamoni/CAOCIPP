@@ -13,6 +13,7 @@
 | [FEATURES_REFERENCE.md](./FEATURES_REFERENCE.md) | Funcionalidades comuns: órgãos, membros, Painel Administrativo, métricas, páginas personalizadas, automação, administração da plataforma, feature flags |
 | [ADMIN_PLATAFORMA.md](./ADMIN_PLATAFORMA.md) | Guia prático da Administração da plataforma (super-admin): como se achar e para que serve cada seção |
 | [GLOSSARY.md](./GLOSSARY.md) | Termos de negócio, técnicos e siglas |
+| [IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md) | Regra de todas as importações de planilha: a data mais recente prevalece, as mais antigas viram fatos anteriores |
 | [CHANGELOG.md](./CHANGELOG.md) | Histórico das entregas |
 
 ## Módulos

@@ -34,6 +34,25 @@ test('consolida as abas num caso por processo, com o histórico de toda linha', 
     assert.match(c.historico[1], /^Controle \(linha 2\): Processo: 50022215820238210015; Área: CV; Triagem: RECURSO; Promotor: DR GUSTAVO$/);
 });
 
+test('data mais recente vale, seja qual for a ordem das abas; as antigas ficam no histórico', () => {
+    const cols = col(['Processo', 'Data de envio', 'Situação', 'Área']);
+    // A aba mais nova vem DEPOIS: mesmo assim ela vale.
+    const antiga = { sheetName: 'Março', columns: cols, rows: [['5002221-58.2023.8.21.0015', '10/03/2026', 'ASSESSOR', 'CR']], processo: 0, mapa: { envio: 1, area: 3 }, situacao: 2, responsavel: null };
+    const nova = { sheetName: 'Junho', columns: cols, rows: [['50022215820238210015', '05/06/2026', 'RECURSO', '']], processo: 0, mapa: { envio: 1, area: 3 }, situacao: 2, responsavel: null };
+    for (const abas of [[antiga, nova], [nova, antiga]]) {
+        const [c] = consolidar(abas, ['envio']);
+        assert.equal(c.data, '2026-06-05');
+        assert.equal(c.brutos.envio, '05/06/2026', 'o dado da data mais recente vale');
+        assert.equal(c.brutos.area, 'CR', 'o que a mais recente deixou vazio vem da anterior');
+        assert.deepEqual(c.situacoes.map((s) => s.valor), ['RECURSO', 'ASSESSOR'], 'a situação mais recente decide primeiro');
+        assert.match(c.historico[0], /^10\/03\/2026, Março/, 'histórico em ordem cronológica');
+        assert.match(c.historico[1], /^05\/06\/2026, Junho/);
+    }
+    // Coluna com "data" no nome conta mesmo sem estar ligada a um campo.
+    const [c] = consolidar([nova, antiga]);
+    assert.equal(c.data, '2026-06-05');
+});
+
 test('listas: só o mesmo nome casa; o resto entra como está na planilha', () => {
     assert.equal(opcaoIgual(['Recurso especial'], 'RECURSO ESPEC IAL'), 'Recurso especial', 'maiúscula e espaço não mudam o nome');
     assert.equal(opcaoIgual(['Cível (CV)', 'Criminal (CR)'], 'CR'), '', 'sigla não vira outro nome');

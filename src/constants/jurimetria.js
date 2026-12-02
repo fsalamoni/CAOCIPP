@@ -480,12 +480,12 @@ export const JURIMETRIA_IMPORT_POLICIES = [
     {
         value: 'preserve',
         label: 'Preservar o banco (recomendado)',
-        description: 'Registros divergentes são listados como conflito e os dados já gravados permanecem intactos. Campos vazios no banco são completados com o que a planilha traz.',
+        description: 'Registros da mesma data com dados divergentes são listados como conflito e os dados já gravados permanecem intactos. Campos vazios no banco são completados com o que a planilha traz. Data mais recente sempre prevalece, sob qualquer política.',
     },
     {
         value: 'update',
         label: 'Atualizar com a planilha',
-        description: 'Registros divergentes são sobrescritos pelos dados da planilha, com registro no histórico. Campos vazios no banco também são completados.',
+        description: 'Registros da mesma data com dados divergentes são sobrescritos pelos dados da planilha, com registro no histórico. Campos vazios no banco também são completados. Data mais recente sempre prevalece, sob qualquer política.',
     },
 ];
 

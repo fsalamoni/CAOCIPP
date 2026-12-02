@@ -190,8 +190,12 @@ parte pura em `src/lib/importarBase.js`:
   situação, a da "Fase no fluxo" (opcional, cabeçalho que começa com "Fase"), a do
   responsável e a de cada dado do tipo;
 - junta as linhas num caso por processo (só os dígitos; número de 20 dígitos guardado
-  como número no Excel já vem arredondado e não serve de chave). Na ordem das abas, o
-  primeiro valor de cada dado vale; **toda linha vira uma linha de histórico**;
+  como número no Excel já vem arredondado e não serve de chave). Vale a **data mais
+  recente** ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)): as linhas de cada
+  processo são lidas da data mais recente para a mais antiga (colunas dos campos de
+  data e as que têm "data" no nome; sem data, na ordem das abas), e o primeiro valor
+  de cada dado vale, inclusive situação, fase e responsável; **toda linha vira uma
+  linha de histórico**, em ordem cronológica e com a data de cada uma;
 - a coluna "Fase no fluxo", quando tem o nome de uma fase ou "Arquivar…", decide a fase
   do caso (`sugerirFase`); nos demais casos, cada situação vira uma fase do rito ou
   "Arquivar", a primeira situação com regra decide, e há uma regra para "sem situação".

@@ -16,7 +16,11 @@ import {
     normalizeResultado,
     normalizeRealizacao,
     JURI_COMPARABLE_FIELDS,
+    JURI_CAMPOS_DA_SESSAO,
+    FatoJuri,
+    historicoDosFatos,
 } from '../shared/jurimetria';
+import { agruparPorMaisRecente, compararComAtual, dataBr } from '../shared/maisRecente';
 
 interface ImportJurisRequest {
     organizationId: string;
@@ -35,7 +39,14 @@ interface ImportJurisRequest {
     policy?: 'preserve' | 'update';
 }
 
-type RowStatus = 'novo' | 'sem_mudanca' | 'atualizacao' | 'conflito' | 'invalido';
+/**
+ * mais_recente → o processo já existe e esta linha tem data MAIS RECENTE: vira o
+ *                estado atual (sob qualquer política); o estado antigo vai ao histórico.
+ * historico    → linha de data mais antiga que o estado atual (no arquivo ou no
+ *                banco): entra como fato anterior e só completa campos vazios.
+ */
+type RowStatus = 'novo' | 'sem_mudanca' | 'atualizacao' | 'conflito' | 'mais_recente' | 'historico' | 'invalido';
+const STATUS: RowStatus[] = ['novo', 'sem_mudanca', 'atualizacao', 'conflito', 'mais_recente', 'historico', 'invalido'];
 
 interface ParsedRow {
     row: number;
@@ -52,6 +63,14 @@ interface ParsedRow {
     fills?: Array<{ field: string; current: string; incoming: string }>;
     /** Data do júri gravada antes desta importação (para o histórico). */
     currentDate?: string;
+    /** Realização gravada antes desta importação. */
+    currentRealizacao?: string;
+    /** Histórico de datas já gravado (para não repetir fatos). */
+    currentHistory?: Array<Record<string, unknown>>;
+    /** Linhas do mesmo processo no arquivo com data mais antiga (viram fatos anteriores). */
+    anteriores?: ParsedRow[];
+    /** Linha (ou "banco") que prevaleceu sobre esta, quando o status é historico. */
+    prevaleceu?: string;
     error?: string;
 }
 
@@ -274,13 +293,9 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 success: true,
                 mode,
                 total: 0,
-                counts: {
-                    novo: 0, sem_mudanca: 0, atualizacao: 0, conflito: 0, invalido: 0,
-                },
+                counts: Object.fromEntries(STATUS.map((s) => [s, 0])),
                 message: 'Arquivo vazio — nenhum júri encontrado.',
-                samples: {
-                    novo: [], sem_mudanca: [], atualizacao: [], conflito: [], invalido: [],
-                },
+                samples: Object.fromEntries(STATUS.map((s) => [s, []])),
                 corrections: [],
                 unmappedHeaders: [],
             };
@@ -311,7 +326,6 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
         // 3. Análise linha a linha --------------------------------------------
         const parsed: ParsedRow[] = [];
         const corrections: Correction[] = [];
-        const seenInFile = new Map<string, number>();
         const threshold = settings.fuzzyThreshold;
 
         const noteCorrection = (rowNum: number, field: string, from: string, to: string) => {
@@ -347,16 +361,6 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 });
                 return;
             }
-            if (seenInFile.has(numeroNorm)) {
-                parsed.push({
-                    row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
-                    numero_processo_norm: numeroNorm, core: {}, values: {},
-                    error: `Número repetido no próprio arquivo (já apareceu na linha ${seenInFile.get(numeroNorm)})`,
-                });
-                return;
-            }
-            seenInFile.set(numeroNorm, rowNum);
-
             const dataOriginal = pick('data_juri');
             const dataJuri = parseJuriDate(dataOriginal);
             // Um júri cancelado não tem data — exigi-la rejeitaria linhas
@@ -447,8 +451,25 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             });
         });
 
+        // 3b. Mesmo processo mais de uma vez no arquivo ------------------------
+        // Vale a linha de data mais recente (empate: a mais abaixo); as outras
+        // viram fatos anteriores desse júri (remarcado, cancelado...), seja qual
+        // for a ordem em que aparecem. Ver shared/maisRecente.ts.
+        for (const g of agruparPorMaisRecente(
+            parsed.filter((p) => p.status !== 'invalido'),
+            (p) => p.numero_processo_norm,
+            (p) => p.core.data_juri
+        )) {
+            if (g.anteriores.length === 0) continue;
+            g.atual.anteriores = g.anteriores;
+            for (const a of g.anteriores) {
+                a.status = 'historico';
+                a.prevaleceu = `linha ${g.atual.row}`;
+            }
+        }
+
         // 4. Confronto com o banco --------------------------------------------
-        const candidates = parsed.filter((p) => p.status !== 'invalido');
+        const candidates = parsed.filter((p) => p.status === 'novo');
         const existingByNorm = new Map<string, { id: string; data: Record<string, unknown> }>();
 
         for (let i = 0; i < candidates.length; i += LOOKUP_CHUNK) {
@@ -481,11 +502,19 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const diffs: Array<{ field: string; current: string; incoming: string }> = [];
             const fills: Array<{ field: string; current: string; incoming: string }> = [];
 
+            // Regra da data mais recente: o estado atual é o da data mais
+            // recente, não o da última planilha importada.
+            const comparacao = compararComAtual(item.core.data_juri, existing.data.data_juri);
+            const maisAntiga = comparacao === 'mais_antiga';
+
             const classify = (field: string, current: string, incoming: string) => {
                 // Célula vazia na planilha nunca apaga o que já está gravado.
                 if (!incoming) return;
+                // Dado mais antigo não mexe na sessão (data, realização,
+                // resultado, horários, observações): isso vira fato anterior.
+                if (maisAntiga && JURI_CAMPOS_DA_SESSAO.includes(field)) return;
                 if (!current) fills.push({ field, current, incoming });
-                else if (current !== incoming) diffs.push({ field, current, incoming });
+                else if (current !== incoming && !maisAntiga) diffs.push({ field, current, incoming });
             };
 
             for (const field of JURI_COMPARABLE_FIELDS) {
@@ -508,27 +537,37 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
 
             item.existingId = existing.id;
             item.currentDate = String(existing.data.data_juri ?? '').trim();
-            if (diffs.length > 0) {
+            item.currentRealizacao = normalizeRealizacao(existing.data.realizacao);
+            item.currentHistory = Array.isArray(existing.data.date_history)
+                ? existing.data.date_history as Array<Record<string, unknown>>
+                : [];
+            if (maisAntiga) {
+                // A linha inteira é um fato anterior; só completa lacunas
+                // que não são da sessão (comarca, matéria, vara...).
+                item.status = 'historico';
+                item.prevaleceu = 'registro já gravado (data mais recente)';
+                if (fills.length > 0) item.fills = fills;
+            } else if (comparacao === 'mais_recente' && (diffs.length > 0 || fills.length > 0)) {
+                item.status = 'mais_recente';
+                item.diffs = diffs;
+                item.fills = fills;
+            } else if (diffs.length > 0) {
                 item.status = 'conflito';
-                item.diffs = diffs.slice(0, 12);
+                item.diffs = diffs;
                 // Um conflito pode trazer lacunas junto; elas são aplicadas
                 // quando a linha for gravada.
-                if (fills.length > 0) item.fills = fills.slice(0, 12);
+                if (fills.length > 0) item.fills = fills;
             } else if (fills.length > 0) {
                 item.status = 'atualizacao';
-                item.fills = fills.slice(0, 12);
+                item.fills = fills;
             } else {
                 item.status = 'sem_mudanca';
             }
         }
 
-        const counts = {
-            novo: parsed.filter((p) => p.status === 'novo').length,
-            sem_mudanca: parsed.filter((p) => p.status === 'sem_mudanca').length,
-            atualizacao: parsed.filter((p) => p.status === 'atualizacao').length,
-            conflito: parsed.filter((p) => p.status === 'conflito').length,
-            invalido: parsed.filter((p) => p.status === 'invalido').length,
-        };
+        const counts = Object.fromEntries(
+            STATUS.map((s) => [s, parsed.filter((p) => p.status === s).length])
+        ) as Record<RowStatus, number>;
 
         const sampleOf = (status: RowStatus) =>
             parsed
@@ -543,8 +582,13 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                     resultado: p.core.resultado || '',
                     promotor: p.core.promotor || '',
                     realizacao: p.core.realizacao || '',
-                    diffs: p.diffs || [],
-                    fills: p.fills || [],
+                    diffs: (p.diffs || []).slice(0, 12),
+                    fills: (p.fills || []).slice(0, 12),
+                    // Fatos anteriores que esta linha leva ao histórico, e quem prevaleceu.
+                    anteriores: (p.anteriores || []).map((a) => ({
+                        row: a.row, data_juri: a.core.data_juri || '', realizacao: a.core.realizacao || '',
+                    })),
+                    prevaleceu: p.prevaleceu || '',
                     error: p.error || '',
                 }));
 
@@ -555,13 +599,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             policy: effectivePolicy,
             total: rawRows.length,
             counts,
-            samples: {
-                novo: sampleOf('novo'),
-                sem_mudanca: sampleOf('sem_mudanca'),
-                atualizacao: sampleOf('atualizacao'),
-                conflito: sampleOf('conflito'),
-                invalido: sampleOf('invalido'),
-            },
+            samples: Object.fromEntries(STATUS.map((s) => [s, sampleOf(s)])),
             corrections: corrections.slice(0, 200),
             correctionsTotal: corrections.length,
             unmappedHeaders: unmappedHeaders.slice(0, 30),
@@ -588,20 +626,44 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             action, timestamp: now.toISOString(),
         });
 
+        // Fatos anteriores de um júri: as linhas mais antigas do mesmo processo
+        // no arquivo, a própria linha quando ela é mais antiga que o banco, e o
+        // estado que estava gravado quando uma data mais recente o substitui.
+        const fatosDe = (item: ParsedRow): FatoJuri[] => {
+            const linha = (p: ParsedRow): FatoJuri => ({
+                data: p.core.data_juri || '',
+                realizacao: normalizeRealizacao(p.core.realizacao),
+                origem: `"${sourceLabel}", linha ${p.row}`,
+            });
+            const fatos = (item.anteriores || []).map(linha);
+            if (item.status === 'historico' && item.existingId) fatos.push(linha(item));
+            if (item.status === 'mais_recente' && item.existingId) {
+                fatos.push({
+                    data: item.currentDate || '',
+                    realizacao: normalizeRealizacao(item.currentRealizacao),
+                    origem: 'registro anterior no SIGO',
+                });
+            }
+            return fatos;
+        };
+        const dataAtualDe = (item: ParsedRow) =>
+            item.status === 'historico' || item.status === 'sem_mudanca'
+            || (item.status === 'conflito' && effectivePolicy !== 'update')
+                ? (item.currentDate || '')
+                : (item.core.data_juri || '');
+
         const toCreate = parsed.filter((p) => p.status === 'novo');
         // Enriquecimento (preencher campos VAZIOS) é sempre aplicado: não
         // sobrescreve nada e a alternativa seria descartar informação que a
-        // planilha tem e o banco não. Já SOBRESCREVER valor existente continua
-        // dependendo da política do órgão.
-        const toEnrich = parsed.filter((p) => p.status === 'atualizacao');
-        const toOverwrite = effectivePolicy === 'update'
-            ? parsed.filter((p) => p.status === 'conflito')
-            : [];
-        const toUpdate = [...toEnrich, ...toOverwrite];
+        // planilha tem e o banco não. Data MAIS RECENTE prevalece sob qualquer
+        // política. Já SOBRESCREVER valor da MESMA data continua dependendo da
+        // política do órgão. Dado mais antigo vira fato anterior.
+        const toUpdate = parsed.filter((p) => !!p.existingId && p.status !== 'invalido');
 
         let created = 0;
         let updated = 0;
         let enriched = 0;
+        let fatosRegistrados = 0;
         const historyTargets: Array<{
             ref: FirebaseFirestore.DocumentReference;
             entry: ReturnType<typeof logEntryFor>;
@@ -617,8 +679,15 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             opCount = 0;
         };
 
+        const metaFato = { userId, userName, agora: now.toISOString() };
+
         for (const item of toCreate) {
             const ref = db.collection('juris').doc();
+            const fatos = historicoDosFatos(fatosDe(item), item.core.data_juri || '', [], metaFato);
+            fatosRegistrados += fatos.length;
+            const log = fatos.length > 0
+                ? [createEntry, logEntryFor(`${fatos.length} fato(s) anterior(es) de "${sourceLabel}" registrado(s) no histórico de datas`)]
+                : [createEntry];
             batch.set(ref, {
                 id: ref.id,
                 organization_id: organizationId,
@@ -633,9 +702,10 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 created_at: admin.firestore.FieldValue.serverTimestamp(),
                 updated_at: admin.firestore.FieldValue.serverTimestamp(),
                 updated_by: userId,
-                activity_log: [createEntry],
+                date_history: fatos,
+                activity_log: log,
             });
-            historyTargets.push({ ref, entry: createEntry });
+            for (const entry of log) historyTargets.push({ ref, entry });
             created += 1;
             opCount += 1;
             if (opCount >= WRITE_BATCH) await flush();
@@ -645,17 +715,31 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             if (!item.existingId) continue;
             const ref = db.collection('juris').doc(item.existingId);
 
-            // Um conflito aplicado também aproveita as lacunas da mesma linha.
-            const aplicados = item.status === 'conflito'
+            // Mais recente aplica tudo; conflito da mesma data, só se a política
+            // mandar atualizar; nos demais casos, só as lacunas.
+            const aplicaTudo = item.status === 'mais_recente'
+                || (item.status === 'conflito' && effectivePolicy === 'update');
+            const aplicados = aplicaTudo
                 ? [...(item.diffs || []), ...(item.fills || [])]
                 : (item.fills || []);
-            if (aplicados.length === 0) continue;
+            const fatos = historicoDosFatos(
+                fatosDe(item), dataAtualDe(item), item.currentHistory || [], metaFato
+            );
+            if (aplicados.length === 0 && fatos.length === 0) continue;
 
-            const rotulos = aplicados.map((d) => FIELD_LABELS[d.field] || d.field);
-            const acao = item.status === 'atualizacao'
-                ? `Dados complementados pela importação de "${sourceLabel}": ${rotulos.join(', ')}`
-                : `Dados atualizados pela importação de "${sourceLabel}": ${rotulos.join(', ')}`;
-            const entry = logEntryFor(acao);
+            const partes: string[] = [];
+            if (aplicados.length > 0) {
+                const rotulos = aplicados.map((d) => FIELD_LABELS[d.field] || d.field).join(', ');
+                partes.push(item.status === 'mais_recente'
+                    ? `Dados de data mais recente (${dataBr(item.core.data_juri)}) da importação de "${sourceLabel}" passaram a valer: ${rotulos}`
+                    : aplicaTudo
+                        ? `Dados atualizados pela importação de "${sourceLabel}": ${rotulos}`
+                        : `Dados complementados pela importação de "${sourceLabel}": ${rotulos}`);
+            }
+            if (fatos.length > 0) {
+                partes.push(`${fatos.length} fato(s) anterior(es) registrado(s) no histórico de datas`);
+            }
+            const entry = logEntryFor(partes.join(' · '));
 
             const update: Record<string, unknown> = {
                 updated_at: admin.firestore.FieldValue.serverTimestamp(),
@@ -672,26 +756,18 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 }
             }
 
-            // Mudança de data pela importação também entra no histórico de
-            // datas — a promessa é que nenhuma data se perca, venha ela do
-            // formulário ou de uma planilha.
-            const novaData = aplicados.find((d) => d.field === 'data_juri');
-            if (novaData) {
-                update.date_history = admin.firestore.FieldValue.arrayUnion({
-                    from: item.currentDate || '',
-                    to: item.core.data_juri || '',
-                    realizacao: item.core.realizacao || 'realizado',
-                    justificativa: `Importação de "${sourceLabel}"`,
-                    changed_at: now.toISOString(),
-                    user_id: userId,
-                    user_name: userName,
-                });
+            // Nenhuma data se perde: cada fato anterior vai ao histórico de datas.
+            if (fatos.length > 0) {
+                update.date_history = admin.firestore.FieldValue.arrayUnion(...fatos);
+                fatosRegistrados += fatos.length;
             }
 
             batch.update(ref, update);
             historyTargets.push({ ref, entry });
-            updated += 1;
-            if (item.status === 'atualizacao') enriched += 1;
+            if (aplicados.length > 0) {
+                updated += 1;
+                if (!aplicaTudo) enriched += 1;
+            }
             opCount += 1;
             if (opCount >= WRITE_BATCH) await flush();
         }
@@ -734,11 +810,14 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 unchanged: counts.sem_mudanca,
                 conflicts: counts.conflito,
                 invalid: counts.invalido,
+                newer: counts.mais_recente,
+                older: counts.historico,
+                prior_facts: fatosRegistrados,
                 total: rawRows.length,
             },
             timestamp: admin.firestore.FieldValue.serverTimestamp(),
         });
 
-        return { ...report, created, updated, enriched };
+        return { ...report, created, updated, enriched, fatosRegistrados };
     }
 );

@@ -107,6 +107,12 @@ diferente do arquivamento das Consultas.
 **ASSESSOR RESPONSÁVEL**. Linhas com o mesmo PGEA atualizam o registro
 existente (preferindo o que tiver a mesma data de assinatura). Um tipo fora de
 Convênio / Termo de Cooperação / Termo de Fomento é rejeitado com mensagem.
+Vale a **data mais recente** entre assinatura, termo final e aviso de
+renovação: linha mais antiga que a parceria gravada (ou que outra linha do mesmo
+PGEA no arquivo) só completa campos vazios e fica no histórico como fato
+anterior ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)). Linha da mesma
+data ou mais recente continua atualizando como antes, inclusive os campos que a
+planilha não traz (observações, extinção e aditivos voltam ao padrão).
 
 ---
 

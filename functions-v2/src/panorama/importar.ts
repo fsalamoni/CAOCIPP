@@ -12,6 +12,9 @@ import {
 } from '../shared/panoramaModulos';
 import * as XLSX from 'xlsx';
 import {
+    agruparPorMaisRecente, compararComAtual, dataBr, dataMaisRecente, soLacunas, textoDoFato,
+} from '../shared/maisRecente';
+import {
     sanitizeBaseDef,
     analyzeColumn,
     inferColumnType,
@@ -69,7 +72,9 @@ interface ImportRequest {
     policy?: 'preserve' | 'update';
 }
 
-type RowStatus = 'novo' | 'sem_mudanca' | 'atualizacao' | 'conflito' | 'invalido';
+/** mais_recente e historico: regra da data mais recente (shared/maisRecente.ts). */
+type RowStatus = 'novo' | 'sem_mudanca' | 'atualizacao' | 'conflito' | 'mais_recente' | 'historico' | 'invalido';
+const STATUS: RowStatus[] = ['novo', 'sem_mudanca', 'atualizacao', 'conflito', 'mais_recente', 'historico', 'invalido'];
 
 interface ParsedRow {
     row: number;
@@ -78,6 +83,12 @@ interface ParsedRow {
     status: RowStatus;
     error?: string;
     existingId?: string;
+    /** Data do registro gravado (a mais recente das colunas de data). */
+    dataAtual?: string;
+    /** Linhas do mesmo identificador no arquivo, de data mais antiga. */
+    anteriores?: ParsedRow[];
+    /** Quem prevaleceu sobre esta linha (status historico). */
+    prevaleceu?: string;
     diffs?: Array<{ key: string; field: string; current: string; incoming: string }>;
     fills?: Array<{ key: string; field: string; current: string; incoming: string }>;
 }
@@ -464,7 +475,6 @@ async function importar(request: CallableRequest<ImportRequest>) {
         // ---- Converte e normaliza cada linha -------------------------------
         const correcoes: Array<{ row: number; field: string; from: string; to: string }> = [];
         const parsed: ParsedRow[] = [];
-        const chavesVistas = new Map<string, number>();
 
         linhas.forEach((linha, index) => {
             const values: Record<string, string | number | boolean | null> = {};
@@ -501,22 +511,37 @@ async function importar(request: CallableRequest<ImportRequest>) {
             if (colId && !item.chave) {
                 item.status = 'invalido';
                 item.error = `Sem "${colId.label}", que é o identificador desta base`;
-            } else if (item.chave && chavesVistas.has(item.chave)) {
-                item.status = 'invalido';
-                item.error = `Identificador repetido na própria planilha (linha ${chavesVistas.get(item.chave)})`;
             } else if (Object.values(values).every((v) => v === null || v === '')) {
                 item.status = 'invalido';
                 item.error = 'Linha sem nenhum dado aproveitável';
-            } else if (item.chave) {
-                chavesVistas.set(item.chave, item.row);
             }
 
             parsed.push(item);
         });
 
+        // ---- Regra da data mais recente (shared/maisRecente.ts) -------------
+        // A "data do dado" é a mais recente entre as colunas de data da linha.
+        // O mesmo identificador repetido na planilha não é mais erro: vale a
+        // linha de data mais recente (empate: a mais abaixo) e as outras entram
+        // como fatos anteriores, que só completam campos vazios.
+        const colunasData = colunas.filter((c) => c.type === 'data');
+        const dataDaLinha = (v: Record<string, unknown>) =>
+            dataMaisRecente(...colunasData.map((c) => v[c.key]));
+        for (const g of agruparPorMaisRecente(
+            parsed.filter((p) => p.status !== 'invalido'),
+            (p) => p.chave,
+            (p) => dataDaLinha(p.values)
+        )) {
+            for (const a of g.anteriores) {
+                a.status = 'historico';
+                a.prevaleceu = `linha ${g.atual.row}`;
+            }
+            if (g.anteriores.length) g.atual.anteriores = g.anteriores;
+        }
+
         // ---- Confronta com o que já está no banco --------------------------
         if (baseId && colId) {
-            const candidatos = parsed.filter((p) => p.status !== 'invalido' && p.chave);
+            const candidatos = parsed.filter((p) => p.status === 'novo' && p.chave);
             const existentes = new Map<string, { id: string; values: Record<string, unknown> }>();
 
             // `in` aceita no máximo 30 valores por consulta.
@@ -546,8 +571,14 @@ async function importar(request: CallableRequest<ImportRequest>) {
                 //           Ganho puro: aplica sob qualquer política.
                 //   diffs → o campo TEM valor e a planilha traz outro.
                 //           Divergência: quem decide é a política do órgão.
-                const diffs: ParsedRow['diffs'] = [];
-                const fills: ParsedRow['fills'] = [];
+                //   E acima das duas, a data do dado: a linha de data mais recente
+                //   prevalece sob qualquer política; a de data mais antiga só
+                //   completa lacunas e fica registrada como fato anterior.
+                const comparacao = colunasData.length
+                    ? compararComAtual(dataDaLinha(item.values), dataDaLinha(atual.values))
+                    : 'mesma_data';
+                const diffs: NonNullable<ParsedRow['diffs']> = [];
+                const fills: NonNullable<ParsedRow['fills']> = [];
                 for (const col of colunas) {
                     if (col.key === colId.key) continue;
                     const incoming = item.values[col.key];
@@ -558,32 +589,37 @@ async function importar(request: CallableRequest<ImportRequest>) {
                     const incomingStr = String(incoming);
                     if (!currentStr) {
                         fills.push({ key: col.key, field: col.label, current: '', incoming: incomingStr });
-                    } else if (currentStr !== incomingStr) {
+                    } else if (currentStr !== incomingStr && comparacao !== 'mais_antiga') {
                         diffs.push({ key: col.key, field: col.label, current: currentStr, incoming: incomingStr });
                     }
                 }
 
                 item.existingId = atual.id;
-                if (diffs.length > 0) {
+                item.dataAtual = dataDaLinha(atual.values);
+                if (comparacao === 'mais_antiga') {
+                    item.status = 'historico';
+                    item.prevaleceu = `registro já gravado (data ${dataBr(item.dataAtual)})`;
+                    if (fills.length > 0) item.fills = fills;
+                } else if (comparacao === 'mais_recente' && (diffs.length > 0 || fills.length > 0)) {
+                    item.status = 'mais_recente';
+                    item.diffs = diffs;
+                    item.fills = fills;
+                } else if (diffs.length > 0) {
                     item.status = 'conflito';
-                    item.diffs = diffs.slice(0, 12);
-                    if (fills.length > 0) item.fills = fills.slice(0, 12);
+                    item.diffs = diffs;
+                    if (fills.length > 0) item.fills = fills;
                 } else if (fills.length > 0) {
                     item.status = 'atualizacao';
-                    item.fills = fills.slice(0, 12);
+                    item.fills = fills;
                 } else {
                     item.status = 'sem_mudanca';
                 }
             }
         }
 
-        const counts = {
-            novo: parsed.filter((p) => p.status === 'novo').length,
-            sem_mudanca: parsed.filter((p) => p.status === 'sem_mudanca').length,
-            atualizacao: parsed.filter((p) => p.status === 'atualizacao').length,
-            conflito: parsed.filter((p) => p.status === 'conflito').length,
-            invalido: parsed.filter((p) => p.status === 'invalido').length,
-        };
+        const counts = Object.fromEntries(
+            STATUS.map((s) => [s, parsed.filter((p) => p.status === s).length])
+        ) as Record<RowStatus, number>;
 
         const sampleOf = (status: RowStatus) => parsed
             .filter((p) => p.status === status)
@@ -596,8 +632,11 @@ async function importar(request: CallableRequest<ImportRequest>) {
                     .slice(0, 4)
                     .map((c) => `${c.label}: ${p.values[c.key] ?? '—'}`)
                     .join(' · '),
-                diffs: p.diffs || [],
-                fills: p.fills || [],
+                diffs: (p.diffs || []).slice(0, 12),
+                fills: (p.fills || []).slice(0, 12),
+                data: colunasData.length ? dataDaLinha(p.values) : '',
+                anteriores: (p.anteriores || []).length,
+                prevaleceu: p.prevaleceu || '',
                 error: p.error || '',
             }));
 
@@ -610,13 +649,7 @@ async function importar(request: CallableRequest<ImportRequest>) {
             policy: politica,
             counts,
             colunas: detectadas,
-            samples: {
-                novo: sampleOf('novo'),
-                sem_mudanca: sampleOf('sem_mudanca'),
-                atualizacao: sampleOf('atualizacao'),
-                conflito: sampleOf('conflito'),
-                invalido: sampleOf('invalido'),
-            },
+            samples: Object.fromEntries(STATUS.map((s) => [s, sampleOf(s)])),
             corrections: correcoes.slice(0, 200),
             correctionsTotal: correcoes.length,
         };
@@ -747,50 +780,93 @@ async function importar(request: CallableRequest<ImportRequest>) {
         };
 
         const aCriar = parsed.filter((p) => p.status === 'novo');
-        const aEnriquecer = parsed.filter((p) => p.status === 'atualizacao');
-        const aSobrescrever = politica === 'update'
-            ? parsed.filter((p) => p.status === 'conflito')
-            : [];
+        // Todo registro que já existe passa por aqui: mesmo sem campo a mudar,
+        // pode haver fato anterior a registrar no histórico.
+        const aAtualizar = parsed.filter((p) => !!p.existingId && p.status !== 'invalido');
 
         let criados = 0;
         let enriquecidos = 0;
         let atualizados = 0;
+        let fatosRegistrados = 0;
+
+        // Fatos anteriores (regra da data mais recente): cada linha de data mais
+        // antiga fica no histórico do registro com os valores que trazia.
+        const rotuloDe = (key: string) => colunas.find((c) => c.key === key)?.label || key;
+        const fatoDaLinha = (p: ParsedRow) => textoDoFato(
+            `${fileName || 'planilha'}, linha ${p.row}`,
+            dataDaLinha(p.values),
+            colunas.filter((c) => c.key !== colId?.key).map((c) => [c.label, p.values[c.key]])
+        );
+        const fatosDe = (item: ParsedRow): string[] => {
+            const fatos = (item.anteriores || []).map(fatoDaLinha);
+            if (item.status === 'historico') fatos.push(fatoDaLinha(item));
+            if (item.status === 'mais_recente' && (item.diffs || []).length > 0) {
+                // O que estava gravado e foi substituído pela data mais recente.
+                fatos.push(textoDoFato(
+                    'valores anteriores no SIGO',
+                    item.dataAtual,
+                    (item.diffs || []).map((d) => [rotuloDe(d.key), d.current])
+                ));
+            }
+            return fatos;
+        };
+        const jaRegistrados = new Map<string, Set<string>>();
+        if (aAtualizar.length) {
+            for (let i = 0; i < aAtualizar.length; i += 30) {
+                const ids = aAtualizar.slice(i, i + 30).map((p) => p.existingId!);
+                const snap = await db.collection('panoramaRegistros')
+                    .where(admin.firestore.FieldPath.documentId(), 'in', ids).get();
+                snap.docs.forEach((d) => jaRegistrados.set(d.id, new Set(
+                    (Array.isArray(d.data().activity_log) ? d.data().activity_log : [])
+                        .map((e: { action?: string }) => String(e?.action || ''))
+                )));
+            }
+        }
 
         // Criação
         for (const chunk of lotes(aCriar, tamanhoLinha)) {
             const batch = db.batch();
             for (const item of chunk) {
+                // As linhas mais antigas do mesmo identificador completam o que a
+                // mais recente deixou vazio, e ficam registradas como fatos.
+                let values = { ...item.values };
+                for (const a of item.anteriores || []) {
+                    values = { ...values, ...soLacunas(values, a.values, Object.keys(a.values)) } as typeof values;
+                }
+                const fatos = fatosDe(item);
+                fatosRegistrados += fatos.length;
                 batch.set(db.collection('panoramaRegistros').doc(), {
                     organization_id: organizationId,
                     base_id: alvoBaseId,
                     chave_norm: item.chave,
-                    values: item.values,
+                    values,
                     source: 'import',
                     imported_from: fileName,
                     created_by: userId,
                     created_at: admin.firestore.FieldValue.serverTimestamp(),
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                     updated_by: userId,
-                    activity_log: [{
-                        ...logBase,
-                        action: `Importado de ${fileName || 'planilha'}`,
-                    }],
+                    activity_log: [
+                        { ...logBase, action: `Importado de ${fileName || 'planilha'}` },
+                        ...fatos.map((action) => ({ ...logBase, action })),
+                    ],
                 });
                 criados += 1;
             }
             await batch.commit();
         }
 
-        // Enriquecimento e sobrescrita
-        const aAtualizar = [...aEnriquecer, ...aSobrescrever];
+        // Atualização: data mais recente aplica tudo; mesma data, conforme a
+        // política; enriquecimento e dado mais antigo, só as lacunas.
         for (const chunk of lotes(aAtualizar, tamanhoLinha)) {
             const batch = db.batch();
             for (const item of chunk) {
                 if (!item.existingId) continue;
-                // Enriquecimento aplica só as lacunas; sobrescrita aplica tudo.
-                const campos = item.status === 'atualizacao'
-                    ? (item.fills || [])
-                    : [...(item.diffs || []), ...(item.fills || [])];
+                const aplicaTudo = item.status === 'mais_recente'
+                    || (item.status === 'conflito' && politica === 'update');
+                const campos = aplicaTudo
+                    ? [...(item.diffs || []), ...(item.fills || [])]
+                    : (item.fills || []);
                 const patch: Record<string, unknown> = {};
                 for (const c of campos) {
                     // Pela CHAVE, nunca pelo rótulo: dois rótulos iguais em
@@ -798,21 +874,34 @@ async function importar(request: CallableRequest<ImportRequest>) {
                     const col = colunas.find((x) => x.key === c.key);
                     if (col) patch[`values.${col.key}`] = item.values[col.key];
                 }
-                if (Object.keys(patch).length === 0) continue;
+                const vistos = jaRegistrados.get(item.existingId) || new Set<string>();
+                const fatos = [...new Set(fatosDe(item))].filter((f) => !vistos.has(f));
+                if (Object.keys(patch).length === 0 && fatos.length === 0) continue;
 
-                const rotulos = campos.map((c) => c.field);
+                const entradas = [];
+                if (Object.keys(patch).length > 0) {
+                    const rotulos = campos.map((c) => c.field).join(', ');
+                    entradas.push({
+                        ...logBase,
+                        action: item.status === 'mais_recente'
+                            ? `Atualizado pela data mais recente (${dataBr(dataDaLinha(item.values))}) da importação de ${fileName}: ${rotulos}`
+                            : aplicaTudo
+                                ? `Atualizado pela importação de ${fileName}: ${rotulos}`
+                                : `Complementado pela importação de ${fileName}: ${rotulos}`,
+                    });
+                }
+                for (const action of fatos) entradas.push({ ...logBase, action });
+                fatosRegistrados += fatos.length;
+
                 batch.update(db.collection('panoramaRegistros').doc(item.existingId), {
                     ...patch,
                     updated_at: admin.firestore.FieldValue.serverTimestamp(),
                     updated_by: userId,
-                    activity_log: admin.firestore.FieldValue.arrayUnion({
-                        ...logBase,
-                        action: item.status === 'atualizacao'
-                            ? `Complementado pela importação de ${fileName}: ${rotulos.join(', ')}`
-                            : `Atualizado pela importação de ${fileName}: ${rotulos.join(', ')}`,
-                    }),
+                    activity_log: admin.firestore.FieldValue.arrayUnion(...entradas),
                 });
-                if (item.status === 'atualizacao') enriquecidos += 1; else atualizados += 1;
+                if (Object.keys(patch).length > 0) {
+                    if (aplicaTudo) atualizados += 1; else enriquecidos += 1;
+                }
             }
             await batch.commit();
         }
@@ -831,9 +920,11 @@ async function importar(request: CallableRequest<ImportRequest>) {
                 sem_mudanca: counts.sem_mudanca,
                 invalidos: counts.invalido,
                 politica,
+                mais_recente: counts.mais_recente,
+                fatos_anteriores: fatosRegistrados,
             },
             timestamp: admin.firestore.FieldValue.serverTimestamp(),
         });
 
-        return { ...report, baseId: alvoBaseId, criados, enriquecidos, atualizados };
+        return { ...report, baseId: alvoBaseId, criados, enriquecidos, atualizados, fatosRegistrados };
 }

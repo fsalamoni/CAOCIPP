@@ -16,11 +16,12 @@ import {
 import {
     Upload, FileSpreadsheet, Loader2, CheckCircle2, AlertTriangle, XCircle,
     RefreshCw, Info, ArrowRight, ArrowUpCircle, RotateCcw, ShieldCheck, Telescope,
+    CalendarClock, History,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { fileToBase64, fileExtension } from '@/lib/jurimetriaFile';
-import { formatNumber } from '@/lib/panoramaEngine';
+import { formatNumber, formatDateBR } from '@/lib/panoramaEngine';
 import { PANORAMA_IMPORT_POLICIES } from '@/constants/panorama';
 import { previewPanoramaImport, commitPanoramaImport } from '@/services/panoramaService';
 import PanoramaMapeamento from './PanoramaMapeamento';
@@ -58,7 +59,17 @@ const STATUS_META = {
     conflito: {
         label: 'Conflitos', icon: AlertTriangle, tone: 'text-amber-600 dark:text-amber-400',
         card: 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30',
-        hint: 'Já existem com dados diferentes.',
+        hint: 'Já existem, com a mesma data e dados diferentes.',
+    },
+    mais_recente: {
+        label: 'Data mais recente', icon: CalendarClock, tone: 'text-indigo-600 dark:text-indigo-400',
+        card: 'border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30',
+        hint: 'Trazem data mais nova: passam a valer, e os valores antigos ficam no histórico.',
+    },
+    historico: {
+        label: 'Fatos anteriores', icon: History, tone: 'text-violet-600 dark:text-violet-400',
+        card: 'border-violet-200 dark:border-violet-900 bg-violet-50/60 dark:bg-violet-950/30',
+        hint: 'Data mais antiga que a atual: ficam no histórico e só completam o que falta.',
     },
     invalido: {
         label: 'Inválidos', icon: XCircle, tone: 'text-rose-600 dark:text-rose-400',
@@ -270,11 +281,14 @@ export default function PanoramaImport({
         }
     };
 
-    const counts = report?.counts
-        || { novo: 0, sem_mudanca: 0, atualizacao: 0, conflito: 0, invalido: 0 };
-    const seraoGravados = counts.novo
+    const counts = report?.counts || {};
+    // Data mais recente e fato anterior são gravados sob qualquer política;
+    // só a divergência da MESMA data depende dela.
+    const seraoGravados = (counts.novo || 0)
         + (counts.atualizacao || 0)
-        + (policy === 'update' ? counts.conflito : 0);
+        + (counts.mais_recente || 0)
+        + (counts.historico || 0)
+        + (policy === 'update' ? (counts.conflito || 0) : 0);
 
     return (
         <div className="space-y-5">
@@ -515,7 +529,12 @@ export default function PanoramaImport({
                             <CardTitle className="text-base">3. O que será feito com cada linha</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                <strong>A data mais recente prevalece.</strong> O mesmo identificador repetido (na
+                                planilha ou já na base) fica com a linha de data mais recente entre as colunas de data;
+                                as linhas de data mais antiga entram no histórico do registro, mesmo que cheguem depois.
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
                                 {Object.entries(STATUS_META).map(([key, meta]) => {
                                     const Icon = meta.icon;
                                     return (
@@ -625,9 +644,15 @@ export default function PanoramaImport({
                                         </>
                                     ) : seraoGravados > 0 ? (
                                         <>
-                                            <strong>{formatNumber(counts.novo)}</strong> registro(s) novo(s)
+                                            <strong>{formatNumber(counts.novo || 0)}</strong> registro(s) novo(s)
                                             {counts.atualizacao > 0 && (
                                                 <>, <strong>{formatNumber(counts.atualizacao)}</strong> complementado(s)</>
+                                            )}
+                                            {counts.mais_recente > 0 && (
+                                                <>, <strong>{formatNumber(counts.mais_recente)}</strong> atualizado(s) pela data mais recente</>
+                                            )}
+                                            {counts.historico > 0 && (
+                                                <>, <strong>{formatNumber(counts.historico)}</strong> linha(s) de data mais antiga no histórico</>
                                             )}
                                             {policy === 'update' && counts.conflito > 0 && (
                                                 <> e <strong>{formatNumber(counts.conflito)}</strong> com valores substituídos</>
@@ -680,10 +705,11 @@ export default function PanoramaImport({
                             </>
                         ) : (
                         <>
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 text-sm">
                             <Stat label="Adicionados" value={result.criados || 0} />
                             <Stat label="Complementados" value={result.enriquecidos || 0} />
                             <Stat label="Atualizados" value={result.atualizados || 0} />
+                            <Stat label="Fatos anteriores no histórico" value={result.fatosRegistrados || 0} />
                             <Stat label="Não importados" value={(counts.invalido || 0) + (policy === 'preserve' ? (counts.conflito || 0) : 0)} />
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -732,7 +758,9 @@ function AmostraTabela({ rows, status, total }) {
                             <TableHead>
                                 {status === 'invalido' ? 'Motivo'
                                     : status === 'conflito' ? 'Divergências'
-                                        : status === 'atualizacao' ? 'Será completado com' : 'Conteúdo'}
+                                        : status === 'mais_recente' ? 'O que passa a valer (data mais recente)'
+                                            : status === 'historico' ? 'Fato anterior (fica no histórico)'
+                                                : status === 'atualizacao' ? 'Será completado com' : 'Conteúdo'}
                             </TableHead>
                         </TableRow>
                     </TableHeader>
@@ -744,7 +772,16 @@ function AmostraTabela({ rows, status, total }) {
                                 <TableCell className="text-xs">
                                     {status === 'invalido' ? (
                                         <span className="text-rose-600 dark:text-rose-400">{row.error}</span>
-                                    ) : status === 'conflito' ? (
+                                    ) : status === 'historico' ? (
+                                        <span className="text-slate-600 dark:text-slate-300">
+                                            {row.data ? `Data ${formatDateBR(row.data)}. ` : ''}{row.resumo}
+                                            {row.prevaleceu && (
+                                                <span className="block text-[11px] text-violet-700 dark:text-violet-300">
+                                                    Prevaleceu: {row.prevaleceu}
+                                                </span>
+                                            )}
+                                        </span>
+                                    ) : status === 'conflito' || status === 'mais_recente' ? (
                                         <ul className="space-y-0.5">
                                             {(row.diffs || []).map((d, k) => (
                                                 <li key={`${d.field}-${k}`}>

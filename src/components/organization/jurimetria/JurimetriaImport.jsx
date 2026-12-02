@@ -16,6 +16,7 @@ import {
 import {
     Upload, FileSpreadsheet, Loader2, CheckCircle2, AlertTriangle, XCircle,
     RefreshCw, Info, ShieldCheck, ArrowRight, RotateCcw, ArrowUpCircle,
+    CalendarClock, History,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
@@ -45,7 +46,17 @@ const STATUS_META = {
     conflito: {
         label: 'Conflitos', icon: AlertTriangle, tone: 'text-amber-600 dark:text-amber-400',
         card: 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30',
-        hint: 'Já estão na base com dados diferentes.',
+        hint: 'Já estão na base, com a mesma data e dados diferentes.',
+    },
+    mais_recente: {
+        label: 'Data mais recente', icon: CalendarClock, tone: 'text-indigo-600 dark:text-indigo-400',
+        card: 'border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30',
+        hint: 'A planilha traz data mais nova: passa a valer, e a anterior vai ao histórico.',
+    },
+    historico: {
+        label: 'Fatos anteriores', icon: History, tone: 'text-violet-600 dark:text-violet-400',
+        card: 'border-violet-200 dark:border-violet-900 bg-violet-50/60 dark:bg-violet-950/30',
+        hint: 'Data mais antiga que a atual: entra no histórico de datas, sem mudar o júri.',
     },
     invalido: {
         label: 'Inválidos', icon: XCircle, tone: 'text-rose-600 dark:text-rose-400',
@@ -53,6 +64,8 @@ const STATUS_META = {
         hint: 'Não podem ser importados. Corrija na planilha.',
     },
 };
+
+const REALIZACAO_TEXTO = { realizado: 'Realizado', redesignado: 'Redesignado (remarcado)', cancelado: 'Cancelado' };
 
 const FIELD_LABELS = {
     data_juri: 'Data do júri',
@@ -171,13 +184,16 @@ export default function JurimetriaImport({ organization, settings, onImported })
         }
     };
 
-    const counts = report?.counts
-        || { novo: 0, sem_mudanca: 0, atualizacao: 0, conflito: 0, invalido: 0 };
+    const counts = report?.counts || {};
     // Enriquecer é ganho puro (preenche o que estava vazio) e acontece com
-    // qualquer política; sobrescrever um valor divergente depende da política.
-    const seraoGravados = counts.novo
+    // qualquer política; a data mais recente sempre prevalece e o fato mais
+    // antigo sempre vai ao histórico. Só o valor divergente da MESMA data
+    // depende da política.
+    const seraoGravados = (counts.novo || 0)
         + (counts.atualizacao || 0)
-        + (policy === 'update' ? counts.conflito : 0);
+        + (counts.mais_recente || 0)
+        + (counts.historico || 0)
+        + (policy === 'update' ? (counts.conflito || 0) : 0);
     const busy = analyzing || committing;
 
     return (
@@ -251,6 +267,16 @@ export default function JurimetriaImport({ organization, settings, onImported })
                         </AlertDescription>
                     </Alert>
 
+                    <Alert>
+                        <CalendarClock className="w-4 h-4" />
+                        <AlertDescription className="text-xs">
+                            <strong>A data mais recente prevalece.</strong> Quando o mesmo processo aparece mais de uma
+                            vez (na planilha ou já na base), o júri fica com a informação da data mais recente, não com a
+                            da última planilha importada. As datas mais antigas (júri remarcado, cancelado) entram como
+                            fatos anteriores no histórico de datas do júri, mesmo que a planilha delas chegue depois.
+                        </AlertDescription>
+                    </Alert>
+
                     {analyzing && (
                         <div className="space-y-2">
                             <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
@@ -278,7 +304,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
                                 {Object.entries(STATUS_META).map(([key, meta]) => {
                                     const Icon = meta.icon;
                                     return (
@@ -398,10 +424,18 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 <p className="text-sm text-slate-500 dark:text-slate-400">
                                     {seraoGravados > 0 ? (
                                         <>
-                                            <strong>{formatNumber(counts.novo)}</strong> júri(s) novo(s) serão adicionados
+                                            <strong>{formatNumber(counts.novo || 0)}</strong> júri(s) novo(s) serão adicionados
                                             {counts.atualizacao > 0 && (
                                                 <>, <strong>{formatNumber(counts.atualizacao)}</strong> serão
                                                 complementados com os dados que faltavam</>
+                                            )}
+                                            {counts.mais_recente > 0 && (
+                                                <>, <strong>{formatNumber(counts.mais_recente)}</strong> passam a
+                                                valer pela data mais recente</>
+                                            )}
+                                            {counts.historico > 0 && (
+                                                <>, <strong>{formatNumber(counts.historico)}</strong> linha(s) de data
+                                                mais antiga entram como fatos anteriores</>
                                             )}
                                             {policy === 'update' && counts.conflito > 0 && (
                                                 <> e <strong>{formatNumber(counts.conflito)}</strong> terão os valores
@@ -438,10 +472,11 @@ export default function JurimetriaImport({ organization, settings, onImported })
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
                             <Stat label="Adicionados" value={result.created || 0} />
                             <Stat label="Complementados" value={result.enriched || 0} />
                             <Stat label="Atualizados" value={result.updated || 0} />
+                            <Stat label="Fatos anteriores no histórico" value={result.fatosRegistrados || 0} />
                             <Stat label="Sem mudança" value={counts.sem_mudanca || 0} />
                             <Stat label="Não importados" value={(counts.invalido || 0) + (policy === 'preserve' ? (counts.conflito || 0) : 0)} />
                         </div>
@@ -490,6 +525,14 @@ function SampleTable({ rows, status, total }) {
                                 <TableHead>Motivo</TableHead>
                             ) : status === 'conflito' ? (
                                 <TableHead>Divergências</TableHead>
+                            ) : status === 'mais_recente' ? (
+                                <TableHead>O que passa a valer (data mais recente)</TableHead>
+                            ) : status === 'historico' ? (
+                                <>
+                                    <TableHead>Data</TableHead>
+                                    <TableHead>Situação</TableHead>
+                                    <TableHead>Prevaleceu</TableHead>
+                                </>
                             ) : status === 'atualizacao' ? (
                                 <TableHead>Dados que serão completados</TableHead>
                             ) : (
@@ -508,7 +551,13 @@ function SampleTable({ rows, status, total }) {
                                 <TableCell className="text-xs font-mono">{row.numero_processo || '—'}</TableCell>
                                 {status === 'invalido' ? (
                                     <TableCell className="text-xs text-rose-600 dark:text-rose-400">{row.error}</TableCell>
-                                ) : status === 'conflito' ? (
+                                ) : status === 'historico' ? (
+                                    <>
+                                        <TableCell className="text-xs">{row.data_juri ? formatDateBR(row.data_juri) : 'sem data'}</TableCell>
+                                        <TableCell className="text-xs">{REALIZACAO_TEXTO[row.realizacao] || row.realizacao || '—'}</TableCell>
+                                        <TableCell className="text-xs text-slate-500 dark:text-slate-400">{row.prevaleceu || '—'}</TableCell>
+                                    </>
+                                ) : status === 'conflito' || status === 'mais_recente' ? (
                                     <TableCell className="text-xs">
                                         <ul className="space-y-0.5">
                                             {(row.diffs || []).map((d, i) => (
@@ -542,7 +591,14 @@ function SampleTable({ rows, status, total }) {
                                     </TableCell>
                                 ) : (
                                     <>
-                                        <TableCell className="text-xs">{formatDateBR(row.data_juri)}</TableCell>
+                                        <TableCell className="text-xs">
+                                            {formatDateBR(row.data_juri)}
+                                            {(row.anteriores || []).length > 0 && (
+                                                <span className="block text-[11px] text-violet-700 dark:text-violet-300">
+                                                    + {row.anteriores.length} data(s) anterior(es) ao histórico
+                                                </span>
+                                            )}
+                                        </TableCell>
                                         <TableCell className="text-xs">{row.comarca || '—'}</TableCell>
                                         <TableCell className="text-xs">{row.resultado || '—'}</TableCell>
                                     </>

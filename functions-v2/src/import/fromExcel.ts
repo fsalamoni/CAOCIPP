@@ -5,15 +5,26 @@ import { calculateStatus } from '../shared/status';
 import { formatPersonName } from '../shared/normalization';
 import { historyEntryId } from '../shared/history';
 import { vinculoBloqueado } from '../shared/vinculo';
+import { decidirLinha, mensagemDaRegra } from '../shared/maisRecente';
 
 interface ImportExcelRequest {
     organizationId: string;
     fileData: string; // Base64
 }
 
+/** Colunas de data da consulta: a mais recente é a "data do dado" (shared/maisRecente.ts). */
+const DATAS_DA_CONSULTA = [
+    'entry_date', 'distribution_date', 'analysis_start_date',
+    'review_submission_date', 'review_return_date', 'archived_date',
+];
+
 interface ImportStats {
     created: number;
     updated: number;
+    /** Linhas que valeram por ter data mais recente que a gravada. */
+    newer: number;
+    /** Linhas de data mais antiga: só completaram lacunas e ficaram no histórico. */
+    older: number;
     errors: number;
     errorDetails: Array<{
         row: number;
@@ -121,9 +132,14 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
             const stats: ImportStats = {
                 created: 0,
                 updated: 0,
+                newer: 0,
+                older: 0,
                 errors: 0,
                 errorDetails: []
             };
+            // Registros já gravados nesta importação, por chave (a mesma consulta
+            // repetida no arquivo é comparada com a linha anterior, não duplicada).
+            const vistos = new Map<string, { ref: FirebaseFirestore.DocumentReference; dados: Record<string, any> }>();
 
             // Process in chunks to balance parallelism and Firestore limits
             for (let i = 0; i < rows.length; i += lookupBatchSize) {
@@ -211,8 +227,17 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
 
                     try {
                         const { row, processNumber, entryDate, consultantVal, locationVal, objectVal, existingDoc } = res;
-                        const isUpdate = !!existingDoc;
-                        const processRef = isUpdate ? existingDoc!.ref : db.collection('processes').doc();
+                        // A mesma consulta pode vir mais de uma vez no arquivo: o
+                        // registro atual é o que esta importação já gravou antes.
+                        const chave = `${processNumber}|${entryDate || ''}`;
+                        const jaNestaImportacao = vistos.get(chave);
+                        const base = jaNestaImportacao
+                            ? jaNestaImportacao.dados
+                            : existingDoc ? (existingDoc.data() || {}) : null;
+                        const isUpdate = !!base;
+                        const processRef = jaNestaImportacao
+                            ? jaNestaImportacao.ref
+                            : existingDoc ? existingDoc.ref : db.collection('processes').doc();
 
                         const processData: any = {
                             organization_id: organizationId,
@@ -295,10 +320,23 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
                             status: 'Status',
                         };
 
+                        // Regra da data mais recente (shared/maisRecente.ts): a linha
+                        // de data mais antiga que o registro atual só completa lacunas
+                        // e fica como fato anterior; a mais recente (ou da mesma data) vale.
+                        const decisao = decidirLinha(base, processData, {
+                            camposData: DATAS_DA_CONSULTA,
+                            rotulos: fieldLabels,
+                            origem: `planilha, linha ${res.rowIndex + 2}`,
+                        });
+
                         let importAction = '';
-                        if (isUpdate) {
+                        if (decisao.modo === 'lacunas') {
+                            const completados = Object.keys(decisao.patch).map((k) => fieldLabels[k] || k);
+                            importAction = `Linha de data mais antiga que a atual: não alterou o estado atual`
+                                + (completados.length ? `; completou ${completados.join(', ')}` : '');
+                        } else if (isUpdate) {
                             // Compare old vs new to list exactly what changed
-                            const oldData = existingDoc!.data() || {};
+                            const oldData = base || {};
                             const changedLabels: string[] = [];
                             for (const [key, label] of Object.entries(fieldLabels)) {
                                 const oldVal = (oldData[key] ?? '').toString().trim();
@@ -316,23 +354,40 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
                             importAction = 'Processo criado via importação de planilha';
                         }
 
-                        const importLogEntry = {
+                        const logDe = (action: string) => ({
                             date: importLogDate,
                             time: importLogTime,
                             user_id: userId,
                             user_name: importUserName,
-                            action: importAction,
+                            action,
                             timestamp: importNow.toISOString(),
-                        };
+                        });
+                        const importLogEntry = logDe(importAction);
+                        const entradas = decisao.fato ? [importLogEntry, logDe(decisao.fato)] : [importLogEntry];
 
-                        if (isUpdate) {
+                        if (decisao.modo === 'lacunas') {
+                            const merged = { ...base, ...decisao.patch };
+                            batch.update(processRef, {
+                                ...decisao.patch,
+                                status: calculateStatus(merged as any),
+                                updated_at: admin.firestore.FieldValue.serverTimestamp(),
+                                last_imported_at: admin.firestore.FieldValue.serverTimestamp(),
+                                activity_log: admin.firestore.FieldValue.arrayUnion(...entradas),
+                            });
+                            vistos.set(chave, { ref: processRef, dados: merged });
+                            stats.updated++;
+                            stats.older++;
+                        } else if (isUpdate) {
                             Object.keys(processData).forEach(key => {
                                 if (processData[key] === undefined) delete processData[key];
                             });
-                            processData.activity_log = admin.firestore.FieldValue.arrayUnion(importLogEntry);
+                            vistos.set(chave, { ref: processRef, dados: { ...base, ...processData } });
+                            processData.activity_log = admin.firestore.FieldValue.arrayUnion(...entradas);
                             batch.update(processRef, processData);
                             stats.updated++;
+                            if (decisao.comparacao === 'mais_recente') stats.newer++;
                         } else {
+                            vistos.set(chave, { ref: processRef, dados: { ...processData } });
                             processData.id = processRef.id;
                             processData.created_by = userId;
                             processData.created_at = admin.firestore.FieldValue.serverTimestamp();
@@ -343,12 +398,14 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
 
                         // Dual-write aditivo: espelha a entrada no histórico (subcoleção),
                         // no mesmo batch (atômico) e com id determinístico (idempotente).
-                        batch.set(
-                            processRef.collection('history').doc(historyEntryId(importLogEntry)),
-                            { ...importLogEntry, created_at: admin.firestore.FieldValue.serverTimestamp() }
-                        );
+                        for (const entrada of entradas) {
+                            batch.set(
+                                processRef.collection('history').doc(historyEntryId(entrada)),
+                                { ...entrada, created_at: admin.firestore.FieldValue.serverTimestamp() }
+                            );
+                        }
 
-                        batchCount += 2;
+                        batchCount += 1 + entradas.length;
 
                         if (batchCount >= batchSize) {
                             await batch.commit();
@@ -393,6 +450,7 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
                 if (message) message += ', ';
                 message += `${stats.errors} erros`;
             }
+            message += mensagemDaRegra(stats);
 
             console.log(`[Import] ✅ Complete:`, {
                 total: rows.length,
@@ -405,6 +463,8 @@ export const importProcessesFromExcel = onCall<ImportExcelRequest>(
                 success: stats.errors < rows.length, // Success if at least SOME imported
                 created: stats.created,
                 updated: stats.updated,
+                newer: stats.newer,
+                older: stats.older,
                 errors: stats.errors,
                 errorDetails: stats.errorDetails.slice(0, 20), // Return max 20 error samples
                 total: rows.length,

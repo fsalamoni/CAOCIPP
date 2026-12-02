@@ -69,7 +69,9 @@ cabeçalhos como **EXPEDIENTE/NÚMERO**, **SISTEMA**, **ORIGEM**,
 **OBJETO/ASSUNTO**, **DATA DE ENTRADA**, **DISTRIBUIÇÃO**,
 **REMESSA P/ REVISÃO**, **DEVOLUÇÃO APÓS REVISÃO**, **ARQUIVAMENTO** e
 **PASTA NA REDE**. Faz upsert por número do expediente + data de entrada e
-ignora linhas vazias.
+ignora linhas vazias. Vale a **data mais recente** (a maior entre as datas da
+linha): linha mais antiga que o expediente gravado só completa campos vazios e
+fica no histórico como fato anterior ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)).
 
 ---
 

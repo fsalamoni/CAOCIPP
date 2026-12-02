@@ -9,7 +9,7 @@
 // Mantenha as chaves e os defaults em sincronia entre os dois arquivos.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.JURI_COMPARABLE_FIELDS = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
+exports.JURI_CAMPOS_DA_SESSAO = exports.JURI_COMPARABLE_FIELDS = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
 exports.normalizeRealizacao = normalizeRealizacao;
 exports.resolveRealizacaoChange = resolveRealizacaoChange;
 exports.normalizeText = normalizeText;
@@ -24,6 +24,7 @@ exports.sanitizeFieldKey = sanitizeFieldKey;
 exports.sanitizeJurimetriaSettings = sanitizeJurimetriaSettings;
 exports.resolveJurimetriaSettings = resolveJurimetriaSettings;
 exports.sanitizeJuriInput = sanitizeJuriInput;
+exports.historicoDosFatos = historicoDosFatos;
 // ----------------------------------------------------------------------------
 // Listas oficiais (origem: planilha do CAOJúri — MP/RS)
 // ----------------------------------------------------------------------------
@@ -832,4 +833,49 @@ exports.JURI_COMPARABLE_FIELDS = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
 ];
+/**
+ * Campos que descrevem a SESSÃO (mudam de uma data para outra). Um dado de data
+ * mais antiga nunca os toca; os demais (comarca, matéria, vara, promotor e
+ * colunas próprias) ele só completa quando estão vazios.
+ */
+exports.JURI_CAMPOS_DA_SESSAO = [
+    'data_juri', 'realizacao', 'resultado', 'horario_inicio', 'horario', 'observacoes',
+];
+const ROTULO_REALIZACAO = {
+    realizado: 'realizado',
+    redesignado: 'redesignado (remarcado)',
+    cancelado: 'cancelado',
+};
+/**
+ * Entradas do histórico de datas para os fatos anteriores ao estado atual.
+ * Em ordem cronológica, cada fato aponta para a data seguinte (o cancelado,
+ * para "sem data"). Fato da mesma data do estado atual é a mesma sessão e não
+ * entra; fato que o histórico já tem (mesma data e situação) também não, para
+ * que reimportar a mesma planilha não duplique nada.
+ */
+function historicoDosFatos(fatos, dataAtual, existentes, meta) {
+    const vistos = new Set((existentes || []).map((e) => `${String(e.from || '')}|${normalizeRealizacao(e.realizacao)}`));
+    const ordenados = fatos
+        .filter((f) => !(f.data && f.data === dataAtual))
+        .sort((a, b) => (a.data === b.data ? 0 : a.data < b.data ? -1 : 1));
+    const out = [];
+    ordenados.forEach((fato, i) => {
+        const chave = `${fato.data}|${fato.realizacao}`;
+        if (vistos.has(chave))
+            return;
+        vistos.add(chave);
+        const seguinte = i + 1 < ordenados.length ? ordenados[i + 1].data : dataAtual;
+        const fmt = fato.data ? fato.data.split('-').reverse().join('/') : 'sem data';
+        out.push({
+            from: fato.data,
+            to: fato.realizacao === 'cancelado' ? '' : seguinte,
+            realizacao: fato.realizacao,
+            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${ROTULO_REALIZACAO[fato.realizacao]}.`.slice(0, 1000),
+            changed_at: meta.agora,
+            user_id: meta.userId,
+            user_name: meta.userName,
+        });
+    });
+    return out;
+}
 //# sourceMappingURL=jurimetria.js.map

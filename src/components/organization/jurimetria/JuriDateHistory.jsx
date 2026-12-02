@@ -13,10 +13,13 @@ import { realizacaoMeta } from '@/constants/jurimetria';
  * quem está prestes a redesignar precisa ver quantas vezes aquilo já aconteceu.
  */
 export default function JuriDateHistory({ entries = [], compact = false, emptyHint = true }) {
-    // Mais recente primeiro: é a informação que se procura ao abrir.
+    // Mais recente primeiro: é a informação que se procura ao abrir. Fatos
+    // anteriores trazidos pela mesma importação têm o mesmo registro de hora;
+    // entre eles, vale a data do júri (mais recente primeiro).
     const ordered = React.useMemo(
         () => [...(entries || [])].sort(
             (a, b) => String(b.changed_at || '').localeCompare(String(a.changed_at || ''))
+                || String(b.from || '').localeCompare(String(a.from || ''))
         ),
         [entries]
     );
