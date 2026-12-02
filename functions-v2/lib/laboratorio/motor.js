@@ -6,6 +6,7 @@ exports.salvarChave = salvarChave;
 exports.removerChave = removerChave;
 exports.destino = destino;
 exports.bloqueioDoOrgao = bloqueioDoOrgao;
+exports.modelosDoOrgao = modelosDoOrgao;
 exports.escolher = escolher;
 exports.executarIA = executarIA;
 const firestore_1 = require("firebase-admin/firestore");
@@ -83,6 +84,18 @@ async function bloqueioDoOrgao(db, orgId) {
         || ((0, laboratorio_1.labDoOrgao)(org).ativo ? null : 'O Laboratório está desligado neste órgão.');
     return { motivo, org };
 }
+/**
+ * Modelos que o órgão pode escolher para uma tarefa: os do catálogo do órgão
+ * nos provedores com chave do órgão ou da plataforma (com autorização).
+ */
+async function modelosDoOrgao(db, orgId) {
+    var _a;
+    const [cfg, plat] = await Promise.all([lerConfig(db, orgId), lerConfig(db, labProvedores_1.DONO_PLATAFORMA)]);
+    const aut = (_a = plat.autorizacoes) === null || _a === void 0 ? void 0 : _a[orgId];
+    const usaveis = new Set([...Object.keys(cfg.provedores), ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).filter((id) => plat.provedores[id])]);
+    return Object.entries(cfg.catalogo).filter(([id]) => usaveis.has(id) && labProvedores_1.PROVEDORES[id])
+        .flatMap(([id, ms]) => ms.map((m) => (Object.assign(Object.assign({}, m), { provedor: id, provedor_nome: labProvedores_1.PROVEDORES[id].nome }))));
+}
 const dolar = async (db) => { var _a, _b; return Number((_b = (_a = (await db.collection('platformConfig').doc('custos').get()).data()) === null || _a === void 0 ? void 0 : _a.precos) === null || _b === void 0 ? void 0 : _b.dolar) || 5.4; };
 exports.dolar = dolar;
 /** Fonte da chave e o modelo do catálogo que vale para o órgão. */
@@ -126,7 +139,7 @@ async function executarIA(db, p, buscar) {
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
     let r;
     try {
-        r = await (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar);
+        r = await (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
     }
     catch (e) {
         await db.collection(exports.COL.uso).add({
@@ -182,5 +195,35 @@ async function avisarAdmins(db, orgId, fonte, nivel) {
     for (const m of alvos)
         if (m.user_email)
             await (0, email_1.sendEmail)({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+}
+/**
+ * Provedor simulado, só no emulador e só quando o teste liga `labTeste/ia_simulada`
+ * (os e2e não têm rede). Em produção `FUNCTIONS_EMULATOR` não existe e nada muda.
+ * Responde como um provedor compatível com OpenAI: transcrição fixa para imagem,
+ * análise em JSON com o primeiro item de cada lista da taxonomia para texto.
+ */
+async function provedorSimulado(db) {
+    var _a;
+    if (process.env.FUNCTIONS_EMULATOR !== 'true')
+        return undefined;
+    if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
+        return undefined;
+    return async (_url, init) => {
+        var _a, _b, _c;
+        const corpo = JSON.parse(String(init.body || '{}'));
+        const ultima = (_b = (_a = corpo.messages) === null || _a === void 0 ? void 0 : _a[corpo.messages.length - 1]) === null || _b === void 0 ? void 0 : _b.content;
+        let texto;
+        if (Array.isArray(ultima) || ((_c = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _c === void 0 ? void 0 : _c.type))
+            texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
+        else {
+            const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };
+            texto = '```json\n' + JSON.stringify({
+                classificacao: { tipo: primeiro('TIPOS'), area: primeiro('ÁREAS'), assunto: primeiro('ASSUNTOS'), natureza: primeiro('NATUREZAS') },
+                ementa: { tipo_documento: 'Parecer', numero: '12/2026', data: '2026-11-30', autor: 'Promotoria', destinatario: '', assunto: 'Análise simulada do documento', sintese: 'Síntese simulada para teste.', fundamentacao: 'Lei 8.429/1992', conclusao: 'Favorável', palavras_chave: ['simulado', 'teste'] },
+                pontos: { pessoas: [{ nome: 'Fulano de Tal', papel: 'Prefeito' }], citacoes: ['Lei 8.429/1992, art. 10'], pontos: [{ ponto: 'Dano ao erário', tratamento: 'Afastado' }] },
+            }) + '\n```';
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+    };
 }
 //# sourceMappingURL=motor.js.map

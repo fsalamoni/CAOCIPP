@@ -1,12 +1,24 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ErroIA = void 0;
+exports.conteudoPara = conteudoPara;
 exports.urlDaLista = urlDaLista;
 exports.listarModelos = listarModelos;
 exports.testarPelaLista = testarPelaLista;
 exports.chamarTexto = chamarTexto;
 const dns_1 = require("dns");
 const labProvedores_1 = require("../shared/labProvedores");
+/** Conteúdo no formato de cada API: texto puro passa igual; imagens viram o bloco de cada formato. */
+function conteudoPara(formato, c) {
+    if (typeof c === 'string')
+        return c;
+    return c.map((x) => (x.tipo === 'texto'
+        ? { type: 'text', text: x.texto }
+        : formato === 'anthropic'
+            ? { type: 'image', source: { type: 'base64', media_type: x.mime, data: x.base64 } }
+            : { type: 'image_url', image_url: { url: `data:${x.mime};base64,${x.base64}` } }));
+}
+const mensagensPara = (formato, ms) => ms.map((m) => ({ role: m.role, content: conteudoPara(formato, m.content) }));
 class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
     constructor(message, temporario) {
@@ -109,7 +121,7 @@ async function chamarTexto(d, a, buscar = fetch) {
     if (d.prov.formato === 'anthropic') {
         const r = await pedir(d, `${d.base_url}/messages`, {
             method: 'POST',
-            body: JSON.stringify(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_b = a.temperatura) !== null && _b !== void 0 ? _b : 0.3 }, (a.sistema ? { system: a.sistema } : {})), { messages: a.mensagens })),
+            body: JSON.stringify(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_b = a.temperatura) !== null && _b !== void 0 ? _b : 0.3 }, (a.sistema ? { system: a.sistema } : {})), { messages: mensagensPara('anthropic', a.mensagens) })),
         }, buscar, 120000);
         return {
             texto: (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''),
@@ -122,7 +134,7 @@ async function chamarTexto(d, a, buscar = fetch) {
         method: 'POST',
         body: JSON.stringify({
             model: a.modelo, max_tokens: max, temperature: (_e = a.temperatura) !== null && _e !== void 0 ? _e : 0.3, stream: false,
-            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...a.mensagens],
+            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
         }),
     }, buscar, 120000);
     return {

@@ -1,0 +1,351 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import ErroQuery from '@/components/secretaria/ErroQuery';
+import { toast } from 'sonner';
+import { Loader2, Pencil, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { labAcervo } from '@/services/laboratorioService';
+
+/**
+ * IA no acervo (docs/LABORATORIO.md, etapa 4): aba Análise do documento,
+ * análise em lote com estimativa, aviso da fila e configuração.
+ */
+
+const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
+const reais = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const ROTULOS_CLASSIF = { tipo: 'Tipo', area: 'Área', assunto: 'Assunto', natureza: 'Natureza' };
+const LISTA_DA_CLASSIF = { tipo: 'tipos', area: 'areas', assunto: 'assuntos', natureza: 'naturezas' };
+const CAMPOS_EMENTA = [
+    ['tipo_documento', 'Tipo de documento'], ['numero', 'Número'], ['data', 'Data'], ['autor', 'Autor'], ['destinatario', 'Destinatário'],
+    ['assunto', 'Assunto'], ['sintese', 'Síntese'], ['fundamentacao', 'Fundamentação'], ['conclusao', 'Conclusão'],
+];
+const LONGOS = new Set(['sintese', 'fundamentacao', 'conclusao']);
+
+/** Selo da situação da IA de um documento. */
+export function SeloIA({ ia, situacoes }) {
+    const s = ia?.situacao;
+    if (!s) return null;
+    const cor = s === 'concluido' ? 'text-emerald-700 dark:text-emerald-300' : s === 'erro' ? 'text-red-700 dark:text-red-300' : s === 'na_fila' || s === 'processando' ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400';
+    return <span className={`block text-xs ${cor}`} title={ia.erro || ia.motivo || ''}>{situacoes?.[s] || s}</span>;
+}
+
+/** Roda a fila do órgão enquanto houver documentos e a tela pedir (a rotina de 5 em 5 minutos cobre o resto). */
+export function useProcessarFila(orgId, aoMudar) {
+    const rodando = useRef(false);
+    const [restantes, setRestantes] = useState(null);
+    const processar = async () => {
+        if (rodando.current) return;
+        rodando.current = true;
+        try {
+            for (let i = 0; i < 20; i++) {
+                const r = await labAcervo(orgId, 'processar_fila');
+                setRestantes(r.restantes);
+                aoMudar?.();
+                if (!r.restantes || !r.processados) break;
+            }
+        } catch (e) {
+            toast.error(e?.message || 'A fila da IA parou. Ela segue sozinha em alguns minutos.');
+        } finally { rodando.current = false; setRestantes(null); aoMudar?.(); }
+    };
+    return { processar, restantes };
+}
+
+/** Análise em lote: escopo, estimativa de custo, confirmação e progresso. */
+export function AnaliseLoteDialog({ orgId, estado, aberto, fechar, aoMudar }) {
+    const [escopo, setEscopo] = useState('pendentes');
+    const [colecao, setColecao] = useState('');
+    const [est, setEst] = useState(null);
+    const [erro, setErro] = useState('');
+    const [ocupado, setOcupado] = useState(false);
+    const { processar, restantes } = useProcessarFila(orgId, aoMudar);
+
+    useEffect(() => {
+        if (!aberto || (escopo === 'colecao' && !colecao)) { setEst(null); return; }
+        let vivo = true;
+        setEst(null); setErro('');
+        labAcervo(orgId, 'estimar', { escopo, colecao }).then((r) => vivo && setEst(r)).catch((e) => vivo && setErro(e?.message || 'Não foi possível estimar'));
+        return () => { vivo = false; };
+    }, [aberto, escopo, colecao, orgId]);
+
+    const confirmar = async () => {
+        setOcupado(true);
+        try {
+            const r = await labAcervo(orgId, 'enfileirar', { escopo, colecao });
+            toast.success(`${r.na_fila} documento(s) na fila da IA.`);
+            aoMudar?.();
+            await processar();
+            fechar();
+        } catch (e) { toast.error(e?.message || 'Não foi possível pôr na fila'); } finally { setOcupado(false); }
+    };
+
+    return (
+        <Dialog open={aberto} onOpenChange={(v) => { if (!v && !ocupado) fechar(); }}>
+            <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Analisar com IA</DialogTitle>
+                    <DialogDescription>Leitura de imagens, classificação e ementa com os modelos do órgão. O custo sai do orçamento do Laboratório, em seu nome.</DialogDescription>
+                </DialogHeader>
+                <label className="block text-sm font-medium text-slate-900 dark:text-white">Quais documentos
+                    <select className={`${SEL} mt-1`} value={escopo} onChange={(e) => setEscopo(e.target.value)} disabled={ocupado}>
+                        <option value="pendentes">Os ainda não analisados</option>
+                        <option value="todos">Todo o acervo (refaz o que não foi revisado por pessoa)</option>
+                        <option value="colecao">Uma coleção</option>
+                    </select>
+                </label>
+                {escopo === 'colecao' && (
+                    <label className="block text-sm font-medium text-slate-900 dark:text-white">Coleção
+                        <select className={`${SEL} mt-1`} value={colecao} onChange={(e) => setColecao(e.target.value)} disabled={ocupado}>
+                            <option value="">Escolha</option>
+                            {estado.colecoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                        </select>
+                    </label>
+                )}
+                {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
+                {!est && !erro && !(escopo === 'colecao' && !colecao) && <p role="status" className="text-sm text-slate-600 dark:text-slate-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Calculando a estimativa…</p>}
+                {est && (
+                    <div className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+                        <p className="text-slate-900 dark:text-white"><strong>{est.documentos}</strong> documento(s). Custo estimado: <strong>{reais(est.estimativa_brl)}</strong>.</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Estimativa pelo tamanho do texto e pelo preço do catálogo; o valor real aparece em Uso.{est.sem_preco ? ' Um dos modelos está sem preço no catálogo: a estimativa sai zero para ele.' : ''}</p>
+                    </div>
+                )}
+                {restantes !== null && <p role="status" className="text-sm text-indigo-700 dark:text-indigo-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Analisando… faltam {restantes}. Pode fechar: a fila continua sozinha.</p>}
+                <DialogFooter>
+                    <Button variant="outline" onClick={fechar}>{ocupado ? 'Fechar' : 'Cancelar'}</Button>
+                    <Button disabled={ocupado || !est?.documentos} onClick={confirmar} className="gap-1.5">
+                        {ocupado ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Sparkles className="w-4 h-4" aria-hidden />} Analisar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Revisado({ v }) {
+    if (v?.revisado) return <span className="text-xs text-emerald-700 dark:text-emerald-300">Revisado por {v.revisado.por} em {dataHora(v.revisado.em)}</span>;
+    if (v?.modelo) return <span className="text-xs text-slate-500 dark:text-slate-400">Pela IA ({v.modelo}) em {dataHora(v.em)}{v.cortado ? '; só o começo do texto coube no modelo' : ''}</span>;
+    return null;
+}
+
+/** Aba Análise do documento aberto. */
+export function AbaAnalise({ orgId, estado, doc, aoMudar }) {
+    const qc = useQueryClient();
+    const a = doc.analise || {};
+    const tax = estado.ia.taxonomia;
+    const [edicao, setEdicao] = useState(null);
+    const [est, setEst] = useState(null);
+    const [ocupado, setOcupado] = useState('');
+    const { processar } = useProcessarFila(orgId, () => { qc.invalidateQueries({ queryKey: ['lab-acervo-doc', orgId, doc.id] }); aoMudar?.(); });
+    const configurado = estado.ia.leitura || estado.ia.analise;
+    const situacao = a.ia?.situacao;
+    const naFila = situacao === 'na_fila' || situacao === 'processando';
+
+    const estimar = async () => {
+        setOcupado('estimar');
+        try { setEst(await labAcervo(orgId, 'estimar', { escopo: 'doc', id: doc.id })); } catch (e) { toast.error(e?.message || 'Não foi possível estimar'); } finally { setOcupado(''); }
+    };
+    const analisar = async () => {
+        setOcupado('analisar');
+        try { await labAcervo(orgId, 'enfileirar', { escopo: 'doc', id: doc.id }); setEst(null); await processar(); } catch (e) { toast.error(e?.message || 'Não foi possível analisar'); } finally { setOcupado(''); }
+    };
+    const salvar = async () => {
+        setOcupado('salvar');
+        try {
+            const valor = edicao.tipo === 'ementa' ? { ...edicao.valor, palavras_chave: String(edicao.valor.palavras_chave || '').split(',').map((x) => x.trim()).filter(Boolean) } : edicao.valor;
+            await labAcervo(orgId, 'revisar', { id: doc.id, tipo: edicao.tipo, valor });
+            toast.success('Revisão salva. A IA não muda mais esta parte.');
+            setEdicao(null);
+            await qc.invalidateQueries({ queryKey: ['lab-acervo-doc', orgId, doc.id] });
+            aoMudar?.();
+        } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setOcupado(''); }
+    };
+
+    const c = a.classificacao;
+    const e = a.ementa;
+    const p = a.pontos;
+    return (
+        <div className="space-y-4 text-sm">
+            <section className="rounded-md border border-slate-200 p-3 dark:border-slate-700">
+                <p className="font-medium text-slate-900 dark:text-white">{situacao ? estado.ia.situacoes[situacao] : 'Ainda não passou pela IA'}</p>
+                {a.ia?.erro && <p className="text-red-700 dark:text-red-300">{a.ia.erro}</p>}
+                {a.ia?.motivo && <p className="text-slate-600 dark:text-slate-300">{a.ia.motivo}</p>}
+                {Object.values(a.ia?.passos || {}).filter((x) => x.situacao !== 'feito').map((x, i) => <p key={i} className="text-slate-600 dark:text-slate-300">{x.motivo}</p>)}
+                {a.ia?.atualizado_em && <p className="text-xs text-slate-500 dark:text-slate-400">Última análise em {dataHora(a.ia.atualizado_em)}{a.ia.pedido_por ? `, pedida por ${a.ia.pedido_por}` : ''}; custo {reais(a.ia.custo_brl)}.</p>}
+                {doc.sem_ia && <p className="text-slate-600 dark:text-slate-300">Este documento está marcado para não ir à IA.</p>}
+                {!configurado && <p className="text-slate-600 dark:text-slate-300">O órgão ainda não escolheu os modelos da IA do acervo (Painel Administrativo › Laboratório › IA do acervo). Sem isso, nada é analisado.</p>}
+                {doc.pode_editar && configurado && !doc.sem_ia && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {est ? (
+                            <>
+                                <span className="text-slate-700 dark:text-slate-200">Custo estimado: {reais(est.estimativa_brl)}</span>
+                                <Button size="sm" disabled={!!ocupado} onClick={analisar}>{ocupado === 'analisar' && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Confirmar</Button>
+                                <Button size="sm" variant="outline" onClick={() => setEst(null)}>Cancelar</Button>
+                            </>
+                        ) : (
+                            <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado || naFila} onClick={estimar}>
+                                {ocupado === 'estimar' || naFila ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Sparkles className="w-4 h-4" aria-hidden />}
+                                {naFila ? 'Em análise…' : situacao === 'concluido' ? 'Analisar de novo' : 'Analisar agora'}
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </section>
+
+            {edicao ? (
+                <section className="space-y-3 rounded-md border border-indigo-200 p-3 dark:border-indigo-800">
+                    <h4 className="font-semibold text-slate-900 dark:text-white">Revisar {edicao.tipo === 'classificacao' ? 'classificação' : 'ementa'}</h4>
+                    {edicao.tipo === 'classificacao' ? (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            {Object.entries(ROTULOS_CLASSIF).map(([k, r]) => (
+                                <label key={k} className="text-sm font-medium text-slate-900 dark:text-white">{r}
+                                    <select className={`${SEL} mt-1`} value={edicao.valor[k] || ''} onChange={(ev) => setEdicao({ ...edicao, valor: { ...edicao.valor, [k]: ev.target.value } })}>
+                                        <option value="">Sem</option>
+                                        {tax[LISTA_DA_CLASSIF[k]].map((x) => <option key={x} value={x}>{x}</option>)}
+                                    </select>
+                                </label>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            {CAMPOS_EMENTA.map(([k, r]) => (
+                                <label key={k} className={`text-sm font-medium text-slate-900 dark:text-white ${LONGOS.has(k) ? 'sm:col-span-2' : ''}`}>{r}
+                                    {LONGOS.has(k)
+                                        ? <Textarea className="mt-1" rows={3} value={edicao.valor[k] || ''} onChange={(ev) => setEdicao({ ...edicao, valor: { ...edicao.valor, [k]: ev.target.value } })} />
+                                        : <Input className="mt-1" type={k === 'data' ? 'date' : 'text'} value={edicao.valor[k] || ''} onChange={(ev) => setEdicao({ ...edicao, valor: { ...edicao.valor, [k]: ev.target.value } })} />}
+                                </label>
+                            ))}
+                            <label className="sm:col-span-2 text-sm font-medium text-slate-900 dark:text-white">Palavras-chave (separe por vírgula)
+                                <Input className="mt-1" value={edicao.valor.palavras_chave || ''} onChange={(ev) => setEdicao({ ...edicao, valor: { ...edicao.valor, palavras_chave: ev.target.value } })} />
+                            </label>
+                        </div>
+                    )}
+                    <div className="flex gap-2">
+                        <Button variant="outline" onClick={() => setEdicao(null)}>Cancelar</Button>
+                        <Button disabled={!!ocupado} onClick={salvar}>{ocupado === 'salvar' && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar revisão</Button>
+                    </div>
+                </section>
+            ) : (
+                <>
+                    <section>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-semibold text-slate-900 dark:text-white">Classificação</h4>
+                            <Revisado v={c} />
+                            {doc.pode_revisar && <Button size="sm" variant="ghost" className="ml-auto gap-1" onClick={() => setEdicao({ tipo: 'classificacao', valor: { tipo: c?.tipo || '', area: c?.area || '', assunto: c?.assunto || '', natureza: c?.natureza || '' } })}><Pencil className="w-4 h-4" aria-hidden /> Revisar</Button>}
+                        </div>
+                        {c ? (
+                            <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                                {Object.entries(ROTULOS_CLASSIF).map(([k, r]) => <React.Fragment key={k}><dt className="text-slate-500 dark:text-slate-400">{r}</dt><dd className="text-slate-900 dark:text-white">{c[k] || '—'}</dd></React.Fragment>)}
+                            </dl>
+                        ) : <p className="text-slate-500 dark:text-slate-400">Sem classificação.</p>}
+                    </section>
+                    <section>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-semibold text-slate-900 dark:text-white">Ementa</h4>
+                            <Revisado v={e} />
+                            {doc.pode_revisar && <Button size="sm" variant="ghost" className="ml-auto gap-1" onClick={() => setEdicao({ tipo: 'ementa', valor: { ...Object.fromEntries(CAMPOS_EMENTA.map(([k]) => [k, e?.[k] || ''])), palavras_chave: (e?.palavras_chave || []).join(', ') } })}><Pencil className="w-4 h-4" aria-hidden /> Revisar</Button>}
+                        </div>
+                        {e ? (
+                            <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                                {CAMPOS_EMENTA.filter(([k]) => e[k]).map(([k, r]) => <React.Fragment key={k}><dt className="text-slate-500 dark:text-slate-400">{r}</dt><dd className="whitespace-pre-wrap text-slate-900 dark:text-white">{k === 'data' ? e[k].split('-').reverse().join('/') : e[k]}</dd></React.Fragment>)}
+                                {e.palavras_chave?.length > 0 && <><dt className="text-slate-500 dark:text-slate-400">Palavras-chave</dt><dd className="text-slate-900 dark:text-white">{e.palavras_chave.join(', ')}</dd></>}
+                            </dl>
+                        ) : <p className="text-slate-500 dark:text-slate-400">Sem ementa.</p>}
+                    </section>
+                    {p && (
+                        <section>
+                            <div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold text-slate-900 dark:text-white">Pontos relevantes</h4><Revisado v={p} /></div>
+                            {p.pessoas?.length > 0 && <p className="mt-1 text-slate-700 dark:text-slate-200"><span className="text-slate-500 dark:text-slate-400">Pessoas: </span>{p.pessoas.map((x) => `${x.nome}${x.papel ? ` (${x.papel})` : ''}`).join('; ')}</p>}
+                            {p.citacoes?.length > 0 && <p className="mt-1 text-slate-700 dark:text-slate-200"><span className="text-slate-500 dark:text-slate-400">Citações: </span>{p.citacoes.join('; ')}</p>}
+                            {p.pontos?.length > 0 && <ul className="mt-1 list-disc pl-5 text-slate-700 dark:text-slate-200">{p.pontos.map((x, i) => <li key={i}><strong>{x.ponto}</strong>{x.tratamento ? `: ${x.tratamento}` : ''}</li>)}</ul>}
+                        </section>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}
+
+/** Painel Administrativo › Laboratório › IA do acervo: modelos, pontos, automático e taxonomia. */
+export function ConfigIAAcervo({ organization }) {
+    const qc = useQueryClient();
+    const q = useQuery({ queryKey: ['lab-acervo-estado', organization.id], queryFn: () => labAcervo(organization.id, 'estado'), retry: false });
+    const [form, setForm] = useState(null);
+    const [salvando, setSalvando] = useState(false);
+    if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
+    if (q.isError) return <ErroQuery q={q} />;
+    const estado = q.data;
+    const ia = estado.ia;
+    const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-acervo-estado', organization.id] });
+    const v = form || {
+        leitura: ia.leitura ? `${ia.leitura.provedor}::${ia.leitura.modelo}` : '',
+        analise: ia.analise ? `${ia.analise.provedor}::${ia.analise.modelo}` : '',
+        pontos: ia.pontos, automatico: ia.automatico,
+        ...Object.fromEntries(Object.entries(ia.taxonomia).map(([k, l]) => [k, l.join('\n')])),
+    };
+    const set = (k, x) => setForm({ ...v, [k]: x });
+    const modelos = estado.modelos || [];
+    const escolha = (s) => (s ? { provedor: s.split('::')[0], modelo: s.split('::').slice(1).join('::') } : null);
+    const salvar = async () => {
+        setSalvando(true);
+        try {
+            await labAcervo(organization.id, 'ia_salvar', {
+                ia: { leitura: escolha(v.leitura), analise: escolha(v.analise), pontos: v.pontos, automatico: v.automatico },
+                taxonomia: Object.fromEntries(['tipos', 'areas', 'assuntos', 'naturezas'].map((k) => [k, v[k].split('\n')])),
+            });
+            setForm(null);
+            await recarregar();
+            toast.success('IA do acervo salva.');
+        } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
+    };
+    const opcoes = (imagem) => modelos.map((m) => (
+        <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>
+            {m.provedor_nome}: {m.nome || m.id}{imagem && !(m.capacidades || []).includes('imagem') ? ' (catálogo não indica leitura de imagem)' : ''}
+        </option>
+    ));
+    return (
+        <div className="max-w-4xl space-y-4">
+            {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos nas abas Provedores e chaves e Modelos.</AlertDescription></Alert>}
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <h4 className="font-semibold text-slate-900 dark:text-white">Modelos</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Sem modelo escolhido, o passo não acontece: nada é preenchido por adivinhação.</p>
+                <label className="block text-sm font-medium text-slate-900 dark:text-white">Leitor de imagens (imagens e PDF digitalizado)
+                    <select id="ia-leitura" className={`${SEL} mt-1`} value={v.leitura} onChange={(e) => set('leitura', e.target.value)}>
+                        <option value="">Nenhum (imagens ficam sem texto)</option>
+                        {opcoes(true)}
+                    </select>
+                </label>
+                <label className="block text-sm font-medium text-slate-900 dark:text-white">Analista (classificação e ementa)
+                    <select id="ia-analise" className={`${SEL} mt-1`} value={v.analise} onChange={(e) => set('analise', e.target.value)}>
+                        <option value="">Nenhum (sem classificação nem ementa automáticas)</option>
+                        {opcoes(false)}
+                    </select>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Switch checked={v.pontos} onCheckedChange={(x) => set('pontos', x)} aria-label="Pontos relevantes" />
+                    <span>Pontos relevantes (pessoas e cargos, citações, pontos tratados)<span className="block text-xs text-slate-500 dark:text-slate-400">Contém dados pessoais. Ligue só se o órgão precisar; o RIPD deve prever.</span></span>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Switch checked={v.automatico} onCheckedChange={(x) => set('automatico', x)} aria-label="Analisar ao enviar" />
+                    <span>Analisar sozinho o que for enviado<span className="block text-xs text-slate-500 dark:text-slate-400">O custo sai do orçamento, em nome de quem enviou. Desligado, a análise é pedida na tela.</span></span>
+                </label>
+            </section>
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <h4 className="font-semibold text-slate-900 dark:text-white">Taxonomia do órgão</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Um item por linha. A IA só escolhe valores destas listas; a curadoria também.</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                    {[['tipos', 'Tipos de documento'], ['areas', 'Áreas'], ['assuntos', 'Assuntos'], ['naturezas', 'Naturezas']].map(([k, r]) => (
+                        <label key={k} className="text-sm font-medium text-slate-900 dark:text-white">{r}
+                            <Textarea id={`tax-${k}`} className="mt-1 font-mono text-xs" rows={8} value={v[k]} onChange={(e) => set(k, e.target.value)} />
+                        </label>
+                    ))}
+                </div>
+            </section>
+            <Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+        </div>
+    );
+}

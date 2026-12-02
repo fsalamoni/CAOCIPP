@@ -388,6 +388,18 @@ Modelos marcados para uso, com preço. O da plataforma limita o que o órgão us
 ### Acervo (Laboratório)
 Biblioteca de documentos do órgão no Laboratório: original intacto, PDF de leitura e texto estruturado, com busca por palavras, coleções, etiquetas, acesso por documento, versões e lixeira. O nome "Acervo" é editável pelo super-admin.
 
+### IA do acervo (Laboratório)
+Leitura de imagens e PDF digitalizado, classificação, ementa e pontos relevantes de cada documento, com os modelos que o órgão escolheu. Sem modelo escolhido, nada é feito.
+
+### Taxonomia do órgão (Laboratório)
+Listas de tipos de documento, áreas, assuntos e naturezas do órgão. A IA e quem cura o acervo só classificam com valores dessas listas.
+
+### Ementa (Laboratório)
+Resumo estruturado de um documento do acervo: tipo, número, data, autor, destinatário, assunto, síntese, fundamentação, conclusão e palavras-chave.
+
+### Não enviar à IA (Laboratório)
+Marcação expressa de um documento do acervo que o tira de toda análise por IA (o sigilo da decisão D4).
+
 ### Texto estruturado (JSON v2)
 Texto extraído de um documento do acervo, em páginas com blocos de título, parágrafo e tabela. Markdown e texto simples saem dele.
 

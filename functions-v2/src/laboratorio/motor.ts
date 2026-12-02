@@ -92,6 +92,18 @@ export async function bloqueioDoOrgao(db: admin.firestore.Firestore, orgId: stri
     return { motivo, org };
 }
 
+/**
+ * Modelos que o órgão pode escolher para uma tarefa: os do catálogo do órgão
+ * nos provedores com chave do órgão ou da plataforma (com autorização).
+ */
+export async function modelosDoOrgao(db: admin.firestore.Firestore, orgId: string): Promise<Array<Modelo & { provedor: string; provedor_nome: string }>> {
+    const [cfg, plat] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA)]);
+    const aut = plat.autorizacoes?.[orgId];
+    const usaveis = new Set([...Object.keys(cfg.provedores), ...(aut?.provedores || []).filter((id) => plat.provedores[id])]);
+    return Object.entries(cfg.catalogo).filter(([id]) => usaveis.has(id) && PROVEDORES[id])
+        .flatMap(([id, ms]) => ms.map((m) => ({ ...m, provedor: id, provedor_nome: PROVEDORES[id].nome })));
+}
+
 export const dolar = async (db: admin.firestore.Firestore): Promise<number> =>
     Number((await db.collection('platformConfig').doc('custos').get()).data()?.precos?.dolar) || 5.4;
 
@@ -143,7 +155,7 @@ export async function executarIA(db: admin.firestore.Firestore, p: Pedido, busca
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
     let r: Resposta;
     try {
-        r = await chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar);
+        r = await chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar ?? await provedorSimulado(db));
     } catch (e) {
         await db.collection(COL.uso).add({
             organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
@@ -201,6 +213,32 @@ async function avisarAdmins(db: admin.firestore.Firestore, orgId: string, fonte:
     }
     await batch.commit();
     for (const m of alvos) if (m.user_email) await sendEmail({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+}
+
+/**
+ * Provedor simulado, só no emulador e só quando o teste liga `labTeste/ia_simulada`
+ * (os e2e não têm rede). Em produção `FUNCTIONS_EMULATOR` não existe e nada muda.
+ * Responde como um provedor compatível com OpenAI: transcrição fixa para imagem,
+ * análise em JSON com o primeiro item de cada lista da taxonomia para texto.
+ */
+async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
+    if (process.env.FUNCTIONS_EMULATOR !== 'true') return undefined;
+    if (!(await db.collection('labTeste').doc('ia_simulada').get()).data()?.ligada) return undefined;
+    return async (_url, init) => {
+        const corpo = JSON.parse(String(init.body || '{}'));
+        const ultima = corpo.messages?.[corpo.messages.length - 1]?.content;
+        let texto: string;
+        if (Array.isArray(ultima) || ultima?.[0]?.type) texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
+        else {
+            const primeiro = (rotulo: string) => { const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? JSON.parse(m[1])[0] ?? null : null; };
+            texto = '```json\n' + JSON.stringify({
+                classificacao: { tipo: primeiro('TIPOS'), area: primeiro('ÁREAS'), assunto: primeiro('ASSUNTOS'), natureza: primeiro('NATUREZAS') },
+                ementa: { tipo_documento: 'Parecer', numero: '12/2026', data: '2026-11-30', autor: 'Promotoria', destinatario: '', assunto: 'Análise simulada do documento', sintese: 'Síntese simulada para teste.', fundamentacao: 'Lei 8.429/1992', conclusao: 'Favorável', palavras_chave: ['simulado', 'teste'] },
+                pontos: { pessoas: [{ nome: 'Fulano de Tal', papel: 'Prefeito' }], citacoes: ['Lei 8.429/1992, art. 10'], pontos: [{ ponto: 'Dano ao erário', tratamento: 'Afastado' }] },
+            }) + '\n```';
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+    };
 }
 
 export { ErroIA };

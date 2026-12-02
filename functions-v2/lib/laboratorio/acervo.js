@@ -4,7 +4,6 @@ exports.laboratorioAcervo = void 0;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const crypto_1 = require("crypto");
-const zlib_1 = require("zlib");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
@@ -15,6 +14,10 @@ const labAcervo_1 = require("../shared/labAcervo");
 const arquivos_1 = require("../secretaria/arquivos");
 const motor_1 = require("./motor");
 const extrair_1 = require("./extrair");
+const acervoDados_1 = require("./acervoDados");
+const IA = require("./analise");
+const labAnalise_1 = require("../shared/labAnalise");
+const acervoDados_2 = require("./acervoDados");
 /**
  * laboratorioAcervo — biblioteca de documentos do órgão (docs/LABORATORIO.md,
  * etapa 3), sem IA. Original intacto (SHA-256), versão de leitura em PDF e
@@ -27,11 +30,8 @@ const extrair_1 = require("./extrair");
  *  - "Curar o acervo" (acervo_curar): vê e edita tudo, coleções, lixeira
  *  - "Configurar o Laboratório": limites e padrões do acervo
  */
-const COL_DOCS = 'labDocs';
-const COL_COLECOES = 'labColecoes';
 const MAX_ZIP_ARQUIVOS = 200;
 const MAX_LISTA = 200;
-const bucket = () => admin.storage().bucket();
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 const novoId = () => (0, crypto_1.randomBytes)(10).toString('hex');
 const semExtensao = (n) => n.replace(/\.[^.]+$/, '').trim() || n;
@@ -61,12 +61,12 @@ async function guardarArquivo(orgId, docId, buf, mime, nome, titulo, por) {
         aviso = aviso || 'Sem versão de leitura: baixe o original.';
     }
     if (leitura)
-        await bucket().file(`${base}/leitura.pdf`).save(Buffer.from(leitura), { resumable: false, contentType: 'application/pdf' });
+        await (0, acervoDados_1.bucket)().file(`${base}/leitura.pdf`).save(Buffer.from(leitura), { resumable: false, contentType: 'application/pdf' });
     if (texto)
-        await bucket().file(`${base}/texto.json.gz`).save((0, zlib_1.gzipSync)(Buffer.from(JSON.stringify(texto), 'utf8')), { resumable: false, contentType: 'application/gzip' });
+        await (0, acervoDados_1.guardarTexto)(`${base}/texto.json.gz`, texto);
     const plano = texto ? (0, labAcervo_1.paraTexto)(texto) : '';
     if (!aviso && mime.startsWith('image/'))
-        aviso = 'Imagem sem texto: a leitura de imagens chega com a IA configurada pelo órgão.';
+        aviso = 'Imagem sem texto: o texto vem do leitor de imagens da IA do acervo, quando configurado.';
     return {
         arquivo: {
             id, nome: nome.slice(0, 200), mime, tamanho: buf.length, sha256, original_path: `${base}/original`, compactado: g.compactado || null,
@@ -76,30 +76,40 @@ async function guardarArquivo(orgId, docId, buf, mime, nome, titulo, por) {
         plano,
     };
 }
-const termosDoDoc = (d, plano) => (0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, plano].filter(Boolean).join(' '));
-async function textoGuardado(arquivo) {
-    if (!(arquivo === null || arquivo === void 0 ? void 0 : arquivo.texto_path))
-        return null;
-    const [buf] = await bucket().file(arquivo.texto_path).download();
-    return JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8'));
-}
 async function excluirDeVez(db, orgId, id) {
-    await bucket().deleteFiles({ prefix: `laboratorio/${orgId}/acervo/${id}/` }).catch(() => undefined);
-    await db.recursiveDelete(db.collection(COL_DOCS).doc(id));
+    await (0, acervoDados_1.bucket)().deleteFiles({ prefix: `laboratorio/${orgId}/acervo/${id}/` }).catch(() => undefined);
+    await db.recursiveDelete(db.collection(acervoDados_1.COL_DOCS).doc(id));
 }
+/** Campos da análise para a tela: datas em texto. */
+const semData = (v) => {
+    if (v === null || v === undefined)
+        return null;
+    if (typeof (v === null || v === void 0 ? void 0 : v.toDate) === 'function')
+        return v.toDate().toISOString();
+    if (v instanceof Date)
+        return v.toISOString();
+    if (Array.isArray(v))
+        return v.map(semData);
+    if (typeof v === 'object')
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, semData(x)]));
+    return v;
+};
 function resumo(id, d, termos = []) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     return {
         id, titulo: d.titulo, descricao: d.descricao || '', categoria: (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || ''), mime: (_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.mime, nome: (_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.nome,
         tamanho: (_d = d.arquivo) === null || _d === void 0 ? void 0 : _d.tamanho, data_documento: d.data_documento || null, colecoes: d.colecoes || [], etiquetas: d.etiquetas || [],
         enviado_por: d.enviado_por, enviado_por_uid: d.enviado_por_uid, criado_em: iso(d.criado_em), atualizado_em: iso(d.atualizado_em),
         acesso: d.acesso || { modo: 'orgao', uids: [] }, sem_texto: !!d.sem_texto, versao: d.versao || 1, aviso: ((_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.aviso) || null,
         excluido_em: iso(d.excluido_em), excluido_por: d.excluido_por || null,
+        ia: { situacao: ((_f = d.ia) === null || _f === void 0 ? void 0 : _f.situacao) || null, erro: ((_g = d.ia) === null || _g === void 0 ? void 0 : _g.erro) || null, motivo: ((_h = d.ia) === null || _h === void 0 ? void 0 : _h.motivo) || null }, sem_ia: !!d.sem_ia,
+        classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
+        ementa_assunto: ((_j = d.ementa) === null || _j === void 0 ? void 0 : _j.assunto) || '',
         trecho: termos.length && d.inicio ? (0, labAcervo_1.trechoCom)(d.inicio, termos) : '',
     };
 }
 exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
-    var _a;
+    var _a, _b, _c, _d, _e, _f, _g;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -122,7 +132,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         enviar: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_enviar'),
         configurar: (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'),
     };
-    const docs = db.collection(COL_DOCS);
+    const docs = db.collection(acervoDados_1.COL_DOCS);
     const historico = (id, acao, detalhes = {}) => docs.doc(id).collection('historico').add(Object.assign({ acao, por: eu.nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() }, detalhes));
     const auditar = (acao, detalhes) => db.collection('auditLogs').add({
         organization_id: orgId, user_id: uid, user_name: eu.nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),
@@ -146,7 +156,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
     const metadados = async (cfg) => {
         const colecoes = (0, labAcervo_1.idsLimpos)(p.colecoes);
         if (colecoes.length) {
-            const existentes = await db.getAll(...colecoes.map((c) => db.collection(COL_COLECOES).doc(c)));
+            const existentes = await db.getAll(...colecoes.map((c) => db.collection(acervoDados_1.COL_COLECOES).doc(c)));
             if (existentes.some((c) => { var _a; return ((_a = c.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId; }))
                 throw new labAcervo_1.InvalidoAcervo('Coleção não encontrada.');
         }
@@ -156,23 +166,44 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             colecoes,
             etiquetas: (0, labAcervo_1.etiquetasLimpas)(p.etiquetas),
             acesso: p.acesso ? (0, labAcervo_1.acessoLimpo)(p.acesso) : { modo: cfg.acesso_padrao, uids: [] },
+            sem_ia: p.sem_ia === true,
         };
+    };
+    /** Análise automática ao enviar, se o órgão ligou e há modelo (cobrada de quem enviou). */
+    const filaAutomatica = async (lista) => {
+        const { ia } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
+        const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
+        if (!ia.automatico || (!ia.leitura && !ia.analise) || !ids.length)
+            return 0;
+        return IA.enfileirar(db, ids, eu);
+    };
+    /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
+    const escopo = async () => {
+        if (p.escopo === 'doc') {
+            const { id, d } = await carregar(p.id, { editar: true });
+            return [{ id, d }];
+        }
+        if (!eu.curador)
+            throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo analisa em lote.');
+        let q = docs.where('organization_id', '==', orgId).where('excluido', '==', false);
+        if (p.escopo === 'colecao')
+            q = q.where('colecoes', 'array-contains', (0, labAcervo_1.idsLimpos)([p.colecao])[0] || '-');
+        const snap = await q.select('arquivo', 'caracteres', 'inicio', 'ia', 'sem_ia', 'acesso', 'enviado_por_uid').limit(5000).get();
+        return snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+            .filter(({ d }) => { var _a, _b; return !d.sem_ia && (p.escopo !== 'pendentes' || ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido') && !['na_fila', 'processando'].includes((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao); });
     };
     try {
         if (p.action === 'estado') {
-            const [cfg, cols, membros] = await Promise.all([
+            const [cfg, cols, membros, ia, naFila, processando] = await Promise.all([
                 lerConfigAcervo(db, orgId),
-                db.collection(COL_COLECOES).where('organization_id', '==', orgId).get(),
+                db.collection(acervoDados_1.COL_COLECOES).where('organization_id', '==', orgId).get(),
                 db.collection('userOrganizations').where('organization_id', '==', orgId).select('user_id', 'user_name', 'active', 'org_suspended', 'user_blocked').get(),
+                (0, acervoDados_2.lerIAdoAcervo)(db, orgId),
+                docs.where('organization_id', '==', orgId).where('ia.situacao', '==', 'na_fila').count().get(),
+                docs.where('organization_id', '==', orgId).where('ia.situacao', '==', 'processando').count().get(),
             ]);
-            return {
-                config: cfg,
-                pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
-                eu: uid,
-                colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-                membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
-                    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-            };
+            return Object.assign(Object.assign({ config: cfg, pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar }, ia: Object.assign(Object.assign({}, ia.ia), { taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: labAnalise_1.SITUACOES_IA }) }, (eu.configurar ? { modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {})), { eu: uid, colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
+                    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
         }
         if (p.action === 'enviar') {
             const mime = String(p.mime || '');
@@ -191,11 +222,12 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 const g = await guardarArquivo(orgId, id, buf, mime, nomeArquivo, d.titulo, eu.nome);
                 await docs.doc(id).collection('versoes').doc(d.arquivo.id).set(Object.assign(Object.assign({}, d.arquivo), { versao: d.versao || 1 }));
                 await docs.doc(id).update({
-                    arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500),
-                    termos: termosDoDoc(Object.assign(Object.assign({}, d), { nome: nomeArquivo }), g.plano), atualizado_em: firestore_1.FieldValue.serverTimestamp(),
+                    arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length,
+                    termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: nomeArquivo }), `${g.plano} ${(0, labAnalise_1.textoDaAnalise)(d.classificacao, d.ementa)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp(),
                 });
                 await historico(id, 'nova_versao', { versao: (d.versao || 1) + 1, nome: nomeArquivo });
-                return { criados: [{ id, titulo: d.titulo }], duplicados: [], recusados: [] };
+                const naFila = await filaAutomatica([{ id, sem_ia: !!d.sem_ia }]);
+                return { criados: [{ id, titulo: d.titulo }], duplicados: [], recusados: [], na_fila: naFila };
             }
             if (!eu.enviar && !eu.curador)
                 throw new https_1.HttpsError('permission-denied', 'Sua conta não tem a atribuição "Enviar ao acervo".');
@@ -246,11 +278,12 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 const titulo = (arquivos.length === 1 && String(p.titulo || '').trim()) ? String(p.titulo).trim().slice(0, 300) : semExtensao(a.nome).slice(0, 300);
                 const id = docs.doc().id;
                 const g = await guardarArquivo(orgId, id, a.buf, a.mime, a.nome, titulo, eu.nome);
-                await docs.doc(id).set(Object.assign(Object.assign({ organization_id: orgId, titulo }, meta), { arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), termos: termosDoDoc(Object.assign(Object.assign({ titulo }, meta), { nome: a.nome }), g.plano), enviado_por: eu.nome, enviado_por_uid: uid, criado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
+                await docs.doc(id).set(Object.assign(Object.assign({ organization_id: orgId, titulo }, meta), { arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({ titulo }, meta), { nome: a.nome }), g.plano), enviado_por: eu.nome, enviado_por_uid: uid, criado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
                 await historico(id, 'enviado', Object.assign({ nome: a.nome }, (mime === labAcervo_1.MIME_ZIP ? { zip: nomeArquivo } : {})));
                 criados.push({ id, titulo });
             }
-            return { criados, duplicados, recusados };
+            const naFila = await filaAutomatica(criados.map((c) => ({ id: c.id, sem_ia: meta.sem_ia })));
+            return { criados, duplicados, recusados, na_fila: naFila };
         }
         if (p.action === 'listar' || p.action === 'lixeira') {
             const naLixeira = p.action === 'lixeira';
@@ -275,7 +308,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             else if (etiqueta)
                 q = q.where('etiquetas', 'array-contains', etiqueta);
             // ponytail: até 500 candidatos por busca; a busca por significado (etapa 4) cobre acervos maiores.
-            const campos = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por'];
+            const campos = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto'];
             const snap = await q.select(...campos, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
             const cat = String(p.categoria || '');
             const de = String(p.de || '');
@@ -287,6 +320,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 .filter(({ d }) => !etiqueta || (d.etiquetas || []).includes(etiqueta))
                 .filter(({ d }) => { var _a; return !cat || (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || '') === cat; })
                 .filter(({ d }) => !p.enviado_por || d.enviado_por_uid === p.enviado_por)
+                .filter(({ d }) => ['tipo', 'area', 'assunto', 'natureza'].every((k) => { var _a; return !p[k] || ((_a = d.classificacao) === null || _a === void 0 ? void 0 : _a[k]) === p[k]; }))
+                .filter(({ d }) => { var _a; return !p.situacao_ia || (((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) || 'sem_analise') === p.situacao_ia; })
                 .filter(({ d }) => (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate))
                 .map(({ id, d }) => resumo(id, d, termos));
             const ordem = String(p.ordem || 'recentes');
@@ -302,11 +337,14 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 docs.doc(id).collection('historico').orderBy('em', 'desc').limit(100).get(),
             ]);
             return Object.assign(Object.assign({}, resumo(id, d)), { arquivo: { nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas, tem_leitura: !!d.arquivo.leitura_path || d.arquivo.mime === 'application/pdf', tem_texto: !!d.arquivo.texto_path }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
-                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: eu.curador || d.enviado_por_uid === uid });
+                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: eu.curador || d.enviado_por_uid === uid, pode_revisar: eu.curador, analise: {
+                    ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
+                    classificacao: semData(d.classificacao), ementa: semData(d.ementa), pontos: semData(d.pontos),
+                } });
         }
         if (p.action === 'texto') {
             const { d } = await carregar(p.id);
-            const t = await textoGuardado(d.arquivo);
+            const t = await (0, acervoDados_1.textoGuardado)(d.arquivo);
             if (!t)
                 return { formato: 'texto', conteudo: '', vazio: true };
             const f = String(p.formato || 'markdown');
@@ -327,14 +365,14 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), (0, labAcervo_1.nomeSeguro)(arq.nome), arq.mime, uid);
             if (formato === 'leitura') {
                 if (arq.leitura_path) {
-                    const [b] = await bucket().file(arq.leitura_path).download();
+                    const [b] = await (0, acervoDados_1.bucket)().file(arq.leitura_path).download();
                     return (0, arquivos_1.entregar)(b, `${base}.pdf`, 'application/pdf', uid);
                 }
                 if (arq.mime === 'application/pdf')
                     return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), `${base}.pdf`, 'application/pdf', uid);
                 throw new https_1.HttpsError('failed-precondition', 'Este documento não tem versão de leitura. Baixe o original.');
             }
-            const t = await textoGuardado(arq);
+            const t = await (0, acervoDados_1.textoGuardado)(arq);
             if (!t)
                 throw new https_1.HttpsError('failed-precondition', 'Este documento não tem texto extraído.');
             if (formato === 'json')
@@ -350,8 +388,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (!titulo)
                 throw new labAcervo_1.InvalidoAcervo('Dê um título ao documento.');
             const meta = await metadados(cfg);
-            const t = await textoGuardado(d.arquivo);
-            await docs.doc(id).update(Object.assign(Object.assign({ titulo }, meta), { termos: termosDoDoc(Object.assign(Object.assign({ titulo }, meta), { nome: d.arquivo.nome }), t ? (0, labAcervo_1.paraTexto)(t) : ''), atualizado_em: firestore_1.FieldValue.serverTimestamp() }));
+            const t = await (0, acervoDados_1.textoGuardado)(d.arquivo);
+            await docs.doc(id).update(Object.assign(Object.assign({ titulo }, meta), { termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({ titulo }, meta), { nome: d.arquivo.nome }), t ? (0, labAcervo_1.paraTexto)(t) : ''), atualizado_em: firestore_1.FieldValue.serverTimestamp() }));
             await historico(id, 'editado');
             return { success: true };
         }
@@ -379,7 +417,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (!eu.curador)
                 throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo cria e altera coleções.');
             const id = (0, labAcervo_1.idsLimpos)([p.id])[0];
-            const ref = id ? db.collection(COL_COLECOES).doc(id) : db.collection(COL_COLECOES).doc();
+            const ref = id ? db.collection(acervoDados_1.COL_COLECOES).doc(id) : db.collection(acervoDados_1.COL_COLECOES).doc();
             if (id && ((_a = (await ref.get()).data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
                 throw new https_1.HttpsError('not-found', 'Coleção não encontrada.');
             if (p.action === 'colecao_excluir') {
@@ -401,6 +439,66 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             await ref.set({ organization_id: orgId, nome, descricao: String(p.descricao || '').trim().slice(0, 500), atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: eu.nome }, { merge: true });
             return { success: true, id: ref.id };
         }
+        if (p.action === 'estimar' || p.action === 'enfileirar') {
+            const lista = await escopo();
+            const { ia } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
+            if (!ia.leitura && !ia.analise)
+                throw new labAcervo_1.InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
+            if (p.action === 'enfileirar') {
+                if (!lista.length)
+                    return { na_fila: 0 };
+                await IA.enfileirar(db, lista.map((x) => x.id), eu);
+                return { na_fila: lista.length };
+            }
+            const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
+            const preco = (e) => (e ? modelos.find((m) => m.provedor === e.provedor && m.id === e.modelo) || { entrada: 0, saida: 0 } : null);
+            const cot = await (0, motor_1.dolar)(db);
+            let total = 0;
+            for (const { d } of lista) {
+                const chars = Number((_b = d.caracteres) !== null && _b !== void 0 ? _b : String(d.inicio || '').length) || 0;
+                const imagem = String((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.mime).startsWith('image/');
+                const digitalizado = ((_d = d.arquivo) === null || _d === void 0 ? void 0 : _d.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.paginas) || 1);
+                total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
+            }
+            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) };
+        }
+        if (p.action === 'processar_fila') {
+            if (!eu.enviar && !eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Sem atribuição para processar a fila.');
+            return IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60000 });
+        }
+        if (p.action === 'revisar') {
+            if (!eu.curador)
+                throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo revisa a análise.');
+            const tipo = String(p.tipo);
+            if (!['classificacao', 'ementa', 'pontos'].includes(tipo))
+                throw new labAcervo_1.InvalidoAcervo('Revisão inválida.');
+            const { id, d } = await carregar(p.id);
+            const { taxonomia } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
+            const valor = Object.assign(Object.assign(Object.assign({}, (d[tipo] || {})), (0, labAnalise_1.revisaoLimpa)(tipo, p.valor, taxonomia)), { revisado: { por: eu.nome, por_uid: uid, em: new Date() } });
+            const plano = await (0, acervoDados_1.textoGuardado)(d.arquivo).then((t) => (t ? (0, labAcervo_1.paraTexto)(t) : ''));
+            const c = tipo === 'classificacao' ? valor : d.classificacao;
+            const e = tipo === 'ementa' ? valor : d.ementa;
+            await docs.doc(id).update({ [tipo]: valor, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(c, e)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
+            await historico(id, 'revisado', { parte: tipo });
+            return { success: true };
+        }
+        if (p.action === 'ia_salvar') {
+            if (!eu.configurar)
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a IA do acervo.');
+            const ia = (0, labAnalise_1.configIALimpa)(p.ia);
+            const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
+            for (const e of [ia.leitura, ia.analise]) {
+                if (e && !modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo))
+                    throw new labAcervo_1.InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
+            }
+            const taxonomia = (0, labAnalise_1.taxonomiaLimpa)(p.taxonomia);
+            if (labAnalise_1.CAMPOS_TAXONOMIA.some((k) => !taxonomia[k].length))
+                throw new labAcervo_1.InvalidoAcervo('Cada lista da taxonomia precisa de ao menos um item.');
+            await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
+            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico });
+            return { success: true };
+        }
         if (p.action === 'config_salvar') {
             if (!eu.configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o acervo.');
@@ -411,7 +509,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
     }
     catch (e) {
-        if (e instanceof labAcervo_1.InvalidoAcervo)
+        if (e instanceof labAcervo_1.InvalidoAcervo || e instanceof labAnalise_1.InvalidoAnalise)
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof https_1.HttpsError)
             throw e;

@@ -176,9 +176,11 @@ aceite, desligar, partes do módulo; grava `organizations.laboratorio`) e
 `platformLaboratorio` (super-admin; `platformConfig/laboratorio`, flag
 `laboratorio_enabled` e `platformConfig/branding.modulos.laboratorio`), `laboratorioIA`
 (provedores, chaves cifradas, catálogo, orçamento e uso do órgão) e `platformLaboratorioIA`
-(chaves e catálogo da plataforma, autorização de órgãos) e `laboratorioAcervo` (acervo sem IA:
+(chaves e catálogo da plataforma, autorização de órgãos) e `laboratorioAcervo` (acervo:
 envio, extração em `laboratorio/extrair.ts`, busca por `termos`, versões, coleções, lixeira; `labDocs`,
-`labColecoes` e Storage `laboratorio/{orgId}/acervo/`). Toda chamada de IA passa por
+`labColecoes` e Storage `laboratorio/{orgId}/acervo/`). IA no acervo: fila em `labDocs.ia`, processada
+por `laboratorio/analise.ts` (ação `processar_fila` e rotina `laboratorioFilaAcervo`, de 5 em 5 minutos);
+regras puras em `shared/labAnalise.ts`. Toda chamada de IA passa por
 `executarIA` (`functions-v2/src/laboratorio/motor.ts`). Regras puras em
 `functions-v2/src/shared/laboratorio.ts` e `labProvedores.ts`; tela em `src/components/laboratorio/`.
 

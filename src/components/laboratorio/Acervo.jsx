@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BookOpen, Download, FileText, FolderPlus, Loader2, Pencil, RotateCcw, Search, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, FileText, FolderPlus, Loader2, Pencil, RotateCcw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,6 +17,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import VisorPdf from '@/components/secretaria/VisorPdf';
 import { baixarResposta, prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, mimeAcervo } from '@/services/laboratorioService';
+import { AbaAnalise, AnaliseLoteDialog, SeloIA, useProcessarFila } from './AnaliseIA';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CATEGORIAS = { pdf: 'PDF', texto: 'Texto', planilha: 'Planilha', apresentacao: 'Apresentação', imagem: 'Imagem', outro: 'Outro' };
@@ -75,11 +76,15 @@ function Metadados({ v, set, estado, umArquivo = true }) {
                     ))}
                 </fieldset>
             )}
+            <label className="sm:col-span-2 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <Checkbox className="mt-0.5" checked={!!v.sem_ia} onCheckedChange={(x) => set({ ...v, sem_ia: x === true })} />
+                <span>Não enviar à IA<span className="block text-xs text-slate-500 dark:text-slate-400">O documento fica fora da leitura de imagens, da classificação e da ementa automáticas.</span></span>
+            </label>
         </div>
     );
 }
 
-const metaVazio = (estado) => ({ titulo: '', descricao: '', data_documento: '', etiquetas: '', colecoes: [], acesso: { modo: estado.config.acesso_padrao, uids: [] } });
+const metaVazio = (estado) => ({ titulo: '', descricao: '', data_documento: '', etiquetas: '', colecoes: [], acesso: { modo: estado.config.acesso_padrao, uids: [] }, sem_ia: false });
 const metaParaServidor = (v) => ({ ...v, etiquetas: etiquetasDe(v.etiquetas) });
 
 /** Envio de um ou mais arquivos (ZIP vira um documento por arquivo). */
@@ -103,7 +108,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
     };
 
     const enviar = async (lista = arquivos, forcar = false) => {
-        const total = { criados: [], duplicados: [], recusados: [] };
+        const total = { criados: [], duplicados: [], recusados: [], na_fila: 0 };
         for (const [i, file] of lista.entries()) {
             setProgresso({ atual: i + 1, total: lista.length, nome: file.name, fracao: 0 });
             try {
@@ -113,11 +118,12 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                 total.criados.push(...r.criados);
                 total.duplicados.push(...r.duplicados.map((d) => ({ ...d, file })));
                 total.recusados.push(...r.recusados);
+                total.na_fila += r.na_fila || 0;
             } catch (e) { total.recusados.push({ nome: file.name, motivo: e?.message || 'falhou' }); }
         }
         setProgresso(null);
         setResultado((ant) => (forcar && ant ? { ...ant, criados: [...ant.criados, ...total.criados], duplicados: [] } : total));
-        if (total.criados.length) { toast.success(`${total.criados.length} documento(s) no acervo.`); aoEnviar(); }
+        if (total.criados.length) { toast.success(`${total.criados.length} documento(s) no acervo.`); aoEnviar(total.na_fila); }
     };
 
     return (
@@ -129,7 +135,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                 </DialogHeader>
                 {resultado ? (
                     <div className="space-y-3 text-sm">
-                        <p className="text-slate-900 dark:text-white">{resultado.criados.length} documento(s) enviado(s).</p>
+                        <p className="text-slate-900 dark:text-white">{resultado.criados.length} documento(s) enviado(s).{resultado.na_fila ? ` ${resultado.na_fila} foram à fila da IA; a análise aparece na lista em alguns minutos.` : ''}</p>
                         {resultado.duplicados.length > 0 && (
                             <Alert><AlertDescription>
                                 <p className="font-medium">Já estão no acervo (mesmo conteúdo):</p>
@@ -178,7 +184,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
 }
 
 /** Um documento: visor, texto extraído, dados, versões e histórico. */
-function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
+function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila }) {
     const qc = useQueryClient();
     const q = useQuery({ queryKey: ['lab-acervo-doc', orgId, id], queryFn: () => labAcervo(orgId, 'abrir', { id, lixeira }), enabled: !!id, retry: false });
     const [aba, setAba] = useState('documento');
@@ -210,7 +216,8 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
         if (!file || !mime) { toast.error('Tipo de arquivo não aceito.'); return; }
         await executar('versao', async () => {
             const env = await prepararEnvio(file, { mime, tipos: [mime] });
-            await labAcervo(orgId, 'enviar', { ...(env.envio ? { envio: env.envio } : { base64: env.base64 }), mime, nome_arquivo: file.name, doc_id: id });
+            const r = await labAcervo(orgId, 'enviar', { ...(env.envio ? { envio: env.envio } : { base64: env.base64 }), mime, nome_arquivo: file.name, doc_id: id });
+            if (r.na_fila) aoFila();
         }, 'Nova versão enviada.').then((ok) => ok && recarregar());
     };
     const excluir = () => executar('excluir', () => labAcervo(orgId, 'excluir', { id }), 'Enviado à lixeira.').then((ok) => { if (ok) { aoMudar(); fechar(); } });
@@ -264,6 +271,7 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
                             <TabsList className="flex h-auto flex-wrap justify-start">
                                 <TabsTrigger value="documento">Documento</TabsTrigger>
                                 <TabsTrigger value="texto">Texto extraído</TabsTrigger>
+                                <TabsTrigger value="analise">Análise</TabsTrigger>
                                 <TabsTrigger value="dados">Dados</TabsTrigger>
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
@@ -275,7 +283,7 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
                             </TabsContent>
                             <TabsContent value="texto" className="space-y-2">
                                 {!d.arquivo.tem_texto
-                                    ? <p className="text-sm text-slate-600 dark:text-slate-300">Sem texto extraído (imagem ou arquivo que não abriu). A leitura de imagens chega com a IA do órgão.</p>
+                                    ? <p className="text-sm text-slate-600 dark:text-slate-300">Sem texto extraído (imagem, PDF digitalizado ou arquivo que não abriu). Com o leitor de imagens configurado, a IA lê e o texto aparece aqui; veja a aba Análise.</p>
                                     : (
                                         <>
                                             <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">Formato
@@ -292,6 +300,9 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
                                                 : <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">{texto.data.conteudo}</pre>)}
                                         </>
                                     )}
+                            </TabsContent>
+                            <TabsContent value="analise">
+                                <AbaAnalise orgId={orgId} estado={estado} doc={lixeira ? { ...d, pode_editar: false, pode_revisar: false } : d} aoMudar={aoMudar} />
                             </TabsContent>
                             <TabsContent value="dados" className="space-y-3">
                                 {edicao ? (
@@ -311,12 +322,13 @@ function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar }) {
                                             <dt className="text-slate-500 dark:text-slate-400">Coleções</dt><dd className="text-slate-900 dark:text-white">{d.colecoes.map((c) => estado.colecoes.find((x) => x.id === c)?.nome).filter(Boolean).join(', ') || '—'}</dd>
                                             <dt className="text-slate-500 dark:text-slate-400">Etiquetas</dt><dd className="text-slate-900 dark:text-white">{d.etiquetas.join(', ') || '—'}</dd>
                                             <dt className="text-slate-500 dark:text-slate-400">Quem vê</dt><dd className="text-slate-900 dark:text-white">{ACESSOS[d.acesso.modo]}{d.acesso.modo === 'pessoas' ? `: ${d.acesso.uids.map((u) => estado.membros.find((m) => m.uid === u)?.nome || 'pessoa removida').join(', ')}` : ''}</dd>
+                                            <dt className="text-slate-500 dark:text-slate-400">IA</dt><dd className="text-slate-900 dark:text-white">{d.sem_ia ? 'Não vai à IA' : 'Pode ir à IA'}</dd>
                                             <dt className="text-slate-500 dark:text-slate-400">Arquivo</dt><dd className="text-slate-900 dark:text-white break-all">{d.arquivo.nome}{d.arquivo.paginas ? ` · ${d.arquivo.paginas} página(s)` : ''}</dd>
                                             <dt className="text-slate-500 dark:text-slate-400">SHA-256</dt><dd className="font-mono text-xs text-slate-700 dark:text-slate-300 break-all">{d.arquivo.sha256}</dd>
                                         </dl>
                                         {!lixeira && d.pode_editar && (
                                             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEdicao({
-                                                titulo: d.titulo, descricao: d.descricao, data_documento: d.data_documento || '', etiquetas: d.etiquetas.join(', '), colecoes: d.colecoes, acesso: d.acesso,
+                                                titulo: d.titulo, descricao: d.descricao, data_documento: d.data_documento || '', etiquetas: d.etiquetas.join(', '), colecoes: d.colecoes, acesso: d.acesso, sem_ia: d.sem_ia,
                                             })}><Pencil className="w-4 h-4" aria-hidden /> Editar dados</Button>
                                         )}
                                     </>
@@ -392,13 +404,14 @@ function ColecoesDialog({ orgId, estado, aberto, fechar, aoMudar }) {
 
 /**
  * Acervo do Laboratório (docs/LABORATORIO.md, etapa 3): biblioteca do órgão
- * sem IA. Busca por palavras e filtros; o servidor confere acesso de cada documento.
+ * com IA opcional (etapa 4). Busca por palavras e filtros; o servidor confere acesso de cada documento.
  */
 export default function Acervo({ organization, nomeAcervo }) {
     const orgId = organization?.id;
     const qc = useQueryClient();
     const estado = useQuery({ queryKey: ['lab-acervo-estado', orgId], queryFn: () => labAcervo(orgId, 'estado'), enabled: !!orgId, retry: false });
-    const [filtros, setFiltros] = useState({ q: '', colecao: '', etiqueta: '', categoria: '', de: '', ate: '', ordem: 'recentes' });
+    const [filtros, setFiltros] = useState({ q: '', colecao: '', etiqueta: '', categoria: '', de: '', ate: '', tipo: '', area: '', assunto: '', natureza: '', situacao_ia: '', ordem: 'recentes' });
+    const [lote, setLote] = useState(false);
     const [busca, setBusca] = useState(filtros);
     const [lixeira, setLixeira] = useState(false);
     const [aberto, setAberto] = useState(null);
@@ -411,6 +424,7 @@ export default function Acervo({ organization, nomeAcervo }) {
         enabled: !!orgId && estado.isSuccess, retry: false, placeholderData: (ant) => ant,
     });
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-acervo', orgId] });
+    const fila = useProcessarFila(orgId, () => { recarregar(); qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] }); });
     const nomeColecao = useMemo(() => Object.fromEntries((estado.data?.colecoes || []).map((c) => [c.id, c.nome])), [estado.data]);
 
     if (estado.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
@@ -431,11 +445,20 @@ export default function Acervo({ organization, nomeAcervo }) {
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-white">{lixeira ? 'Lixeira do acervo' : nomeAcervo}</h3>
                 <div className="ml-auto flex flex-wrap gap-2">
+                    {e.pode.curar && !lixeira && (e.ia.leitura || e.ia.analise) && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLote(true)}><Sparkles className="w-4 h-4" aria-hidden /> Analisar com IA</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setColecoes(true)}><FolderPlus className="w-4 h-4" aria-hidden /> Coleções</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLixeira(!lixeira)}>{lixeira ? <BookOpen className="w-4 h-4" aria-hidden /> : <Trash2 className="w-4 h-4" aria-hidden />}{lixeira ? 'Voltar ao acervo' : 'Lixeira'}</Button>}
                     {(e.pode.enviar || e.pode.curar) && !lixeira && <Button size="sm" className="gap-1.5" onClick={() => setEnviando(true)}><Upload className="w-4 h-4" aria-hidden /> Enviar documentos</Button>}
                 </div>
             </div>
+
+            {!lixeira && (fila.restantes !== null || e.ia.fila.na_fila + e.ia.fila.processando > 0) && (
+                <p role="status" className="flex flex-wrap items-center gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+                    {fila.restantes !== null ? `IA analisando: faltam ${fila.restantes}.` : `${e.ia.fila.na_fila + e.ia.fila.processando} documento(s) na fila da IA. A fila anda sozinha a cada 5 minutos.`}
+                    {fila.restantes === null && (e.pode.enviar || e.pode.curar) && <Button size="sm" variant="outline" onClick={fila.processar}>Processar agora</Button>}
+                </p>
+            )}
 
             {!lixeira && (
                 <form className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto]"
@@ -469,6 +492,21 @@ export default function Acervo({ organization, nomeAcervo }) {
                             <label>Etiqueta<Input className="mt-1" value={filtros.etiqueta} onChange={(ev) => setFiltros({ ...filtros, etiqueta: ev.target.value })} /></label>
                             <label>Documento de<Input type="date" className="mt-1" value={filtros.de} onChange={(ev) => setFiltros({ ...filtros, de: ev.target.value })} /></label>
                             <label>até<Input type="date" className="mt-1" value={filtros.ate} onChange={(ev) => setFiltros({ ...filtros, ate: ev.target.value })} /></label>
+                            {[['tipo', 'tipos', 'Tipo de documento'], ['area', 'areas', 'Área'], ['assunto', 'assuntos', 'Assunto'], ['natureza', 'naturezas', 'Natureza']].map(([k, l, r]) => (
+                                <label key={k}>{r}
+                                    <select className={`${SEL} mt-1`} value={filtros[k]} onChange={(ev) => setFiltros({ ...filtros, [k]: ev.target.value })}>
+                                        <option value="">Todos</option>
+                                        {e.ia.taxonomia[l].map((x) => <option key={x} value={x}>{x}</option>)}
+                                    </select>
+                                </label>
+                            ))}
+                            <label>Situação na IA
+                                <select className={`${SEL} mt-1`} value={filtros.situacao_ia} onChange={(ev) => setFiltros({ ...filtros, situacao_ia: ev.target.value })}>
+                                    <option value="">Todas</option>
+                                    <option value="sem_analise">Ainda não analisado</option>
+                                    {Object.entries(e.ia.situacoes).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                                </select>
+                            </label>
                         </div>
                     </details>
                 </form>
@@ -510,9 +548,10 @@ export default function Acervo({ organization, nomeAcervo }) {
                                                 {it.etiquetas.map((t) => <span key={t} className="rounded bg-slate-100 px-1.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">#{t}</span>)}
                                             </p>
                                         )}
+                                        {it.ementa_assunto && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">{it.ementa_assunto}</p>}
                                         {it.acesso.modo !== 'orgao' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
                                     </td>
-                                    <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{CATEGORIAS[it.categoria]}{it.sem_texto ? <span className="block text-xs text-slate-500 dark:text-slate-400">sem texto</span> : null}</td>
+                                    <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{it.classificacao?.tipo || CATEGORIAS[it.categoria]}{it.sem_texto ? <span className="block text-xs text-slate-500 dark:text-slate-400">sem texto</span> : null}<SeloIA ia={it.ia} situacoes={e.ia.situacoes} /></td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{dataDoc(it.data_documento) || '—'}</td>
                                     <td className="p-3 text-slate-700 dark:text-slate-200">{lixeira ? `${data(it.excluido_em)} por ${it.excluido_por}` : `${data(it.criado_em)} por ${it.enviado_por}`}</td>
                                     {lixeira && (
@@ -528,8 +567,9 @@ export default function Acervo({ organization, nomeAcervo }) {
                 </div>
             ))}
 
-            {enviando && <EnviarDialog orgId={orgId} estado={e} aberto={enviando} fechar={() => setEnviando(false)} aoEnviar={recarregar} />}
-            {aberto && <DocumentoDialog orgId={orgId} estado={e} id={aberto} lixeira={lixeira} fechar={() => setAberto(null)} aoMudar={recarregar} />}
+            {enviando && <EnviarDialog orgId={orgId} estado={e} aberto={enviando} fechar={() => setEnviando(false)} aoEnviar={(n) => { recarregar(); if (n) fila.processar(); }} />}
+            {aberto && <DocumentoDialog orgId={orgId} estado={e} id={aberto} lixeira={lixeira} fechar={() => setAberto(null)} aoMudar={recarregar} aoFila={fila.processar} />}
+            {lote && <AnaliseLoteDialog orgId={orgId} estado={e} aberto={lote} fechar={() => setLote(false)} aoMudar={() => { recarregar(); qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] }); }} />}
             <ColecoesDialog orgId={orgId} estado={e} aberto={colecoes} fechar={() => setColecoes(false)} aoMudar={() => qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] })} />
             <AlertDialog open={!!apagar} onOpenChange={(v) => { if (!v) setApagar(null); }}>
                 <AlertDialogContent>
