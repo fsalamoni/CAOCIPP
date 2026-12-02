@@ -14,7 +14,7 @@ const FILTROS = [
     { key: 'todos', label: 'Todos', ok: () => true },
     { key: 'suspensos', label: 'Suspensos', ok: (o) => o.suspended },
     { key: 'pe', label: 'Com Processo Eletrônico', ok: (o) => o.pe_enabled },
-    { key: 'vazios', label: 'Sem registros', ok: (o) => !o.processes_count && !o.expedientes_count },
+    { key: 'vazios', label: 'Sem registros', ok: (o) => !o.processes_count && !o.expedientes_count && !o.pe_processes_count },
 ];
 
 /**
@@ -119,6 +119,7 @@ export default function OrgsPanel() {
                                         <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" aria-hidden />{fmtNum(o.members_count)} membros</span>
                                         <span>{fmtNum(o.processes_count)} consultas</span>
                                         <span>{fmtNum(o.expedientes_count)} expedientes</span>
+                                        {o.pe_processes_count > 0 && <span>{fmtNum(o.pe_processes_count)} processos eletrônicos</span>}
                                     </span>
                                 </span>
                                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 group-hover:translate-x-0.5 transition-transform motion-reduce:transition-none" aria-hidden />

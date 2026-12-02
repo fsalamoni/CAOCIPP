@@ -31,7 +31,7 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 | Plataforma | Configuração inicial | Na instalação, ou quando a visão geral mostrar pendência de e-mail, faturamento ou recuperação de acesso. |
 | Plataforma | Funcionalidades | Para ligar ou desligar, para todos os órgãos, as funcionalidades opcionais (Jurimetria, Panorama, busca global, metas, dois fatores, tour). |
 | Plataforma | E-mail | Para definir o remetente dos e-mails. |
-| Órgãos e pessoas | Órgãos | Para achar um órgão, abrir a ficha dele e agir: suspender, reativar, trocar o criador ou excluir. |
+| Órgãos e pessoas | Órgãos | Para achar um órgão, abrir a ficha dele e agir: suspender, reativar, trocar o criador ou excluir. A lista mostra membros, consultas, expedientes e processos eletrônicos (casos do Fluxo Recursal inclusos). |
 | Órgãos e pessoas | Usuários | Para ver quem usa o SIGO e em que órgãos. |
 | Órgãos e pessoas | Administradores da plataforma | Para dar ou tirar o acesso a esta página. |
 | Módulos | Processo Eletrônico | Para ver os órgãos com Processo Eletrônico e suspender ou reativar o módulo de um órgão. |

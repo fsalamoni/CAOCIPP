@@ -64,6 +64,8 @@ const doProcesso_1 = require("../shared/doProcesso");
 const context_1 = require("./context");
 const CONVITE_DIAS = 7;
 const MAX_LISTA = 5000;
+/** Documentos lidos por vez no painel do Fluxo Recursal (memória da função). */
+const LOTE_FLUXO = 300;
 const APP_URL = process.env.APP_URL || 'https://sigo-caocipp.web.app';
 const escapar = (s) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const MAX_PARTES = 50;
@@ -727,7 +729,8 @@ function resumo(id, d) {
         sessao: d.sessao || null,
     };
 }
-exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (0, context_1.comSinal)(async (request) => {
+// 512 MiB: o painel do Fluxo Recursal e as listas montam milhares de resumos numa chamada.
+exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION, memory: '512MiB' }, (0, context_1.comSinal)(async (request) => {
     var _a, _b, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
     const auth = (0, context_1.exigirAuth)(request);
     const p = request.data || {};
@@ -768,16 +771,34 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
         const cfg = (0, fluxoRecursal_1.configDe)(c.org);
         // Arquivados (a base importada, sobretudo) só quando pedidos: o painel mostra o que está andando.
         const status = p.arquivados === true ? ['arquivado'] : ['em_tramitacao', 'sobrestado'];
-        const snaps = await Promise.all(cfg.tipos.map((t) => db.collection(context_1.COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status).limit(MAX_LISTA).get()));
-        const docs = snaps.flatMap((s) => s.docs);
-        const casos = docs
-            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx))
-            .map((d) => {
-            const x = d.data();
-            const fase = (x.fases || []).find((f) => f.id === x.fase_atual);
-            return Object.assign(Object.assign({}, resumo(d.id, x)), { coluna: (0, fluxoRecursal_1.colunaDaFase)(cfg.colunas, fase), campos: (x.campos || []).map((cv) => ({ id: cv.id, valor: cv.valor, texto: (0, camposProcesso_1.valorTexto)(cv) })), destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? (0, secretaria_1.saidasDoProcesso)(x).map((f) => ({ id: f.id, nome: f.nome })) : [], pode_agir: (0, secretaria_1.podeAgir)(x, c.ctx) });
-        });
-        return { casos, truncado: snaps.some((s) => s.size >= MAX_LISTA) };
+        // Lido em partes (LOTE_FLUXO): cada documento traz a cópia do rito (cerca de 15 KB), e milhares
+        // de uma vez estouram a memória da função. Cada parte vira o resumo e é descartada.
+        const casos = [];
+        let truncado = false;
+        for (const t of cfg.tipos) {
+            const base = db.collection(context_1.COL.processos).where('organization_id', '==', orgId).where('tipo_id', '==', t).where('status', 'in', status);
+            let ultimo = null;
+            let lidos = 0;
+            for (;;) {
+                const parte = await (ultimo ? base.startAfter(ultimo) : base).limit(LOTE_FLUXO).get();
+                for (const d of parte.docs) {
+                    const x = d.data();
+                    if (x.status === 'excluido' || !(0, secretaria_1.podeVer)(x, c.ctx))
+                        continue;
+                    const fase = (x.fases || []).find((f) => f.id === x.fase_atual);
+                    casos.push(Object.assign(Object.assign({}, resumo(d.id, x)), { coluna: (0, fluxoRecursal_1.colunaDaFase)(cfg.colunas, fase), campos: (x.campos || []).map((cv) => ({ id: cv.id, valor: cv.valor, texto: (0, camposProcesso_1.valorTexto)(cv) })), destinos: x.status === 'em_tramitacao' && x.fase_suspensa !== true ? (0, secretaria_1.saidasDoProcesso)(x).map((f) => ({ id: f.id, nome: f.nome })) : [], pode_agir: (0, secretaria_1.podeAgir)(x, c.ctx) }));
+                }
+                lidos += parte.size;
+                if (parte.size < LOTE_FLUXO)
+                    break;
+                if (lidos >= MAX_LISTA) {
+                    truncado = true;
+                    break;
+                }
+                ultimo = parte.docs[parte.docs.length - 1];
+            }
+        }
+        return { casos, truncado };
     }
     if (p.action === 'importarLote' || p.action === 'ampliarListas') {
         if (!(0, fluxoRecursal_1.configDe)(c.org).tipos.includes(String(p.tipo_id || '')))
@@ -877,35 +898,41 @@ exports.secretariaProcesso = (0, https_1.onCall)({ region: context_1.REGION }, (
     if (p.action === 'listar') {
         // Lista inteira (Meu trabalho, Mesa, Painel). A caixa lê só as unidades
         // da pessoa; "todos" percorre o órgão em páginas de 500. O teto evita
-        // resposta grande demais e é avisado em `truncado`.
-        const docs = [];
+        // resposta grande demais e é avisado em `truncado`. Lido em partes: cada parte
+        // vira resumo e é descartada (os documentos inteiros estouram a memória da função).
+        const achados = [];
+        let lidos = 0;
+        const ler = async (consulta) => {
+            var _a, _b;
+            let ultimo = null;
+            for (;;) {
+                const parte = await (ultimo ? consulta.startAfter(ultimo) : consulta).limit(LOTE_FLUXO).get();
+                for (const d of parte.docs) {
+                    const x = d.data();
+                    // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
+                    if (x.status === 'excluido' || !(0, secretaria_1.podeVer)(x, c.ctx) || (0, fluxoRecursal_1.ocultoNasListasDoPE)(c.org, x))
+                        continue;
+                    if (p.escopo === 'caixa' && !(0, secretaria_1.podeAgir)(x, c.ctx))
+                        continue;
+                    achados.push({ r: resumo(d.id, x), t: ((_b = (_a = x.updated_at) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0 });
+                }
+                lidos += parte.size;
+                if (parte.size < LOTE_FLUXO || lidos >= MAX_LISTA)
+                    return;
+                ultimo = parte.docs[parte.docs.length - 1];
+            }
+        };
         const base = db.collection(context_1.COL.processos).where('organization_id', '==', orgId);
         if (p.escopo === 'caixa') {
-            for (let i = 0; i < c.ctx.unidadeIds.length; i += 30) {
-                docs.push(...(await base.where('unidade_atual', 'in', c.ctx.unidadeIds.slice(i, i + 30)).limit(MAX_LISTA).get()).docs);
+            for (let i = 0; i < c.ctx.unidadeIds.length && lidos < MAX_LISTA; i += 30) {
+                await ler(base.where('unidade_atual', 'in', c.ctx.unidadeIds.slice(i, i + 30)));
             }
         }
         else {
-            let q = base.orderBy('updated_at', 'desc').limit(500);
-            for (;;) {
-                const snap = await q.get();
-                docs.push(...snap.docs);
-                if (snap.size < 500 || docs.length >= MAX_LISTA)
-                    break;
-                q = base.orderBy('updated_at', 'desc').startAfter(snap.docs[snap.size - 1]).limit(500);
-            }
+            await ler(base.orderBy('updated_at', 'desc'));
         }
-        const truncado = docs.length >= MAX_LISTA;
-        // Fluxo Recursal "só pelo painel": os casos andam pelas telas do módulo, não pelas listas do PE.
-        const lista = docs.slice(0, MAX_LISTA)
-            .filter((d) => d.data().status !== 'excluido' && (0, secretaria_1.podeVer)(d.data(), c.ctx) && !(0, fluxoRecursal_1.ocultoNasListasDoPE)(c.org, d.data()))
-            .filter((d) => p.escopo !== 'caixa' || (0, secretaria_1.podeAgir)(d.data(), c.ctx))
-            .map((d) => { var _a, _b; return (Object.assign(Object.assign({}, resumo(d.id, d.data())), { _t: ((_b = (_a = d.data().updated_at) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0 })); })
-            .sort((a, b) => b._t - a._t)
-            .map((_a) => {
-            var { _t } = _a, r = __rest(_a, ["_t"]);
-            return r;
-        });
+        const truncado = lidos >= MAX_LISTA;
+        const lista = achados.sort((a, b) => b.t - a.t).map((a) => a.r);
         return { processos: (0, autos_1.urgentesPrimeiro)(lista), truncado };
     }
     if (p.action === 'excluirDefinitivo') {
@@ -1523,7 +1550,7 @@ async function movimentar(c, p, opcoes = {}) {
     // Rito com a ação que espera o cumprimento do cronograma: depois do ato, o sistema confere se ela se cumpriu.
     let temQuitacao = false;
     const resultado = await db.runTransaction(async (tx) => {
-        var _a, _b, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _s, _v, _w, _x, _y, _z;
+        var _a, _b, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _s, _t, _v, _w, _x, _y;
         const { ref, data } = await (0, context_1.lerProcesso)(c, p.id, tx);
         (0, context_1.conferirVersao)(data, p.version);
         (0, context_1.exigirPosse)(c, data);
@@ -1729,7 +1756,7 @@ async function movimentar(c, p, opcoes = {}) {
                 const convites = db.collection(context_1.COL.convites);
                 for (const i of ret.retiradas) {
                     // Quem sai perde o portal: convites revogados e contas desligadas, também dos representantes.
-                    const _0 = ret.partes[i], { uid: _u, convite_hash: hash } = _0, resto = __rest(_0, ["uid", "convite_hash"]);
+                    const _z = ret.partes[i], { uid: _u, convite_hash: hash } = _z, resto = __rest(_z, ["uid", "convite_hash"]);
                     if (hash)
                         tx.set(convites.doc(hash), { revogado: true }, { merge: true });
                     const reps = (resto.representantes || []).map((_a) => {
@@ -2031,7 +2058,7 @@ async function movimentar(c, p, opcoes = {}) {
             const contraCondicao = foraDoFluxo ? null : foraDaCondicao(data, alvo.id);
             if (contraCondicao && !motivo)
                 throw new https_1.HttpsError('invalid-argument', `O rito leva a ${alvo.nome} quando ${contraCondicao}. Informe o motivo para seguir por ela.`);
-            const de = ((_v = fases.find((f) => f.id === data.fase_atual)) === null || _v === void 0 ? void 0 : _v.nome) || data.fase_atual;
+            const de = ((_t = fases.find((f) => f.id === data.fase_atual)) === null || _t === void 0 ? void 0 : _t.nome) || data.fase_atual;
             // Ir para a espera não conclui a fase: o que falta nela fica para a volta, sem dispensa.
             const dispensadas = alvo.espera || pc ? [] : dispensarExigencias(c, data, motivo, formAtual);
             // A fase pode designar o responsável entre os lotados na unidade que tem o processo.
@@ -2043,7 +2070,7 @@ async function movimentar(c, p, opcoes = {}) {
             const grupo = (0, exigencias_1.grupoDe)(alvo);
             const descricao = `Fase alterada de ${de} para ${alvo.nome}${marcaEspera(retomada, alvo)}${foraDoFluxo ? ' (fora do fluxo do rito)' : contraCondicao ? ' (sem a resposta que o rito pede para esta saída)' : ''}.${pc ? ' Devolução para correção de minuta.' : ''}${textoDispensa(dispensadas)}${motivo ? ` ${motivo}` : ''}${textoAuto}`;
             // A fase de destino pode arquivar ao entrar: a certidão pendente sai antes e a mudança tem termo próprio.
-            const arquiva = ((_w = alvo.ao_entrar) === null || _w === void 0 ? void 0 : _w.arquivar) === true;
+            const arquiva = ((_v = alvo.ao_entrar) === null || _v === void 0 ? void 0 : _v.arquivar) === true;
             const junta = !arquiva && !dispensadas.length && destinoMov !== 'nenhum' && descricao.length <= exigencias_1.MAX_ITEM_CERTIDAO && (0, exigencias_1.mudancaNaCertidao)(fases, data.fase_atual, alvo.id);
             const item = { seq: 0, fase_id: data.fase_atual, texto: descricao.replace(/\.$/, ''), autor: c.userName, em: new Date().toISOString(), partes: destinoMov === 'autos' };
             const em = emitirSe(arquiva || (0, exigencias_1.deveEmitir)(fases, data.consolidacao, data.fase_atual, alvo.id) || (junta && antesDeJuntar(data, grupo, item)), tx, c, ref, data);
@@ -2053,7 +2080,7 @@ async function movimentar(c, p, opcoes = {}) {
             const efFase = efeitosDaMudanca(data, String(data.fase_atual), alvo, calendario, c.userName, { retomada: comoEstava, designacao });
             // Quem responde pelo processo ao entrar: na correção, quem redigiu a minuta; ao assumir, quem assumiu.
             const comResponsavel = pc ? pc.responsavel_uid : ((retomada || opcoes.assumiu) && data.responsavel_uid) || (designacao === null || designacao === void 0 ? void 0 : designacao.uid);
-            const sit = aplicarSituacao(tx, c, registros, alvo, comResponsavel && ((_x = alvo.situacao_registro) === null || _x === void 0 ? void 0 : _x.ao_assumir) ? 'ao_assumir' : 'ao_entrar', data, (designacao === null || designacao === void 0 ? void 0 : designacao.uid) ? { uid: designacao.uid, nome: designacao.nome || '' } : (pc === null || pc === void 0 ? void 0 : pc.responsavel_uid) ? { uid: pc.responsavel_uid, nome: pc.autor } : undefined);
+            const sit = aplicarSituacao(tx, c, registros, alvo, comResponsavel && ((_w = alvo.situacao_registro) === null || _w === void 0 ? void 0 : _w.ao_assumir) ? 'ao_assumir' : 'ao_entrar', data, (designacao === null || designacao === void 0 ? void 0 : designacao.uid) ? { uid: designacao.uid, nome: designacao.nome || '' } : (pc === null || pc === void 0 ? void 0 : pc.responsavel_uid) ? { uid: pc.responsavel_uid, nome: pc.autor } : undefined);
             registroArquivado = sit.arquivou;
             const ef = Object.assign(Object.assign({}, efFase), { interno: [...efFase.interno, ...sit.notas, ...notaCorrecao] });
             const mov = (0, context_1.registrarMovimento)(tx, c, ref, em.proc, 'fase', `${descricao}${junta ? ' Entra na certidão conjunta.' : ''}${ef.texto}`, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ de: data.fase_atual, para: alvo.id }, (opcoes.automatico ? { automatico: true } : {})), (retomada ? { retomada: true } : {})), (foraDoFluxo ? { fora_do_fluxo: true } : {})), (contraCondicao ? { fora_da_condicao: true } : {})), (dispensadas.length ? { dispensadas } : {})), (pc ? { correcao_minuta: pc.docId } : {})), (junta ? Object.assign({ consolidada: true }, (0, exigencias_1.marcasDoDestino)('nenhum')) : (0, exigencias_1.marcasDoDestino)(destinoMov))));
@@ -2088,7 +2115,7 @@ async function movimentar(c, p, opcoes = {}) {
         if (p.action === 'expedirComunicacao') {
             if (data.status !== 'em_tramitacao')
                 throw new https_1.HttpsError('failed-precondition', 'O processo não está em tramitação');
-            const lista = (_y = p.comunicacao) === null || _y === void 0 ? void 0 : _y.partes_idx;
+            const lista = (_x = p.comunicacao) === null || _x === void 0 ? void 0 : _x.partes_idx;
             const saida = { internos: 0, cumpridas: false };
             const r = await (0, comunicacoes_1.expedir)(tx, c, ref, data, p.comunicacao, cfgCom, saida);
             expedidas = (Array.isArray(lista) ? new Set(lista).size || 1 : 1) + saida.internos;
@@ -2108,7 +2135,7 @@ async function movimentar(c, p, opcoes = {}) {
                 throw new https_1.HttpsError('invalid-argument', 'O processo já está nessa situação');
             // O rito pode reservar a mudança de situação, na fase, a quem gere a unidade ou à administração.
             const faseSit = faseDoProcesso(data);
-            const reservaSit = (_z = faseSit === null || faseSit === void 0 ? void 0 : faseSit.permissoes) === null || _z === void 0 ? void 0 : _z.situacao;
+            const reservaSit = (_y = faseSit === null || faseSit === void 0 ? void 0 : faseSit.permissoes) === null || _y === void 0 ? void 0 : _y.situacao;
             if (reservaSit && !(0, permissoesFase_1.podeReserva)(reservaSit, (0, context_1.atorDe)(c, data))) {
                 throw new https_1.HttpsError('permission-denied', `Pelo rito, na fase ${faseSit.nome} só ${(0, permissoesFase_1.textoReserva)(reservaSit)} arquiva, sobresta ou reativa o processo.`);
             }
