@@ -7,6 +7,8 @@ import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import {
     FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, labDoOrgao, mesclarPlataforma, motivoBloqueio,
 } from '../shared/laboratorio';
+import { DONO_PLATAFORMA } from '../shared/labProvedores';
+import { lerConfig } from './motor';
 
 /**
  * laboratorioConfig — liga, desliga e mostra o estado do Laboratório no órgão
@@ -55,7 +57,17 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
     const atual = labDoOrgao(org);
 
     if (p.action === 'estado') {
+        // Passos de implantação da IA (só contagens; nada de chave nem preço).
+        const [cfgIA, platIA] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA)]);
+        const aut = platIA.autorizacoes?.[orgId];
+        const provedoresIA = new Set([...Object.keys(cfgIA.provedores), ...(aut?.provedores || []).filter((id) => platIA.provedores[id])]);
         return {
+            ia: {
+                provedores: provedoresIA.size,
+                modelos: Object.entries(cfgIA.catalogo).filter(([id]) => provedoresIA.has(id)).reduce((t, [, l]) => t + l.length, 0),
+                orcamento: Number(cfgIA.orcamento?.mensal_brl) > 0 || Number(aut?.orcamento_brl) > 0,
+                plataforma_autorizou: !!aut,
+            },
             laboratorio: atual,
             disponivel: !bloqueio,
             motivo: bloqueio,

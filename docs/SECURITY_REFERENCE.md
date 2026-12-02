@@ -682,7 +682,7 @@ experiência em vez de falhar visivelmente.
 
 ---
 
-## Laboratório (02/12/2026, etapa 1)
+## Laboratório (02/12/2026, etapas 1 e 2)
 
 - **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`:
   `organizations.laboratorio` ausente = desligado. Ligar exige a flag
@@ -696,10 +696,24 @@ experiência em vez de falhar visivelmente.
   pelo super-admin; só `platformLaboratorio` grava, com auditoria da plataforma. O
   nome do módulo vai em `platformConfig/branding.modulos.laboratorio` (público, só texto
   simples até 40 caracteres, sem `< > { }`).
-- O super-admin vê só a situação de cada órgão (ligado, partes ligadas), nunca acervo
-  ou conversas. Coleções `lab*` não existem ainda; a regra padrão nega todas ao
-  navegador (teste em `scripts/test-rules.mjs`).
-- Nesta etapa **nenhuma chamada de IA existe**: não há provedor, chave nem envio de
-  dados a terceiros. `enforceAppCheck` não foi ligado nestas funções porque não há
-  confirmação de que a chave do reCAPTCHA está no build de produção; entra quando
-  houver chamada de IA (custo).
+- O super-admin vê só a situação de cada órgão (ligado, partes ligadas, gasto da
+  chave da plataforma), nunca acervo ou conversas.
+- **Etapa 2 (IA):** as coleções `labConfig`, `labChaves`, `labCofre`, `labUsoMensal` e
+  `labUso` não têm regra, então a regra padrão nega leitura e escrita ao navegador,
+  até ao criador do órgão (teste em `scripts/test-rules.mjs`). Tudo passa por
+  `laboratorioIA` (exige `configure_laboratorio` e vínculo ativo) e
+  `platformLaboratorioIA` (super-admin).
+- Chaves de IA cifradas com AES-256-GCM; chave-mestra no secret `LAB_CHAVE_MESTRA` ou,
+  sem ele, em `labCofre/mestra` (protege contra vazamento isolado de `labChaves`, não
+  contra quem lê o banco inteiro; o secret protege). Nunca voltam ao navegador (só os
+  4 últimos caracteres); mensagens de erro do provedor passam por `semChave`; o e2e
+  confere que nenhum documento guarda a chave legível.
+- Endereço de servidor informado pelo órgão: só https, sem credenciais, sem localhost,
+  IP privado, link-local ou metadados; DNS conferido na hora da chamada; redirecionamento
+  recusado (SSRF).
+- Orçamento obrigatório no servidor (`executarIA`): sem orçamento, sem chamada. A
+  chave da plataforma só serve órgão autorizado pelo super-admin, por provedor, com
+  orçamento e motivo, auditado.
+- `enforceAppCheck` continua desligado nestas funções: o App Check do projeto ainda não
+  está confirmado no build de produção (ver item 9 acima). O abuso fica limitado por
+  conta, vínculo, atribuição e orçamento.

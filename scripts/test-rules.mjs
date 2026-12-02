@@ -138,6 +138,12 @@ await semear('platformConfig/laboratorio', { orgaos_modo: 'lista', orgaos: [] })
 assert.equal(await pedir(estranho, 'GET', 'platformConfig/laboratorio'), 403, 'config do Laboratório fechada');
 await semear('labConfig/org1', { x: 1 });
 assert.equal(await pedir(estranho, 'GET', 'labConfig/org1'), 403, 'coleções lab* fechadas ao navegador');
+// Etapa 2: chaves cifradas, chave-mestra e uso de IA, fechados até para o criador do órgão.
+for (const caminho of [`labConfig/${org}`, `labChaves/${org}__openai`, 'labCofre/mestra', `labUsoMensal/${org}_2026-12`, 'labUso/u1']) {
+    await semear(caminho, { x: 1 });
+    assert.equal(await pedir(criador, 'GET', caminho), 403, `${caminho}: só as Functions leem`);
+    assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
+}
 
 // Super-admin: o claim abre a config; acesso retirado na lista fecha na hora,
 // mesmo com o claim ainda no token (não revogamos tokens do Auth compartilhado).

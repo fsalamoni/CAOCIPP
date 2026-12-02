@@ -166,6 +166,7 @@ jobs:
           BILLING_BQ_PROJECT: ${{ secrets.BILLING_BQ_PROJECT }}
           BILLING_BQ_DATASET: ${{ secrets.BILLING_BQ_DATASET }}
           BILLING_BQ_TABLE: ${{ secrets.BILLING_BQ_TABLE }}
+          LAB_CHAVE_MESTRA: ${{ secrets.LAB_CHAVE_MESTRA }}
         run: |
           # functions-v2/.env é git-ignorado — nunca commitado. Cada secret
           # opcional configurado no GitHub vira uma variável de ambiente da
@@ -179,6 +180,7 @@ jobs:
           [ -n "$BILLING_BQ_PROJECT" ] && printf 'BILLING_BQ_PROJECT=%s\n' "$BILLING_BQ_PROJECT" >> "$ENV_FILE"
           [ -n "$BILLING_BQ_DATASET" ] && printf 'BILLING_BQ_DATASET=%s\n' "$BILLING_BQ_DATASET" >> "$ENV_FILE"
           [ -n "$BILLING_BQ_TABLE" ] && printf 'BILLING_BQ_TABLE=%s\n' "$BILLING_BQ_TABLE" >> "$ENV_FILE"
+          [ -n "$LAB_CHAVE_MESTRA" ] && printf 'LAB_CHAVE_MESTRA=%s\n' "$LAB_CHAVE_MESTRA" >> "$ENV_FILE"
           echo "$(wc -l < "$ENV_FILE") variável(is) de ambiente escrita(s) em $ENV_FILE."
 
       # Funções agendadas que a conta de serviço do CI não consegue ATUALIZAR:

@@ -1,0 +1,187 @@
+import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { REGION } from '../platform/helpers';
+import { hasOrgPermission } from '../shared/permissions';
+import { vinculoBloqueado } from '../shared/vinculo';
+import {
+    DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl,
+} from '../shared/labProvedores';
+import { ErroIA, listarModelos, testarPelaLista } from './ia';
+import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, provedorOuErro, removerChave, salvarChave } from './motor';
+
+/**
+ * laboratorioIA — provedores, chaves, catálogo, orçamento e uso de IA do órgão
+ * (docs/LABORATORIO.md, etapa 2). Tudo exige a atribuição "Configurar o Laboratório".
+ *
+ *  - obter:            cadastro de provedores, o que o órgão configurou (sem a chave),
+ *                      o que a plataforma autorizou, catálogo, orçamento e o total do mês
+ *  - salvar_chave:     cola ou troca a chave (vazia mantém a atual) e o endereço; exige ciência da transferência
+ *  - remover_chave:    apaga a chave e o catálogo do provedor
+ *  - testar:           pela listagem de modelos (sem gastar); sem listagem, uma chamada mínima pelo orçamento
+ *  - buscar_modelos:   lista do provedor (chave do órgão) ou o que a plataforma liberou
+ *  - salvar_catalogo:  modelos que o órgão usa daquele provedor
+ *  - salvar_orcamento: mensal (obrigatório) e limites por pessoa
+ *  - uso:              chamadas do mês por pessoa, modelo, provedor e finalidade
+ */
+
+interface Pedido {
+    organizationId?: string;
+    action?: string;
+    provedor?: string;
+    chave?: string;
+    base_url?: string;
+    ciencia?: boolean;
+    modelos?: unknown;
+    orcamento?: Record<string, unknown>;
+    mes?: string;
+}
+
+const iso = (v: any): string | null => v?.toDate?.()?.toISOString?.() || null;
+
+/** O que a tela vê da configuração de um dono: nunca a chave, só o final. */
+export const visaoProvedores = (cfg: LabConfig) => Object.fromEntries(Object.entries(cfg.provedores).map(([id, p]) => [id, {
+    final: p.final, base_url: p.base_url, por: p.por, em: iso(p.em),
+}]));
+
+export const cadastro = () => ORDEM_PROVEDORES.map((id) => PROVEDORES[id]);
+
+export function catalogoDoPedido(v: unknown): Modelo[] {
+    if (!Array.isArray(v)) throw new Recusa('Lista de modelos inválida.');
+    if (v.length > 300) throw new Recusa('Marque no máximo 300 modelos por provedor.');
+    const vistos = new Set<string>();
+    return v.map((m) => limparModelo(m as Record<string, unknown>)).filter((m) => !vistos.has(m.id) && vistos.add(m.id));
+}
+
+export async function usoDoMes(db: admin.firestore.Firestore, orgId: string, mes: string) {
+    const [mensal, linhas] = await Promise.all([
+        db.collection(COL.mensal).doc(`${orgId}_${mes}`).get(),
+        db.collection(COL.uso).where('organization_id', '==', orgId).where('mes', '==', mes).limit(5000).get(),
+    ]);
+    const m = mensal.data() || {};
+    return {
+        mes,
+        orgao_brl: Number(m.orgao_brl) || 0,
+        plataforma_brl: Number(m.plataforma_brl) || 0,
+        chamadas: Number(m.chamadas) || 0,
+        linhas: linhas.docs.map((d) => {
+            const x = d.data();
+            return {
+                em: iso(x.em), nome: x.nome, finalidade: x.finalidade, provedor: x.provedor, modelo: x.modelo, fonte: x.fonte,
+                tokens_entrada: x.tokens_entrada, tokens_saida: x.tokens_saida, custo_brl: x.custo_brl, ms: x.ms, erro: x.erro || null, sem_preco: !!x.sem_preco,
+            };
+        }).sort((a, b) => String(b.em).localeCompare(String(a.em))),
+    };
+}
+
+export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 180 }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
+    const p = request.data || {};
+    const orgId = String(p.organizationId || '');
+    if (!orgId) throw new HttpsError('invalid-argument', 'Órgão não informado.');
+    const db = admin.firestore();
+    const uid = request.auth.uid;
+    const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+    if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
+    if (!hasOrgPermission(vinculo as any, 'configure_laboratorio')) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" vê e altera a IA do órgão.');
+    const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
+    const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: nome, action: acao, details: detalhes, timestamp: FieldValue.serverTimestamp(),
+    });
+
+    try {
+        if (p.action === 'obter') {
+            const [cfg, plat, { motivo }] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId)]);
+            const aut = plat.autorizacoes?.[orgId];
+            const mes = mesDe(new Date());
+            const mensal = (await db.collection(COL.mensal).doc(`${orgId}_${mes}`).get()).data() || {};
+            return {
+                bloqueio: motivo,
+                provedores: cadastro(),
+                configurados: visaoProvedores(cfg),
+                catalogo: cfg.catalogo,
+                orcamento: cfg.orcamento || null,
+                plataforma: aut ? {
+                    provedores: aut.provedores.filter((id) => !!plat.provedores[id]),
+                    orcamento_brl: aut.orcamento_brl,
+                    catalogo: Object.fromEntries(aut.provedores.map((id) => [id, plat.catalogo[id] || []])),
+                } : null,
+                mes: { mes, orgao_brl: Number(mensal.orgao_brl) || 0, plataforma_brl: Number(mensal.plataforma_brl) || 0, chamadas: Number(mensal.chamadas) || 0 },
+            };
+        }
+
+        if (p.action === 'uso') {
+            const mes = /^\d{4}-\d{2}$/.test(String(p.mes || '')) ? String(p.mes) : mesDe(new Date());
+            return usoDoMes(db, orgId, mes);
+        }
+
+        if (p.action === 'remover_chave') {
+            const prov = provedorOuErro(p.provedor);
+            await removerChave(db, orgId, prov);
+            await auditar('LABORATORIO_CHAVE_REMOVIDA', { provedor: prov.id });
+            return { success: true };
+        }
+
+        // Daqui em diante, só com o módulo ligado e a plataforma permitindo.
+        const { motivo } = await bloqueioDoOrgao(db, orgId);
+        if (motivo) throw new Recusa(motivo);
+        const prov = p.action === 'salvar_orcamento' ? null : provedorOuErro(p.provedor);
+
+        if (p.action === 'salvar_chave' && prov) {
+            if (p.ciencia !== true) throw new Recusa('Confirme a ciência de que os dados enviados à IA vão para este provedor, possivelmente fora do Brasil.');
+            const chave = p.chave ? limparChave(p.chave) : '';
+            const base = prov.url_editavel && p.base_url ? validarUrl(p.base_url) : (prov.base_url || '');
+            await salvarChave(db, orgId, prov, { chave, base_url: base, ator: { uid, nome } });
+            await auditar('LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave, base_url: base !== prov.base_url ? base : null, ciencia_transferencia: true });
+            return { success: true };
+        }
+
+        const cfg = await lerConfig(db, orgId);
+
+        if (p.action === 'testar' && prov) {
+            if (cfg.provedores[prov.id]) {
+                const dest = await destino(db, orgId, prov, cfg);
+                const r = await testarPelaLista(dest);
+                if (r) return { ok: true, ms: r.ms, mensagem: `Conexão ok em ${r.ms} ms; o provedor oferece ${r.modelos} modelos.` };
+            }
+            if (prov.formato === 'voz' || prov.formato === 'video') return { ok: false, mensagem: 'Este provedor não tem teste sem gerar mídia; a chave é conferida no primeiro uso.' };
+            const modelo = (cfg.catalogo[prov.id] || [])[0];
+            if (!modelo) return { ok: false, mensagem: 'Este provedor não lista modelos, então o teste é uma chamada mínima: marque um modelo no catálogo e defina o orçamento antes.' };
+            const r = await executarIA(db, { orgId, uid, nome, finalidade: 'teste', provedor: prov.id, modelo: modelo.id, mensagens: [{ role: 'user', content: 'ok' }], max_tokens: 1 });
+            return { ok: true, ms: r.ms, mensagem: `Conexão ok em ${r.ms} ms (chamada mínima com ${modelo.nome}, R$ ${r.custo_brl.toFixed(4)}).` };
+        }
+
+        if (p.action === 'buscar_modelos' && prov) {
+            if (cfg.provedores[prov.id]) return { fonte: 'orgao', modelos: await listarModelos(await destino(db, orgId, prov, cfg)) };
+            const plat = await lerConfig(db, DONO_PLATAFORMA);
+            if (plat.autorizacoes?.[orgId]?.provedores.includes(prov.id)) return { fonte: 'plataforma', modelos: plat.catalogo[prov.id] || [] };
+            throw new Recusa('Cadastre a chave do órgão para este provedor antes de buscar modelos.');
+        }
+
+        if (p.action === 'salvar_catalogo' && prov) {
+            let modelos = catalogoDoPedido(p.modelos);
+            if (!cfg.provedores[prov.id]) {
+                const plat = await lerConfig(db, DONO_PLATAFORMA);
+                if (!plat.autorizacoes?.[orgId]?.provedores.includes(prov.id)) throw new Recusa('Sem chave do órgão nem autorização da plataforma para este provedor.');
+                const liberados = new Map((plat.catalogo[prov.id] || []).map((m) => [m.id, m]));
+                modelos = modelos.filter((m) => liberados.has(m.id)).map((m) => liberados.get(m.id)!);
+            }
+            await db.collection(COL.config).doc(orgId).set({ catalogo: { [prov.id]: modelos } }, { merge: true });
+            await auditar('LABORATORIO_CATALOGO', { provedor: prov.id, modelos: modelos.map((m) => m.id) });
+            return { success: true, modelos };
+        }
+
+        if (p.action === 'salvar_orcamento') {
+            const orcamento = limparOrcamento(p.orcamento || {});
+            await db.collection(COL.config).doc(orgId).set({ orcamento: { ...orcamento, por: nome, em: FieldValue.serverTimestamp() } }, { merge: true });
+            await auditar('LABORATORIO_ORCAMENTO', orcamento as unknown as Record<string, unknown>);
+            return { success: true };
+        }
+    } catch (e) {
+        if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
+        if (e instanceof ErroIA) throw new HttpsError('unavailable', e.message);
+        if (e instanceof Invalido) throw new HttpsError('invalid-argument', e.message);
+        throw e;
+    }
+    throw new HttpsError('invalid-argument', 'Ação desconhecida.');
+});

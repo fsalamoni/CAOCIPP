@@ -358,8 +358,8 @@ export default function Help() {
         <CardContent className="space-y-6">
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Acervo de documentos e assistente com inteligência artificial do órgão, em fase piloto. Fica desligado até a administração da plataforma liberar o órgão
-            e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o módulo
-            liga e desliga e mostra as partes ligadas; provedores, acervo e assistente chegam nas próximas atualizações.
+            e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o responsável já
+            configura provedores, chaves, modelos e orçamento; acervo e assistente chegam nas próximas atualizações.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             <FeatureCard
@@ -377,6 +377,10 @@ export default function Help() {
                 `Painel Administrativo, ${nomeLaboratorio}: leia o termo, aceite e ligue. O aceite fica na auditoria`,
                 "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
                 "Desligar esconde as telas e não apaga nada",
+                "Aba Provedores e chaves: escolha o provedor, siga os passos, cole a chave e marque a ciência de que os dados vão ao provedor. A chave fica cifrada e só o final aparece. Use Testar conexão",
+                "Aba Modelos: busque os modelos no provedor e marque os que o órgão usa, conferindo o preço",
+                "Aba Orçamento: defina o valor mensal (obrigatório; sem ele nenhuma IA funciona) e, se quiser, limites por pessoa. Avisos chegam aos 50%, 80% e 100%",
+                "Aba Uso: gasto do mês por pessoa, modelo e finalidade, com planilha",
                 "Se aparecer que o órgão não foi autorizado ou que o módulo foi pausado, quem resolve é a administração da plataforma",
               ]}
             />

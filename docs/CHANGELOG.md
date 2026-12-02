@@ -5,6 +5,19 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 2: provedores, chaves, modelos e orçamento
+- Os 18 provedores do Lexio, como são, mais o Personalizado, configuráveis no Painel Administrativo ›
+  Laboratório (abas Provedores e chaves, Modelos, Orçamento e Uso). Nenhum vem ligado nem é recomendado.
+- Chaves do órgão e da plataforma cifradas (AES-256-GCM), nunca devolvidas à tela; ciência de transferência
+  internacional ao cadastrar; teste de conexão; endereços próprios só https público (proteção contra SSRF).
+- Catálogo da plataforma e do órgão com "buscar modelos" e preço; o órgão com a chave da plataforma só usa
+  o que ela liberou.
+- Orçamento obrigatório: sem ele nenhuma chamada de IA. Limites por pessoa, avisos aos 50/80/100% e recusa
+  ao esgotar. Registro de cada chamada e painel de uso com planilha.
+- Plataforma: chaves, modelos liberados e autorização expressa de órgãos para a chave da plataforma, com
+  orçamento e motivo; revogar vale na hora.
+- Deploy: secret opcional `LAB_CHAVE_MESTRA` (chave-mestra do cofre).
+
 ### 02/12/2026 — Laboratório, etapa 1: fundamentos
 - Novo módulo Laboratório ([LABORATORIO.md](./LABORATORIO.md)), desligado em todo órgão. Chave geral
   `laboratorio_enabled` e painel próprio na Administração da plataforma: nome do módulo e do acervo,

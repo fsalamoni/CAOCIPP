@@ -174,8 +174,11 @@ cabeçalho, rodapé e número de página do documento ficam em `doc.attrs.layout
 Laboratório ([LABORATORIO.md](./LABORATORIO.md)): `laboratorioConfig` (estado, ligar com
 aceite, desligar, partes do módulo; grava `organizations.laboratorio`) e
 `platformLaboratorio` (super-admin; `platformConfig/laboratorio`, flag
-`laboratorio_enabled` e `platformConfig/branding.modulos.laboratorio`). Regras puras em
-`functions-v2/src/shared/laboratorio.ts`; tela em `src/components/laboratorio/`.
+`laboratorio_enabled` e `platformConfig/branding.modulos.laboratorio`), `laboratorioIA`
+(provedores, chaves cifradas, catálogo, orçamento e uso do órgão) e `platformLaboratorioIA`
+(chaves e catálogo da plataforma, autorização de órgãos). Toda chamada de IA passa por
+`executarIA` (`functions-v2/src/laboratorio/motor.ts`). Regras puras em
+`functions-v2/src/shared/laboratorio.ts` e `labProvedores.ts`; tela em `src/components/laboratorio/`.
 
 Functions: `secretariaConfig` (configuração, ritos, tipos, modelos,
 unidades, pacote para outro órgão), `secretariaProcesso` (autuação,
