@@ -12,7 +12,11 @@ import {
     dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paraMarkdown, paraTexto, podeVer, termosDaBusca, trechoCom,
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
-import { bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
+import { Recusa, bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
+import { ErroIA } from './ia';
+import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
+import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, modeloParaVetorizar, trocarModelo } from '../shared/labTrechos';
+import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, termosDoDoc, textoGuardado } from './acervoDados';
 import * as IA from './analise';
@@ -23,7 +27,8 @@ import { lerIAdoAcervo } from './acervoDados';
  * laboratorioAcervo — biblioteca de documentos do órgão (docs/LABORATORIO.md,
  * etapa 3), sem IA. Original intacto (SHA-256), versão de leitura em PDF e
  * texto estruturado (JSON v2) no Storage; metadados e palavras de busca em
- * `labDocs`. Tudo exige o Laboratório e o Acervo ligados.
+ * `labDocs`. Tudo exige o Laboratório e o Acervo ligados. IA no acervo (etapa 4)
+ * em analise.ts; busca por sentido e busca híbrida (etapa 5) em vetores.ts e na ação `buscar`.
  *
  * Quem faz o quê:
  *  - membro ativo: lista, abre e baixa o que o acesso do documento permite
@@ -73,6 +78,7 @@ async function guardarArquivo(orgId: string, docId: string, buf: Buffer, mime: s
 }
 
 async function excluirDeVez(db: admin.firestore.Firestore, orgId: string, id: string) {
+    await apagarTrechosDoDoc(db, id);
     await bucket().deleteFiles({ prefix: `laboratorio/${orgId}/acervo/${id}/` }).catch(() => undefined);
     await db.recursiveDelete(db.collection(COL_DOCS).doc(id));
 }
@@ -138,6 +144,40 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         return { id, d: d as Record<string, any> };
     };
 
+    /** Filtros da lista e da busca (menos as palavras), sobre um documento já lido. */
+    const passaFiltros = (d: Record<string, any>) => {
+        const colecao = idsLimpos([p.colecao])[0];
+        const etiqueta = etiquetasLimpas([p.etiqueta])[0];
+        const cat = String(p.categoria || '');
+        const de = String(p.de || ''); const ate = String(p.ate || '');
+        return podeVer(d as any, eu)
+            && (!colecao || (d.colecoes || []).includes(colecao))
+            && (!etiqueta || (d.etiquetas || []).includes(etiqueta))
+            && (!cat || categoria(d.arquivo?.mime || '') === cat)
+            && (!p.enviado_por || d.enviado_por_uid === p.enviado_por)
+            && ['tipo', 'area', 'assunto', 'natureza'].every((k) => !p[k] || d.classificacao?.[k] === p[k])
+            && (!p.situacao_ia || (d.ia?.situacao || 'sem_analise') === p.situacao_ia)
+            && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
+    };
+    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id'];
+
+    /** Busca por palavras e filtros (até 500 candidatos). */
+    const porPalavras = async (naLixeira: boolean) => {
+        const termos = naLixeira ? [] : termosDaBusca(String(p.q || ''));
+        const colecao = idsLimpos([p.colecao])[0];
+        const etiqueta = etiquetasLimpas([p.etiqueta])[0];
+        let q: admin.firestore.Query = docs.where('organization_id', '==', orgId).where('excluido', '==', naLixeira);
+        if (termos.length) q = q.where('termos', 'array-contains', termos[0]);
+        else if (colecao) q = q.where('colecoes', 'array-contains', colecao);
+        else if (etiqueta) q = q.where('etiquetas', 'array-contains', etiqueta);
+        // ponytail: até 500 candidatos por busca; a busca por sentido (etapa 5) cobre acervos maiores.
+        const snap = await q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
+        const lista = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+            .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)))
+            .filter(({ d }) => passaFiltros(d));
+        return { lista, termos, limitado: snap.size >= 500 };
+    };
+
     /** Metadados do pedido, limpos (as coleções precisam existir no órgão). */
     const metadados = async (cfg: ConfigAcervo) => {
         const colecoes = idsLimpos(p.colecoes);
@@ -157,9 +197,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
     /** Análise automática ao enviar, se o órgão ligou e há modelo (cobrada de quem enviou). */
     const filaAutomatica = async (lista: Array<{ id: string; sem_ia: boolean }>) => {
-        const { ia } = await lerIAdoAcervo(db, orgId);
+        const [{ ia }, v] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
         const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
-        if (!ia.automatico || (!ia.leitura && !ia.analise) || !ids.length) return 0;
+        if (!ia.automatico || (!ia.leitura && !ia.analise && !modeloParaVetorizar(v)) || !ids.length) return 0;
         return IA.enfileirar(db, ids, eu);
     };
 
@@ -179,18 +219,22 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
     try {
         if (p.action === 'estado') {
-            const [cfg, cols, membros, ia, naFila, processando] = await Promise.all([
+            const [cfg, cols, membros, ia, naFila, processando, vetores] = await Promise.all([
                 lerConfigAcervo(db, orgId),
                 db.collection(COL_COLECOES).where('organization_id', '==', orgId).get(),
                 db.collection('userOrganizations').where('organization_id', '==', orgId).select('user_id', 'user_name', 'active', 'org_suspended', 'user_blocked').get(),
                 lerIAdoAcervo(db, orgId),
                 docs.where('organization_id', '==', orgId).where('ia.situacao', '==', 'na_fila').count().get(),
                 docs.where('organization_id', '==', orgId).where('ia.situacao', '==', 'processando').count().get(),
+                lerVetores(db, orgId),
             ]);
+            const faltamTroca = vetores.alvo && vetores.ativo
+                ? (await docs.where('organization_id', '==', orgId).where('vetores.chave', '==', chaveModelo(vetores.ativo)).count().get()).data().count : 0;
             return {
                 config: cfg,
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
+                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, faltam_troca: faltamTroca },
                 ...(eu.configurar ? { modelos: await modelosDoOrgao(db, orgId) } : {}),
                 eu: uid,
                 colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
@@ -213,7 +257,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const { id, d } = await carregar(p.doc_id, { editar: true });
                 const g = await guardarArquivo(orgId, id, buf, mime, nomeArquivo, d.titulo, eu.nome);
                 await docs.doc(id).collection('versoes').doc(d.arquivo.id).set({ ...d.arquivo, versao: d.versao || 1 });
+                await apagarTrechosDoDoc(db, id);
                 await docs.doc(id).update({
+                    vetores: FieldValue.delete(),
                     arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length,
                     termos: termosDoDoc({ ...d, nome: nomeArquivo }, `${g.plano} ${textoDaAnalise(d.classificacao, d.ementa)}`), atualizado_em: FieldValue.serverTimestamp(),
                 });
@@ -275,34 +321,59 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                     .filter((x) => lixeiraVencida(x.data().excluido_em?.toDate?.() || null, cfg.lixeira_dias)).slice(0, 50);
                 for (const v of velhos) await excluirDeVez(db, orgId, v.id);
             }
-            const termos = naLixeira ? [] : termosDaBusca(String(p.q || ''));
-            const colecao = idsLimpos([p.colecao])[0];
-            const etiqueta = etiquetasLimpas([p.etiqueta])[0];
-            let q: admin.firestore.Query = docs.where('organization_id', '==', orgId).where('excluido', '==', naLixeira);
-            if (termos.length) q = q.where('termos', 'array-contains', termos[0]);
-            else if (colecao) q = q.where('colecoes', 'array-contains', colecao);
-            else if (etiqueta) q = q.where('etiquetas', 'array-contains', etiqueta);
-            // ponytail: até 500 candidatos por busca; a busca por significado (etapa 4) cobre acervos maiores.
-            const campos = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto'];
-            const snap = await q.select(...campos, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
-            const cat = String(p.categoria || '');
-            const de = String(p.de || ''); const ate = String(p.ate || '');
-            const itens = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-                .filter(({ d }) => podeVer(d as any, eu))
-                .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)))
-                .filter(({ d }) => !colecao || (d.colecoes || []).includes(colecao))
-                .filter(({ d }) => !etiqueta || (d.etiquetas || []).includes(etiqueta))
-                .filter(({ d }) => !cat || categoria(d.arquivo?.mime || '') === cat)
-                .filter(({ d }) => !p.enviado_por || d.enviado_por_uid === p.enviado_por)
-                .filter(({ d }) => ['tipo', 'area', 'assunto', 'natureza'].every((k) => !p[k] || d.classificacao?.[k] === p[k]))
-                .filter(({ d }) => !p.situacao_ia || (d.ia?.situacao || 'sem_analise') === p.situacao_ia)
-                .filter(({ d }) => (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate))
-                .map(({ id, d }) => resumo(id, d, termos));
+            const { lista, termos, limitado } = await porPalavras(naLixeira);
+            const itens = lista.map(({ id, d }) => resumo(id, d, termos));
             const ordem = String(p.ordem || 'recentes');
             itens.sort((a, b) => (ordem === 'titulo' ? a.titulo.localeCompare(b.titulo, 'pt-BR')
                 : ordem === 'data' ? String(b.data_documento || '').localeCompare(String(a.data_documento || ''))
                     : String(b.criado_em || '').localeCompare(String(a.criado_em || ''))));
-            return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado: snap.size >= 500 };
+            return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado };
+        }
+
+        if (p.action === 'buscar') {
+            // Busca híbrida: palavras (lista acima) + sentido (vetores), fundidas por RRF; acesso conferido em cada documento.
+            const consulta = String(p.q || '').trim().slice(0, 500);
+            if (!consulta) throw new InvalidoAcervo('Escreva o que procura.');
+            const cfgV = await lerVetores(db, orgId);
+            const { lista, termos } = await porPalavras(false);
+            const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const noTitulo = (d: Record<string, any>) => termos.filter((t) => normal(`${d.titulo} ${d.ementa?.assunto || ''}`).includes(t)).length;
+            const palavras = [...lista].sort((a, b) => noTitulo(b.d) - noTitulo(a.d) || (b.d.criado_em?.toMillis?.() || 0) - (a.d.criado_em?.toMillis?.() || 0));
+            const dados = new Map(lista.map((x) => [x.id, x.d]));
+            const trechoDe = new Map<string, { texto: string; pag_ini: number; pag_fim: number }>();
+            let sentido: string[] = [];
+            let aviso: string | null = cfgV.ativo ? null : 'A busca por sentido não está ligada: o órgão não escolheu o modelo (Painel Administrativo › Laboratório › IA do acervo). Resultados só por palavras.';
+            if (cfgV.ativo) {
+                try {
+                    const { achados } = await buscarSentido(db, { orgId, escolha: cfgV.ativo, consulta, quem: eu });
+                    const melhor = new Map<string, (typeof achados)[number]>();
+                    for (const a of achados) if (!melhor.has(a.doc_id)) melhor.set(a.doc_id, a);
+                    const faltam = [...melhor.keys()].filter((id) => !dados.has(id));
+                    for (let i = 0; i < faltam.length; i += 100) {
+                        const lidos = await db.getAll(...faltam.slice(i, i + 100).map((id) => docs.doc(id)), { fieldMask: CAMPOS_LISTA });
+                        lidos.forEach((x) => x.exists && dados.set(x.id, x.data()!));
+                    }
+                    sentido = [...melhor.keys()].filter((id) => {
+                        const d = dados.get(id);
+                        return !!d && d.organization_id === orgId && !d.excluido && passaFiltros(d);
+                    });
+                    for (const id of sentido) {
+                        const a = melhor.get(id)!;
+                        trechoDe.set(id, { texto: a.texto.slice(0, 600), pag_ini: a.pag_ini, pag_fim: a.pag_fim });
+                    }
+                } catch (e) {
+                    if (!(e instanceof Recusa || e instanceof ErroIA || e instanceof InvalidoVetores)) throw e;
+                    aviso = `A busca por sentido falhou agora (${e.message}). Resultados só por palavras.`;
+                }
+            }
+            const fundidos = fundir([{ ids: palavras.map((x) => x.id), peso: cfgV.peso_palavras }, { ids: sentido, peso: cfgV.peso_sentido }]);
+            const porPalavra = new Set(palavras.map((x) => x.id));
+            const porSentido = new Set(sentido);
+            const itens = fundidos.slice(0, 50).map(({ id }) => ({
+                ...resumo(id, dados.get(id)!, termos),
+                achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null },
+            }));
+            return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso };
         }
 
         if (p.action === 'abrir') {
@@ -364,7 +435,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (!titulo) throw new InvalidoAcervo('Dê um título ao documento.');
             const meta = await metadados(cfg);
             const t = await textoGuardado(d.arquivo);
-            await docs.doc(id).update({ titulo, ...meta, termos: termosDoDoc({ titulo, ...meta, nome: d.arquivo.nome }, t ? paraTexto(t) : ''), atualizado_em: FieldValue.serverTimestamp() });
+            if (meta.sem_ia && d.vetores) await apagarTrechosDoDoc(db, id);
+            await docs.doc(id).update({ titulo, ...meta, ...(meta.sem_ia && d.vetores ? { vetores: FieldValue.delete() } : {}), termos: termosDoDoc({ titulo, ...meta, nome: d.arquivo.nome }, t ? paraTexto(t) : ''), atualizado_em: FieldValue.serverTimestamp() });
             await historico(id, 'editado');
             return { success: true };
         }
@@ -414,8 +486,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
         if (p.action === 'estimar' || p.action === 'enfileirar') {
             const lista = await escopo();
-            const { ia } = await lerIAdoAcervo(db, orgId);
-            if (!ia.leitura && !ia.analise) throw new InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
+            const [{ ia }, cfgV] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
+            const vet = modeloParaVetorizar(cfgV);
+            if (!ia.leitura && !ia.analise && !vet) throw new InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
             if (p.action === 'enfileirar') {
                 if (!lista.length) return { na_fila: 0 };
                 await IA.enfileirar(db, lista.map((x) => x.id), eu);
@@ -430,12 +503,13 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const imagem = String(d.arquivo?.mime).startsWith('image/');
                 const digitalizado = d.arquivo?.mime === 'application/pdf' && pdfSemTexto(chars, Number(d.arquivo?.paginas) || 1);
                 total += estimarBrl({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number(d.arquivo?.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
+                if (vet) total += estimarVetoresBrl((chars || (imagem ? 2000 : 0)) * 1.15, preco(vet)?.entrada || 0, cot);
             }
-            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) };
+            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !preco(vet)?.entrada) };
         }
 
         if (p.action === 'processar_fila') {
-            if (!eu.enviar && !eu.curador) throw new HttpsError('permission-denied', 'Sem atribuição para processar a fila.');
+            if (!eu.enviar && !eu.curador && !eu.configurar) throw new HttpsError('permission-denied', 'Sem atribuição para processar a fila.');
             return IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60_000 });
         }
 
@@ -466,6 +540,47 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
             await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico });
             return { success: true };
+        }
+
+        if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
+            if (!eu.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a busca por sentido.');
+            const pedido = configVetoresLimpa({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido });
+            const novo = pedido.ativo;
+            const modelos = await modelosDoOrgao(db, orgId);
+            const m = novo ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
+            if (novo && !m) throw new InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
+            if (novo && !['openai', 'ollama'].includes(PROVEDORES[novo.provedor]?.formato || '')) throw new InvalidoAcervo(`${PROVEDORES[novo.provedor]?.nome || 'Este provedor'} não gera vetores de busca.`);
+            const atual = await lerVetores(db, orgId);
+            const { config, troca } = trocarModelo(atual, novo);
+            // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".
+            const chaveNova = novo ? chaveModelo(novo) : '';
+            const pendentes = novo ? (await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('caracteres', 'sem_ia', 'sem_texto', 'vetores', 'ia').get()).docs
+                .filter((x) => !x.data().sem_ia && !x.data().sem_texto && x.data().vetores?.chave !== chaveNova && !['na_fila', 'processando'].includes(x.data().ia?.situacao)) : [];
+            if (p.action === 'vetores_estimar') {
+                const cot = await dolar(db);
+                const chars = pendentes.reduce((s, x) => s + (Number(x.data().caracteres) || 0), 0);
+                return { documentos: pendentes.length, estimativa_brl: +estimarVetoresBrl(chars * 1.15, m?.entrada || 0, cot).toFixed(2), sem_preco: !!m && !m.entrada, troca };
+            }
+            const antes = [atual.ativo, atual.alvo].filter(Boolean).map((e) => chaveModelo(e!));
+            const saem = antes.filter((k) => ![config.ativo, config.alvo].filter(Boolean).map((e) => chaveModelo(e!)).includes(k));
+            await db.collection('labConfig').doc(orgId).set({
+                vetores: {
+                    ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido,
+                    ...(saem.length ? { limpar: FieldValue.arrayUnion(...saem), limpar_pendente: true } : {}),
+                },
+            }, { merge: true });
+            if (!novo) {
+                // Sem modelo: os documentos deixam de apontar vetores (os trechos saem aos poucos pela rotina).
+                const com = await docs.where('organization_id', '==', orgId).where('vetores.chave', 'in', antes.length ? antes : ['-']).select().get();
+                for (let i = 0; i < com.docs.length; i += 400) {
+                    const b = db.batch();
+                    com.docs.slice(i, i + 400).forEach((x) => b.update(x.ref, { vetores: FieldValue.delete() }));
+                    await b.commit();
+                }
+            }
+            if (pendentes.length) await IA.enfileirar(db, pendentes.map((x) => x.id), eu, { soVetores: true });
+            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido });
+            return { success: true, troca, na_fila: pendentes.length };
         }
 
         if (p.action === 'config_salvar') {

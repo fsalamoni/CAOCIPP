@@ -418,9 +418,11 @@ export default function Acervo({ organization, nomeAcervo }) {
     const [enviando, setEnviando] = useState(false);
     const [colecoes, setColecoes] = useState(false);
     const [apagar, setApagar] = useState(null);
+    // Com palavras e a busca por sentido ligada, a busca é híbrida (palavras + sentido, por relevância).
+    const hibrida = !lixeira && !!busca.q.trim() && !!estado.data?.vetores?.ativo;
     const lista = useQuery({
-        queryKey: ['lab-acervo', orgId, lixeira, busca],
-        queryFn: () => labAcervo(orgId, lixeira ? 'lixeira' : 'listar', busca),
+        queryKey: ['lab-acervo', orgId, lixeira, busca, hibrida],
+        queryFn: () => labAcervo(orgId, lixeira ? 'lixeira' : hibrida ? 'buscar' : 'listar', busca),
         enabled: !!orgId && estado.isSuccess, retry: false, placeholderData: (ant) => ant,
     });
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-acervo', orgId] });
@@ -445,7 +447,7 @@ export default function Acervo({ organization, nomeAcervo }) {
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-white">{lixeira ? 'Lixeira do acervo' : nomeAcervo}</h3>
                 <div className="ml-auto flex flex-wrap gap-2">
-                    {e.pode.curar && !lixeira && (e.ia.leitura || e.ia.analise) && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLote(true)}><Sparkles className="w-4 h-4" aria-hidden /> Analisar com IA</Button>}
+                    {e.pode.curar && !lixeira && (e.ia.leitura || e.ia.analise || e.vetores.ativo) && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLote(true)}><Sparkles className="w-4 h-4" aria-hidden /> Analisar com IA</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setColecoes(true)}><FolderPlus className="w-4 h-4" aria-hidden /> Coleções</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLixeira(!lixeira)}>{lixeira ? <BookOpen className="w-4 h-4" aria-hidden /> : <Trash2 className="w-4 h-4" aria-hidden />}{lixeira ? 'Voltar ao acervo' : 'Lixeira'}</Button>}
                     {(e.pode.enviar || e.pode.curar) && !lixeira && <Button size="sm" className="gap-1.5" onClick={() => setEnviando(true)}><Upload className="w-4 h-4" aria-hidden /> Enviar documentos</Button>}
@@ -464,7 +466,7 @@ export default function Acervo({ organization, nomeAcervo }) {
                 <form className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto]"
                     onSubmit={(ev) => { ev.preventDefault(); setBusca(filtros); }}>
                     <label className="text-xs text-slate-600 dark:text-slate-300">Palavras
-                        <Input className="mt-1" value={filtros.q} onChange={(ev) => setFiltros({ ...filtros, q: ev.target.value })} placeholder="Título, etiquetas ou texto do documento" />
+                        <Input className="mt-1" value={filtros.q} onChange={(ev) => setFiltros({ ...filtros, q: ev.target.value })} placeholder={e.vetores.ativo ? 'Palavras ou o assunto que procura' : 'Título, etiquetas ou texto do documento'} />
                     </label>
                     <label className="text-xs text-slate-600 dark:text-slate-300">Coleção
                         <select className={`${SEL} mt-1`} value={filtros.colecao} onChange={(ev) => setFiltros({ ...filtros, colecao: ev.target.value })}>
@@ -514,6 +516,7 @@ export default function Acervo({ organization, nomeAcervo }) {
 
             {lista.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>}
             {lista.isError && <ErroQuery q={lista} />}
+            {lista.data?.aviso && <Alert><AlertDescription>{lista.data.aviso}</AlertDescription></Alert>}
             {lista.data && (lista.data.itens.length === 0 ? (
                 <EmptyState icon={lixeira ? Trash2 : BookOpen}
                     title={lixeira ? 'A lixeira está vazia' : filtrando ? 'Nada encontrado' : 'O acervo ainda está vazio'}
@@ -522,7 +525,7 @@ export default function Acervo({ organization, nomeAcervo }) {
             ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                     <p className="px-3 pt-2 text-xs text-slate-500 dark:text-slate-400">
-                        {lista.data.total} documento(s){lista.data.itens.length < lista.data.total ? `, mostrando ${lista.data.itens.length}` : ''}{lista.data.limitado ? '. Refine a busca para ver todos.' : ''}
+                        {lista.data.total} documento(s){lista.data.itens.length < lista.data.total ? `, mostrando ${lista.data.itens.length}` : ''}{lista.data.limitado ? '. Refine a busca para ver todos.' : ''}{hibrida ? '. Por relevância: palavras e sentido.' : ''}
                     </p>
                     <table className="w-full text-sm">
                         <thead className="text-left text-xs uppercase text-slate-500 dark:text-slate-400">
@@ -541,7 +544,10 @@ export default function Acervo({ organization, nomeAcervo }) {
                                         <button type="button" className="text-left font-medium text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setAberto(it.id)}>
                                             <FileText className="mr-1 inline w-4 h-4" aria-hidden />{it.titulo}
                                         </button>
-                                        {it.trecho && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{it.trecho}</p>}
+                                        {it.achado?.trecho
+                                            ? <p className="mt-1 text-xs text-slate-600 dark:text-slate-300"><span className="font-medium">p. {it.achado.trecho.pag_ini}{it.achado.trecho.pag_fim !== it.achado.trecho.pag_ini ? `–${it.achado.trecho.pag_fim}` : ''}: </span>{it.achado.trecho.texto.slice(0, 280)}…</p>
+                                            : it.trecho && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{it.trecho}</p>}
+                                        {it.achado && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Achado por {[it.achado.palavras && 'palavras', it.achado.sentido && 'sentido'].filter(Boolean).join(' e ')}</p>}
                                         {(it.colecoes.length > 0 || it.etiquetas.length > 0) && (
                                             <p className="mt-1 flex flex-wrap gap-1">
                                                 {it.colecoes.map((c) => nomeColecao[c] && <span key={c} className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{nomeColecao[c]}</span>)}

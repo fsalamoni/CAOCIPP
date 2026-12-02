@@ -141,7 +141,7 @@ export function AbaAnalise({ orgId, estado, doc, aoMudar }) {
     const [est, setEst] = useState(null);
     const [ocupado, setOcupado] = useState('');
     const { processar } = useProcessarFila(orgId, () => { qc.invalidateQueries({ queryKey: ['lab-acervo-doc', orgId, doc.id] }); aoMudar?.(); });
-    const configurado = estado.ia.leitura || estado.ia.analise;
+    const configurado = estado.ia.leitura || estado.ia.analise || estado.vetores?.ativo;
     const situacao = a.ia?.situacao;
     const naFila = situacao === 'na_fila' || situacao === 'processando';
 
@@ -346,6 +346,84 @@ export function ConfigIAAcervo({ organization }) {
                 </div>
             </section>
             <Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+            <ConfigBuscaSentido organization={organization} estado={estado} recarregar={recarregar} />
         </div>
+    );
+}
+
+const nomeModelo = (modelos, e) => {
+    if (!e) return '';
+    const m = modelos.find((x) => x.provedor === e.provedor && x.id === e.modelo);
+    return m ? `${m.provedor_nome}: ${m.nome || m.id}` : e.modelo;
+};
+
+/** Busca por sentido (etapa 5): modelo dos vetores, pesos da busca híbrida e troca de modelo com estimativa. */
+function ConfigBuscaSentido({ organization, estado, recarregar }) {
+    const vt = estado.vetores;
+    const modelos = (estado.modelos || []).filter((m) => (m.capacidades || []).includes('embedding') || /embed/i.test(m.id));
+    const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido) };
+    const [form, setForm] = useState(null);
+    const [est, setEst] = useState(null);
+    const [ocupado, setOcupado] = useState(false);
+    const { processar, restantes } = useProcessarFila(organization.id, recarregar);
+    const v = form || inicial;
+    const pedido = () => ({
+        modelo: v.modelo ? { provedor: v.modelo.split('::')[0], modelo: v.modelo.split('::').slice(1).join('::') } : null,
+        peso_palavras: Number(v.peso_palavras), peso_sentido: Number(v.peso_sentido),
+    });
+    const estimar = async () => {
+        setOcupado(true);
+        try { setEst(await labAcervo(organization.id, 'vetores_estimar', pedido())); } catch (e) { toast.error(e?.message || 'Não foi possível estimar'); } finally { setOcupado(false); }
+    };
+    const salvar = async () => {
+        setOcupado(true);
+        try {
+            const r = await labAcervo(organization.id, 'vetores_salvar', pedido());
+            toast.success(r.na_fila ? `Salvo. ${r.na_fila} documento(s) na fila para a busca por sentido.` : 'Salvo.');
+            setForm(null); setEst(null);
+            await recarregar();
+            if (r.na_fila) processar();
+        } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setOcupado(false); }
+    };
+    return (
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+            <h4 className="font-semibold text-slate-900 dark:text-white">Busca por sentido</h4>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+                Com um modelo de busca, o acervo encontra documentos pelo assunto, mesmo com outras palavras. Sem ele, a busca é só por palavras.
+            </p>
+            <p className="text-sm text-slate-900 dark:text-white">
+                {vt.ativo ? <>Em uso: <strong>{nomeModelo(estado.modelos || [], vt.ativo)}</strong>.</> : 'Desligada.'}
+                {vt.alvo && <> Trocando para <strong>{nomeModelo(estado.modelos || [], vt.alvo)}</strong>: faltam {vt.faltam_troca} documento(s). A busca segue no modelo anterior até terminar.</>}
+            </p>
+            {!modelos.length && <Alert><AlertDescription>Nenhum modelo de busca (embedding) no catálogo do órgão. Marque um na aba Modelos (por exemplo, text-embedding-3-small da OpenAI).</AlertDescription></Alert>}
+            <label className="block text-sm font-medium text-slate-900 dark:text-white">Modelo de busca
+                <select id="busca-modelo" className={`${SEL} mt-1`} value={v.modelo} onChange={(e) => { setForm({ ...v, modelo: e.target.value }); setEst(null); }}>
+                    <option value="">Nenhum (busca só por palavras)</option>
+                    {modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
+                </select>
+                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Trocar de modelo refaz os vetores de todo o acervo (com custo). O mesmo modelo serve para guardar e para buscar.</span>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium text-slate-900 dark:text-white">Peso das palavras (0 a 10)
+                    <Input id="busca-peso-palavras" type="number" min={0} max={10} step={0.5} className="mt-1 w-32" value={v.peso_palavras} onChange={(e) => setForm({ ...v, peso_palavras: e.target.value })} />
+                </label>
+                <label className="text-sm font-medium text-slate-900 dark:text-white">Peso do sentido (0 a 10)
+                    <Input id="busca-peso-sentido" type="number" min={0} max={10} step={0.5} className="mt-1 w-32" value={v.peso_sentido} onChange={(e) => setForm({ ...v, peso_sentido: e.target.value })} />
+                </label>
+            </div>
+            {est && (
+                <div className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+                    <p className="text-slate-900 dark:text-white">{est.documentos ? <><strong>{est.documentos}</strong> documento(s) vão receber vetores do modelo. Custo estimado: <strong>{reais(est.estimativa_brl)}</strong>.</> : 'Nenhum documento precisa de vetores novos.'}</p>
+                    {est.troca && <p className="text-xs text-slate-500 dark:text-slate-400">É uma troca de modelo: a busca segue no modelo atual até todos os documentos terem os vetores novos.</p>}
+                    {est.sem_preco && <p className="text-xs text-slate-500 dark:text-slate-400">O modelo está sem preço no catálogo: a estimativa sai zero.</p>}
+                </div>
+            )}
+            {restantes !== null && <p role="status" className="text-sm text-indigo-700 dark:text-indigo-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Preparando a busca… faltam {restantes}. Pode sair: a fila continua sozinha.</p>}
+            <div className="flex flex-wrap gap-2">
+                {est
+                    ? <><Button variant="outline" onClick={() => setEst(null)}>Cancelar</Button><Button disabled={ocupado} onClick={salvar}>{ocupado && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Confirmar e salvar</Button></>
+                    : <Button disabled={!form || ocupado} onClick={estimar}>{ocupado && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar busca por sentido</Button>}
+            </div>
+        </section>
     );
 }
