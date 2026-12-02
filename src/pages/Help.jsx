@@ -329,6 +329,7 @@ export default function Help() {
                 "Painel Administrativo, Fluxo Recursal: ligue o módulo (o Processo Eletrônico precisa estar ligado) e escolha o tipo de processo",
                 "Sem rito ainda? Em Processo Eletrônico, Ritos, Começar pela biblioteca, escolha Fluxo Recursal (MPRS): cria as unidades, o rito e o tipo com os dados do caso",
                 "Modo: só pelo painel (os casos não aparecem nas listas do Processo Eletrônico) ou também no Processo Eletrônico",
+                "A página Processo Eletrônico aparece ou não conforme Páginas e módulos. Só com o Fluxo Recursal, ela fica escondida e os casos andam pelo painel; escolher tramitar também no Processo Eletrônico mostra a página de novo, já com os casos nas listas",
                 "Colunas: nome, cor e etapas de cada uma; todas as cores (colunas, etiquetas e faixas de prazo) são do órgão",
                 "Documentos e minutas: ligue ou desligue para os casos; desligado, o sistema recusa minuta e anexo, e a timeline e o PDF continuam",
                 "Avisos de prazo: escolha a data que é o prazo do caso e com quantos dias de antecedência a equipe é avisada (sino e e-mail)",

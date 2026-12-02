@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { createPageUrl } from '@/utils';
 import { secConfig } from '@/services/secretariaService';
 import ErroQuery from '@/components/secretaria/ErroQuery';
+import { paginaPEVisivel } from '@/lib/organizationModules';
 import { COR_NEUTRA, MODOS, PRAZO_PADRAO, colunasParaRito, configDe, configInicial, temaDaColuna } from '@/lib/fluxoRecursal';
 import { ligarFluxoRecursal, tipoDoModelo } from '@/lib/fluxoRecursalLigar';
 import { Etiqueta } from './comum';
@@ -79,7 +80,7 @@ export default function ConfigFluxoRecursal({ organization }) {
 
     if (!peLigado) {
         return (
-            <Secao titulo="Fluxo Recursal" descricao="Cada caso é um processo eletrônico. Ligar daqui também liga o Processo Eletrônico e implanta o rito &quot;Fluxo Recursal&quot; da biblioteca, com as unidades e o tipo de processo; depois tudo se ajusta aqui e no Processo Eletrônico.">
+            <Secao titulo="Fluxo Recursal" descricao="Cada caso é um processo eletrônico. Ligar daqui liga o motor do Processo Eletrônico, com a página dele escondida (os casos andam só pelo painel), e implanta o rito &quot;Fluxo Recursal&quot; da biblioteca, com as unidades e o tipo de processo. Para ter também a página do Processo Eletrônico, mostre-a em Páginas e módulos.">
                 <div className="flex flex-wrap gap-2">
                     <BotaoLigarComRito organization={organization} />
                     <Button asChild variant="outline"><Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=secretaria`}>Abrir o Processo Eletrônico</Link></Button>
@@ -151,8 +152,8 @@ function Formulario({ organization, estado, linkRitos }) {
         setSalvando(true);
         try {
             const dias = [...new Set(alertasTexto.split(/[,;\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 365))];
-            await secConfig(orgId, 'salvarFluxoRecursal', { config: { ...cfg, alertas: { dias } } });
-            toast.success('Fluxo Recursal salvo');
+            const r = await secConfig(orgId, 'salvarFluxoRecursal', { config: { ...cfg, alertas: { dias } } });
+            toast.success(r?.pagina_pe_ligada ? 'Fluxo Recursal salvo. A página Processo Eletrônico voltou à navegação, com os casos nas listas.' : 'Fluxo Recursal salvo');
         } catch (e) {
             toast.error(e?.message || 'Não foi possível salvar');
         } finally { setSalvando(false); }
@@ -173,6 +174,11 @@ function Formulario({ organization, estado, linkRitos }) {
                             <span><span className="font-medium">{rot}.</span> {desc}</span>
                         </label>
                     ))}
+                    {!paginaPEVisivel(organization) && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                            A página Processo Eletrônico está escondida em Páginas e módulos, então os casos andam só pelo painel. Escolher &quot;Também no Processo Eletrônico&quot; e salvar mostra a página de novo, já com os casos nas listas.
+                        </p>
+                    )}
                 </fieldset>
                 <label className="flex items-center gap-3 text-sm">
                     <Switch checked={cfg.documentos} onCheckedChange={(v) => muda({ documentos: v })} aria-label="Documentos e minutas" />

@@ -10,6 +10,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
+import { paginaPEVisivel } from '@/lib/organizationModules';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { useOrganizations } from '@/hooks/useFirestore';
@@ -210,7 +211,7 @@ export default function CommandPalette() {
                                     {org.name}
                                 </CommandItem>
                             ))}
-                            {displayOrgs.filter((org) => org.secretariaConfig?.enabled === true).map((org) => (
+                            {displayOrgs.filter((org) => paginaPEVisivel(org)).map((org) => (
                                 <CommandItem key={`pe-${org.id}`} onSelect={() => goTo(`${createPageUrl('ProcessoEletronico')}?org=${org.id}`)}>
                                     <Gavel className="w-4 h-4 mr-2" />
                                     Processo Eletrônico · {org.name}

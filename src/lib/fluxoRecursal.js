@@ -9,13 +9,16 @@
 import { badgeTheme, mixHex, normalizeHexColor, relativeLuminance } from '../constants/panorama.js';
 import { COLUNAS_PADRAO } from './modelos/recursal.js';
 
+// Espelho de paginaPEVisivel (organizationModules.js), sem puxar os ícones da navegação para os scripts.
+const paginaPEVisivel = (org) => org?.secretariaConfig?.enabled === true && org?.moduleConfig?.processo_eletronico?.enabled !== false;
+
 export const ID_MODELO = 'fluxo-recursal-mprs';
 export const COR_NEUTRA = '#64748b';
 export const PRAZO_PADRAO = { vencido: '#7f1d1d', faixas: [{ dias: 5, cor: '#991b1b' }, { dias: 10, cor: '#c2410c' }] };
 export const ALERTAS_PADRAO = [15, 10, 5];
 export const MODOS = [
     ['painel', 'Só pelo painel', 'Os casos andam pelo Painel e pela Planilha do Fluxo Recursal e não aparecem nas listas do Processo Eletrônico. Cada caso continua sendo um processo eletrônico: tem timeline, documentos (se ligados) e PDF.'],
-    ['processo_eletronico', 'Também no Processo Eletrônico', 'Os casos aparecem também nas listas do Processo Eletrônico (Meu trabalho, Caixa, Todos) e podem ser movimentados por lá.'],
+    ['processo_eletronico', 'Também no Processo Eletrônico', 'Os casos aparecem também nas listas do Processo Eletrônico (Meu trabalho, Caixa, Todos) e podem ser movimentados por lá. Pede a página do Processo Eletrônico visível: se estiver escondida em Páginas e módulos, ela volta ao salvar.'],
 ];
 
 /** Campos do modelo sugeridos para o cartão, as etiquetas e o prazo. */
@@ -29,12 +32,15 @@ const ETIQUETAS_PADRAO = [
 
 export const nomeFase = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Configuração gravada no órgão, com os padrões no que faltar. */
+/**
+ * Configuração gravada no órgão, com os padrões no que faltar. Com a página do
+ * Processo Eletrônico escondida, o modo vale "só pelo painel" (como no servidor).
+ */
 export function configDe(org) {
     const c = org?.fluxoRecursal || {};
     return {
         ativo: c.ativo === true,
-        modo: c.modo === 'processo_eletronico' ? 'processo_eletronico' : 'painel',
+        modo: c.modo === 'processo_eletronico' && paginaPEVisivel(org) ? 'processo_eletronico' : 'painel',
         tipos: Array.isArray(c.tipos) ? c.tipos : [],
         colunas: Array.isArray(c.colunas) ? c.colunas : [],
         documentos: c.documentos === true,

@@ -34,7 +34,14 @@ organizados assim.
 - Na primeira ativação, se o órgão não tiver unidade nem rito, a plataforma cria
   a unidade "Secretaria" (com o admin lotado como gestor) e o "Rito comum" (Autuação →
   Instrução → Decisão → Cumprimento → Encerramento).
-- Desativar esconde a página e bloqueia as functions. Nada é apagado.
+- Desativar esconde a página e bloqueia as functions. Nada é apagado. Com o Fluxo
+  Recursal ligado, o servidor recusa desativar (os casos dele são processos eletrônicos).
+- A página pode ser escondida sem desligar o motor: interruptor "Processo Eletrônico" em
+  Páginas e módulos (`moduleConfig.processo_eletronico.enabled`, ausente = visível;
+  `paginaPEVisivel`). Ativar mostra a página, salvo `ativar` com `so_motor` (Fluxo Recursal
+  num órgão sem PE). Escondida, a página só avisa e leva ao Fluxo Recursal; link direto para
+  processo ou sessão continua abrindo. Combinações com o Fluxo Recursal em FLUXO_RECURSAL.md,
+  "Processo Eletrônico e Fluxo Recursal juntos ou separados".
 - Página: `/ProcessoEletronico?org=<id>`; aba interna: `&aba=meu|caixa|mesa|todos|painel|unidades`
   (sem ela, ou com uma aba que a pessoa não tem, abre a padrão do perfil);
   processo aberto: `&p=<processoId>`. Links antigos `/Secretaria?...` redirecionam,

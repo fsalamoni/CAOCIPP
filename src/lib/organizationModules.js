@@ -107,10 +107,18 @@ export const BUILTIN_MODULE_META = [
     {
         key: BUILTIN_MODULES.FLUXO_RECURSAL,
         label: 'Fluxo Recursal',
-        description: 'Painel (kanban) + planilha dos casos recursais. Cada caso é um processo eletrônico: ligar também liga o Processo Eletrônico e, se o órgão ainda não tiver, implanta o rito "Fluxo Recursal" da biblioteca. Colunas, cores, etiquetas e prazo em Painel Administrativo, Fluxo Recursal.',
+        description: 'Painel (kanban) + planilha dos casos recursais. Cada caso é um processo eletrônico: ligar liga o motor do Processo Eletrônico (a página dele aparece ou não, conforme o interruptor abaixo) e, se o órgão ainda não tiver, implanta o rito "Fluxo Recursal" da biblioteca. Colunas, cores, etiquetas e prazo em Painel Administrativo, Fluxo Recursal.',
         icon: Workflow,
     },
 ];
+
+/**
+ * Página do Processo Eletrônico visível na navegação: o motor ligado
+ * (secretariaConfig.enabled) e não escondida em Páginas e módulos
+ * (moduleConfig.processo_eletronico.enabled === false). Ausente = visível.
+ * Espelho de paginaPEVisivel em functions-v2/src/shared/fluxoRecursal.ts.
+ */
+export const paginaPEVisivel = (organization) => organization?.secretariaConfig?.enabled === true && organization?.moduleConfig?.processo_eletronico?.enabled !== false;
 
 /** Fluxo Recursal ligado: exige o Processo Eletrônico ativo (os casos são processos eletrônicos). */
 export const fluxoRecursalLigado = (organization) => organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true;
@@ -282,7 +290,8 @@ export function getOrganizationTabs(organization, opts = {}) {
     // na mesma navegação do órgão (barra horizontal e sub-menu lateral). Aparece
     // quando o admin do órgão ativa o módulo (secretariaConfig.enabled); não
     // depende de moduleConfig nem de flag global.
-    if (organization?.secretariaConfig?.enabled === true) {
+    // O admin pode escondê-la em Páginas e módulos (o motor segue ligado, por exemplo para o Fluxo Recursal).
+    if (paginaPEVisivel(organization)) {
         tabs.push({ key: PROCESSO_ELETRONICO_TAB, label: 'Processo Eletrônico', icon: Gavel, module: 'secretaria', page: 'ProcessoEletronico' });
     }
 

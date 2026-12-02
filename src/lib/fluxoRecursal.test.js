@@ -53,3 +53,9 @@ test('coluna da fase e tema da coluna', () => {
     const t = temaDaColuna('nada');
     assert.match(t['--fr-cab'], /^#[0-9a-f]{6}$/);
 });
+
+test('modo: com a página do Processo Eletrônico escondida, vale "só pelo painel"', () => {
+    const base = { secretariaConfig: { enabled: true }, fluxoRecursal: { ativo: true, modo: 'processo_eletronico' } };
+    assert.equal(configDe(base).modo, 'processo_eletronico');
+    assert.equal(configDe({ ...base, moduleConfig: { processo_eletronico: { enabled: false } } }).modo, 'painel');
+});

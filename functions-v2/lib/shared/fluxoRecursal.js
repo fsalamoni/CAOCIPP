@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MSG_DOCUMENTOS = exports.nomeFase = exports.ALERTAS_PADRAO = exports.PRAZO_PADRAO = exports.COR_NEUTRA = exports.MAX_ALERTAS = exports.MAX_FAIXAS = exports.MAX_ETIQUETAS = exports.MAX_CAMPOS_CARTAO = exports.MAX_FASES_COLUNA = exports.MAX_COLUNAS = exports.MAX_TIPOS = exports.MODOS = void 0;
 exports.cor = cor;
 exports.sanitizeConfig = sanitizeConfig;
+exports.paginaPEVisivel = paginaPEVisivel;
 exports.configDe = configDe;
 exports.ativoNoOrgao = ativoNoOrgao;
 exports.ehDoFluxo = ehDoFluxo;
@@ -115,15 +116,31 @@ function sanitizeConfig(input) {
         alertas: { dias },
     };
 }
-/** O que está gravado no órgão, lido sem lançar (o que não serve vira o padrão). */
+/**
+ * Página do Processo Eletrônico visível na navegação do órgão: o motor ligado
+ * (secretariaConfig.enabled) e o admin não a escondeu em Páginas e módulos
+ * (moduleConfig.processo_eletronico.enabled === false). Ausente = visível.
+ */
+function paginaPEVisivel(org) {
+    var _a, _b, _c;
+    const o = org;
+    return ((_a = o === null || o === void 0 ? void 0 : o.secretariaConfig) === null || _a === void 0 ? void 0 : _a.enabled) === true && ((_c = (_b = o === null || o === void 0 ? void 0 : o.moduleConfig) === null || _b === void 0 ? void 0 : _b.processo_eletronico) === null || _c === void 0 ? void 0 : _c.enabled) !== false;
+}
+/**
+ * O que está gravado no órgão, lido sem lançar (o que não serve vira o padrão).
+ * Com a página do Processo Eletrônico escondida, o modo vale "só pelo painel",
+ * seja qual for o gravado: não há listas do PE por onde tramitar.
+ */
 function configDe(org) {
     const fr = org === null || org === void 0 ? void 0 : org.fluxoRecursal;
+    let c;
     try {
-        return sanitizeConfig(fr);
+        c = sanitizeConfig(fr);
     }
     catch (_a) {
-        return Object.assign(Object.assign({}, sanitizeConfig(Object.assign(Object.assign({}, fr), { ativo: false }))), { ativo: false });
+        c = Object.assign(Object.assign({}, sanitizeConfig(Object.assign(Object.assign({}, fr), { ativo: false }))), { ativo: false });
     }
+    return c.modo === 'processo_eletronico' && !paginaPEVisivel(org) ? Object.assign(Object.assign({}, c), { modo: 'painel' }) : c;
 }
 /** Módulo ligado e o motor do rito (Processo Eletrônico) também. */
 function ativoNoOrgao(org) {
