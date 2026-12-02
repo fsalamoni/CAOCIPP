@@ -391,6 +391,15 @@ Biblioteca de documentos do órgão no Laboratório: original intacto, PDF de le
 ### IA do acervo (Laboratório)
 Leitura de imagens e PDF digitalizado, classificação, ementa e pontos relevantes de cada documento, com os modelos que o órgão escolheu. Sem modelo escolhido, nada é feito.
 
+### Busca por sentido (Laboratório)
+Busca do acervo pelo assunto, não só pelas palavras: cada trecho do documento vira um vetor do modelo de busca do órgão, e a consulta acha os trechos de sentido mais próximo. Sem modelo de busca configurado, não existe.
+
+### Busca híbrida (Laboratório)
+Ordem do resultado que junta a busca por palavras e a por sentido, com os pesos definidos pelo órgão.
+
+### Trecho (Laboratório)
+Pedaço de cerca de 700 palavras de um documento do acervo, com as páginas de onde veio, usado na busca por sentido.
+
 ### Taxonomia do órgão (Laboratório)
 Listas de tipos de documento, áreas, assuntos e naturezas do órgão. A IA e quem cura o acervo só classificam com valores dessas listas.
 

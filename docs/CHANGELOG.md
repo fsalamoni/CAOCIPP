@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Laboratório, etapa 5: busca por sentido
+- Painel Administrativo › Laboratório › IA do acervo › Busca por sentido: modelo de vetores do catálogo do órgão
+  e pesos de palavras e de sentido, com estimativa de custo e confirmação antes de salvar.
+- Cada documento vira trechos (≈700 palavras) com vetores; a busca do acervo junta palavras e sentido, mostra o
+  trecho que casou com as páginas e diz como o documento foi achado. Sem modelo ou sem orçamento, só palavras.
+- Troca de modelo sem parar a busca: o novo é preparado pela fila e só passa a valer quando todos os
+  documentos estão prontos; os trechos antigos são apagados aos poucos pela rotina.
+- Banco: coleção nova `labTrechos` (só Functions) com quatro índices vetoriais; `labConfig.vetores` e
+  `labDocs.vetores`. Nenhuma migração.
+
 ### 02/12/2026 — Laboratório, etapa 4: IA no acervo
 - Painel Administrativo › Laboratório › IA do acervo: leitor de imagens e analista (modelos do catálogo
   do órgão), pontos relevantes, análise automática do que for enviado e taxonomia do órgão.

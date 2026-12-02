@@ -9,6 +9,7 @@ exports.bloqueioDoOrgao = bloqueioDoOrgao;
 exports.modelosDoOrgao = modelosDoOrgao;
 exports.escolher = escolher;
 exports.executarIA = executarIA;
+exports.executarEmbedding = executarEmbedding;
 const firestore_1 = require("firebase-admin/firestore");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
@@ -122,6 +123,13 @@ function escolher(cfgOrg, cfgPlat, orgId, prov, modeloId) {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 async function executarIA(db, p, buscar) {
+    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, b), buscar);
+}
+/** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
+async function executarEmbedding(db, p, buscar) {
+    return porta(db, p, (dest, b) => (0, ia_1.chamarEmbedding)(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
+}
+async function porta(db, p, chamar, buscar) {
     var _a;
     const prov = (0, exports.provedorOuErro)(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
@@ -139,7 +147,7 @@ async function executarIA(db, p, buscar) {
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
     let r;
     try {
-        r = await (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
+        r = await chamar(dest, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
     }
     catch (e) {
         await db.collection(exports.COL.uso).add({
@@ -208,9 +216,25 @@ async function provedorSimulado(db) {
         return undefined;
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
-    return async (_url, init) => {
+    return async (url, init) => {
         var _a, _b, _c;
         const corpo = JSON.parse(String(init.body || '{}'));
+        if (url.endsWith('/embeddings')) {
+            // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
+            const vetor = (t) => {
+                const v = new Array(768).fill(0);
+                for (const w of t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{3,}/g) || []) {
+                    let h = 0;
+                    for (const ch of w.slice(0, 6))
+                        h = (h * 31 + ch.charCodeAt(0)) % 768;
+                    v[h] += 1;
+                }
+                const n = Math.sqrt(v.reduce((s, x) => s + x * x, 0)) || 1;
+                return v.map((x) => x / n);
+            };
+            const entradas = corpo.input || [];
+            return new Response(JSON.stringify({ data: entradas.map((t, index) => ({ index, embedding: vetor(t) })), usage: { prompt_tokens: entradas.join(' ').length / 4 | 0 } }), { status: 200 });
+        }
         const ultima = (_b = (_a = corpo.messages) === null || _a === void 0 ? void 0 : _a[corpo.messages.length - 1]) === null || _b === void 0 ? void 0 : _b.content;
         let texto;
         if (Array.isArray(ultima) || ((_c = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _c === void 0 ? void 0 : _c.type))

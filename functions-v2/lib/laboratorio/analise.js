@@ -16,6 +16,8 @@ const arquivos_1 = require("../secretaria/arquivos");
 const acervoDados_1 = require("./acervoDados");
 const ia_1 = require("./ia");
 const motor_1 = require("./motor");
+const labTrechos_1 = require("../shared/labTrechos");
+const vetores_1 = require("./vetores");
 /**
  * IA no acervo (docs/LABORATORIO.md, etapa 4). Fila em `labDocs.ia`:
  * na_fila → processando → concluido | erro | nao_configurado | sem_ia.
@@ -26,8 +28,10 @@ const motor_1 = require("./motor");
  *
  * Passos por documento, cada um só se houver modelo configurado (D2):
  *  1. leitura de imagem (imagem ou PDF digitalizado), página a página;
- *  2. análise: classificação pela taxonomia do órgão, ementa e, se ligados, pontos relevantes.
- * O que uma pessoa revisou nunca é sobrescrito.
+ *  2. análise: classificação pela taxonomia do órgão, ementa e, se ligados, pontos relevantes;
+ *  3. vetores da busca por sentido (etapa 5), com o modelo de busca do órgão.
+ * O que uma pessoa revisou nunca é sobrescrito. `ia.so_vetores` (troca de
+ * modelo de busca) pula os passos 1 e 2.
  */
 const PRAZO_PROCESSANDO_MS = 15 * 60000;
 const MAX_TENTATIVAS = 3;
@@ -108,8 +112,11 @@ async function processarDoc(db, id) {
         await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' });
         return true;
     }
-    const { ia: cfg, taxonomia } = await (0, acervoDados_1.lerIAdoAcervo)(db, orgId);
-    if (!cfg.leitura && !cfg.analise) {
+    const [{ ia: cfgIA, taxonomia }, cfgV] = await Promise.all([(0, acervoDados_1.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
+    const soVetores = d.ia.so_vetores === true;
+    const cfg = soVetores ? Object.assign(Object.assign({}, cfgIA), { leitura: null, analise: null }) : cfgIA;
+    const vet = (0, labTrechos_1.modeloParaVetorizar)(cfgV);
+    if (!cfg.leitura && !cfg.analise && !vet) {
         await fim('nao_configurado', { 'ia.motivo': 'O órgão não escolheu modelos para a IA do acervo.' });
         return true;
     }
@@ -150,7 +157,8 @@ async function processarDoc(db, id) {
         // 2. Análise.
         let classificacao = d.classificacao || null;
         let ementa = d.ementa || null;
-        if (!cfg.analise)
+        if (soVetores) { /* só os vetores */ }
+        else if (!cfg.analise)
             passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
         else if (!plano.trim())
             passos.analise = { situacao: 'sem_texto', motivo: 'O documento não tem texto para analisar.' };
@@ -169,26 +177,41 @@ async function processarDoc(db, id) {
                 campos.pontos = (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta));
             passos.analise = Object.assign(Object.assign({ situacao: 'feito' }, cfg.analise), { em: new Date(), cortado });
         }
+        // 3. Vetores da busca por sentido.
+        if (!vet)
+            passos.vetores = { situacao: 'nao_configurado', motivo: 'Sem modelo de busca por sentido: a busca fica só por palavras.' };
+        else if (!texto || !plano.trim())
+            passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
+        else {
+            const v = await (0, vetores_1.vetorizarDoc)(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem });
+            custo += v.custo_brl;
+            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
+            passos.vetores = Object.assign(Object.assign({ situacao: 'feito' }, vet), { trechos: v.trechos, em: new Date() });
+        }
+        if (soVetores)
+            delete passos.analise;
         campos.termos = (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: arq.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(classificacao, ementa)}`);
         const feito = Object.values(passos).some((p) => p.situacao === 'feito');
-        await fim(feito ? 'concluido' : 'nao_configurado', Object.assign(Object.assign({}, campos), { 'ia.passos': passos, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' }));
+        const passosFinais = soVetores ? Object.assign(Object.assign({}, (d.ia.passos || {})), { vetores: passos.vetores }) : passos;
+        await fim(feito ? 'concluido' : 'nao_configurado', Object.assign(Object.assign({}, campos), { 'ia.so_vetores': firestore_1.FieldValue.delete(), 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' }));
     }
     catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const temporario = e instanceof ia_1.ErroIA && e.temporario && d.ia.tentativas < MAX_TENTATIVAS;
         if (!(e instanceof motor_1.Recusa) && !(e instanceof ia_1.ErroIA))
             console.error('laboratorio: análise do acervo falhou', id, e);
-        await fim(temporario ? 'na_fila' : 'erro', { 'ia.erro': msg.slice(0, 500), 'ia.custo_brl': custo });
+        await fim(temporario ? 'na_fila' : 'erro', Object.assign(Object.assign({}, (temporario ? {} : { 'ia.so_vetores': firestore_1.FieldValue.delete() })), { 'ia.erro': msg.slice(0, 500), 'ia.custo_brl': custo }));
     }
     return true;
 }
 /** Põe documentos na fila, em nome de quem pediu (é quem paga, pelo orçamento). */
-async function enfileirar(db, ids, quem) {
+async function enfileirar(db, ids, quem, opcoes = {}) {
     for (let i = 0; i < ids.length; i += 400) {
         const lote = db.batch();
         for (const id of ids.slice(i, i + 400)) {
             lote.update(db.collection(acervoDados_1.COL_DOCS).doc(id), {
                 'ia.situacao': 'na_fila', 'ia.pedido_por_uid': quem.uid, 'ia.pedido_por': quem.nome, 'ia.pedido_em': firestore_1.FieldValue.serverTimestamp(), 'ia.tentativas': 0, 'ia.erro': null,
+                'ia.so_vetores': opcoes.soVetores ? true : firestore_1.FieldValue.delete(),
             });
         }
         await lote.commit();
@@ -221,6 +244,8 @@ async function processarFila(db, a) {
             break;
     }
     const restantes = (await base().count().get()).data().count;
+    if (a.orgId && !restantes)
+        await (0, vetores_1.concluirTroca)(db, a.orgId);
     return { processados, restantes };
 }
 /** O que ficou para trás: fila e análises largadas por uma tela fechada ou uma function interrompida. */
@@ -232,6 +257,10 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
         if (Date.now() - (((_c = (_b = (_a = x.data().ia) === null || _a === void 0 ? void 0 : _a.desde) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0) > PRAZO_PROCESSANDO_MS)
             await x.ref.update({ 'ia.situacao': 'na_fila' });
     }
-    await processarFila(db, { ate: Date.now() + 7 * 60000 });
+    await processarFila(db, { ate: Date.now() + 6 * 60000 });
+    const trocas = await db.collection('labConfig').where('vetores.alvo.modelo', '>', '').select().limit(50).get();
+    for (const c of trocas.docs)
+        await (0, vetores_1.concluirTroca)(db, c.id);
+    await (0, vetores_1.limparTrechos)(db, Date.now() + 60000);
 }));
 //# sourceMappingURL=analise.js.map

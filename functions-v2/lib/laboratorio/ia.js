@@ -5,6 +5,7 @@ exports.conteudoPara = conteudoPara;
 exports.urlDaLista = urlDaLista;
 exports.listarModelos = listarModelos;
 exports.testarPelaLista = testarPelaLista;
+exports.chamarEmbedding = chamarEmbedding;
 exports.chamarTexto = chamarTexto;
 const dns_1 = require("dns");
 const labProvedores_1 = require("../shared/labProvedores");
@@ -108,6 +109,24 @@ async function testarPelaLista(d, buscar = fetch) {
     const t = Date.now();
     const lista = await listarModelos(d, buscar);
     return { ms: Date.now() - t, modelos: lista.length };
+}
+/** Vetores (embeddings) de textos, no formato compatível com OpenAI (OpenAI, Google, Mistral, Ollama, Personalizado…). */
+async function chamarEmbedding(d, a, buscar = fetch) {
+    var _a, _b, _c;
+    if (d.prov.formato !== 'openai' && d.prov.formato !== 'ollama')
+        throw new ErroIA(`${d.prov.nome} não gera vetores de busca.`, false);
+    if (!d.base_url)
+        throw new ErroIA('Falta o endereço do servidor deste provedor.', false);
+    const t = Date.now();
+    const r = await pedir(d, `${d.base_url}/embeddings`, {
+        method: 'POST',
+        body: JSON.stringify(Object.assign({ model: a.modelo, input: a.textos }, (a.dimensao ? { dimensions: a.dimensao } : {}))),
+    }, buscar, 120000);
+    const dados = Array.isArray(r.data) ? [...r.data].sort((x, y) => (Number(x.index) || 0) - (Number(y.index) || 0)) : [];
+    const vetores = dados.map((x) => (Array.isArray(x.embedding) ? x.embedding.map(Number) : []));
+    if (vetores.length !== a.textos.length)
+        throw new ErroIA('O provedor devolveu uma quantidade de vetores diferente da pedida.', false);
+    return { texto: '', vetores, tokens_entrada: Number((_b = (_a = r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) !== null && _b !== void 0 ? _b : (_c = r.usage) === null || _c === void 0 ? void 0 : _c.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
 }
 /** Chamada de texto (chat). */
 async function chamarTexto(d, a, buscar = fetch) {

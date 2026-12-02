@@ -11,6 +11,8 @@ import { lerOriginal } from '../secretaria/arquivos';
 import { COL_DOCS, guardarTexto, lerIAdoAcervo, termosDoDoc, textoGuardado } from './acervoDados';
 import { ErroIA, Parte } from './ia';
 import { Recusa, executarIA, lerConfig } from './motor';
+import { modeloParaVetorizar } from '../shared/labTrechos';
+import { concluirTroca, lerVetores, limparTrechos, vetorizarDoc } from './vetores';
 
 /**
  * IA no acervo (docs/LABORATORIO.md, etapa 4). Fila em `labDocs.ia`:
@@ -22,8 +24,10 @@ import { Recusa, executarIA, lerConfig } from './motor';
  *
  * Passos por documento, cada um só se houver modelo configurado (D2):
  *  1. leitura de imagem (imagem ou PDF digitalizado), página a página;
- *  2. análise: classificação pela taxonomia do órgão, ementa e, se ligados, pontos relevantes.
- * O que uma pessoa revisou nunca é sobrescrito.
+ *  2. análise: classificação pela taxonomia do órgão, ementa e, se ligados, pontos relevantes;
+ *  3. vetores da busca por sentido (etapa 5), com o modelo de busca do órgão.
+ * O que uma pessoa revisou nunca é sobrescrito. `ia.so_vetores` (troca de
+ * modelo de busca) pula os passos 1 e 2.
  */
 
 const PRAZO_PROCESSANDO_MS = 15 * 60_000;
@@ -88,8 +92,11 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
     const fim = (situacao: string, extra: Record<string, unknown> = {}) => ref.update({ 'ia.situacao': situacao, 'ia.atualizado_em': FieldValue.serverTimestamp(), 'ia.desde': FieldValue.delete(), ...extra });
 
     if (d.sem_ia) { await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' }); return true; }
-    const { ia: cfg, taxonomia } = await lerIAdoAcervo(db, orgId);
-    if (!cfg.leitura && !cfg.analise) { await fim('nao_configurado', { 'ia.motivo': 'O órgão não escolheu modelos para a IA do acervo.' }); return true; }
+    const [{ ia: cfgIA, taxonomia }, cfgV] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
+    const soVetores = d.ia.so_vetores === true;
+    const cfg = soVetores ? { ...cfgIA, leitura: null, analise: null } : cfgIA;
+    const vet = modeloParaVetorizar(cfgV);
+    if (!cfg.leitura && !cfg.analise && !vet) { await fim('nao_configurado', { 'ia.motivo': 'O órgão não escolheu modelos para a IA do acervo.' }); return true; }
 
     const passos: Record<string, unknown> = {};
     let custo = 0;
@@ -128,7 +135,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         // 2. Análise.
         let classificacao = d.classificacao || null;
         let ementa = d.ementa || null;
-        if (!cfg.analise) passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
+        if (soVetores) { /* só os vetores */ } else if (!cfg.analise) passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
         else if (!plano.trim()) passos.analise = { situacao: 'sem_texto', motivo: 'O documento não tem texto para analisar.' };
         else {
             const modelo = await doCatalogo(db, orgId, cfg.analise);
@@ -144,25 +151,37 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
             if (lido.pontos) campos.pontos = manterRevisado(d.pontos, { ...lido.pontos, ...meta });
             passos.analise = { situacao: 'feito', ...cfg.analise, em: new Date(), cortado };
         }
+        // 3. Vetores da busca por sentido.
+        if (!vet) passos.vetores = { situacao: 'nao_configurado', motivo: 'Sem modelo de busca por sentido: a busca fica só por palavras.' };
+        else if (!texto || !plano.trim()) passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
+        else {
+            const v = await vetorizarDoc(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem });
+            custo += v.custo_brl;
+            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
+            passos.vetores = { situacao: 'feito', ...vet, trechos: v.trechos, em: new Date() };
+        }
+        if (soVetores) delete passos.analise;
         campos.termos = termosDoDoc({ ...d, nome: arq.nome }, `${plano} ${textoDaAnalise(classificacao, ementa)}`);
         const feito = Object.values(passos).some((p: any) => p.situacao === 'feito');
-        await fim(feito ? 'concluido' : 'nao_configurado', { ...campos, 'ia.passos': passos, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' });
+        const passosFinais = soVetores ? { ...(d.ia.passos || {}), vetores: passos.vetores } : passos;
+        await fim(feito ? 'concluido' : 'nao_configurado', { ...campos, 'ia.so_vetores': FieldValue.delete(), 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' });
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const temporario = e instanceof ErroIA && e.temporario && d.ia.tentativas < MAX_TENTATIVAS;
         if (!(e instanceof Recusa) && !(e instanceof ErroIA)) console.error('laboratorio: análise do acervo falhou', id, e);
-        await fim(temporario ? 'na_fila' : 'erro', { 'ia.erro': msg.slice(0, 500), 'ia.custo_brl': custo });
+        await fim(temporario ? 'na_fila' : 'erro', { ...(temporario ? {} : { 'ia.so_vetores': FieldValue.delete() }), 'ia.erro': msg.slice(0, 500), 'ia.custo_brl': custo });
     }
     return true;
 }
 
 /** Põe documentos na fila, em nome de quem pediu (é quem paga, pelo orçamento). */
-export async function enfileirar(db: admin.firestore.Firestore, ids: string[], quem: { uid: string; nome: string }): Promise<number> {
+export async function enfileirar(db: admin.firestore.Firestore, ids: string[], quem: { uid: string; nome: string }, opcoes: { soVetores?: boolean } = {}): Promise<number> {
     for (let i = 0; i < ids.length; i += 400) {
         const lote = db.batch();
         for (const id of ids.slice(i, i + 400)) {
             lote.update(db.collection(COL_DOCS).doc(id), {
                 'ia.situacao': 'na_fila', 'ia.pedido_por_uid': quem.uid, 'ia.pedido_por': quem.nome, 'ia.pedido_em': FieldValue.serverTimestamp(), 'ia.tentativas': 0, 'ia.erro': null,
+                'ia.so_vetores': opcoes.soVetores ? true : FieldValue.delete(),
             });
         }
         await lote.commit();
@@ -189,6 +208,7 @@ export async function processarFila(db: admin.firestore.Firestore, a: { orgId?: 
         if (!algum) break;
     }
     const restantes = (await base().count().get()).data().count;
+    if (a.orgId && !restantes) await concluirTroca(db, a.orgId);
     return { processados, restantes };
 }
 
@@ -201,6 +221,9 @@ export const laboratorioFilaAcervo = onSchedule(
         for (const x of largados.docs) {
             if (Date.now() - (x.data().ia?.desde?.toMillis?.() || 0) > PRAZO_PROCESSANDO_MS) await x.ref.update({ 'ia.situacao': 'na_fila' });
         }
-        await processarFila(db, { ate: Date.now() + 7 * 60_000 });
+        await processarFila(db, { ate: Date.now() + 6 * 60_000 });
+        const trocas = await db.collection('labConfig').where('vetores.alvo.modelo', '>', '').select().limit(50).get();
+        for (const c of trocas.docs) await concluirTroca(db, c.id);
+        await limparTrechos(db, Date.now() + 60_000);
     }),
 );

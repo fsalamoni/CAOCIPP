@@ -111,6 +111,21 @@ export async function testarPelaLista(d: Destino, buscar: Buscar = fetch): Promi
     return { ms: Date.now() - t, modelos: lista.length };
 }
 
+/** Vetores (embeddings) de textos, no formato compatível com OpenAI (OpenAI, Google, Mistral, Ollama, Personalizado…). */
+export async function chamarEmbedding(d: Destino, a: { modelo: string; textos: string[]; dimensao?: number }, buscar: Buscar = fetch): Promise<Resposta & { vetores: number[][] }> {
+    if (d.prov.formato !== 'openai' && d.prov.formato !== 'ollama') throw new ErroIA(`${d.prov.nome} não gera vetores de busca.`, false);
+    if (!d.base_url) throw new ErroIA('Falta o endereço do servidor deste provedor.', false);
+    const t = Date.now();
+    const r = await pedir(d, `${d.base_url}/embeddings`, {
+        method: 'POST',
+        body: JSON.stringify({ model: a.modelo, input: a.textos, ...(a.dimensao ? { dimensions: a.dimensao } : {}) }),
+    }, buscar, 120_000);
+    const dados = Array.isArray(r.data) ? [...r.data].sort((x: any, y: any) => (Number(x.index) || 0) - (Number(y.index) || 0)) : [];
+    const vetores = dados.map((x: any) => (Array.isArray(x.embedding) ? x.embedding.map(Number) : []));
+    if (vetores.length !== a.textos.length) throw new ErroIA('O provedor devolveu uma quantidade de vetores diferente da pedida.', false);
+    return { texto: '', vetores, tokens_entrada: Number(r.usage?.prompt_tokens ?? r.usage?.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
+}
+
 /** Chamada de texto (chat). */
 export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number }, buscar: Buscar = fetch): Promise<Resposta> {
     if (d.prov.formato === 'voz' || d.prov.formato === 'video') throw new ErroIA('Este provedor não gera texto.', false);

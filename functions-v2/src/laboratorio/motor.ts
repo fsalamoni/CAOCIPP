@@ -9,7 +9,7 @@ import {
     avisosCruzados, custoUsd, diaDe, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
-import { Buscar, Destino, ErroIA, Mensagem, Resposta, chamarTexto } from './ia';
+import { Buscar, Destino, ErroIA, Mensagem, Resposta, chamarEmbedding, chamarTexto } from './ia';
 
 /**
  * Motor de IA do Laboratório: chaves, catálogo e a única porta de chamada
@@ -120,7 +120,7 @@ export function escolher(cfgOrg: LabConfig, cfgPlat: LabConfig, orgId: string, p
     return { fonte, modelo: daPlat, autorizacao };
 }
 
-export interface Pedido {
+export interface PedidoBase {
     orgId: string;
     uid: string;
     nome: string;
@@ -128,6 +128,8 @@ export interface Pedido {
     finalidade: string;
     provedor: string;
     modelo: string;
+}
+export interface Pedido extends PedidoBase {
     mensagens: Mensagem[];
     sistema?: string;
     max_tokens?: number;
@@ -140,6 +142,15 @@ export interface Pedido {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
+    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, b), buscar);
+}
+
+/** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
+export async function executarEmbedding(db: admin.firestore.Firestore, p: PedidoBase & { textos: string[]; dimensao?: number }, buscar?: Buscar) {
+    return porta(db, p, (dest, b) => chamarEmbedding(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
+}
+
+async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: PedidoBase, chamar: (d: Destino, b?: Buscar) => Promise<R>, buscar?: Buscar): Promise<R & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
     const prov = provedorOuErro(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
     if (motivo) throw new Recusa(motivo);
@@ -153,9 +164,9 @@ export async function executarIA(db: admin.firestore.Firestore, p: Pedido, busca
     if (semOrc) throw new Recusa(semOrc);
 
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
-    let r: Resposta;
+    let r: R;
     try {
-        r = await chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar ?? await provedorSimulado(db));
+        r = await chamar(dest, buscar ?? await provedorSimulado(db));
     } catch (e) {
         await db.collection(COL.uso).add({
             organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
@@ -224,8 +235,23 @@ async function avisarAdmins(db: admin.firestore.Firestore, orgId: string, fonte:
 async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
     if (process.env.FUNCTIONS_EMULATOR !== 'true') return undefined;
     if (!(await db.collection('labTeste').doc('ia_simulada').get()).data()?.ligada) return undefined;
-    return async (_url, init) => {
+    return async (url, init) => {
         const corpo = JSON.parse(String(init.body || '{}'));
+        if (url.endsWith('/embeddings')) {
+            // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
+            const vetor = (t: string) => {
+                const v = new Array(768).fill(0);
+                for (const w of t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{3,}/g) || []) {
+                    let h = 0;
+                    for (const ch of w.slice(0, 6)) h = (h * 31 + ch.charCodeAt(0)) % 768;
+                    v[h] += 1;
+                }
+                const n = Math.sqrt(v.reduce((s: number, x: number) => s + x * x, 0)) || 1;
+                return v.map((x: number) => x / n);
+            };
+            const entradas: string[] = corpo.input || [];
+            return new Response(JSON.stringify({ data: entradas.map((t, index) => ({ index, embedding: vetor(t) })), usage: { prompt_tokens: entradas.join(' ').length / 4 | 0 } }), { status: 200 });
+        }
         const ultima = corpo.messages?.[corpo.messages.length - 1]?.content;
         let texto: string;
         if (Array.isArray(ultima) || ultima?.[0]?.type) texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';

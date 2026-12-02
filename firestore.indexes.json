@@ -617,6 +617,90 @@
                     "arrayConfig": "CONTAINS"
                 }
             ]
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "organization_id",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "modelo_chave",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "vetor_384",
+                    "vectorConfig": {
+                        "dimension": 384,
+                        "flat": {}
+                    }
+                }
+            ]
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "organization_id",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "modelo_chave",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "vetor_768",
+                    "vectorConfig": {
+                        "dimension": 768,
+                        "flat": {}
+                    }
+                }
+            ]
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "organization_id",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "modelo_chave",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "vetor_1024",
+                    "vectorConfig": {
+                        "dimension": 1024,
+                        "flat": {}
+                    }
+                }
+            ]
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "organization_id",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "modelo_chave",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "vetor_1536",
+                    "vectorConfig": {
+                        "dimension": 1536,
+                        "flat": {}
+                    }
+                }
+            ]
         }
     ],
     "fieldOverrides": [
@@ -624,6 +708,31 @@
             "collectionGroup": "secLimites",
             "fieldPath": "expira_em",
             "ttl": true,
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "fieldPath": "texto",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "fieldPath": "vetor_384",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "fieldPath": "vetor_768",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "fieldPath": "vetor_1024",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labTrechos",
+            "fieldPath": "vetor_1536",
             "indexes": []
         }
     ]

@@ -12,13 +12,14 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 2. Provedores, chaves, catálogos e orçamento obrigatório; registro e painel de uso; autorização de órgãos para a chave da plataforma | **no ar** |
 | 3. Acervo básico, sem IA: envio (um, vários ou ZIP), original intacto, versão de leitura, texto estruturado, busca por palavras e filtros, coleções, etiquetas, acesso por documento, versões, lixeira | **no ar** |
 | 4. IA no acervo: leitura de imagens e PDF digitalizado, classificação pela taxonomia do órgão, ementa, pontos relevantes, revisão de quem cura, fila, estimativa de custo, "não enviar à IA" | **no ar** |
-| 5 em diante: busca por significado, assistente, ações e automações | ainda não existem |
+| 5. Busca por sentido: trechos com vetores do modelo de busca do órgão, busca híbrida (palavras + sentido) com pesos, troca de modelo sem parar a busca | **no ar** |
+| 6 em diante: fontes internas, assistente, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
 dos provedores que não listam modelos (uma chamada de 1 token, pelo orçamento)
-e a **IA do acervo** (seção 6.7), que só age com os modelos escolhidos pelo órgão.
+a **IA do acervo** (seção 6.7) e a **busca por sentido** (seção 6.8), que só agem com os modelos escolhidos pelo órgão.
 Toda chamada passa pela mesma porta (`executarIA`): orçamento, registro de uso e
 pausa de emergência valem igual.
 
@@ -85,8 +86,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioConfig` | `estado`, `ligar` (`aceite_versao`), `desligar`, `submodulos` |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
-| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar` (seção 6) |
-| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: devolve à fila o que travou em "processando" e analisa o que está na fila |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -104,6 +105,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
 | `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
 | `labDocs/{id}.ia`, `.classificacao`, `.ementa`, `.pontos`, `.sem_ia` | situação na fila e passos; resultado da análise com modelo, data e `revisado` quando uma pessoa corrigiu | só Functions |
+| `labConfig/{orgId}.vetores` | `ativo` (modelo de busca em uso), `alvo` (modelo em troca), `peso_palavras`, `peso_sentido`, `limpar` (modelos cujos trechos ainda serão apagados) | só Functions |
+| `labDocs/{id}.vetores` | `chave` (provedor::modelo), `trechos`, `dim`, `em` | só Functions |
+| `labTrechos/{id}` | trecho do documento (≈700 palavras, 100 de sobreposição): órgão, documento, modelo, páginas, texto e `vetor_{384\|768\|1024\|1536}` | só Functions (sem regra: nunca vai ao navegador) |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
 | `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
 | `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
@@ -120,7 +124,9 @@ Regras puras e testadas em `functions-v2/src/shared/laboratorio.ts` e
 `scripts/e2e-laboratorio-ia.mjs` (etapa 2), `scripts/e2e-laboratorio-acervo.mjs` (etapa 3, com o emulador de Storage)
 e `scripts/e2e-laboratorio-acervo-ia.mjs` (etapa 4, com o provedor simulado). Regras da análise em
 `functions-v2/src/shared/labAnalise.ts` (`functions-v2/test/labAnalise.test.js`); fila em
-`functions-v2/src/laboratorio/analise.ts`; telas em `src/components/laboratorio/AnaliseIA.jsx`.
+`functions-v2/src/laboratorio/analise.ts`; telas em `src/components/laboratorio/AnaliseIA.jsx`. Busca por sentido:
+regras em `functions-v2/src/shared/labTrechos.ts` (`functions-v2/test/labTrechos.test.js`), servidor em
+`functions-v2/src/laboratorio/vetores.ts`, e2e `scripts/e2e-laboratorio-busca.mjs` (etapa 5).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -306,6 +312,41 @@ ementa aparece sob o título. *Mais filtros* tem tipo, área, assunto, natureza 
 **Limites conhecidos**: PDF digitalizado com imagens que não são JPEG (por exemplo, CCITT ou
 JBIG2) não é lido; documento maior que o contexto do modelo é analisado só no começo; a
 estimativa usa o tamanho do texto e o preço do catálogo (o valor real fica em *Uso*).
+
+### 6.8 Busca por sentido (etapa 5)
+**Configuração** (Painel Administrativo › Laboratório › *IA do acervo* › *Busca por sentido*,
+quem tem *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_BUSCA`):
+- *Modelo de busca*: um modelo de vetores (embedding) do catálogo do órgão, no formato OpenAI
+  ou Ollama (que têm `/embeddings`). Sem modelo, a busca é só por palavras.
+- *Peso das palavras* e *Peso do sentido* (0 a 10): quanto cada lado conta na ordem final.
+- Antes de salvar, a tela mostra quantos documentos receberão vetores e o custo estimado; só
+  salva com *Confirmar e salvar*. Os documentos entram na fila (só o passo de vetores).
+
+**Como o documento vira vetores**: o texto estruturado é cortado em trechos de cerca de 700
+palavras, com 100 de sobreposição, de preferência no fim de um parágrafo (até 2.000 trechos por
+documento). Cada trecho, com o título, vai ao modelo em lotes de 64 (finalidade `acervo_vetores`).
+Modelos com dimensão aceita pelo índice (384, 768, 1024, 1536) são guardados como vêm; modelos que
+podem ser cortados (por exemplo, `text-embedding-3`, `gemini-embedding`, `nomic-embed-text-v1.5`) são cortados e normalizados;
+outro tamanho é recusado com aviso. Documento marcado *Não enviar à IA* não recebe vetores, e os
+que já tinha são apagados. Nova versão apaga os trechos e refaz pela fila.
+
+**Como a busca funciona** (`buscar`, quando há modelo ativo e palavras digitadas; a lixeira segue só
+por palavras): a consulta vira um vetor (finalidade `acervo_busca`), o índice vetorial do Firestore
+devolve os 60 trechos mais próximos do órgão e do modelo, e corta os sem relação (distância de
+cosseno ≥ 0,95 ou muito atrás do melhor). Cada documento achado é conferido de novo: órgão, lixeira,
+acesso por documento e filtros. A lista por palavras e a por sentido se juntam por *Reciprocal Rank
+Fusion* com os pesos do órgão; ficam os 50 primeiros. A tela mostra "Por relevância: palavras e
+sentido", o trecho que casou (com páginas) e se o documento foi achado por palavras, por sentido ou
+pelos dois. Sem orçamento, chave ou com o provedor fora, a busca cai para só palavras e avisa.
+
+**Troca de modelo sem parar a busca**: o novo modelo vira *alvo* e os documentos são refeitos pela
+fila; a busca segue no modelo *ativo* até nenhum documento ter só vetores do antigo. Aí o alvo vira
+ativo e a rotina apaga os trechos antigos aos poucos. Tirar o modelo apaga a marcação dos
+documentos e os trechos vão para a mesma limpeza.
+
+**Limites conhecidos**: o corte de distância é fixo (não calibrado por modelo); a busca por sentido
+olha os 60 trechos mais próximos, então em acervos grandes um documento pouco parecido pode ficar
+de fora; o filtro do índice é por órgão e modelo, e os demais filtros são conferidos depois.
 
 ## 7. Piloto
 

@@ -180,7 +180,9 @@ aceite, desligar, partes do módulo; grava `organizations.laboratorio`) e
 envio, extração em `laboratorio/extrair.ts`, busca por `termos`, versões, coleções, lixeira; `labDocs`,
 `labColecoes` e Storage `laboratorio/{orgId}/acervo/`). IA no acervo: fila em `labDocs.ia`, processada
 por `laboratorio/analise.ts` (ação `processar_fila` e rotina `laboratorioFilaAcervo`, de 5 em 5 minutos);
-regras puras em `shared/labAnalise.ts`. Toda chamada de IA passa por
+regras puras em `shared/labAnalise.ts`. Busca por sentido: trechos com vetores em `labTrechos`
+(índice vetorial por órgão e modelo, `findNearest`), em `laboratorio/vetores.ts`, regras puras em
+`shared/labTrechos.ts`; vetorização pela mesma fila; ação `buscar` faz a busca híbrida. Toda chamada de IA passa por
 `executarIA` (`functions-v2/src/laboratorio/motor.ts`). Regras puras em
 `functions-v2/src/shared/laboratorio.ts` e `labProvedores.ts`; tela em `src/components/laboratorio/`.
 

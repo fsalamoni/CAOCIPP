@@ -727,6 +727,12 @@ experiência em vez de falhar visivelmente.
   validada (`lerAnalise`): classificação fora da taxonomia vira vazio. O provedor simulado dos e2e
   só existe com `FUNCTIONS_EMULATOR=true` e `labTeste/ia_simulada` (coleção sem regra, negada ao
   navegador, testado).
+- **Etapa 5 (busca por sentido):** `labTrechos` não tem regra (negada ao navegador, testado); os
+  trechos só saem pela ação `buscar`, que confere órgão, lixeira, acesso por documento e filtros de
+  cada documento achado antes de devolver o trecho. Escolher o modelo e os pesos: `configure_laboratorio`
+  (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
+  `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
+  Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
 - Endereço de servidor informado pelo órgão: só https, sem credenciais, sem localhost,
   IP privado, link-local ou metadados; DNS conferido na hora da chamada; redirecionamento
   recusado (SSRF).
