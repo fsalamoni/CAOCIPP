@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -97,6 +97,13 @@ export const ADMIN_SECTIONS = [
         key: 'fluxo_recursal', group: 'modulos', label: 'Fluxo Recursal', icon: Workflow, permission: 'configure_secretaria',
         description: 'Painel e planilha dos casos recursais: tipo e rito, colunas, cores, etiquetas, prazo e documentos.',
         keywords: 'recurso recursal kanban painel planilha colunas cores etiquetas prazo fatal réu preso minutas',
+    },
+    {
+        // Rótulo trocado pelo nome do módulo (platformConfig/branding) na tela.
+        key: 'laboratorio', group: 'modulos', label: 'Laboratório', icon: FlaskConical, permission: 'configure_laboratorio',
+        flags: ['laboratorio'],
+        description: 'Liga o Laboratório (acervo e assistente com IA) com aceite do termo e escolhe as partes ligadas.',
+        keywords: 'laboratório inteligência artificial ia assistente acervo chatbot agente termo aceite piloto',
     },
     {
         key: 'stagetime', group: 'regras', label: 'Indicador de tempo', icon: Timer, permission: 'configure_automation', flags: ['stageTime'],

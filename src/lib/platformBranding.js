@@ -14,6 +14,8 @@ export const BRANDING_PADRAO = Object.freeze({
     rodape: '',
     suporte: { email: '', telefone: '', site: '' },
     termos: null,
+    // Nomes de módulos que o super-admin troca (Laboratório: Function platformLaboratorio).
+    modulos: { laboratorio: { nome: 'Laboratório', acervo: 'Acervo' } },
 });
 
 const vazio = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -35,6 +37,12 @@ export function mesclarBranding(salvo) {
         rodape: pick(s.rodape, P.rodape),
         suporte: { email: s.suporte?.email || '', telefone: s.suporte?.telefone || '', site: s.suporte?.site || '' },
         termos: s.termos?.versao ? s.termos : null,
+        modulos: {
+            laboratorio: {
+                nome: pick(s.modulos?.laboratorio?.nome, P.modulos.laboratorio.nome),
+                acervo: pick(s.modulos?.laboratorio?.acervo, P.modulos.laboratorio.acervo),
+            },
+        },
     };
 }
 

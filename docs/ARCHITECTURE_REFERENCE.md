@@ -171,6 +171,12 @@ cabeçalho, rodapé e número de página do documento ficam em `doc.attrs.layout
 (`secretariaAlertaPrazos`, Cloud Scheduler). Modelo completo em
 [PROCESSO_ELETRONICO.md](./PROCESSO_ELETRONICO.md).
 
+Laboratório ([LABORATORIO.md](./LABORATORIO.md)): `laboratorioConfig` (estado, ligar com
+aceite, desligar, partes do módulo; grava `organizations.laboratorio`) e
+`platformLaboratorio` (super-admin; `platformConfig/laboratorio`, flag
+`laboratorio_enabled` e `platformConfig/branding.modulos.laboratorio`). Regras puras em
+`functions-v2/src/shared/laboratorio.ts`; tela em `src/components/laboratorio/`.
+
 Functions: `secretariaConfig` (configuração, ritos, tipos, modelos,
 unidades, pacote para outro órgão), `secretariaProcesso` (autuação,
 andamento, comunicações, audiências, sessões, reuniões, salas e certames),

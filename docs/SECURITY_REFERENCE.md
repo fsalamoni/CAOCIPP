@@ -388,7 +388,11 @@ dependem de autorização expressa; nenhuma foi feita.
 `edit_details`, `manage_matters`, `configure_expedientes`,
 `configure_parcerias`, `configure_jurimetria`, `configure_panorama`,
 `manage_metrics`, `manage_modules`, `bulk_standardize`, `delete_records`,
-`configure_secretaria`, `manage_structure`. `manage_structure` (30/11/2026)
+`configure_secretaria`, `manage_structure`, e as do Laboratório (02/12/2026):
+`configure_laboratorio`, `acervo_enviar`, `acervo_curar`, `laboratorio_usar`,
+`laboratorio_scripts`. As quatro últimas são de uso e não abrem o Painel
+Administrativo (`USO_SEM_PAINEL`). Ver a seção do Laboratório abaixo.
+`manage_structure` (30/11/2026)
 dá só as ações de estrutura do `secretariaConfig` (órgãos internos, unidades,
 equipes, convites e pedidos de lotação), por `paraEstrutura`; não dá a
 configuração do Processo Eletrônico nem a leitura de processos.
@@ -675,3 +679,27 @@ experiência em vez de falhar visivelmente.
 - **Importação** passa linha a linha pelo `autuar` (lotação, tipo, formulário
   validados no servidor); a planilha é lida no navegador e nada dela é gravado
   além dos valores aceitos pelo formulário.
+
+---
+
+## Laboratório (02/12/2026, etapa 1)
+
+- **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`:
+  `organizations.laboratorio` ausente = desligado. Ligar exige a flag
+  `laboratorio_enabled`, o órgão autorizado em `platformConfig/laboratorio`
+  (lista ou todos), a plataforma sem pausa de emergência, o órgão não suspenso,
+  a atribuição `configure_laboratorio` e o aceite do termo na versão atual
+  (`TERMO_VERSAO`), gravado com nome, uid e data e auditado (`LABORATORIO_LIGADO`).
+- Só a function `laboratorioConfig` grava `organizations.laboratorio`; a regra do
+  Firestore já nega escrita do cliente em `organizations`. Desligar vale sempre.
+- `platformConfig/laboratorio` (órgãos autorizados, situação, emergência) só é lido
+  pelo super-admin; só `platformLaboratorio` grava, com auditoria da plataforma. O
+  nome do módulo vai em `platformConfig/branding.modulos.laboratorio` (público, só texto
+  simples até 40 caracteres, sem `< > { }`).
+- O super-admin vê só a situação de cada órgão (ligado, partes ligadas), nunca acervo
+  ou conversas. Coleções `lab*` não existem ainda; a regra padrão nega todas ao
+  navegador (teste em `scripts/test-rules.mjs`).
+- Nesta etapa **nenhuma chamada de IA existe**: não há provedor, chave nem envio de
+  dados a terceiros. `enforceAppCheck` não foi ligado nestas funções porque não há
+  confirmação de que a chave do reCAPTCHA está no build de produção; entra quando
+  houver chamada de IA (custo).

@@ -366,3 +366,17 @@ Desenho salvo de tabela dinâmica ou de relatório descritivo (`panoramaTemplate
 
 ---
 
+## Laboratório (flag `laboratorio_enabled`)
+
+Documentação completa em `LABORATORIO.md`.
+
+### Laboratório
+Módulo de acervo e assistente com IA por órgão, em fase piloto. Desligado até a plataforma autorizar o órgão e o admin ligar com aceite do termo. O nome é trocado pelo super-admin.
+
+### Termo de aceite (Laboratório)
+Texto que o admin do órgão lê e aceita para ligar o Laboratório. Tem versão; versão nova exige aceite novo para religar.
+
+### Pausa de emergência (Laboratório)
+Interruptor do super-admin que para o Laboratório em todos os órgãos, com motivo, sem desligar nem apagar nada.
+
+---

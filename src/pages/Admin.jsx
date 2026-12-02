@@ -27,6 +27,7 @@ import DataToolsPanel from '@/components/admin/DataToolsPanel';
 import EmailProviderPanel from '@/components/admin/EmailProviderPanel';
 import SetupGuidePanel from '@/components/admin/SetupGuidePanel';
 import SecretariaPanel from '@/components/admin/SecretariaPanel';
+import LaboratorioPanel from '@/components/admin/LaboratorioPanel';
 
 // Componente de cada seção. O que cada uma é e em que grupo fica está em
 // src/lib/platformAdminSections.js.
@@ -39,6 +40,7 @@ const SECTION_COMPONENTS = {
     users: UsersPanel,
     admins: PlatformAdminsPanel,
     secretaria: SecretariaPanel,
+    laboratorio: LaboratorioPanel,
     seguranca: SecurityPanel,
     avisos: AvisosPanel,
     activity: ActivityPanel,

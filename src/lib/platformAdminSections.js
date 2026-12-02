@@ -9,7 +9,7 @@
 
 import {
     Settings, Flag, Mail, Building2, Users, ShieldCheck, Gavel, Activity,
-    HeartPulse, SlidersHorizontal, HardDrive, Wrench, DollarSign, Palette, Megaphone, Lock, DatabaseBackup, Siren,
+    HeartPulse, SlidersHorizontal, HardDrive, Wrench, DollarSign, Palette, Megaphone, Lock, DatabaseBackup, Siren, FlaskConical,
 } from 'lucide-react';
 
 export { searchAdminSections as searchPlatformSections } from './adminSections.js';
@@ -62,6 +62,11 @@ export const PLATFORM_SECTIONS = [
         key: 'secretaria', group: 'modulos', label: 'Processo Eletrônico', icon: Gavel,
         description: 'Órgãos com o Processo Eletrônico ligado, volume de processos e suspensão pela plataforma.',
         keywords: 'secretaria processo eletrônico suspender reativar ritos unidades',
+    },
+    {
+        key: 'laboratorio', group: 'modulos', label: 'Laboratório', icon: FlaskConical,
+        description: 'Chave geral, nome do módulo, órgãos autorizados, situação piloto ou definitivo e pausa de emergência do acervo e assistente com IA.',
+        keywords: 'laboratório inteligência artificial ia assistente acervo chatbot piloto definitivo ripd autorizar órgãos emergência pausar nome',
     },
     {
         key: 'ocorrencias', group: 'operacao', label: 'Ocorrências', icon: Siren,

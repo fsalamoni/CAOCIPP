@@ -7,7 +7,7 @@ import { getOrganizationTabs, getModuleOrder } from './organizationModules.js';
 
 const TODAS = {
     customEntities: true, jurimetria: true, panorama: true, stageTime: true, goals: true,
-    escalation: true, reports: true, accessLog: true, retention: true, webhooks: true,
+    escalation: true, reports: true, accessLog: true, retention: true, webhooks: true, laboratorio: true,
 };
 const chaves = (args) => resolveAdminSections(args).map((s) => s.key);
 
@@ -33,6 +33,13 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
     const tudo = { role: 'member', permissions: Object.fromEntries(ORG_PERMISSION_KEYS.map((k) => [k, true])) };
     const vistas = chaves({ membership: tudo, organization: {}, flags: TODAS });
     for (const exclusiva of ['members', 'permissions', 'security', 'danger']) assert.ok(!vistas.includes(exclusiva), exclusiva);
+});
+
+test('Laboratório: seção com a chave geral e configure_laboratorio; atribuições de uso não abrem o Painel', () => {
+    const com = (permissions, flags = TODAS) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
+    assert.deepEqual(com({ configure_laboratorio: true }), ['laboratorio']);
+    assert.deepEqual(com({ configure_laboratorio: true }, { ...TODAS, laboratorio: false }), []);
+    assert.deepEqual(com({ laboratorio_usar: true, acervo_enviar: true, acervo_curar: true, laboratorio_scripts: true }), []);
 });
 
 test('estrutura e equipes: abre com manage_structure ou com configure_secretaria', () => {

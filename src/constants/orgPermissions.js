@@ -94,6 +94,37 @@ export const ORG_PERMISSIONS = [
         label: 'Excluir registros',
         description: 'Excluir consultas (processos), expedientes, parcerias, júris e registros do Panorama.',
     },
+    // Laboratório (docs/LABORATORIO.md). Ler o acervo segue o acesso de cada documento.
+    {
+        key: 'configure_laboratorio',
+        group: 'laboratorio',
+        label: 'Configurar o Laboratório',
+        description: 'Ligar e desligar o Laboratório e seus submódulos, aceitar o termo e, nas próximas etapas, provedores, chaves, orçamento, agentes e ações.',
+    },
+    {
+        key: 'acervo_enviar',
+        group: 'laboratorio',
+        label: 'Enviar ao acervo',
+        description: 'Enviar documentos ao acervo do órgão e editar os dados e a pasta dos documentos que enviou.',
+    },
+    {
+        key: 'acervo_curar',
+        group: 'laboratorio',
+        label: 'Curar o acervo',
+        description: 'Revisar classificação e ementa de qualquer documento do acervo, reprocessar, retirar e gerir as coleções.',
+    },
+    {
+        key: 'laboratorio_usar',
+        group: 'laboratorio',
+        label: 'Usar o assistente',
+        description: 'Conversar com o assistente do Laboratório. Agir nos módulos pelo assistente exige, além disso, a atribuição de cada ação.',
+    },
+    {
+        key: 'laboratorio_scripts',
+        group: 'laboratorio',
+        label: 'Criar scripts e automações',
+        description: 'Escrever, testar e propor scripts de web e de computador e ações automáticas. Publicar exige "Configurar o Laboratório".',
+    },
 ];
 
 /** Áreas em que as permissões se agrupam na interface (mesmos grupos do Painel Administrativo). */
@@ -102,7 +133,14 @@ export const ORG_PERMISSION_GROUPS = [
     { key: 'modulos', label: 'Módulos de trabalho' },
     { key: 'regras', label: 'Regras e automação' },
     { key: 'dados', label: 'Dados' },
+    { key: 'laboratorio', label: 'Laboratório' },
 ];
+
+/**
+ * Atribuições de uso (Laboratório): dão acesso a telas de trabalho, não ao
+ * Painel Administrativo. Quem só tem estas não vê o Painel.
+ */
+export const USO_SEM_PAINEL = new Set(['acervo_enviar', 'acervo_curar', 'laboratorio_usar', 'laboratorio_scripts']);
 
 /** Conjunto das chaves válidas para validação rápida. */
 export const ORG_PERMISSION_KEYS = ORG_PERMISSIONS.map((p) => p.key);
@@ -126,6 +164,7 @@ export const ADMIN_TAB_PERMISSION = {
     estrutura: 'manage_structure',
     stagetime: 'configure_automation',
     automation: 'configure_automation',
+    laboratorio: 'configure_laboratorio',
 };
 
 /**
@@ -168,7 +207,7 @@ export function hasAnyAdminPermission(membership) {
     if (membership?.role === 'creator') return true;
     const granted = membership?.permissions;
     if (!granted || typeof granted !== 'object') return false;
-    return ORG_PERMISSION_KEYS.some((key) => granted[key] === true);
+    return ORG_PERMISSION_KEYS.some((key) => !USO_SEM_PAINEL.has(key) && granted[key] === true);
 }
 
 /**

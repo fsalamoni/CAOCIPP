@@ -31,6 +31,7 @@ import {
     Telescope,
     Gavel,
     Workflow,
+    FlaskConical,
 } from 'lucide-react';
 
 /** Chave da aba do Processo Eletrônico (página própria, fora de /Organization). */
@@ -120,6 +121,16 @@ export const BUILTIN_MODULE_META = [
  */
 export const paginaPEVisivel = (organization) => organization?.secretariaConfig?.enabled === true && organization?.moduleConfig?.processo_eletronico?.enabled !== false;
 
+/** Aba do Laboratório (docs/LABORATORIO.md), dentro de /Organization. */
+export const LABORATORIO_TAB = 'laboratorio';
+
+/**
+ * Laboratório ligado no órgão. Ausente = desligado em todo órgão, inclusive os
+ * antigos sem moduleConfig: nenhum órgão passa a ter IA sem o aceite do admin.
+ * Liga e desliga pelo servidor (laboratorioConfig), com a chave geral da plataforma.
+ */
+export const laboratorioLigado = (organization) => organization?.laboratorio?.ativo === true;
+
 /** Fluxo Recursal ligado: exige o Processo Eletrônico ativo (os casos são processos eletrônicos). */
 export const fluxoRecursalLigado = (organization) => organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true;
 
@@ -196,6 +207,8 @@ export function getOrganizationTabs(organization, opts = {}) {
         parceriasOn = false,
         jurimetriaOn = false,
         panoramaOn = false,
+        laboratorioOn = false,
+        nomeLaboratorio = 'Laboratório',
     } = opts;
     const enabled = resolveBuiltinModules(organization);
 
@@ -275,6 +288,12 @@ export function getOrganizationTabs(organization, opts = {}) {
     }
     blocks.forEach((b) => tabs.push(...b.tabs));
 
+    // Laboratório: chave geral da plataforma + ligado pelo admin do órgão (com aceite).
+    // Não entra em Páginas e módulos: liga e desliga na seção própria do Painel Administrativo.
+    if (laboratorioOn && laboratorioLigado(organization)) {
+        tabs.push({ key: LABORATORIO_TAB, label: nomeLaboratorio, icon: FlaskConical, module: 'laboratorio' });
+    }
+
     // Reservado para fases B+ (tipos de entidade custom geram cpanel:/clist:/csummary:).
     if (customEntitiesOn && Array.isArray(customTypes)) {
         customTypes
@@ -318,6 +337,7 @@ export const BUILTIN_TAB_KEYS = [
     'calendar',
     'fluxo-recursal-painel',
     'fluxo-recursal',
+    'laboratorio',
     'admin',
 ];
 

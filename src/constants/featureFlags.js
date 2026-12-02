@@ -381,6 +381,16 @@ export const FEATURE_FLAGS = {
         risk: 'high',
         default: false,
     },
+    // --- Laboratório (acervo e assistente com IA, por órgão) ---
+    LABORATORIO: {
+        key: 'laboratorio_enabled',
+        label: 'Laboratório (acervo e assistente)',
+        description:
+            'Chave geral do Laboratório. Com ela ligada, os órgãos autorizados em Administração da plataforma › Laboratório podem ligar o módulo no Painel Administrativo, com aceite de termo. Desligada, o Laboratório some de todos os órgãos e as funções dele recusam qualquer pedido. Nada usa inteligência artificial sem provedor, chave e orçamento configurados.',
+        category: 'Funcionalidades',
+        risk: 'high',
+        default: false,
+    },
 };
 
 // Lista plana das flags para iteração em UI.
@@ -407,6 +417,8 @@ export const OPTIONAL_FLAG_KEYS = new Set([
     // Módulo novo: entra DESLIGADO. Enquanto estiver aqui, o default é OFF e
     // nada do Panorama aparece em lugar nenhum da plataforma.
     'panorama_enabled',
+    // Laboratório: DESLIGADO até o super-admin ligar (também pelo painel do Laboratório).
+    'laboratorio_enabled',
 ]);
 
 // Uma flag é "integrada" (permanente/on por padrão) se NÃO está no conjunto

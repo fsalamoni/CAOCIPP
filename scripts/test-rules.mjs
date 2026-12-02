@@ -133,6 +133,11 @@ await semear('platformConfig/avisos', { manutencao: { ativa: false } });
 assert.equal(await pedir(null, 'GET', 'platformConfig/avisos'), 200, 'avisos legíveis antes do login');
 assert.equal(await pedir(estranho, 'PATCH', 'platformConfig/avisos', { fields: { x: { stringValue: 'y' } } }), 403, 'avisos só pelas Functions');
 assert.equal(await pedir(estranho, 'PATCH', 'platformConfig/branding', { fields: { nome_curto: { stringValue: 'X' } } }), 403, 'identidade só pelas Functions');
+// Laboratório: autorização por órgão e emergência só para o super-admin; coleções lab* fechadas ao navegador.
+await semear('platformConfig/laboratorio', { orgaos_modo: 'lista', orgaos: [] });
+assert.equal(await pedir(estranho, 'GET', 'platformConfig/laboratorio'), 403, 'config do Laboratório fechada');
+await semear('labConfig/org1', { x: 1 });
+assert.equal(await pedir(estranho, 'GET', 'labConfig/org1'), 403, 'coleções lab* fechadas ao navegador');
 
 // Super-admin: o claim abre a config; acesso retirado na lista fecha na hora,
 // mesmo com o claim ainda no token (não revogamos tokens do Auth compartilhado).

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { getOrganizationTabs } from '@/lib/organizationModules';
+import { useBranding } from '@/lib/BrandingContext';
 import { hasAnyAdminPermission } from '@/constants/orgPermissions';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
 
@@ -18,6 +19,8 @@ export function useOrganizationTabs(organization, membership) {
     const parceriasOn = useFlag(FEATURE_FLAGS.PARCERIAS.key);
     const jurimetriaOn = useFlag(FEATURE_FLAGS.JURIMETRIA.key);
     const panoramaOn = useFlag(FEATURE_FLAGS.PANORAMA.key);
+    const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
+    const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
     const { entityTypes: customTypes } = useEntityTypes(customEntitiesOn ? organization?.id : null);
     const role = membership?.role;
     const permissions = membership?.permissions;
@@ -25,7 +28,7 @@ export function useOrganizationTabs(organization, membership) {
     return useMemo(() => {
         if (!organization) return [];
         const podeAdmin = role === 'creator' || hasAnyAdminPermission({ role, permissions });
-        return getOrganizationTabs(organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn })
+        return getOrganizationTabs(organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio })
             .filter((tab) => !tab.creatorOnly || podeAdmin);
-    }, [organization, role, permissions, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn]);
+    }, [organization, role, permissions, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio]);
 }

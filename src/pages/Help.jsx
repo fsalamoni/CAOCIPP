@@ -10,13 +10,16 @@ import {
   Mail,
   Gavel,
   Settings,
-  Workflow
+  Workflow,
+  FlaskConical
 } from 'lucide-react';
+import { useBranding } from '@/lib/BrandingContext';
 
 // O guia do rito só carrega na Central de Ajuda (traz o desenho do rito e as listas do editor).
 const GuiaRito = lazy(() => import('@/components/secretaria/GuiaRito'));
 
 export default function Help() {
+  const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
   // Chegando por link com #secao (ex.: ajuda do Processo Eletrônico), rola até ela.
   useEffect(() => {
     const el = window.location.hash && document.getElementById(window.location.hash.slice(1));
@@ -338,6 +341,43 @@ export default function Help() {
                 "Colunas: nome, cor e etapas de cada uma; todas as cores (colunas, etiquetas e faixas de prazo) são do órgão",
                 "Documentos e minutas: ligue ou desligue para os casos; desligado, o sistema recusa minuta e anexo, e a timeline e o PDF continuam",
                 "Avisos de prazo: escolha a data que é o prazo do caso e com quantos dias de antecedência a equipe é avisada (sino e e-mail)",
+              ]}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Laboratório (nome trocável pela plataforma) */}
+      <Card id="laboratorio" className="shadow-sm border-slate-200 dark:border-slate-700 scroll-mt-24">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FlaskConical className="w-5 h-5" />
+            {nomeLaboratorio}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Acervo de documentos e assistente com inteligência artificial do órgão, em fase piloto. Fica desligado até a administração da plataforma liberar o órgão
+            e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o módulo
+            liga e desliga e mostra as partes ligadas; provedores, acervo e assistente chegam nas próximas atualizações.
+          </p>
+          <div className="grid md:grid-cols-2 gap-6">
+            <FeatureCard
+              icon={Users}
+              title="Quem usa"
+              items={[
+                `A página ${nomeLaboratorio} aparece no menu do órgão quando está ligada, com o selo Piloto`,
+                "Usar o assistente, enviar ao acervo e curar o acervo são atribuições dadas em Atribuições especiais; elas não abrem o Painel Administrativo",
+              ]}
+            />
+            <FeatureCard
+              icon={Settings}
+              title="Responsável pelo órgão"
+              items={[
+                `Painel Administrativo, ${nomeLaboratorio}: leia o termo, aceite e ligue. O aceite fica na auditoria`,
+                "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
+                "Desligar esconde as telas e não apaga nada",
+                "Se aparecer que o órgão não foi autorizado ou que o módulo foi pausado, quem resolve é a administração da plataforma",
               ]}
             />
           </div>
