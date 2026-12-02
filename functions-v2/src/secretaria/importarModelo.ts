@@ -190,13 +190,13 @@ export async function preencherDocx(buf: Buffer, valores: Record<string, string>
 
 type Linha = { y: number; x: number; texto: string; altura: number };
 
-async function linhasPdf(buf: Buffer): Promise<{ paginas: Linha[][]; alturaPagina: number }> {
+export async function linhasPdf(buf: Buffer, maxPaginas = 30): Promise<{ paginas: Linha[][]; alturaPagina: number }> {
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
     const pdfjs = await (new Function('m', 'return import(m)') as (m: string) => Promise<any>)(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
     const paginas: Linha[][] = [];
     let alturaPagina = 842;
-    for (let i = 1; i <= Math.min(doc.numPages, 30); i++) {
+    for (let i = 1; i <= Math.min(doc.numPages, maxPaginas); i++) {
         const pg = await doc.getPage(i);
         if (i === 1) alturaPagina = pg.getViewport({ scale: 1 }).height;
         const itens = (await pg.getTextContent()).items as Array<{ str: string; transform: number[]; height: number; width: number }>;

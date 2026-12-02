@@ -4,6 +4,7 @@ exports.MIME_BIZAGI = exports.campoConhecido = exports.MAX_MODELO_BYTES = export
 exports.normalizarCampos = normalizarCampos;
 exports.linhasXml = linhasXml;
 exports.preencherDocx = preencherDocx;
+exports.linhasPdf = linhasPdf;
 exports.interpretarPdf = interpretarPdf;
 exports.textoDePdf = textoDePdf;
 exports.diagramasDoPacote = diagramasDoPacote;
@@ -195,14 +196,14 @@ async function preencherDocx(buf, valores) {
     }
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
-async function linhasPdf(buf) {
+async function linhasPdf(buf, maxPaginas = 30) {
     var _a;
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
     const pdfjs = await new Function('m', 'return import(m)')((0, url_1.pathToFileURL)(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
     const paginas = [];
     let alturaPagina = 842;
-    for (let i = 1; i <= Math.min(doc.numPages, 30); i++) {
+    for (let i = 1; i <= Math.min(doc.numPages, maxPaginas); i++) {
         const pg = await doc.getPage(i);
         if (i === 1)
             alturaPagina = pg.getViewport({ scale: 1 }).height;

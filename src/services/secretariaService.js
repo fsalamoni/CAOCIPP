@@ -120,8 +120,8 @@ export function mimeDoArquivo(file) {
  * espera no lugar do base64: `{ envio, mime, nomeArquivo }`. A função confere
  * o dono e o conteúdo, guarda o original intacto e apaga a cópia de espera.
  */
-export async function prepararEnvio(file, { onProgresso, tipos } = {}) {
-    const mime = mimeDoArquivo(file);
+export async function prepararEnvio(file, { onProgresso, tipos, mime: mimeInformado } = {}) {
+    const mime = mimeInformado || mimeDoArquivo(file);
     const aceitos = tipos || Object.values(TIPOS_ENVIO);
     if (!aceitos.includes(mime)) throw new Error(`Tipo de arquivo não aceito: ${file.name}`);
     if (!file.size) throw new Error(`Arquivo vazio: ${file.name}`);

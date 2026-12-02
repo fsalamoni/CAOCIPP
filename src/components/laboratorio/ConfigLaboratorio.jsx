@@ -10,7 +10,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
-import { labConfig, labIA } from '@/services/laboratorioService';
+import { Input } from '@/components/ui/input';
+import { labAcervo, labConfig, labIA } from '@/services/laboratorioService';
 import { SeloPiloto, useLabEstado } from './comum';
 import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 
@@ -142,6 +143,45 @@ function ModuloLaboratorio({ organization, onOpenSection }) {
     );
 }
 
+/** Padrões do acervo do órgão: tamanho máximo, acesso de quem envia e prazo da lixeira. */
+function ConfigAcervo({ organization }) {
+    const q = useQuery({ queryKey: ['lab-acervo-estado', organization.id], queryFn: () => labAcervo(organization.id, 'estado'), retry: false });
+    const [form, setForm] = useState(null);
+    const [salvando, setSalvando] = useState(false);
+    const qc = useQueryClient();
+    if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
+    if (q.isError) return <ErroQuery q={q} />;
+    const v = form || q.data.config;
+    const salvar = async () => {
+        setSalvando(true);
+        try {
+            await labAcervo(organization.id, 'config_salvar', { config: { ...v, max_mb: Number(v.max_mb), lixeira_dias: Number(v.lixeira_dias) } });
+            await qc.invalidateQueries({ queryKey: ['lab-acervo-estado', organization.id] });
+            setForm(null);
+            toast.success('Salvo.');
+        } catch (err) { toast.error(err?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
+    };
+    return (
+        <section className="max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+            <label className="block text-sm font-medium text-slate-900 dark:text-white">Tamanho máximo por arquivo (MB, até 50)
+                <Input id="acervo-max-mb" type="number" min={1} max={50} className="mt-1 w-32" value={v.max_mb} onChange={(e) => setForm({ ...v, max_mb: e.target.value })} />
+            </label>
+            <label className="block text-sm font-medium text-slate-900 dark:text-white">Quem vê, por padrão, o que for enviado
+                <select id="acervo-acesso" className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                    value={v.acesso_padrao} onChange={(e) => setForm({ ...v, acesso_padrao: e.target.value })}>
+                    <option value="orgao">Todo o órgão</option>
+                    <option value="restrito">Restrito (quem enviou e quem cura o acervo)</option>
+                </select>
+                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Quem envia pode mudar em cada documento.</span>
+            </label>
+            <label className="block text-sm font-medium text-slate-900 dark:text-white">Dias na lixeira antes de apagar de vez
+                <Input id="acervo-lixeira" type="number" min={1} max={365} className="mt-1 w-32" value={v.lixeira_dias} onChange={(e) => setForm({ ...v, lixeira_dias: e.target.value })} />
+            </label>
+            <Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+        </section>
+    );
+}
+
 /**
  * Painel Administrativo › Laboratório, em abas: o módulo (etapa 1) e a IA do
  * órgão (etapa 2: provedores e chaves, modelos, orçamento e uso). As abas de IA
@@ -150,6 +190,7 @@ function ModuloLaboratorio({ organization, onOpenSection }) {
 export default function ConfigLaboratorio({ organization, onOpenSection }) {
     const q = useLabEstado(organization?.id);
     const ligado = !!q.data?.laboratorio?.ativo;
+    const acervoLigado = ligado && !!q.data?.laboratorio?.acervo?.ativo && !!q.data?.disponivel;
     const ia = useQuery({
         queryKey: ['lab-ia', organization?.id],
         queryFn: () => labIA(organization.id, 'obter'),
@@ -173,12 +214,14 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         <Tabs defaultValue="modulo" className="max-w-5xl">
             <TabsList className="flex h-auto flex-wrap justify-start">
                 <TabsTrigger value="modulo">Módulo</TabsTrigger>
+                <TabsTrigger value="acervo">Acervo</TabsTrigger>
                 <TabsTrigger value="provedores">Provedores e chaves</TabsTrigger>
                 <TabsTrigger value="modelos">Modelos</TabsTrigger>
                 <TabsTrigger value="orcamento">Orçamento</TabsTrigger>
                 <TabsTrigger value="uso">Uso</TabsTrigger>
             </TabsList>
             <TabsContent value="modulo"><ModuloLaboratorio organization={organization} onOpenSection={onOpenSection} /></TabsContent>
+            <TabsContent value="acervo">{acervoLigado ? <ConfigAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar o acervo.</p>}</TabsContent>
             <TabsContent value="provedores">{conteudoIA((d) => <ProvedoresIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="modelos">{conteudoIA((d) => <CatalogoIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="orcamento">{conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />)}</TabsContent>

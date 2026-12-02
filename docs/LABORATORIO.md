@@ -10,13 +10,14 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 |---|---|
 | 1. Fundamentos: chave geral, autorização por órgão, nome, liga/desliga com aceite, partes do módulo, atribuições, pausa de emergência | **no ar** |
 | 2. Provedores, chaves, catálogos e orçamento obrigatório; registro e painel de uso; autorização de órgãos para a chave da plataforma | **no ar** |
-| 3 em diante: acervo, IA no acervo, busca, assistente, ações e automações | ainda não existem |
+| 3. Acervo básico, sem IA: envio (um, vários ou ZIP), original intacto, versão de leitura, texto estruturado, busca por palavras e filtros, coleções, etiquetas, acesso por documento, versões, lixeira | **no ar** |
+| 4 em diante: IA no acervo, busca por significado, assistente, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
 dos provedores que não listam modelos (uma chamada de 1 token, pelo orçamento).
-As demais partes (acervo, assistente) chamam a mesma porta (`executarIA`) quando chegarem.
+O acervo da etapa 3 não usa IA. As partes com IA (leitura de imagens, ementa, busca por significado, assistente) chamam a mesma porta (`executarIA`) quando chegarem.
 
 ---
 
@@ -48,20 +49,22 @@ Super-admin (Administração da plataforma › Laboratório)
 | Chave | Rótulo | Hoje permite |
 |---|---|---|
 | `configure_laboratorio` | Configurar o Laboratório | ligar, desligar, aceitar o termo, partes do módulo; provedores, chaves, modelos, orçamento e uso de IA do órgão |
-| `acervo_enviar` | Enviar ao acervo | (reservada para o acervo) |
-| `acervo_curar` | Curar o acervo | (reservada para o acervo) |
+| `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
+| `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
 | `laboratorio_usar` | Usar o assistente | (reservada para o assistente) |
 | `laboratorio_scripts` | Criar scripts e automações | (reservada para automações) |
 
-O criador tem todas. As quatro de uso não abrem o Painel Administrativo
+Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
 (`USO_SEM_PAINEL` em `src/constants/orgPermissions.js`).
 
 ## 3. Telas
 
-- **Página do Laboratório** (aba do órgão): nome do módulo, selo *Piloto*, as três
+- **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Acervo
+  ligado, abre na aba do acervo (seção 6) e tem a aba *Implantação*; sem ele, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
 - **Painel Administrativo › Laboratório**, em abas:
+  - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
   - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
@@ -78,6 +81,7 @@ O criador tem todas. As quatro de uso não abrem o Painel Administrativo
 | `laboratorioConfig` | `estado`, `ligar` (`aceite_versao`), `desligar`, `submodulos` |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar` (seção 6) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -92,6 +96,11 @@ O criador tem todas. As quatro de uso não abrem o Painel Administrativo
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro | só Functions |
+| `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
+| `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
+| `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
+| `labColecoes/{id}` | coleções do órgão | só Functions |
+| Storage `laboratorio/{orgId}/acervo/{docId}/{arquivo}/` | `original` (gzip sem perda quando compensa), `leitura.pdf`, `texto.json.gz` | só Functions |
 
 Regras puras e testadas em `functions-v2/src/shared/laboratorio.ts` e
 `functions-v2/src/shared/labProvedores.ts` (`functions-v2/test/laboratorio.test.js`,
@@ -100,7 +109,7 @@ Regras puras e testadas em `functions-v2/src/shared/laboratorio.ts` e
 `functions-v2/src/platform/laboratorioIA.ts`. Tela em `src/components/laboratorio/`
 (`ConfigIA.jsx`) e `src/components/admin/LaboratorioPanel.jsx` +
 `LaboratorioIAPlataforma.jsx`. E2E: `scripts/e2e-laboratorio.mjs` (etapa 1) e
-`scripts/e2e-laboratorio-ia.mjs` (etapa 2).
+`scripts/e2e-laboratorio-ia.mjs` (etapa 2), `scripts/e2e-laboratorio-acervo.mjs` (etapa 3, com o emulador de Storage).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -189,7 +198,63 @@ chave da plataforma:* órgão, provedores, orçamento mensal em R$ e motivo
 (obrigatórios), com quem e quando; revogar vale na hora. Auditoria:
 `PLATFORM_LABORATORIO_AUTORIZADO` e `PLATFORM_LABORATORIO_REVOGADO`.
 
-## 6. Piloto
+## 6. Acervo (etapa 3, sem IA)
+
+### 6.1 Envio
+- *Enviar documentos* (quem tem "Enviar ao acervo" ou "Curar o acervo"): um ou vários arquivos,
+  com título (quando é um só), descrição, data do documento, etiquetas, coleções e quem vê.
+- Tipos: PDF, DOCX, DOC, ODT, RTF, TXT, MD, HTML, CSV, XLSX, XLS, ODS, PPTX, PNG, JPEG, WEBP,
+  TIFF, HEIC e ZIP. Até 50 MB por arquivo (o órgão pode baixar o limite). O conteúdo tem de
+  conferir com o tipo (`conteudoConfere`); arquivo grande vai em partes de 4 MB, como no PE.
+- **ZIP:** vira um documento por arquivo aceito (até 200), cada um com o nome do arquivo
+  como título; o que não é aceito volta na lista de não enviados, com o motivo. ZIP dentro
+  de ZIP não abre. O ZIP passa pelas mesmas travas contra "bomba de descompressão" do PE.
+- **Duplicado:** mesmo SHA-256 já no órgão (inclusive na lixeira) não é gravado; a tela
+  mostra qual é e oferece *Enviar mesmo assim*.
+
+### 6.2 O que se guarda de cada arquivo
+- **Original** intacto, com SHA-256 (gzip sem perda quando economiza 5%).
+- **Versão de leitura** em PDF para o visor: a mesma conversão do Processo Eletrônico
+  (PDF otimizado, Word, LibreOffice, xlsx, TXT, PNG, JPEG); WEBP, TIFF e HEIC viram JPEG
+  antes (HEIC depende do suporte da biblioteca de imagens; se falhar, fica só o original);
+  XLS, ODS, PPTX, HTML, RTF, MD e CSV viram PDF do texto extraído. PDF usa o próprio original.
+- **Texto estruturado (JSON v2):** páginas com blocos de título, parágrafo e tabela. PDF:
+  uma página por página (até 1.000); planilhas: uma página por aba (até 50 abas, 5.000
+  linhas); apresentação: uma por slide. Markdown e texto simples saem dele na hora.
+- **Imagem não tem texto** nesta etapa: ler imagem exige um modelo de IA configurado
+  (D2, sem OCR padrão). PDF digitalizado também fica sem texto. O documento mostra o aviso.
+
+### 6.3 Busca e lista
+- Palavras (sem acento e sem palavras vazias) do título, descrição, etiquetas, nome do
+  arquivo e texto inteiro ficam em `termos` (até 3.000 palavras distintas por documento).
+  A consulta usa a palavra mais longa no banco e confere as outras na memória; mostra um
+  trecho em volta da palavra quando ela está no começo do texto.
+- Filtros: coleção, tipo, etiqueta, data do documento (de/até); ordem por envio, data ou título.
+- Limite: até 500 candidatos por busca e 200 na tela; a tela avisa para refinar.
+
+### 6.4 Documento aberto
+Visor (o mesmo do PE), texto extraído em Markdown, texto simples ou JSON, dados, versões
+anteriores e histórico. Baixar original, PDF de leitura, JSON, Markdown ou texto.
+*Nova versão* (quem enviou ou quem cura): o arquivo anterior vai para `versoes` e
+continua baixável; a busca passa a usar o texto novo.
+
+### 6.5 Acesso por documento
+`orgao` (todo o órgão, padrão), `pessoas` (lista escolhida) ou `restrito` (só quem enviou e
+quem cura). Quem cura e quem enviou sempre veem. A conferência é no servidor em toda ação:
+documento fora do acesso some da lista e responde "não encontrado" pelo endereço.
+O sigilo restrito no sentido da D4 (marcação expressa que tira o documento da IA) chega
+com a IA no acervo.
+
+### 6.6 Lixeira e configuração
+- *Excluir* manda à lixeira (some das buscas). Quem cura restaura ou apaga de vez (apaga
+  arquivos, versões e histórico; fica `LABORATORIO_ACERVO_EXCLUIDO_DE_VEZ` na auditoria).
+- Passado o prazo (30 dias, configurável de 1 a 365), o documento é apagado quando alguém
+  que cura abre a lixeira (limpeza preguiçosa, até 50 por vez; não há rotina agendada).
+- Excluir uma coleção não apaga documentos: só os tira dela.
+- Configuração (*Configurar o Laboratório*): tamanho máximo, acesso padrão (órgão ou
+  restrito) e dias na lixeira; auditada como `LABORATORIO_ACERVO_CONFIG`.
+
+## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda
 documentos sem dados pessoais sensíveis até o Relatório de Impacto à Proteção de

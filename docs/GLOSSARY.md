@@ -385,6 +385,12 @@ Chave de provedor de IA cadastrada pelo super-admin. Só serve órgão que ele a
 ### Catálogo de modelos (Laboratório)
 Modelos marcados para uso, com preço. O da plataforma limita o que o órgão usa com a chave da plataforma.
 
+### Acervo (Laboratório)
+Biblioteca de documentos do órgão no Laboratório: original intacto, PDF de leitura e texto estruturado, com busca por palavras, coleções, etiquetas, acesso por documento, versões e lixeira. O nome "Acervo" é editável pelo super-admin.
+
+### Texto estruturado (JSON v2)
+Texto extraído de um documento do acervo, em páginas com blocos de título, parágrafo e tabela. Markdown e texto simples saem dele.
+
 ### Pausa de emergência (Laboratório)
 Interruptor do super-admin que para o Laboratório em todos os órgãos, com motivo, sem desligar nem apagar nada.
 

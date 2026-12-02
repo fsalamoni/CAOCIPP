@@ -682,7 +682,7 @@ experiência em vez de falhar visivelmente.
 
 ---
 
-## Laboratório (02/12/2026, etapas 1 e 2)
+## Laboratório (02/12/2026, etapas 1 a 3)
 
 - **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`:
   `organizations.laboratorio` ausente = desligado. Ligar exige a flag
@@ -708,6 +708,16 @@ experiência em vez de falhar visivelmente.
   contra quem lê o banco inteiro; o secret protege). Nunca voltam ao navegador (só os
   4 últimos caracteres); mensagens de erro do provedor passam por `semChave`; o e2e
   confere que nenhum documento guarda a chave legível.
+- **Etapa 3 (acervo):** `labDocs` (e subcoleções `versoes`, `historico`) e `labColecoes`
+  também sem regra (negadas ao navegador, testado); Storage `laboratorio/**` fechado pela
+  regra padrão. Tudo passa por `laboratorioAcervo`, que confere vínculo ativo, Laboratório
+  e Acervo ligados e, em cada documento, o órgão e o acesso (`orgao`, `pessoas`, `restrito`;
+  `podeVer` em `shared/labAcervo.ts`): fora do acesso responde "não encontrado". Editar,
+  nova versão e excluir: quem enviou ou `acervo_curar`; lixeira, restaurar, apagar de vez e
+  coleções: `acervo_curar`; configuração: `configure_laboratorio`. O conteúdo do arquivo é
+  conferido contra o tipo (`conteudoConfere`, que passou a reconhecer WEBP, TIFF, HEIC, RTF,
+  XLS e textos); ZIP passa pelos limites de `conferirZip`. Downloads grandes saem por link
+  temporário (`entregar`), como no PE.
 - Endereço de servidor informado pelo órgão: só https, sem credenciais, sem localhost,
   IP privado, link-local ou metadados; DNS conferido na hora da chamada; redirecionamento
   recusado (SSRF).

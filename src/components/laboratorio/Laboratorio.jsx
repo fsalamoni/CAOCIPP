@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Bot, BookOpen, Check, Circle, FlaskConical, Loader2, PanelRightOpen, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
 import { hasOrgPermission } from '@/constants/orgPermissions';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SeloPiloto, Situacao, useLabEstado } from './comum';
+
+const Acervo = lazy(() => import('./Acervo'));
 
 /**
  * Início do Laboratório (docs/LABORATORIO.md): o que está ligado no órgão,
@@ -36,26 +39,24 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
         { feito: (e.ia?.provedores || 0) > 0, texto: e.ia?.plataforma_autorizou ? 'Provedor de IA e chave (do órgão ou da plataforma, que autorizou o órgão)' : 'Provedor de IA e chave do órgão' },
         { feito: (e.ia?.modelos || 0) > 0, texto: 'Marcar os modelos que o órgão usa' },
         { feito: !!e.ia?.orcamento, texto: 'Definir o orçamento mensal (sem ele, nenhuma chamada de IA acontece)' },
-        { feito: false, texto: 'Personalizar o assistente e enviar os primeiros documentos', depois: true },
+        { feito: false, texto: 'Personalizar o assistente', depois: true },
     ];
 
-    return (
-        <div className="max-w-6xl space-y-6">
-            <header className="flex flex-wrap items-center gap-3">
-                <FlaskConical className="w-6 h-6 text-indigo-600 dark:text-indigo-300" aria-hidden />
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">{nome}</h2>
-                <SeloPiloto situacao={e.situacao} />
-                {podeConfigurar && (
-                    <Button variant="outline" size="sm" className="gap-1.5 ml-auto" onClick={onGoToAdmin}>
-                        <Settings className="w-4 h-4" aria-hidden /> Configurar
-                    </Button>
-                )}
-            </header>
-
-            {!e.disponivel && (
-                <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
+    const cabecalho = (
+        <header className="flex flex-wrap items-center gap-3">
+            <FlaskConical className="w-6 h-6 text-indigo-600 dark:text-indigo-300" aria-hidden />
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">{nome}</h2>
+            <SeloPiloto situacao={e.situacao} />
+            {podeConfigurar && (
+                <Button variant="outline" size="sm" className="gap-1.5 ml-auto" onClick={onGoToAdmin}>
+                    <Settings className="w-4 h-4" aria-hidden /> Configurar
+                </Button>
             )}
-
+        </header>
+    );
+    const acervoAberto = lab.ativo && lab.acervo.ativo && e.disponivel;
+    const inicio = (
+        <div className="space-y-6">
             <section aria-labelledby="lab-sub" className="space-y-3">
                 <h3 id="lab-sub" className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Partes do {nome}</h3>
                 <ul className="grid gap-3 md:grid-cols-3">
@@ -94,6 +95,29 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                     <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Quem configura é a pessoa com a atribuição "Configurar o Laboratório".</p>
                 )}
             </section>
+        </div>
+    );
+
+    return (
+        <div className="max-w-6xl space-y-6">
+            {cabecalho}
+            {!e.disponivel && (
+                <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
+            )}
+            {acervoAberto ? (
+                <Tabs defaultValue="acervo">
+                    <TabsList>
+                        <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>
+                        <TabsTrigger value="inicio">Implantação</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="acervo">
+                        <Suspense fallback={<div role="status" className="py-4 text-slate-600 dark:text-slate-300">Carregando…</div>}>
+                            <Acervo organization={organization} nomeAcervo={nomeAcervo} />
+                        </Suspense>
+                    </TabsContent>
+                    <TabsContent value="inicio">{inicio}</TabsContent>
+                </Tabs>
+            ) : inicio}
         </div>
     );
 }

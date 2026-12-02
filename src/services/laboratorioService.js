@@ -16,6 +16,37 @@ export const platformLaboratorio = (action, extra = {}) =>
 export const labIA = (organizationId, action, extra = {}) =>
     call('laboratorioIA', { organizationId, action, ...extra });
 
+/** Acervo: envio, lista, busca, visor, downloads, coleções e lixeira (laboratorioAcervo). */
+export const labAcervo = (organizationId, action, extra = {}) =>
+    call('laboratorioAcervo', { organizationId, action, ...extra });
+
+/** Tipos aceitos no acervo (o mesmo de functions-v2/src/shared/labAcervo.ts). */
+export const TIPOS_ACERVO = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    doc: 'application/msword',
+    odt: 'application/vnd.oasis.opendocument.text',
+    rtf: 'application/rtf',
+    txt: 'text/plain',
+    md: 'text/markdown',
+    html: 'text/html',
+    htm: 'text/html',
+    csv: 'text/csv',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xls: 'application/vnd.ms-excel',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
+    heic: 'image/heic',
+    zip: 'application/zip',
+};
+export const mimeAcervo = (nome) => TIPOS_ACERVO[String(nome || '').split('.').pop().toLowerCase()] || '';
+
 /** IA da plataforma: chaves, catálogo e autorização de órgãos (platformLaboratorioIA). */
 export const platformLabIA = (action, extra = {}) =>
     call('platformLaboratorioIA', { action, ...extra });
