@@ -1,0 +1,186 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ErroIA = exports.dolar = exports.provedorOuErro = exports.Recusa = exports.COL = void 0;
+exports.lerConfig = lerConfig;
+exports.salvarChave = salvarChave;
+exports.removerChave = removerChave;
+exports.destino = destino;
+exports.bloqueioDoOrgao = bloqueioDoOrgao;
+exports.escolher = escolher;
+exports.executarIA = executarIA;
+const firestore_1 = require("firebase-admin/firestore");
+const permissions_1 = require("../shared/permissions");
+const vinculo_1 = require("../shared/vinculo");
+const email_1 = require("../shared/email");
+const laboratorio_1 = require("../shared/laboratorio");
+const labProvedores_1 = require("../shared/labProvedores");
+const cofre_1 = require("./cofre");
+const ia_1 = require("./ia");
+Object.defineProperty(exports, "ErroIA", { enumerable: true, get: function () { return ia_1.ErroIA; } });
+/**
+ * Motor de IA do Laboratório: chaves, catálogo e a única porta de chamada
+ * (`executarIA`), que confere tudo antes (módulo ligado, plataforma, chave,
+ * catálogo, orçamento) e registra o uso depois. Toda etapa seguinte chama por aqui.
+ *
+ * Dados (só as Functions leem e gravam; regra nenhuma libera ao navegador):
+ *  - labConfig/{orgId | _plataforma}: provedores (sem a chave), catálogo,
+ *    orçamento (órgão) e autorizações (plataforma)
+ *  - labChaves/{dono}__{provedor}: a chave cifrada (cofre.ts)
+ *  - labUsoMensal/{orgId}_{AAAA-MM}: totais do mês em R$, por pessoa e por dia
+ *  - labUso/{auto}: uma linha por chamada
+ */
+exports.COL = { config: 'labConfig', chaves: 'labChaves', mensal: 'labUsoMensal', uso: 'labUso' };
+class Recusa extends Error {
+}
+exports.Recusa = Recusa;
+async function lerConfig(db, dono) {
+    const d = (await db.collection(exports.COL.config).doc(dono).get()).data() || {};
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {} };
+}
+const provedorOuErro = (id) => {
+    const p = labProvedores_1.PROVEDORES[String(id || '')];
+    if (!p)
+        throw new Recusa('Provedor desconhecido.');
+    return p;
+};
+exports.provedorOuErro = provedorOuErro;
+const refChave = (db, dono, prov) => db.collection(exports.COL.chaves).doc(`${dono}__${prov}`);
+/** Grava (ou troca) a chave de um provedor. Chave vazia mantém a atual (padrão do cofrito). */
+async function salvarChave(db, dono, prov, a) {
+    const atual = (await lerConfig(db, dono)).provedores[prov.id];
+    if (!a.chave && !atual && !prov.chave_opcional)
+        throw new Recusa('Cole a chave do provedor.');
+    if (prov.url_editavel && !a.base_url && !prov.base_url)
+        throw new Recusa('Informe o endereço do servidor.');
+    if (a.chave)
+        await refChave(db, dono, prov.id).set(await (0, cofre_1.cifrar)(db, a.chave));
+    const registro = Object.assign({ final: a.chave ? (0, labProvedores_1.finalDaChave)(a.chave) : ((atual === null || atual === void 0 ? void 0 : atual.final) || ''), base_url: a.base_url, por: a.ator.nome, por_uid: a.ator.uid, em: firestore_1.FieldValue.serverTimestamp() }, (dono !== labProvedores_1.DONO_PLATAFORMA ? { ciencia_em: firestore_1.FieldValue.serverTimestamp() } : {}));
+    await db.collection(exports.COL.config).doc(dono).set({ provedores: { [prov.id]: registro } }, { merge: true });
+}
+async function removerChave(db, dono, prov) {
+    await refChave(db, dono, prov.id).delete();
+    await db.collection(exports.COL.config).doc(dono).set({ provedores: { [prov.id]: firestore_1.FieldValue.delete() }, catalogo: { [prov.id]: firestore_1.FieldValue.delete() } }, { merge: true });
+}
+/** Destino de chamada com a chave decifrada. Nunca sai da function. */
+async function destino(db, dono, prov, cfg) {
+    const pc = cfg.provedores[prov.id];
+    if (!pc)
+        throw new Recusa(`${prov.nome} não está configurado.`);
+    const s = await refChave(db, dono, prov.id).get();
+    const chave = s.exists ? await (0, cofre_1.decifrar)(db, s.data()) : '';
+    return { prov, base_url: pc.base_url || prov.base_url, chave };
+}
+/** Situação do órgão para usar IA: módulo ligado e plataforma permitindo. */
+async function bloqueioDoOrgao(db, orgId) {
+    var _a, _b;
+    const [orgS, flags, plat] = await Promise.all([
+        db.collection('organizations').doc(orgId).get(),
+        db.collection('platformConfig').doc('featureFlags').get(),
+        db.collection('platformConfig').doc('laboratorio').get(),
+    ]);
+    const org = orgS.data() || {};
+    const motivo = (0, laboratorio_1.motivoBloqueio)({ flagLigada: ((_b = (_a = flags.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true, plataforma: (0, laboratorio_1.mesclarPlataforma)(plat.data()), orgId, orgSuspensa: (0, vinculo_1.orgSuspensa)(org) })
+        || ((0, laboratorio_1.labDoOrgao)(org).ativo ? null : 'O Laboratório está desligado neste órgão.');
+    return { motivo, org };
+}
+const dolar = async (db) => { var _a, _b; return Number((_b = (_a = (await db.collection('platformConfig').doc('custos').get()).data()) === null || _a === void 0 ? void 0 : _a.precos) === null || _b === void 0 ? void 0 : _b.dolar) || 5.4; };
+exports.dolar = dolar;
+/** Fonte da chave e o modelo do catálogo que vale para o órgão. */
+function escolher(cfgOrg, cfgPlat, orgId, prov, modeloId) {
+    var _a;
+    const autorizacao = ((_a = cfgPlat.autorizacoes) === null || _a === void 0 ? void 0 : _a[orgId]) || null;
+    const fonte = (0, labProvedores_1.resolverFonte)({ provedor: prov.id, orgTemChave: !!cfgOrg.provedores[prov.id], plataformaTemChave: !!cfgPlat.provedores[prov.id], autorizacao });
+    if (!fonte)
+        throw new Recusa(`${prov.nome} não está disponível para o órgão: sem chave do órgão e sem autorização da plataforma.`);
+    const doOrgao = (cfgOrg.catalogo[prov.id] || []).find((m) => m.id === modeloId);
+    if (!doOrgao)
+        throw new Recusa('Este modelo não está no catálogo do órgão.');
+    if (fonte === 'orgao')
+        return { fonte, modelo: doOrgao, autorizacao };
+    const daPlat = (cfgPlat.catalogo[prov.id] || []).find((m) => m.id === modeloId);
+    if (!daPlat)
+        throw new Recusa('A plataforma não liberou este modelo.');
+    return { fonte, modelo: daPlat, autorizacao };
+}
+/**
+ * A porta única de IA. Recusa (Recusa) sem módulo ligado, chave, modelo no
+ * catálogo ou orçamento; chama; registra o uso e dá os avisos de 50/80/100%.
+ * ponytail: a conferência de orçamento é antes da chamada, sem trava; chamadas
+ * simultâneas podem passar do limite pelo valor das que estavam em curso.
+ */
+async function executarIA(db, p, buscar) {
+    var _a;
+    const prov = (0, exports.provedorOuErro)(p.provedor);
+    const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+    if (motivo)
+        throw new Recusa(motivo);
+    const agora = new Date();
+    const mes = (0, labProvedores_1.mesDe)(agora);
+    const dia = (0, labProvedores_1.diaDe)(agora);
+    const refMes = db.collection(exports.COL.mensal).doc(`${p.orgId}_${mes}`);
+    const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, labProvedores_1.DONO_PLATAFORMA), refMes.get(), (0, exports.dolar)(db)]);
+    const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const semOrc = (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia });
+    if (semOrc)
+        throw new Recusa(semOrc);
+    const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
+    let r;
+    try {
+        r = await (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar);
+    }
+    catch (e) {
+        await db.collection(exports.COL.uso).add({
+            organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
+            tokens_entrada: 0, tokens_saida: 0, custo_usd: 0, custo_brl: 0, ms: 0,
+            erro: (0, labProvedores_1.semChave)(e instanceof Error ? e.message : String(e), dest.chave), em: firestore_1.FieldValue.serverTimestamp(),
+        });
+        throw e;
+    }
+    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida);
+    const brl = +(usd * cotacao).toFixed(6);
+    await db.collection(exports.COL.uso).add({
+        organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
+        tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,
+        sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp(),
+    });
+    const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
+    if (avisos.length)
+        await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
+    return Object.assign(Object.assign({}, r), { custo_brl: brl, fonte });
+}
+async function registrarNoMes(db, ref, a) {
+    return db.runTransaction(async (tx) => {
+        var _a, _b, _c, _d;
+        const d = (await tx.get(ref)).data() || {};
+        const campo = a.fonte === 'orgao' ? 'orgao_brl' : 'plataforma_brl';
+        const antes = Number(d[campo]) || 0;
+        const avisos = (0, labProvedores_1.avisosCruzados)(antes, antes + a.brl, a.limite, ((_a = d.avisos) === null || _a === void 0 ? void 0 : _a[a.fonte]) || []);
+        const pessoa = ((_b = d.pessoas) === null || _b === void 0 ? void 0 : _b[a.uid]) || {};
+        tx.set(ref, Object.assign(Object.assign({ [campo]: antes + a.brl, chamadas: (Number(d.chamadas) || 0) + 1, pessoas: { [a.uid]: { mes_brl: (Number(pessoa.mes_brl) || 0) + a.brl, dias: { [a.dia]: (Number((_c = pessoa.dias) === null || _c === void 0 ? void 0 : _c[a.dia]) || 0) + a.brl } } } }, (avisos.length ? { avisos: { [a.fonte]: [...(((_d = d.avisos) === null || _d === void 0 ? void 0 : _d[a.fonte]) || []), ...avisos] } } : {})), { atualizado_em: firestore_1.FieldValue.serverTimestamp() }), { merge: true });
+        return avisos;
+    });
+}
+/** Sino e e-mail para quem configura o Laboratório no órgão. */
+async function avisarAdmins(db, orgId, fonte, nivel) {
+    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
+    const alvos = mems.docs.map((d) => d.data()).filter((m) => !(0, vinculo_1.vinculoBloqueado)(m) && (0, permissions_1.hasOrgPermission)(m, 'configure_laboratorio'));
+    if (!alvos.length)
+        return;
+    const qual = fonte === 'orgao' ? 'O orçamento do órgão' : 'O orçamento que a plataforma deu ao órgão';
+    const titulo = nivel >= 100 ? 'Laboratório: orçamento do mês esgotado' : `Laboratório: ${nivel}% do orçamento do mês usado`;
+    const mensagem = nivel >= 100
+        ? `${qual} para o Laboratório acabou. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`
+        : `${qual} para o Laboratório chegou a ${nivel}% neste mês.`;
+    const batch = db.batch();
+    for (const m of alvos) {
+        batch.set(db.collection('notifications').doc(), {
+            user_id: m.user_id, type: 'laboratorio', subtype: 'orcamento', title: titulo, message: mensagem,
+            organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: firestore_1.FieldValue.serverTimestamp(),
+        });
+    }
+    await batch.commit();
+    for (const m of alvos)
+        if (m.user_email)
+            await (0, email_1.sendEmail)({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+}
+//# sourceMappingURL=motor.js.map

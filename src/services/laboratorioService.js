@@ -11,3 +11,11 @@ export const labConfig = (organizationId, action, extra = {}) =>
 
 export const platformLaboratorio = (action, extra = {}) =>
     call('platformLaboratorio', { action, ...extra });
+
+/** IA do órgão: provedores, chaves, catálogo, orçamento e uso (laboratorioIA). */
+export const labIA = (organizationId, action, extra = {}) =>
+    call('laboratorioIA', { organizationId, action, ...extra });
+
+/** IA da plataforma: chaves, catálogo e autorização de órgãos (platformLaboratorioIA). */
+export const platformLabIA = (action, extra = {}) =>
+    call('platformLaboratorioIA', { action, ...extra });

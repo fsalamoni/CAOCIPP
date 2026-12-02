@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,8 +10,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
-import { labConfig } from '@/services/laboratorioService';
+import { labConfig, labIA } from '@/services/laboratorioService';
 import { SeloPiloto, useLabEstado } from './comum';
+import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
@@ -18,7 +20,7 @@ const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateSty
  * Painel Administrativo › Laboratório: ligar com aceite do termo, desligar e
  * escolher os submódulos. A autorização de verdade é do servidor (laboratorioConfig).
  */
-export default function ConfigLaboratorio({ organization, onOpenSection }) {
+function ModuloLaboratorio({ organization, onOpenSection }) {
     const { nome, acervo: nomeAcervo } = useBranding().modulos.laboratorio;
     const qc = useQueryClient();
     const q = useLabEstado(organization?.id);
@@ -137,5 +139,50 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
                 </DialogContent>
             </Dialog>
         </div>
+    );
+}
+
+/**
+ * Painel Administrativo › Laboratório, em abas: o módulo (etapa 1) e a IA do
+ * órgão (etapa 2: provedores e chaves, modelos, orçamento e uso). As abas de IA
+ * pedem o módulo ligado; o servidor confere de novo cada ação.
+ */
+export default function ConfigLaboratorio({ organization, onOpenSection }) {
+    const q = useLabEstado(organization?.id);
+    const ligado = !!q.data?.laboratorio?.ativo;
+    const ia = useQuery({
+        queryKey: ['lab-ia', organization?.id],
+        queryFn: () => labIA(organization.id, 'obter'),
+        enabled: !!organization?.id && ligado,
+        retry: false,
+    });
+    const chamar = (action, extra) => labIA(organization.id, action, extra);
+    const recarregar = () => ia.refetch();
+    const conteudoIA = (filho) => {
+        if (!ligado) return <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo na aba Módulo para configurar a IA.</p>;
+        if (ia.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
+        if (ia.isError) return <ErroQuery q={ia} />;
+        return (
+            <div className="space-y-3">
+                {ia.data.bloqueio && <Alert><AlertDescription>{ia.data.bloqueio}</AlertDescription></Alert>}
+                {filho(ia.data)}
+            </div>
+        );
+    };
+    return (
+        <Tabs defaultValue="modulo" className="max-w-5xl">
+            <TabsList className="flex h-auto flex-wrap justify-start">
+                <TabsTrigger value="modulo">Módulo</TabsTrigger>
+                <TabsTrigger value="provedores">Provedores e chaves</TabsTrigger>
+                <TabsTrigger value="modelos">Modelos</TabsTrigger>
+                <TabsTrigger value="orcamento">Orçamento</TabsTrigger>
+                <TabsTrigger value="uso">Uso</TabsTrigger>
+            </TabsList>
+            <TabsContent value="modulo"><ModuloLaboratorio organization={organization} onOpenSection={onOpenSection} /></TabsContent>
+            <TabsContent value="provedores">{conteudoIA((d) => <ProvedoresIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
+            <TabsContent value="modelos">{conteudoIA((d) => <CatalogoIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
+            <TabsContent value="orcamento">{conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />)}</TabsContent>
+            <TabsContent value="uso">{conteudoIA(() => <UsoIA chamar={chamar} />)}</TabsContent>
+        </Tabs>
     );
 }

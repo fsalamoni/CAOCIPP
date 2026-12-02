@@ -198,6 +198,7 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
 | `FIREBASE_SERVICE_ACCOUNT` (recomendado) ou `FIREBASE_TOKEN` | Sim | Autenticação do deploy |
 | `VITE_FIREBASE_*` (seis variáveis) | Sim | Configuração do frontend publicado |
 | `EMAIL_API_KEY`, `PLATFORM_ADMIN_EMAILS`, `BILLING_BQ_*` | Não | Viram `functions-v2/.env` durante o deploy |
+| `LAB_CHAVE_MESTRA` | Não | Chave-mestra do cofre de chaves de IA do Laboratório: 32 bytes em base64 (`openssl rand -base64 32`). Sem ela, o cofre usa uma chave gerada no banco. Não trocar depois de usada: as chaves salvas com ela deixariam de abrir |
 | `VITE_CONSULTAS_CAO_*` | Não | Legado |
 
 Sem os obrigatórios, o deploy termina verde **sem publicar nada**.

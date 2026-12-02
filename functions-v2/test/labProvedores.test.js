@@ -1,0 +1,164 @@
+// Laboratório, etapa 2: provedores, chaves, catálogo e orçamento. Provedores simulados (sem rede).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../lib/shared/labProvedores');
+const ia = require('../lib/laboratorio/ia');
+
+const CHAVE = 'sk-teste-1234567890abcdefWXYZ';
+
+test('cadastro: provedores do Lexio e do cofrito, mais o Personalizado', () => {
+    for (const id of ['openrouter', 'anthropic', 'openai', 'google', 'deepseek', 'kimi', 'qwen', 'groq', 'nvidia', 'mistral', 'xai', 'cohere', 'together', 'fireworks', 'perplexity', 'ollama', 'elevenlabs', 'fal', 'personalizado']) {
+        assert.ok(L.PROVEDORES[id], id);
+    }
+    assert.equal(L.ORDEM_PROVEDORES.length, 19);
+    assert.equal(L.PROVEDORES.personalizado.url_editavel, true);
+    assert.equal(L.PROVEDORES.ollama.base_url, '', 'Ollama exige endereço do órgão');
+});
+
+test('chave: limpa, mostra só o final e nunca vaza em mensagem', () => {
+    assert.equal(L.limparChave(`  ${CHAVE} `), CHAVE);
+    assert.throws(() => L.limparChave('curta'), L.Invalido);
+    assert.throws(() => L.limparChave('sk com espaço longo'), L.Invalido);
+    assert.equal(L.finalDaChave(CHAVE), 'WXYZ');
+    const msg = L.semChave(`erro: chave ${CHAVE} recusada; outra sk-proj-ABCDEFGHIJKLMNOP`, CHAVE);
+    assert.ok(!msg.includes(CHAVE));
+    assert.ok(!msg.includes('ABCDEFGHIJKLMNOP'));
+});
+
+test('endereço: só https público (SSRF)', () => {
+    assert.equal(L.validarUrl('https://ia.mp.br/v1/'), 'https://ia.mp.br/v1');
+    for (const ruim of ['http://ia.mp.br/v1', 'https://localhost/v1', 'https://127.0.0.1/v1', 'https://169.254.169.254', 'https://10.0.0.2',
+        'https://192.168.1.1', 'https://metadata.google.internal', 'https://[::1]/v1', 'https://u:s@ia.mp.br', 'https://2130706433', 'nada']) {
+        assert.throws(() => L.validarUrl(ruim), L.Invalido, ruim);
+    }
+    assert.equal(L.ipPrivado('8.8.8.8'), false);
+    assert.equal(L.ipPrivado('::ffff:10.1.1.1'), true);
+    assert.equal(L.ipPrivado('fd00::1'), true);
+});
+
+test('catálogo: modelo limpo e normalização das listas de cada provedor', () => {
+    const m = L.limparModelo({ id: ' gpt-x ', nome: '', entrada: -1, saida: '2', capacidades: ['texto', 'hack'] });
+    assert.deepEqual(m, { id: 'gpt-x', nome: 'gpt-x', capacidades: ['texto'], saida: 2 });
+    assert.throws(() => L.limparModelo({ id: '' }), L.Invalido);
+
+    const or = L.normalizarModelos(L.PROVEDORES.openrouter, { data: [{ id: 'a/b', name: 'B', context_length: 1000, pricing: { prompt: '0.000001', completion: '0.000002' }, architecture: { input_modalities: ['text', 'image'] } }] });
+    assert.deepEqual(or[0], { id: 'a/b', nome: 'B', contexto: 1000, entrada: 1, saida: 2, capacidades: ['texto', 'imagem'] });
+
+    const oa = L.normalizarModelos(L.PROVEDORES.openai, { data: [{ id: 'gpt-4o' }, { id: 'text-embedding-3-small' }] });
+    assert.equal(oa.find((x) => x.id === 'gpt-4o').entrada, 2.5, 'preço vem do cadastro');
+    assert.deepEqual(oa.find((x) => x.id === 'text-embedding-3-small').capacidades, ['embedding']);
+
+    const g = L.normalizarModelos(L.PROVEDORES.google, { data: [{ id: 'models/gemini-2.5-flash' }] });
+    assert.equal(g[0].id, 'gemini-2.5-flash');
+    assert.equal(L.normalizarModelos(L.PROVEDORES.ollama, { models: [{ name: 'llama3.2' }] })[0].id, 'llama3.2');
+    assert.equal(L.normalizarModelos(L.PROVEDORES.anthropic, { data: [{ id: 'c', display_name: 'C' }] })[0].nome, 'C');
+});
+
+test('fonte da chave (D1): órgão, senão plataforma autorizada com orçamento, senão nada', () => {
+    const aut = { provedores: ['openai'], orcamento_brl: 100 };
+    assert.equal(L.resolverFonte({ provedor: 'openai', orgTemChave: true, plataformaTemChave: true, autorizacao: aut }), 'orgao');
+    assert.equal(L.resolverFonte({ provedor: 'openai', orgTemChave: false, plataformaTemChave: true, autorizacao: aut }), 'plataforma');
+    assert.equal(L.resolverFonte({ provedor: 'groq', orgTemChave: false, plataformaTemChave: true, autorizacao: aut }), null);
+    assert.equal(L.resolverFonte({ provedor: 'openai', orgTemChave: false, plataformaTemChave: false, autorizacao: aut }), null);
+    assert.equal(L.resolverFonte({ provedor: 'openai', orgTemChave: false, plataformaTemChave: true, autorizacao: { ...aut, orcamento_brl: 0 } }), null);
+    assert.equal(L.resolverFonte({ provedor: 'openai', orgTemChave: false, plataformaTemChave: true, autorizacao: null }), null);
+});
+
+test('orçamento obrigatório e limites por pessoa', () => {
+    assert.throws(() => L.limparOrcamento({}), L.Invalido);
+    assert.throws(() => L.limparOrcamento({ mensal_brl: 100, pessoa_mes_brl: 200 }), L.Invalido);
+    assert.deepEqual(L.limparOrcamento({ mensal_brl: '100.456', pessoa_dia_brl: 5 }), { mensal_brl: 100.46, pessoa_mes_brl: 0, pessoa_dia_brl: 5 });
+
+    const base = { fonte: 'orgao', uid: 'u1', dia: '02', uso: {} };
+    assert.match(L.motivoSemOrcamento({ ...base, orcamento: null }), /não definiu o orçamento/);
+    assert.equal(L.motivoSemOrcamento({ ...base, orcamento: { mensal_brl: 10 } }), null);
+    assert.match(L.motivoSemOrcamento({ ...base, orcamento: { mensal_brl: 10 }, uso: { orgao_brl: 10 } }), /acabou/);
+    assert.match(L.motivoSemOrcamento({ ...base, orcamento: { mensal_brl: 10, pessoa_dia_brl: 1 }, uso: { pessoas: { u1: { dias: { '02': 1 } } } } }), /hoje/);
+    assert.equal(L.motivoSemOrcamento({ ...base, orcamento: { mensal_brl: 10, pessoa_dia_brl: 1 }, uso: { pessoas: { u1: { dias: { '01': 1 } } } } }), null);
+    assert.match(L.motivoSemOrcamento({ ...base, orcamento: { mensal_brl: 10, pessoa_mes_brl: 2 }, uso: { pessoas: { u1: { mes_brl: 2 } } } }), /neste mês/);
+
+    const plat = { ...base, fonte: 'plataforma', orcamento: null };
+    assert.equal(L.motivoSemOrcamento({ ...plat, autorizacao: { provedores: ['openai'], orcamento_brl: 50 } }), null, 'chave da plataforma usa o orçamento da plataforma');
+    assert.match(L.motivoSemOrcamento({ ...plat, autorizacao: { provedores: ['openai'], orcamento_brl: 50 }, uso: { plataforma_brl: 50, orgao_brl: 0 } }), /plataforma/);
+});
+
+test('custo, mês de Brasília e avisos de 50/80/100%', () => {
+    assert.equal(L.custoUsd({ entrada: 2, saida: 8 }, 1_000_000, 500_000), 6);
+    assert.equal(L.custoUsd({}, 1000, 1000), 0);
+    assert.equal(L.mesDe(new Date('2026-12-01T02:00:00Z')), '2026-11', '23h de 30/11 em Brasília');
+    assert.equal(L.diaDe(new Date('2026-12-02T12:00:00Z')), '02');
+    assert.deepEqual(L.avisosCruzados(40, 85, 100), [50, 80]);
+    assert.deepEqual(L.avisosCruzados(40, 85, 100, [50]), [80]);
+    assert.deepEqual(L.avisosCruzados(99, 120, 100, [50, 80]), [100]);
+    assert.deepEqual(L.avisosCruzados(1, 2, 0), []);
+});
+
+function falso(respostas) {
+    const pedidos = [];
+    const buscar = async (url, init) => {
+        pedidos.push({ url, init });
+        const r = respostas.shift();
+        return new Response(typeof r.corpo === 'string' ? r.corpo : JSON.stringify(r.corpo), { status: r.status || 200 });
+    };
+    return { buscar, pedidos };
+}
+
+test('adaptador OpenAI: corpo, cabeçalho e tokens', async () => {
+    const { buscar, pedidos } = falso([{ corpo: { choices: [{ message: { content: 'oi' } }], usage: { prompt_tokens: 10, completion_tokens: 3 } } }]);
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const r = await ia.chamarTexto(d, { modelo: 'gpt-4o', mensagens: [{ role: 'user', content: 'olá' }], sistema: 'seja breve', max_tokens: 5 }, buscar);
+    assert.equal(r.texto, 'oi');
+    assert.equal(r.tokens_entrada, 10);
+    assert.equal(pedidos[0].url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(pedidos[0].init.headers.Authorization, `Bearer ${CHAVE}`);
+    assert.equal(pedidos[0].init.redirect, 'error');
+    const corpo = JSON.parse(pedidos[0].init.body);
+    assert.deepEqual(corpo.messages[0], { role: 'system', content: 'seja breve' });
+    assert.equal(corpo.max_tokens, 5);
+});
+
+test('adaptador Anthropic: /messages, x-api-key e versão', async () => {
+    const { buscar, pedidos } = falso([{ corpo: { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 4, output_tokens: 1 } } }]);
+    const d = { prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE };
+    const r = await ia.chamarTexto(d, { modelo: 'claude-x', mensagens: [{ role: 'user', content: 'oi' }], sistema: 's' }, buscar);
+    assert.equal(r.texto, 'ok');
+    assert.equal(pedidos[0].url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(pedidos[0].init.headers['x-api-key'], CHAVE);
+    assert.equal(pedidos[0].init.headers['anthropic-version'], '2023-06-01');
+    assert.equal(JSON.parse(pedidos[0].init.body).system, 's');
+});
+
+test('erro do provedor: mensagem clara, temporário ou não, sem a chave', async () => {
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const e401 = await ia.chamarTexto(d, { modelo: 'm', mensagens: [] }, falso([{ status: 401, corpo: `Incorrect API key provided: ${CHAVE}` }]).buscar).catch((e) => e);
+    assert.ok(e401 instanceof ia.ErroIA);
+    assert.equal(e401.temporario, false);
+    assert.match(e401.message, /recusou a chave/);
+    assert.ok(!e401.message.includes(CHAVE));
+    const e429 = await ia.chamarTexto(d, { modelo: 'm', mensagens: [] }, falso([{ status: 429, corpo: 'slow down' }]).buscar).catch((e) => e);
+    assert.equal(e429.temporario, true);
+});
+
+test('listar e testar: lista do provedor, Ollama em /api/tags, voz e vídeo não geram texto', async () => {
+    const d = { prov: L.PROVEDORES.groq, base_url: L.PROVEDORES.groq.base_url, chave: CHAVE };
+    const { buscar } = falso([{ corpo: { data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'novo' }] } }]);
+    const t = await ia.testarPelaLista(d, buscar);
+    assert.equal(t.modelos, 2);
+    assert.equal(ia.urlDaLista({ prov: L.PROVEDORES.ollama, base_url: 'https://ia.mp.br/v1', chave: '' }), 'https://ia.mp.br/api/tags');
+    assert.equal(ia.urlDaLista({ prov: L.PROVEDORES.personalizado, base_url: 'https://ia.mp.br/v1', chave: '' }), 'https://ia.mp.br/v1/models');
+    assert.equal(ia.urlDaLista({ prov: L.PROVEDORES.qwen, base_url: L.PROVEDORES.qwen.base_url, chave: CHAVE }), '');
+    assert.equal(await ia.testarPelaLista({ prov: L.PROVEDORES.qwen, base_url: L.PROVEDORES.qwen.base_url, chave: CHAVE }), null);
+    await assert.rejects(ia.chamarTexto({ prov: L.PROVEDORES.fal, base_url: L.PROVEDORES.fal.base_url, chave: CHAVE }, { modelo: 'x', mensagens: [] }), ia.ErroIA);
+});
+
+test('cofre: AES-256-GCM com a chave-mestra da variável', async () => {
+    process.env.LAB_CHAVE_MESTRA = Buffer.alloc(32, 7).toString('base64');
+    const cofre = require('../lib/laboratorio/cofre');
+    assert.equal(cofre.cofreAtual(), 'env');
+    const c = await cofre.cifrar(null, CHAVE);
+    assert.equal(c.cofre, 'env');
+    assert.ok(!JSON.stringify(c).includes(CHAVE));
+    assert.equal(await cofre.decifrar(null, c), CHAVE);
+    await assert.rejects(cofre.decifrar(null, { ...c, tag: Buffer.alloc(16).toString('base64') }));
+    delete process.env.LAB_CHAVE_MESTRA;
+});

@@ -1,0 +1,206 @@
+import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
+import { hasOrgPermission } from '../shared/permissions';
+import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
+import { sendEmail } from '../shared/email';
+import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
+import {
+    Autorizacao, DONO_PLATAFORMA, Modelo, Orcamento, PROVEDORES, Provedor, UsoMes,
+    avisosCruzados, custoUsd, diaDe, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
+} from '../shared/labProvedores';
+import { Cifrado, cifrar, decifrar } from './cofre';
+import { Buscar, Destino, ErroIA, Mensagem, Resposta, chamarTexto } from './ia';
+
+/**
+ * Motor de IA do Laboratório: chaves, catálogo e a única porta de chamada
+ * (`executarIA`), que confere tudo antes (módulo ligado, plataforma, chave,
+ * catálogo, orçamento) e registra o uso depois. Toda etapa seguinte chama por aqui.
+ *
+ * Dados (só as Functions leem e gravam; regra nenhuma libera ao navegador):
+ *  - labConfig/{orgId | _plataforma}: provedores (sem a chave), catálogo,
+ *    orçamento (órgão) e autorizações (plataforma)
+ *  - labChaves/{dono}__{provedor}: a chave cifrada (cofre.ts)
+ *  - labUsoMensal/{orgId}_{AAAA-MM}: totais do mês em R$, por pessoa e por dia
+ *  - labUso/{auto}: uma linha por chamada
+ */
+
+export const COL = { config: 'labConfig', chaves: 'labChaves', mensal: 'labUsoMensal', uso: 'labUso' } as const;
+
+export interface ProvConfig { final: string; base_url: string; por: string; por_uid: string; em?: unknown; ciencia_em?: unknown }
+export interface LabConfig {
+    provedores: Record<string, ProvConfig>;
+    catalogo: Record<string, Modelo[]>;
+    orcamento?: Orcamento;
+    autorizacoes?: Record<string, Autorizacao & { por?: string; em?: unknown }>;
+}
+
+export class Recusa extends Error {}
+
+export async function lerConfig(db: admin.firestore.Firestore, dono: string): Promise<LabConfig> {
+    const d = (await db.collection(COL.config).doc(dono).get()).data() || {};
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {} };
+}
+
+export const provedorOuErro = (id: unknown): Provedor => {
+    const p = PROVEDORES[String(id || '')];
+    if (!p) throw new Recusa('Provedor desconhecido.');
+    return p;
+};
+
+const refChave = (db: admin.firestore.Firestore, dono: string, prov: string) => db.collection(COL.chaves).doc(`${dono}__${prov}`);
+
+/** Grava (ou troca) a chave de um provedor. Chave vazia mantém a atual (padrão do cofrito). */
+export async function salvarChave(db: admin.firestore.Firestore, dono: string, prov: Provedor, a: { chave: string; base_url: string; ator: { uid: string; nome: string } }) {
+    const atual = (await lerConfig(db, dono)).provedores[prov.id];
+    if (!a.chave && !atual && !prov.chave_opcional) throw new Recusa('Cole a chave do provedor.');
+    if (prov.url_editavel && !a.base_url && !prov.base_url) throw new Recusa('Informe o endereço do servidor.');
+    if (a.chave) await refChave(db, dono, prov.id).set(await cifrar(db, a.chave));
+    const registro: ProvConfig = {
+        final: a.chave ? finalDaChave(a.chave) : (atual?.final || ''),
+        base_url: a.base_url,
+        por: a.ator.nome, por_uid: a.ator.uid,
+        em: FieldValue.serverTimestamp(),
+        ...(dono !== DONO_PLATAFORMA ? { ciencia_em: FieldValue.serverTimestamp() } : {}),
+    };
+    await db.collection(COL.config).doc(dono).set({ provedores: { [prov.id]: registro } }, { merge: true });
+}
+
+export async function removerChave(db: admin.firestore.Firestore, dono: string, prov: Provedor) {
+    await refChave(db, dono, prov.id).delete();
+    await db.collection(COL.config).doc(dono).set({ provedores: { [prov.id]: FieldValue.delete() }, catalogo: { [prov.id]: FieldValue.delete() } }, { merge: true });
+}
+
+/** Destino de chamada com a chave decifrada. Nunca sai da function. */
+export async function destino(db: admin.firestore.Firestore, dono: string, prov: Provedor, cfg: LabConfig): Promise<Destino> {
+    const pc = cfg.provedores[prov.id];
+    if (!pc) throw new Recusa(`${prov.nome} não está configurado.`);
+    const s = await refChave(db, dono, prov.id).get();
+    const chave = s.exists ? await decifrar(db, s.data() as Cifrado) : '';
+    return { prov, base_url: pc.base_url || prov.base_url, chave };
+}
+
+/** Situação do órgão para usar IA: módulo ligado e plataforma permitindo. */
+export async function bloqueioDoOrgao(db: admin.firestore.Firestore, orgId: string): Promise<{ motivo: string | null; org: Record<string, any> }> {
+    const [orgS, flags, plat] = await Promise.all([
+        db.collection('organizations').doc(orgId).get(),
+        db.collection('platformConfig').doc('featureFlags').get(),
+        db.collection('platformConfig').doc('laboratorio').get(),
+    ]);
+    const org = orgS.data() || {};
+    const motivo = motivoBloqueio({ flagLigada: flags.data()?.flags?.[FLAG_LABORATORIO] === true, plataforma: mesclarPlataforma(plat.data()), orgId, orgSuspensa: orgSuspensa(org) })
+        || (labDoOrgao(org).ativo ? null : 'O Laboratório está desligado neste órgão.');
+    return { motivo, org };
+}
+
+export const dolar = async (db: admin.firestore.Firestore): Promise<number> =>
+    Number((await db.collection('platformConfig').doc('custos').get()).data()?.precos?.dolar) || 5.4;
+
+/** Fonte da chave e o modelo do catálogo que vale para o órgão. */
+export function escolher(cfgOrg: LabConfig, cfgPlat: LabConfig, orgId: string, prov: Provedor, modeloId: string): { fonte: 'orgao' | 'plataforma'; modelo: Modelo; autorizacao: Autorizacao | null } {
+    const autorizacao = cfgPlat.autorizacoes?.[orgId] || null;
+    const fonte = resolverFonte({ provedor: prov.id, orgTemChave: !!cfgOrg.provedores[prov.id], plataformaTemChave: !!cfgPlat.provedores[prov.id], autorizacao });
+    if (!fonte) throw new Recusa(`${prov.nome} não está disponível para o órgão: sem chave do órgão e sem autorização da plataforma.`);
+    const doOrgao = (cfgOrg.catalogo[prov.id] || []).find((m) => m.id === modeloId);
+    if (!doOrgao) throw new Recusa('Este modelo não está no catálogo do órgão.');
+    if (fonte === 'orgao') return { fonte, modelo: doOrgao, autorizacao };
+    const daPlat = (cfgPlat.catalogo[prov.id] || []).find((m) => m.id === modeloId);
+    if (!daPlat) throw new Recusa('A plataforma não liberou este modelo.');
+    return { fonte, modelo: daPlat, autorizacao };
+}
+
+export interface Pedido {
+    orgId: string;
+    uid: string;
+    nome: string;
+    /** Para que foi a chamada (aparece no painel de uso): teste, acervo, assistente… */
+    finalidade: string;
+    provedor: string;
+    modelo: string;
+    mensagens: Mensagem[];
+    sistema?: string;
+    max_tokens?: number;
+}
+
+/**
+ * A porta única de IA. Recusa (Recusa) sem módulo ligado, chave, modelo no
+ * catálogo ou orçamento; chama; registra o uso e dá os avisos de 50/80/100%.
+ * ponytail: a conferência de orçamento é antes da chamada, sem trava; chamadas
+ * simultâneas podem passar do limite pelo valor das que estavam em curso.
+ */
+export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
+    const prov = provedorOuErro(p.provedor);
+    const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+    if (motivo) throw new Recusa(motivo);
+    const agora = new Date();
+    const mes = mesDe(agora);
+    const dia = diaDe(agora);
+    const refMes = db.collection(COL.mensal).doc(`${p.orgId}_${mes}`);
+    const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, DONO_PLATAFORMA), refMes.get(), dolar(db)]);
+    const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const semOrc = motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
+    if (semOrc) throw new Recusa(semOrc);
+
+    const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
+    let r: Resposta;
+    try {
+        r = await chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, buscar);
+    } catch (e) {
+        await db.collection(COL.uso).add({
+            organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
+            tokens_entrada: 0, tokens_saida: 0, custo_usd: 0, custo_brl: 0, ms: 0,
+            erro: semChave(e instanceof Error ? e.message : String(e), dest.chave), em: FieldValue.serverTimestamp(),
+        });
+        throw e;
+    }
+    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida);
+    const brl = +(usd * cotacao).toFixed(6);
+    await db.collection(COL.uso).add({
+        organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
+        tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,
+        sem_preco: !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
+    });
+    const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });
+    if (avisos.length) await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
+    return { ...r, custo_brl: brl, fonte };
+}
+
+async function registrarNoMes(db: admin.firestore.Firestore, ref: admin.firestore.DocumentReference, a: { fonte: 'orgao' | 'plataforma'; uid: string; dia: string; brl: number; limite: number }): Promise<number[]> {
+    return db.runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data() || {};
+        const campo = a.fonte === 'orgao' ? 'orgao_brl' : 'plataforma_brl';
+        const antes = Number(d[campo]) || 0;
+        const avisos = avisosCruzados(antes, antes + a.brl, a.limite, d.avisos?.[a.fonte] || []);
+        const pessoa = d.pessoas?.[a.uid] || {};
+        tx.set(ref, {
+            [campo]: antes + a.brl,
+            chamadas: (Number(d.chamadas) || 0) + 1,
+            pessoas: { [a.uid]: { mes_brl: (Number(pessoa.mes_brl) || 0) + a.brl, dias: { [a.dia]: (Number(pessoa.dias?.[a.dia]) || 0) + a.brl } } },
+            ...(avisos.length ? { avisos: { [a.fonte]: [...(d.avisos?.[a.fonte] || []), ...avisos] } } : {}),
+            atualizado_em: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        return avisos;
+    });
+}
+
+/** Sino e e-mail para quem configura o Laboratório no órgão. */
+async function avisarAdmins(db: admin.firestore.Firestore, orgId: string, fonte: 'orgao' | 'plataforma', nivel: number) {
+    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
+    const alvos = mems.docs.map((d) => d.data()).filter((m) => !vinculoBloqueado(m) && hasOrgPermission(m as any, 'configure_laboratorio'));
+    if (!alvos.length) return;
+    const qual = fonte === 'orgao' ? 'O orçamento do órgão' : 'O orçamento que a plataforma deu ao órgão';
+    const titulo = nivel >= 100 ? 'Laboratório: orçamento do mês esgotado' : `Laboratório: ${nivel}% do orçamento do mês usado`;
+    const mensagem = nivel >= 100
+        ? `${qual} para o Laboratório acabou. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`
+        : `${qual} para o Laboratório chegou a ${nivel}% neste mês.`;
+    const batch = db.batch();
+    for (const m of alvos) {
+        batch.set(db.collection('notifications').doc(), {
+            user_id: m.user_id, type: 'laboratorio', subtype: 'orcamento', title: titulo, message: mensagem,
+            organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: FieldValue.serverTimestamp(),
+        });
+    }
+    await batch.commit();
+    for (const m of alvos) if (m.user_email) await sendEmail({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+}
+
+export { ErroIA };

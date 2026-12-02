@@ -376,6 +376,15 @@ Módulo de acervo e assistente com IA por órgão, em fase piloto. Desligado at�
 ### Termo de aceite (Laboratório)
 Texto que o admin do órgão lê e aceita para ligar o Laboratório. Tem versão; versão nova exige aceite novo para religar.
 
+### Orçamento obrigatório (Laboratório)
+Valor mensal em reais sem o qual nenhuma chamada de IA acontece. O órgão define o das chaves dele; o da chave da plataforma é definido pelo super-admin.
+
+### Chave da plataforma (Laboratório)
+Chave de provedor de IA cadastrada pelo super-admin. Só serve órgão que ele autorizou, por provedor, com orçamento e motivo.
+
+### Catálogo de modelos (Laboratório)
+Modelos marcados para uso, com preço. O da plataforma limita o que o órgão usa com a chave da plataforma.
+
 ### Pausa de emergência (Laboratório)
 Interruptor do super-admin que para o Laboratório em todos os órgãos, com motivo, sem desligar nem apagar nada.
 

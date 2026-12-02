@@ -33,7 +33,9 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     const passos = [
         { feito: lab.ativo, texto: 'Ligar o módulo e aceitar o termo' },
         { feito: lab.acervo.ativo || lab.assistente.ativo, texto: 'Escolher os submódulos' },
-        { feito: false, texto: 'Provedor de IA, chave, modelos e orçamento', depois: true },
+        { feito: (e.ia?.provedores || 0) > 0, texto: e.ia?.plataforma_autorizou ? 'Provedor de IA e chave (do órgão ou da plataforma, que autorizou o órgão)' : 'Provedor de IA e chave do órgão' },
+        { feito: (e.ia?.modelos || 0) > 0, texto: 'Marcar os modelos que o órgão usa' },
+        { feito: !!e.ia?.orcamento, texto: 'Definir o orçamento mensal (sem ele, nenhuma chamada de IA acontece)' },
         { feito: false, texto: 'Personalizar o assistente e enviar os primeiros documentos', depois: true },
     ];
 
