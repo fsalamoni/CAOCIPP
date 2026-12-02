@@ -25,7 +25,7 @@ const SEM_COLUNA = '__sem_coluna__';
  * quem pode concluir, condição da saída) e, se faltar algo, a tela diz o quê e
  * oferece abrir o caso.
  */
-export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, selecao = null }) {
+export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, onVer = onAbrir, selecao = null }) {
     const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
     const [arrastando, setArrastando] = useState(null);
     const [mover, setMover] = useState(null); // { caso, coluna, destinos }
@@ -62,7 +62,7 @@ export default function PainelFluxo({ orgId, cfg, casos, estado, onAbrir, seleca
                 onDragCancel={() => setArrastando(null)} onDragEnd={aoSoltar}>
                 <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${colunas.length}, minmax(220px, 1fr))` }}>
                     {colunas.map((col) => (
-                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onAbrir} selecao={selecao} orgId={orgId}
+                        <Coluna key={col.id} col={col} cfg={cfg} nomes={nomes} unidades={unidades} onAbrir={onVer} selecao={selecao} orgId={orgId}
                             alvo={arrastando ? (col.id === arrastando.coluna ? 'origem' : destinosNaColuna(arrastando, col.id).length ? 'pode' : 'nao') : null} />
                     ))}
                 </div>

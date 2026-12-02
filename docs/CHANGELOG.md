@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 02/12/2026 — Visualização rápida no Fluxo Recursal
+- Cartão do painel e linha da planilha abrem uma lateral com os dados principais do caso, os
+  documentos dos autos (abrem no leitor) e os últimos eventos; "Abrir o caso" entra na tela completa.
+
 ### 02/12/2026 — Painel, planilha e listas mais rápidos
 - Com 2.700 casos: painel abre em 2,7 s (era 7,4 s), planilha em 2,0 s (era 7,8 s); o servidor
   responde em 1,0 s (era 3,4 s) e a resposta caiu de 5,8 MB para 1,75 MB.
