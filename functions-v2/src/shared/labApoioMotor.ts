@@ -1,6 +1,6 @@
 // Análise preliminar (função reservada), etapa 2: o pedido, os passos, quem vê, a estimativa e os textos
 // que vão ao modelo. Regras puras, sem Firestore (docs/ANALISE_PRELIMINAR.md).
-import { BaseApoio, ConfigApoio, InvalidoApoio } from './labApoio';
+import { BaseApoio, ConfigApoio, InvalidoApoio, PERFIL_MODULO, PerfilModulo } from './labApoio';
 import { REGRA_DADOS, emDocumento } from './labSeguranca';
 
 export const PASSOS = ['preparo', 'entendimento', 'semelhantes', 'fichas', 'outros', 'questoes', 'estilo', 'minuta', 'conferencia', 'entrega'] as const;
@@ -21,13 +21,15 @@ export const NOME_STATUS: Record<StatusApoio, string> = {
 /** Ensaio (etapa 7): consultas por rodada. */
 export const MAX_ENSAIO = 5;
 /** Contexto do ensaio: só a capa (objeto, consulente, matéria), nunca o parecer. */
-export function contextoDoEnsaio(d: Record<string, unknown>): string {
+export function contextoDoEnsaio(d: Record<string, unknown>, p: PerfilModulo = PERFIL_MODULO.processes, numero = String(d.process_number ?? '')): string {
     const s = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
     const partes = [
-        `Prepare o parecer preliminar da consulta ${s(d.process_number)}`.trim(),
+        (p.fonte === 'consultas' ? `Prepare o parecer preliminar da consulta ${s(numero)}` : `Prepare a minuta preliminar (${p.peca}) ${p.da} ${s(numero)}`).trim(),
         s(d.consultant) && `Consulente: ${s(d.consultant)}.`,
-        s(d.matter_category) && `Matéria: ${s(d.matter_category)}.`,
-        `Objeto: ${s(d.matter_object) || '(sem objeto informado)'}.`,
+        s(d.origin) && `Origem: ${s(d.origin)}.`,
+        s(d[p.categoria]) && p.categoria !== 'origin' && `${p.fonte === 'parcerias' ? 'Tipo de parceria' : 'Matéria'}: ${s(d[p.categoria])}.`,
+        s(d.subject) && `Assunto: ${s(d.subject)}.`,
+        `Objeto: ${s(d[p.objeto]) || '(sem objeto informado)'}.`,
     ].filter(Boolean);
     return partes.join(' ').slice(0, LIMITES_PEDIDO.contexto);
 }

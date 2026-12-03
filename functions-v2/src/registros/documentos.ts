@@ -271,9 +271,9 @@ export const registroDocumento = onCall<Pedido>(
                 let a: admin.firestore.DocumentData | undefined;
                 if (p.assistente) {
                     const refA = db.collection('labApoio').doc(texto(p.assistente, 128));
-                    a = m === 'processes' ? (await refA.get()).data() : undefined;
-                    if (!a || a.organization_id !== orgId || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
-                        throw new HttpsError('failed-precondition', 'A análise preliminar não está pronta nesta consulta');
+                    a = (await refA.get()).data();
+                    if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                        throw new HttpsError('failed-precondition', 'A análise preliminar não está pronta neste registro');
                     }
                     const minuta = String((await refA.collection('saidas').doc('minuta').get()).data()?.texto || '').trim();
                     if (!minuta) throw new HttpsError('failed-precondition', 'Esta análise não tem minuta');

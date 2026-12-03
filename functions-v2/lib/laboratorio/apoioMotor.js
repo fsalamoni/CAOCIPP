@@ -50,6 +50,9 @@ const MAX_ESTILO = 3000;
 const MAX_ANEXO = 12000;
 const PESQUISA_VAZIA = { semelhantes: { itens: [] }, fichas: { fichas: [] }, outros: { itens: [] }, questoes: { questoes: [] } };
 const brl = (n) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Etapa 8: o perfil do módulo da análise (Consultas nas análises antigas). */
+const perfilDe = (a) => { var _a; return (_a = AP.PERFIL_MODULO[a.modulo]) !== null && _a !== void 0 ? _a : AP.PERFIL_MODULO.processes; };
 /** Parou por teto (da análise ou do mês): a pesquisa encerra e a minuta é escrita com o que há. */
 class Teto extends Error {
     constructor(m, doMes) {
@@ -89,7 +92,7 @@ async function avisar(db, a, uids, title, message) {
     for (const u of [...new Set(uids.filter(Boolean))]) {
         lote.set(db.collection('notifications').doc(), {
             user_id: u, type: 'analise_preliminar', title, message, organization_id: a.organization_id,
-            entity_type: 'process', entity_id: a.registro_id, read: false, created_at: firestore_1.FieldValue.serverTimestamp(),
+            entity_type: perfilDe(a).entidade, entity_id: a.registro_id, read: false, created_at: firestore_1.FieldValue.serverTimestamp(),
         });
     }
     await lote.commit().catch((e) => console.error('apoio: aviso', e));
@@ -112,11 +115,11 @@ async function fechar(db, ref, a, status, extra, passo) {
     const resp = String(((_e = (await db.collection(a.modulo).doc(a.registro_id).get()).data()) === null || _e === void 0 ? void 0 : _e.responsible_user_id) || '');
     if (status === 'concluida' || status === 'concluida_aviso') {
         await historicoDoRegistro(db, a, a.por, a.por_nome, `Análise preliminar do assistente concluída (versão ${a.versao})`);
-        await avisar(db, a, [a.por, resp], 'Análise preliminar pronta', `A análise preliminar da consulta${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
+        await avisar(db, a, [a.por, resp], 'Análise preliminar pronta', `A análise preliminar ${perfilDe(a).da}${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
         await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CONCLUIDA', { status, custo_brl: (_f = extra.custo_brl) !== null && _f !== void 0 ? _f : a.custo_brl });
     }
     else if (status === 'parada' || status === 'erro') {
-        await avisar(db, a, [a.por], status === 'erro' ? 'Análise preliminar com erro' : 'Análise preliminar parada', `Consulta${num}: ${String(extra.erro || extra.motivo || '').slice(0, 300)}`);
+        await avisar(db, a, [a.por], status === 'erro' ? 'Análise preliminar com erro' : 'Análise preliminar parada', `${maiuscula(perfilDe(a).singular)}${num}: ${String(extra.erro || extra.motivo || '').slice(0, 300)}`);
         await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_FALHOU', { status, motivo: String(extra.erro || extra.motivo || '').slice(0, 300) });
     }
     else if (status === 'cancelada') {
@@ -144,6 +147,7 @@ async function rodarApoio(db, id, ate) {
         return String(((_a = (await ref.get()).data()) === null || _a === void 0 ? void 0 : _a.status) || 'desconhecido');
     const a = (await ref.get()).data();
     const orgId = String(a.organization_id);
+    const perfil = perfilDe(a);
     let passo = Number(a.passo) || 0;
     let custo = Number(a.custo_brl) || 0;
     const avisos = Array.isArray(a.avisos) ? [...a.avisos] : [];
@@ -203,7 +207,7 @@ async function rodarApoio(db, id, ate) {
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await (0, motor_1.executarIA)(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps(sistema), mensagens, max_tokens, json, sensivel });
+                    const r = await (0, motor_1.executarIA)(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps([AP.notaDoModulo(a.modulo), sistema].filter(Boolean).join('\n\n')), mensagens, max_tokens, json, sensivel });
                     custo += r.custo_brl;
                     await refMes.set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl), analises: firestore_1.FieldValue.increment(0) }, { merge: true });
                     await ref.update({ custo_brl: +custo.toFixed(6), pulso: firestore_1.FieldValue.serverTimestamp() });
@@ -265,7 +269,7 @@ async function rodarApoio(db, id, ate) {
                     }
                     anexos.push({ id: s.id, titulo: String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200), texto: texto.slice(0, MAX_ANEXO) });
                 }
-                return { consulta: (0, labFontes_1.capaDe)('consultas', regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)('consultas', d), anexos };
+                return { consulta: (0, labFontes_1.capaDe)(perfil.fonte, regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)(perfil.fonte, d), anexos };
             },
             entendimento: async () => {
                 const { consulta, anexos = [] } = await lerSaida('preparo');
@@ -283,45 +287,47 @@ async function rodarApoio(db, id, ate) {
                     const r = await leitor.buscarHibrido(frase);
                     if (r.aviso)
                         avisos.push(r.aviso);
-                    const ids = [...new Set(r.itens.filter((it) => { var _a; return ((_a = it.fonte) === null || _a === void 0 ? void 0 : _a.modulo) === 'consultas' && entraNoGrupo(it); }).map((it) => String(it.fonte.registro_id)))];
+                    const ids = [...new Set(r.itens.filter((it) => { var _a; return ((_a = it.fonte) === null || _a === void 0 ? void 0 : _a.modulo) === perfil.fonte && entraNoGrupo(it); }).map((it) => String(it.fonte.registro_id)))];
                     ids.forEach((id) => porAcervo.add(id));
                     listas.push(ids);
                 }
                 // 2) Busca estruturada nos registros de Consultas do órgão (objeto e categoria da matéria), para achar a
                 // consulta parecida mesmo fora do acervo ou com outras palavras.
                 // ponytail: até 3.000 consultas lidas (só os campos da capa); acima disso, só as mais recentes.
-                const termos = M.termosDe([e.materia, ...e.palavras_chave, atual.matter_object].join(' ')).slice(0, 20);
-                const regs = await db.collection('processes').where('organization_id', '==', orgId)
-                    .select('organization_id', 'process_number', 'matter_object', 'matter_category', 'access_restriction', 'anonymized', 'entry_date', 'created_at').limit(3000).get();
+                const termos = M.termosDe([e.materia, ...e.palavras_chave, atual[perfil.objeto]].join(' ')).slice(0, 20);
+                const regs = await db.collection(a.modulo).where('organization_id', '==', orgId)
+                    .select('organization_id', 'process_number', 'expediente_number', 'pgea', 'partnership_number', perfil.objeto, perfil.categoria, 'access_restriction', 'anonymized', perfil.entrada, 'created_at').limit(3000).get();
                 const dados = new Map(regs.docs.map((s) => [s.id, s.data()]));
-                listas.push(regs.docs.map((s) => ({ id: s.id, n: M.notaEstruturada(termos, String(s.data().matter_object || ''), !!atual.matter_category && s.data().matter_category === atual.matter_category) }))
+                listas.push(regs.docs.map((s) => ({ id: s.id, n: M.notaEstruturada(termos, String(s.data()[perfil.objeto] || ''), !!atual[perfil.categoria] && s.data()[perfil.categoria] === atual[perfil.categoria]) }))
                     .filter((x) => x.n >= 0.4).sort((x, y) => y.n - x.n).slice(0, 30).map((x) => x.id));
                 // 3) Funde (RRF) e confere cada consulta: não a própria; restrita só com a marcação; dentro do período.
                 const desde = cfg.periodo_anos ? `${new Date().getFullYear() - cfg.periodo_anos}-01-01` : '';
                 const faltam = [...new Set(listas.flat())].filter((id) => !dados.has(id));
                 for (let i = 0; i < faltam.length; i += 100) {
-                    (await db.getAll(...faltam.slice(i, i + 100).map((id) => db.collection('processes').doc(id)))).forEach((s) => s.exists && dados.set(s.id, s.data()));
+                    (await db.getAll(...faltam.slice(i, i + 100).map((id) => db.collection(a.modulo).doc(id)))).forEach((s) => s.exists && dados.set(s.id, s.data()));
                 }
                 let restritasFora = 0;
                 const lista = M.fundirListas(listas).filter(({ id }) => {
-                    var _a, _b, _c, _d;
+                    var _a, _b, _c, _d, _e, _f, _g;
                     const d = dados.get(id);
                     if (!d || d.organization_id !== orgId || id === a.registro_id)
                         return false;
-                    if ((0, labFontes_1.restrito)('consultas', d) && !pedido.incluir_restritos) {
+                    if ((0, labFontes_1.restrito)(perfil.fonte, d) && !pedido.incluir_restritos) {
                         restritasFora++;
                         return false;
                     }
-                    const entrada = String(d.entry_date || ((_d = (_c = (_b = (_a = d.created_at) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || '').slice(0, 10);
+                    const ent = d[perfil.entrada];
+                    const entrada = String((typeof ent === 'string' ? ent : (_c = (_b = (_a = ent === null || ent === void 0 ? void 0 : ent.toDate) === null || _a === void 0 ? void 0 : _a.call(ent)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || ((_g = (_f = (_e = (_d = d.created_at) === null || _d === void 0 ? void 0 : _d.toDate) === null || _e === void 0 ? void 0 : _e.call(_d)) === null || _f === void 0 ? void 0 : _f.toISOString) === null || _g === void 0 ? void 0 : _g.call(_f)) || '').slice(0, 10);
                     return !desde || !entrada || entrada >= desde;
                 }).slice(0, cfg.max_semelhantes).map(({ id, nota }) => {
                     const d = dados.get(id);
-                    return { registro_id: id, numero: String(d.process_number || ''), titulo: String(d.matter_object || 'Consulta').slice(0, 200), nota: +nota.toFixed(4), no_acervo: porAcervo.has(id) };
+                    const numero = (0, labFontes_1.numeroDe)(perfil.fonte, d);
+                    return { registro_id: id, numero: numero === 'sem número' ? '' : numero, titulo: String(d[perfil.objeto] || maiuscula(perfil.singular)).slice(0, 200), nota: +nota.toFixed(4), no_acervo: porAcervo.has(id) };
                 });
                 if (restritasFora)
                     avisos.push(`${restritasFora} consulta(s) parecida(s) com restrição de acesso ficaram de fora (sem a marcação "incluir restritos").`);
                 if (!lista.length)
-                    avisos.push('Não achei consultas anteriores semelhantes.');
+                    avisos.push(`Não achei ${perfil.plural} anteriores semelhantes.`);
                 return { itens: lista };
             },
             fichas: async () => {
@@ -333,7 +339,7 @@ async function rodarApoio(db, id, ate) {
                 for (const g of itens) {
                     // Lê a capa e os documentos da consulta que estão no acervo (o parecer aprovado é o que mais importa).
                     const doAcervo = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido', 'sem_ia').get())
-                        .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === 'consultas' && !d.data().excluido; })
+                        .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === perfil.fonte && !d.data().excluido; })
                         .sort((x, y) => { var _a, _b; return Number(!!((_a = x.data().fonte) === null || _a === void 0 ? void 0 : _a.documento_id)) - Number(!!((_b = y.data().fonte) === null || _b === void 0 ? void 0 : _b.documento_id)); });
                     const docs = doAcervo.slice(0, 4).map((d) => d.id);
                     // T9: o parecer aprovado desta consulta pode servir de modelo de estilo (lido de novo, com o acesso conferido).
@@ -341,10 +347,10 @@ async function rodarApoio(db, id, ate) {
                     const lidos = (await Promise.all(docs.map((d) => lerDoc(d, MAX_LEITURA / 2)))).filter(Boolean);
                     // Fora do acervo (achada pela busca estruturada): a capa do registro, que todo membro do órgão lê.
                     if (!lidos.length) {
-                        const s = await db.collection('processes').doc(g.registro_id).get();
+                        const s = await db.collection(a.modulo).doc(g.registro_id).get();
                         if (!s.exists || ((_c = s.data()) === null || _c === void 0 ? void 0 : _c.organization_id) !== orgId)
                             continue;
-                        lidos.push({ titulo: `Capa da consulta ${g.numero}`, texto: (0, labFontes_1.capaDe)('consultas', s.id, s.data()).slice(0, 4000) });
+                        lidos.push({ titulo: `Capa ${perfil.da} ${g.numero}`, texto: (0, labFontes_1.capaDe)(perfil.fonte, s.id, s.data()).slice(0, 4000) });
                     }
                     const texto = lidos.map((l) => `## ${l.titulo}\n${l.texto}`).join('\n\n').slice(0, MAX_LEITURA);
                     let f = null;
@@ -373,7 +379,7 @@ async function rodarApoio(db, id, ate) {
                         throw x;
                     }
                     if (!f) {
-                        avisos.push(`A ficha da consulta ${g.numero || g.titulo} não veio no formato esperado e ficou de fora.`);
+                        avisos.push(`A ficha ${perfil.da} ${g.numero || g.titulo} não veio no formato esperado e ficou de fora.`);
                         continue;
                     }
                     // T10 (primeira versão): o trecho "exato" tem de estar no texto lido; o que não está fica marcado.
@@ -387,7 +393,7 @@ async function rodarApoio(db, id, ate) {
                 const r = await leitor.buscarHibrido([e.resumo, ...e.questoes].join(' ').slice(0, 500));
                 const itens = r.itens.filter((it) => {
                     var _a;
-                    return ((_a = it.fonte) === null || _a === void 0 ? void 0 : _a.modulo) !== 'consultas' && entraNoGrupo(it)
+                    return ((_a = it.fonte) === null || _a === void 0 ? void 0 : _a.modulo) !== perfil.fonte && entraNoGrupo(it)
                         && (!pedido.colecoes.length || (it.colecoes || []).some((c) => pedido.colecoes.includes(c)));
                 })
                     .slice(0, 5)
@@ -531,7 +537,7 @@ async function rodarApoio(db, id, ate) {
         /** Documentos do acervo que vieram desta própria consulta (o ensaio não pode vê-los). */
         async function daPropria() {
             return (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', a.registro_id).select('fonte', 'excluido', 'sem_ia').get())
-                .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === 'consultas' && !d.data().excluido; });
+                .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === perfil.fonte && !d.data().excluido; });
         }
         /** O parecer aprovado da própria consulta (o gabarito do ensaio). */
         async function parecerProprio() {
@@ -548,7 +554,7 @@ async function rodarApoio(db, id, ate) {
             const { itens = [] } = await lerSaida('outros');
             const l = [];
             for (const f of fichas)
-                l.push({ n: l.length + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), registro_id: f.registro_id, numero: f.numero, doc_id: (_b = (_a = f.docs) === null || _a === void 0 ? void 0 : _a[0]) !== null && _b !== void 0 ? _b : null, texto: String(f.texto || ''), ficha: f });
+                l.push({ n: l.length + 1, tipo: 'consulta', titulo: `${maiuscula(perfil.singular)} ${f.numero || ''} ${f.titulo || ''}`.trim(), registro_id: f.registro_id, numero: f.numero, doc_id: (_b = (_a = f.docs) === null || _a === void 0 ? void 0 : _a[0]) !== null && _b !== void 0 ? _b : null, texto: String(f.texto || ''), ficha: f });
             for (const o of itens)
                 l.push({ n: l.length + 1, tipo: 'documento', titulo: String(o.titulo || 'Documento'), doc_id: o.doc_id, texto: String(o.trecho || '') });
             cacheFontes = l;

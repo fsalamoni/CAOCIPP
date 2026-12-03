@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
+import { perfilApoio } from './apoioLazy';
 
 /**
  * Resultado da análise preliminar (etapa 6; docs/ANALISE_PRELIMINAR.md, seção 8). Só leitura do que o servidor
@@ -26,14 +27,14 @@ const BASE = { acervo: 'Só o acervo do órgão', acervo_geral: 'Acervo e conhec
 
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const linkConsulta = (orgId, id) => `/Organization?id=${encodeURIComponent(orgId)}&tab=processes&abrir=${encodeURIComponent(id)}`;
+const linkRegistro = (orgId, modulo, id) => `/Organization?id=${encodeURIComponent(orgId)}&tab=${modulo}&abrir=${encodeURIComponent(id)}`;
 
 /** Fontes na mesma numeração que o motor usa na minuta: as fichas das semelhantes, depois os outros documentos. */
-export function fontesDaAnalise(saidas) {
+export function fontesDaAnalise(saidas, pf = perfilApoio('processes')) {
     const fichas = saidas?.fichas?.fichas || [];
     const outros = saidas?.outros?.itens || [];
     return [
-        ...fichas.map((f, i) => ({ n: i + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), ficha: f })),
+        ...fichas.map((f, i) => ({ n: i + 1, tipo: 'consulta', titulo: `${pf.Singular} ${f.numero || ''} ${f.titulo || ''}`.trim(), ficha: f })),
         ...outros.map((o, i) => ({ n: fichas.length + i + 1, tipo: 'documento', titulo: o.titulo || 'Documento', trecho: o.trecho, pagina: o.pagina })),
     ];
 }
@@ -68,11 +69,12 @@ function Marcacao({ marca, onMarcar }) {
     );
 }
 
-function Ficha({ f, n, orgId, ativa, marca, onMarcar }) {
+function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar }) {
+    const pf = perfilApoio(modulo);
     return (
         <article id={`apoio-fonte-${n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <header className="flex flex-wrap items-baseline justify-between gap-2">
-                <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{n}] Consulta {f.numero || ''} <span className="font-normal">{f.titulo}</span></h4>
+                <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{n}] {pf.Singular} {f.numero || ''} <span className="font-normal">{f.titulo}</span></h4>
                 <span className="text-xs text-slate-600 dark:text-slate-400">{SEMELHANCA[f.semelhanca] || ''}</span>
             </header>
             {f.porque && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Por que é semelhante:</span> {f.porque}</p>}
@@ -80,7 +82,7 @@ function Ficha({ f, n, orgId, ativa, marca, onMarcar }) {
             {f.conclusao && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Conclusão:</span> {f.conclusao}</p>}
             {!!f.pontos?.length && (
                 <div className="mt-2">
-                    <p className="font-medium text-slate-800 dark:text-slate-200">Pontos pertinentes para esta consulta</p>
+                    <p className="font-medium text-slate-800 dark:text-slate-200">Pontos pertinentes para {pf.nesta.replace(/^n/, '')}</p>
                     <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700 dark:text-slate-300">
                         {f.pontos.map((p, i) => (
                             <li key={i}>
@@ -98,8 +100,8 @@ function Ficha({ f, n, orgId, ativa, marca, onMarcar }) {
                     </ul>
                 </div>
             )}
-            <a className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" href={linkConsulta(orgId, f.registro_id)} target="_blank" rel="noreferrer">
-                Abrir esta consulta <ExternalLink className="h-3 w-3" aria-hidden />
+            <a className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" href={linkRegistro(orgId, modulo, f.registro_id)} target="_blank" rel="noreferrer">
+                Abrir {pf.nesta.replace(/^nest/, 'est')} <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
             <Marcacao marca={marca} onMarcar={onMarcar} />
         </article>
@@ -132,7 +134,8 @@ function Progresso({ analise }) {
     );
 }
 
-export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
+export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro }) {
+    const pf = perfilApoio(modulo);
     const qc = useQueryClient();
     const [versaoId, setVersaoId] = useState(null);
     const [ativa, setAtiva] = useState(0);
@@ -142,20 +145,20 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
     const chave = ['lab-apoio-obter', orgId, registro?.id, versaoId || ''];
     const q = useQuery({
         queryKey: chave,
-        queryFn: () => labApoio(orgId, 'obter', { registroId: registro.id, ...(versaoId ? { id: versaoId } : {}) }),
+        queryFn: () => labApoio(orgId, 'obter', { modulo, registroId: registro.id, ...(versaoId ? { id: versaoId } : {}) }),
         enabled: open && !!orgId && !!registro?.id,
         retry: false,
         refetchInterval: (query) => (ATIVOS.includes(query.state.data?.analise?.status) ? 4000 : false),
     });
     const a = q.data?.analise;
     const saidas = a?.saidas || {};
-    const fontes = useMemo(() => fontesDaAnalise(saidas), [saidas]);
+    const fontes = useMemo(() => fontesDaAnalise(saidas, pf), [saidas, pf]);
     const minuta = String(saidas.minuta?.texto || '');
     const pronta = a && PRONTAS.includes(a.status);
 
     const atualizar = () => {
         qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
-        qc.invalidateQueries({ queryKey: ['processes'] });
+        qc.invalidateQueries({ queryKey: [modulo] });
     };
     const acender = (n, rolar) => {
         setAtiva(n);
@@ -166,25 +169,25 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
         try { await fn(); } catch (e) { toast.error(e?.message || 'Não foi possível concluir.'); } finally { setOcupado(''); }
     };
     const cancelar = () => agir('cancelar', async () => {
-        const r = await labApoio(orgId, 'cancelar', { id: a.id });
+        const r = await labApoio(orgId, 'cancelar', { modulo, id: a.id });
         toast.success(r?.status === 'cancelada' ? 'Análise cancelada.' : 'A análise para antes do próximo passo.');
         atualizar();
     });
     const retomar = () => agir('retomar', async () => {
-        await labApoio(orgId, 'retomar', { id: a.id });
-        labApoio(orgId, 'rodar', { id: a.id }).catch(() => undefined);
+        await labApoio(orgId, 'retomar', { modulo, id: a.id });
+        labApoio(orgId, 'rodar', { modulo, id: a.id }).catch(() => undefined);
         toast.success('Análise retomada.');
         atualizar();
     });
     const refazer = () => agir('refazer', async () => {
-        const r = await labApoio(orgId, 'refazer_minuta', { id: a.id });
-        labApoio(orgId, 'rodar', { id: r.id }).catch(() => undefined);
+        const r = await labApoio(orgId, 'refazer_minuta', { modulo, id: a.id });
+        labApoio(orgId, 'rodar', { modulo, id: r.id }).catch(() => undefined);
         toast.success(`Versão ${r.versao}: a minuta está sendo refeita com a mesma pesquisa.`);
         setVersaoId(r.id);
         atualizar();
     });
     const marcar = (registroId, valor) => agir('marcar', async () => {
-        await labApoio(orgId, 'marcar', { id: a.id, registroId, valor });
+        await labApoio(orgId, 'marcar', { modulo, id: a.id, registroId, valor });
         await q.refetch();
     });
     const copiar = () => agir('copiar', async () => {
@@ -197,16 +200,16 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
         const url = URL.createObjectURL(blob);
         const el = document.createElement('a');
         el.href = url;
-        el.download = `minuta-preliminar-${registro?.process_number || registro?.id}-v${a.versao}.md`.replace(/[^\w.-]+/g, '-');
+        el.download = `minuta-preliminar-${pf.numero(registro) || registro?.id}-v${a.versao}.md`.replace(/[^\w.-]+/g, '-');
         el.click();
         URL.revokeObjectURL(url);
     };
     const levar = () => agir('levar', async () => {
-        await regDocumento(orgId, { modulo: 'processes', registroId: registro.id }, 'criarMinuta', {
-            titulo: `Minuta preliminar do assistente (versão ${a.versao})`, tipo: 'Parecer', assistente: a.id,
+        await regDocumento(orgId, { modulo, registroId: registro.id }, 'criarMinuta', {
+            titulo: `Minuta preliminar do assistente (versão ${a.versao})`, tipo: pf.tipo, assistente: a.id,
         });
-        qc.invalidateQueries({ queryKey: ['reg-docs', orgId, 'processes', registro.id] });
-        toast.success('Minuta criada nos documentos da consulta. Abra a consulta em Editar › Documentos para revisar.');
+        qc.invalidateQueries({ queryKey: ['reg-docs', orgId, modulo, registro.id] });
+        toast.success(`Minuta criada nos documentos ${pf.da}. Abra ${pf.da.replace(/^d/, '')} em Editar › Documentos para revisar.`);
     });
 
     return (
@@ -215,13 +218,13 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
                 <DialogHeader>
                     <DialogTitle>Análise preliminar do assistente</DialogTitle>
                     <DialogDescription>
-                        Trabalho inicial para quem vai responder a consulta: confira as fontes antes de usar. Nada aqui foi aprovado.
+                        Trabalho inicial para quem vai cuidar {pf.da}: confira as fontes antes de usar. Nada aqui foi aprovado.
                     </DialogDescription>
                 </DialogHeader>
 
                 {q.isLoading && <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</p>}
                 {q.isError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{q.error?.message || 'Não foi possível abrir a análise.'}</p>}
-                {q.data && !a && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma análise que você possa ver nesta consulta.</p>}
+                {q.data && !a && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma análise que você possa ver {pf.nesta}.</p>}
 
                 {a && (
                     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -257,7 +260,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
                         <Tabs value={aba} onValueChange={setAba}>
                             <TabsList className="h-auto flex-wrap justify-start">
                                 <TabsTrigger value="minuta">Minuta</TabsTrigger>
-                                <TabsTrigger value="semelhantes">Consultas semelhantes ({saidas.fichas?.fichas?.length || 0})</TabsTrigger>
+                                <TabsTrigger value="semelhantes">{pf.Plural} semelhantes ({saidas.fichas?.fichas?.length || 0})</TabsTrigger>
                                 <TabsTrigger value="outros">Outros documentos ({saidas.outros?.itens?.length || 0})</TabsTrigger>
                                 <TabsTrigger value="questoes">Questões</TabsTrigger>
                                 <TabsTrigger value="conferencia">Conferência</TabsTrigger>
@@ -270,10 +273,10 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
                                         <section aria-label="Fontes citadas" ref={lista} className="order-2 max-h-[60vh] space-y-2 overflow-y-auto lg:order-1">
                                             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Fontes ({fontes.length})</h3>
                                             {!fontes.length && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma fonte do acervo.</p>}
-                                            {fontes.map((f) => (f.ficha ? <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={ativa === f.n} /> : <Outro key={f.n} o={f} ativa={ativa === f.n} />))}
+                                            {fontes.map((f) => (f.ficha ? <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={ativa === f.n} /> : <Outro key={f.n} o={f} ativa={ativa === f.n} />))}
                                         </section>
                                         <section aria-label="Minuta" className="order-1 lg:order-2">
-                                            <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta de parecer preliminar{saidas.minuta?.corrigida ? ' (corrigida na conferência)' : ''}</h3>
+                                            <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{pf.Peca}{saidas.minuta?.corrigida ? ' (corrigida na conferência)' : ''}</h3>
                                             <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                                                 <ComCitacoes texto={minuta} total={fontes.length} onFonte={acender} />
                                             </div>
@@ -284,9 +287,9 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
                             </TabsContent>
 
                             <TabsContent value="semelhantes" className="space-y-2">
-                                {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma consulta semelhante encontrada{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
-                                {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada consulta serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
-                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={false}
+                                {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum registro semelhante encontrado{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
+                                {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada registro serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
+                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={false}
                                     marca={a.marcas?.[f.ficha.registro_id]} onMarcar={pronta ? (v) => marcar(f.ficha.registro_id, v) : null} />)}
                             </TabsContent>
 
@@ -348,7 +351,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
                                 <p><span className="font-medium">Base:</span> {BASE[a.pedido?.base] || a.pedido?.base} · <span className="font-medium">Profundidade:</span> {a.pedido?.profundidade}</p>
                                 {!!saidas.preparo?.anexos?.length && <p><span className="font-medium">Anexos lidos:</span> {saidas.preparo.anexos.map((x) => x.titulo).join('; ')}</p>}
                                 {!!saidas.estilo?.modelos?.length && <p><span className="font-medium">Modelos de estilo:</span> {saidas.estilo.modelos.map((x) => x.titulo).join('; ')}</p>}
-                                {a.restrita && <p>Consulta restrita: a análise só aparece para quem vê a consulta.</p>}
+                                {a.restrita && <p>Análise restrita: só aparece para quem pediu, para o responsável e para quem configura o Laboratório.</p>}
                             </TabsContent>
                         </Tabs>
                     </div>

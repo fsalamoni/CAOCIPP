@@ -55,6 +55,8 @@ interface Pedido {
     anexos_qtd?: number;
     config?: unknown;
     registroId?: string;
+    /** Etapa 8: processes, expedientes ou parcerias (padrão: processes). */
+    modulo?: string;
     id?: string;
     pedido?: unknown;
 }
@@ -86,7 +88,7 @@ async function entradaDiagnostico(db: Db, orgId: string, org: Dados, bloqueio: s
         documentosRegistro: configDocumentos('processes', org.documentosRegistros?.processes).enabled === true,
         estiloDocs: c.estilo.docs.length,
         guia: !!c.estilo.guia.trim(),
-        moduloLigado: c.modulos.processes.ligado,
+        moduloLigado: A.MODULOS_APOIO.some((m) => c.modulos[m].ligado),
     };
 }
 
@@ -104,15 +106,16 @@ const invalido = (e: unknown) => {
 /** Etapa 2: pedir, estimar, rodar, ver, cancelar e retomar a análise de um registro. */
 async function acoesDaAnalise(db: Db, c: Ctx) {
     const { p, orgId, uid, nome, cfg } = c;
-    const modulo: A.ModuloApoio = 'processes';
-    if (!cfg.modulos[modulo].ligado) throw new HttpsError('failed-precondition', 'A análise preliminar não está ligada nas Consultas.');
+    const modulo: A.ModuloApoio = (A.MODULOS_APOIO as readonly string[]).includes(String(p.modulo)) ? p.modulo as A.ModuloApoio : 'processes';
+    const perfil = A.PERFIL_MODULO[modulo];
+    if (!cfg.modulos[modulo].ligado) throw new HttpsError('failed-precondition', `A análise preliminar não está ligada em ${A.NOME_MODULO_APOIO[modulo]}.`);
     const col = db.collection(COL_APOIO);
 
     /** O registro, do mesmo órgão. */
     const registro = async (id: unknown) => {
         const rid = idOk(id);
         const s = rid ? await db.collection(modulo).doc(rid).get() : null;
-        if (!s?.exists || s.data()?.organization_id !== orgId) throw new HttpsError('not-found', 'Consulta não encontrada.');
+        if (!s?.exists || s.data()?.organization_id !== orgId) throw new HttpsError('not-found', 'Registro não encontrado.');
         return s;
     };
     const podePedirAqui = async () => A.podePedir(cfg, uid, cfg.quem_pede.modo === 'lista' ? await unidadesDa(db, orgId, uid) : []);
@@ -132,7 +135,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
     const analise = async (id: unknown) => {
         const aid = idOk(id);
         const s = aid ? await col.doc(aid).get() : null;
-        if (!s?.exists || s.data()?.organization_id !== orgId) throw new HttpsError('not-found', 'Análise não encontrada.');
+        if (!s?.exists || s.data()?.organization_id !== orgId || (s.data()?.modulo || 'processes') !== modulo) throw new HttpsError('not-found', 'Análise não encontrada.');
         return s;
     };
     const daMesma = async (registroId: string) =>
@@ -169,10 +172,10 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const reg = p.action === 'estimar' && !p.registroId ? null : await registro(p.registroId);
         const d = reg ? reg.data() || {} : { access_restriction: p.restrita === true ? 'Sim' : '' };
         let pedido: M.PedidoApoio;
-        try { pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && restrito('consultas', d)); } catch (e) { throw invalido(e); }
+        try { pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && restrito(perfil.fonte, d)); } catch (e) { throw invalido(e); }
         if (reg && pedido.anexos.length) {
             const docs = await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id)));
-            if (docs.some((s) => !s.exists || s.data()?.papel !== 'anexo' || s.data()?.excluido)) throw new HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo desta consulta.');
+            if (docs.some((s) => !s.exists || s.data()?.papel !== 'anexo' || s.data()?.excluido)) throw new HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo deste registro.');
         }
         const cfgAs = await modelosAs();
         if (p.action === 'estimar') {
@@ -185,7 +188,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
                 { contexto: pedido.contexto.length + 2000 + 8000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
                 { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao,
             );
-            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito('consultas', d) || pedido.incluir_restritos, base: pedido.base };
+            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base };
         }
         if (c.bloqueio) throw new HttpsError('failed-precondition', c.bloqueio);
         const impedimento = motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid);
@@ -196,11 +199,11 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const a = await db.runTransaction(async (tx) => {
             // Uma análise em andamento por consulta.
             const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg!.id))).docs.map((x) => x.data()).filter((x) => !x.ensaio);
-            if (anteriores.some((x) => M.ATIVOS.includes(x.status))) throw new HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+            if (anteriores.some((x) => M.ATIVOS.includes(x.status))) throw new HttpsError('failed-precondition', `Já há uma análise em andamento ${perfil.nesta}.`);
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
-                organization_id: orgId, modulo, registro_id: reg!.id, numero: numeroDe('consultas', d), versao, status: 'na_fila', passo: 0,
-                pedido, restrita: restrito('consultas', d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                organization_id: orgId, modulo, registro_id: reg!.id, numero: numeroDe(perfil.fonte, d), versao, status: 'na_fila', passo: 0,
+                pedido, restrita: restrito(perfil.fonte, d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);
@@ -266,7 +269,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const ref = col.doc();
         const novo = await db.runTransaction(async (tx) => {
             const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data()).filter((x) => !x.ensaio);
-            if (anteriores.some((x) => M.ATIVOS.includes(x.status))) throw new HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+            if (anteriores.some((x) => M.ATIVOS.includes(x.status))) throw new HttpsError('failed-precondition', `Já há uma análise em andamento ${perfil.nesta}.`);
             const versao = anteriores.reduce((mx, x) => Math.max(mx, Number(x.versao) || 0), 0) + 1;
             const n = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: a.numero, versao, status: 'na_fila', passo: passoMinuta,
@@ -313,7 +316,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         if (!['parada', 'erro'].includes(a.status)) throw new HttpsError('failed-precondition', 'Só se retoma uma análise parada ou com erro.');
         await modelosAs();
         const ativa = (await daMesma(a.registro_id)).some((x) => x.id !== s.id && M.ATIVOS.includes(x.data().status));
-        if (ativa) throw new HttpsError('failed-precondition', 'Já há outra análise em andamento nesta consulta.');
+        if (ativa) throw new HttpsError('failed-precondition', `Já há outra análise em andamento ${perfil.nesta}.`);
         await s.ref.update({ status: 'na_fila', tentativas: 0, parar: false, proxima_em: FieldValue.delete(), motivo: FieldValue.delete(), erro: FieldValue.delete(), concluido_em: FieldValue.delete() });
         await seloNoRegistro(db, a, s.id, 'na_fila', Number(a.passo) || 0);
         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.PASSOS[Number(a.passo) || 0] }, timestamp: FieldValue.serverTimestamp() });
@@ -346,17 +349,17 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             return {
                 itens: l.map((s) => {
                     const x = s.data();
-                    return { id: s.id, registro_id: x.registro_id, numero: x.numero, status: x.status, passo: x.passo, custo_brl: x.custo_brl || 0, criado_em: iso(x.criado_em), resultado: x.ensaio_resultado || null, erro: x.erro || x.motivo || null };
+                    return { id: s.id, modulo: x.modulo || 'processes', registro_id: x.registro_id, numero: x.numero, status: x.status, passo: x.passo, custo_brl: x.custo_brl || 0, criado_em: iso(x.criado_em), resultado: x.ensaio_resultado || null, erro: x.erro || x.motivo || null };
                 }),
             };
         }
         // Candidatas: consultas sem restrição com parecer aprovado no acervo.
-        const docs = (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.modulo', '==', 'consultas').select('fonte', 'excluido', 'sem_ia').limit(3000).get())
+        const docs = (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.modulo', '==', perfil.fonte).select('fonte', 'excluido', 'sem_ia').limit(3000).get())
             .docs.filter((d) => !d.data().excluido && !d.data().sem_ia && M.ehModeloDeEstilo(d.data().fonte));
         const ids = [...new Set(docs.map((d) => String(d.data().fonte.registro_id)))].filter((id) => idOk(id)).slice(0, 300);
-        const regs = ids.length ? (await db.getAll(...ids.map((id) => db.collection(modulo).doc(id)))).filter((s) => s.exists && s.data()?.organization_id === orgId && !restrito('consultas', s.data()!)) : [];
+        const regs = ids.length ? (await db.getAll(...ids.map((id) => db.collection(modulo).doc(id)))).filter((s) => s.exists && s.data()?.organization_id === orgId && !restrito(perfil.fonte, s.data()!)) : [];
         if (p.action === 'ensaio_candidatos') {
-            return { itens: regs.map((s) => ({ id: s.id, numero: numeroDe('consultas', s.data()!), titulo: String(s.data()!.matter_object || 'Consulta').slice(0, 200) })) };
+            return { itens: regs.map((s) => ({ id: s.id, numero: numeroDe(perfil.fonte, s.data()!), titulo: String(s.data()![perfil.objeto] || perfil.singular).slice(0, 200) })) };
         }
         const escolhidas = [...new Set((Array.isArray(p.registros) ? p.registros : []).map(idOk).filter(Boolean))];
         if (!escolhidas.length || escolhidas.length > M.MAX_ENSAIO) throw new HttpsError('invalid-argument', `Escolha de 1 a ${M.MAX_ENSAIO} consultas.`);
@@ -372,10 +375,10 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         for (const id of escolhidas) {
             const d = porId.get(id)!.data()!;
             let pedido: M.PedidoApoio;
-            try { pedido = M.pedidoLimpo({ contexto: M.contextoDoEnsaio(d), questoes: [], base: 'acervo', profundidade: cfg.profundidade }, cfg, false); } catch (e) { throw invalido(e); }
+            try { pedido = M.pedidoLimpo({ contexto: M.contextoDoEnsaio(d, perfil, numeroDe(perfil.fonte, d)), questoes: [], base: 'acervo', profundidade: cfg.profundidade }, cfg, false); } catch (e) { throw invalido(e); }
             const ref = col.doc();
             await ref.set({
-                organization_id: orgId, modulo, registro_id: id, numero: numeroDe('consultas', d), versao: 0, ensaio: true, status: 'na_fila', passo: 0,
+                organization_id: orgId, modulo, registro_id: id, numero: numeroDe(perfil.fonte, d), versao: 0, ensaio: true, status: 'na_fila', passo: 0,
                 pedido, restrita: false, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             });

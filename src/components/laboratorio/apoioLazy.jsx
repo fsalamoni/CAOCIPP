@@ -2,26 +2,34 @@ import React, { Suspense } from 'react';
 import { Bot } from 'lucide-react';
 import { useLabEstado } from './comum';
 
-// Função reservada: o código do pedido só é baixado no órgão concedido com a função ligada nas Consultas
-// (ou, no órgão concedido, quando a consulta já tem uma análise). docs/ANALISE_PRELIMINAR.md, seção 1.
+// Função reservada: o código do pedido só é baixado no órgão concedido com a função ligada no módulo
+// (ou, no órgão concedido, quando o registro já tem uma análise). docs/ANALISE_PRELIMINAR.md, seção 1.
 const Ficha = React.lazy(() => import('./PedidoApoio').then((m) => ({ default: m.ApoioNaFicha })));
 const Cadastro = React.lazy(() => import('./PedidoApoio').then((m) => ({ default: m.SecaoPedidoNoCadastro })));
 
-/** `apoio` só vem no estado do Laboratório quando o órgão tem a concessão. */
-export function useApoio(orgId) {
-    const apoio = useLabEstado(orgId).data?.apoio;
-    return { concedido: !!apoio, ligado: !!apoio?.modulos?.processes?.ligado };
-}
-export const useApoioLigado = (orgId) => useApoio(orgId).ligado;
+/** Etapa 8: o que muda nas telas de um módulo para outro (o servidor tem o par em shared/labApoio.ts). */
+export const PERFIL_APOIO = {
+    processes: { singular: 'consulta', plural: 'consultas', Singular: 'Consulta', Plural: 'Consultas', da: 'da consulta', nesta: 'nesta consulta', peca: 'minuta de parecer preliminar', Peca: 'Minuta de parecer preliminar', tipo: 'Parecer', objeto: 'matter_object', numero: (r) => r?.process_number },
+    expedientes: { singular: 'expediente', plural: 'expedientes', Singular: 'Expediente', Plural: 'Expedientes', da: 'do expediente', nesta: 'neste expediente', peca: 'minuta preliminar de resposta ou manifestação', Peca: 'Minuta preliminar de resposta', tipo: 'Ofício', objeto: 'object', numero: (r) => r?.expediente_number },
+    parcerias: { singular: 'parceria', plural: 'parcerias', Singular: 'Parceria', Plural: 'Parcerias', da: 'da parceria', nesta: 'nesta parceria', peca: 'minuta de parecer preliminar sobre a parceria', Peca: 'Minuta de parecer preliminar', tipo: 'Parecer', objeto: 'object', numero: (r) => r?.pgea || r?.partnership_number },
+};
+export const perfilApoio = (modulo) => PERFIL_APOIO[modulo] || PERFIL_APOIO.processes;
 
-export function ApoioNaFichaLazy({ organization, registro }) {
-    const { concedido, ligado } = useApoio(organization?.id);
+/** `apoio` só vem no estado do Laboratório quando o órgão tem a concessão. */
+export function useApoio(orgId, modulo = 'processes') {
+    const apoio = useLabEstado(orgId).data?.apoio;
+    return { concedido: !!apoio, ligado: !!apoio?.modulos?.[modulo]?.ligado };
+}
+export const useApoioLigado = (orgId, modulo = 'processes') => useApoio(orgId, modulo).ligado;
+
+export function ApoioNaFichaLazy({ organization, registro, modulo = 'processes' }) {
+    const { concedido, ligado } = useApoio(organization?.id, modulo);
     if (!ligado && !(concedido && registro?.ia_analise)) return null;
-    return <Suspense fallback={null}><Ficha organization={organization} registro={registro} /></Suspense>;
+    return <Suspense fallback={null}><Ficha organization={organization} registro={registro} modulo={modulo} /></Suspense>;
 }
 
 export function SecaoPedidoLazy(props) {
-    const ligado = useApoioLigado(props.orgId);
+    const ligado = useApoioLigado(props.orgId, props.modulo);
     if (!ligado) return null;
     return <Suspense fallback={null}><Cadastro {...props} /></Suspense>;
 }

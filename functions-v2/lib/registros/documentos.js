@@ -265,9 +265,9 @@ exports.registroDocumento = (0, https_1.onCall)(
             let a;
             if (p.assistente) {
                 const refA = db.collection('labApoio').doc((0, secretaria_1.texto)(p.assistente, 128));
-                a = m === 'processes' ? (await refA.get()).data() : undefined;
-                if (!a || a.organization_id !== orgId || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
-                    throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está pronta nesta consulta');
+                a = (await refA.get()).data();
+                if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                    throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está pronta neste registro');
                 }
                 const minuta = String(((_c = (await refA.collection('saidas').doc('minuta').get()).data()) === null || _c === void 0 ? void 0 : _c.texto) || '').trim();
                 if (!minuta)
