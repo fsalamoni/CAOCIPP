@@ -192,6 +192,52 @@ export function lerGerado(t: string, tipo: 'agente' | 'skill'): { nome: string; 
     } catch { return null; }
 }
 
+// ---------- A9: skill no padrão aberto (SKILL.md) ----------
+// Formato: cabeçalho YAML com `name` (minúsculas, números e hífens) e `description`, e o corpo em Markdown com as
+// instruções. O modelo de saída vai numa seção "## Modelo de saída". Só texto: scripts e arquivos ao lado do SKILL.md
+// de outros ecossistemas não são importados (nenhum código de fora roda no SIGO).
+
+const TITULO_SAIDA = '## Modelo de saída';
+const yamlValor = (v: string) => JSON.stringify(v.replace(/\s+/g, ' ').trim());
+
+export function skillParaMd(s: Skill): string {
+    return `---\nname: ${s.id.replace(/_/g, '-').slice(0, 64)}\ndescription: ${yamlValor(s.descricao || s.nome)}\nmetadata:\n  nome: ${yamlValor(s.nome)}\n  origem: SIGO Laboratório\n---\n\n# ${s.nome}\n\n${s.instrucoes.trim()}\n${s.modelo_saida.trim() ? `\n${TITULO_SAIDA}\n\n${s.modelo_saida.trim()}\n` : ''}`;
+}
+
+/** Lê um SKILL.md e devolve um pacote do Laboratório com uma skill (para `juntarPacote`, que a põe desligada). */
+export function pacoteDeSkillMd(md: unknown) {
+    const t = String(md ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    if (t.length > 60_000) throw new InvalidoPerso('SKILL.md grande demais (até 60 mil caracteres).');
+    const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(t);
+    if (!m) throw new InvalidoPerso('O arquivo não é um SKILL.md: falta o cabeçalho entre linhas "---" com name e description.');
+    const campos: Record<string, string> = {};
+    const linhas = m[1].split('\n');
+    for (let i = 0; i < linhas.length; i++) {
+        const c = /^([a-z_]+):\s*(.*)$/.exec(linhas[i]);
+        if (!c) continue;
+        let v = c[2].trim();
+        if (v === '>' || v === '|' || v === '>-' || v === '|-') { // bloco em várias linhas, recuado
+            const partes: string[] = [];
+            while (i + 1 < linhas.length && /^\s+\S/.test(linhas[i + 1])) partes.push(linhas[++i].trim());
+            v = partes.join(v.startsWith('|') ? '\n' : ' ');
+        } else if (/^".*"$/.test(v)) { try { v = JSON.parse(v); } catch { v = v.slice(1, -1); } } else if (/^'.*'$/.test(v)) v = v.slice(1, -1).replace(/''/g, "'");
+        campos[c[1]] = v;
+    }
+    const nomeMeta = /\n\s+nome:\s*"(.*)"/.exec(`\n${m[1]}`)?.[1];
+    if (!campos.name) throw new InvalidoPerso('O SKILL.md não tem "name" no cabeçalho.');
+    if (!campos.description) throw new InvalidoPerso('O SKILL.md não tem "description" no cabeçalho.');
+    let corpo = m[2].trim();
+    const titulo = /^# (.+)\n?/.exec(corpo);
+    if (titulo) corpo = corpo.slice(titulo[0].length).trim();
+    const k = corpo.indexOf(TITULO_SAIDA);
+    const instrucoes = (k >= 0 ? corpo.slice(0, k) : corpo).trim();
+    if (!instrucoes) throw new InvalidoPerso('O SKILL.md não tem instruções (o texto depois do cabeçalho).');
+    return {
+        formato: FORMATO_PACOTE, versao: 1, agentes: [], pipelines: [], perfis: [],
+        skills: [{ id: slug(campos.name), nome: linha(nomeMeta || titulo?.[1] || campos.name, 60), descricao: linha(campos.description, 300), instrucoes, modelo_saida: k >= 0 ? corpo.slice(k + TITULO_SAIDA.length).trim() : '', referencias: [], ativo: false }],
+    };
+}
+
 // ---------- Pacote entre órgãos ----------
 
 export const FORMATO_PACOTE = 'sigo-laboratorio-pacote';

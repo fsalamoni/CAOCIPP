@@ -18,13 +18,14 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 | 6 | IA do acervo | IA do acervo | Modelos que leem imagens, classificam e resumem, a taxonomia do órgão, a análise automática (ou só sob pedido) e a busca por sentido. |
 | 7 | Fontes internas (opcional) | Fontes internas | Regras que põem no acervo processos e registros dos módulos, por vínculo: nada é copiado, e cada pessoa só vê o que já vê no módulo. Sigilo restrito só entra com marcação expressa. |
 | 8 | Assistente | Assistente | Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. |
-| 9 | Agentes e skills (opcional) | Agentes e skills | Perfis prontos para tarefas do órgão (parecer, pesquisa, revisão). Copie da biblioteca da plataforma e ajuste. |
-| 10 | Ações do assistente (opcional) | Ações do assistente | Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático. |
-| 11 | Memória e retenção | Memória e retenção | O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas. |
-| 12 | Conectores (opcional) | Conectores | Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP, todos só de leitura. |
-| 13 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes. |
-| 14 | Agente na tela (opcional) | Agente na tela | Aparência do personagem, balão e em que páginas ele aparece. |
-| 15 | Atribuições | Atribuições especiais | Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver. |
+| 9 | Agentes e skills (opcional) | Agentes e skills | Perfis prontos para tarefas do órgão (parecer, pesquisa, revisão). Copie da biblioteca da plataforma e ajuste. "Escrever com IA" propõe as instruções para você revisar. Skills entram e saem no padrão aberto SKILL.md. |
+| 10 | Avaliação (recomendado) | Avaliação | Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros; nada muda sem Aplicar. |
+| 11 | Ações do assistente (opcional) | Ações do assistente | Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático. |
+| 12 | Memória e retenção | Memória e retenção | O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas. |
+| 13 | Conectores (opcional) | Conectores | Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura. |
+| 14 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes. |
+| 15 | Agente na tela (opcional) | Agente na tela | Aparência do personagem, balão e em que páginas ele aparece. |
+| 16 | Atribuições | Atribuições especiais | Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver. |
 
 ## 2. Antes de ligar
 

@@ -9,6 +9,7 @@ exports.finalDe = exports.OPS_CONECTORES = exports.LIMITES = exports.PROVEDORES_
 exports.dominioLimpo = dominioLimpo;
 exports.dominioPermitido = dominioPermitido;
 exports.configConectores = configConectores;
+exports.credenciaisOAuth = credenciaisOAuth;
 exports.urlServidor = urlServidor;
 exports.conectoresProntos = conectoresProntos;
 exports.operacoesConectores = operacoesConectores;
@@ -51,6 +52,8 @@ function configConectores(v) {
             ligado: bool((_l = v === null || v === void 0 ? void 0 : v.mcp) === null || _l === void 0 ? void 0 : _l.ligado),
             servidores: (Array.isArray((_m = v === null || v === void 0 ? void 0 : v.mcp) === null || _m === void 0 ? void 0 : _m.servidores) ? v.mcp.servidores : []).slice(0, exports.LIMITES.servidores).map((s, i) => ({
                 id: idMcp(s === null || s === void 0 ? void 0 : s.id, i), nome: txt(s === null || s === void 0 ? void 0 : s.nome, 80) || `Servidor ${i + 1}`, url: urlServidor(s === null || s === void 0 ? void 0 : s.url), final: txt(s === null || s === void 0 ? void 0 : s.final, 8),
+                auth: (s === null || s === void 0 ? void 0 : s.auth) === 'oauth' ? 'oauth' : 'token', token_url: (s === null || s === void 0 ? void 0 : s.token_url) ? urlServidor(s.token_url) : '',
+                escopo: txt(s === null || s === void 0 ? void 0 : s.escopo, 200).replace(/[^\w:./ -]+/g, ''),
                 ferramentas: (Array.isArray(s === null || s === void 0 ? void 0 : s.ferramentas) ? s.ferramentas : []).slice(0, exports.LIMITES.ferramentas_mcp).map((f) => ({
                     nome: txt(f === null || f === void 0 ? void 0 : f.nome, 80), descricao: txt(f === null || f === void 0 ? void 0 : f.descricao, 300), somente_leitura: bool(f === null || f === void 0 ? void 0 : f.somente_leitura),
                     // Só ferramenta de leitura é aprovada nesta etapa (as de escrita precisariam das três chaves da 6.14).
@@ -59,6 +62,11 @@ function configConectores(v) {
             })).filter((s, i, l) => s.url && l.findIndex((x) => x.id === s.id) === i),
         },
     };
+}
+/** A9: credenciais OAuth guardadas como "id_do_cliente:segredo" (o id não tem ":"). */
+function credenciaisOAuth(chave) {
+    const k = String(chave || '').indexOf(':');
+    return k > 0 && k < chave.length - 1 ? { id: chave.slice(0, k), segredo: chave.slice(k + 1) } : null;
 }
 /** Endereço de servidor MCP: https (http://127.0.0.1 só serve ao teste: fora do emulador a busca recusa http e IP interno). */
 function urlServidor(v) {

@@ -380,9 +380,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             return novas;
         };
         /** Agente do órgão: busca própria (se a ferramenta dele e a do perfil estiverem ligadas) e uma chamada com as instruções e skills dele. */
-        const rodarAgente = async (ag: P.Agente, tarefa: string, extra: string) => {
+        const rodarAgente = async (ag: P.Agente, tarefa: string, extra: string, buscarAntes = true) => {
             await ev('agente', `Agente ${ag.nome}: ${tarefa.slice(0, 200)}`);
-            if (ag.ferramentas.includes('acervo_buscar')) await buscar(tarefa.slice(0, 300), `Agente ${ag.nome}`);
+            if (buscarAntes && ag.ferramentas.includes('acervo_buscar')) await buscar(tarefa.slice(0, 300), `Agente ${ag.nome}`);
             const sks = perso.skills.filter((k) => k.ativo && ag.skills.includes(k.id));
             const texto = await chamarCom(ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`,
                 P.sistemaAgente(ag, sks), [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}` }], 1500);
@@ -612,6 +612,19 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 const ag = R.agentes.find((x) => x.id === acao.agente);
                 if (!ag) { await ev('aviso', `O agente "${acao.agente}" não está disponível neste perfil.`); continue; }
                 notas.push({ de: `Agente ${ag.nome}`, texto: await rodarAgente(ag, acao.tarefa, '') });
+                continue;
+            }
+            // A9: subagentes em paralelo — as buscas de cada um rodam antes, em ordem (a numeração das fontes não se
+            // embaralha); as chamadas aos modelos, ao mesmo tempo.
+            if (acao.acao === 'delegar_varios') {
+                const pares = acao.tarefas.map((t) => ({ t, ag: R.agentes.find((x) => x.id === t.agente) }));
+                for (const x of pares.filter((y) => !y.ag)) await ev('aviso', `O agente "${x.t.agente}" não está disponível neste perfil.`);
+                const ok = pares.filter((y): y is { t: typeof y.t; ag: P.Agente } => !!y.ag);
+                if (!ok.length) continue;
+                await ev('agente', `Em paralelo: ${ok.map((x) => x.ag.nome).join(', ')}.`);
+                for (const x of ok) if (x.ag.ferramentas.includes('acervo_buscar')) await buscar(x.t.tarefa.slice(0, 300), `Agente ${x.ag.nome}`);
+                const textos = await Promise.all(ok.map((x) => rodarAgente(x.ag, x.t.tarefa, '', false)));
+                ok.forEach((x, k) => notas.push({ de: `Agente ${x.ag.nome}`, texto: textos[k] }));
                 continue;
             }
             if (acao.acao === 'usar_skill') {
@@ -897,11 +910,17 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 }
             }
             if (p.action === 'perso_exportar') {
+                // A9: uma skill no padrão aberto (SKILL.md), para usar em outras ferramentas de IA.
+                if ((p as any).skill) {
+                    const s = perso.skills.find((x) => x.id === String((p as any).skill));
+                    if (!s) throw new P.InvalidoPerso('Skill não encontrada.');
+                    return { arquivo: { nome: 'SKILL.md', pasta: s.id, texto: P.skillParaMd(s) } };
+                }
                 return { pacote: P.pacoteDe(perso, String(org.name || 'Órgão')) };
             }
             if (p.action === 'perso_importar') {
-                const { perso: novo, relatorio } = P.juntarPacote(perso, p.pacote);
-                await gravar(novo, 'LABORATORIO_PACOTE_IMPORTADO', relatorio);
+                const { perso: novo, relatorio } = P.juntarPacote(perso, typeof (p as any).skill_md === 'string' ? P.pacoteDeSkillMd((p as any).skill_md) : p.pacote);
+                await gravar(novo, 'LABORATORIO_PACOTE_IMPORTADO', { ...relatorio, ...(typeof (p as any).skill_md === 'string' ? { formato: 'SKILL.md' } : {}) });
                 return { success: true, relatorio };
             }
             // biblioteca_copiar: itens escolhidos da biblioteca da plataforma, com o que eles usam.

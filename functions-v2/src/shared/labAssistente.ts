@@ -143,11 +143,15 @@ export function respostaIdentidade(i: Identidade): string {
 
 // ---------- Protocolo do orquestrador (JSON em texto) ----------
 
+/** A9: agentes chamados ao mesmo tempo numa delegação. */
+export const MAX_PARALELO = 3;
+
 export type AcaoOrq =
     | { acao: 'plano'; passos: string[] }
     | { acao: 'buscar_acervo'; consulta: string; passo?: number }
     | { acao: 'ler'; fonte: number; passo?: number }
     | { acao: 'delegar'; agente: string; tarefa: string; passo?: number }
+    | { acao: 'delegar_varios'; tarefas: Array<{ agente: string; tarefa: string }>; passo?: number }
     | { acao: 'usar_skill'; skill: string; passo?: number }
     | { acao: 'rodar_pipeline'; pipeline: string; entrada: string; passo?: number }
     | { acao: 'consultar'; ferramenta: string; args: Record<string, unknown>; passo?: number }
@@ -184,6 +188,13 @@ export function lerAcao(t: string): AcaoOrq | null {
         case 'delegar': {
             const agente = linha(o.agente, 48); const tarefa = linha(o.tarefa, 1000);
             return agente && tarefa ? { acao: 'delegar', agente, tarefa, ...passo } : null;
+        }
+        case 'delegar_varios': {
+            // A9: até 3 agentes ao mesmo tempo (tarefas independentes); repetidos e incompletos ficam de fora.
+            const vistos = new Set<string>();
+            const tarefas = (Array.isArray(o.tarefas) ? o.tarefas : []).map((x: any) => ({ agente: linha(x?.agente, 48), tarefa: linha(x?.tarefa, 1000) }))
+                .filter((x: { agente: string; tarefa: string }) => x.agente && x.tarefa && !vistos.has(x.agente) && vistos.add(x.agente)).slice(0, MAX_PARALELO);
+            return tarefas.length ? { acao: 'delegar_varios', tarefas, ...passo } : null;
         }
         case 'usar_skill': { const skill = linha(o.skill, 48); return skill ? { acao: 'usar_skill', skill, ...passo } : null; }
         case 'rodar_pipeline': {
@@ -225,6 +236,7 @@ export function sistemaOrquestrador(a: {
         a.acervo ? '{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão.' : 'O acervo está desligado: não há busca.',
         ler ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
         a.agentes?.length ? `{"acao":"delegar","agente":"id","tarefa":"o que o agente deve fazer"} — chama um agente do órgão; a nota dele vai ao redator. AGENTES DISPONÍVEIS:\n${lista(a.agentes)}` : '',
+        (a.agentes?.length || 0) > 1 ? `{"acao":"delegar_varios","tarefas":[{"agente":"id","tarefa":"..."},{"agente":"id","tarefa":"..."}]} — até ${MAX_PARALELO} agentes ao mesmo tempo, quando as tarefas não dependem uma da outra (mais rápido).` : '',
         a.skills?.length ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
         a.pipelines?.length ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         a.ferramentas?.length ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',

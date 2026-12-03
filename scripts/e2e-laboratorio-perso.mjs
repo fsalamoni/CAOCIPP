@@ -132,6 +132,18 @@ r = await perguntar('x', { perfil: 'enxuto', pipeline: 'resumo' });
 assert.equal(r.t.status, 'erro');
 assert.match(r.t.erro, /não está mais disponível/);
 
+// 5b) A9: subagentes em paralelo — com dois agentes no perfil, o orquestrador delega aos dois de uma vez; a nota de
+// cada um vai ao redator.
+await cv('perso_salvar', { perso: { ...perso,
+    agentes: [...perso.agentes, { id: 'revisor', nome: 'Revisor', descricao: 'Revisa a forma', instrucoes: 'Revise a forma.', modelos: [M], ferramentas: [], skills: [] }],
+    perfis: [{ ...perso.perfis[0], agentes: ['analista', 'revisor'] }, perso.perfis[1]] } });
+r = await perguntar('contratos de merenda em paralelo', { perfil: 'completo', esforco: 'pesquisa' });
+assert.equal(r.t.status, 'concluido', r.t.erro);
+assert.ok(r.ev.some((x) => x.tipo === 'agente' && x.texto === 'Em paralelo: Analista de Contratos, Revisor.'), 'delegação em paralelo');
+assert.ok(r.ev.some((x) => x.tipo === 'chamada' && /^Agente Revisor:/.test(x.texto)), 'o revisor foi chamado');
+assert.match(r.t.resposta, /As notas dos agentes foram consideradas/);
+await cv('perso_salvar', { perso });
+
 // 6) Pacote: exporta sem modelos nem documentos; importa com ids novos, desligado.
 const { pacote } = await cv('perso_exportar');
 assert.deepEqual([pacote.formato, pacote.agentes[0].modelos, pacote.skills[0].referencias], ['sigo-laboratorio-pacote', [], []]);
@@ -142,6 +154,21 @@ ob = await cv('perso_obter');
 const agImp = ob.perso.agentes.find((a) => a.id === 'analista-importado');
 assert.equal(agImp.ativo, false);
 assert.equal(ob.perso.pipelines.find((x) => x.id === 'resumo-importado').passos[1].agente, 'analista-importado');
+// A9: skill no padrão aberto — baixa o SKILL.md e importa de volta (desligada, id novo); arquivo ruim é recusado.
+const skId = pacote.skills[0].id;
+const { arquivo: md } = await cv('perso_exportar', { skill: skId });
+assert.equal(md.nome, 'SKILL.md');
+assert.match(md.texto, new RegExp(`^---\\nname: ${skId}\\ndescription: `));
+await recusa(cv('perso_importar', { skill_md: '# sem cabeçalho' }), /cabeçalho/);
+await recusa(cv('perso_exportar', { skill: 'nao-existe' }), /não encontrada/);
+const antesSk = (await cv('perso_obter')).perso.skills.length;
+imp = await cv('perso_importar', { skill_md: md.texto });
+assert.deepEqual(imp.relatorio, { agentes: 0, skills: 1, pipelines: 0, perfis: 0 });
+ob = await cv('perso_obter');
+assert.equal(ob.perso.skills.length, antesSk + 1);
+assert.equal(ob.perso.skills.at(-1).ativo, false);
+assert.equal(ob.perso.skills.at(-1).instrucoes, ob.perso.skills.find((s) => s.id === skId).instrucoes);
+assert.ok((await db.collection('auditLogs').where('details.formato', '==', 'SKILL.md').get()).size === 1);
 // 7) Biblioteca: copiar um pipeline traz o agente e a skill de que ele depende.
 imp = await cv('biblioteca_copiar', { itens: { pipelines: ['oficio-revisado'] } });
 assert.deepEqual(imp.relatorio, { agentes: 1, skills: 1, pipelines: 1, perfis: 0 });
@@ -185,6 +212,7 @@ try {
     await foto(page, 'agentes');
     // Nova skill pela tela, com documento de referência buscado no acervo.
     await page.getByRole('tab', { name: /^Skills \(/ }).click();
+    await page.getByRole('button', { name: /^Baixar SKILL.md de / }).first().waitFor();
     await page.locator('#perso-novo-skills').click();
     await page.locator('#perso-nome').fill('Checklist de improbidade');
     await page.locator('#perso-descricao').fill('Ao analisar improbidade');
