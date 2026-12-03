@@ -44,8 +44,11 @@ type Dados = Record<string, any>;
 
 interface Pedido {
     organizationId?: string;
-    action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'estimar' | 'pedir' | 'obter' | 'rodar' | 'cancelar' | 'retomar';
+    action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'formulario' | 'estimar' | 'pedir' | 'obter' | 'rodar' | 'cancelar' | 'retomar';
     docs?: unknown;
+    /** Estimar no cadastro: a consulta vai ter restrição de acesso? Quantos arquivos vão anexados? */
+    restrita?: boolean;
+    anexos_qtd?: number;
     config?: unknown;
     registroId?: string;
     id?: string;
@@ -136,12 +139,37 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         return cfgAs;
     };
 
+    // Etapa 5: o que a tela do pedido precisa saber (cadastro e ficha). Quem não pode pedir recebe só `pode: false`.
+    if (p.action === 'formulario') {
+        if (!(await podePedirAqui())) return { pode: false };
+        const [cfgAs, mesSnap, colecoes] = await Promise.all([
+            lerConfigAssistente(db, orgId),
+            db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get(),
+            cfg.colecoes.length ? db.getAll(...cfg.colecoes.map((id) => db.collection(COL_COLECOES).doc(id))) : Promise.resolve([]),
+        ]);
+        const impedimento = c.bloqueio || motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid)
+            || (!pronto(cfgAs) ? 'O assistente do órgão não está configurado. Avise quem configura o Laboratório.' : null)
+            || ((Number(mesSnap.data()?.custo_brl) || 0) >= cfg.teto_mes_brl ? 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.' : null);
+        return {
+            pode: true, impedimento,
+            bases: A.BASES.filter((b) => b === 'acervo' || (b === 'acervo_geral' && cfg.permitir_geral) || (b === 'acervo_web' && cfg.permitir_web)).map((b) => ({ id: b, nome: A.NOME_BASE[b] })),
+            base_padrao: cfg.base_padrao, profundidade: cfg.profundidade, teto_brl: cfg.teto_analise_brl,
+            colecoes: colecoes.filter((s) => s.exists && s.data()?.organization_id === orgId).map((s) => ({ id: s.id, nome: String(s.data()!.nome || 'Coleção') })),
+            limites: M.LIMITES_PEDIDO,
+        };
+    }
+
     if (p.action === 'estimar' || p.action === 'pedir') {
         if (!(await podePedirAqui())) throw new HttpsError('permission-denied', 'Você não está entre as pessoas que podem pedir a análise preliminar.');
-        const reg = await registro(p.registroId);
-        const d = reg.data() || {};
+        // Estimar no cadastro: a consulta ainda não existe (a tela diz se ela terá restrição).
+        const reg = p.action === 'estimar' && !p.registroId ? null : await registro(p.registroId);
+        const d = reg ? reg.data() || {} : { access_restriction: p.restrita === true ? 'Sim' : '' };
         let pedido: M.PedidoApoio;
         try { pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && restrito('consultas', d)); } catch (e) { throw invalido(e); }
+        if (reg && pedido.anexos.length) {
+            const docs = await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id)));
+            if (docs.some((s) => !s.exists || s.data()?.papel !== 'anexo' || s.data()?.excluido)) throw new HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo desta consulta.');
+        }
         const cfgAs = await modelosAs();
         if (p.action === 'estimar') {
             const [cat, cotacao] = await Promise.all([modelosDoOrgao(db, orgId), dolar(db)]);
@@ -150,7 +178,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
             const estimado = M.estimarApoioBrl(
-                { contexto: pedido.contexto.length + 2000, questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
+                { contexto: pedido.contexto.length + 2000 + 8000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
                 { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao,
             );
             return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito('consultas', d) || pedido.incluir_restritos, base: pedido.base };
@@ -163,11 +191,11 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const ref = col.doc();
         const a = await db.runTransaction(async (tx) => {
             // Uma análise em andamento por consulta.
-            const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data());
+            const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg!.id))).docs.map((x) => x.data());
             if (anteriores.some((x) => M.ATIVOS.includes(x.status))) throw new HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
-                organization_id: orgId, modulo, registro_id: reg.id, numero: numeroDe('consultas', d), versao, status: 'na_fila', passo: 0,
+                organization_id: orgId, modulo, registro_id: reg!.id, numero: numeroDe('consultas', d), versao, status: 'na_fila', passo: 0,
                 pedido, restrita: restrito('consultas', d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             };
@@ -178,7 +206,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         await historicoDoRegistro(db, a, uid, nome, `Análise preliminar do assistente pedida por ${nome} (versão ${a.versao})`);
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_PEDIDA',
-            details: { analise: ref.id, registro: reg.id, versao: a.versao, base: pedido.base, questoes: pedido.questoes.length, profundidade: pedido.profundidade, restrita: a.restrita },
+            details: { analise: ref.id, registro: reg!.id, versao: a.versao, base: pedido.base, questoes: pedido.questoes.length, profundidade: pedido.profundidade, restrita: a.restrita },
             timestamp: FieldValue.serverTimestamp(),
         });
         return { id: ref.id, versao: a.versao };
@@ -194,6 +222,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             const { em: _em, ...resto } = s.data();
             // O texto lido de cada ficha fica no servidor (pode ser longo); a tela mostra resumo, pontos e trechos.
             if (s.id === 'fichas') resto.fichas = (resto.fichas || []).map(({ texto: _t, ...f }: Dados) => f);
+            if (s.id === 'preparo') resto.anexos = (resto.anexos || []).map(({ texto: _t, ...m }: Dados) => m);
             if (s.id === 'estilo') resto.modelos = (resto.modelos || []).map(({ texto: _t, ...m }: Dados) => m);
             return [s.id, resto];
         })) : null;

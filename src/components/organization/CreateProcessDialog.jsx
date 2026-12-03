@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import MatterCategorySelect from './MatterCategorySelect';
 import { useAuth } from '@/lib/FirebaseAuthContext';
@@ -42,6 +42,7 @@ import { logger } from '@/utils/logger';
 import { RS_CITIES } from '@/utils/cities';
 import VerificacaoNumeroPgea from './VerificacaoNumeroPgea';
 import NovoAditivoDialog from './NovoAditivoDialog';
+import { SecaoPedidoLazy } from '@/components/laboratorio/apoioLazy';
 
 export default function CreateProcessDialog({ open, setOpen, organization, members, onSuccess }) {
   const { user } = useAuth();
@@ -50,6 +51,9 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
   const [numeroEstado, setNumeroEstado] = useState('vazio');
   // Número que já existe: "Criar aditivo" fecha o cadastro e abre o aditivo daquele procedimento.
   const [aditivoDe, setAditivoDe] = useState(null);
+  // Análise preliminar (função reservada): { falta, enviar } quando a seção está aberta.
+  const [pedidoApoio, setPedidoApoio] = useState(null);
+  useEffect(() => { if (!open) setPedidoApoio(null); }, [open]);
   const [formData, setFormData] = useState({
     process_number: '',
     consultant: '',
@@ -82,6 +86,7 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (pedidoApoio?.falta) { toast.error(pedidoApoio.falta); return; }
 
     try {
       setIsCreating(true);
@@ -102,9 +107,16 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
         responsibleUserName: formData.responsible_user_name || null
       };
 
-      await createProcess(mappedData);
+      const criada = await createProcess(mappedData);
 
       toast.success('Consulta criada com sucesso!');
+      // A consulta já existe: se o pedido falhar, ela fica e a tela diz por quê (dá para pedir de novo pela ficha).
+      if (pedidoApoio && criada?.processId) {
+        const r = await pedidoApoio.enviar(criada.processId);
+        r.avisos.forEach((a) => toast.warning(a));
+        if (r.ok) toast.success('Análise preliminar pedida. Você recebe um aviso no sino quando ficar pronta.');
+        else toast.error(`A análise preliminar não começou: ${r.motivo} Peça de novo pela ficha da consulta.`, { duration: 10000 });
+      }
       setOpen(false);
       resetForm();
       if (onSuccess) onSuccess();
@@ -302,6 +314,8 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
             />
           </div>
 
+          {open && <SecaoPedidoLazy orgId={organization?.id} objeto={formData.matter_object} onPedido={setPedidoApoio} />}
+
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancelar
@@ -316,7 +330,7 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Criando...
                 </>
-              ) : numeroEstado === 'existe' ? 'Criar mesmo assim' : 'Criar Consulta'}
+              ) : numeroEstado === 'existe' ? 'Criar mesmo assim' : pedidoApoio ? 'Cadastrar e pedir análise' : 'Criar Consulta'}
             </Button>
           </div>
         </form>

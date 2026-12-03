@@ -2,6 +2,7 @@ import ProcedimentosVinculados from './ProcedimentosVinculados';
 import SeloVinculo from './SeloVinculo';
 import ProcessosVinculados from '@/components/secretaria/ProcessosVinculados';
 import { registroDe } from '@/lib/registrosModulos';
+import { ApoioNaFichaLazy } from '@/components/laboratorio/apoioLazy';
 import React from 'react';
 import {
     Sheet,
@@ -167,6 +168,8 @@ export default function ProcessDetailSheet({ process, open, onClose, onEdit, get
                             <DetailItem icon={User} label="Assessor Responsável" value={field('responsible_user_name')} />
                         )}
                     </Section>
+
+                    <ApoioNaFichaLazy organization={organization} registro={process} />
 
                     {/* Timeline do Workflow */}
                     <Section title={process.aditivo_de ? `Linha do tempo do aditivo ${process.aditivo_numero}` : (Number(process.aditivos_count) > 0 ? 'Linha do tempo do original' : 'Timeline do Processo')}>

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createProcess = void 0;
 const admin = require("firebase-admin");
+const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const status_1 = require("../shared/status");
 const normalization_1 = require("../shared/normalization");
@@ -66,8 +67,8 @@ exports.createProcess = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
         network_folder: data.networkFolder || '',
         decision: data.decision || '',
         created_by: userId,
-        created_at: admin.firestore.FieldValue.serverTimestamp(),
-        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        created_at: firestore_1.FieldValue.serverTimestamp(),
+        updated_at: firestore_1.FieldValue.serverTimestamp(),
         activity_log: [{
                 date: logDate,
                 time: logTime,
@@ -90,15 +91,15 @@ exports.createProcess = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
             action: 'Processo criado manualmente',
             timestamp: now.toISOString(),
         };
-        await processRef.collection('history').doc((0, history_1.historyEntryId)(createEntry)).set(Object.assign(Object.assign({}, createEntry), { created_at: admin.firestore.FieldValue.serverTimestamp() }));
+        await processRef.collection('history').doc((0, history_1.historyEntryId)(createEntry)).set(Object.assign(Object.assign({}, createEntry), { created_at: firestore_1.FieldValue.serverTimestamp() }));
     }
     catch (histErr) {
         console.error('[history dual-write] process create', processRef.id, histErr);
     }
     // 4. Update stats
     await db.collection('organizations').doc(organizationId).update({
-        'stats.processes_count': admin.firestore.FieldValue.increment(1),
-        'stats.active_processes': admin.firestore.FieldValue.increment(1)
+        'stats.processes_count': firestore_1.FieldValue.increment(1),
+        'stats.active_processes': firestore_1.FieldValue.increment(1)
     });
     // Webhooks de integração externa (flag `outbound_webhooks`).
     if (data.urgencyRequest) {
@@ -116,7 +117,7 @@ exports.createProcess = (0, https_1.onCall)({ region: 'southamerica-east1' }, as
         user_name: request.auth.token.name || '',
         action: 'CREATE_PROCESS',
         details: { process_number: processNumber, process_id: processRef.id },
-        timestamp: admin.firestore.FieldValue.serverTimestamp()
+        timestamp: firestore_1.FieldValue.serverTimestamp()
     });
     return { success: true, processId: processRef.id };
 });

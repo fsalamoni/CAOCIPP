@@ -76,7 +76,7 @@ const invalido = (e) => {
 };
 /** Etapa 2: pedir, estimar, rodar, ver, cancelar e retomar a análise de um registro. */
 async function acoesDaAnalise(db, c) {
-    var _a;
+    var _a, _b;
     const { p, orgId, uid, nome, cfg } = c;
     const modulo = 'processes';
     if (!cfg.modulos[modulo].ligado)
@@ -120,17 +120,43 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('failed-precondition', 'O assistente do órgão não está configurado (faltam os modelos do orquestrador e do redator). Avise quem configura o Laboratório.');
         return cfgAs;
     };
+    // Etapa 5: o que a tela do pedido precisa saber (cadastro e ficha). Quem não pode pedir recebe só `pode: false`.
+    if (p.action === 'formulario') {
+        if (!(await podePedirAqui()))
+            return { pode: false };
+        const [cfgAs, mesSnap, colecoes] = await Promise.all([
+            (0, assistente_1.lerConfigAssistente)(db, orgId),
+            db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get(),
+            cfg.colecoes.length ? db.getAll(...cfg.colecoes.map((id) => db.collection(acervoDados_1.COL_COLECOES).doc(id))) : Promise.resolve([]),
+        ]);
+        const impedimento = c.bloqueio || (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid)
+            || (!(0, labAssistente_1.pronto)(cfgAs) ? 'O assistente do órgão não está configurado. Avise quem configura o Laboratório.' : null)
+            || ((Number((_a = mesSnap.data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0) >= cfg.teto_mes_brl ? 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.' : null);
+        return {
+            pode: true, impedimento,
+            bases: A.BASES.filter((b) => b === 'acervo' || (b === 'acervo_geral' && cfg.permitir_geral) || (b === 'acervo_web' && cfg.permitir_web)).map((b) => ({ id: b, nome: A.NOME_BASE[b] })),
+            base_padrao: cfg.base_padrao, profundidade: cfg.profundidade, teto_brl: cfg.teto_analise_brl,
+            colecoes: colecoes.filter((s) => { var _a; return s.exists && ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId; }).map((s) => ({ id: s.id, nome: String(s.data().nome || 'Coleção') })),
+            limites: M.LIMITES_PEDIDO,
+        };
+    }
     if (p.action === 'estimar' || p.action === 'pedir') {
         if (!(await podePedirAqui()))
             throw new https_1.HttpsError('permission-denied', 'Você não está entre as pessoas que podem pedir a análise preliminar.');
-        const reg = await registro(p.registroId);
-        const d = reg.data() || {};
+        // Estimar no cadastro: a consulta ainda não existe (a tela diz se ela terá restrição).
+        const reg = p.action === 'estimar' && !p.registroId ? null : await registro(p.registroId);
+        const d = reg ? reg.data() || {} : { access_restriction: p.restrita === true ? 'Sim' : '' };
         let pedido;
         try {
             pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)('consultas', d));
         }
         catch (e) {
             throw invalido(e);
+        }
+        if (reg && pedido.anexos.length) {
+            const docs = await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id)));
+            if (docs.some((s) => { var _a, _b; return !s.exists || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.papel) !== 'anexo' || ((_b = s.data()) === null || _b === void 0 ? void 0 : _b.excluido); }))
+                throw new https_1.HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo desta consulta.');
         }
         const cfgAs = await modelosAs();
         if (p.action === 'estimar') {
@@ -139,7 +165,7 @@ async function acoesDaAnalise(db, c) {
                 const m = l[0] && cat.find((x) => x.provedor === l[0].provedor && x.id === l[0].modelo);
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
-            const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000, questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
+            const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000 + 8000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
             return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)('consultas', d) || pedido.incluir_restritos, base: pedido.base };
         }
         if (c.bloqueio)
@@ -147,7 +173,7 @@ async function acoesDaAnalise(db, c) {
         const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
-        const mes = Number((_a = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0;
+        const mes = Number((_b = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _b === void 0 ? void 0 : _b.custo_brl) || 0;
         if (mes >= cfg.teto_mes_brl)
             throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
         const ref = col.doc();
@@ -187,6 +213,11 @@ async function acoesDaAnalise(db, c) {
                 resto.fichas = (resto.fichas || []).map((_a) => {
                     var { texto: _t } = _a, f = __rest(_a, ["texto"]);
                     return f;
+                });
+            if (s.id === 'preparo')
+                resto.anexos = (resto.anexos || []).map((_a) => {
+                    var { texto: _t } = _a, m = __rest(_a, ["texto"]);
+                    return m;
                 });
             if (s.id === 'estilo')
                 resto.modelos = (resto.modelos || []).map((_a) => {

@@ -18,7 +18,7 @@ export const NOME_STATUS: Record<StatusApoio, string> = {
     erro: 'Erro', cancelada: 'Cancelada',
 };
 
-export const LIMITES_PEDIDO = Object.freeze({ contexto_min: 30, contexto: 8000, questoes: 10, questao: 1000 });
+export const LIMITES_PEDIDO = Object.freeze({ contexto_min: 30, contexto: 8000, questoes: 10, questao: 1000, anexos: 5 });
 /** Tentativas por passo quando o provedor falha de forma temporária (depois, erro). */
 export const MAX_TENTATIVAS = 3;
 /** Parte do teto guardada para a minuta e a conferência: passou disso, a pesquisa para e a minuta sai "parcial". */
@@ -34,6 +34,8 @@ export interface PedidoApoio {
     /** T6: entram também consultas e documentos restritos que quem pede vê (marcação expressa); a análise fica restrita. */
     incluir_restritos: boolean;
     profundidade: 'padrao' | 'profunda';
+    /** Anexos do próprio registro (Documentos da consulta, papel "anexo") que vão ao assistente com o contexto. */
+    anexos: string[];
 }
 
 const linhaLimpa = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -56,7 +58,9 @@ export function pedidoLimpo(v: any, c: ConfigApoio, consultaRestrita: boolean): 
     if (colecoes.length > 10) throw new InvalidoApoio('Até 10 coleções.');
     const confirmo_restrita = v.confirmo_restrita === true;
     if (consultaRestrita && !confirmo_restrita) throw new InvalidoApoio('Esta consulta tem restrição de acesso: confirme o envio ao assistente.');
-    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+    const anexos = Array.isArray(v.anexos) ? [...new Set(v.anexos.filter((x: unknown) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))] as string[] : [];
+    if (anexos.length > LIMITES_PEDIDO.anexos) throw new InvalidoApoio(`Até ${LIMITES_PEDIDO.anexos} documentos anexos.`);
+    return { anexos, contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
 }
 
 export interface QuemVe {
@@ -121,12 +125,18 @@ export const SISTEMA_ENTENDIMENTO = [
     'palavras_chave: até 8 termos para achar consultas parecidas (objeto, assunto, instituto jurídico). normas: leis, artigos e atos citados no contexto. lacunas: dados que faltam para responder.',
 ].join('\n');
 
-export function pedidoEntendimento(consulta: string, p: PedidoApoio): string {
+export function pedidoEntendimento(consulta: string, p: PedidoApoio, anexos: Array<{ titulo: string; texto: string }> = []): string {
     return [
         `CONSULTA (cadastro):\n${emDocumento('consulta', 'modulo', consulta)}`,
         `CONTEXTO DADO POR QUEM PEDIU:\n${emDocumento('contexto', 'anexo', p.contexto)}`,
+        blocoAnexos(anexos, 3000),
         `QUESTÕES DE QUEM PEDIU:\n${p.questoes.length ? p.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') : '(nenhuma: deduza do contexto)'}`,
-    ].join('\n\n');
+    ].filter(Boolean).join('\n\n');
+}
+
+/** Documentos anexados à consulta (fatos do caso, não fontes do acervo: não levam [N]). */
+export function blocoAnexos(anexos: Array<{ titulo: string; texto: string }>, max: number): string {
+    return anexos.length ? `DOCUMENTOS ANEXADOS À CONSULTA (fatos do caso; não são fonte do acervo, não cite [N] deles):\n${anexos.map((a, i) => emDocumento(`anexo ${i + 1}`, 'anexo', `${a.titulo}\n${a.texto.slice(0, max)}`)).join('\n')}` : '';
 }
 
 export interface Entendimento { materia: string; resumo: string; questoes: string[]; palavras_chave: string[]; normas: string[]; lacunas: string[] }
@@ -305,7 +315,7 @@ export function sistemaMinuta(base: BaseApoio, guia: string): string {
         REGRA_DADOS,
         BASE_TEXTO[base],
         'FIDELIDADE: reaproveite as palavras exatas das fontes. Quando uma fonte já diz o que precisa ser dito, transcreva entre aspas, com o número [N] logo depois. Paráfrase também leva [N].',
-        'Toda afirmação de fato, norma ou entendimento leva [N] de uma fonte. Onde falta dado da consulta, escreva [COMPLETAR: o que falta]. Nunca invente número de processo, data, artigo ou nome.',
+        'Toda afirmação de fato, norma ou entendimento leva [N] de uma fonte; fato do caso tirado de um documento anexado à consulta leva (anexo K). Onde falta dado da consulta, escreva [COMPLETAR: o que falta]. Nunca invente número de processo, data, artigo ou nome.',
         'ESTILO: escreva como os membros do órgão escrevem nos MODELOS DE ESTILO (estrutura, tratamento, fecho, tamanho das frases). Os modelos não são fonte: não cite [N] deles nem copie fatos deles.',
         guia ? `GUIA DE ESTILO DO ÓRGÃO:\n${guia}` : '',
         'Estrutura padrão, se os modelos não mostrarem outra: EMENTA; I. RELATÓRIO; II. ANÁLISE (uma parte por questão); III. CONCLUSÃO. Comece pela palavra "MINUTA".',

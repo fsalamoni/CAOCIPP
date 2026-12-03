@@ -16,7 +16,7 @@ Este documento descreve **o que existe hoje**.
 | 2. Motor em passos (fila, retomada, tetos, estimativa), só no servidor | **no ar** (seção 6) |
 | 3. Consultas semelhantes (busca híbrida e estruturada, cache das fichas, acesso do grupo) | **no ar** (seção 6) |
 | 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | **no ar** (seções 3 e 6) |
-| 5. Tela do pedido (cadastro, ficha, aditivo) | a fazer |
+| 5. Tela do pedido (cadastro, ficha) | **no ar** (seção 7) |
 | 6. Tela do resultado (ficha, Painel, sino, versões, levar ao editor) | a fazer |
 | 7. Ensaio com consultas já respondidas e qualidade | a fazer |
 | 8. Expedientes e Parcerias | a fazer |
@@ -105,7 +105,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seção 6): `estimar`, `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
 | `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
@@ -119,7 +119,8 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   (bloco no `estado`). O provedor simulado do emulador (`motor.ts`) responde aos quatro passos com IA e ao guia de
   estilo; `ASPAS-FALSAS` no contexto faz a minuta simulada trazer uma citação inventada, para testar a T10.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
-  (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional).
+  (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional),
+  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha; seção 7).
 - E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
   validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
@@ -128,6 +129,9 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   deixada de fora com aviso e incluída com a marcação, fichas reaproveitadas do cache. Etapa 4: o parecer da
   semelhante vira modelo de estilo, candidatos a documento de estilo, *Gerar guia* (permissão, não grava, auditoria,
   uso), documento fixado antes da semelhante, citação inventada entre aspas achada e corrigida numa reescrita.
+  Etapa 5: `formulario` (quem não pede recebe só `pode: false`), estimativa no cadastro (anexos pesam), anexo que não é
+  da consulta recusado, texto do anexo na análise; telas: *Nova Consulta* com o pedido (contexto do objeto,
+  estimativa, *Cadastrar e pedir análise*), pedido pela ficha, escuro e celular sem rolagem lateral.
 
 ## 6. O motor (etapa 2)
 
@@ -137,7 +141,7 @@ A análise é `labApoio/{id}` (coleção só das Functions; sem regra no Firesto
 |---|---|
 | `organization_id`, `modulo` (`processes`), `registro_id`, `numero`, `versao` | de qual consulta e qual versão (1, 2, 3…; uma em andamento por consulta) |
 | `status` | `na_fila`, `rodando`, `parada`, `concluida`, `concluida_aviso`, `erro`, `cancelada` |
-| `pedido` | contexto (30 a 8.000 caracteres), questões (até 10), base, coleções, `confirmo_restrita`, `incluir_restritos`, profundidade |
+| `pedido` | contexto (30 a 8.000 caracteres), questões (até 10), base, coleções, `confirmo_restrita`, `incluir_restritos`, profundidade, `anexos` (até 5 ids de documentos da própria consulta com papel "anexo"; o servidor confere ao pedir) |
 | `passo` | próximo passo a rodar (0 a 10); a saída de cada passo fica em `labApoio/{id}/saidas/{passo}` |
 | `por`, `por_nome` | quem pediu (as chamadas de IA saem em nome dela: orçamento do órgão e cota da pessoa) |
 | `restrita` | a consulta tem restrição de acesso ou o pedido marcou `incluir_restritos`: a análise só aparece para quem pediu, o responsável e quem configura |
@@ -151,7 +155,7 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 
 | Passo | O que faz | IA |
 |---|---|---|
-| `preparo` | lê a capa da consulta (`capaDe`) e se ela é restrita | não |
+| `preparo` | lê a capa da consulta (`capaDe`), se ela é restrita e o texto dos anexos pedidos (`textoDoDocumento`, até 12 mil caracteres cada; anexo sumido ou sem texto vira aviso). Os anexos entram no entendimento e na minuta como fatos do caso, citados "(anexo K)", nunca como fonte `[N]`; o texto fica no servidor | não |
 | `entendimento` | matéria, resumo, questões, palavras-chave, normas e lacunas (JSON) | orquestrador |
 | `semelhantes` | junta, por RRF, até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave; palavras + sentido, com o acesso de quem pediu, só itens da fonte interna de Consultas) e a **busca estruturada** nas consultas do órgão (palavras da matéria, das palavras-chave e do objeto atual no objeto de cada consulta, com prefixo de 5 letras; mesma categoria de matéria soma; até 3.000 consultas lidas). Agrupa por consulta; tira a própria; respeita o período; restrita só com a marcação (senão avisa quantas ficaram de fora); até `max_semelhantes`. Cada item diz `no_acervo` | não (a reordenação do acervo, se ligada, sim) |
 | `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache` | pesquisador (reserva: orquestrador) |
@@ -196,7 +200,29 @@ pediu. Histórico da consulta: pedida, concluída, cancelada. Auditoria: `ANALIS
   Análise `restrita`: só os três primeiros. Quem não vê recebe a lista vazia ("não encontrada" para uma análise).
 - **Cancela e retoma**: quem pediu ou quem configura.
 
-**Limites conhecidos:** sem anexos no pedido; sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
+## 7. A tela do pedido (etapa 5)
+
+Código em `src/components/laboratorio/PedidoApoio.jsx`, baixado sob demanda por `apoioLazy.jsx` só quando o
+`estado` do Laboratório traz a função ligada nas Consultas (ou a consulta já tem análise). Nada aparece para quem
+não está em "quem pede" (`formulario` devolve `pode: false`).
+
+- **Nova Consulta** (`CreateProcessDialog.jsx`): seção recolhida no fim, *Pedir análise preliminar ao assistente*.
+  Aberta: contexto (começa com o objeto da consulta e o acompanha até a pessoa mexer), questões (uma por linha),
+  arquivos (até 5, mesmos tipos e limite do envio de documentos), base, opções avançadas (profundidade, coleções,
+  incluir restritos) e a estimativa ao vivo com o teto. O botão vira *Cadastrar e pedir análise*. A consulta é
+  criada primeiro; os arquivos entram como anexos dela (Documentos, ação `upload`, que exige a atribuição de
+  redigir e fase de elaboração) e depois sai o pedido. O que falhar (anexo, orçamento, modelo) aparece em aviso, a
+  consulta fica criada e o pedido pode ser refeito pela ficha.
+- **Ficha da consulta** (`ProcessDetailSheet.jsx`): bloco *Análise preliminar do assistente* com a situação da
+  última versão (`ia_analise`) e *Pedir análise preliminar* / *Pedir nova versão* (fora de andamento), que abre o
+  mesmo formulário; ali os anexos são escolhidos entre os anexos já na consulta. Consulta com restrição de acesso
+  pede a marcação "Confirmo enviá-la ao assistente".
+- Depois de pedir, a tela já chama `rodar` (sem esperar); se a tela fechar, a rotina continua. O resultado completo
+  na consulta chega na etapa 6.
+
+**Limites conhecidos:** a Nova Consulta não tem o campo de restrição de acesso (vem na edição), então a marcação de
+restrita só aparece na ficha; anexo enviado no cadastro depende da regra de Documentos das Consultas (sem ela, a
+análise segue sem o arquivo e avisa); sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
 conhecimento geral"); a busca estruturada é por sobreposição de palavras (sinônimos ficam com a busca por sentido do
 acervo, quando ligada) e lê até 3.000 consultas; Consultas não têm aditivos no SIGO, então o agrupamento é por
-consulta; ainda sem tela de pedido e de resultado (etapas 5 e 6).
+consulta; o resultado completo na consulta chega na etapa 6.
