@@ -378,6 +378,24 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const comFonte = pedido.includes('[1] ');
             return responder(`ACHADOS:\n- ${nota}\nLACUNAS:\n- ${comFonte ? 'nenhuma' : 'não há fontes do acervo para esta tarefa'}\nCONFIANÇA: ${comFonte ? 'alta' : 'baixa'}, resposta simulada.`);
         }
+        // Análise preliminar (função reservada): entendimento, ficha (trecho copiado do texto lido), questões e minuta citando [1].
+        if (sistema.includes('ANÁLISE PRELIMINAR · ENTENDIMENTO')) {
+            const qs = [...pedido.matchAll(/^\d+\. (.+)$/gm)].map((m) => m[1]);
+            return responder(JSON.stringify({ materia: 'Contrato emergencial de transporte escolar', resumo: 'Consulta sobre prorrogação de contrato emergencial.', questoes: qs.length ? qs : ['Pode prorrogar o contrato emergencial?'], palavras_chave: ['prorrogação', 'contrato emergencial', 'transporte escolar'], normas: ['Lei 14.133/2021, art. 75, VIII'], lacunas: [] }));
+        }
+        if (sistema.includes('ANÁLISE PRELIMINAR · FICHA')) {
+            const linha = /\[p\. (\d+)\]\n([^\n]{20,})/.exec(pedido);
+            const trecho = linha ? linha[2].slice(0, 80) : '';
+            return responder(JSON.stringify({ resumo: 'Consulta anterior sobre contrato emergencial.', semelhanca: 'alta', porque: 'Mesmo objeto.', conclusao: 'Vedada a prorrogação.', pontos: trecho ? [{ texto: 'Prazo do contrato emergencial', trecho, pagina: Number(linha![1]) }] : [] }));
+        }
+        if (sistema.includes('ANÁLISE PRELIMINAR · QUESTÕES')) {
+            const qs = [...(/QUESTÕES:\n([\s\S]*?)\n\n/.exec(pedido)?.[1] || '').matchAll(/^\d+\. (.+)$/gm)].map((m) => m[1]);
+            return responder(JSON.stringify({ questoes: qs.map((q) => ({ questao: q, fontes_dizem: pedido.includes('[1] ') ? 'A consulta anterior responde [1].' : '', fontes: pedido.includes('[1] ') ? [1] : [], convergem: pedido.includes('[1] ') ? 'sim' : 'sem_fontes', lacunas: '' })) }));
+        }
+        if (sistema.includes('ANÁLISE PRELIMINAR · MINUTA')) {
+            const trecho = /— "([^"]+)"/.exec(pedido)?.[1];
+            return responder(`MINUTA\n\nEMENTA: Contrato emergencial. Prorrogação.\n\nI. RELATÓRIO\nTrata-se de consulta sobre contrato emergencial.\n\nII. ANÁLISE\n${trecho ? `Como já assentado, "${trecho}" [1].` : 'Não há consulta anterior no acervo [COMPLETAR: fundamento].'}\n\nIII. CONCLUSÃO\nÉ o parecer preliminar.${sistema.includes('Senhor Prefeito') ? ' Senhor Prefeito.' : ''}`);
+        }
         // A4: reordenação — nota pela quantidade de palavras da consulta que aparecem em cada resultado.
         if (sistema.includes('Você ordena resultados')) {
             const palavrasConsulta = (/CONSULTA: (.*)/.exec(pedido)?.[1] || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);

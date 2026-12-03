@@ -13,7 +13,7 @@ Este documento descreve **o que existe hoje**.
 | Etapa | Situação |
 |---|---|
 | 1. Fundamentos: concessão do super-admin, configuração do órgão, diagnóstico de prontidão | **no ar** |
-| 2. Motor em passos (fila, retomada, tetos, estimativa) | a fazer |
+| 2. Motor em passos (fila, retomada, tetos, estimativa), só no servidor | **no ar** (seção 6) |
 | 3. Consultas semelhantes (busca híbrida e estruturada, cache de resumos) | a fazer |
 | 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | a fazer |
 | 5. Tela do pedido (cadastro, ficha, aditivo) | a fazer |
@@ -46,7 +46,7 @@ Super-admin (Administração da plataforma › Laboratório › Funções reserv
 **Limite conhecido:** o JavaScript do site é público. Quem baixar os arquivos e procurar pode achar o nome da tela,
 mesmo carregada à parte. Não consegue usar nada: toda ação passa pelo servidor, que confere a concessão.
 
-## 2. Matriz de acesso (etapa 1)
+## 2. Matriz de acesso (configuração; a da análise está na seção 6)
 
 | Papel | O que vê e faz hoje |
 |---|---|
@@ -98,15 +98,87 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, limites), `config_salvar`. Exigem vínculo ativo, concessão e *Configurar o Laboratório*; sem vínculo ou sem concessão: "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, limites) e `config_salvar`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seção 6): `estimar`, `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
 ## 5. Arquivos e testes
 
-- Regras puras: `functions-v2/src/shared/labApoio.ts` (`functions-v2/test/labApoio.test.js`).
-- Servidor: `functions-v2/src/laboratorio/apoio.ts`, `functions-v2/src/platform/laboratorio.ts` (ação `reservada`),
-  `functions-v2/src/laboratorio/config.ts` (bloco no `estado`).
+- Regras puras: `functions-v2/src/shared/labApoio.ts` (configuração; `functions-v2/test/labApoio.test.js`) e
+  `functions-v2/src/shared/labApoioMotor.ts` (pedido, passos, quem vê, estimativa, textos ao modelo e leitura das
+  respostas; `functions-v2/test/labApoioMotor.test.js`).
+- Servidor: `functions-v2/src/laboratorio/apoio.ts` (ações), `functions-v2/src/laboratorio/apoioMotor.ts` (motor e
+  rotina), `functions-v2/src/platform/laboratorio.ts` (ação `reservada`), `functions-v2/src/laboratorio/config.ts`
+  (bloco no `estado`). O provedor simulado do emulador (`motor.ts`) responde aos quatro passos com IA.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
   (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional).
-- E2E: `scripts/e2e-apoio.mjs` (sem concessão nada existe, conceder e revogar com auditoria, permissões, validações,
-  revogar não apaga, telas no PC claro e escuro e no celular).
+- E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
+  validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
+  com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
+  todos, restrita), cancelar, teto do mês com parada e retomada, profunda com verificador, concessão revogada no meio,
+  prazo vencido e a rotina.
+
+## 6. O motor (etapa 2)
+
+A análise é `labApoio/{id}` (coleção só das Functions; sem regra no Firestore, fechada ao navegador).
+
+| Campo | O que é |
+|---|---|
+| `organization_id`, `modulo` (`processes`), `registro_id`, `numero`, `versao` | de qual consulta e qual versão (1, 2, 3…; uma em andamento por consulta) |
+| `status` | `na_fila`, `rodando`, `parada`, `concluida`, `concluida_aviso`, `erro`, `cancelada` |
+| `pedido` | contexto (30 a 8.000 caracteres), questões (até 10), base, coleções, `confirmo_restrita`, profundidade |
+| `passo` | próximo passo a rodar (0 a 10); a saída de cada passo fica em `labApoio/{id}/saidas/{passo}` |
+| `por`, `por_nome` | quem pediu (as chamadas de IA saem em nome dela: orçamento do órgão e cota da pessoa) |
+| `restrita` | a consulta tem restrição de acesso: a análise só aparece para quem pediu, o responsável e quem configura |
+| `custo_brl`, `teto_brl`, `parcial`, `avisos`, `motivo`, `erro`, `tentativas`, `proxima_em`, `parar`, `pulso` | andamento |
+
+No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para o selo (sem mexer em `updated_at`).
+`labApoioMes/{org}_{AAAA-MM}` soma o custo do mês da função (`custo_brl`, `analises`) para o teto do mês.
+
+### Os passos
+
+| Passo | O que faz | IA |
+|---|---|---|
+| `preparo` | lê a capa da consulta (`capaDe`) e se ela é restrita | não |
+| `entendimento` | matéria, resumo, questões, palavras-chave, normas e lacunas (JSON) | orquestrador |
+| `semelhantes` | até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave) com o acesso de quem pediu; só itens da fonte interna de Consultas; tira a própria consulta, as restritas e as *Não enviar à IA*; respeita o período; agrupa por consulta; até `max_semelhantes` | não (a reordenação do acervo, se ligada, sim) |
+| `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres) e pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido | pesquisador (reserva: orquestrador) |
+| `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas | não |
+| `questoes` | o que as fontes numeradas `[N]` dizem sobre cada questão, se convergem e as lacunas | orquestrador |
+| `estilo` | lê os documentos de estilo do órgão (até 3 mil caracteres cada) e o guia | não |
+| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo | redator |
+| `conferencia` | citações por regras (B1); na profundidade *Profunda*, também o verificador e uma correção da minuta | crítico e redator (só na profunda) |
+| `entrega` | lista das fontes; status final; selo; histórico; sino; auditoria | não |
+
+Consulta, contexto, fontes e modelos de estilo vão ao modelo entre marcas de documento (dado, nunca ordem). A
+pseudonimização e a regra de tratamento no Brasil do órgão valem como no assistente (consulta restrita conta como
+sensível). Toda chamada passa por `executarIA`, com finalidade `analise_preliminar:<passo>`.
+
+### Tetos, falhas e retomada
+
+| Situação | O que acontece |
+|---|---|
+| Custo da análise passa de 65% do teto | a pesquisa para; os passos de pesquisa que faltam ficam vazios; a minuta sai com o que há (`parcial`, aviso) |
+| Custo da análise chega ao teto na minuta | `parada`, com o motivo; *retomar* continua do passo |
+| Teto do mês da função | `pedir` é recusado; no meio da análise, `parada` |
+| Provedor fora | troca pelo modelo reserva do papel; sem reserva, volta à fila em 2 e depois 4 minutos; na 3ª falha, `erro` |
+| Concessão revogada, função desligada, órgão bloqueado, pessoa sem vínculo ou sem *Usar o assistente*, assistente sem modelos, acervo desligado | `parada`, com o motivo (conferido a cada rodada) |
+| Consulta excluída | `cancelada` |
+| Prazo da chamada `rodar` (~8 min) | volta à fila com o passo gravado; a rotina `laboratorioFilaApoio` continua; rodando sem pulso há 12 min também volta |
+
+Sino (`type: analise_preliminar`, abre a consulta): pronta, para quem pediu e o responsável; parada ou erro, para quem
+pediu. Histórico da consulta: pedida, concluída, cancelada. Auditoria: `ANALISE_PRELIMINAR_PEDIDA`, `_CONCLUIDA`,
+`_FALHOU`, `_CANCELADA`, `_RETOMADA`.
+
+### Quem pede e quem vê
+
+- **Pede** (e estima): quem está em `quem_pede`, com vínculo ativo e *Usar o assistente*, e com a política de uso
+  aceita quando o órgão exige. Consulta com restrição de acesso exige a marcação `confirmo_restrita`.
+- **Vê**: quem pediu, o responsável pela consulta e quem configura o Laboratório, sempre; com `quem_ve: grupo`, também
+  quem redige ou aprova os documentos da consulta (regra de Documentos das Consultas); com `todos`, todos os membros.
+  Análise `restrita`: só os três primeiros. Quem não vê recebe a lista vazia ("não encontrada" para uma análise).
+- **Cancela e retoma**: quem pediu ou quem configura.
+
+**Limites da etapa 2:** sem anexos no pedido; sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
+conhecimento geral"); semelhantes só pelo acervo e com o acesso de quem pediu (a etapa 3 traz a busca estruturada nos
+registros, o cache das fichas e o acesso do grupo inteiro); ainda sem tela de pedido e de resultado (etapas 5 e 6).

@@ -197,3 +197,138 @@ try {
 } finally {
     await browser.close();
 }
+
+// ---------------------------------------------------------------- Etapa 2: o motor em passos (servidor)
+// Provedor simulado. O motor também roda aqui no script (rotina), por isso o processo se declara no emulador.
+process.env.FUNCTIONS_EMULATOR = 'true';
+const ia = (action, extra) => chamar('laboratorioIA')(action, { organizationId: 'org1', ...extra });
+const fo = (action, extra) => chamar('laboratorioFontes')(action, { organizationId: 'org1', ...extra });
+const cv = (action, extra) => chamar('laboratorioConversa')(action, { organizationId: 'org1', ...extra });
+const M = (modelo) => ({ provedor: 'openai', modelo });
+const doc = (texto) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: texto }] }] });
+const PARECER = 'O prazo máximo do contrato emergencial é de um ano, vedada a prorrogação, conforme o art. 75, VIII, da Lei 14.133.';
+await db.doc('labTeste/ia_simulada').set({ ligada: true });
+await ia('salvar_chave', { provedor: 'openai', chave: 'sk-teste-0123456789abcdefghij', ciencia: true });
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [
+    { id: 'gpt-4o-mini', nome: 'Mini', entrada: 0.15, saida: 0.6, capacidades: ['texto'], nivel: 'rapido' },
+    { id: 'gpt-fora-do-ar', nome: 'Fora do ar', entrada: 1, saida: 1, capacidades: ['texto'] },
+] });
+await ia('salvar_orcamento', { orcamento: { mensal_brl: 50 } });
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente.', saudacao: 'Olá.', sugestoes: [], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-fora-do-ar'), M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+} });
+const agora = admin.firestore.FieldValue.serverTimestamp();
+await db.doc('processes/antiga').set({ organization_id: 'org1', process_number: '00010/2025', matter_object: 'Prorrogação de contrato emergencial de transporte escolar', consultant: 'Prefeitura A', updated_at: agora });
+await db.doc('processes/antiga/documentos/p1').set({ titulo: 'Parecer', papel: 'minuta', situacao: 'aprovado', origem: 'editor', conteudo_json: doc(PARECER) });
+await db.doc('processes/outra').set({ organization_id: 'org1', process_number: '00011/2025', matter_object: 'Concurso público para professores', consultant: 'Prefeitura B', updated_at: agora });
+await db.doc('processes/nova').set({ organization_id: 'org1', process_number: '00042/2026', matter_object: 'Contrato emergencial de transporte escolar: prorrogação', consultant: 'Prefeitura C', responsible_user_id: uid, updated_at: agora });
+await db.doc('processes/sigilosa').set({ organization_id: 'org1', process_number: '00043/2026', matter_object: 'Contrato emergencial de transporte escolar', access_restriction: 'Sim', updated_at: agora });
+const { id: regra } = await fo('salvar', { regra: { nome: 'Consultas', modulo: 'consultas', documentos: 'especies', especies: ['aprovados'] } });
+await fo('sincronizar', { id: regra });
+const outro = await admin.auth().createUser({ email: 'outro@teste.dev', password: 'segredo123' });
+await db.doc(`userOrganizations/${outro.uid}_org1`).set({ id: `${outro.uid}_org1`, user_id: outro.uid, organization_id: 'org1', active: true, role: 'member', user_name: 'Outro', permissions: { laboratorio_usar: true }, joined_at: new Date().toISOString() });
+const salvarCfg = async (x) => apoio('org1', 'config_salvar', { config: { ...(await apoio('org1', 'config_obter')).config, ...x } });
+await salvarCfg({ quem_ve: 'grupo', quem_pede: { modo: 'lista', pessoas: [membro.uid], unidades: [] } });
+const PEDIDO = { contexto: 'A Prefeitura C pergunta se pode prorrogar o contrato emergencial de transporte escolar por mais seis meses.', questoes: ['Pode prorrogar o contrato emergencial?', 'Qual o prazo máximo?'] };
+const ap = (action, extra) => apoio('org1', action, extra);
+const mesAtual = `org1_${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)}`;
+
+// 1) Quem pede: só quem está na lista (o admin configura, mas não pede).
+await recusa(ap('pedir', { registroId: 'nova', pedido: PEDIDO }), /não está entre/);
+await como('membro@teste.dev');
+await recusa(ap('pedir', { registroId: 'nova', pedido: { contexto: 'curto' } }), /contexto/);
+await recusa(ap('pedir', { registroId: 'nao-existe', pedido: PEDIDO }), /Consulta não encontrada/);
+const e1 = await ap('estimar', { registroId: 'nova', pedido: PEDIDO });
+assert.ok(e1.estimado_brl > 0 && e1.estimado_brl <= e1.teto_brl, `estimativa ${e1.estimado_brl}`);
+const { id: a1, versao } = await ap('pedir', { registroId: 'nova', pedido: PEDIDO });
+assert.equal(versao, 1);
+await recusa(ap('pedir', { registroId: 'nova', pedido: PEDIDO }), /em andamento/);
+assert.equal((await db.doc('processes/nova').get()).data().ia_analise.status, 'na_fila');
+assert.equal((await ap('obter', { registroId: 'nova' })).analise.status, 'na_fila');
+
+// 2) Roda os 10 passos (o orquestrador começa no modelo fora do ar e passa ao reserva).
+assert.equal((await ap('rodar', { id: a1 })).status, 'concluida_aviso');
+let r = (await ap('obter', { registroId: 'nova' })).analise;
+assert.equal(r.passo, 10);
+assert.ok(r.avisos.some((x) => /busca por sentido/.test(x)), `aviso da busca só por palavras: ${r.avisos}`);
+assert.equal(r.saidas.entendimento.materia, 'Contrato emergencial de transporte escolar');
+const sem = r.saidas.semelhantes.itens.map((x) => x.registro_id);
+assert.ok(sem.includes('antiga'), `achou a consulta antiga: ${sem}`);
+assert.ok(!sem.includes('nova') && !sem.includes('sigilosa'), 'nem a própria nem a restrita');
+const ficha = r.saidas.fichas.fichas.find((f) => f.registro_id === 'antiga');
+assert.equal(ficha.semelhanca, 'alta');
+assert.equal(ficha.pontos[0].literal, true, 'trecho copiado do texto lido');
+assert.equal(ficha.texto, undefined, 'o texto lido fica no servidor');
+assert.equal(r.saidas.questoes.questoes.length, 2);
+assert.match(r.saidas.minuta.texto, /^MINUTA/);
+assert.match(r.saidas.minuta.texto, /\[1\]/);
+assert.equal(r.saidas.conferencia.modo, 'regras');
+assert.equal(r.saidas.conferencia.problemas.length, 0, JSON.stringify(r.saidas.conferencia.problemas));
+assert.equal(r.saidas.entrega.fontes[0].tipo, 'consulta');
+assert.ok(r.custo_brl > 0);
+assert.equal((await db.doc('processes/nova').get()).data().ia_analise.status, 'concluida_aviso');
+const hist = (await db.collection('processes/nova/history').get()).docs.map((x) => x.data().action);
+assert.ok(hist.some((x) => /pedida por Membro/.test(x)) && hist.some((x) => /concluída \(versão 1\)/.test(x)), hist.join(' | '));
+const sino = (await db.collection('notifications').where('type', '==', 'analise_preliminar').get()).docs.map((x) => x.data().user_id).sort();
+assert.deepEqual(sino, [membro.uid, uid].sort(), 'avisa quem pediu e o responsável');
+const fins = new Set((await db.collection('labUso').where('organization_id', '==', 'org1').get()).docs.map((x) => x.data().finalidade));
+for (const f of ['entendimento', 'fichas', 'questoes', 'minuta']) assert.ok(fins.has(`analise_preliminar:${f}`), f);
+for (const acao of ['ANALISE_PRELIMINAR_PEDIDA', 'ANALISE_PRELIMINAR_CONCLUIDA']) assert.equal((await db.collection('auditLogs').where('action', '==', acao).get()).size, 1, acao);
+const refMes = db.doc(`labApoioMes/${mesAtual}`);
+assert.ok((await refMes.get()).data().custo_brl > 0);
+
+// 3) Quem vê: "grupo" esconde de quem não tem atribuição; "todos" mostra; o responsável e quem configura sempre.
+await como('outro@teste.dev');
+assert.deepEqual((await ap('obter', { registroId: 'nova' })).versoes, []);
+await recusa(ap('rodar', { id: a1 }), /Análise não encontrada/);
+await como('admin@teste.dev');
+assert.equal((await ap('obter', { registroId: 'nova' })).versoes.length, 1);
+await salvarCfg({ quem_ve: 'todos' });
+await como('outro@teste.dev');
+assert.equal((await ap('obter', { registroId: 'nova' })).versoes.length, 1);
+await recusa(ap('cancelar', { id: a1 }), /Só quem pediu/);
+
+// 4) Cancelar na fila; versão 2.
+await como('membro@teste.dev');
+const { id: a2, versao: v2 } = await ap('pedir', { registroId: 'nova', pedido: PEDIDO });
+assert.equal(v2, 2);
+assert.equal((await ap('cancelar', { id: a2 })).status, 'cancelada');
+assert.equal((await ap('obter', { registroId: 'nova', id: a2 })).analise.status, 'cancelada');
+
+// 5) Teto do mês: para no meio e retoma depois; a profunda usa o verificador.
+const { id: a3 } = await ap('pedir', { registroId: 'nova', pedido: { ...PEDIDO, profundidade: 'profunda' } });
+const gasto = (await refMes.get()).data().custo_brl;
+await refMes.update({ custo_brl: 1000 });
+assert.equal((await ap('rodar', { id: a3 })).status, 'parada');
+r = (await ap('obter', { registroId: 'nova' })).analise;
+assert.match(r.motivo, /teto do mês/);
+assert.equal(r.pode_retomar, true);
+await recusa(ap('pedir', { registroId: 'antiga', pedido: PEDIDO }), /teto do mês/);
+await refMes.update({ custo_brl: gasto });
+assert.equal((await ap('retomar', { id: a3 })).status, 'na_fila');
+assert.equal((await ap('rodar', { id: a3 })).status, 'concluida_aviso');
+assert.equal((await ap('obter', { registroId: 'nova', id: a3 })).analise.saidas.conferencia.modo, 'ia');
+
+// 6) Concessão revogada no meio: para com o motivo; prazo vencido volta à fila; a rotina termina.
+const { id: a4 } = await ap('pedir', { registroId: 'antiga', pedido: PEDIDO });
+await como('admin@teste.dev');
+await plat('reservada', { funcao: 'analise_preliminar', orgId: 'org1', conceder: false });
+const { rodarApoio, retomarApoios } = req('./lib/laboratorio/apoioMotor.js');
+assert.equal(await rodarApoio(db, a4, Date.now() + 60_000), 'parada');
+assert.match((await db.doc(`labApoio/${a4}`).get()).data().motivo, /Pausada pela administração/);
+await plat('reservada', { funcao: 'analise_preliminar', orgId: 'org1', conceder: true });
+await ap('retomar', { id: a4 });
+assert.equal(await rodarApoio(db, a4, Date.now() - 1), 'na_fila');
+await retomarApoios(db, Date.now() + 120_000);
+assert.equal((await db.doc(`labApoio/${a4}`).get()).data().status, 'concluida_aviso');
+
+// 7) Consulta com restrição de acesso: exige a marcação; a análise fica restrita (só quem pediu, responsável e quem configura).
+await como('membro@teste.dev');
+await recusa(ap('pedir', { registroId: 'sigilosa', pedido: PEDIDO }), /restrição de acesso/);
+const { id: a5 } = await ap('pedir', { registroId: 'sigilosa', pedido: { ...PEDIDO, confirmo_restrita: true } });
+assert.equal((await db.doc(`labApoio/${a5}`).get()).data().restrita, true);
+await ap('cancelar', { id: a5 });
+await como('outro@teste.dev');
+assert.deepEqual((await ap('obter', { registroId: 'sigilosa' })).versoes, [], 'restrita some mesmo com "todos"');
+console.log('E2E análise preliminar etapa 2 (motor): ok');

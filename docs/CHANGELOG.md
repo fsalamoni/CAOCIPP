@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 2 (motor em passos, só servidor)
+- No órgão concedido, com a função ligada, o servidor recebe o pedido de análise de uma consulta e roda 10 passos
+  (entendimento, consultas semelhantes, fichas com trecho exato, outros documentos, questão por questão, estilo,
+  minuta, conferência, entrega), com retomada, teto por análise e do mês, modelo reserva, cancelar, retomar, sino,
+  histórico e auditoria. As telas do pedido e do resultado chegam nas etapas 5 e 6. Ver
+  [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seção 6.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 1 (função reservada)
 - O super-admin concede ou revoga, por órgão, a função reservada de análise preliminar (Administração da plataforma ›
   Laboratório › Funções reservadas), com auditoria. Órgão sem concessão não vê nada dela.

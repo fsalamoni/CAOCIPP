@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioConversa = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
+exports.motivoUso = motivoUso;
 exports.executarTurno = executarTurno;
 exports.retomarTurnos = retomarTurnos;
 const admin = require("firebase-admin");

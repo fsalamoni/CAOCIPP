@@ -1,4 +1,15 @@
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioApoio = void 0;
 const admin = require("firebase-admin");
@@ -12,11 +23,18 @@ const labProvedores_1 = require("../shared/labProvedores");
 const labAssistente_1 = require("../shared/labAssistente");
 const labTrechos_1 = require("../shared/labTrechos");
 const registroDocumentos_1 = require("../shared/registroDocumentos");
+const secretaria_1 = require("../shared/secretaria");
+const labFontes_1 = require("../shared/labFontes");
+const labProvedores_2 = require("../shared/labProvedores");
 const A = require("../shared/labApoio");
+const M = require("../shared/labApoioMotor");
 const motor_1 = require("./motor");
 const acoes_1 = require("./acoes");
 const acervoDados_1 = require("./acervoDados");
 const fontes_1 = require("./fontes");
+const assistente_1 = require("./assistente");
+const governanca_1 = require("./governanca");
+const apoioMotor_1 = require("./apoioMotor");
 const NAO_ENCONTRADO = () => new https_1.HttpsError('not-found', 'Não encontrado.');
 /** Números do órgão para o diagnóstico (só contagens; nenhum conteúdo). */
 async function entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c) {
@@ -47,7 +65,184 @@ async function entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c) {
         moduloLigado: c.modulos.processes.ligado,
     };
 }
-exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120 }, async (request) => {
+const idOk = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : '');
+const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
+const invalido = (e) => {
+    if (e instanceof A.InvalidoApoio)
+        return new https_1.HttpsError('invalid-argument', e.message);
+    return e;
+};
+/** Etapa 2: pedir, estimar, rodar, ver, cancelar e retomar a análise de um registro. */
+async function acoesDaAnalise(db, c) {
+    var _a;
+    const { p, orgId, uid, nome, cfg } = c;
+    const modulo = 'processes';
+    if (!cfg.modulos[modulo].ligado)
+        throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está ligada nas Consultas.');
+    const col = db.collection(apoioMotor_1.COL_APOIO);
+    /** O registro, do mesmo órgão. */
+    const registro = async (id) => {
+        var _a;
+        const rid = idOk(id);
+        const s = rid ? await db.collection(modulo).doc(rid).get() : null;
+        if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
+            throw new https_1.HttpsError('not-found', 'Consulta não encontrada.');
+        return s;
+    };
+    const podePedirAqui = async () => A.podePedir(cfg, uid, cfg.quem_pede.modo === 'lista' ? await (0, acoes_1.unidadesDa)(db, orgId, uid) : []);
+    /** Quem vê (M.podeVerAnalise) com a atribuição nos documentos do registro calculada só quando precisa. */
+    const quemVe = async (reg) => {
+        const responsavel = reg.responsible_user_id || null;
+        let atribuicao = false;
+        if (cfg.quem_ve === 'grupo' && !c.configura && responsavel !== uid) {
+            const cfgDoc = (0, registroDocumentos_1.sanitizeConfig)(modulo, (c.org.documentosRegistros || {})[modulo]);
+            const un = await db.collection('secUnidades').where('organization_id', '==', orgId).get();
+            const unidades = un.docs.map((d) => d.data()).filter((u) => u.ativa !== false && !u.excluida).map((u) => ({ lotacoes: (0, secretaria_1.lotacoesDe)(u), decide: (0, secretaria_1.unidadeDecide)(u) }));
+            const q = { uid, admin: (0, permissions_1.hasOrgPermission)(c.vinc, registroDocumentos_1.PERMISSAO_MODULO[modulo]), funcao: String(c.vinc.function || ''), responsavel, unidades };
+            atribuicao = (0, registroDocumentos_1.podeRedigir)(cfgDoc, q) || (0, registroDocumentos_1.podeAprovar)(cfgDoc, q);
+        }
+        return { uid, configura: c.configura, responsavel, atribuicao };
+    };
+    const analise = async (id) => {
+        var _a;
+        const aid = idOk(id);
+        const s = aid ? await col.doc(aid).get() : null;
+        if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
+            throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
+        return s;
+    };
+    const daMesma = async (registroId) => (await col.where('organization_id', '==', orgId).where('registro_id', '==', registroId).get()).docs;
+    const modelosAs = async () => {
+        const cfgAs = await (0, assistente_1.lerConfigAssistente)(db, orgId);
+        if (!(0, labAssistente_1.pronto)(cfgAs))
+            throw new https_1.HttpsError('failed-precondition', 'O assistente do órgão não está configurado (faltam os modelos do orquestrador e do redator). Avise quem configura o Laboratório.');
+        return cfgAs;
+    };
+    if (p.action === 'estimar' || p.action === 'pedir') {
+        if (!(await podePedirAqui()))
+            throw new https_1.HttpsError('permission-denied', 'Você não está entre as pessoas que podem pedir a análise preliminar.');
+        const reg = await registro(p.registroId);
+        const d = reg.data() || {};
+        let pedido;
+        try {
+            pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)('consultas', d));
+        }
+        catch (e) {
+            throw invalido(e);
+        }
+        const cfgAs = await modelosAs();
+        if (p.action === 'estimar') {
+            const [cat, cotacao] = await Promise.all([(0, motor_1.modelosDoOrgao)(db, orgId), (0, motor_1.dolar)(db)]);
+            const preco = (l) => {
+                const m = l[0] && cat.find((x) => x.provedor === l[0].provedor && x.id === l[0].modelo);
+                return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
+            };
+            const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000, questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
+            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)('consultas', d), base: pedido.base };
+        }
+        if (c.bloqueio)
+            throw new https_1.HttpsError('failed-precondition', c.bloqueio);
+        const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
+        if (impedimento)
+            throw new https_1.HttpsError('failed-precondition', impedimento);
+        const mes = Number((_a = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0;
+        if (mes >= cfg.teto_mes_brl)
+            throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
+        const ref = col.doc();
+        const a = await db.runTransaction(async (tx) => {
+            // Uma análise em andamento por consulta.
+            const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data());
+            if (anteriores.some((x) => M.ATIVOS.includes(x.status)))
+                throw new https_1.HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+            const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
+            const novo = {
+                organization_id: orgId, modulo, registro_id: reg.id, numero: (0, labFontes_1.numeroDe)('consultas', d), versao, status: 'na_fila', passo: 0,
+                pedido, restrita: (0, labFontes_1.restrito)('consultas', d), por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: firestore_1.FieldValue.serverTimestamp(),
+            };
+            tx.set(ref, novo);
+            return novo;
+        });
+        await (0, apoioMotor_1.seloNoRegistro)(db, a, ref.id, 'na_fila', 0);
+        await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Análise preliminar do assistente pedida por ${nome} (versão ${a.versao})`);
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_PEDIDA',
+            details: { analise: ref.id, registro: reg.id, versao: a.versao, base: pedido.base, questoes: pedido.questoes.length, profundidade: pedido.profundidade, restrita: a.restrita },
+            timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+        return { id: ref.id, versao: a.versao };
+    }
+    if (p.action === 'obter') {
+        const reg = await registro(p.registroId);
+        const qv = await quemVe(reg.data() || {});
+        const visiveis = (await daMesma(reg.id)).filter((s) => M.podeVerAnalise(cfg, s.data(), qv))
+            .sort((x, y) => (Number(y.data().versao) || 0) - (Number(x.data().versao) || 0));
+        const escolhida = visiveis.find((s) => s.id === p.id) || visiveis[0];
+        const saidas = escolhida ? Object.fromEntries((await escolhida.ref.collection('saidas').get()).docs.map((s) => {
+            const _a = s.data(), { em: _em } = _a, resto = __rest(_a, ["em"]);
+            // O texto lido de cada ficha fica no servidor (pode ser longo); a tela mostra resumo, pontos e trechos.
+            if (s.id === 'fichas')
+                resto.fichas = (resto.fichas || []).map((_a) => {
+                    var { texto: _t } = _a, f = __rest(_a, ["texto"]);
+                    return f;
+                });
+            return [s.id, resto];
+        })) : null;
+        const resumo = (s) => {
+            const x = s.data();
+            return { id: s.id, versao: x.versao, status: x.status, por_nome: x.por_nome, criado_em: iso(x.criado_em), concluido_em: iso(x.concluido_em), custo_brl: x.custo_brl || 0 };
+        };
+        const x = escolhida === null || escolhida === void 0 ? void 0 : escolhida.data();
+        return {
+            pode_pedir: await podePedirAqui(),
+            versoes: visiveis.map(resumo),
+            analise: escolhida ? Object.assign(Object.assign({}, resumo(escolhida)), { pedido: x.pedido, passo: x.passo, passos: M.PASSOS.map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x.avisos || [], parcial: !!x.parcial, restrita: !!x.restrita, motivo: x.motivo || null, erro: x.erro || null, teto_brl: x.teto_brl, proxima_em: iso(x.proxima_em), pode_cancelar: M.ATIVOS.includes(x.status) && (x.por === uid || c.configura), pode_retomar: ['parada', 'erro'].includes(x.status) && (x.por === uid || c.configura), saidas }) : null,
+        };
+    }
+    if (p.action === 'rodar' || p.action === 'cancelar' || p.action === 'retomar') {
+        const s = await analise(p.id);
+        const a = s.data();
+        const reg = await registro(a.registro_id);
+        if (!M.podeVerAnalise(cfg, a, await quemVe(reg.data() || {})))
+            throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
+        if (p.action === 'rodar')
+            return { status: await (0, apoioMotor_1.rodarApoio)(db, s.id, Date.now() + 500000) };
+        if (a.por !== uid && !c.configura)
+            throw new https_1.HttpsError('permission-denied', 'Só quem pediu (ou quem configura o Laboratório) cancela ou retoma a análise.');
+        if (p.action === 'cancelar') {
+            if (!M.ATIVOS.includes(a.status))
+                throw new https_1.HttpsError('failed-precondition', 'A análise não está em andamento.');
+            // Na fila: cancela já. Rodando: o motor para antes do próximo passo.
+            const direto = await db.runTransaction(async (tx) => {
+                const atual = (await tx.get(s.ref)).data();
+                if ((atual === null || atual === void 0 ? void 0 : atual.status) === 'na_fila') {
+                    tx.update(s.ref, { status: 'cancelada', parar: true, motivo: `Cancelada por ${nome}.`, concluido_em: firestore_1.FieldValue.serverTimestamp() });
+                    return true;
+                }
+                tx.update(s.ref, { parar: true });
+                return false;
+            });
+            if (direto) {
+                await (0, apoioMotor_1.seloNoRegistro)(db, a, s.id, 'cancelada', Number(a.passo) || 0);
+                await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Análise preliminar do assistente cancelada por ${nome} (versão ${a.versao})`);
+                await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_CANCELADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+            }
+            return { status: direto ? 'cancelada' : 'cancelando' };
+        }
+        if (!['parada', 'erro'].includes(a.status))
+            throw new https_1.HttpsError('failed-precondition', 'Só se retoma uma análise parada ou com erro.');
+        await modelosAs();
+        const ativa = (await daMesma(a.registro_id)).some((x) => x.id !== s.id && M.ATIVOS.includes(x.data().status));
+        if (ativa)
+            throw new https_1.HttpsError('failed-precondition', 'Já há outra análise em andamento nesta consulta.');
+        await s.ref.update({ status: 'na_fila', tentativas: 0, parar: false, proxima_em: firestore_1.FieldValue.delete(), motivo: firestore_1.FieldValue.delete(), erro: firestore_1.FieldValue.delete(), concluido_em: firestore_1.FieldValue.delete() });
+        await (0, apoioMotor_1.seloNoRegistro)(db, a, s.id, 'na_fila', Number(a.passo) || 0);
+        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.PASSOS[Number(a.passo) || 0] }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+        return { status: 'na_fila' };
+    }
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+}
+exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
     var _a, _b, _c, _d, _e, _f, _g;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
@@ -76,11 +271,16 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
         orgId,
         orgSuspensa: (0, vinculo_1.orgSuspensa)(org),
     });
-    if (!(0, permissions_1.hasOrgPermission)(vinc, 'configure_laboratorio')) {
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura a análise preliminar.');
-    }
+    const configura = (0, permissions_1.hasOrgPermission)(vinc, 'configure_laboratorio');
     const labRef = db.collection('labConfig').doc(orgId);
     const labDoc = (await labRef.get()).data() || {};
+    const nome = String((vinc === null || vinc === void 0 ? void 0 : vinc.user_name) || request.auth.token.name || 'Usuário');
+    if (!String(p.action || '').startsWith('config_')) {
+        return acoesDaAnalise(db, { p, orgId, uid, nome, org, vinc: vinc, configura, bloqueio, cfg: A.configApoio(labDoc.apoio), labDoc });
+    }
+    if (!configura) {
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura a análise preliminar.');
+    }
     if (p.action === 'config_obter') {
         const c = A.configApoio(labDoc.apoio);
         const [membros, unidades, colecoes, entrada] = await Promise.all([
@@ -125,7 +325,6 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
                 throw new https_1.HttpsError('invalid-argument', 'Um documento de estilo está marcado "Não enviar à IA" e não pode servir de modelo.');
             }
         }
-        const nome = String((vinc === null || vinc === void 0 ? void 0 : vinc.user_name) || request.auth.token.name || 'Usuário');
         await labRef.set({ apoio: Object.assign(Object.assign({}, c), { por: uid, por_nome: nome, em: firestore_1.FieldValue.serverTimestamp() }) }, { merge: true });
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_CONFIG',

@@ -1,0 +1,213 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.SISTEMA_QUESTOES = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
+exports.pedidoLimpo = pedidoLimpo;
+exports.podeVerAnalise = podeVerAnalise;
+exports.estimarApoioBrl = estimarApoioBrl;
+exports.pedidoEntendimento = pedidoEntendimento;
+exports.lerEntendimento = lerEntendimento;
+exports.pedidoFicha = pedidoFicha;
+exports.lerFicha = lerFicha;
+exports.trechoLiteral = trechoLiteral;
+exports.lerQuestoes = lerQuestoes;
+exports.sistemaMinuta = sistemaMinuta;
+// Análise preliminar (função reservada), etapa 2: o pedido, os passos, quem vê, a estimativa e os textos
+// que vão ao modelo. Regras puras, sem Firestore (docs/ANALISE_PRELIMINAR.md).
+const labApoio_1 = require("./labApoio");
+const labSeguranca_1 = require("./labSeguranca");
+exports.PASSOS = ['preparo', 'entendimento', 'semelhantes', 'fichas', 'outros', 'questoes', 'estilo', 'minuta', 'conferencia', 'entrega'];
+exports.NOME_PASSO = {
+    preparo: 'Preparo', entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes',
+    outros: 'Outros documentos do acervo', questoes: 'Questão por questão', estilo: 'Estilo do órgão', minuta: 'Minuta',
+    conferencia: 'Conferência', entrega: 'Entrega',
+};
+exports.ATIVOS = ['na_fila', 'rodando'];
+exports.NOME_STATUS = {
+    na_fila: 'Na fila', rodando: 'Em andamento', parada: 'Parada', concluida: 'Concluída', concluida_aviso: 'Concluída com avisos',
+    erro: 'Erro', cancelada: 'Cancelada',
+};
+exports.LIMITES_PEDIDO = Object.freeze({ contexto_min: 30, contexto: 8000, questoes: 10, questao: 1000 });
+/** Tentativas por passo quando o provedor falha de forma temporária (depois, erro). */
+exports.MAX_TENTATIVAS = 3;
+/** Parte do teto guardada para a minuta e a conferência: passou disso, a pesquisa para e a minuta sai "parcial". */
+exports.RESERVA_MINUTA = 0.35;
+const linhaLimpa = (s, max) => String(s !== null && s !== void 0 ? s : '').replace(/\s+/g, ' ').trim().slice(0, max);
+/** Confere o pedido contra a configuração do órgão. Lança InvalidoApoio com a mensagem para a tela. */
+function pedidoLimpo(v, c, consultaRestrita) {
+    var _a, _b;
+    if (!v || typeof v !== 'object')
+        throw new labApoio_1.InvalidoApoio('Pedido vazio.');
+    const contexto = String((_a = v.contexto) !== null && _a !== void 0 ? _a : '').trim();
+    if (contexto.length < exports.LIMITES_PEDIDO.contexto_min)
+        throw new labApoio_1.InvalidoApoio(`Descreva o contexto da consulta (ao menos ${exports.LIMITES_PEDIDO.contexto_min} caracteres).`);
+    if (contexto.length > exports.LIMITES_PEDIDO.contexto)
+        throw new labApoio_1.InvalidoApoio(`Contexto: até ${exports.LIMITES_PEDIDO.contexto} caracteres.`);
+    const brutas = Array.isArray(v.questoes) ? v.questoes : String((_b = v.questoes) !== null && _b !== void 0 ? _b : '').split('\n');
+    const questoes = brutas.map((q) => linhaLimpa(q, exports.LIMITES_PEDIDO.questao + 1)).filter(Boolean);
+    if (questoes.length > exports.LIMITES_PEDIDO.questoes)
+        throw new labApoio_1.InvalidoApoio(`Até ${exports.LIMITES_PEDIDO.questoes} questões.`);
+    if (questoes.some((q) => q.length > exports.LIMITES_PEDIDO.questao))
+        throw new labApoio_1.InvalidoApoio(`Cada questão: até ${exports.LIMITES_PEDIDO.questao} caracteres.`);
+    const base = v.base === undefined || v.base === null || v.base === '' ? c.base_padrao : v.base;
+    if (base !== 'acervo' && base !== 'acervo_geral' && base !== 'acervo_web')
+        throw new labApoio_1.InvalidoApoio('Base da análise inválida.');
+    if (base === 'acervo_geral' && !c.permitir_geral)
+        throw new labApoio_1.InvalidoApoio('O órgão não permite usar o conhecimento geral do modelo.');
+    if (base === 'acervo_web' && !c.permitir_web)
+        throw new labApoio_1.InvalidoApoio('O órgão não permite a pesquisa na web.');
+    const colecoes = Array.isArray(v.colecoes) ? [...new Set(v.colecoes.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))] : [];
+    if (colecoes.length > 10)
+        throw new labApoio_1.InvalidoApoio('Até 10 coleções.');
+    const confirmo_restrita = v.confirmo_restrita === true;
+    if (consultaRestrita && !confirmo_restrita)
+        throw new labApoio_1.InvalidoApoio('Esta consulta tem restrição de acesso: confirme o envio ao assistente.');
+    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+}
+/** Quem vê a análise: quem pediu, o responsável e quem configura sempre; restrita, só eles; senão, a regra do órgão. */
+function podeVerAnalise(c, a, q) {
+    if (q.configura || q.uid === a.por || (!!q.responsavel && q.responsavel === q.uid))
+        return true;
+    if (a.restrita)
+        return false;
+    return c.quem_ve === 'todos' || q.atribuicao;
+}
+/**
+ * Estimativa em reais, pelo preço do catálogo (primeiro modelo de cada papel). Tokens ≈ caracteres ÷ 4.
+ * ponytail: média por chamada fixada aqui; o custo real fica em Uso e o teto do órgão segura o excesso.
+ */
+function estimarApoioBrl(e, p, cotacao) {
+    const brl = (m, ent, sai) => (m ? ((ent * (m.entrada || 0) + sai * (m.saida || 0)) / 1e6) * (m.moeda === 'BRL' ? 1 : cotacao) : 0);
+    const ctx = Math.ceil(e.contexto / 4);
+    const pesq = p.pesquisador || p.orquestrador;
+    let total = brl(p.orquestrador, 1500 + ctx, 600)
+        + e.semelhantes * brl(pesq, 3500 + ctx, 700)
+        + brl(p.orquestrador, 1500 + ctx + e.semelhantes * 300, 300 + e.questoes * 250)
+        + brl(p.redator, 5000 + ctx + e.semelhantes * 400, 3500);
+    if (e.profundidade === 'profunda')
+        total += brl(p.orquestrador, 6000, 800) + 0.5 * brl(p.redator, 9000, 3500);
+    return Math.round(total * 100) / 100;
+}
+// ---------------------------------------------------------------- textos ao modelo
+const json = (t) => {
+    const s = String(t || '');
+    const ini = s.indexOf('{');
+    const fim = s.lastIndexOf('}');
+    if (ini < 0 || fim <= ini)
+        return null;
+    try {
+        return JSON.parse(s.slice(ini, fim + 1));
+    }
+    catch (_a) {
+        return null;
+    }
+};
+const textos = (v, max, tam) => (Array.isArray(v) ? v : []).map((x) => linhaLimpa(x, tam)).filter(Boolean).slice(0, max);
+const BASE_TEXTO = {
+    acervo: 'BASE: só o acervo do órgão. Não use conhecimento próprio para afirmar fatos, normas ou entendimentos; o que as fontes não trazem vira lacuna.',
+    acervo_geral: 'BASE: o acervo do órgão em primeiro lugar. Conhecimento geral só para completar, sempre marcado "(sem fonte do acervo)".',
+    acervo_web: 'BASE: o acervo do órgão em primeiro lugar; o que vier de fora dele, sempre marcado "(sem fonte do acervo)".',
+};
+exports.SISTEMA_ENTENDIMENTO = [
+    'ANÁLISE PRELIMINAR · ENTENDIMENTO. Você organiza uma consulta jurídica recebida por um órgão público antes da pesquisa.',
+    labSeguranca_1.REGRA_DADOS,
+    'Responda só um objeto JSON: {"materia": "…", "resumo": "…", "questoes": ["…"], "palavras_chave": ["…"], "normas": ["…"], "lacunas": ["…"]}.',
+    'materia: o tema em até 12 palavras. resumo: a consulta em até 3 frases. questoes: as questões a responder (as da pessoa, reescritas sem mudar o sentido; sem elas, as que o contexto pede), até 10.',
+    'palavras_chave: até 8 termos para achar consultas parecidas (objeto, assunto, instituto jurídico). normas: leis, artigos e atos citados no contexto. lacunas: dados que faltam para responder.',
+].join('\n');
+function pedidoEntendimento(consulta, p) {
+    return [
+        `CONSULTA (cadastro):\n${(0, labSeguranca_1.emDocumento)('consulta', 'modulo', consulta)}`,
+        `CONTEXTO DADO POR QUEM PEDIU:\n${(0, labSeguranca_1.emDocumento)('contexto', 'anexo', p.contexto)}`,
+        `QUESTÕES DE QUEM PEDIU:\n${p.questoes.length ? p.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') : '(nenhuma: deduza do contexto)'}`,
+    ].join('\n\n');
+}
+/** Lê o JSON do entendimento; sem formato, cai no pedido da pessoa (a análise segue). */
+function lerEntendimento(t, p) {
+    const o = json(t) || {};
+    const questoes = textos(o.questoes, 10, 1000);
+    return {
+        materia: linhaLimpa(o.materia, 200),
+        resumo: linhaLimpa(o.resumo, 1200) || linhaLimpa(p.contexto, 600),
+        questoes: questoes.length ? questoes : p.questoes,
+        palavras_chave: textos(o.palavras_chave, 8, 60),
+        normas: textos(o.normas, 20, 120),
+        lacunas: textos(o.lacunas, 10, 300),
+    };
+}
+/** A frase de busca das consultas semelhantes (até 500 caracteres, o limite da busca do acervo). */
+const consultaDeBusca = (e, contexto) => linhaLimpa([e.materia, ...e.palavras_chave].filter(Boolean).join(' ') || contexto, 500);
+exports.consultaDeBusca = consultaDeBusca;
+exports.SISTEMA_FICHA = [
+    'ANÁLISE PRELIMINAR · FICHA. Você lê uma consulta anterior do acervo do órgão e diz o que ela tem a ver com a consulta atual.',
+    labSeguranca_1.REGRA_DADOS,
+    'Responda só um objeto JSON: {"resumo": "…", "semelhanca": "alta|media|baixa", "porque": "…", "conclusao": "…", "pontos": [{"texto": "…", "trecho": "…", "pagina": 1}]}.',
+    'resumo: a consulta anterior em até 3 frases. porque: o que a aproxima ou afasta da atual. conclusao: o que foi respondido nela ("não consta" se o texto não diz).',
+    'pontos: até 5 pontos pertinentes à consulta atual; trecho é a CÓPIA EXATA, palavra por palavra, de até 400 caracteres do texto lido (nunca reescreva); pagina, a do marcador [p. N] mais próximo antes do trecho.',
+].join('\n');
+function pedidoFicha(e, titulo, texto) {
+    return [
+        `CONSULTA ATUAL: ${e.resumo}`,
+        `QUESTÕES: ${e.questoes.join(' | ') || '(nenhuma)'}`,
+        `CONSULTA ANTERIOR «${linhaLimpa(titulo, 200)}»:\n${(0, labSeguranca_1.emDocumento)(1, 'acervo', texto)}`,
+    ].join('\n\n');
+}
+function lerFicha(t) {
+    const o = json(t);
+    if (!o || typeof o !== 'object')
+        return null;
+    const sem = String(o.semelhanca || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    return {
+        resumo: linhaLimpa(o.resumo, 1200),
+        semelhanca: sem === 'alta' ? 'alta' : sem === 'baixa' ? 'baixa' : 'media',
+        porque: linhaLimpa(o.porque, 600),
+        conclusao: linhaLimpa(o.conclusao, 800),
+        pontos: (Array.isArray(o.pontos) ? o.pontos : []).slice(0, 5).map((x) => {
+            var _a;
+            return ({
+                texto: linhaLimpa(x === null || x === void 0 ? void 0 : x.texto, 400),
+                trecho: String((_a = x === null || x === void 0 ? void 0 : x.trecho) !== null && _a !== void 0 ? _a : '').trim().slice(0, 600),
+                pagina: Number.isInteger(x === null || x === void 0 ? void 0 : x.pagina) && x.pagina > 0 ? x.pagina : null,
+            });
+        }).filter((x) => x.texto || x.trecho),
+    };
+}
+/** O trecho que o modelo diz ser cópia está mesmo no texto? (espaços e quebras não contam). */
+function trechoLiteral(trecho, texto) {
+    const n = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+    const t = n(trecho);
+    return t.length >= 15 && n(texto).includes(t);
+}
+exports.SISTEMA_QUESTOES = [
+    'ANÁLISE PRELIMINAR · QUESTÕES. Para cada questão da consulta, diga o que as fontes numeradas dizem.',
+    labSeguranca_1.REGRA_DADOS,
+    'Responda só um objeto JSON: {"questoes": [{"questao": "…", "fontes_dizem": "…", "fontes": [1, 2], "convergem": "sim|nao|parcial|sem_fontes", "lacunas": "…"}]}.',
+    'fontes_dizem: até 6 frases, citando [N]. Não afirme nada que as fontes não digam. lacunas: o que falta para responder com segurança.',
+].join('\n');
+function lerQuestoes(t, e, total) {
+    const o = json(t);
+    const lista = Array.isArray(o === null || o === void 0 ? void 0 : o.questoes) ? o.questoes : [];
+    const lidas = lista.slice(0, 10).map((x) => {
+        var _a;
+        return ({
+            questao: linhaLimpa(x === null || x === void 0 ? void 0 : x.questao, 1000),
+            fontes_dizem: String((_a = x === null || x === void 0 ? void 0 : x.fontes_dizem) !== null && _a !== void 0 ? _a : '').trim().slice(0, 3000),
+            fontes: [...new Set((Array.isArray(x === null || x === void 0 ? void 0 : x.fontes) ? x.fontes : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= total))],
+            convergem: ['sim', 'nao', 'parcial', 'sem_fontes'].includes(x === null || x === void 0 ? void 0 : x.convergem) ? x.convergem : 'parcial',
+            lacunas: linhaLimpa(x === null || x === void 0 ? void 0 : x.lacunas, 800),
+        });
+    }).filter((q) => q.questao);
+    return lidas.length ? lidas : e.questoes.map((q) => ({ questao: q, fontes_dizem: '', fontes: [], convergem: 'sem_fontes', lacunas: 'A análise por questão não respondeu no formato esperado.' }));
+}
+function sistemaMinuta(base, guia) {
+    return [
+        'ANÁLISE PRELIMINAR · MINUTA. Você redige a MINUTA DE PARECER PRELIMINAR de uma consulta, para um membro do órgão revisar e continuar.',
+        labSeguranca_1.REGRA_DADOS,
+        BASE_TEXTO[base],
+        'FIDELIDADE: reaproveite as palavras exatas das fontes. Quando uma fonte já diz o que precisa ser dito, transcreva entre aspas, com o número [N] logo depois. Paráfrase também leva [N].',
+        'Toda afirmação de fato, norma ou entendimento leva [N] de uma fonte. Onde falta dado da consulta, escreva [COMPLETAR: o que falta]. Nunca invente número de processo, data, artigo ou nome.',
+        'ESTILO: escreva como os membros do órgão escrevem nos MODELOS DE ESTILO (estrutura, tratamento, fecho, tamanho das frases). Os modelos não são fonte: não cite [N] deles nem copie fatos deles.',
+        guia ? `GUIA DE ESTILO DO ÓRGÃO:\n${guia}` : '',
+        'Estrutura padrão, se os modelos não mostrarem outra: EMENTA; I. RELATÓRIO; II. ANÁLISE (uma parte por questão); III. CONCLUSÃO. Comece pela palavra "MINUTA".',
+    ].filter(Boolean).join('\n\n');
+}
+//# sourceMappingURL=labApoioMotor.js.map
