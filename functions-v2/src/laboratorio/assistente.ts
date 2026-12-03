@@ -1008,7 +1008,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             return {
                 disponivel: !motivo && labDoOrgao(org).assistente.ativo,
                 motivo: motivo || (labDoOrgao(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'),
-                pode: { usar, configurar },
+                // E6: guardar a resposta como tese no acervo pede o acervo ligado e a atribuição de enviar (ou curar).
+                pode: { usar, configurar, guardar_tese: usar && labDoOrgao(org).acervo.ativo && (hasOrgPermission(vinculo as any, 'acervo_enviar') || hasOrgPermission(vinculo as any, 'acervo_curar')) },
                 identidade: cfg.identidade,
                 esforcos: A.ESFORCOS.map((id) => ({ id, nome: A.NOME_ESFORCO[id], ...cfg.esforcos[id] })),
                 esforco_padrao: cfg.esforco_padrao,

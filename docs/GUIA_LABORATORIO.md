@@ -43,6 +43,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Abra Laboratório, Assistente. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).
 - Cada afirmação vem com citação [N]: clique para abrir o documento na página citada. O que não veio de fonte aparece como "(sem fonte)". Confira antes de usar.
 - Se o pedido puder ser entendido de mais de um jeito, o assistente pergunta antes de pesquisar: clique em uma opção ou responda com suas palavras.
+- Uma resposta trouxe um entendimento que vale para outros casos? "Guardar tese" abre o texto para você rever (tire nomes e dados do caso) e o guarda no Acervo, coleção Teses; o assistente passa a citá-lo em pedidos parecidos. Pede a atribuição "Enviar ao acervo".
 - A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.
 - Abaixo da resposta, a caixa **Conferência das citações** diz se os números, datas, artigos e normas de cada frase estão na fonte citada. Amarela: confira a frase listada na fonte antes de usar.
 - Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.

@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, rodada 5 (parte 3): banco de teses
+- "Guardar tese" abaixo da resposta do assistente: a pessoa revê o texto e ele vira um documento do Acervo, na coleção
+  Teses, que o assistente passa a encontrar e citar. Pede "Enviar ao acervo"; resposta que usou documento restrito
+  gera tese de acesso restrito. Detalhes em LABORATORIO.md, 6.43.
+
 ### 03/12/2026 — Laboratório, rodada 5 (parte 2): biblioteca do SIGO versão 3
 - 8 agentes novos para o orquestrador (intérprete do pedido, arquiteto de instruções, analista de provas, analista de
   dados, comparador de documentos, refinador de tese, auditor final e curador de teses), 12 skills (nota técnica,
