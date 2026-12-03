@@ -273,23 +273,28 @@ async function registrarNoMes(db: admin.firestore.Firestore, ref: admin.firestor
 
 /** Sino e e-mail para quem configura o Laboratório no órgão. */
 async function avisarAdmins(db: admin.firestore.Firestore, orgId: string, fonte: 'orgao' | 'plataforma', nivel: number) {
-    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
-    const alvos = mems.docs.map((d) => d.data()).filter((m) => !vinculoBloqueado(m) && hasOrgPermission(m as any, 'configure_laboratorio'));
-    if (!alvos.length) return;
     const qual = fonte === 'orgao' ? 'O orçamento do órgão' : 'O orçamento que a plataforma deu ao órgão';
     const titulo = nivel >= 100 ? 'Laboratório: orçamento do mês esgotado' : `Laboratório: ${nivel}% do orçamento do mês usado`;
     const mensagem = nivel >= 100
         ? `${qual} para o Laboratório acabou. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`
         : `${qual} para o Laboratório chegou a ${nivel}% neste mês.`;
+    await notificarConfiguradores(db, orgId, 'orcamento', titulo, mensagem, 'O uso aparece em Painel Administrativo › Laboratório › Uso.');
+}
+
+/** Aviso no sino e por e-mail para quem tem "Configurar o Laboratório" no órgão (orçamento, B2 qualidade). */
+export async function notificarConfiguradores(db: admin.firestore.Firestore, orgId: string, subtype: string, titulo: string, mensagem: string, onde: string) {
+    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
+    const alvos = mems.docs.map((d) => d.data()).filter((m) => !vinculoBloqueado(m) && hasOrgPermission(m as any, 'configure_laboratorio'));
+    if (!alvos.length) return;
     const batch = db.batch();
     for (const m of alvos) {
         batch.set(db.collection('notifications').doc(), {
-            user_id: m.user_id, type: 'laboratorio', subtype: 'orcamento', title: titulo, message: mensagem,
+            user_id: m.user_id, type: 'laboratorio', subtype, title: titulo, message: mensagem,
             organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: FieldValue.serverTimestamp(),
         });
     }
     await batch.commit();
-    for (const m of alvos) if (m.user_email) await sendEmail({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+    for (const m of alvos) if (m.user_email) await sendEmail({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>${onde}</p>` }).catch(() => false);
 }
 
 /**

@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B2: qualidade contínua
+- Nova aba Qualidade: amostra das respostas reais julgada toda noite pelo crítico do assistente (rotina
+  `laboratorioQualidadeNoturna`, só para quem ligar, em nome de quem ligou), somada à conferência das citações e às
+  marcações de útil; painel por semana, "Julgar agora" e alerta semanal a quem configura quando a qualidade cai.
+- Nova coleção `labQualidade` (com índice `organization_id` + `dia`); `labConfig.qualidade`.
+
 ### 03/12/2026 — Laboratório, aprimoramento B1: conferência das citações frase a frase
 - Cada frase da resposta que cita [N] é conferida: números, datas, artigos, normas e número de processo precisam estar
   na fonte citada (regras, sem custo, ligadas por padrão); opcionalmente um verificador de IA diz se a fonte sustenta a
