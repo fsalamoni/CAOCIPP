@@ -33,7 +33,7 @@ exports.FERRAMENTAS = [...exports.FERRAMENTAS_ACERVO, ...labFerramentas_1.GRUPOS
 exports.NOME_FERRAMENTA = Object.assign(Object.assign({ acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' }, labFerramentas_1.NOME_GRUPO), { conectores: 'Conectores ligados no órgão (web, DataJud, endereços, GitHub, MCP)' });
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 exports.AGENTES_BASE = ['redator', 'pesquisador'];
-exports.LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
+exports.LIMITES = { agentes: 30, skills: 50, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
 const temperaturaDe = (v) => {
     if (v === null || v === undefined || v === '')
         return null;

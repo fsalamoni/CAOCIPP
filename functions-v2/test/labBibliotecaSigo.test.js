@@ -6,7 +6,7 @@ const BS = require('../lib/shared/labBibliotecaSigo');
 
 test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgão', () => {
     const b = BS.BIBLIOTECA_SIGO;
-    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [14, 21, 10, 5]);
+    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [22, 33, 15, 6]);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     assert.deepEqual(limpa.perfis.map((f) => f.agentes.length), b.perfis.map((f) => f.agentes.length), 'perfis só citam agentes que existem');
     assert.deepEqual(limpa.agentes.map((a) => a.skills), b.agentes.map((a) => a.skills), 'agentes só citam skills que existem');
@@ -60,13 +60,13 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     // O kit inteiro cabe num órgão vazio.
     const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
     const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
-    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [14, 21, 10, 6]);
+    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [22, 33, 15, 7]);
 });
 
 test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
     const CK = require('../lib/shared/labChecagem');
     const b = BS.BIBLIOTECA_SIGO;
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 2);
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 3);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     for (const x of b.pipelines) if (x.skill) {
         assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);
