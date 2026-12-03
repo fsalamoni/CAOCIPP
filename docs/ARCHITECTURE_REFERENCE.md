@@ -195,6 +195,9 @@ o turno do assistente executa delegação, skills e pipelines; edição em `comp
 Ferramentas dos módulos: catálogo e regras puras em `shared/labFerramentas.ts`; execução em `laboratorio/ferramentas.ts`,
 que chama as callables das telas (`secretaria/processos`, `secretaria/config`) por `.run()` com o `auth` de quem pergunta
 ou lê o Firestore com a regra da tela; o resultado vira fonte do turno com `link` para a tela.
+Ações nos módulos: catálogo e regras puras em `shared/labAcoes.ts`; `laboratorio/acoes.ts` monta a proposta (prévia) e
+executa/desfaz chamando as callables das telas por `.run()` com o `auth` de quem comandou e o nome "(pelo assistente)";
+as propostas ficam em `labConversas/{c}/turnos/{t}.propostas`, decididas pelas ações `acao_*` de `laboratorioConversa`.
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

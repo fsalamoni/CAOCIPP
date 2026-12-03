@@ -1,7 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ABRIR_DO_MODULO = exports.AvisoFerramenta = void 0;
+exports.ABRIR_DO_MODULO = exports.numeroDo = exports.linkAba = exports.linkPE = exports.pe = exports.AvisoFerramenta = void 0;
 exports.gruposAtivos = gruposAtivos;
+exports.chamarTela = chamarTela;
+exports.idDoProcesso = idDoProcesso;
+exports.acharRegistro = acharRegistro;
 exports.consultarModulo = consultarModulo;
 const https_1 = require("firebase-functions/v2/https");
 const fields_1 = require("../shared/fields");
@@ -56,9 +59,12 @@ async function chamarTela(c, fn, data) {
     }
 }
 const pe = async (c, data) => chamarTela(c, (await Promise.resolve().then(() => require('../secretaria/processos'))).secretariaProcesso, data);
+exports.pe = pe;
 const sec = async (c, data) => chamarTela(c, (await Promise.resolve().then(() => require('../secretaria/config'))).secretariaConfig, data);
 const linkPE = (c, id) => `/ProcessoEletronico?org=${encodeURIComponent(c.orgId)}${id ? `&p=${encodeURIComponent(id)}` : ''}`;
+exports.linkPE = linkPE;
 const linkAba = (c, aba, id) => `/Organization?id=${encodeURIComponent(c.orgId)}&tab=${aba}${id ? `&abrir=${encodeURIComponent(id)}` : ''}`;
+exports.linkAba = linkAba;
 const avisoRestritos = (n) => (n ? `\n(${n} com sigilo ou acesso restrito ficaram de fora: o órgão não liberou o envio deles à IA.)` : '');
 // ---------------------------------------------------------------- Processo Eletrônico
 /** Os processos que a pessoa vê (até 1.000 mais recentes), pela mesma lista da tela. */
@@ -67,7 +73,7 @@ async function listarPE(c, escopo) {
     let cursor = null;
     // ponytail: 5 páginas de 200 (os 1.000 mais recentes); busca mais funda por número usa pe_abrir.
     for (let i = 0; i < 5; i++) {
-        const r = await pe(c, Object.assign(Object.assign({ action: 'listar', limite: 200 }, (cursor ? { cursor } : {})), (escopo ? { escopo } : {})));
+        const r = await (0, exports.pe)(c, Object.assign(Object.assign({ action: 'listar', limite: 200 }, (cursor ? { cursor } : {})), (escopo ? { escopo } : {})));
         out.push(...(r.processos || []));
         if (!r.mais || !r.cursor)
             break;
@@ -101,7 +107,7 @@ async function peBuscar(c, a) {
     return {
         titulo: `Processo Eletrônico: ${a.texto ? `"${a.texto}"` : 'processos'}${a.situacao ? ` (${a.situacao})` : ''}`,
         texto: (0, labFerramentas_1.cortar)(`${achados.length} processo(s) encontrados entre os ${todos.length} mais recentes que você vê${achados.length > lista.length ? `; os ${lista.length} primeiros` : ''}:\n${lista.map((p) => `- ${linhaPE(p)}`).join('\n') || '(nenhum)'}${avisoRestritos(fora)}`),
-        link: lista.length === 1 ? linkPE(c, lista[0].id) : linkPE(c),
+        link: lista.length === 1 ? (0, exports.linkPE)(c, lista[0].id) : (0, exports.linkPE)(c),
     };
 }
 async function idDoProcesso(c, ref) {
@@ -128,7 +134,7 @@ async function textoDe(d) {
 const escolherDoc = (docs, q) => docs.find((d) => d.id === q) || docs.find((d) => (0, labFerramentas_1.norm)(d.titulo) === (0, labFerramentas_1.norm)(q)) || docs.find((d) => (0, labFerramentas_1.casa)(q, String(d.titulo || '')));
 async function peAbrir(c, a) {
     const id = await idDoProcesso(c, a.registro);
-    const r = await pe(c, { action: 'obter', id });
+    const r = await (0, exports.pe)(c, { action: 'obter', id });
     const p = r.processo;
     if (p.sigilo === 'restrito' && !c.restrito)
         throw new AvisoFerramenta(`O processo ${p.numero} tem sigilo restrito: o órgão não liberou o envio dele à IA.`);
@@ -143,7 +149,7 @@ async function peAbrir(c, a) {
         return {
             titulo: `${p.numero}: ${d.titulo}`,
             texto: (0, labFerramentas_1.cortar)(`Documento "${d.titulo}" (${d.tipo || 'documento'}, ${d.status === 'juntado' ? `juntado em ${String(d.juntado_em || '').slice(0, 10)}` : d.status}) do processo ${p.numero}:\n\n${texto || '(sem texto legível: imagem ou arquivo que não se lê como texto)'}`),
-            link: linkPE(c, id),
+            link: (0, exports.linkPE)(c, id),
         };
     }
     const prazos = (p.prazos || []).filter((x) => x.status === 'aberto').map((x) => `${String(x.vence_em).slice(0, 10)} — ${x.descricao}`);
@@ -160,7 +166,7 @@ async function peAbrir(c, a) {
         movs.length ? `Últimos andamentos:\n${movs.map((x) => `- ${x}`).join('\n')}` : '',
         docs.length ? `Documentos (para ler um, peça de novo com "documento"):\n${docs.map((d) => `- ${d.titulo} (${d.tipo || 'documento'}, ${d.status}${d.juntado_em ? ` ${String(d.juntado_em).slice(0, 10)}` : ''}) id ${d.id}`).join('\n')}` : 'Documentos: nenhum que você veja.',
     ].filter(Boolean).join('\n\n');
-    return { titulo: `Processo ${p.numero}`, texto: (0, labFerramentas_1.cortar)(texto), link: linkPE(c, id) };
+    return { titulo: `Processo ${p.numero}`, texto: (0, labFerramentas_1.cortar)(texto), link: (0, exports.linkPE)(c, id) };
 }
 async function pePrazos(c, a) {
     const hoje = (0, secretaria_1.hojeBrasil)();
@@ -184,11 +190,11 @@ async function pePrazos(c, a) {
     return {
         titulo: `Prazos do Processo Eletrônico (${a.dias} dias)`,
         texto: (0, labFerramentas_1.cortar)(`Hoje: ${hoje}. Prazos abertos nos processos com você ou sua unidade (vencidos e até ${a.dias} dias):\n${linhas.map((l) => `- ${l[1]}`).join('\n') || '(nenhum)'}${avisoRestritos(fora)}`),
-        link: linkPE(c),
+        link: (0, exports.linkPE)(c),
     };
 }
 async function fluxoBuscar(c, a) {
-    const r = await pe(c, { action: 'listarFluxo' });
+    const r = await (0, exports.pe)(c, { action: 'listarFluxo' });
     const cfg = (0, fluxoRecursal_1.configDe)(c.org);
     const nomeCol = new Map(cfg.colunas.map((x) => [x.id, x.nome]));
     let fora = 0;
@@ -216,10 +222,11 @@ async function fluxoBuscar(c, a) {
 const registrosDo = async (c, m) => (await c.db.collection(COL_MOD[m]).where('organization_id', '==', c.orgId).limit(LIMITE_REGISTROS).get()).docs.map((s) => ({ id: s.id, d: s.data() }));
 const situacaoDe = (m, d) => (m === 'parcerias' ? (0, status_1.calculateParceriaStatus)(d) : (0, status_1.calculateStatus)(d));
 const numeroDo = (m, d) => String((m === 'consultas' ? (0, fields_1.getSmartField)(d, 'process_number') : m === 'expedientes' ? d.expediente_number : d.pgea || d.partnership_number) || 'sem número');
+exports.numeroDo = numeroDo;
 const resumoDo = (m, id, d) => {
     const l = (0, panoramaModulos_1.linhaDoRegistro)(m, id, d, false);
     const obj = m === 'parcerias' ? l['Objeto'] || l['Assunto'] : l['Objeto'];
-    return [numeroDo(m, d), l['Situação'], obj, m === 'consultas' ? l['Consulente'] : m === 'parcerias' ? l['Partes'] : l['Origem'], l['Responsável'] ? `resp. ${l['Responsável']}` : '', l['Entrada'] ? `entrada ${l['Entrada']}` : '', l['Urgente'] === 'Sim' ? 'URGENTE' : '']
+    return [(0, exports.numeroDo)(m, d), l['Situação'], obj, m === 'consultas' ? l['Consulente'] : m === 'parcerias' ? l['Partes'] : l['Origem'], l['Responsável'] ? `resp. ${l['Responsável']}` : '', l['Entrada'] ? `entrada ${l['Entrada']}` : '', l['Urgente'] === 'Sim' ? 'URGENTE' : '']
         .filter((x) => x !== undefined && x !== null && String(x).trim()).map((x) => String(x).slice(0, 160)).join(' | ');
 };
 async function quadroBuscar(c, m, a) {
@@ -244,40 +251,45 @@ async function quadroBuscar(c, m, a) {
             (0, labFerramentas_1.textoContagem)('Por situação', (0, labFerramentas_1.contar)(vivos.map((x) => String((0, panoramaModulos_1.linhaDoRegistro)(m, x.id, x.d, false)['Situação'] || '')))),
             `${achados.length} combinam com o pedido${achados.length > lista.length ? `; os ${lista.length} primeiros` : ''} (número | situação | objeto | ...):\n${lista.map((x) => `- ${resumoDo(m, x.id, x.d)} (id ${x.id})`).join('\n') || '(nenhum)'}`,
         ].filter(Boolean).join('\n\n') + avisoRestritos(fora)),
-        link: lista.length === 1 ? linkAba(c, ABA[m], lista[0].id) : linkAba(c, ABA[m]),
+        link: lista.length === 1 ? (0, exports.linkAba)(c, ABA[m], lista[0].id) : (0, exports.linkAba)(c, ABA[m]),
     };
 }
-async function quadroAbrir(c, m, a) {
-    if (!a.registro)
+/** Registro do quadro pelo id ou pelo número (o original antes do aditivo); restrito só com a marcação do órgão. */
+async function acharRegistro(c, m, ref) {
+    if (!ref)
         throw new AvisoFerramenta('Diga o número ou o id do registro.');
     let alvo = null;
-    if (/^[A-Za-z0-9_-]{1,128}$/.test(a.registro)) {
-        const s = await c.db.collection(COL_MOD[m]).doc(a.registro).get();
+    if (/^[A-Za-z0-9_-]{1,128}$/.test(ref)) {
+        const s = await c.db.collection(COL_MOD[m]).doc(ref).get();
         if (s.exists && s.get('organization_id') === c.orgId)
             alvo = { id: s.id, d: s.data() };
     }
     if (!alvo) {
-        const n = (0, labFerramentas_1.numeroNorm)(a.registro);
+        const n = (0, labFerramentas_1.numeroNorm)(ref);
         const todos = await registrosDo(c, m);
-        const igual = todos.filter((x) => (0, labFerramentas_1.numeroNorm)(numeroDo(m, x.d)) === n || (m === 'parcerias' && (0, labFerramentas_1.numeroNorm)(x.d.partnership_number) === n));
+        const igual = todos.filter((x) => (0, labFerramentas_1.numeroNorm)((0, exports.numeroDo)(m, x.d)) === n || (m === 'parcerias' && (0, labFerramentas_1.numeroNorm)(x.d.partnership_number) === n));
         // Aditivo tem o mesmo número do original: fica o original.
         alvo = igual.find((x) => !x.d.aditivo_de) || igual[0] || null;
     }
     if (!alvo)
-        throw new AvisoFerramenta(`Não achei ${UM[m].toLowerCase()} "${a.registro}" no órgão.`);
+        throw new AvisoFerramenta(`Não achei ${UM[m].toLowerCase()} "${ref}" no órgão.`);
     if ((0, labFontes_1.restrito)(m, alvo.d) && !c.restrito)
-        throw new AvisoFerramenta(`${UM[m]} ${numeroDo(m, alvo.d)} tem acesso restrito: o órgão não liberou o envio à IA.`);
+        throw new AvisoFerramenta(`${UM[m]} ${(0, exports.numeroDo)(m, alvo.d)} tem acesso restrito: o órgão não liberou o envio à IA.`);
+    return alvo;
+}
+async function quadroAbrir(c, m, a) {
+    const alvo = await acharRegistro(c, m, a.registro);
     const ref = c.db.collection(COL_MOD[m]).doc(alvo.id);
     const docs = (await ref.collection('documentos').get()).docs.map((s) => (Object.assign({ id: s.id }, s.data())));
     if (a.documento) {
         const d = escolherDoc(docs, a.documento);
         if (!d)
-            throw new AvisoFerramenta(`${UM[m]} ${numeroDo(m, alvo.d)} não tem o documento "${a.documento}".`);
+            throw new AvisoFerramenta(`${UM[m]} ${(0, exports.numeroDo)(m, alvo.d)} não tem o documento "${a.documento}".`);
         const texto = await textoDe(d);
         return {
-            titulo: `${UM[m]} ${numeroDo(m, alvo.d)}: ${d.titulo}`,
-            texto: (0, labFerramentas_1.cortar)(`Documento "${d.titulo}" (${d.papel === 'anexo' ? 'anexo' : `minuta ${d.situacao || ''}`}) de ${UM[m].toLowerCase()} ${numeroDo(m, alvo.d)}:\n\n${texto || '(sem texto legível)'}`),
-            link: linkAba(c, ABA[m], alvo.id),
+            titulo: `${UM[m]} ${(0, exports.numeroDo)(m, alvo.d)}: ${d.titulo}`,
+            texto: (0, labFerramentas_1.cortar)(`Documento "${d.titulo}" (${d.papel === 'anexo' ? 'anexo' : `minuta ${d.situacao || ''}`}) de ${UM[m].toLowerCase()} ${(0, exports.numeroDo)(m, alvo.d)}:\n\n${texto || '(sem texto legível)'}`),
+            link: (0, exports.linkAba)(c, ABA[m], alvo.id),
         };
     }
     const l = (0, panoramaModulos_1.linhaDoRegistro)(m, alvo.id, alvo.d, false);
@@ -285,7 +297,7 @@ async function quadroAbrir(c, m, a) {
         (0, labFerramentas_1.ficha)(Object.entries(l).filter(([k]) => k !== 'Registro no SIGO')),
         docs.length ? `Documentos (para ler um, peça de novo com "documento"):\n${docs.map((d) => `- ${d.titulo} (${d.papel === 'anexo' ? 'anexo' : `minuta ${d.situacao || ''}`}) id ${d.id}`).join('\n')}` : 'Documentos: nenhum.',
     ].join('\n\n');
-    return { titulo: `${UM[m]} ${numeroDo(m, alvo.d)}`, texto: (0, labFerramentas_1.cortar)(texto), link: linkAba(c, ABA[m], alvo.id) };
+    return { titulo: `${UM[m]} ${(0, exports.numeroDo)(m, alvo.d)}`, texto: (0, labFerramentas_1.cortar)(texto), link: (0, exports.linkAba)(c, ABA[m], alvo.id) };
 }
 // ---------------------------------------------------------------- Jurimetria e Panorama
 const CAMPO_JURI = {
@@ -312,13 +324,13 @@ async function jurimetria(c, a) {
             !campo ? (0, labFerramentas_1.textoContagem)('Por realização', (0, labFerramentas_1.contar)(achados.map((d) => String(d.realizacao || '')))) : '',
             recentes.length ? `Mais recentes:\n${recentes.map((d) => `- ${d.data_juri || 's/d'} | ${d.numero_processo} | ${d.comarca || ''} | ${d.tipo || ''} | ${d.realizacao || ''} | ${d.resultado || ''}`).join('\n')}` : '',
         ].filter(Boolean).join('\n\n')),
-        link: linkAba(c, 'jurimetria'),
+        link: (0, exports.linkAba)(c, 'jurimetria'),
     };
 }
 async function panorama(c, a) {
     const bases = (await c.db.collection('panoramaBases').where('organization_id', '==', c.orgId).get()).docs.map((s) => ({ id: s.id, d: s.data() }));
     if (!bases.length)
-        return { titulo: 'Panorama', texto: 'O órgão não tem bases no Panorama.', link: linkAba(c, 'panorama') };
+        return { titulo: 'Panorama', texto: 'O órgão não tem bases no Panorama.', link: (0, exports.linkAba)(c, 'panorama') };
     const base = a.base ? bases.find((b) => (0, labFerramentas_1.norm)(b.d.nome) === (0, labFerramentas_1.norm)(a.base)) || bases.find((b) => (0, labFerramentas_1.casa)(a.base, String(b.d.nome || ''))) : bases.length === 1 ? bases[0] : null;
     if (!base) {
         const totais = await Promise.all(bases.map(async (b) => (Array.isArray(b.d.fonte_modulos) && b.d.fonte_modulos.length ? null
@@ -326,7 +338,7 @@ async function panorama(c, a) {
         return {
             titulo: 'Panorama: bases',
             texto: (0, labFerramentas_1.cortar)(`Bases do Panorama (peça de novo com "base" para contar por uma coluna):\n${bases.map((b, i) => `- ${b.d.nome}${b.d.descricao ? ` — ${b.d.descricao}` : ''} | ${totais[i] === null ? `ligada a ${b.d.fonte_modulos.join(', ')}` : `${totais[i]} registro(s)`} | colunas: ${(b.d.columns || []).map((x) => x.label).join(', ')}`).join('\n')}`),
-            link: linkAba(c, 'panorama'),
+            link: (0, exports.linkAba)(c, 'panorama'),
         };
     }
     const cols = (base.d.columns || []);
@@ -360,7 +372,7 @@ async function panorama(c, a) {
             `Colunas: ${cols.map((k) => k.label).join(', ')}`,
             col ? (0, labFerramentas_1.textoContagem)(`Por ${col.label}`, (0, labFerramentas_1.contar)(achadas.map((l) => { var _a; return String((_a = l[col.label]) !== null && _a !== void 0 ? _a : ''); }))) : 'Para contar por uma coluna, peça de novo com "agrupar".',
         ].join('\n\n') + avisoRestritos(fora)),
-        link: linkAba(c, 'panorama'),
+        link: (0, exports.linkAba)(c, 'panorama'),
     };
 }
 // ---------------------------------------------------------------- Calendário, Estrutura, modelos
@@ -384,7 +396,7 @@ async function calendario(c, a, ativos) {
             for (const [campo, rot] of DATAS_QUADRO[m]) {
                 const iso = (0, panoramaModulos_1.dataIso)(m === 'parcerias' ? d[campo] : (0, fields_1.getSmartField)(d, campo));
                 if ((0, labFerramentas_1.venceEntre)(iso, hoje, a.dias))
-                    itens.push([iso, `${iso} — ${rot}: ${UM[m]} ${numeroDo(m, d)} (id ${id})`]);
+                    itens.push([iso, `${iso} — ${rot}: ${UM[m]} ${(0, exports.numeroDo)(m, d)} (id ${id})`]);
             }
         }
     }
@@ -409,7 +421,7 @@ async function calendario(c, a, ativos) {
     return {
         titulo: `Calendário: próximos ${a.dias} dias`,
         texto: (0, labFerramentas_1.cortar)(`Hoje: ${hoje}. Datas de hoje até ${a.dias} dias:\n${itens.map((x) => `- ${x[1]}`).join('\n') || '(nada no período)'}${avisoRestritos(fora)}`),
-        link: linkAba(c, 'calendar'),
+        link: (0, exports.linkAba)(c, 'calendar'),
     };
 }
 async function estrutura(c, a) {
@@ -431,7 +443,7 @@ async function estrutura(c, a) {
             `Unidades e lotações${a.texto ? ' que combinam' : ''}:\n${filtradas.join('\n') || '(nenhuma)'}`,
             a.texto ? `Membros que combinam: ${membros.join('; ') || '(nenhum)'}` : `Membros ativos: ${nome.size}.`,
         ].filter(Boolean).join('\n\n')),
-        link: linkAba(c, 'info'),
+        link: (0, exports.linkAba)(c, 'info'),
     };
 }
 async function modelos(c, a) {
@@ -440,7 +452,7 @@ async function modelos(c, a) {
     return {
         titulo: `Modelos de documento${a.texto ? `: "${a.texto}"` : ''}`,
         texto: (0, labFerramentas_1.cortar)(`${lista.length} modelo(s):\n${lista.slice(0, 40).map((m) => `- ${m.nome}${m.tipo_documento ? ` (${m.tipo_documento})` : ''}${m.descricao ? ` — ${String(m.descricao).slice(0, 200)}` : ''}`).join('\n') || '(nenhum)'}`),
-        link: linkPE(c),
+        link: (0, exports.linkPE)(c),
     };
 }
 /**

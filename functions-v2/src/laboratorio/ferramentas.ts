@@ -65,7 +65,7 @@ export async function gruposAtivos(db: Db, org: Dados): Promise<Record<Grupo, bo
 }
 
 /** Chama uma function da tela com a identidade de quem perguntou. */
-async function chamarTela(c: CtxFerramentas, fn: { run: (r: never) => unknown }, data: Dados): Promise<any> {
+export async function chamarTela(c: CtxFerramentas, fn: { run: (r: never) => unknown }, data: Dados): Promise<any> {
     try {
         return await fn.run({ data: { organizationId: c.orgId, ...data }, auth: { uid: c.uid, token: { name: c.nome } }, rawRequest: {}, acceptsStreaming: false } as never);
     } catch (e) {
@@ -73,11 +73,11 @@ async function chamarTela(c: CtxFerramentas, fn: { run: (r: never) => unknown },
         throw e;
     }
 }
-const pe = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/processos')).secretariaProcesso as never, data);
+export const pe = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/processos')).secretariaProcesso as never, data);
 const sec = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/config')).secretariaConfig as never, data);
 
-const linkPE = (c: CtxFerramentas, id?: string) => `/ProcessoEletronico?org=${encodeURIComponent(c.orgId)}${id ? `&p=${encodeURIComponent(id)}` : ''}`;
-const linkAba = (c: CtxFerramentas, aba: string, id?: string) => `/Organization?id=${encodeURIComponent(c.orgId)}&tab=${aba}${id ? `&abrir=${encodeURIComponent(id)}` : ''}`;
+export const linkPE = (c: CtxFerramentas, id?: string) => `/ProcessoEletronico?org=${encodeURIComponent(c.orgId)}${id ? `&p=${encodeURIComponent(id)}` : ''}`;
+export const linkAba = (c: CtxFerramentas, aba: string, id?: string) => `/Organization?id=${encodeURIComponent(c.orgId)}&tab=${aba}${id ? `&abrir=${encodeURIComponent(id)}` : ''}`;
 const avisoRestritos = (n: number) => (n ? `\n(${n} com sigilo ou acesso restrito ficaram de fora: o órgão não liberou o envio deles à IA.)` : '');
 
 // ---------------------------------------------------------------- Processo Eletrônico
@@ -118,7 +118,7 @@ async function peBuscar(c: CtxFerramentas, a: Args): Promise<Resultado> {
     };
 }
 
-async function idDoProcesso(c: CtxFerramentas, ref: string): Promise<string> {
+export async function idDoProcesso(c: CtxFerramentas, ref: string): Promise<string> {
     if (!ref) throw new AvisoFerramenta('Diga o número do processo.');
     if (/^[A-Za-z0-9_-]{1,128}$/.test(ref)) {
         const s = await c.db.collection('secProcessos').doc(ref).get();
@@ -221,12 +221,12 @@ async function fluxoBuscar(c: CtxFerramentas, a: Args): Promise<Resultado> {
 
 // ---------------------------------------------------------------- Consultas, Expedientes, Parcerias
 
-type Quadro = 'consultas' | 'expedientes' | 'parcerias';
+export type Quadro = 'consultas' | 'expedientes' | 'parcerias';
 // ponytail: lê até 3.000 registros por chamada, sem ordem; trocar por busca indexada se o órgão passar disso.
 const registrosDo = async (c: CtxFerramentas, m: Quadro) =>
     (await c.db.collection(COL_MOD[m]).where('organization_id', '==', c.orgId).limit(LIMITE_REGISTROS).get()).docs.map((s) => ({ id: s.id, d: s.data() }));
 const situacaoDe = (m: Quadro, d: Dados) => (m === 'parcerias' ? calculateParceriaStatus(d as never) : calculateStatus(d as never));
-const numeroDo = (m: Quadro, d: Dados) => String((m === 'consultas' ? getSmartField(d, 'process_number') : m === 'expedientes' ? d.expediente_number : d.pgea || d.partnership_number) || 'sem número');
+export const numeroDo = (m: Quadro, d: Dados) => String((m === 'consultas' ? getSmartField(d, 'process_number') : m === 'expedientes' ? d.expediente_number : d.pgea || d.partnership_number) || 'sem número');
 const resumoDo = (m: Quadro, id: string, d: Dados) => {
     const l = linhaDoRegistro(m, id, d, false);
     const obj = m === 'parcerias' ? l['Objeto'] || l['Assunto'] : l['Objeto'];
@@ -256,22 +256,28 @@ async function quadroBuscar(c: CtxFerramentas, m: Quadro, a: Args): Promise<Resu
     };
 }
 
-async function quadroAbrir(c: CtxFerramentas, m: Quadro, a: Args): Promise<Resultado> {
-    if (!a.registro) throw new AvisoFerramenta('Diga o número ou o id do registro.');
+/** Registro do quadro pelo id ou pelo número (o original antes do aditivo); restrito só com a marcação do órgão. */
+export async function acharRegistro(c: CtxFerramentas, m: Quadro, ref: string): Promise<{ id: string; d: Dados }> {
+    if (!ref) throw new AvisoFerramenta('Diga o número ou o id do registro.');
     let alvo: { id: string; d: Dados } | null = null;
-    if (/^[A-Za-z0-9_-]{1,128}$/.test(a.registro)) {
-        const s = await c.db.collection(COL_MOD[m]).doc(a.registro).get();
+    if (/^[A-Za-z0-9_-]{1,128}$/.test(ref)) {
+        const s = await c.db.collection(COL_MOD[m]).doc(ref).get();
         if (s.exists && s.get('organization_id') === c.orgId) alvo = { id: s.id, d: s.data()! };
     }
     if (!alvo) {
-        const n = numeroNorm(a.registro);
+        const n = numeroNorm(ref);
         const todos = await registrosDo(c, m);
         const igual = todos.filter((x) => numeroNorm(numeroDo(m, x.d)) === n || (m === 'parcerias' && numeroNorm(x.d.partnership_number) === n));
         // Aditivo tem o mesmo número do original: fica o original.
         alvo = igual.find((x) => !x.d.aditivo_de) || igual[0] || null;
     }
-    if (!alvo) throw new AvisoFerramenta(`Não achei ${UM[m].toLowerCase()} "${a.registro}" no órgão.`);
+    if (!alvo) throw new AvisoFerramenta(`Não achei ${UM[m].toLowerCase()} "${ref}" no órgão.`);
     if (restritoFonte(m, alvo.d) && !c.restrito) throw new AvisoFerramenta(`${UM[m]} ${numeroDo(m, alvo.d)} tem acesso restrito: o órgão não liberou o envio à IA.`);
+    return alvo;
+}
+
+async function quadroAbrir(c: CtxFerramentas, m: Quadro, a: Args): Promise<Resultado> {
+    const alvo = await acharRegistro(c, m, a.registro);
     const ref = c.db.collection(COL_MOD[m]).doc(alvo.id);
     const docs = (await ref.collection('documentos').get()).docs.map((s) => ({ id: s.id, ...s.data() } as Dados & { id: string }));
     if (a.documento) {

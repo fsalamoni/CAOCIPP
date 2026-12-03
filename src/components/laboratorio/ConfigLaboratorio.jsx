@@ -19,6 +19,7 @@ import { ConfigFontes } from './FontesInternas';
 import { ConfigAssistente } from './ConfigAssistente';
 import { ConfigAgente } from './ConfigAgente';
 import { ConfigPerso } from './ConfigPerso';
+import { ConfigAcoes } from './ConfigAcoes';
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
@@ -225,6 +226,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
                 <TabsTrigger value="fontes">Fontes internas</TabsTrigger>
                 <TabsTrigger value="assistente">Assistente</TabsTrigger>
                 <TabsTrigger value="perso">Agentes e skills</TabsTrigger>
+                <TabsTrigger value="acoes">Ações do assistente</TabsTrigger>
                 <TabsTrigger value="agente">Agente na tela</TabsTrigger>
                 <TabsTrigger value="provedores">Provedores e chaves</TabsTrigger>
                 <TabsTrigger value="modelos">Modelos</TabsTrigger>
@@ -236,6 +238,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="acervo_ia">{acervoLigado ? <ConfigIAAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar a IA do acervo.</p>}</TabsContent>
             <TabsContent value="fontes">{acervoLigado ? <ConfigFontes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar as fontes internas.</p>}</TabsContent>
             <TabsContent value="perso">{assistenteLigado ? <ConfigPerso organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para criar agentes, skills e pipelines.</p>}</TabsContent>
+            <TabsContent value="acoes">{assistenteLigado ? <ConfigAcoes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar as ações do assistente.</p>}</TabsContent>
             <TabsContent value="agente">{q.data?.agente ? <ConfigAgente organization={organization} estado={q.data} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo, o Assistente e o Agente na tela na aba Módulo para configurar o personagem.</p>}</TabsContent>
             <TabsContent value="assistente">{assistenteLigado ? <ConfigAssistente organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar o assistente.</p>}</TabsContent>
             <TabsContent value="provedores">{conteudoIA((d) => <ProvedoresIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>

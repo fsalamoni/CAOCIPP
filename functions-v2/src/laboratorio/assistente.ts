@@ -21,6 +21,8 @@ import { NOME_FONTE } from '../shared/labFontes';
 import * as P from '../shared/labPerso';
 import * as F from '../shared/labFerramentas';
 import { ABRIR_DO_MODULO, AvisoFerramenta, CtxFerramentas, consultarModulo, gruposAtivos } from './ferramentas';
+import * as L from '../shared/labAcoes';
+import { Proposta, desfazerProposta, executarProposta, lerConfigAcoes, membrosDo, prepararProposta, resumoProposta, unidadesDa } from './acoes';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -66,6 +68,20 @@ export async function lerConfigAssistente(db: Db, orgId: string): Promise<A.Conf
 /** Agentes, skills, pipelines e perfis do órgão (etapa 9). */
 export async function lerPerso(db: Db, orgId: string): Promise<P.Perso> {
     return P.persoDe((await db.collection('labConfig').doc(orgId).get()).data()?.perso);
+}
+
+/** Registro de auditoria de uma ação do assistente (etapa 11), com a conversa e o turno de origem. */
+async function auditarAcao(db: Db, orgId: string, uid: string, nome: string, action: string, p: Proposta, conversa: string, turno: string, extra: Record<string, unknown> = {}) {
+    await db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: `${nome} (pelo assistente)`, action,
+        details: {
+            acao: p.acao, nome: p.nome, conversa, turno, automatica: p.automatica === true,
+            feitos: p.itens.filter((x) => x.situacao === 'feito').map((x) => x.rotulo),
+            erros: p.itens.filter((x) => x.situacao === 'erro').map((x) => `${x.rotulo}: ${x.erro}`),
+            ...extra,
+        },
+        timestamp: FieldValue.serverTimestamp(),
+    });
 }
 
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
@@ -347,6 +363,34 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 return 0;
             }
         };
+        // ---- Etapa 11 (D5): ações nos módulos que a pessoa pode comandar agora (órgão ligou + atribuição; a tela confere o resto).
+        const modo = L.modoDe(turno.modo);
+        const cfgAcoes = await lerConfigAcoes(db, orgId);
+        const minhasUnidades = await unidadesDa(db, orgId, uid);
+        const minhasAcoes = L.acoesDa(cfgAcoes, uid, minhasUnidades, ativosMod);
+        const propostas: Proposta[] = [];
+        const propor = async (id: string, bruto: unknown) => {
+            const acao = minhasAcoes.find((x) => x.id === id);
+            if (!acao) { await ev('aviso', L.podeComandar(cfgAcoes, id, uid, minhasUnidades) || `A ação "${id}" não está disponível.`); return; }
+            if (propostas.length >= 5) { await ev('aviso', 'Até 5 propostas de ação por resposta: peça o resto em seguida.'); return; }
+            try {
+                let pr = await prepararProposta(ctxF, acao, L.argsAcao(acao, bruto));
+                const validos = pr.itens.filter((x) => x.situacao === 'pendente').length;
+                if (L.rodaSozinha(cfgAcoes, acao.id, modo)) {
+                    pr = { ...(await executarProposta(ctxF, pr)), automatica: true };
+                    await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_EXECUTADA', pr, convId, turnoId);
+                    await ev('acao', `Feito no modo automático: ${pr.nome} em ${pr.itens.filter((x) => x.situacao === 'feito').length} de ${validos} registro(s).`);
+                } else await ev('acao', `Proposta preparada: ${pr.nome} em ${validos} registro(s). Aguarda sua aprovação${pr.irreversivel ? ' (irreversível: pede confirmação expressa)' : ''}.`);
+                propostas.push(pr);
+                await tRef.update({ propostas });
+                notas.push({ de: 'Ações nos módulos', texto: resumoProposta(pr) });
+            } catch (e) {
+                if (!(e instanceof L.InvalidoAcao || e instanceof AvisoFerramenta)) throw e;
+                await ev('aviso', `Não deu para preparar "${acao.nome}": ${e.message}`);
+            }
+        };
+        const blocoAcoes = minhasAcoes.length ? `${L.blocoAcoes(minhasAcoes)}\nMODO DA CONVERSA: ${L.NOME_MODO[modo]}.${modo === 'planejar' ? ' Proponha todas as ações do pedido; a pessoa aprova o plano inteiro de uma vez.' : ''}` : '';
+
         // Contexto da tela: com a ferramenta do módulo ligada, o registro é lido ao vivo (o acervo só tem o que a fonte interna pôs).
         if (ctx && F.OPERACAO.get(ABRIR_DO_MODULO[ctx.modulo] || '') && ops.some((o) => o.id === ABRIR_DO_MODULO[ctx.modulo])) {
             await consultar(ABRIR_DO_MODULO[ctx.modulo], { registro: ctx.id }, 'Tela aberta');
@@ -374,11 +418,11 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             const estado = A.estadoParaOrquestrador({
                 pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes,
                 lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes,
-                ...(comPerso ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {}),
+                ...(comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {}),
             });
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: ops,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: ops, acoes: blocoAcoes,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
             if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600));
@@ -415,6 +459,10 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 await consultar(acao.ferramenta, acao.args, 'Consulta ao módulo');
                 continue;
             }
+            if (acao.acao === 'propor') {
+                await propor(acao.ferramenta, acao.args);
+                continue;
+            }
             if (acao.acao === 'rodar_pipeline') {
                 const pl = R.pipelines.find((x) => x.id === acao.pipeline);
                 if (!pl) { await ev('aviso', `O pipeline "${acao.pipeline}" não está disponível neste perfil.`); continue; }
@@ -447,7 +495,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         await ev('redacao', fontes.length ? `Redator escrevendo com ${fontes.length} fonte(s).` : 'Redator escrevendo (sem fontes do acervo).');
         const conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}`;
         const pedidoFinal = (texto: string): Mensagem => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), ...skillsEmUso.map(P.blocoSkill)].join('\n\n');
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), ...skillsEmUso.map(P.blocoSkill),
+            propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
+        ].filter(Boolean).join('\n\n');
         let resposta = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens)).trim();
         if (!resposta) throw new ErroIA('O modelo devolveu uma resposta vazia.', false);
 
@@ -537,11 +587,45 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     const pipelines = Object.fromEntries((perso.perfis.length ? perso.perfis : [null]).map((f) => [f?.id || '', P.resolverPerfil(perso, f?.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
                     return { perfis, pipelines };
                 })(),
+                // Etapa 11: ações que esta pessoa pode comandar agora (a tela mostra o modo só se houver alguma).
+                acoes: await (async () => {
+                    if (!usar) return [];
+                    const [cfgA, uns, ativos] = await Promise.all([lerConfigAcoes(db, orgId), unidadesDa(db, orgId, uid), gruposAtivos(db, org)]);
+                    return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
+                })(),
+                modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
                 ...(configurar ? { config: cfg, modelos: await modelosDoOrgao(db, orgId) } : {}),
             };
         }
 
         // ---- Etapa 9: agentes, skills, pipelines, perfis, biblioteca e pacote (quem configura).
+        // ---- Etapa 11: ações do assistente e quem pode comandá-las (D5; quem configura).
+        if (p.action === 'acoes_obter' || p.action === 'acoes_salvar') {
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura as ações do assistente.');
+            if (p.action === 'acoes_salvar') {
+                const itens = L.configAcoesLimpa(p.itens);
+                await db.collection('labConfig').doc(orgId).set({ acoes: { itens, por: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
+                const ligadas = Object.entries(itens).filter(([, c]) => c.ligada);
+                await db.collection('auditLogs').add({
+                    organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_ACOES_SALVAS',
+                    details: { ligadas: ligadas.map(([k, c]) => ({ acao: k, automatico: c.automatico, pessoas: c.pessoas.length, unidades: c.unidades.length })) },
+                    timestamp: FieldValue.serverTimestamp(),
+                });
+                return { success: true, itens };
+            }
+            const [itens, membros, unidades, ativos] = await Promise.all([
+                lerConfigAcoes(db, orgId), membrosDo(db, orgId),
+                db.collection('secUnidades').where('organization_id', '==', orgId).get(), gruposAtivos(db, org),
+            ]);
+            return {
+                catalogo: L.ACOES.map((a) => ({ ...a, modulo_nome: L.NOME_MODULO[a.modulo], desligado: !ativos[a.modulo] })),
+                itens,
+                membros: membros.sort((a, b) => a.nome.localeCompare(b.nome)),
+                unidades: unidades.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') }))
+                    .sort((a, b) => a.nome.localeCompare(b.nome)),
+            };
+        }
+
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
@@ -667,7 +751,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 const atual = (await tx.get(c.ref)).data()!;
                 if (ATIVOS.includes(atual.status_turno)) throw new A.InvalidoAssistente('Espere a resposta anterior terminar (ou pare).');
                 tx.set(turnoRef, {
-                    pergunta, esforco, contexto: contextoLimpo(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
+                    pergunta, esforco, contexto: contextoLimpo(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
                     criado_em: FieldValue.serverTimestamp(),
                 });
                 tx.update(c.ref, {
@@ -698,6 +782,78 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 return true;
             });
             return { success: parado };
+        }
+
+        // ---- Etapa 11: decidir as propostas de ação de um turno (só a dona da conversa).
+        if (p.action === 'acao_executar' || p.action === 'acao_recusar' || p.action === 'acao_desfazer') {
+            const c = await conversa(p.conversa);
+            const tId = idValido(p.turno);
+            const tRef = c.ref.collection('turnos').doc(tId || '-');
+            const quer = new Set<string>((Array.isArray(p.propostas) ? p.propostas : [p.proposta]).map((x: unknown) => idValido(x)).filter(Boolean));
+            if (!quer.size) throw new A.InvalidoAssistente('Diga qual proposta.');
+            /** Grava as propostas mudadas no turno (as outras ficam como estão). */
+            const gravar = (mudadas: Proposta[]) => db.runTransaction(async (tx) => {
+                const t = (await tx.get(tRef)).data();
+                tx.update(tRef, { propostas: ((t?.propostas || []) as Proposta[]).map((x) => mudadas.find((m) => m.id === x.id) || x) });
+            });
+
+            if (p.action === 'acao_recusar') {
+                const r = await db.runTransaction(async (tx) => {
+                    const lista = ((await tx.get(tRef)).data()?.propostas || []) as Proposta[];
+                    const sel = lista.filter((x) => quer.has(x.id) && x.situacao === 'pendente');
+                    if (!sel.length) throw new A.InvalidoAssistente('Esta proposta já foi decidida.');
+                    tx.update(tRef, { propostas: lista.map((x) => (sel.includes(x) ? { ...x, situacao: 'recusada', itens: x.itens.map((i) => (i.situacao === 'pendente' ? { ...i, situacao: 'recusado' } : i)) } : x)) });
+                    return sel.length;
+                });
+                return { success: true, recusadas: r };
+            }
+
+            // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
+            const [cfgA, uns, ativos, labCfg] = await Promise.all([lerConfigAcoes(db, orgId), unidadesDa(db, orgId, uid), gruposAtivos(db, org), db.collection('labConfig').doc(orgId).get()]);
+            const ctxA: CtxFerramentas = { db, orgId, uid, nome, org, restrito: labCfg.data()?.ferramentas?.restrito === true };
+            const bloqueio = (x: Proposta) => L.podeComandar(cfgA, x.acao, uid, uns) || (!ativos[x.modulo] ? `${L.NOME_MODULO[x.modulo]} foi desligado no órgão.` : null);
+
+            if (p.action === 'acao_desfazer') {
+                const lista = ((await tRef.get()).data()?.propostas || []) as Proposta[];
+                const x = lista.find((y) => quer.has(y.id));
+                if (!x) throw new HttpsError('not-found', 'Proposta não encontrada.');
+                const b = bloqueio(x);
+                if (b) throw new A.InvalidoAssistente(b);
+                const so = Number.isInteger(p.item) ? Number(p.item) : null;
+                const r = await desfazerProposta(ctxA, x, so);
+                if (!r.feitos) throw new A.InvalidoAssistente(r.erros.join(' ') || 'Nada a desfazer (passou o prazo de 24 horas ou já foi desfeito).');
+                await gravar([r.proposta]);
+                await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_DESFEITA', r.proposta, c.ref.id, tId, { desfeitos: r.feitos, erros_desfazer: r.erros });
+                return { success: true, desfeitos: r.feitos, erros: r.erros };
+            }
+
+            // acao_executar: reserva (pendente → executando) para não rodar duas vezes.
+            const sel = await db.runTransaction(async (tx) => {
+                const lista = ((await tx.get(tRef)).data()?.propostas || []) as Proposta[];
+                const escolhidas = lista.filter((x) => quer.has(x.id) && x.situacao === 'pendente');
+                if (!escolhidas.length) throw new A.InvalidoAssistente('Esta proposta já foi decidida.');
+                if (escolhidas.some((x) => x.irreversivel) && p.confirmo !== true) throw new A.InvalidoAssistente('Há ação irreversível: confirme expressamente para seguir.');
+                tx.update(tRef, { propostas: lista.map((x) => (escolhidas.includes(x) ? { ...x, situacao: 'executando' } : x)) });
+                return escolhidas;
+            });
+            const feitas: Proposta[] = [];
+            for (const x of sel) {
+                const b = bloqueio(x);
+                if (b) { feitas.push({ ...x, situacao: 'erro', itens: x.itens.map((i) => (i.situacao === 'pendente' ? { ...i, situacao: 'erro', erro: b } : i)) }); continue; }
+                try {
+                    const r = await executarProposta(ctxA, x);
+                    feitas.push(r);
+                    await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_EXECUTADA', r, c.ref.id, tId);
+                } catch (e) {
+                    console.error('laboratorio: ação do assistente', x.acao, e);
+                    feitas.push({ ...x, situacao: 'erro', itens: x.itens.map((i) => (i.situacao === 'pendente' ? { ...i, situacao: 'erro', erro: 'Erro inesperado. Confira na tela do módulo.' } : i)) });
+                }
+            }
+            await gravar(feitas);
+            return {
+                success: true,
+                resultado: feitas.map((x) => ({ id: x.id, situacao: x.situacao, feitos: x.itens.filter((i) => i.situacao === 'feito').length, erros: x.itens.filter((i) => i.situacao === 'erro').map((i) => `${i.rotulo}: ${i.erro}`) })),
+            };
         }
 
         if (p.action === 'renomear') {
@@ -788,7 +944,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }

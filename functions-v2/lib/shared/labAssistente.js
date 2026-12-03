@@ -180,10 +180,11 @@ function lerAcao(t) {
             const pipeline = linha(o.pipeline, 48);
             return pipeline ? Object.assign({ acao: 'rodar_pipeline', pipeline, entrada: linha(o.entrada, 2000) }, passo) : null;
         }
-        case 'consultar': {
+        case 'consultar':
+        case 'propor': {
             const ferramenta = linha(o.ferramenta, 40);
             const args = o.args && typeof o.args === 'object' && !Array.isArray(o.args) ? o.args : {};
-            return /^[a-z_]{3,40}$/.test(ferramenta) ? Object.assign({ acao: 'consultar', ferramenta, args }, passo) : null;
+            return /^[a-z_]{3,40}$/.test(ferramenta) ? Object.assign({ acao: o.acao, ferramenta, args }, passo) : null;
         }
         case 'finalizar': return { acao: 'finalizar' };
         default: return null;
@@ -206,6 +207,7 @@ function sistemaOrquestrador(a) {
         ((_b = a.skills) === null || _b === void 0 ? void 0 : _b.length) ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
         ((_c = a.pipelines) === null || _c === void 0 ? void 0 : _c.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         ((_d = a.ferramentas) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
+        a.acoes || '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
         'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',

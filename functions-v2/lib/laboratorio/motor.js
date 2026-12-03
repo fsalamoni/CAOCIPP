@@ -256,14 +256,23 @@ async function provedorSimulado(db) {
             const pl = item('PIPELINES DISPONÍVEIS');
             // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
             const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
-            const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
-                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_h = /PEDIDO: (.*)/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1]) || '').slice(0, 120), passo: 1 }
-                    : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
-                        : ferr && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_j = /texto (\S+)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '', registro: ((_k = /registro (\S+)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '', documento: ((_l = /documento (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '' } }
-                            : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
-                                : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
-                                    : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
-                                        : { acao: 'finalizar' };
+            // Etapa 11: "propor <ação> {json}" no PEDIDO vira a proposta, uma vez (a nota "Ações nos módulos" volta no estado).
+            const prop = /PEDIDO: .*?propor ([a-z_]+) (\{.*\})/.exec(pedido);
+            const propArgs = (() => { try {
+                return prop ? JSON.parse(prop[2]) : null;
+            }
+            catch (_a) {
+                return null;
+            } })();
+            const acao = prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
+                : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
+                    : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_h = /PEDIDO: (.*)/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1]) || '').slice(0, 120), passo: 1 }
+                        : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
+                            : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_j = /texto (\S+)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '', registro: ((_k = /registro (\S+)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '', documento: ((_l = /documento (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '' } }
+                                : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
+                                    : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
+                                        : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
+                                            : { acao: 'finalizar' };
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO'))
