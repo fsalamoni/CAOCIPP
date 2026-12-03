@@ -16,7 +16,30 @@ export interface Projeto {
     nome: string; descricao: string; instrucoes: string;
     docs: string[]; colecoes: string[]; registros: RegistroProjeto[]; membros: string[];
 }
-export interface ItemMemoria { id: string; texto: string; origem: 'pessoa' | 'assistente' | 'orgao'; em: string }
+export interface ItemMemoria { id: string; texto: string; origem: 'pessoa' | 'assistente' | 'orgao'; em: string; tipo?: TipoMemoria }
+/** A6: fato (sobre a pessoa ou o trabalho) ou procedimento (como ela faz). O terceiro tipo, o episódio, é o resumo da conversa. */
+export type TipoMemoria = 'fato' | 'procedimento';
+/** A6: sugestão do assistente, só entra na memória se a pessoa aprovar. */
+export interface SugestaoMemoria { id: string; texto: string; tipo: TipoMemoria; conversa: string; em: string }
+export const MAX_SUGESTOES = 20;
+
+/** Sugestões novas: sem repetir a memória nem as que já esperam; as mais recentes ficam quando passa do limite. */
+export function juntarSugestoes(memoria: ItemMemoria[], atuais: SugestaoMemoria[], novas: Array<{ texto: string; tipo: TipoMemoria }>, conversa: string, agora: string): SugestaoMemoria[] {
+    const vistos = new Set([...memoria, ...atuais].map((x) => x.texto.toLowerCase()));
+    const out = [...atuais];
+    for (const n of novas) {
+        const texto = n.texto.slice(0, LIMITES.texto_memoria);
+        if (vistos.has(texto.toLowerCase())) continue;
+        vistos.add(texto.toLowerCase());
+        out.push({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora });
+    }
+    return out.slice(-MAX_SUGESTOES);
+}
+
+export const sugestoesDe = (v: unknown): SugestaoMemoria[] => (Array.isArray(v) ? v : [])
+    .filter((x: any) => typeof x?.texto === 'string' && x.texto.trim() && x.id)
+    .map((x: any) => ({ id: String(x.id), texto: String(x.texto).slice(0, LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato') as TipoMemoria, conversa: String(x.conversa || ''), em: String(x.em || '') }))
+    .slice(-MAX_SUGESTOES);
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const linha = (v: unknown, max: number) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max);
@@ -67,7 +90,10 @@ export function memoriaLimpa(v: unknown, antes: ItemMemoria[], agora: string, or
 /** Memória guardada (lida do banco), tolerante a dado velho. */
 export const memoriaDe = (v: unknown): ItemMemoria[] => (Array.isArray(v) ? v : [])
     .filter((x: any) => typeof x?.texto === 'string' && x.texto.trim())
-    .map((x: any) => ({ id: String(x.id || ''), texto: String(x.texto).slice(0, LIMITES.texto_memoria), origem: (['pessoa', 'assistente', 'orgao'].includes(x.origem) ? x.origem : 'pessoa') as ItemMemoria['origem'], em: String(x.em || '') }))
+    .map((x: any) => ({
+        id: String(x.id || ''), texto: String(x.texto).slice(0, LIMITES.texto_memoria), origem: (['pessoa', 'assistente', 'orgao'].includes(x.origem) ? x.origem : 'pessoa') as ItemMemoria['origem'], em: String(x.em || ''),
+        ...(x.tipo === 'fato' || x.tipo === 'procedimento' ? { tipo: x.tipo as TipoMemoria } : {}),
+    }))
     .slice(0, LIMITES.memoria);
 
 /** Configuração de memória do órgão: itens do órgão e se a memória pessoal está ligada (padrão: ligada). */
@@ -90,7 +116,10 @@ export function pedidoDeLembrar(pergunta: string): string | null {
 export function blocoMemoria(orgao: ItemMemoria[], pessoal: ItemMemoria[]): string {
     const partes: string[] = [];
     if (orgao.length) partes.push(`MEMÓRIA DO ÓRGÃO (siga, salvo pedido contrário da pessoa):\n${orgao.map((x) => `- ${x.texto}`).join('\n')}`);
-    if (pessoal.length) partes.push(`PREFERÊNCIAS DA PESSOA (ela mesma registrou; siga quando couber):\n${pessoal.map((x) => `- ${x.texto}`).join('\n')}`);
+    const procs = pessoal.filter((x) => x.tipo === 'procedimento');
+    const prefs = pessoal.filter((x) => x.tipo !== 'procedimento');
+    if (prefs.length) partes.push(`PREFERÊNCIAS DA PESSOA (ela mesma registrou ou aprovou; siga quando couber):\n${prefs.map((x) => `- ${x.texto}`).join('\n')}`);
+    if (procs.length) partes.push(`COMO A PESSOA FAZ (procedimentos que ela aprovou; siga quando o pedido for desse tipo):\n${procs.map((x) => `- ${x.texto}`).join('\n')}`);
     return partes.join('\n\n');
 }
 

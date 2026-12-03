@@ -173,6 +173,31 @@ assert.ok(achou.includes(convProjeto), 'texto montado na hora');
 assert.ok(typeof (await db.doc(`labConversas/${convProjeto}`).get()).data().texto_busca === 'string');
 assert.deepEqual((await cv('conversas_buscar', { q: ' ' })).ids, []);
 
+// 8b) A6: conversa longa. Passando de 10 turnos, os antigos viram resumo (6 seguem inteiros) e o compactador sugere
+// memória; a sugestão só entra com aprovação. Descartar tira; a outra fica para a tela.
+await como('usa@teste.dev');
+r = await perguntar('Trabalho na Promotoria de Esteio. Nas peças, cite a lei antes da jurisprudência. O que é nepotismo?');
+const convLonga = r.conversa;
+for (let i = 2; i <= 11; i++) {
+    r = await perguntar(`Pergunta ${i} sobre nepotismo`, { conversa: convLonga });
+    assert.ok(!/Conversa longa/.test(r.trilha), `sem compactar no turno ${i}`);
+}
+r = await perguntar('Pergunta 12 sobre nepotismo', { conversa: convLonga });
+assert.match(r.trilha, /Conversa longa: resumi 5 turno\(s\) antigo\(s\); os 6 últimos seguem inteiros\. Sugeri 2 item\(ns\)/);
+assert.ok(r.ev.some((x) => x.tipo === 'chamada' && /Compactador/.test(x.texto)));
+let resumo = (await db.doc(`labConversas/${convLonga}`).get()).data().resumo;
+assert.deepEqual([resumo.texto, resumo.turnos], ['Resumo simulado de 5 turnos antigos.', 5]);
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'assistente:compactar').get()).size >= 1);
+r = await perguntar('Pergunta 13 sobre nepotismo', { conversa: convLonga });
+assert.ok(!/Conversa longa/.test(r.trilha), 'só 7 turnos depois do resumo: não compacta de novo');
+mem = await cv('memoria_obter');
+assert.deepEqual(mem.sugestoes.map((x) => [x.texto, x.tipo, x.conversa]), [['Trabalho na Promotoria de Esteio.', 'fato', convLonga], ['Citar a lei antes da jurisprudência.', 'procedimento', convLonga]]);
+assert.equal(mem.pessoal.length, 2, 'nada entra sem aprovação');
+await recusa(cv('memoria_sugestao', { id: 'nao-existe', aceitar: true }), /não existe/);
+await cv('memoria_sugestao', { id: mem.sugestoes[0].id, aceitar: false });
+mem = await cv('memoria_obter');
+assert.deepEqual([mem.sugestoes.length, mem.pessoal.length], [1, 2]);
+
 // 9) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -219,11 +244,16 @@ try {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Sua memória' }).click();
     await page.getByRole('dialog').getByText('Nossas peças citam o STJ antes do STF.').waitFor();
+    await page.getByRole('dialog').getByText('Sugestões do assistente (1)').waitFor();
     await foto(page, 'memoria');
+    await page.getByRole('button', { name: 'Aprovar: Citar a lei antes da jurisprudência.' }).click();
+    await page.getByText('Sugestão aprovada: já está na sua memória.').waitFor();
     await page.getByRole('button', { name: 'Apagar: Prefiro respostas em tópicos.' }).click();
     await page.locator('#memoria-salvar').click();
     await page.getByText('Memória salva.').waitFor();
-    assert.deepEqual((await cv('memoria_obter')).pessoal.map((x) => x.texto), ['Trabalho na Promotoria Regional de Canoas.']);
+    mem = await cv('memoria_obter');
+    assert.deepEqual(mem.pessoal.map((x) => [x.texto, x.tipo || null]), [['Trabalho na Promotoria Regional de Canoas.', null], ['Citar a lei antes da jurisprudência.', 'procedimento']]);
+    assert.equal(mem.sugestoes.length, 0);
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await entrar(p2, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A6: conversas longas e memória com sugestões
+- Conversas com mais de 10 turnos: os mais antigos viram um resumo (feito pelo modelo do orquestrador) e só os 6 últimos
+  vão inteiros à IA. Conversas longas custam menos e não perdem o fio.
+- Ao resumir, o assistente sugere fatos e procedimentos para a memória da pessoa; nada entra sem *Aprovar* em
+  *Sua memória*. Procedimentos aprovados vão ao redator num bloco próprio.
+- Docs: `LABORATORIO.md` 6.15 e tabela de dados. Testes: `labProjetos.test.js` e `e2e-laboratorio-projetos.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A5: análise em lote
 - *IA do acervo* ganhou *Análise em lote*: a análise automática, a das fontes e a pedida por coleção, pendentes ou todos
   vão pela API de lote da Anthropic ou da OpenAI, pela metade do preço e prontas em até 24 horas. O botão *Analisar* de

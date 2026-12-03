@@ -361,6 +361,12 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const blocos = [...pedido.matchAll(/<resultado n="(\d+)">([\s\S]*?)<\/resultado>/g)];
             return responder(JSON.stringify({ notas: blocos.map((b) => ({ n: Number(b[1]), nota: Math.min(10, palavrasConsulta.filter((w) => b[2].toLowerCase().includes(w)).length * 3) })) }));
         }
+        // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
+        if (sistema.includes('COMPACTADOR')) {
+            const turnos = (pedido.match(/<turno>/g) || []).length;
+            const fato = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)?.[1];
+            return responder(JSON.stringify({ resumo: `Resumo simulado de ${turnos} turnos antigos.`, fatos: fato ? [fato] : [], procedimentos: pedido.includes('cite a lei antes') ? ['Citar a lei antes da jurisprudência.'] : [] }));
+        }
         if (sistema.includes('ORQUESTRADOR')) {
             const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];
             const ag = item('AGENTES DISPONÍVEIS'); const sk = item('SKILLS DISPONÍVEIS'); const pl = item('PIPELINES DISPONÍVEIS');

@@ -32,6 +32,21 @@ export async function lerMemoria(db: Db, orgId: string, uid: string) {
     return { orgao: m.orgao, pessoal_ligada: m.pessoal, pessoal: m.pessoal ? PJ.memoriaDe(minha.data()?.itens) : [] };
 }
 
+/** A6: o compactador sugere fatos e procedimentos; ficam esperando a aprovação da pessoa em "Sua memória". */
+export async function sugerirMemoria(db: Db, orgId: string, uid: string, conversa: string, novas: Array<{ texto: string; tipo: PJ.TipoMemoria }>): Promise<number> {
+    if (!novas.length) return 0;
+    const mem = await lerMemoria(db, orgId, uid);
+    if (!mem.pessoal_ligada) return 0;
+    const ref = db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`);
+    return db.runTransaction(async (tx) => {
+        const atuais = PJ.sugestoesDe((await tx.get(ref)).data()?.sugestoes);
+        const lista = PJ.juntarSugestoes(mem.pessoal, atuais, novas, conversa, new Date().toISOString());
+        const entraram = lista.filter((x) => !atuais.some((a) => a.id === x.id)).length;
+        if (entraram) tx.set(ref, { organization_id: orgId, uid, sugestoes: lista }, { merge: true });
+        return entraram;
+    });
+}
+
 /** "Lembre que…": guarda na memória pessoal. Devolve o texto de resposta ao turno. */
 export async function lembrar(db: Db, orgId: string, uid: string, texto: string): Promise<string> {
     const mem = await lerMemoria(db, orgId, uid);
@@ -179,14 +194,35 @@ export async function acoesProjetos(c: CtxProjetos, p: Dados): Promise<unknown> 
 
         case 'memoria_obter': {
             const m = await lerMemoria(db, orgId, uid);
-            return { orgao: m.orgao.map((x) => x.texto), pessoal_ligada: m.pessoal_ligada, pessoal: m.pessoal, limites: PJ.LIMITES };
+            const sugestoes = m.pessoal_ligada ? PJ.sugestoesDe((await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).get()).data()?.sugestoes) : [];
+            return { orgao: m.orgao.map((x) => x.texto), pessoal_ligada: m.pessoal_ligada, pessoal: m.pessoal, sugestoes, limites: PJ.LIMITES };
+        }
+
+        // A6: aprovar (vira item da memória, com o tipo e a origem "assistente") ou descartar uma sugestão.
+        case 'memoria_sugestao': {
+            const m = await lerMemoria(db, orgId, uid);
+            if (!m.pessoal_ligada) throw new PJ.InvalidoProjeto('A memória pessoal está desligada neste órgão.');
+            const ref = db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`);
+            return db.runTransaction(async (tx) => {
+                const d = (await tx.get(ref)).data() || {};
+                const sugestoes = PJ.sugestoesDe(d.sugestoes);
+                const s = sugestoes.find((x) => x.id === String(p.id || ''));
+                if (!s) throw new PJ.InvalidoProjeto('Esta sugestão não existe mais.');
+                const itens = PJ.memoriaDe(d.itens);
+                if (p.aceitar === true) {
+                    if (itens.length >= PJ.LIMITES.memoria) throw new PJ.InvalidoProjeto(`Sua memória já tem ${PJ.LIMITES.memoria} itens. Apague algum antes de aprovar.`);
+                    if (!itens.some((x) => x.texto.toLowerCase() === s.texto.toLowerCase())) itens.push({ id: `m${Date.now().toString(36)}`, texto: s.texto, origem: 'assistente', tipo: s.tipo, em: new Date().toISOString() });
+                }
+                tx.set(ref, { organization_id: orgId, uid, itens, sugestoes: sugestoes.filter((x) => x.id !== s.id), atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
+                return { success: true, itens };
+            });
         }
 
         case 'memoria_salvar': {
             const m = await lerMemoria(db, orgId, uid);
             if (!m.pessoal_ligada) throw new PJ.InvalidoProjeto('A memória pessoal está desligada neste órgão.');
             const itens = PJ.memoriaLimpa(p.itens, m.pessoal, new Date().toISOString(), 'pessoa');
-            await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).set({ organization_id: orgId, uid, itens, atualizada_em: FieldValue.serverTimestamp() });
+            await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).set({ organization_id: orgId, uid, itens, atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
             return { success: true, itens };
         }
 
