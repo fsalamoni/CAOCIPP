@@ -110,7 +110,7 @@ async function auditarAcao(db: Db, orgId: string, uid: string, nome: string, act
 }
 
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-function motivoUso(org: Record<string, any>, vinculo: Record<string, any> | undefined): string | null {
+export function motivoUso(org: Record<string, any>, vinculo: Record<string, any> | undefined): string | null {
     if (!vinculo || vinculoBloqueado(vinculo)) return 'Você não faz parte deste órgão.';
     if (!labDoOrgao(org).assistente.ativo) return 'O Assistente está desligado neste órgão.';
     if (!hasOrgPermission(vinculo as any, 'laboratorio_usar')) return 'Você não tem a atribuição "Usar o assistente".';

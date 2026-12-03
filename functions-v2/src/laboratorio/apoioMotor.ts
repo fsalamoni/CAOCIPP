@@ -1,0 +1,447 @@
+import * as admin from 'firebase-admin';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { REGION } from '../platform/helpers';
+import { comRegistro } from '../shared/rotinas';
+import { hasOrgPermission } from '../shared/permissions';
+import { historyEntryId } from '../shared/history';
+import { labDoOrgao } from '../shared/laboratorio';
+import { capaDe, restrito } from '../shared/labFontes';
+import { mesDe, residenciaDe } from '../shared/labProvedores';
+import * as A from '../shared/labAssistente';
+import * as AP from '../shared/labApoio';
+import * as M from '../shared/labApoioMotor';
+import * as CF from '../shared/labConferencia';
+import * as SG from '../shared/labSeguranca';
+import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA } from './motor';
+import { ErroIA, Mensagem } from './ia';
+import { Pessoa, leitorDoAcervo } from './acervo';
+import { COL_DOCS, textoGuardado } from './acervoDados';
+import { lerConfigAssistente, motivoUso } from './assistente';
+
+/**
+ * Motor da análise preliminar (função reservada; docs/ANALISE_PRELIMINAR.md, etapa 2).
+ *
+ * Uma análise é `labApoio/{id}` (só Functions leem e gravam; sem regra, fechada ao navegador). Os passos
+ * (M.PASSOS) rodam em ordem; a saída de cada um fica em `labApoio/{id}/saidas/{passo}` e `passo` guarda o
+ * próximo. Assim a análise retoma de onde parou: a tela chama `rodar` (até ~9 min) e, se a tela fechar ou o
+ * prazo acabar, a rotina `laboratorioFilaApoio` (a cada 5 min) continua.
+ *
+ * Toda chamada de IA passa por executarIA em nome de quem pediu (orçamento do órgão e cota da pessoa), com o
+ * modelo reserva do assistente, a pseudonimização e a regra de tratamento no Brasil do órgão.
+ */
+
+type Db = admin.firestore.Firestore;
+type Dados = Record<string, any>;
+
+export const COL_APOIO = 'labApoio';
+export const COL_APOIO_MES = 'labApoioMes';
+/** Rodando sem pulso há mais que isso: a function caiu; volta para a fila. */
+const PRAZO_PULSO_MS = 12 * 60_000;
+const MAX_LEITURA = 12_000;
+const MAX_ESTILO = 3_000;
+
+const PESQUISA_VAZIA: Partial<Record<M.Passo, Dados>> = { semelhantes: { itens: [] }, fichas: { fichas: [] }, outros: { itens: [] }, questoes: { questoes: [] } };
+
+const brl = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+
+/** Parou por teto (da análise ou do mês): a pesquisa encerra e a minuta é escrita com o que há. */
+class Teto extends Error { constructor(m: string, readonly doMes: boolean) { super(m); } }
+/** A análise não pode seguir agora (concessão revogada, órgão bloqueado, pessoa sem acesso): fica "parada". */
+class Parada extends Error {}
+
+/** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
+export async function seloNoRegistro(db: Db, a: Dados, id: string, status: string, passo: number) {
+    await db.collection(a.modulo).doc(a.registro_id).update({
+        ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: FieldValue.serverTimestamp() },
+    }).catch(() => undefined);
+}
+
+/** Linha no histórico do registro (activity_log e subcoleção history), como os outros eventos. */
+export async function historicoDoRegistro(db: Db, a: Dados, uid: string, nome: string, acao: string) {
+    const agora = new Date();
+    const iso = agora.toISOString();
+    const entrada = { date: iso.slice(0, 10), time: agora.toTimeString().split(' ')[0], user_id: uid, user_name: nome, action: acao, timestamp: iso };
+    const ref = db.collection(a.modulo).doc(a.registro_id);
+    try {
+        await ref.update({ activity_log: FieldValue.arrayUnion(entrada) });
+        await ref.collection('history').doc(historyEntryId(entrada)).set({ ...entrada, created_at: FieldValue.serverTimestamp() });
+    } catch (e) { console.error('apoio: histórico', a.registro_id, e); }
+}
+
+async function avisar(db: Db, a: Dados, uids: string[], title: string, message: string) {
+    const lote = db.batch();
+    for (const u of [...new Set(uids.filter(Boolean))]) {
+        lote.set(db.collection('notifications').doc(), {
+            user_id: u, type: 'analise_preliminar', title, message, organization_id: a.organization_id,
+            entity_type: 'process', entity_id: a.registro_id, read: false, created_at: FieldValue.serverTimestamp(),
+        });
+    }
+    await lote.commit().catch((e) => console.error('apoio: aviso', e));
+}
+
+async function auditar(db: Db, a: Dados, id: string, action: string, details: Dados = {}) {
+    await db.collection('auditLogs').add({
+        organization_id: a.organization_id, user_id: a.por, user_name: a.por_nome, action,
+        details: { analise: id, registro: a.registro_id, versao: a.versao, ...details }, timestamp: FieldValue.serverTimestamp(),
+    }).catch(() => undefined);
+}
+
+/** Fecha a análise: status final, selo, histórico, sino e auditoria. */
+async function fechar(db: Db, ref: admin.firestore.DocumentReference, a: Dados, status: M.StatusApoio, extra: Dados, passo: number) {
+    await ref.update({ status, pulso: FieldValue.delete(), concluido_em: FieldValue.serverTimestamp(), ...extra });
+    await seloNoRegistro(db, a, ref.id, status, passo);
+    const num = a.numero ? ` ${a.numero}` : '';
+    const resp = String((await db.collection(a.modulo).doc(a.registro_id).get()).data()?.responsible_user_id || '');
+    if (status === 'concluida' || status === 'concluida_aviso') {
+        await historicoDoRegistro(db, a, a.por, a.por_nome, `Análise preliminar do assistente concluída (versão ${a.versao})`);
+        await avisar(db, a, [a.por, resp], 'Análise preliminar pronta', `A análise preliminar da consulta${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
+        await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CONCLUIDA', { status, custo_brl: extra.custo_brl ?? a.custo_brl });
+    } else if (status === 'parada' || status === 'erro') {
+        await avisar(db, a, [a.por], status === 'erro' ? 'Análise preliminar com erro' : 'Análise preliminar parada', `Consulta${num}: ${String(extra.erro || extra.motivo || '').slice(0, 300)}`);
+        await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_FALHOU', { status, motivo: String(extra.erro || extra.motivo || '').slice(0, 300) });
+    } else if (status === 'cancelada') {
+        await historicoDoRegistro(db, a, a.por, a.por_nome, `Análise preliminar do assistente cancelada (versão ${a.versao})`);
+        await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CANCELADA');
+    }
+}
+
+/**
+ * Roda (ou continua) a análise. Idempotente: só quem passa de `na_fila` para `rodando` (transação) executa.
+ * `ate`: prazo em ms; perto dele, a análise volta para a fila com o passo seguinte gravado.
+ */
+export async function rodarApoio(db: Db, id: string, ate: number): Promise<string> {
+    const ref = db.collection(COL_APOIO).doc(id);
+    const assumiu = await db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        const d = s.data();
+        if (d?.status !== 'na_fila' || (d.proxima_em?.toMillis?.() || 0) > Date.now()) return false;
+        tx.update(ref, { status: 'rodando', pulso: FieldValue.serverTimestamp(), ...(d.iniciado_em ? {} : { iniciado_em: FieldValue.serverTimestamp() }) });
+        return true;
+    });
+    if (!assumiu) return String((await ref.get()).data()?.status || 'desconhecido');
+
+    const a = (await ref.get()).data()!;
+    const orgId = String(a.organization_id);
+    let passo = Number(a.passo) || 0;
+    let custo = Number(a.custo_brl) || 0;
+    const avisos: string[] = Array.isArray(a.avisos) ? [...a.avisos] : [];
+    let parcial = a.parcial === true;
+    const saidas = ref.collection('saidas');
+    const lerSaida = async (p: M.Passo) => (await saidas.doc(p).get()).data() || {};
+
+    try {
+        // Conferências a cada rodada: a concessão, o módulo, o órgão e a pessoa podem ter mudado desde o pedido.
+        const [platSnap, orgSnap, vincSnap, regSnap, labSnap, cfgAs] = await Promise.all([
+            db.collection('platformConfig').doc('laboratorio').get(),
+            db.collection('organizations').doc(orgId).get(),
+            db.collection('userOrganizations').doc(`${a.por}_${orgId}`).get(),
+            db.collection(a.modulo).doc(a.registro_id).get(),
+            db.collection('labConfig').doc(orgId).get(),
+            lerConfigAssistente(db, orgId),
+        ]);
+        const labDoc = labSnap.data() || {};
+        const cfg = AP.configApoio(labDoc.apoio);
+        if (!regSnap.exists || regSnap.data()?.organization_id !== orgId) {
+            await fechar(db, ref, a, 'cancelada', { motivo: 'A consulta foi excluída.' }, passo);
+            return 'cancelada';
+        }
+        if (!AP.apoioConcedido(platSnap.data()?.reservadas, orgId) || !cfg.modulos[a.modulo as AP.ModuloApoio]?.ligado) throw new Parada('Pausada pela administração: a análise preliminar foi desligada neste órgão.');
+        const { motivo } = await bloqueioDoOrgao(db, orgId);
+        const vinculo = vincSnap.data();
+        const impedimento = motivo || motivoUso(orgSnap.data() || {}, vinculo);
+        if (impedimento) throw new Parada(impedimento);
+        if (!labDoOrgao(orgSnap.data() || {}).acervo.ativo) throw new Parada('O Acervo está desligado neste órgão.');
+        if (!A.pronto(cfgAs)) throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Laboratório › Assistente).');
+
+        const pedido = a.pedido as M.PedidoApoio;
+        const teto = Number(a.teto_brl) || cfg.teto_analise_brl;
+        const refMes = db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`);
+        const eu: Pessoa = {
+            uid: a.por, nome: a.por_nome,
+            curador: hasOrgPermission(vinculo as never, 'acervo_curar'),
+            enviar: hasOrgPermission(vinculo as never, 'acervo_enviar'),
+            configurar: hasOrgPermission(vinculo as never, 'configure_laboratorio'),
+        };
+        const sensivel = residenciaDe(labDoc.residencia?.modo) === 'sensivel' && a.restrita === true;
+        const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+        const ps = (t: string) => (pseud ? SG.pseudonimizar(t, pseud) : t);
+
+        /** Uma chamada com o modelo reserva do papel; confere o teto antes. `pesquisa`: passo que pode ser cortado. */
+        const chamar = async (papel: A.Papel, finalidade: M.Passo, sistema: string, conteudo: string, max_tokens: number, json: boolean, pesquisa: boolean): Promise<string> => {
+            const mes = Number((await refMes.get()).data()?.custo_brl) || 0;
+            if (mes >= cfg.teto_mes_brl) throw new Teto(`O teto do mês da análise preliminar (${brl(cfg.teto_mes_brl)}) foi atingido.`, true);
+            if (custo >= (pesquisa ? teto * (1 - M.RESERVA_MINUTA) : teto)) throw new Teto(`O teto desta análise (${brl(teto)}) foi atingido.`, false);
+            const reserva: A.Papel = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
+            const lista = cfgAs.modelos[papel].length ? cfgAs.modelos[papel] : cfgAs.modelos[reserva];
+            const mensagens: Mensagem[] = [{ role: 'user', content: ps(conteudo) }];
+            for (let i = 0; i < lista.length; i++) {
+                const m = lista[i];
+                try {
+                    const r = await executarIA(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps(sistema), mensagens, max_tokens, json, sensivel });
+                    custo += r.custo_brl;
+                    await refMes.set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl), analises: FieldValue.increment(0) }, { merge: true });
+                    await ref.update({ custo_brl: +custo.toFixed(6), pulso: FieldValue.serverTimestamp() });
+                    return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
+                } catch (e) {
+                    if ((e instanceof ErroIA && e.temporario) || e instanceof RecusaResidencia) { if (i < lista.length - 1) continue; }
+                    throw e;
+                }
+            }
+            throw new ErroIA('Nenhum modelo configurado para esta tarefa.', false);
+        };
+
+        const leitor = leitorDoAcervo(db, orgId, vinculo!, eu, {});
+        /** Texto guardado de um documento do acervo, com [p. N], se a pessoa o vê e ele pode ir à IA. */
+        const lerDoc = async (docId: string, max: number): Promise<{ titulo: string; texto: string } | null> => {
+            const s = await db.collection(COL_DOCS).doc(docId).get();
+            const d = s.data();
+            if (!d || d.organization_id !== orgId || d.excluido || d.sem_ia || d.acesso?.modo === 'restrito') return null;
+            await leitor.conferirFontes([{ id: s.id, d }]);
+            if (!leitor.ve(s.id, d)) return null;
+            const t = await textoGuardado(d.arquivo).catch(() => null);
+            const texto = t ? t.paginas.map((p) => `[p. ${p.n}]\n${p.blocos.map((b) => b.texto).join('\n\n')}`).join('\n\n') : String(d.inicio || '');
+            return { titulo: String(d.titulo || 'Documento'), texto: texto.slice(0, max) };
+        };
+
+        const passos: Record<M.Passo, () => Promise<Dados>> = {
+            preparo: async () => {
+                const d = regSnap.data() || {};
+                return { consulta: capaDe('consultas', regSnap.id, d).slice(0, 6000), restrita: restrito('consultas', d) };
+            },
+            entendimento: async () => {
+                const { consulta } = await lerSaida('preparo');
+                return M.lerEntendimento(await chamar('orquestrador', 'entendimento', M.SISTEMA_ENTENDIMENTO, M.pedidoEntendimento(String(consulta || ''), pedido), 1200, true, true), pedido);
+            },
+            semelhantes: async () => {
+                const e = (await lerSaida('entendimento')) as M.Entendimento;
+                // A busca por palavras exige todas as palavras: uma busca pela frase toda e uma por matéria e
+                // palavra-chave; a consulta achada em mais buscas (e antes) fica na frente.
+                // ponytail: até 4 buscas; a etapa 3 troca por busca híbrida + estruturada nos registros.
+                const frases = [...new Set([M.consultaDeBusca(e, pedido.contexto), e.materia, ...e.palavras_chave.slice(0, 2)].filter(Boolean))];
+                const desde = cfg.periodo_anos ? `${new Date().getFullYear() - cfg.periodo_anos}-01-01` : '';
+                const grupos = new Map<string, { registro_id: string; numero: string; titulo: string; nota: number }>();
+                for (const frase of frases) {
+                    const r = await leitor.buscarHibrido(frase);
+                    if (r.aviso) avisos.push(r.aviso);
+                    r.itens.forEach((it, i) => {
+                        if (it.fonte?.modulo !== 'consultas' || it.fonte.registro_id === a.registro_id || it.sem_ia || it.acesso?.modo === 'restrito') return;
+                        if (desde && it.data_documento && it.data_documento < desde) return;
+                        // Agrupa por consulta de origem (capa, pareceres e aditivos da mesma consulta viram uma só).
+                        const g = grupos.get(it.fonte.registro_id) || { registro_id: it.fonte.registro_id, numero: String(it.fonte.numero || ''), titulo: String(it.titulo || ''), nota: 0 };
+                        g.nota += 1 / (10 + i);
+                        grupos.set(it.fonte.registro_id, g);
+                    });
+                }
+                const lista = [...grupos.values()].sort((x, y) => y.nota - x.nota).slice(0, cfg.max_semelhantes);
+                if (!lista.length) avisos.push('Não achei consultas anteriores semelhantes no acervo.');
+                return { itens: lista };
+            },
+            fichas: async () => {
+                const e = (await lerSaida('entendimento')) as M.Entendimento;
+                const { itens = [] } = await lerSaida('semelhantes');
+                const fichas: Dados[] = [];
+                for (const g of itens as Array<{ registro_id: string; numero: string; titulo: string }>) {
+                    // Lê a capa e os documentos da consulta que estão no acervo (o parecer aprovado é o que mais importa).
+                    const docs = (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido').get())
+                        .docs.filter((d) => d.data().fonte?.modulo === 'consultas' && !d.data().excluido)
+                        .sort((x, y) => Number(!!x.data().fonte?.documento_id) - Number(!!y.data().fonte?.documento_id))
+                        .slice(0, 4).map((d) => d.id);
+                    const lidos = (await Promise.all(docs.map((d) => lerDoc(d, MAX_LEITURA / 2)))).filter(Boolean) as Array<{ titulo: string; texto: string }>;
+                    if (!lidos.length) continue;
+                    const texto = lidos.map((l) => `## ${l.titulo}\n${l.texto}`).join('\n\n').slice(0, MAX_LEITURA);
+                    let f: M.Ficha | null = null;
+                    try {
+                        f = M.lerFicha(await chamar('pesquisador', 'fichas', M.SISTEMA_FICHA, M.pedidoFicha(e, g.titulo, texto), 1500, true, true));
+                    } catch (x) {
+                        if (x instanceof Teto && !x.doMes) { parcial = true; avisos.push(`${x.message} As fichas pararam em ${fichas.length} de ${itens.length}.`); break; }
+                        throw x;
+                    }
+                    if (!f) { avisos.push(`A ficha da consulta ${g.numero || g.titulo} não veio no formato esperado e ficou de fora.`); continue; }
+                    // T10 (primeira versão): o trecho "exato" tem de estar no texto lido; o que não está fica marcado.
+                    const pontos = f.pontos.map((p) => ({ ...p, literal: !!p.trecho && M.trechoLiteral(p.trecho, texto) }));
+                    fichas.push({ ...g, docs, ...f, pontos, texto });
+                }
+                return { fichas };
+            },
+            outros: async () => {
+                const e = (await lerSaida('entendimento')) as M.Entendimento;
+                const r = await leitor.buscarHibrido([e.resumo, ...e.questoes].join(' ').slice(0, 500));
+                const itens = r.itens.filter((it) => it.fonte?.modulo !== 'consultas' && !it.sem_ia && it.acesso?.modo !== 'restrito'
+                    && (!pedido.colecoes.length || (it.colecoes || []).some((c: string) => pedido.colecoes.includes(c))))
+                    .slice(0, 5)
+                    .map((it) => ({ doc_id: it.id, titulo: String(it.titulo || ''), trecho: String(it.achado?.trecho?.texto || it.trecho || it.descricao || '').slice(0, 1500), pagina: it.achado?.trecho?.pag_ini || null }));
+                return { itens };
+            },
+            questoes: async () => {
+                const e = (await lerSaida('entendimento')) as M.Entendimento;
+                const fontes = await fontesNumeradas();
+                if (!e.questoes.length) return { questoes: [] };
+                try {
+                    const t = await chamar('orquestrador', 'questoes', M.SISTEMA_QUESTOES,
+                        `QUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\n${blocoFontes(fontes, false)}`, 2500, true, true);
+                    return { questoes: M.lerQuestoes(t, e, fontes.length) };
+                } catch (x) {
+                    if (x instanceof Teto && !x.doMes) { parcial = true; avisos.push(x.message); return { questoes: [] }; }
+                    throw x;
+                }
+            },
+            estilo: async () => {
+                const modelos = (await Promise.all(cfg.estilo.docs.map((d) => lerDoc(d, MAX_ESTILO)))).filter(Boolean);
+                return { modelos, guia: cfg.estilo.guia };
+            },
+            minuta: async () => {
+                const e = (await lerSaida('entendimento')) as M.Entendimento;
+                const { consulta } = await lerSaida('preparo');
+                const { questoes = [] } = await lerSaida('questoes');
+                const { modelos = [], guia = '' } = await lerSaida('estilo');
+                const fontes = await fontesNumeradas();
+                const conteudo = [
+                    `CONSULTA:\n${SG.emDocumento('consulta', 'modulo', String(consulta || ''))}`,
+                    `CONTEXTO DE QUEM PEDIU:\n${SG.emDocumento('contexto', 'anexo', pedido.contexto)}`,
+                    `ENTENDIMENTO: ${e.resumo}\nQUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') || '(nenhuma)'}\nLACUNAS: ${e.lacunas.join('; ') || 'nenhuma'}`,
+                    (questoes as M.Questao[]).length ? `ANÁLISE POR QUESTÃO (trabalho intermediário):\n${(questoes as M.Questao[]).map((q) => `- ${q.questao}: ${q.fontes_dizem || '(sem fontes)'}${q.lacunas ? ` Lacunas: ${q.lacunas}` : ''}`).join('\n')}` : '',
+                    blocoFontes(fontes, true),
+                    (modelos as Array<{ titulo: string; texto: string }>).length ? `MODELOS DE ESTILO (não são fonte):\n${(modelos as Array<{ titulo: string; texto: string }>).map((m, i) => SG.emDocumento(`estilo ${i + 1}`, 'acervo', `${m.titulo}\n${m.texto}`)).join('\n')}` : '',
+                    parcial ? 'AVISO: a pesquisa parou no teto de custo; escreva com o que há e diga no relatório que a análise é parcial.' : '',
+                ].filter(Boolean).join('\n\n');
+                const texto = (await chamar('redator', 'minuta', M.sistemaMinuta(pedido.base, String(guia || '')), conteudo, 4000, false, false)).trim();
+                return { texto };
+            },
+            conferencia: async () => {
+                let { texto = '' } = await lerSaida('minuta');
+                const fontes = await fontesNumeradas();
+                const textos: Record<number, string> = {};
+                fontes.forEach((f) => { textos[f.n] = f.texto; });
+                const afs = CF.afirmacoes(texto);
+                let regras = CF.conferirRegras(afs, textos, fontes.length);
+                let ia: { conferidas: number; problemas: CF.ProblemaConferencia[] } | null = null;
+                let corrigida = false;
+                if (pedido.profundidade === 'profunda' && afs.length) {
+                    try {
+                        ia = CF.lerVerificador(await chamar('critico', 'conferencia', CF.SISTEMA_VERIFICADOR, CF.pedidoVerificador(afs.slice(0, CF.MAX_FRASES_IA), blocoFontes(fontes, true)), 1500, true, false), afs);
+                        const c = CF.juntar('ia', afs.length, regras, ia);
+                        if (c.problemas.length) {
+                            const nova = (await chamar('redator', 'conferencia', M.sistemaMinuta(pedido.base, ''),
+                                `Corrija a minuta abaixo só nos pontos apontados, mantendo o resto igual.\nPROBLEMAS: ${CF.pedidoCorrecao(c)}\n\n${blocoFontes(fontes, true)}\n\nMINUTA:\n${texto}`, 4000, false, false)).trim();
+                            if (nova) {
+                                texto = nova; corrigida = true;
+                                regras = CF.conferirRegras(CF.afirmacoes(texto), textos, fontes.length);
+                                ia = null;
+                            }
+                        }
+                    } catch (x) {
+                        if (!(x instanceof Teto) || x.doMes) throw x;
+                        avisos.push(`${x.message} A conferência por IA ficou de fora.`);
+                    }
+                }
+                const conferencia = CF.juntar(ia ? 'ia' : 'regras', CF.afirmacoes(texto).length, regras, ia);
+                if (conferencia.problemas.length) avisos.push(`A conferência apontou ${conferencia.problemas.length} ponto(s) para revisar na minuta.`);
+                if (corrigida) await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
+                return { ...conferencia, corrigida };
+            },
+            entrega: async () => ({ fontes: (await fontesNumeradas()).map(({ texto: _t, ...f }) => f) }),
+        };
+
+        /** Fontes numeradas [N]: as fichas das semelhantes e depois os outros documentos. */
+        type Fonte = { n: number; tipo: 'consulta' | 'documento'; titulo: string; registro_id?: string; numero?: string; doc_id?: string; texto: string; ficha?: Dados };
+        let cacheFontes: Fonte[] | null = null;
+        async function fontesNumeradas(): Promise<Fonte[]> {
+            if (cacheFontes) return cacheFontes;
+            const { fichas = [] } = await lerSaida('fichas');
+            const { itens = [] } = await lerSaida('outros');
+            const l: Fonte[] = [];
+            for (const f of fichas as Dados[]) l.push({ n: l.length + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), registro_id: f.registro_id, numero: f.numero, doc_id: f.docs?.[0], texto: String(f.texto || ''), ficha: f });
+            for (const o of itens as Dados[]) l.push({ n: l.length + 1, tipo: 'documento', titulo: String(o.titulo || 'Documento'), doc_id: o.doc_id, texto: String(o.trecho || '') });
+            cacheFontes = l;
+            return l;
+        }
+        function blocoFontes(fontes: Fonte[], completo: boolean): string {
+            if (!fontes.length) return 'FONTES: nenhuma encontrada no acervo.';
+            return `FONTES:\n\n${fontes.map((f) => {
+                const fi = f.ficha as M.Ficha | undefined;
+                const resumo = fi ? `Resumo: ${fi.resumo}\nConclusão: ${fi.conclusao}\nPontos: ${fi.pontos.map((p) => `${p.texto}${p.trecho ? ` — "${p.trecho}"${p.pagina ? ` (p. ${p.pagina})` : ''}` : ''}`).join(' | ')}` : '';
+                return `[${f.n}] ${f.titulo}\n${SG.emDocumento(f.n, 'acervo', completo ? `${resumo}\n\n${f.texto}`.trim() : resumo || f.texto.slice(0, 1500))}`;
+            }).join('\n\n')}`;
+        }
+
+        // Pseudonimização: o mapa vive só nesta rodada (o que volta já vem restaurado e é o que fica gravado).
+        while (passo < M.PASSOS.length) {
+            const atual = await ref.get();
+            if (atual.data()?.parar === true) {
+                await fechar(db, ref, a, 'cancelada', { motivo: 'Cancelada por quem pediu.', custo_brl: +custo.toFixed(6) }, passo);
+                return 'cancelada';
+            }
+            if (Date.now() > ate) {
+                await ref.update({ status: 'na_fila', passo, custo_brl: +custo.toFixed(6), avisos, parcial, pulso: FieldValue.delete() });
+                await seloNoRegistro(db, a, id, 'na_fila', passo);
+                return 'na_fila';
+            }
+            const nome = M.PASSOS[passo];
+            let saida: Dados;
+            // Teto na pesquisa: os passos de pesquisa que faltam ficam vazios e a minuta sai com o que há.
+            if (parcial && PESQUISA_VAZIA[nome]) saida = PESQUISA_VAZIA[nome]!;
+            else {
+                try {
+                    saida = await passos[nome]();
+                } catch (x) {
+                    if (!(x instanceof Teto) || x.doMes || nome !== 'entendimento') throw x;
+                    parcial = true;
+                    avisos.push(x.message);
+                    saida = M.lerEntendimento('', pedido);
+                }
+            }
+            await saidas.doc(nome).set({ ...saida, em: FieldValue.serverTimestamp() });
+            passo++;
+            await ref.update({ passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial, pulso: FieldValue.serverTimestamp(), tentativas: 0 });
+            await seloNoRegistro(db, a, id, 'rodando', passo);
+        }
+        const status: M.StatusApoio = parcial || avisos.length ? 'concluida_aviso' : 'concluida';
+        await refMes.set({ analises: FieldValue.increment(1) }, { merge: true });
+        await fechar(db, ref, a, status, { custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial }, passo);
+        return status;
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const base = { passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial };
+        if (e instanceof ErroIA && e.temporario) {
+            const t = (Number(a.tentativas) || 0) + 1;
+            if (t < M.MAX_TENTATIVAS) {
+                await ref.update({ ...base, status: 'na_fila', tentativas: t, proxima_em: Timestamp.fromMillis(Date.now() + 2 ** t * 60_000), ultimo_erro: msg.slice(0, 300), pulso: FieldValue.delete() });
+                await seloNoRegistro(db, a, id, 'na_fila', passo);
+                return 'na_fila';
+            }
+        }
+        if (e instanceof Teto || e instanceof Parada || e instanceof Recusa) {
+            await fechar(db, ref, a, 'parada', { ...base, motivo: msg.slice(0, 500) }, passo);
+            return 'parada';
+        }
+        console.error('apoio: análise', id, e);
+        await fechar(db, ref, a, 'erro', { ...base, erro: (e instanceof ErroIA ? msg : 'Erro interno ao preparar a análise.').slice(0, 500) }, passo);
+        return 'erro';
+    }
+}
+
+/** Análises largadas: na fila sem quem rodasse e rodando sem pulso (function interrompida). */
+export async function retomarApoios(db: Db, ate: number): Promise<number> {
+    const snap = await db.collection(COL_APOIO).where('status', 'in', M.ATIVOS).limit(20).get();
+    let n = 0;
+    for (const s of snap.docs) {
+        if (Date.now() > ate) break;
+        const d = s.data();
+        if (d.status === 'rodando' && Date.now() - (d.pulso?.toMillis?.() || 0) > PRAZO_PULSO_MS) {
+            await s.ref.update({ status: 'na_fila', pulso: FieldValue.delete() });
+        }
+        if (d.status === 'na_fila' || d.status === 'rodando') {
+            const r = await rodarApoio(db, s.id, ate).catch((e) => { console.error('apoio: retomar', s.id, e); return 'erro'; });
+            if (r !== 'rodando') n++;
+        }
+    }
+    return n;
+}
+
+export const laboratorioFilaApoio = onSchedule(
+    { schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: REGION, timeoutSeconds: 540, memory: '1GiB' },
+    comRegistro('laboratorioFilaApoio', async () => {
+        await retomarApoios(admin.firestore(), Date.now() + 7 * 60_000);
+    }),
+);
