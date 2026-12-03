@@ -3,7 +3,7 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
+exports.NOME_CONFIANCA = exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
 exports.configAssistente = configAssistente;
 exports.configAssistenteLimpa = configAssistenteLimpa;
 exports.perguntaIdentidade = perguntaIdentidade;
@@ -20,6 +20,8 @@ exports.citacoesUsadas = citacoesUsadas;
 exports.conversaEmMarkdown = conversaEmMarkdown;
 exports.cosseno = cosseno;
 exports.maisParecida = maisParecida;
+exports.lerNotaAgente = lerNotaAgente;
+exports.resumoNota = resumoNota;
 const labConferencia_1 = require("./labConferencia");
 const labSeguranca_1 = require("./labSeguranca");
 class InvalidoAssistente extends Error {
@@ -255,7 +257,7 @@ function estadoParaOrquestrador(a) {
         `FONTES:${a.fontes.length ? `\n${a.fontes.map((f) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}:\n${(0, labSeguranca_1.emDocumento)(f.n, (0, exports.origemDe)(f), f.trecho.slice(0, f.link ? 2000 : 240))}`).join('\n')}` : ' (nenhuma)'}`,
         `LEITURAS: ${a.lidas.length ? a.lidas.join(', ') : '(nenhuma)'}`,
         a.anexos.length ? `ANEXOS: ${a.anexos.map((x) => `${x.n}. ${x.nome}`).join('; ')}` : '',
-        a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${x.texto.slice(0, 300)}`).join(' | ') : '(nenhuma)'}` : '',
+        a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${resumoNota(x.texto)}`).join(' | ') : '(nenhuma)'}` : '',
         a.skills ? `SKILLS EM USO: ${a.skills.length ? a.skills.join(', ') : '(nenhuma)'}` : '',
         `PASSO ${a.passo} de ${a.total}. Responda com um único JSON.`,
     ].filter(Boolean).join('\n\n');
@@ -410,5 +412,29 @@ function maisParecida(v, guardadas, limiar, agora) {
             melhor = Object.assign(Object.assign({}, g), { similaridade: +s.toFixed(4) });
     }
     return melhor;
+}
+/** Lê a nota no formato do contrato (ACHADOS / LACUNAS / CONFIANÇA). Fora do formato, tudo vira achados. */
+function lerNotaAgente(t) {
+    const s = String(t || '');
+    const c = /CONFIAN[ÇC]A\s*:\s*\**\s*(alta|m[ée]dia|baixa)/i.exec(s);
+    const confianca = c ? (c[1].toLowerCase().startsWith('m') ? 'media' : c[1].toLowerCase()) : null;
+    const iA = s.search(/ACHADOS\s*:/i);
+    const iL = s.search(/LACUNAS\s*:/i);
+    const iC = c ? c.index : -1;
+    const fim = (de) => Math.min(...[iL, iC, s.length].filter((x) => x > de));
+    const achados = (iA >= 0 ? s.slice(iA, fim(iA)).replace(/^ACHADOS\s*:/i, '') : s.slice(0, iL >= 0 ? iL : iC >= 0 ? iC : s.length)).trim();
+    const lacunas = iL >= 0
+        ? s.slice(iL, Math.min(...[iC, s.length].filter((x) => x > iL))).replace(/^LACUNAS\s*:/i, '').split('\n').map((x) => x.replace(/^\s*[-*•\d.)]+\s*/, '').trim())
+            .filter((x) => x && !/^nenhuma\.?$/i.test(x)).slice(0, 8)
+        : [];
+    return { achados, lacunas, confianca };
+}
+exports.NOME_CONFIANCA = { alta: 'alta', media: 'média', baixa: 'baixa' };
+/** O que o orquestrador vê de cada nota: confiança e lacunas primeiro (é o que decide o próximo passo), depois o começo dos achados. */
+function resumoNota(t) {
+    const n = lerNotaAgente(t);
+    if (!n.confianca && !n.lacunas.length)
+        return String(t || '').slice(0, 300);
+    return [n.confianca ? `[confiança ${exports.NOME_CONFIANCA[n.confianca]}]` : '', n.achados.replace(/\s+/g, ' ').slice(0, 220), n.lacunas.length ? `lacunas: ${n.lacunas.join('; ').slice(0, 200)}` : ''].filter(Boolean).join(' ');
 }
 //# sourceMappingURL=labAssistente.js.map
