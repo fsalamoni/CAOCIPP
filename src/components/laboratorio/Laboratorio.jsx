@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bot, BookOpen, Check, Circle, FlaskConical, Loader2, PanelRightOpen, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/FirebaseAuthContext';
 
 const Acervo = lazy(() => import('./Acervo'));
 const Assistente = lazy(() => import('./Assistente'));
+const Automacao = lazy(() => import('./Automacao'));
 
 /**
  * Início do Laboratório (docs/LABORATORIO.md): o que está ligado no órgão,
@@ -26,6 +27,10 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     const [params] = useSearchParams();
     const conversaUrl = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('conversa') || '') ? params.get('conversa') : null;
     const podeConfigurar = hasOrgPermission(membership, 'configure_laboratorio');
+    const podeAutomacao = hasOrgPermission(membership, 'laboratorio_usar') || hasOrgPermission(membership, 'laboratorio_scripts');
+    // A aba é controlada: abrir uma conversa pelo endereço (?conversa=) volta ao Assistente.
+    const [aba, setAba] = useState(null);
+    useEffect(() => { if (conversaUrl) setAba('assistente'); }, [conversaUrl]);
 
     if (q.isLoading) {
         return <div role="status" className="py-8 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
@@ -114,10 +119,11 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                 <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
             )}
             {acervoAberto || assistenteAberto ? (
-                <Tabs defaultValue={assistenteAberto ? 'assistente' : 'acervo'}>
+                <Tabs value={aba || (assistenteAberto ? 'assistente' : 'acervo')} onValueChange={setAba}>
                     <TabsList>
                         {assistenteAberto && <TabsTrigger value="assistente">Assistente</TabsTrigger>}
                         {acervoAberto && <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>}
+                        {assistenteAberto && podeAutomacao && <TabsTrigger value="automacao">Automação</TabsTrigger>}
                         <TabsTrigger value="inicio">Implantação</TabsTrigger>
                     </TabsList>
                     {assistenteAberto && (
@@ -129,6 +135,11 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                     {acervoAberto && (
                         <TabsContent value="acervo">
                             <Suspense fallback={carregando}><Acervo organization={organization} nomeAcervo={nomeAcervo} /></Suspense>
+                        </TabsContent>
+                    )}
+                    {assistenteAberto && podeAutomacao && (
+                        <TabsContent value="automacao">
+                            <Suspense fallback={carregando}><Automacao organization={organization} /></Suspense>
                         </TabsContent>
                     )}
                     <TabsContent value="inicio">{inicio}</TabsContent>

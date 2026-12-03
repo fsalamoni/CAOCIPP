@@ -32,7 +32,8 @@ import {
 type Db = admin.firestore.Firestore;
 type Dados = Record<string, any>;
 
-export interface CtxFerramentas { db: Db; orgId: string; uid: string; nome: string; org: Dados; restrito: boolean }
+/** `rotulo`: nome no histórico dos módulos quando age uma ação automática (etapa 14); sem ele, "Fulano (pelo assistente)". */
+export interface CtxFerramentas { db: Db; orgId: string; uid: string; nome: string; org: Dados; restrito: boolean; rotulo?: string }
 export interface Resultado { titulo: string; texto: string; link: string | null }
 
 /** Erro que vira aviso na trilha (a ferramenta não achou ou não pode). */

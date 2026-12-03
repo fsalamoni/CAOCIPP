@@ -1,0 +1,116 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.laboratorioPC = void 0;
+const admin = require("firebase-admin");
+const firestore_1 = require("firebase-admin/firestore");
+const https_1 = require("firebase-functions/v2/https");
+const crypto_1 = require("crypto");
+const helpers_1 = require("../platform/helpers");
+const permissions_1 = require("../shared/permissions");
+const vinculo_1 = require("../shared/vinculo");
+const U = require("../shared/labAutomacoes");
+const motor_1 = require("./motor");
+const automacoes_1 = require("./automacoes");
+const idValido = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
+const mesmo = (a, b) => a.length === b.length && (0, crypto_1.timingSafeEqual)(Buffer.from(a), Buffer.from(b));
+exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 60 }, async (request) => {
+    const p = request.data || {};
+    const db = admin.firestore();
+    if (p.action === 'parear') {
+        const codigo = String(p.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (codigo.length !== 8)
+            throw new https_1.HttpsError('invalid-argument', 'Código de pareamento inválido (8 caracteres).');
+        const pRef = db.collection('labPareamentos').doc((0, automacoes_1.hashToken)(codigo));
+        const par = await db.runTransaction(async (tx) => {
+            const d = (await tx.get(pRef)).data();
+            if (d)
+                tx.delete(pRef);
+            return d;
+        });
+        if (!par || par.expira_em < Date.now())
+            throw new https_1.HttpsError('permission-denied', 'Código vencido ou já usado. Gere outro em Laboratório › Automação › Meus computadores.');
+        const trava = await (0, automacoes_1.motivoAgirParado)(db, par.organization_id);
+        if (!trava.pc)
+            throw new https_1.HttpsError('failed-precondition', 'O Conector de PC está desligado no órgão.');
+        const token = (0, crypto_1.randomBytes)(32).toString('base64url');
+        const ref = db.collection(automacoes_1.COL_DISP).doc();
+        const nome = String(p.nome || 'Computador').trim().replace(/\s+/g, ' ').slice(0, 60) || 'Computador';
+        await ref.set({
+            organization_id: par.organization_id, uid: par.uid, pessoa_nome: par.nome, nome, sistema: String(p.sistema || '').slice(0, 60), versao: String(p.versao || '').slice(0, 20),
+            token_hash: (0, automacoes_1.hashToken)(token), ativo: true, politica: U.politicaLimpa({}), criado_em: firestore_1.FieldValue.serverTimestamp(), ultimo_contato: firestore_1.FieldValue.serverTimestamp(),
+        });
+        await db.collection('auditLogs').add({ organization_id: par.organization_id, user_id: par.uid, user_name: par.nome, action: 'LABORATORIO_PC_PAREADO', details: { dispositivo: ref.id, nome }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+        return { dispositivo: ref.id, token, nome };
+    }
+    // ---- daqui em diante, o computador se identifica
+    const ref = db.collection(automacoes_1.COL_DISP).doc(idValido(p.dispositivo) || '-');
+    const disp = (await ref.get()).data();
+    if (!disp || !disp.ativo || !mesmo(String(disp.token_hash), (0, automacoes_1.hashToken)(String(p.token || '')))) {
+        throw new https_1.HttpsError('unauthenticated', 'Computador não pareado ou revogado. Pareie de novo em Laboratório › Automação › Meus computadores.');
+    }
+    const orgId = String(disp.organization_id);
+    if (p.action === 'buscar') {
+        await ref.update({ ultimo_contato: firestore_1.FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
+        // Travas a cada busca: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
+        const [trava, { motivo }, vinc] = await Promise.all([
+            (0, automacoes_1.motivoAgirParado)(db, orgId), (0, motor_1.bloqueioDoOrgao)(db, orgId), db.collection('userOrganizations').doc(`${disp.uid}_${orgId}`).get(),
+        ]);
+        const pausa = motivo || trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
+            || (!vinc.exists || (0, vinculo_1.vinculoBloqueado)(vinc.data()) || !(0, permissions_1.hasOrgPermission)(vinc.data(), 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
+        if (pausa)
+            return { comandos: [], pausa };
+        const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
+        const comandos = [];
+        for (const c of fila.docs) {
+            const d = c.data();
+            const pegou = await db.runTransaction(async (tx) => {
+                const x = (await tx.get(c.ref)).data();
+                if ((x === null || x === void 0 ? void 0 : x.situacao) !== 'na_fila')
+                    return false;
+                if (!x.expira_em || x.expira_em < Date.now()) {
+                    tx.update(c.ref, { situacao: 'cancelado', erro: 'Venceu antes de o computador buscar.', fim: firestore_1.FieldValue.serverTimestamp() });
+                    return false;
+                }
+                tx.update(c.ref, { situacao: 'executando', inicio: firestore_1.FieldValue.serverTimestamp() });
+                return true;
+            });
+            if (!pegou) {
+                if (d.automacao)
+                    await (0, automacoes_1.continuarComPC)(db, d.automacao, false, '', 'o comando venceu antes de o computador buscar.');
+                continue;
+            }
+            const cmd = { id: c.id, passos: d.passos, dominios: (d.dominios || []), expira_em: Number(d.expira_em) };
+            comandos.push(Object.assign(Object.assign({}, cmd), { script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) }));
+        }
+        return { comandos, pausa: null };
+    }
+    if (p.action === 'resultado') {
+        const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');
+        const c = (await cRef.get()).data();
+        if (!c || c.situacao !== 'executando')
+            throw new https_1.HttpsError('failed-precondition', 'Comando não está em execução.');
+        let desfazer = [];
+        try {
+            const lista = Array.isArray(p.desfazer) ? p.desfazer.filter((x) => (x === null || x === void 0 ? void 0 : x.tipo) === 'mover' || (x === null || x === void 0 ? void 0 : x.tipo) === 'renomear') : [];
+            if (lista.length)
+                desfazer = U.versaoLimpa({ tipo: 'pc', passos: lista }).passos;
+        }
+        catch (_a) {
+            desfazer = [];
+        }
+        const ok = p.ok === true;
+        const saida = String(p.saida || '').slice(0, 50000);
+        const erro = String(p.erro || '').slice(0, 2000);
+        await cRef.update({ situacao: ok ? 'concluido' : 'falhou', resultado: saida, erro, desfazer, fim: firestore_1.FieldValue.serverTimestamp() });
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: disp.uid, user_name: `${disp.pessoa_nome} (Conector de PC «${disp.nome}»)`, action: 'LABORATORIO_PC_COMANDO',
+            details: { dispositivo: ref.id, comando: cRef.id, script: c.script_nome, ok, erro: erro || null, passos: (c.passos || []).map((x) => x.tipo) },
+            timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+        if (c.automacao)
+            await (0, automacoes_1.continuarComPC)(db, c.automacao, ok, saida, erro);
+        return { success: true };
+    }
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+});
+//# sourceMappingURL=conectorPC.js.map

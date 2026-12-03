@@ -170,6 +170,44 @@ export default function LaboratorioPanel() {
                     )}
                 </CardContent>
             </Card>
+
+            <AgirPlataforma agir={q.data.agir} ocupado={ocupado} executar={executar} />
         </div>
+    );
+}
+
+/** Etapa 14: o que age sozinho nos órgãos (ações automáticas, scripts, Conector de PC, modo automático). */
+function AgirPlataforma({ agir, ocupado, executar }) {
+    const [motivo, setMotivo] = useState('');
+    const salvar = (patch, ok) => executar('agir', () => platformLaboratorio('agir', { ...agir, ...patch }), ok);
+    return (
+        <Card className={agir.parado ? 'border-red-300 dark:border-red-800' : ''}>
+            <CardHeader>
+                <CardTitle>Ações automáticas, scripts e Conector de PC</CardTitle>
+                <CardDescription>O que os órgãos deixam o assistente fazer sozinho. As conversas continuam; com a parada, as ações só são propostas.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex items-start gap-3">
+                    <Switch id="lab-irrev" checked={agir.irreversiveis_automaticas} disabled={!!ocupado} onCheckedChange={(v) => salvar({ irreversiveis_automaticas: v }, v ? 'Irreversíveis liberadas no modo "Executar tudo".' : 'Irreversíveis bloqueadas em ações automáticas.')} />
+                    <Label htmlFor="lab-irrev" className="font-normal leading-snug">
+                        Permitir ações irreversíveis em ações automáticas (modo "Executar tudo", com justificativa do órgão). Começa desligada; desligada, as irreversíveis ficam sempre como propostas.
+                    </Label>
+                </div>
+                {agir.parado ? (
+                    <>
+                        <p className="text-sm font-semibold text-red-700 dark:text-red-400">Parado em todos os órgãos. Motivo: {agir.motivo}</p>
+                        <Button variant="outline" disabled={!!ocupado} onClick={() => salvar({ parado: false, motivo: '' }, 'Ações automáticas retomadas.')}>Retomar</Button>
+                    </>
+                ) : (
+                    <>
+                        <Label htmlFor="lab-agir-motivo">Motivo para parar (aparece para os órgãos)</Label>
+                        <Textarea id="lab-agir-motivo" rows={2} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+                        <Button variant="destructive" disabled={!!ocupado || !motivo.trim()} onClick={() => salvar({ parado: true, motivo }, 'Ações automáticas paradas em todos os órgãos.').then(() => setMotivo(''))}>
+                            Parar o que age sozinho em todos os órgãos
+                        </Button>
+                    </>
+                )}
+            </CardContent>
+        </Card>
     );
 }

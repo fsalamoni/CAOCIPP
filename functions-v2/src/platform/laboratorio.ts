@@ -14,6 +14,8 @@ import { DONO_PLATAFORMA } from '../shared/labProvedores';
  *               conteúdo de acervo nem conversas: só números e situação.
  * - salvar:     chave geral (flag `laboratorio_enabled`), quem pode ligar, situação e nomes.
  * - emergencia: pausa (ou retoma) o Laboratório em todos os órgãos, com motivo.
+ * - agir:       para (ou retoma) o que age sozinho em todos os órgãos e liga a chave
+ *               "irreversíveis em ações automáticas" (etapa 14; começa desligada).
  * - biblioteca_obter / biblioteca_salvar: biblioteca de agentes, skills e pipelines (e perfis)
  *               que os órgãos copiam (etapa 9). Sem modelos nem documentos: são de cada órgão.
  *
@@ -22,7 +24,9 @@ import { DONO_PLATAFORMA } from '../shared/labProvedores';
  */
 
 interface Pedido {
-    action?: 'obter' | 'salvar' | 'emergencia' | 'biblioteca_obter' | 'biblioteca_salvar';
+    action?: 'obter' | 'salvar' | 'emergencia' | 'agir' | 'biblioteca_obter' | 'biblioteca_salvar';
+    parado?: boolean;
+    irreversiveis_automaticas?: boolean;
     biblioteca?: unknown;
     disponivel?: boolean;
     orgaos_modo?: string;
@@ -96,6 +100,17 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (req
         if (ativa && !motivo) throw new HttpsError('invalid-argument', 'Escreva o motivo da pausa (aparece para os órgãos).');
         await cfgRef.set({ emergencia: { ativa, motivo: ativa ? motivo : '', em: FieldValue.serverTimestamp(), por: ator.name } }, { merge: true });
         await writePlatformAudit(ator.uid, ator.name, ativa ? 'PLATFORM_LABORATORIO_PAUSADO' : 'PLATFORM_LABORATORIO_RETOMADO', { motivo });
+        return { success: true };
+    }
+
+    // Etapa 14: o que age sozinho (ações automáticas, scripts, Conector de PC e o modo automático das conversas).
+    if (p.action === 'agir') {
+        const parado = p.parado === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        if (parado && !motivo) throw new HttpsError('invalid-argument', 'Escreva o motivo da parada (aparece para os órgãos).');
+        const agir = { parado, motivo: parado ? motivo : '', irreversiveis_automaticas: p.irreversiveis_automaticas === true };
+        await cfgRef.set({ agir: { ...agir, em: FieldValue.serverTimestamp(), por: ator.name } }, { merge: true });
+        await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_LABORATORIO_AGIR', agir);
         return { success: true };
     }
 

@@ -733,6 +733,21 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 14 (ações automáticas, scripts e Conector de PC):** `labAutomacoes`, `labScripts`, `labDispositivos` e
+  `labPareamentos` sem regra (só Functions). Criar e alterar ações, publicar scripts, cofre, parada do órgão e liga/desliga
+  do conector exigem `configure_laboratorio`; rascunho de script exige `laboratorio_scripts`. A execução é um turno da
+  responsável (precisa ter `laboratorio_usar` na hora; senão a ação pausa), com o acesso dela e as regras de ações da
+  etapa 11; ações irreversíveis no automático só com `platformConfig/laboratorio.agir.irreversiveis_automaticas`.
+  Tetos em R$ por execução e mês, pausa em 3 falhas. Cofre em `labChaves/{org}__cofre` (AES-256-GCM): o valor só é
+  decifrado dentro de `rodarWeb`, nunca vai à IA, ao resultado nem à trilha (mascarado), e scripts de PC não podem
+  usá-lo. Scripts de web usam `buscarSeguro` (https, sem rede interna, domínios do script). Conector de PC:
+  `laboratorioPC` é público mas exige o token do computador (comparado por hash com `timingSafeEqual`); código de
+  pareamento de uso único, 10 minutos, guardado por hash; comandos assinados (HMAC-SHA256 com o hash do token) e com
+  validade de 15 minutos; o conector confere a assinatura, resolve o caminho real dentro das pastas autorizadas, recusa
+  pastas de sistema, `.ssh` e afins e arquivos sensíveis (`.env`, chaves), não sobrescreve e não exclui. Passos que
+  alteram arquivos pedem aprovação da dona (política por computador). Parada de emergência do órgão e da plataforma
+  barra tudo no servidor (e o conector recebe `pausa`). Limite: o conector roda com o usuário do sistema da pessoa; a
+  proteção depende das pastas que ela autoriza.
 - **Etapa 13 (conectores e artefatos):** conectores só de leitura, desligados por padrão, configurados só com
   `configure_laboratorio`; chaves cifradas em `labChaves/{org}__conector_{id}` (a tela recebe só os 4 últimos caracteres;
   o fim nunca vem da tela). Toda chamada externa passa por `buscarSeguro` (`laboratorio/conectores.ts`): só https, sem

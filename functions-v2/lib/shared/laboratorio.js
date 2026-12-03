@@ -27,17 +27,19 @@ exports.PLATAFORMA_PADRAO = Object.freeze({
     orgaos: [],
     situacao: 'piloto',
     emergencia: { ativa: false, motivo: '' },
+    agir: { parado: false, motivo: '', irreversiveis_automaticas: false },
 });
 exports.SUBMODULOS = ['acervo', 'assistente', 'agente_tela'];
 /** Junta o salvo com o padrão (doc ausente = padrão: piloto, nenhum órgão autorizado). */
 function mesclarPlataforma(salvo) {
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     const s = salvo || {};
     return {
         orgaos_modo: s.orgaos_modo === 'todos' ? 'todos' : 'lista',
         orgaos: Array.isArray(s.orgaos) ? s.orgaos.filter((x) => typeof x === 'string') : [],
         situacao: s.situacao === 'definitivo' ? 'definitivo' : 'piloto',
         emergencia: { ativa: ((_a = s.emergencia) === null || _a === void 0 ? void 0 : _a.ativa) === true, motivo: String(((_b = s.emergencia) === null || _b === void 0 ? void 0 : _b.motivo) || '') },
+        agir: { parado: ((_c = s.agir) === null || _c === void 0 ? void 0 : _c.parado) === true, motivo: String(((_d = s.agir) === null || _d === void 0 ? void 0 : _d.motivo) || ''), irreversiveis_automaticas: ((_e = s.agir) === null || _e === void 0 ? void 0 : _e.irreversiveis_automaticas) === true },
     };
 }
 const orgAutorizado = (p, orgId) => p.orgaos_modo === 'todos' || p.orgaos.includes(orgId);

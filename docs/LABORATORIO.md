@@ -21,7 +21,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 11. O assistente age nos módulos (D5): catálogo de ações, três chaves, modos Perguntar antes / Planejar / Automático, prévia em tabela e lote, desfazer por 24 horas, minutas, auditoria "pelo assistente" | **no ar** |
 | 12. Projetos e memória: projetos com instruções, documentos e coleções do acervo, registros dos módulos e membros; memória do órgão e pessoal ("Lembre que…"), busca no texto das conversas e filtro por projeto | **no ar** |
 | 13. Conectores e artefatos: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ, leitura de páginas de domínios permitidos, GitHub e servidores MCP (só leitura); a resposta baixa em Word, PDF (com o timbre do órgão), planilha e Markdown; gráficos na resposta | **no ar** |
-| 14 em diante: automações, painel da plataforma | ainda não existem |
+| 14. Ações automáticas, scripts e Conector de PC: pedidos fixos ao assistente por agenda, por registro novo ou por botão, sob uma pessoa responsável, com simulação, tetos e pausa automática; scripts de web (com cofre de credenciais) e de PC com versões publicadas; programa no computador da pessoa que só mexe nas pastas autorizadas e pede aprovação; parada de emergência do órgão e da plataforma | **no ar** |
+| 15 em diante: painel da plataforma, retenção, compartilhamento de conversas | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -63,8 +64,8 @@ Super-admin (Administração da plataforma › Laboratório)
 | `configure_laboratorio` | Configurar o Laboratório | ligar, desligar, aceitar o termo, partes do módulo; provedores, chaves, modelos, orçamento e uso de IA do órgão |
 | `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
 | `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
-| `laboratorio_usar` | Usar o assistente | (reservada para o assistente) |
-| `laboratorio_scripts` | Criar scripts e automações | (reservada para automações) |
+| `laboratorio_usar` | Usar o assistente | conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
+| `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_laboratorio`; seção 6.17) |
 
 Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
 (`USO_SEM_PAINEL` em `src/constants/orgPermissions.js`).
@@ -74,7 +75,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 - **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Assistente
   ligado, abre na aba *Assistente* (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
   e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
-  *Implantação*. Sem nenhum dos dois, só a implantação: as três
+  *Implantação*. Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
+  *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
 - **Painel Administrativo › Laboratório**, em abas:
@@ -86,6 +88,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Memória*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15).
   - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
+  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar), cofre de credenciais e o Conector de PC (liga/desliga e computadores pareados; seção 6.17).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -95,19 +98,22 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 - **Administração da plataforma › Laboratório**: chave geral, nomes, situação, órgãos
   autorizados a ligar (com busca e marca de "ligado no órgão"), **IA da plataforma**
   (chaves, modelos liberados, órgãos que usam a chave da plataforma) e pausa de
-  emergência, e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação e o gasto de cada órgão.
+  emergência, **Ações automáticas e scripts** (parar tudo em todos os órgãos com motivo, e liberar ou não ações irreversíveis no modo automático; seção 6.17)
+  e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação e o gasto de cada órgão.
 
 ## 4. Servidor e dados
 
 | Function | Ações |
 |---|---|
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
-| `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
+| `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
+| `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
+| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16) |
-| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -145,6 +151,16 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
 | `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
+| `labAutomacoes/{id}` | ação automática: órgão (`{org}__excluida` quando excluída), nome, finalidade, `ativa`, `gatilho` (`agenda` com dias e hora, `evento` com o tipo de registro, `comando`), `pedido`, `perfil`, `script`, `responsavel` e nome, `disparam`, `modo` (`propor`, `reversiveis`, `tudo` com `justificativa`), `limites` (teto por execução e por mês em R$, máximo de itens), `proxima_em`, `evento_desde`, `vistos`, `gasto` do mês, `falhas` seguidas, `pausada` (motivo, quando), `ultima` | só Functions |
+| `labAutomacoes/{id}/execucoes/{e}` | uma execução: quando, gatilho, quem disparou, `simulacao`, `status` (`preparando`, `aguardando_pc`, `rodando`, `concluido`, `aguardando_aprovacao`, `erro`), conversa e turno da responsável, custo, ações (situação de cada uma), erro, script usado | só Functions (a tela recebe pelo `auto_execucoes`) |
+| `labScripts/{id}` | script: órgão, nome, descrição, `rascunho` (versão em edição, autor e data), `atual` (versão publicada: tipo `web` ou `pc`, passos, domínios, entradas), `publicada` (número), quem publicou, `excluido` | só Functions |
+| `labScripts/{id}/versoes/{n}` | cada versão publicada, com quem escreveu e quem publicou | só Functions |
+| `labChaves/{orgId}__cofre` | cofre de credenciais: por nome, o valor cifrado, os 4 últimos caracteres, quem e quando | só Functions |
+| `labConfig/{orgId}.automacao` | `emergencia` (ativa, motivo, quem, quando), `pc_ligado` | só Functions |
+| `platformConfig/laboratorio.agir` | `parado`, `motivo`, `irreversiveis_automaticas` | só super-admin |
+| `labDispositivos/{id}` | computador pareado: órgão, dona (`uid`), nome, sistema, versão do conector, `token_hash` (SHA-256; o token só existe no computador), `politica` por passo que altera arquivos (`perguntar` ou `sempre`), `ativo`, `ultimo_contato` | só Functions |
+| `labDispositivos/{id}/comandos/{c}` | comando: script, versão, passos, domínios, `situacao` (`aguardando`, `na_fila`, `executando`, `concluido`, `falhou`, `cancelado`, `recusado`), `expira_em`, resultado (até 20 mil caracteres), erro, `desfazer` (passos inversos), automação de origem | só Functions |
+| `labPareamentos/{hash}` | código de pareamento (hash), órgão, pessoa, `expira_em` (10 minutos, uso único) | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
 | `labDocs/{id}` | documento do acervo: título, descrição, data, coleções, etiquetas, acesso, arquivo atual, `sha256`, `termos` (busca), `inicio` (trecho), versão, lixeira | só Functions |
 | `labDocs/{id}/versoes`, `/historico` | arquivos anteriores; quem fez o quê | só Functions |
@@ -182,7 +198,11 @@ servidor em `functions-v2/src/laboratorio/acoes.ts`, telas em `src/components/la
 `src/components/laboratorio/Projetos.jsx`, e2e `scripts/e2e-laboratorio-projetos.mjs` (etapa 12). Conectores e artefatos: regras em
 `functions-v2/src/shared/labConectores.ts` e `labArtefatos.ts` (`functions-v2/test/labConectores.test.js`), servidor em
 `functions-v2/src/laboratorio/conectores.ts`, telas em `src/components/laboratorio/ConfigConectores.jsx` e `GraficoResposta.jsx`,
-e2e `scripts/e2e-laboratorio-conectores.mjs` (etapa 13).
+e2e `scripts/e2e-laboratorio-conectores.mjs` (etapa 13). Ações automáticas, scripts e Conector de PC: regras em
+`functions-v2/src/shared/labAutomacoes.ts` (`functions-v2/test/labAutomacoes.test.js`), servidor em
+`functions-v2/src/laboratorio/automacoes.ts` e `conectorPC.ts`, telas em `src/components/laboratorio/Automacao.jsx` e
+`ConfigAutomacao.jsx`, programa em `public/laboratorio/conector-pc.mjs` (guia de instalação em `tools/conector-pc/README.md`),
+e2e `scripts/e2e-laboratorio-automacoes.mjs` (etapa 14).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -725,6 +745,75 @@ Nos arquivos baixados, o gráfico vira tabela.
 um cliente OAuth criado pelo órgão no console do provedor. Geração de imagens e ferramentas MCP que alteram dados também
 não. O DNS é conferido antes da chamada, não no socket (janela pequena para um servidor que muda de endereço no meio).
 A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo). O nome do arquivo baixado vem do título da conversa.
+
+### 6.17 Ações automáticas, scripts e Conector de PC (etapa 14, D5 e D6)
+
+Nada aqui existe sem ser criado na configuração (D6), e tudo o que é feito tem uma pessoa responsável (D5).
+
+**Ações automáticas** (*Painel Administrativo › Laboratório › Automação*, só quem configura). Cada uma é um pedido fixo ao
+assistente, com:
+
+| Campo | O que é |
+|---|---|
+| Gatilho | *Agenda* (dias da semana e hora, horário de Brasília), *Evento* (processo autuado no Processo Eletrônico, consulta, expediente ou parceria nova) ou *Só pelo botão* |
+| Pedido | o texto que vai ao assistente, como se a responsável tivesse escrito (até 4.000 caracteres); pode usar um perfil (seção 6.12) e um script (abaixo), cujo resultado entra antes do pedido como dado de fora |
+| Responsável | uma pessoa com *Usar o assistente*. A execução é uma conversa dela (título "Ação automática: …"), com o mesmo acesso que ela tem na tela; o histórico dos registros diz "Nome (ação automática «X»)" e a auditoria "Ação automática «X», sob responsabilidade de Nome" |
+| Quem dispara | outras pessoas que podem usar *Rodar agora* e *Simular* (além de quem configura e da responsável) |
+| Modo | *Só propor* (padrão: as ações ficam para a responsável aprovar, com aviso no sino); *Executar as reversíveis* (as ações com Desfazer rodam sozinhas, as outras ficam para aprovar); *Executar tudo* (exige justificativa e só vale para ações irreversíveis se o super-admin liberou) |
+| Limites | teto por execução (R$ 0,05 a 50; o esforço da resposta fica abaixo dele), teto do mês (R$ 0,10 a 5.000) e máximo de itens por execução (1 a 50) |
+
+As ações do assistente ainda passam pelas regras da seção 6.14: a ação precisa estar ligada e a responsável (ou a unidade
+dela) precisa poder comandá-la. **Simular** roda tudo e prepara as ações com a situação "Simulação: nada foi executado".
+O **histórico** mostra cada execução (gatilho, situação, custo, ações); só a responsável abre a conversa.
+
+A rotina de 5 em 5 minutos dispara as agendas vencidas e procura registros novos de cada evento (só os criados depois de
+ligar a ação; o mesmo registro nunca dispara duas vezes; até o máximo de itens por vez). Uma ação é **pausada sozinha**,
+com aviso à responsável e a quem criou, quando: 3 execuções seguidas falham, uma execução passa do teto, o mês chega ao
+teto ou a responsável perde *Usar o assistente*. *Retomar* volta a rodar.
+
+**Parada de emergência:** *Parar tudo* (com motivo) no órgão, ou *Parar tudo* na plataforma (todos os órgãos), recusa
+ações automáticas, scripts e comandos ao computador, e faz o modo automático das conversas só propor. Nada é apagado.
+
+**Scripts** (aba *Automação › Scripts* da página do Laboratório). Passos simples, sem código:
+
+| Tipo | Passos | Onde roda |
+|---|---|---|
+| Web | abrir endereço (GET ou POST com campos), extrair texto entre dois marcadores, montar o resultado | no servidor, pelo mesmo caminho com travas dos conectores (seção 6.16), guardando o cookie de login entre os passos; só https e só os domínios da lista do script |
+| PC | listar pasta, ler arquivo de texto (até 1 MB), criar pasta, mover, renomear, e também abrir endereço (aceita http, para a intranet), extrair e resultado | no computador da pessoa, pelo Conector de PC |
+
+Entradas (como um CNPJ) são perguntadas a quem roda, com valor padrão. Quem tem *Criar scripts e automações* escreve e
+testa o **rascunho**; só quem configura **publica** (cada publicação vira uma versão numerada, que pode ser restaurada como
+rascunho). Quem usa o assistente roda só a versão publicada.
+
+**Cofre de credenciais** (*Automação*, só quem configura): usuários e senhas que scripts de web usam como
+`{{cofre.nome}}` no endereço ou nos campos. Ficam cifrados; a tela vê só os 4 últimos caracteres; o valor nunca vai à IA,
+ao resultado nem à trilha (é trocado por "•••"). Scripts de PC não usam o cofre.
+
+**Conector de PC** (desligado por padrão; quem configura liga em *Automação*). É um programa de um arquivo
+(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo) que a pessoa baixa em *Meus computadores*:
+
+1. *Parear um computador* mostra um código de 8 caracteres (vale 10 minutos, uma vez) e o comando pronto para copiar.
+2. No computador, `pastas adicionar <pasta>` autoriza as pastas (pastas amplas ou do sistema são recusadas) e `rodar`
+   deixa o conector buscando comandos a cada 10 segundos.
+3. Criar pasta, mover e renomear pedem **aprovação** em *Meus computadores* (*Aprovar só desta vez*, *Aprovar sempre*,
+   *Recusar*); a política fica por computador. Ler e listar não pedem.
+4. Mover e renomear têm **Desfazer** (nunca sobrescrevem). Nada é apagado: o conector não tem passo de excluir.
+
+O conector só aceita comandos assinados pelo servidor com o token daquele computador e que não venceram (15 minutos), não
+sai das pastas autorizadas (confere o caminho real, sem atalhos para fora), recusa arquivos sensíveis (chaves, senhas,
+`.env`, pastas `.ssh` e afins) e só abre endereços dos domínios do script. O token fica num arquivo só da pessoa
+(permissão 600) e o servidor guarda só o hash. *Revogar* corta o computador na hora. O resultado (até 20 mil caracteres)
+aparece no comando e, se veio de uma ação automática, segue para o assistente.
+
+**Auditoria:** `LABORATORIO_AUTOMACAO_` (`CRIADA`, `ALTERADA`, `EXCLUIDA`, `DISPARADA`, `SIMULADA`, `PAUSADA`, `RETOMADA`,
+`EMERGENCIA`, `EMERGENCIA_FIM`), `LABORATORIO_SCRIPT_` (`RASCUNHO`, `PUBLICADO`, `EXCLUIDO`, `RODADO`),
+`LABORATORIO_COFRE_GUARDADO`/`REMOVIDO` (só o nome), `LABORATORIO_PC_` (`CONFIG`, `PAREADO`, `POLITICA`, `APROVADO`,
+`RECUSADO`, `COMANDO`, `DESFEITO`, `REVOGADO`) e `PLATFORM_LABORATORIO_AGIR`.
+
+**Limites conhecidos:** a agenda roda na rotina de 5 em 5 minutos (pode atrasar até 5 minutos). Eventos olham só a criação
+de registros (não mudanças). Scripts de web não rodam JavaScript da página (sites que montam a tela no navegador não
+funcionam) e não passam por captcha nem por login com dois fatores. Desfazer não remove pastas criadas. O conector precisa
+ficar aberto (não há instalador nem serviço do sistema nesta versão; o guia de TI mostra como deixá-lo rodando).
 
 ## 7. Piloto
 

@@ -13,7 +13,7 @@ import { labConversa } from '@/services/laboratorioService';
 const PRAZO_DESFAZER_MS = 24 * 60 * 60 * 1000;
 const SITUACAO = {
     pendente: 'Aguardando sua aprovação', executando: 'Executando…', executada: 'Feito', parcial: 'Feito em parte',
-    recusada: 'Recusada', erro: 'Não foi feito',
+    recusada: 'Recusada', erro: 'Não foi feito', simulada: 'Simulação: nada foi executado',
 };
 const ITEM = { pendente: '', invalido: 'fica de fora', feito: 'feito', erro: 'erro', recusado: 'recusado', desfeito: 'desfeito' };
 const COR = {
@@ -30,7 +30,7 @@ function Proposta({ p, ocupado, decidir, desfazer, confirmado, setConfirmado, so
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60" aria-label={`Ação: ${p.nome}`} data-proposta={p.id}>
             <div className="flex flex-wrap items-baseline gap-2">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-white">{p.nome}</h4>
-                <span className={`text-xs font-medium ${COR[p.situacao] || ''}`}>{p.automatica ? 'Feito no modo automático' : SITUACAO[p.situacao] || p.situacao}</span>
+                <span className={`text-xs font-medium ${COR[p.situacao] || ''}`}>{p.automatica ? 'Feito sozinho' : SITUACAO[p.situacao] || p.situacao}</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">{validos.length} registro(s)</span>
             </div>
             <div className="mt-2 overflow-x-auto">

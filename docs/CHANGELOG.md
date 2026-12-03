@@ -5,6 +5,19 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 14: ações automáticas, scripts e Conector de PC
+- Nova aba *Painel Administrativo › Laboratório › Automação*: ações automáticas (pedido fixo ao assistente por agenda, por
+  registro novo ou pelo botão), sempre com uma pessoa responsável, modos *Só propor* / *Executar as reversíveis* /
+  *Executar tudo*, tetos por execução e por mês, *Simular*, histórico e pausa automática (3 falhas, teto, atribuição);
+  cofre de credenciais cifrado; liga/desliga do Conector de PC; *Parar tudo* do órgão.
+- Nova aba *Laboratório › Automação*: as ações da pessoa, scripts (rascunho por quem escreve, publicação por quem
+  configura, versões) e *Meus computadores* (parear, aprovar, desfazer, revogar).
+- Conector de PC (`/laboratorio/conector-pc.mjs`): roda scripts só nas pastas autorizadas, com comandos assinados,
+  aprovação para alterar arquivos e desfazer; nada é apagado. Guia de TI em `tools/conector-pc/README.md`.
+- Administração da plataforma: parar ações automáticas em todos os órgãos e liberar (ou não) ações irreversíveis no
+  modo automático. Histórico e auditoria dizem "ação automática «X», sob responsabilidade de Nome".
+- Docs: `LABORATORIO.md` 6.17. Testes: `labAutomacoes.test.js`, e2e `e2e-laboratorio-automacoes.mjs`.
+
 ### 03/12/2026 — Laboratório, etapa 13: conectores e artefatos
 - Nova aba *Painel Administrativo › Laboratório › Conectores*: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ,
   leitura de páginas de domínios permitidos, GitHub e servidores MCP, todos só de leitura, desligados por padrão, com chave
