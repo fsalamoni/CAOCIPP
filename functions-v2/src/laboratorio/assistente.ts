@@ -25,6 +25,13 @@ import * as L from '../shared/labAcoes';
 import { Proposta, desfazerProposta, executarProposta, lerConfigAcoes, membrosDo, prepararProposta, resumoProposta, unidadesDa } from './acoes';
 import * as PJ from '../shared/labProjetos';
 import { abrirRegistro, acoesProjetos, lembrar, lerMemoria, projetoDe } from './projetos';
+import * as K from '../shared/labConectores';
+import * as AR from '../shared/labArtefatos';
+import { acoesConectores, lerConectores, usarConector } from './conectores';
+import { lerConfigDocumento } from '../secretaria/autos';
+import { renderizarDocumento } from '../secretaria/pdfDocumento';
+import { docParaDocx } from '../secretaria/docxExportar';
+import * as XLSX from 'xlsx';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -389,8 +396,32 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const ativosMod = await gruposAtivos(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
         const ctxF: CtxFerramentas = { db, orgId, uid, nome, org, restrito: (await db.collection('labConfig').doc(orgId).get()).data()?.ferramentas?.restrito === true };
+        // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
+        const cfgCon = R.ferramentas.includes('conectores') ? await lerConectores(db, orgId) : null;
+        const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
+        let usosCon = 0;
+        const conectar = async (op: string, bruto: unknown, quem: string) => {
+            const a = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto as Record<string, any> : {};
+            const desc = Object.entries(a).filter(([k]) => k !== 'args').map(([k, v]) => `${k}=${String(v).slice(0, 80)}`).join(', ');
+            await ev('ferramenta', `${quem === 'Consulta ao módulo' ? 'Conector externo' : quem}: ${op}${desc ? ` (${desc})` : ''}.`);
+            try {
+                if (!cfgCon || !opsCon.some((o) => o.id === op)) throw new AvisoFerramenta('Este conector não está disponível neste perfil ou no órgão.');
+                if (++usosCon > 6) throw new AvisoFerramenta('Até 6 chamadas a conectores por resposta.');
+                const r = await usarConector({ db, orgId, uid, nome }, cfgCon, op, a);
+                const n = fontes.length + 1;
+                fontes.push({ n, doc_id: '', titulo: r.titulo, pag_ini: 0, pag_fim: 0, trecho: r.texto.slice(0, 2000), rotulo: null, link: r.link, externa: true });
+                leituras[String(n)] = r.texto;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 1 });
+                await ev('fonte', `[${n}] ${r.titulo}`);
+            } catch (e) {
+                if (!(e instanceof AvisoFerramenta)) throw e;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 0 });
+                await ev('aviso', e.message);
+            }
+        };
         /** Uma consulta a um módulo: o resultado vira fonte numerada com o link da tela; falta de acesso vira aviso. */
         const consultar = async (op: string, bruto: unknown, quem: string) => {
+            if (K.OPS_CONECTORES.has(op)) return conectar(op, bruto, quem);
             const a = F.argsLimpos(bruto);
             const desc = Object.entries(a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
             await ev('ferramenta', `${quem}: ${op}${desc ? ` (${desc})` : ''}.`);
@@ -483,7 +514,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             });
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: ops, acoes: blocoAcoes,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
             if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600));
@@ -749,6 +780,12 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             const { perso: novo, relatorio } = P.juntarPacote(perso, P.pacoteDe(escolhido, 'Biblioteca da plataforma'));
             await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', relatorio);
             return { success: true, relatorio };
+        }
+
+        // ---- Etapa 13: conectores (quem configura).
+        if (['conectores_obter', 'conectores_salvar', 'conector_chave', 'conector_testar', 'mcp_ferramentas'].includes(p.action)) {
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura os conectores.');
+            return await acoesConectores({ db, orgId, uid, nome }, p);
         }
 
         if (p.action === 'config_salvar') {
@@ -1020,9 +1057,34 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             return { nome: `${nomeSeguro(c.d.titulo || 'conversa').slice(0, 80)}.md`, markdown };
         }
 
+        // ---- Etapa 13: a resposta como arquivo (.docx e .pdf com o timbre do órgão, .xlsx com as tabelas, .md).
+        if (p.action === 'artefato') {
+            const c = await conversa(p.conversa);
+            const t = (await c.ref.collection('turnos').doc(idValido(p.turno) || '-').get()).data();
+            if (!t || t.status !== 'concluido' || !t.resposta) throw new A.InvalidoAssistente('Só uma resposta pronta pode ser baixada.');
+            const formato = (AR.FORMATOS as readonly string[]).includes(p.formato) ? p.formato as AR.Formato : null;
+            if (!formato) throw new A.InvalidoAssistente('Formato não aceito.');
+            const titulo = String(c.d.titulo || 'Resposta do assistente');
+            const usadas = ((t.fontes || []) as A.FonteTurno[]).filter((f: any) => f.usada);
+            const md = `${String(t.resposta).trim()}${usadas.length ? `\n\n## Fontes\n\n${usadas.map((f) => `- [${f.n}] ${f.titulo}${f.pag_ini ? `, p. ${f.pag_ini}` : ''}${f.link && /^https:\/\//.test(f.link) ? ` (${f.link})` : ''}`).join('\n')}` : ''}\n`;
+            // Nome do arquivo: só letras, números, espaço, ponto, hífen e sublinhado (navegadores descartam nomes estranhos).
+            const base = titulo.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || 'resposta';
+            const sai = (ext: string, mime: string, buf: Buffer) => ({ nome: `${base}.${ext}`, mime, base64: buf.toString('base64') });
+            if (formato === 'md') return sai('md', 'text/markdown', Buffer.from(`# ${titulo}\n\n${md}`, 'utf8'));
+            if (formato === 'xlsx') {
+                const wb = XLSX.utils.book_new();
+                AR.tabelasDoMarkdown(String(t.resposta)).forEach((x) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(x.linhas), x.nome));
+                return sai('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+            }
+            const doc = AR.markdownParaDoc(md, titulo);
+            const cfgDoc = await lerConfigDocumento(db, orgId);
+            if (formato === 'docx') return sai('docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', await docParaDocx(doc, cfgDoc, { titulo }));
+            return sai('pdf', 'application/pdf', (await renderizarDocumento(doc, cfgDoc, {})).buffer);
+        }
+
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }

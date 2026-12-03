@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import ErroQuery from '@/components/secretaria/ErroQuery';
-import { prepararEnvio } from '@/services/secretariaService';
+import { baixarBase64, prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, labConversa, mimeAcervo } from '@/services/laboratorioService';
 import { DocumentoDialog } from './Acervo';
 import Propostas from './Propostas';
@@ -49,11 +49,24 @@ function useAoVivo(caminho, ordem) {
     return estado;
 }
 
-/** Resposta em Markdown seguro: sem HTML, links só https ou internos, [N] vira botão que abre a fonte. */
+/** Resposta em Markdown seguro: sem HTML, links só https ou internos, [N] vira botão que abre a fonte; ```grafico vira gráfico (etapa 13). */
 function Resposta({ texto, fontes, abrir }) {
-    const comLinks = String(texto || '').replace(/\[(\d{1,3})\](?!\()/g, (m, n) => (Number(n) >= 1 && Number(n) <= fontes.length ? `[\\[${n}\\]](#fonte-${n})` : m));
+    const partes = String(texto || '').split(/```grafico[^\n]*\n([\s\S]*?)```/);
     return (
         <div className="space-y-2 text-sm leading-relaxed text-slate-900 dark:text-slate-100 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-1 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-1 dark:[&_th]:bg-slate-800 dark:[&_td]:border-slate-600 dark:[&_th]:border-slate-600 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 dark:[&_code]:bg-slate-800 overflow-x-auto">
+            {partes.map((p, i) => (i % 2
+                ? <React.Suspense key={i} fallback={<div className="h-60" role="status">Desenhando o gráfico…</div>}><GraficoResposta json={p} /></React.Suspense>
+                : <TrechoMd key={i} texto={p} fontes={fontes} abrir={abrir} />))}
+        </div>
+    );
+}
+const GraficoResposta = React.lazy(() => import('./GraficoResposta'));
+
+function TrechoMd({ texto, fontes, abrir }) {
+    const comLinks = texto.replace(/\[(\d{1,3})\](?!\()/g, (m, n) => (Number(n) >= 1 && Number(n) <= fontes.length ? `[\\[${n}\\]](#fonte-${n})` : m));
+    if (!comLinks.trim()) return null;
+    return (
+        <div className="space-y-2">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
                 a: ({ href = '', children }) => {
                     if (href.startsWith('#fonte-')) {
@@ -65,6 +78,33 @@ function Resposta({ texto, fontes, abrir }) {
                 },
             }}>{comLinks}</ReactMarkdown>
         </div>
+    );
+}
+
+/** Etapa 13: a resposta como arquivo. Word e PDF com o timbre do órgão; planilha com as tabelas da resposta. */
+const FORMATOS = [
+    { id: 'docx', nome: 'Word (.docx)' }, { id: 'pdf', nome: 'PDF' }, { id: 'xlsx', nome: 'Planilha (.xlsx), com as tabelas' }, { id: 'md', nome: 'Markdown (.md)' },
+];
+function BaixarResposta({ orgId, conversa, turno }) {
+    const [ocupado, setOcupado] = useState('');
+    const baixar = async (formato) => {
+        setOcupado(formato);
+        try {
+            const r = await labConversa(orgId, 'artefato', { conversa, turno, formato });
+            baixarBase64(r.base64, r.nome, r.mime);
+        } catch (err) { toast.error(err?.message || 'Não foi possível gerar o arquivo.'); } finally { setOcupado(''); }
+    };
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" disabled={!!ocupado}>
+                    {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Download className="h-3.5 w-3.5" aria-hidden />} {ocupado ? 'Gerando…' : 'Baixar'}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+                {FORMATOS.map((f) => <DropdownMenuItem key={f.id} onSelect={() => baixar(f.id)}>{f.nome}</DropdownMenuItem>)}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -95,7 +135,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                                     <button type="button" className="w-full rounded px-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => abrir(f)}>
                                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">[{f.n}]</span>{' '}
                                         <span className="text-slate-900 dark:text-white">{f.titulo}</span>
-                                        <span className="text-slate-500 dark:text-slate-400">{f.pag_ini ? ` · p. ${f.pag_ini}` : ''}{f.rotulo ? ` · ${f.rotulo}` : ''}{f.link ? ' · abre a tela do módulo' : ''}{f.usada ? '' : ' · consultada, não citada'}</span>
+                                        <span className="text-slate-500 dark:text-slate-400">{f.pag_ini ? ` · p. ${f.pag_ini}` : ''}{f.rotulo ? ` · ${f.rotulo}` : ''}{f.link ? (f.externa ? ` · ${(() => { try { return new URL(f.link).hostname; } catch { return 'externa'; } })()} (abre em nova aba)` : ' · abre a tela do módulo') : f.externa ? ' · conector externo' : ''}{f.usada ? '' : ' · consultada, não citada'}</span>
                                         {f.trecho && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{f.trecho}</span>}
                                     </button>
                                 </li>
@@ -109,6 +149,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                         {t.status === 'concluido' && (
                             <>
                                 <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => navigator.clipboard.writeText(t.resposta || '').then(() => toast.success('Resposta copiada.'))}><Copy className="h-3.5 w-3.5" aria-hidden /> Copiar</Button>
+                                <BaixarResposta orgId={orgId} conversa={conversa} turno={t.id} />
                                 <Button size="sm" variant={t.avaliacao?.util === true ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Útil" aria-pressed={t.avaliacao?.util === true} onClick={() => avaliar(t, true)}><ThumbsUp className="h-3.5 w-3.5" /></Button>
                                 <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
                             </>
@@ -197,7 +238,14 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [fonteAberta, setFonteAberta] = useState(null);
     const navigate = useNavigate();
     // Etapa 10: fonte de ferramenta de módulo abre a tela do registro; a do acervo abre o documento aqui.
-    const abrirFonte = (f) => (f.link ? (String(f.link).startsWith('/') && navigate(f.link)) : setFonteAberta(f));
+    // Etapa 13: fonte de conector com endereço https abre em nova aba (sem passar a página do SIGO adiante).
+    const abrirFonte = (f) => {
+        const link = String(f.link || '');
+        if (link.startsWith('/')) navigate(link);
+        else if (/^https:\/\//.test(link)) window.open(link, '_blank', 'noopener,noreferrer');
+        else if (!f.externa && f.doc_id) setFonteAberta(f);
+        else toast.info(f.trecho ? f.trecho.slice(0, 300) : f.titulo);
+    };
     const arquivo = useRef(null);
     const fimConversa = useRef(null);
     const turnos = useAoVivo(sel ? ['labConversas', sel, 'turnos'] : null, 'criado_em');
@@ -288,10 +336,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const exportar = async (c) => {
         try {
             const r = await labConversa(orgId, 'exportar', { conversa: c.id, trilha: true });
-            const url = URL.createObjectURL(new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }));
-            const a = Object.assign(document.createElement('a'), { href: url, download: r.nome });
-            a.click();
-            URL.revokeObjectURL(url);
+            baixarBase64(btoa(unescape(encodeURIComponent(r.markdown))), r.nome, 'text/markdown;charset=utf-8');
         } catch (err) { toast.error(err?.message || 'Não foi possível exportar.'); }
     };
 

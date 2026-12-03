@@ -8,9 +8,13 @@ export class InvalidoPerso extends Error {}
 
 /** Ferramentas do acervo (perfil e agente) e de leitura dos módulos (etapa 10, só no perfil: o orquestrador as usa). */
 export const FERRAMENTAS_ACERVO = ['acervo_buscar', 'acervo_ler'] as const;
-export const FERRAMENTAS = [...FERRAMENTAS_ACERVO, ...GRUPOS] as const;
+// Etapa 13: 'conectores' (web, DataJud, endereços, GitHub, MCP) vale pelo que o órgão ligou em Conectores.
+export const FERRAMENTAS = [...FERRAMENTAS_ACERVO, ...GRUPOS, 'conectores'] as const;
 export type Ferramenta = typeof FERRAMENTAS[number];
-export const NOME_FERRAMENTA: Record<Ferramenta, string> = { acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo', ...NOME_GRUPO };
+export const NOME_FERRAMENTA: Record<Ferramenta, string> = {
+    acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo', ...NOME_GRUPO,
+    conectores: 'Conectores ligados no órgão (web, DataJud, endereços, GitHub, MCP)',
+};
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
 

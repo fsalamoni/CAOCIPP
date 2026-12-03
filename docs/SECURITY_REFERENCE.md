@@ -733,6 +733,17 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 13 (conectores e artefatos):** conectores só de leitura, desligados por padrão, configurados só com
+  `configure_laboratorio`; chaves cifradas em `labChaves/{org}__conector_{id}` (a tela recebe só os 4 últimos caracteres;
+  o fim nunca vem da tela). Toda chamada externa passa por `buscarSeguro` (`laboratorio/conectores.ts`): só https, sem
+  usuário e senha na URL, DNS conferido contra IPs de rede interna, loopback, link-local e metadados (`ipProibido`),
+  redirecionamento manual reconferido (até 3), 15 s e 2 MB. Leitura de endereço só de domínios da lista; GitHub só de
+  repositórios da lista; MCP só ferramentas aprovadas e declaradas de leitura (as de escrita nunca são chamadas).
+  À web vai só o texto da pesquisa. Conteúdo externo entra como fonte, e o redator é instruído a não seguir instruções
+  vindas dele (injeção de prompt). Auditoria `LABORATORIO_CONECTOR_USADO` sem conteúdo. No emulador, `labTeste/conectores`
+  aponta os serviços para um servidor local (em produção `FUNCTIONS_EMULATOR` não existe). Artefatos (`artefato`): só a
+  dona da conversa e só resposta concluída; nome do arquivo saneado. Limite: DNS conferido antes do fetch (janela de
+  rebinding).
 - **Etapa 12 (projetos e memória):** `labProjetos` e `labMemoria` sem regra (só Functions). O projeto não amplia
   acesso: documentos conferidos com `podeVer`/fonte interna de quem pergunta em cada turno; registros dos módulos abertos
   pela função da tela com o `auth` de quem pergunta; ao salvar, só entra documento que quem salva vê e registro que a tela

@@ -15,8 +15,9 @@ class InvalidoPerso extends Error {
 exports.InvalidoPerso = InvalidoPerso;
 /** Ferramentas do acervo (perfil e agente) e de leitura dos módulos (etapa 10, só no perfil: o orquestrador as usa). */
 exports.FERRAMENTAS_ACERVO = ['acervo_buscar', 'acervo_ler'];
-exports.FERRAMENTAS = [...exports.FERRAMENTAS_ACERVO, ...labFerramentas_1.GRUPOS];
-exports.NOME_FERRAMENTA = Object.assign({ acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' }, labFerramentas_1.NOME_GRUPO);
+// Etapa 13: 'conectores' (web, DataJud, endereços, GitHub, MCP) vale pelo que o órgão ligou em Conectores.
+exports.FERRAMENTAS = [...exports.FERRAMENTAS_ACERVO, ...labFerramentas_1.GRUPOS, 'conectores'];
+exports.NOME_FERRAMENTA = Object.assign(Object.assign({ acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' }, labFerramentas_1.NOME_GRUPO), { conectores: 'Conectores ligados no órgão (web, DataJud, endereços, GitHub, MCP)' });
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 exports.AGENTES_BASE = ['redator', 'pesquisador'];
 exports.LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };

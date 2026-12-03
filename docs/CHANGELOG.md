@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 13: conectores e artefatos
+- Nova aba *Painel Administrativo › Laboratório › Conectores*: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ,
+  leitura de páginas de domínios permitidos, GitHub e servidores MCP, todos só de leitura, desligados por padrão, com chave
+  cifrada, botão *Testar* e aprovação das ferramentas MCP de leitura.
+- O assistente usa os conectores prontos como fontes externas citáveis (link em nova aba), com auditoria sem conteúdo e
+  travas de rede (https, sem rede interna, 15 s, 2 MB). Perfil ganha a ferramenta *Conectores ligados no órgão*.
+- Cada resposta tem *Baixar*: Word e PDF com o timbre do órgão, planilha com as tabelas e Markdown. Gráficos (barras,
+  linhas, pizza) aparecem na resposta. *Exportar* a conversa passou a baixar com o nome certo em todos os navegadores.
+- Docs: `LABORATORIO.md` 6.16. Testes: `labConectores.test.js`, e2e `e2e-laboratorio-conectores.mjs`.
+
 ### 03/12/2026 — Laboratório, etapa 12: projetos e memória
 - Assistente: botão *Projetos* (instruções, documentos e coleções do acervo, processos e PGEAs dos módulos, membros) e
   seletor *Projeto* na conversa; cada fonte continua com o acesso de quem pergunta.
