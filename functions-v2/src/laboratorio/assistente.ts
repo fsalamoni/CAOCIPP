@@ -40,6 +40,8 @@ import { ACOES_AVALIACAO, acoesAvaliacao } from './avaliacao';
 import { InvalidoGovernanca } from '../shared/labGovernanca';
 import * as CF from '../shared/labConferencia';
 import { ACOES_GOV, acoesGovernanca, faltaAceite, lerPolitica, COL_ACEITES } from './governanca';
+import { ACOES_QUALIDADE, acoesQualidade } from './qualidade';
+import { InvalidoQualidade } from '../shared/labQualidade';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -924,6 +926,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
             return await acoesAvaliacao({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
         }
+        // ---- B2: qualidade contínua (quem configura).
+        if (ACOES_QUALIDADE.includes(p.action)) return await acoesQualidade({ db, orgId, uid, nome, configurar }, p);
         // ---- A11: governança (política com aceite, ficha do assistente, relatório mensal).
         if (ACOES_GOV.includes(p.action)) {
             return await acoesGovernanca({
@@ -1342,7 +1346,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof InvalidoGovernanca) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof InvalidoGovernanca || e instanceof InvalidoQualidade) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }

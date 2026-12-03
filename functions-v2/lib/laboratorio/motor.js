@@ -14,6 +14,7 @@ exports.aceitaLoteIA = aceitaLoteIA;
 exports.enviarLoteIA = enviarLoteIA;
 exports.lerLoteIA = lerLoteIA;
 exports.registrarUsoLote = registrarUsoLote;
+exports.notificarConfiguradores = notificarConfiguradores;
 const ocorrencias_1 = require("../platform/ocorrencias");
 const firestore_1 = require("firebase-admin/firestore");
 const permissions_1 = require("../shared/permissions");
@@ -240,26 +241,30 @@ async function registrarNoMes(db, ref, a) {
 }
 /** Sino e e-mail para quem configura o Laboratório no órgão. */
 async function avisarAdmins(db, orgId, fonte, nivel) {
-    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
-    const alvos = mems.docs.map((d) => d.data()).filter((m) => !(0, vinculo_1.vinculoBloqueado)(m) && (0, permissions_1.hasOrgPermission)(m, 'configure_laboratorio'));
-    if (!alvos.length)
-        return;
     const qual = fonte === 'orgao' ? 'O orçamento do órgão' : 'O orçamento que a plataforma deu ao órgão';
     const titulo = nivel >= 100 ? 'Laboratório: orçamento do mês esgotado' : `Laboratório: ${nivel}% do orçamento do mês usado`;
     const mensagem = nivel >= 100
         ? `${qual} para o Laboratório acabou. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`
         : `${qual} para o Laboratório chegou a ${nivel}% neste mês.`;
+    await notificarConfiguradores(db, orgId, 'orcamento', titulo, mensagem, 'O uso aparece em Painel Administrativo › Laboratório › Uso.');
+}
+/** Aviso no sino e por e-mail para quem tem "Configurar o Laboratório" no órgão (orçamento, B2 qualidade). */
+async function notificarConfiguradores(db, orgId, subtype, titulo, mensagem, onde) {
+    const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
+    const alvos = mems.docs.map((d) => d.data()).filter((m) => !(0, vinculo_1.vinculoBloqueado)(m) && (0, permissions_1.hasOrgPermission)(m, 'configure_laboratorio'));
+    if (!alvos.length)
+        return;
     const batch = db.batch();
     for (const m of alvos) {
         batch.set(db.collection('notifications').doc(), {
-            user_id: m.user_id, type: 'laboratorio', subtype: 'orcamento', title: titulo, message: mensagem,
+            user_id: m.user_id, type: 'laboratorio', subtype, title: titulo, message: mensagem,
             organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: firestore_1.FieldValue.serverTimestamp(),
         });
     }
     await batch.commit();
     for (const m of alvos)
         if (m.user_email)
-            await (0, email_1.sendEmail)({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>O uso aparece em Painel Administrativo › Laboratório › Uso.</p>` }).catch(() => false);
+            await (0, email_1.sendEmail)({ to: String(m.user_email), subject: titulo, html: `<p>${mensagem}</p><p>${onde}</p>` }).catch(() => false);
 }
 /**
  * Provedor simulado, só no emulador e só quando o teste liga `labTeste/ia_simulada`

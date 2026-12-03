@@ -216,6 +216,8 @@ Governança (A11): `laboratorio/governanca.ts` (ações `gov_*` e `politica_acei
 `laboratorioRelatorioMensal`), regras puras em `shared/labGovernanca.ts`.
 Conferência das citações (B1): regras puras e leitura do verificador em `shared/labConferencia.ts`, chamadas no fim do turno
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
+Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
+`laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
 
 Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as

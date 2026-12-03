@@ -35,7 +35,7 @@ vazamento (seção 6.19), **no ar**; A11, governança com política de uso e ace
 mensal (seção 6.20), **no ar**.
 
 **Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
-(seção 6.21).
+(seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -151,6 +151,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo | só Functions |
 | `labConfig/{orgId}.governanca` | A11: `politica` (`texto`, `versao`), `relatorio_mensal`, quem e quando | só Functions |
 | `labAceites/{orgId}_{uid}` | A11: aceite da política: pessoa, versão aceita, quando | só Functions |
+| `labConfig/{orgId}.qualidade` | B2: `ligada`, `amostra_pct`, `max_noite`, `alerta_nota`, `alerta_conferencia_pct`, quem ligou (`por`, `por_uid`); `qualidade_alerta_semana` evita alerta repetido | só Functions |
+| `labQualidade/{orgId}_{AAAA-MM-DD}` | B2: resumo do dia julgado: respostas, julgadas, soma das notas, frases e frases a conferir (B1), úteis e não úteis, custo, as 5 piores notas (id do turno, nota, observações) e `parou` quando faltou orçamento ou modelo; sem texto de pergunta nem de resposta | só Functions |
 | `labRelatorios/{orgId}_{AAAA-MM}` | A11: relatório do mês em Markdown e o resumo (perguntas, pessoas, custo, erros, úteis), quem gerou | só Functions |
 | `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
@@ -1139,6 +1141,34 @@ que a fonte citada não sustenta. Por isso cada frase da resposta que cita `[N]`
 
 **Limites conhecidos:** as regras conferem a presença do número, não o sentido da frase (o modo com IA cobre isso);
 até 40 frases por resposta; número escrito por extenso só de 0 a 999.
+
+### 6.22 Qualidade contínua (aprimoramento B2)
+
+A avaliação do A8 mede o assistente com perguntas de teste; a qualidade contínua mede as respostas reais, todo dia,
+com custo previsível. Aba **Qualidade** em Painel Administrativo › Laboratório (só quem tem "Configurar o
+Laboratório"), em `laboratorio/qualidade.ts`, regras puras em `shared/labQualidade.ts`:
+
+- **Desligada por padrão (D6).** Ao ligar, quem salvou passa a responder pelas chamadas da rotina (D5: `labUso` em
+  nome dessa pessoa, finalidade `laboratorio:qualidade`), dentro do orçamento do órgão.
+- **Rotina `laboratorioQualidadeNoturna`** (todo dia, 3h30, Brasília): para os órgãos que ligaram, pega as respostas
+  concluídas no dia anterior (fora as conversas ocultas da avaliação do A8), sorteia a amostra pelo id do turno
+  (`amostra_pct`, padrão 5%, até `max_noite`, padrão 10) e pede ao **crítico** do assistente (sem ele, ao
+  orquestrador) a nota de 0 a 10, com as mesmas instruções do crítico do turno (fidelidade às fontes, completude,
+  clareza). Não há gabarito: o juiz lê o pedido, os trechos das fontes e a resposta.
+- **Soma sem custo:** a conferência das citações (B1, já gravada no turno) e as marcações de útil e não útil de
+  todas as respostas do dia, não só da amostra.
+- **Julgar agora:** escolhe um dia que já terminou e julga na hora (auditoria `LABORATORIO_QUALIDADE_JULGADA`).
+  Julgar de novo o mesmo dia substitui o resultado. Salvar fica como `LABORATORIO_QUALIDADE_SALVA`.
+- **Painel por semana:** respostas, julgadas, nota média, % das frases com fonte a conferir, úteis e não úteis,
+  custo; e, por dia, as notas abaixo de 7 com as observações do juiz (sem o texto da resposta) e o motivo quando a
+  rotina parou (orçamento, modelo).
+- **Alerta:** quando a semana fica com nota média abaixo de `alerta_nota` (padrão 6) ou com mais de
+  `alerta_conferencia_pct` (padrão 20%) das frases a conferir, quem configura recebe aviso no sino e por e-mail, uma
+  vez por semana; a aba mostra o alerta em vermelho.
+
+**Limites conhecidos:** a rotina lê as conversas que mudaram desde o início do dia julgado (uma conversa que mudou de
+novo depois continua entrando, pela data de cada turno); o juiz é um modelo e pode errar, por isso a nota é tendência,
+não veredito; o painel mostra 8 semanas.
 
 ## 7. Piloto
 

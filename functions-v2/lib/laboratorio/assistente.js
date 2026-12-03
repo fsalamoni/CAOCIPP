@@ -47,6 +47,8 @@ const avaliacao_1 = require("./avaliacao");
 const labGovernanca_1 = require("../shared/labGovernanca");
 const CF = require("../shared/labConferencia");
 const governanca_1 = require("./governanca");
+const qualidade_1 = require("./qualidade");
+const labQualidade_1 = require("../shared/labQualidade");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -1022,6 +1024,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
             return await (0, avaliacao_1.acoesAvaliacao)({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
         }
+        // ---- B2: qualidade contínua (quem configura).
+        if (qualidade_1.ACOES_QUALIDADE.includes(p.action))
+            return await (0, qualidade_1.acoesQualidade)({ db, orgId, uid, nome, configurar }, p);
         // ---- A11: governança (política com aceite, ficha do assistente, relatório mensal).
         if (governanca_1.ACOES_GOV.includes(p.action)) {
             return await (0, governanca_1.acoesGovernanca)({
@@ -1479,7 +1484,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof labGovernanca_1.InvalidoGovernanca)
+        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof labGovernanca_1.InvalidoGovernanca || e instanceof labQualidade_1.InvalidoQualidade)
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof motor_1.Recusa)
             throw new https_1.HttpsError('failed-precondition', e.message);

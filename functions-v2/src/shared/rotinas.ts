@@ -18,6 +18,7 @@ export const ROTINAS: Record<string, { nome: string; agenda: string; horas: numb
     laboratorioFilaAcervo: { nome: 'Laboratório: fila da IA do acervo, fontes internas e turnos do assistente', agenda: 'A cada 5 minutos', horas: 1 },
     laboratorioRetencao: { nome: 'Laboratório: retenção de conversas, lixeira, anexos e registro de uso', agenda: 'Todo dia, 3h30', horas: 24 },
     laboratorioRelatorioMensal: { nome: 'Laboratório: relatório mensal de governança (órgãos que ligaram)', agenda: 'Todo dia 1º, 4h', horas: 24 * 32 },
+    laboratorioQualidadeNoturna: { nome: 'Laboratório: qualidade contínua, amostra julgada (órgãos que ligaram)', agenda: 'Todo dia, 3h30', horas: 26 },
 };
 
 const HISTORICO = 10;
