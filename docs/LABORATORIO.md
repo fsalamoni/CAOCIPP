@@ -25,6 +25,9 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 15. Operação: painel do super-admin (uso e custo por órgão, saúde dos modelos, resumo para o RIPD, apagar dados de órgão desligado ou excluído), cotas e ocorrências do Laboratório, retenção das conversas por órgão, lixeira de conversas, compartilhamento só de leitura | **no ar** |
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
+**Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
+(seção 5.7). As demais ainda não existem.
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -301,6 +304,28 @@ conferida no primeiro uso.
 chave da plataforma:* órgão, provedores, orçamento mensal em R$ e motivo
 (obrigatórios), com quem e quando; revogar vale na hora. Auditoria:
 `PLATFORM_LABORATORIO_AUTORIZADO` e `PLATFORM_LABORATORIO_REVOGADO`.
+
+### 5.7 Cache de prompt (aprimoramento A1)
+
+Os provedores cobram menos pela parte do pedido que repete a de um pedido recente (o "cache de prompt"). O Laboratório
+põe sempre as instruções primeiro e a pergunta, os trechos e o estado por último, então o começo se repete entre os
+passos do orquestrador e entre as perguntas da mesma conversa.
+
+- **Anthropic:** as instruções (`system`) vão como bloco com `cache_control` (`sistemaComCache` em `laboratorio/ia.ts`).
+  Abaixo do mínimo do modelo (cerca de 1.024 tokens) o provedor ignora a marca. A resposta informa os tokens lidos do
+  cache (`cache_read_input_tokens`) e os gravados (`cache_creation_input_tokens`).
+- **OpenAI, Google e compatíveis:** o cache é automático; a resposta informa `prompt_tokens_details.cached_tokens`, que o
+  adaptador tira de `prompt_tokens`.
+- **Preço:** cada modelo do catálogo pode ter o preço da entrada em cache (coluna *Cache* em *Modelos*; o OpenRouter já
+  traz). Sem preço, vale 10% da entrada na Anthropic (gravação a 125%) e 50% nos outros, o menor desconto publicado
+  (`fatoresCache` em `shared/labProvedores.ts`). O custo da chamada soma entrada, saída, leitura e gravação.
+- **Registro:** cada linha de `labUso` com cache guarda `tokens_cache_leitura`, `tokens_cache_escrita` e `economia_brl`
+  (quanto a chamada custaria com toda a entrada a preço cheio, menos o custo real). A aba *Uso* mostra os tokens
+  reaproveitados e a economia do mês, e a planilha leva as duas colunas.
+
+**Limites conhecidos:** o estado do orquestrador muda a cada passo, então só as instruções entram no cache dele; a
+Anthropic guarda o cache por 5 minutos (perguntas espaçadas pagam a gravação de novo); a economia é estimada pelos
+preços do catálogo.
 
 ## 6. Acervo (etapas 3 e 4)
 

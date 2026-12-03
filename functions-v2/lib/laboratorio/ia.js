@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ErroIA = void 0;
+exports.sistemaComCache = exports.ErroIA = void 0;
 exports.conteudoPara = conteudoPara;
 exports.urlDaLista = urlDaLista;
 exports.listarModelos = listarModelos;
@@ -130,7 +130,7 @@ async function chamarEmbedding(d, a, buscar = fetch) {
 }
 /** Chamada de texto (chat). */
 async function chamarTexto(d, a, buscar = fetch) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
     if (d.prov.formato === 'voz' || d.prov.formato === 'video')
         throw new ErroIA('Este provedor não gera texto.', false);
     if (!d.base_url)
@@ -140,27 +140,38 @@ async function chamarTexto(d, a, buscar = fetch) {
     if (d.prov.formato === 'anthropic') {
         const r = await pedir(d, `${d.base_url}/messages`, {
             method: 'POST',
-            body: JSON.stringify(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_b = a.temperatura) !== null && _b !== void 0 ? _b : 0.3 }, (a.sistema ? { system: a.sistema } : {})), { messages: mensagensPara('anthropic', a.mensagens) })),
+            // A1: as instruções (o começo estável do pedido) vão marcadas para o cache do provedor.
+            // Abaixo do mínimo do modelo (cerca de 1.024 tokens) o provedor só ignora a marca.
+            body: JSON.stringify(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_b = a.temperatura) !== null && _b !== void 0 ? _b : 0.3 }, (a.sistema ? { system: (0, exports.sistemaComCache)(a.sistema) } : {})), { messages: mensagensPara('anthropic', a.mensagens) })),
         }, buscar, 120000);
         return {
             texto: (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''),
             tokens_entrada: Number((_c = r.usage) === null || _c === void 0 ? void 0 : _c.input_tokens) || 0,
             tokens_saida: Number((_d = r.usage) === null || _d === void 0 ? void 0 : _d.output_tokens) || 0,
+            tokens_cache_leitura: Number((_e = r.usage) === null || _e === void 0 ? void 0 : _e.cache_read_input_tokens) || 0,
+            tokens_cache_escrita: Number((_f = r.usage) === null || _f === void 0 ? void 0 : _f.cache_creation_input_tokens) || 0,
             ms: Date.now() - t,
         };
     }
     const r = await pedir(d, `${d.base_url}/chat/completions`, {
         method: 'POST',
         body: JSON.stringify({
-            model: a.modelo, max_tokens: max, temperature: (_e = a.temperatura) !== null && _e !== void 0 ? _e : 0.3, stream: false,
+            model: a.modelo, max_tokens: max, temperature: (_g = a.temperatura) !== null && _g !== void 0 ? _g : 0.3, stream: false,
             messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
         }),
     }, buscar, 120000);
+    // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.
+    const entrada = Number((_h = r.usage) === null || _h === void 0 ? void 0 : _h.prompt_tokens) || 0;
+    const lidos = Math.min(entrada, Number((_k = (_j = r.usage) === null || _j === void 0 ? void 0 : _j.prompt_tokens_details) === null || _k === void 0 ? void 0 : _k.cached_tokens) || 0);
     return {
-        texto: String((_j = (_h = (_g = (_f = r.choices) === null || _f === void 0 ? void 0 : _f[0]) === null || _g === void 0 ? void 0 : _g.message) === null || _h === void 0 ? void 0 : _h.content) !== null && _j !== void 0 ? _j : ''),
-        tokens_entrada: Number((_k = r.usage) === null || _k === void 0 ? void 0 : _k.prompt_tokens) || 0,
-        tokens_saida: Number((_l = r.usage) === null || _l === void 0 ? void 0 : _l.completion_tokens) || 0,
+        texto: String((_p = (_o = (_m = (_l = r.choices) === null || _l === void 0 ? void 0 : _l[0]) === null || _m === void 0 ? void 0 : _m.message) === null || _o === void 0 ? void 0 : _o.content) !== null && _p !== void 0 ? _p : ''),
+        tokens_entrada: entrada - lidos,
+        tokens_saida: Number((_q = r.usage) === null || _q === void 0 ? void 0 : _q.completion_tokens) || 0,
+        tokens_cache_leitura: lidos,
         ms: Date.now() - t,
     };
 }
+/** Instruções em bloco com a marca de cache da Anthropic. */
+const sistemaComCache = (sistema) => [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }];
+exports.sistemaComCache = sistemaComCache;
 //# sourceMappingURL=ia.js.map
