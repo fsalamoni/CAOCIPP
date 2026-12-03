@@ -816,7 +816,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             };
         }
 
-        if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
+        if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
             const catalogo = async () => new Set((await modelosDoOrgao(db, orgId)).map((m) => `${m.provedor}::${m.id}`));
@@ -856,6 +856,28 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 const novo = P.persoLimpa(p.perso, await catalogo());
                 await gravar(novo, 'LABORATORIO_PERSONALIZACAO_SALVA', contagem(novo));
                 return { success: true, perso: novo };
+            }
+            // A8: o gerador escreve (ou melhora) as instruções de um agente ou skill; nada é salvo aqui — quem
+            // configura revisa na tela e só vale depois de Salvar. Usa os modelos do redator do assistente.
+            if (p.action === 'perso_gerar') {
+                const tipo = (p as any).tipo === 'skill' ? 'skill' : 'agente';
+                if (String((p as any).descricao || '').trim().length < 10) throw new P.InvalidoPerso('Descreva em "Quando usar" o que ele deve fazer (ao menos 10 caracteres).');
+                const cfgA = await lerConfigAssistente(db, orgId);
+                if (!cfgA.modelos.redator.length) throw new P.InvalidoPerso('Escolha o redator do assistente (aba Assistente): o gerador usa os modelos dele.');
+                const mensagens: Mensagem[] = [{ role: 'user', content: P.pedidoGerador({ tipo, nome: (p as any).nome, descricao: (p as any).descricao, rascunho: (p as any).rascunho }) }];
+                for (let i = 0; i < cfgA.modelos.redator.length; i++) {
+                    const m = cfgA.modelos.redator[i];
+                    try {
+                        const r = await executarIA(db, { orgId, uid, nome, finalidade: 'laboratorio:gerador', provedor: m.provedor, modelo: m.modelo, sistema: P.SISTEMA_GERADOR, mensagens, max_tokens: 3000, json: true });
+                        const g = P.lerGerado(r.texto, tipo);
+                        if (!g) throw new P.InvalidoPerso('O modelo não devolveu as instruções no formato pedido. Tente de novo.');
+                        return { gerado: g, custo_brl: r.custo_brl, modelo: m.modelo };
+                    } catch (e) {
+                        if (e instanceof ErroIA && e.temporario && i < cfgA.modelos.redator.length - 1) continue;
+                        if (e instanceof Recusa || e instanceof ErroIA) throw new HttpsError('failed-precondition', e.message);
+                        throw e;
+                    }
+                }
             }
             if (p.action === 'perso_exportar') {
                 return { pacote: P.pacoteDe(perso, String(org.name || 'Órgão')) };

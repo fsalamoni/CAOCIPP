@@ -361,6 +361,11 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const blocos = [...pedido.matchAll(/<resultado n="(\d+)">([\s\S]*?)<\/resultado>/g)];
             return responder(JSON.stringify({ notas: blocos.map((b) => ({ n: Number(b[1]), nota: Math.min(10, palavrasConsulta.filter((w) => b[2].toLowerCase().includes(w)).length * 3) })) }));
         }
+        // A8: gerador de instruções — devolve instruções simuladas a partir do pedido.
+        if (sistema.includes('GERADOR DE INSTRUÇÕES')) {
+            const quando = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)?.[1] || '';
+            return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '' }));
+        }
         // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;

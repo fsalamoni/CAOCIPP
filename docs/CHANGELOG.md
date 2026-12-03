@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A8 (parte 1): gerador de instruções
+- No editor de agentes e skills, *Escrever com IA* / *Melhorar com IA* propõe instruções completas a partir do nome, de
+  "quando usar" e do rascunho; quem configura revisa e usa (ou descarta). Nada é salvo sem *Salvar*.
+- Usa os modelos do redator do assistente, conta no orçamento (`laboratorio:gerador`) e exige *Configurar o Laboratório*.
+- Docs: `LABORATORIO.md` 6.12. Testes: `labPerso.test.js` e `e2e-laboratorio-perso.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A7: roteador de modelos e cache de respostas
 - Novo papel *Redator de pedidos simples*: escolhido, o orquestrador classifica cada pedido e os simples vão a esse modelo
   (mais barato), com o redator principal de reserva e na reescrita do crítico.
