@@ -415,6 +415,15 @@ Consulta só de leitura que o assistente faz ao vivo num módulo do órgão (Pro
 ### Conector (Laboratório)
 Ligação só de leitura do assistente com um serviço de fora do SIGO (pesquisa na web, DataJud, páginas de domínios permitidos, GitHub, servidor MCP), ligada pelo órgão com chave própria. O resultado vira fonte externa citável.
 
+### Ação automática (Laboratório)
+Pedido fixo ao assistente que roda por agenda, quando entra um registro novo ou pelo botão, sempre em nome de uma pessoa responsável, com tetos de custo e modo (só propor, executar as reversíveis ou executar tudo).
+
+### Script (Laboratório)
+Sequência de passos simples, sem código, para buscar dados num site (script de web, no servidor) ou organizar arquivos no computador da pessoa (script de PC). Quem escreve faz o rascunho; quem configura publica.
+
+### Conector de PC (Laboratório)
+Programa que a pessoa roda no próprio computador para executar scripts de PC só nas pastas que autorizou, com aprovação para alterar arquivos e desfazer.
+
 ### MCP (Laboratório)
 Model Context Protocol: padrão aberto para servidores que oferecem ferramentas a assistentes de IA. O órgão cadastra o endereço e aprova as ferramentas de leitura.
 

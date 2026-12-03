@@ -67,6 +67,17 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, 
         await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, ativa ? 'PLATFORM_LABORATORIO_PAUSADO' : 'PLATFORM_LABORATORIO_RETOMADO', { motivo });
         return { success: true };
     }
+    // Etapa 14: o que age sozinho (ações automáticas, scripts, Conector de PC e o modo automático das conversas).
+    if (p.action === 'agir') {
+        const parado = p.parado === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        if (parado && !motivo)
+            throw new https_1.HttpsError('invalid-argument', 'Escreva o motivo da parada (aparece para os órgãos).');
+        const agir = { parado, motivo: parado ? motivo : '', irreversiveis_automaticas: p.irreversiveis_automaticas === true };
+        await cfgRef.set({ agir: Object.assign(Object.assign({}, agir), { em: firestore_1.FieldValue.serverTimestamp(), por: ator.name }) }, { merge: true });
+        await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_LABORATORIO_AGIR', agir);
+        return { success: true };
+    }
     if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
         const ref = db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA);
         if (p.action === 'biblioteca_obter')

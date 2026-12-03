@@ -34,6 +34,7 @@ const PJ = require("../shared/labProjetos");
 const projetos_1 = require("./projetos");
 const K = require("../shared/labConectores");
 const AR = require("../shared/labArtefatos");
+const U = require("../shared/labAutomacoes");
 const conectores_1 = require("./conectores");
 const autos_1 = require("../secretaria/autos");
 const pdfDocumento_1 = require("../secretaria/pdfDocumento");
@@ -80,9 +81,10 @@ async function lerPerso(db, orgId) {
     return P.persoDe((_a = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _a === void 0 ? void 0 : _a.perso);
 }
 /** Registro de auditoria de uma ação do assistente (etapa 11), com a conversa e o turno de origem. */
-async function auditarAcao(db, orgId, uid, nome, action, p, conversa, turno, extra = {}) {
+/** `automacao`: nome da ação automática que agiu (etapa 14) — o registro diz "Ação automática «X», sob responsabilidade de Fulano". */
+async function auditarAcao(db, orgId, uid, nome, action, p, conversa, turno, extra = {}, automacao) {
     await db.collection('auditLogs').add({
-        organization_id: orgId, user_id: uid, user_name: `${nome} (pelo assistente)`, action,
+        organization_id: orgId, user_id: uid, user_name: automacao ? `Ação automática «${automacao}», sob responsabilidade de ${nome}` : `${nome} (pelo assistente)`, action,
         details: Object.assign({ acao: p.acao, nome: p.nome, conversa, turno, automatica: p.automatica === true, feitos: p.itens.filter((x) => x.situacao === 'feito').map((x) => x.rotulo), erros: p.itens.filter((x) => x.situacao === 'erro').map((x) => `${x.rotulo}: ${x.erro}`) }, extra),
         timestamp: firestore_1.FieldValue.serverTimestamp(),
     });
@@ -129,9 +131,15 @@ async function executarTurno(db, convId, turnoId, ate) {
         await tRef.collection('eventos').doc(String(seq).padStart(4, '0')).set({ seq, tipo, texto, tecnico, em: firestore_1.FieldValue.serverTimestamp() });
         await tRef.update({ seq, pulso: firestore_1.FieldValue.serverTimestamp() });
     };
+    // Etapa 14: turno de uma ação automática (conversa em nome da pessoa responsável).
+    const au = turno.automacao;
     const fechar = async (status, extra) => {
         await tRef.update(Object.assign({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: firestore_1.FieldValue.serverTimestamp() }, extra));
         await cRef.update(Object.assign({ status_turno: null, atualizada_em: firestore_1.FieldValue.serverTimestamp(), custo_brl: firestore_1.FieldValue.increment(+custo.toFixed(6)) }, (status === 'concluido' ? { texto_busca: PJ.textoBuscaCom(conv.texto_busca || '', String(turno.pergunta || ''), String(extra.resposta || '')) } : {})));
+        if (au) {
+            const { fecharExecucao } = require('./automacoes');
+            await fecharExecucao(db, au, tRef).catch((e) => console.error('laboratorio: fechar execução', au, e));
+        }
         return status;
     };
     const parou = async () => { var _a; return ((_a = (await tRef.get()).data()) === null || _a === void 0 ? void 0 : _a.parar) === true; };
@@ -151,7 +159,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         const nome = String(vinculo.user_name || 'Usuário');
         const pergunta = String(turno.pergunta || '');
         const esforcoId = A.ESFORCOS.includes(turno.esforco) ? turno.esforco : cfg.esforco_padrao;
-        const esf = cfg.esforcos[esforcoId];
+        // Ação automática: a pesquisa usa até 60% do teto por execução (o resto fica para o redator).
+        const esf = au ? Object.assign(Object.assign({}, cfg.esforcos[esforcoId]), { teto_brl: Math.min(cfg.esforcos[esforcoId].teto_brl, au.teto_brl * 0.6) }) : cfg.esforcos[esforcoId];
         // Atalho "quem é você": responde pela identidade, sem IA.
         if (A.perguntaIdentidade(pergunta)) {
             await ev('entendimento', 'Pergunta sobre o próprio assistente: respondi pela identidade configurada, sem IA.');
@@ -422,7 +431,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
-        const ctxF = { db, orgId, uid, nome, org, restrito: ((_g = (_f = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _f === void 0 ? void 0 : _f.ferramentas) === null || _g === void 0 ? void 0 : _g.restrito) === true };
+        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_g = (_f = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _f === void 0 ? void 0 : _f.ferramentas) === null || _g === void 0 ? void 0 : _g.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
         // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
         const cfgCon = R.ferramentas.includes('conectores') ? await (0, conectores_1.lerConectores)(db, orgId) : null;
         const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
@@ -480,6 +489,11 @@ async function executarTurno(db, convId, turnoId, ate) {
         const minhasUnidades = await (0, acoes_1.unidadesDa)(db, orgId, uid);
         const minhasAcoes = L.acoesDa(cfgAcoes, uid, minhasUnidades, ativosMod);
         const propostas = [];
+        // Etapa 14: emergência do órgão ou da plataforma faz tudo virar proposta; o modo da ação automática decide o que roda sozinho.
+        const trava = minhasAcoes.length ? await require('./automacoes').motivoAgirParado(db, orgId) : null;
+        if ((trava === null || trava === void 0 ? void 0 : trava.motivo) && (au || modo === 'automatico'))
+            await ev('aviso', `${trava.motivo} Nada roda sozinho: as ações ficam como propostas.`);
+        let itensAuto = 0;
         const propor = async (id, bruto) => {
             const acao = minhasAcoes.find((x) => x.id === id);
             if (!acao) {
@@ -492,14 +506,34 @@ async function executarTurno(db, convId, turnoId, ate) {
             }
             try {
                 let pr = await (0, acoes_1.prepararProposta)(ctxF, acao, L.argsAcao(acao, bruto));
+                if (au) {
+                    // Limite de itens da ação automática: o que passar fica de fora (aviso na trilha).
+                    const livres = Math.max(0, au.max_itens - itensAuto);
+                    const pend = pr.itens.filter((x) => x.situacao === 'pendente');
+                    if (pend.length > livres) {
+                        const fora = new Set(pend.slice(livres));
+                        pr = Object.assign(Object.assign({}, pr), { itens: pr.itens.filter((x) => !fora.has(x)) });
+                        await ev('aviso', `Limite da ação automática: ${fora.size} registro(s) ficaram de fora (até ${au.max_itens} por execução).`);
+                    }
+                    itensAuto += Math.min(pend.length, livres);
+                    if (!pr.itens.some((x) => x.situacao === 'pendente'))
+                        return;
+                }
                 const validos = pr.itens.filter((x) => x.situacao === 'pendente').length;
-                if (L.rodaSozinha(cfgAcoes, acao.id, modo)) {
+                const sozinha = (trava === null || trava === void 0 ? void 0 : trava.motivo) ? false
+                    : au ? !au.simular && U.rodaNaAutomacao(au.modo, acao, (trava === null || trava === void 0 ? void 0 : trava.irreversiveis) === true)
+                        : L.rodaSozinha(cfgAcoes, acao.id, modo);
+                if (sozinha) {
                     pr = Object.assign(Object.assign({}, (await (0, acoes_1.executarProposta)(ctxF, pr))), { automatica: true });
-                    await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_EXECUTADA', pr, convId, turnoId);
-                    await ev('acao', `Feito no modo automático: ${pr.nome} em ${pr.itens.filter((x) => x.situacao === 'feito').length} de ${validos} registro(s).`);
+                    await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_EXECUTADA', pr, convId, turnoId, au ? { automacao: au.id, execucao: au.exec } : {}, au === null || au === void 0 ? void 0 : au.nome);
+                    await ev('acao', `Feito ${au ? `pela ação automática «${au.nome}»` : 'no modo automático'}: ${pr.nome} em ${pr.itens.filter((x) => x.situacao === 'feito').length} de ${validos} registro(s).`);
+                }
+                else if (au === null || au === void 0 ? void 0 : au.simular) {
+                    pr = Object.assign(Object.assign({}, pr), { situacao: 'simulada' });
+                    await ev('acao', `Simulação: faria ${pr.nome} em ${validos} registro(s). Nada foi executado.`);
                 }
                 else
-                    await ev('acao', `Proposta preparada: ${pr.nome} em ${validos} registro(s). Aguarda sua aprovação${pr.irreversivel ? ' (irreversível: pede confirmação expressa)' : ''}.`);
+                    await ev('acao', `Proposta preparada: ${pr.nome} em ${validos} registro(s). Aguarda ${au ? 'a aprovação da pessoa responsável' : 'sua aprovação'}${pr.irreversivel ? ' (irreversível: pede confirmação expressa)' : ''}.`);
                 propostas.push(pr);
                 await tRef.update({ propostas });
                 notas.push({ de: 'Ações nos módulos', texto: (0, acoes_1.resumoProposta)(pr) });

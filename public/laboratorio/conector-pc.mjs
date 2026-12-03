@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// Conector de PC do Laboratório do SIGO (docs/LABORATORIO.md 6.17; instalação em tools/conector-pc/README.md).
+// Só Node.js 18 ou mais novo, sem dependências. O conector PUXA comandos do SIGO por HTTPS
+// (nada entra no computador por fora) e só mexe nas pastas que a própria pessoa autorizou aqui.
+//
+//   node conector-pc.mjs parear CODIGO --servidor URL [--nome "PC da sala"]
+//   node conector-pc.mjs pastas                    (lista as autorizadas)
+//   node conector-pc.mjs pastas adicionar CAMINHO  (a primeira é a pasta principal)
+//   node conector-pc.mjs pastas remover CAMINHO
+//   node conector-pc.mjs [rodar] [--intervalo 10] [--uma-vez]
+//   --config ARQUIVO troca o arquivo de configuração (padrão: ~/.sigo-conector/config.json)
+
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { promises as fs, constants } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const VERSAO = '1.0.0';
+const args = process.argv.slice(2);
+const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
+const ARQ = path.resolve(opcao('config') || path.join(os.homedir(), '.sigo-conector', 'config.json'));
+const MAX_LER = 1024 * 1024;
+const MAX_SAIDA = 45_000;
+
+// Caminhos e arquivos que o conector nunca toca, mesmo dentro de uma pasta autorizada.
+const PROIBIDOS = [/^\/(etc|bin|sbin|usr|boot|dev|proc|sys|var|root)(\/|$)/i, /^[a-z]:\\(windows|program files|program files \(x86\)|programdata)(\\|$)/i];
+const PARTES_PROIBIDAS = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.git', '.sigo-conector', 'appdata']);
+const SENSIVEIS = [/^\.env(\..*)?$/i, /\.(pem|key|p12|pfx|kdbx|keystore|jks|ovpn)$/i, /^id_(rsa|dsa|ecdsa|ed25519)/i, /^(credentials|secrets?)(\..*)?$/i, /^\.(npmrc|netrc|pgpass)$/i];
+
+const log = (...m) => console.log(new Date().toLocaleString('pt-BR'), ...m);
+const lerConfig = async () => { try { return JSON.parse(await fs.readFile(ARQ, 'utf8')); } catch { return { pastas: [] }; } };
+const salvarConfig = async (c) => {
+    await fs.mkdir(path.dirname(ARQ), { recursive: true, mode: 0o700 });
+    await fs.writeFile(ARQ, JSON.stringify(c, null, 2), { mode: 0o600 });
+};
+
+async function chamar(cfg, data) {
+    const r = await fetch(cfg.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(60_000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error?.message || `O SIGO respondeu ${r.status}.`);
+    return j.result;
+}
+
+// ---------------------------------------------------------------- travas de caminho
+
+/** Caminho real dentro de uma pasta autorizada (ou erro). Relativo = a partir da pasta principal. */
+async function seguro(cfg, alvo, { existe = true } = {}) {
+    if (!cfg.pastas?.length) throw new Error('Nenhuma pasta autorizada neste computador (use: node conector-pc.mjs pastas adicionar CAMINHO).');
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(alvo)) throw new Error(`Caminho com ".." não é aceito: ${alvo}`);
+    const bruto = path.resolve(cfg.pastas[0], alvo);
+    // O real resolve atalhos (links simbólicos) — um atalho para fora da pasta é recusado.
+    const real = existe ? await fs.realpath(bruto).catch(() => { throw new Error(`Não existe: ${alvo}`); })
+        : path.join(await fs.realpath(path.dirname(bruto)).catch(() => { throw new Error(`A pasta de ${alvo} não existe.`); }), path.basename(bruto));
+    const raizes = await Promise.all(cfg.pastas.map((p) => fs.realpath(p).catch(() => null)));
+    const dentro = raizes.some((r) => r && (real === r || real.startsWith(r + path.sep)));
+    if (!dentro) throw new Error(`Fora das pastas autorizadas: ${alvo}`);
+    if (PROIBIDOS.some((x) => x.test(real)) || real.split(/[\\/]/).some((p) => PARTES_PROIBIDAS.has(p.toLowerCase()))) throw new Error(`Caminho protegido: ${alvo}`);
+    if (SENSIVEIS.some((x) => x.test(path.basename(real)))) throw new Error(`Arquivo sensível (chaves, senhas, .env): não mexo em ${path.basename(real)}.`);
+    return real;
+}
+const relativo = (cfg, real) => path.relative(cfg.pastas[0], real) || '.';
+const naoExiste = async (p) => { try { await fs.access(p, constants.F_OK); return false; } catch { return true; } };
+
+// ---------------------------------------------------------------- passos
+
+async function executar(cfg, cmd) {
+    const saida = [];
+    const desfazer = [];
+    const vars = {};
+    const preencher = (t) => String(t || '').replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/gi, (_, k) => vars[k] ?? '');
+    const host = (u) => new URL(u).hostname.toLowerCase();
+    const permitido = (h) => cmd.dominios.some((d) => (d.startsWith('*.') ? h.endsWith(d.slice(1)) : h === d || h.endsWith(`.${d}`)));
+    for (const p of cmd.passos) {
+        if (p.tipo === 'listar') {
+            const real = await seguro(cfg, p.pasta);
+            const itens = (await fs.readdir(real, { withFileTypes: true })).slice(0, 500);
+            const linhas = await Promise.all(itens.map(async (d) => {
+                if (d.isDirectory()) return `- ${d.name}/`;
+                const st = await fs.stat(path.join(real, d.name)).catch(() => null);
+                return `- ${d.name}${st ? ` (${Math.ceil(st.size / 1024)} kB, ${st.mtime.toLocaleDateString('pt-BR')})` : ''}`;
+            }));
+            saida.push(`## Pasta ${relativo(cfg, real)}\n${linhas.join('\n') || '(vazia)'}`);
+        } else if (p.tipo === 'ler') {
+            const real = await seguro(cfg, p.arquivo);
+            const st = await fs.stat(real);
+            if (st.size > MAX_LER) throw new Error(`${p.arquivo} tem mais de 1 MB: não leio.`);
+            const buf = await fs.readFile(real);
+            if (buf.includes(0)) throw new Error(`${p.arquivo} não é texto (só arquivos de texto são lidos).`);
+            saida.push(`## Arquivo ${relativo(cfg, real)}\n${buf.toString('utf8')}`);
+        } else if (p.tipo === 'criar_pasta') {
+            const real = await seguro(cfg, p.pasta, { existe: false });
+            if (!(await naoExiste(real))) { saida.push(`Pasta já existia: ${relativo(cfg, real)}`); continue; }
+            await fs.mkdir(real);
+            saida.push(`Pasta criada: ${relativo(cfg, real)}`);
+        } else if (p.tipo === 'mover') {
+            const de = await seguro(cfg, p.de);
+            let para = await seguro(cfg, p.para, { existe: false });
+            if ((await fs.stat(para).catch(() => null))?.isDirectory()) para = path.join(para, path.basename(de));
+            para = await seguro(cfg, path.relative(cfg.pastas[0], para), { existe: false });
+            if (!(await naoExiste(para))) throw new Error(`Já existe ${relativo(cfg, para)}: não sobrescrevo.`);
+            await fs.rename(de, para);
+            desfazer.unshift({ tipo: 'mover', de: relativo(cfg, para), para: relativo(cfg, path.dirname(de)) });
+            saida.push(`Movido: ${relativo(cfg, de)} → ${relativo(cfg, para)}`);
+        } else if (p.tipo === 'renomear') {
+            const de = await seguro(cfg, p.arquivo);
+            const para = await seguro(cfg, path.relative(cfg.pastas[0], path.join(path.dirname(de), p.novo_nome)), { existe: false });
+            if (!(await naoExiste(para))) throw new Error(`Já existe ${relativo(cfg, para)}: não sobrescrevo.`);
+            await fs.rename(de, para);
+            desfazer.unshift({ tipo: 'renomear', arquivo: relativo(cfg, para), novo_nome: path.basename(de) });
+            saida.push(`Renomeado: ${relativo(cfg, de)} → ${path.basename(para)}`);
+        } else if (p.tipo === 'abrir') {
+            let url = preencher(p.url);
+            const campos = Object.entries(p.campos || {}).map(([k, v]) => [k, preencher(v)]);
+            if (p.metodo !== 'POST' && campos.length) url += `${url.includes('?') ? '&' : '?'}${new URLSearchParams(campos)}`;
+            if (!permitido(host(url))) throw new Error(`Domínio fora da lista do script: ${host(url)}`);
+            let r = await fetch(url, { method: p.metodo === 'POST' ? 'POST' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(15_000),
+                ...(p.metodo === 'POST' ? { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(campos).toString() } : {}) });
+            for (let i = 0; i < 3 && r.status >= 300 && r.status < 400 && r.headers.get('location'); i++) {
+                const prox = new URL(r.headers.get('location'), url).toString();
+                if (!permitido(host(prox))) throw new Error(`Redirecionado para fora da lista: ${host(prox)}`);
+                r = await fetch(prox, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+            }
+            if (r.status >= 400) throw new Error(`${host(url)} respondeu com erro ${r.status}.`);
+            const corpo = (await r.text()).slice(0, 2 * 1024 * 1024);
+            vars[p.guardar_em || 'pagina'] = /html/i.test(r.headers.get('content-type') || '')
+                ? corpo.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : corpo;
+        } else if (p.tipo === 'extrair') {
+            const texto = vars[p.de || 'pagina'] || '';
+            const i = texto.toLowerCase().indexOf(preencher(p.inicio).toLowerCase());
+            const ini = i < 0 ? -1 : i + preencher(p.inicio).length;
+            const f = ini >= 0 && p.fim ? texto.toLowerCase().indexOf(preencher(p.fim).toLowerCase(), ini) : -1;
+            vars[p.guardar_em || 'trecho'] = ini < 0 ? '' : texto.slice(ini, f >= 0 ? f : ini + 2000).trim();
+        } else if (p.tipo === 'resultado') {
+            saida.push(preencher(p.texto));
+        } else throw new Error(`Passo desconhecido: ${p.tipo} (atualize o conector).`);
+    }
+    if (!saida.length && (vars.trecho || vars.pagina)) saida.push(vars.trecho || vars.pagina);
+    return { saida: saida.join('\n\n').slice(0, MAX_SAIDA), desfazer };
+}
+
+// ---------------------------------------------------------------- ciclo
+
+function assinaturaOk(cfg, c) {
+    const chave = createHash('sha256').update(cfg.token).digest('hex');
+    const esperada = createHmac('sha256', chave).update(JSON.stringify({ id: c.id, passos: c.passos, dominios: c.dominios, expira_em: c.expira_em })).digest('hex');
+    return typeof c.assinatura === 'string' && c.assinatura.length === esperada.length && timingSafeEqual(Buffer.from(c.assinatura), Buffer.from(esperada));
+}
+
+async function rodada(cfg) {
+    const r = await chamar(cfg, { action: 'buscar', dispositivo: cfg.dispositivo, token: cfg.token, versao: VERSAO });
+    if (r.pausa) { log('Em pausa:', r.pausa); return; }
+    for (const c of r.comandos) {
+        let res;
+        if (!assinaturaOk(cfg, c)) res = { ok: false, erro: 'Assinatura do comando não confere: recusado.' };
+        else if (c.expira_em < Date.now()) res = { ok: false, erro: 'Comando vencido: recusado.' };
+        else {
+            log(`Executando "${c.script_nome}" (${c.passos.length} passo(s))…`);
+            try { res = { ok: true, ...(await executar(cfg, c)) }; } catch (e) { res = { ok: false, erro: e.message }; }
+        }
+        log(res.ok ? 'Concluído.' : `Falhou: ${res.erro}`);
+        await chamar(cfg, { action: 'resultado', dispositivo: cfg.dispositivo, token: cfg.token, comando: c.id, ok: res.ok, saida: res.saida || '', erro: res.erro || '', desfazer: res.desfazer || [] });
+    }
+}
+
+async function principal() {
+    const [cmd = 'rodar', sub, alvo] = posicionais;
+    const cfg = await lerConfig();
+    if (cmd === 'parear') {
+        const servidor = opcao('servidor') || cfg.servidor;
+        if (!sub || !servidor) throw new Error('Use: node conector-pc.mjs parear CODIGO --servidor URL (os dois aparecem em Meus computadores).');
+        const r = await chamar({ servidor }, { action: 'parear', codigo: sub, nome: opcao('nome') || os.hostname(), sistema: `${os.type()} ${os.release()}`, versao: VERSAO });
+        await salvarConfig({ ...cfg, servidor, dispositivo: r.dispositivo, token: r.token, nome: r.nome });
+        log(`Pareado como "${r.nome}". Agora autorize as pastas (node conector-pc.mjs pastas adicionar CAMINHO) e rode: node conector-pc.mjs`);
+        return;
+    }
+    if (cmd === 'pastas') {
+        if (sub === 'adicionar' || sub === 'remover') {
+            const real = await fs.realpath(path.resolve(alvo || '')).catch(() => null);
+            if (!real || !(await fs.stat(real)).isDirectory()) throw new Error(`Pasta não encontrada: ${alvo}`);
+            if (PROIBIDOS.some((x) => x.test(real)) || real === path.parse(real).root || real === os.homedir()) throw new Error('Essa pasta é ampla ou protegida demais: autorize uma pasta de trabalho específica.');
+            cfg.pastas = sub === 'adicionar' ? [...new Set([...(cfg.pastas || []), real])] : (cfg.pastas || []).filter((p) => p !== real);
+            await salvarConfig(cfg);
+        }
+        console.log(cfg.pastas?.length ? cfg.pastas.map((p, i) => `${i ? '  ' : '* '}${p}`).join('\n') : 'Nenhuma pasta autorizada.');
+        return;
+    }
+    if (cmd !== 'rodar') throw new Error(`Comando desconhecido: ${cmd}`);
+    if (!cfg.token) throw new Error('Este computador ainda não foi pareado (node conector-pc.mjs parear CODIGO --servidor URL).');
+    const intervalo = Math.max(5, Number(opcao('intervalo')) || 10) * 1000;
+    log(`Conector de PC ${VERSAO} ligado como "${cfg.nome}". Pastas: ${(cfg.pastas || []).join(', ') || 'nenhuma'}. Ctrl+C para parar.`);
+    for (;;) {
+        try { await rodada(cfg); } catch (e) {
+            log('Erro:', e.message);
+            if (/não pareado ou revogado/.test(e.message)) process.exit(2);
+        }
+        if (args.includes('--uma-vez')) return;
+        await new Promise((ok) => setTimeout(ok, intervalo));
+    }
+}
+
+principal().catch((e) => { console.error(e.message); process.exit(1); });

@@ -31,6 +31,13 @@ export const labFontes = (organizationId, action, extra = {}) =>
 export const labConversa = async (organizationId, action, extra = {}) =>
     (await httpsCallable(functions, 'laboratorioConversa', action === 'rodar' ? { timeout: 540_000 } : undefined)({ organizationId, action, ...extra })).data;
 
+/**
+ * Ações automáticas, scripts, cofre e Conector de PC (laboratorioAutomacoes, etapa 14).
+ * Rodar agora e simular executam o turno inteiro: prazo longo.
+ */
+export const labAutomacoes = async (organizationId, action, extra = {}) =>
+    (await httpsCallable(functions, 'laboratorioAutomacoes', /^auto_(rodar|simular)$/.test(action) ? { timeout: 540_000 } : undefined)({ organizationId, action, ...extra })).data;
+
 /** Tipos aceitos no acervo (o mesmo de functions-v2/src/shared/labAcervo.ts). */
 export const TIPOS_ACERVO = {
     pdf: 'application/pdf',

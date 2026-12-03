@@ -201,6 +201,12 @@ as propostas ficam em `labConversas/{c}/turnos/{t}.propostas`, decididas pelas a
 Projetos e memória: regras puras em `shared/labProjetos.ts`; `laboratorio/projetos.ts` atende as ações de projetos, memória e
 busca de `laboratorioConversa` e dá ao turno a memória (bloco do redator) e o projeto (instruções, documentos fixos,
 leitores do acervo por coleção, registros lidos pela tela).
+Ações automáticas, scripts e Conector de PC (etapa 14): regras puras em `shared/labAutomacoes.ts` (validação de ação e de script,
+agenda, modos, assinatura de comando); `laboratorio/automacoes.ts` atende a configuração, dispara (cria a execução e um turno na
+conversa da responsável, com `turno.automacao`) e fecha a execução quando o turno termina (`fecharExecucao`, chamado pelo
+assistente); `laboratorio/conectorPC.ts` é o canal do programa `public/laboratorio/conector-pc.mjs`, que puxa comandos (nunca
+recebe conexão). A rotina `laboratorioFilaAcervo` chama `rodarAutomacoes` depois de retomar os turnos.
+
 Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as
 chamadas externas por `buscarSeguro` e atende a configuração; o turno lista os conectores prontos ao orquestrador junto com as

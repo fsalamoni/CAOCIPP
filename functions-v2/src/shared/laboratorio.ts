@@ -26,6 +26,12 @@ export interface LabPlataforma {
     orgaos: string[];
     situacao: Situacao;
     emergencia: { ativa: boolean; motivo: string };
+    /**
+     * Etapa 14 (D6): ações automáticas e scripts. `parado` para tudo o que age sozinho em todos os órgãos
+     * (as conversas seguem, só propondo); `irreversiveis_automaticas` (começa desligada) deixa o modo
+     * "Executar tudo" de uma ação automática executar ações irreversíveis.
+     */
+    agir: { parado: boolean; motivo: string; irreversiveis_automaticas: boolean };
 }
 
 export const PLATAFORMA_PADRAO: LabPlataforma = Object.freeze({
@@ -33,6 +39,7 @@ export const PLATAFORMA_PADRAO: LabPlataforma = Object.freeze({
     orgaos: [],
     situacao: 'piloto',
     emergencia: { ativa: false, motivo: '' },
+    agir: { parado: false, motivo: '', irreversiveis_automaticas: false },
 }) as LabPlataforma;
 
 export const SUBMODULOS = ['acervo', 'assistente', 'agente_tela'] as const;
@@ -46,6 +53,7 @@ export function mesclarPlataforma(salvo: Record<string, any> | undefined | null)
         orgaos: Array.isArray(s.orgaos) ? s.orgaos.filter((x: unknown) => typeof x === 'string') : [],
         situacao: s.situacao === 'definitivo' ? 'definitivo' : 'piloto',
         emergencia: { ativa: s.emergencia?.ativa === true, motivo: String(s.emergencia?.motivo || '') },
+        agir: { parado: s.agir?.parado === true, motivo: String(s.agir?.motivo || ''), irreversiveis_automaticas: s.agir?.irreversiveis_automaticas === true },
     };
 }
 

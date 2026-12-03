@@ -1,0 +1,60 @@
+# Conector de PC do Laboratório (SIGO)
+
+Programa pequeno que roda no computador de uma pessoa do órgão e executa **scripts de PC** publicados no
+Laboratório: listar e ler arquivos de texto, criar pastas, mover e renomear arquivos, e abrir páginas da
+intranet que só esse computador alcança. Detalhes de regras e telas: `docs/LABORATORIO.md`, seção 6.17.
+
+## Como funciona (para a TI)
+
+- **Só puxa.** O conector pergunta ao SIGO, por HTTPS, a cada 10 segundos, se há comando para ele. Nenhuma porta
+  é aberta no computador e nada entra por fora.
+- **Pareamento por código.** Em *Laboratório › Automação › Meus computadores*, a pessoa gera um código de 8
+  caracteres (vale 10 minutos, uso único). O conector troca o código por um token próprio, guardado em
+  `~/.sigo-conector/config.json` (permissão 600). O SIGO guarda só o hash do token. Revogar em *Meus computadores*
+  (ou no Painel Administrativo) corta o computador na hora.
+- **Comandos assinados e com validade.** Cada comando vem com HMAC-SHA256 (chave derivada do token) e vence em
+  15 minutos; o conector recusa assinatura que não confere ou comando vencido.
+- **Pastas autorizadas aqui, não no servidor.** O conector só mexe dentro das pastas que a própria pessoa autorizou
+  neste computador (`pastas adicionar`). A raiz do disco, a pasta do usuário inteira e pastas do sistema são recusadas.
+  Atalhos (links simbólicos) que apontam para fora são recusados.
+- **Nunca toca** em pastas de sistema, `.ssh`, `.gnupg`, `.aws`, `.git`, `AppData`, nem em arquivos sensíveis
+  (`.env`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.kdbx`, `id_rsa*`, `credentials*`, `.npmrc`, `.netrc`).
+- **Nada destrutivo.** Não existe passo de apagar. Mover e renomear nunca sobrescrevem; o SIGO guarda o caminho de
+  volta e a pessoa pode **Desfazer**. Ler aceita só texto até 1 MB.
+- **Aprovação.** Passos que alteram arquivos (criar pasta, mover, renomear) esperam a pessoa aprovar em
+  *Meus computadores* (*Só desta vez* ou *Sempre para este tipo*), salvo se ela já escolheu *Sempre*. Listar e ler não
+  pedem aprovação.
+- **Intranet.** Páginas só dos domínios da lista do script, com redirecionamento conferido. Credenciais do cofre do
+  órgão nunca saem do servidor: scripts de PC não as usam.
+- **Travas do órgão.** A cada busca o SIGO confere se o órgão ligou o Conector de PC, se não há parada de emergência
+  (do órgão ou da plataforma) e se a pessoa continua no órgão com a atribuição *Usar o assistente*. Se não, o conector
+  fica em pausa.
+
+## Instalar e usar
+
+Precisa do [Node.js](https://nodejs.org) 18 ou mais novo. O programa é um arquivo só, `conector-pc.mjs`
+(no repositório em `public/laboratorio/conector-pc.mjs`; o SIGO o serve em `/laboratorio/conector-pc.mjs` e a tela
+*Meus computadores* tem o botão **Baixar o conector**). Salve-o numa pasta do computador.
+
+```sh
+# 1. Parear (código e endereço aparecem em Laboratório › Automação › Meus computadores)
+node conector-pc.mjs parear ABCD2345 --servidor https://REGIAO-PROJETO.cloudfunctions.net/laboratorioPC --nome "PC da secretaria"
+
+# 2. Autorizar as pastas de trabalho (a primeira é a principal: caminhos relativos dos scripts partem dela)
+node conector-pc.mjs pastas adicionar "C:\Users\fulana\Documents\Processos"
+node conector-pc.mjs pastas
+
+# 3. Deixar rodando (Ctrl+C para parar)
+node conector-pc.mjs
+```
+
+Para iniciar com o Windows, crie uma tarefa no Agendador de Tarefas ("Ao fazer logon") com
+`node C:\caminho\conector-pc.mjs`. No Linux/macOS, um serviço do usuário (systemd `--user` ou `launchd`).
+
+Opções: `--intervalo 10` (segundos entre buscas, mínimo 5), `--uma-vez` (uma busca e sai), `--config ARQUIVO`
+(outro arquivo de configuração).
+
+## Limites conhecidos
+
+Não renderiza JavaScript de páginas (lê o HTML que o servidor devolve). Não lê PDF nem arquivos binários. Desfazer
+não remove pastas criadas. O conector roda com as permissões da pessoa logada no computador.

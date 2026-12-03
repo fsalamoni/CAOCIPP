@@ -48,7 +48,7 @@ function acharPessoa(membros, q) {
         return parecidos[0];
     throw new L.InvalidoAcao(parecidos.length ? `Mais de uma pessoa combina com "${q}": ${parecidos.slice(0, 5).map((m) => m.nome).join(', ')}. Diga o nome completo.` : `Não achei "${q}" entre os membros do órgão.`);
 }
-const comNome = (c) => (Object.assign(Object.assign({}, c), { nome: `${c.nome} (pelo assistente)` }));
+const comNome = (c) => (Object.assign(Object.assign({}, c), { nome: c.rotulo || `${c.nome} (pelo assistente)` }));
 /** Chama a function da tela com quem comandou; erro da tela vira a mensagem dela. */
 async function chamar(c, ch) {
     const fn = await FNS[ch.fn]();

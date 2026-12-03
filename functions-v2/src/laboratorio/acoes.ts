@@ -32,7 +32,8 @@ export interface ItemProposta {
 }
 export interface Proposta {
     id: string; acao: string; nome: string; modulo: L.Modulo; irreversivel: boolean; reversivel: boolean;
-    situacao: 'pendente' | 'executando' | 'executada' | 'parcial' | 'recusada' | 'erro';
+    /** `simulada`: preparada numa simulação de ação automática (etapa 14); nunca executa. */
+    situacao: 'pendente' | 'executando' | 'executada' | 'parcial' | 'recusada' | 'erro' | 'simulada';
     itens: ItemProposta[]; automatica?: boolean; criada_em: string; executada_em?: string | null;
 }
 
@@ -73,7 +74,7 @@ function acharPessoa(membros: Array<{ uid: string; nome: string }>, q: string) {
     throw new L.InvalidoAcao(parecidos.length ? `Mais de uma pessoa combina com "${q}": ${parecidos.slice(0, 5).map((m) => m.nome).join(', ')}. Diga o nome completo.` : `Não achei "${q}" entre os membros do órgão.`);
 }
 
-const comNome = (c: CtxFerramentas): CtxFerramentas => ({ ...c, nome: `${c.nome} (pelo assistente)` });
+const comNome = (c: CtxFerramentas): CtxFerramentas => ({ ...c, nome: c.rotulo || `${c.nome} (pelo assistente)` });
 
 /** Chama a function da tela com quem comandou; erro da tela vira a mensagem dela. */
 async function chamar(c: CtxFerramentas, ch: Chamada): Promise<any> {
