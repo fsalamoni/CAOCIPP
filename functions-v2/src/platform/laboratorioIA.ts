@@ -7,6 +7,7 @@ import { ErroIA, chamarTexto, listarModelos, testarPelaLista } from '../laborato
 import { COL, Recusa, destino, dolar, lerConfig, provedorOuErro, removerChave, salvarChave } from '../laboratorio/motor';
 import { cadastro, catalogoDoPedido, visaoProvedores } from '../laboratorio/provedores';
 import { cofreAtual } from '../laboratorio/cofre';
+import * as NM from '../shared/labNotasModelos';
 
 /**
  * platformLaboratorioIA — chaves da plataforma, catálogo da plataforma e
@@ -52,7 +53,7 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
                 cofre: cofreAtual(),
                 provedores: cadastro(),
                 configurados: visaoProvedores(cfg),
-                catalogo: cfg.catalogo,
+                catalogo: Object.fromEntries(Object.entries(cfg.catalogo || {}).map(([k, v]) => [k, NM.comEstimadas(v)])),
                 autorizacoes: ids.map((id, i) => {
                     const a = cfg.autorizacoes![id];
                     return {
@@ -101,7 +102,7 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
         }
 
         const cfg = await lerConfig(db, DONO_PLATAFORMA);
-        if (p.action === 'buscar_modelos') return { modelos: await listarModelos(await destino(db, DONO_PLATAFORMA, prov, cfg)) };
+        if (p.action === 'buscar_modelos') return { modelos: NM.comEstimadas(await listarModelos(await destino(db, DONO_PLATAFORMA, prov, cfg))) };
         if (p.action === 'salvar_catalogo') {
             const modelos = catalogoDoPedido(p.modelos);
             await ref.set({ catalogo: { [prov.id]: modelos } }, { merge: true });

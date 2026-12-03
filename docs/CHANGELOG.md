@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório: ordenar os modelos, nota e custo-benefício
+- Na tabela de Modelos, ordenar por qualquer coluna; nota de 1 a 10 por uso (estimada, medida na Avaliação ou ajustada
+  pelo órgão) e custo-benefício de 0 a 10, com "Comparar para" (geral, extração, síntese, raciocínio, redação).
+
 ### 03/12/2026 — Laboratório, rodada 4: o que veio do Lexio, do Cofrito e de skills jurídicas
 - D1: skills com regras de checagem conferidas sem IA (deve ter, não pode ter) e aviso de lei revogada; pipeline com
   skill da peça final; falha da checagem leva à reescrita quando há revisão final ou crítico.

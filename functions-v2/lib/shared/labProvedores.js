@@ -12,7 +12,7 @@
  * Preços em US$ por milhão de tokens.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.diaDe = exports.mesDe = exports.modeloDoCadastro = exports.custoBrl = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.residenciaDe = exports.NOME_RESIDENCIA = exports.RESIDENCIAS = exports.servidorDoOrgao = exports.NOME_PAIS = exports.TRATAMENTO = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = void 0;
+exports.diaDe = exports.mesDe = exports.modeloDoCadastro = exports.custoBrl = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.residenciaDe = exports.NOME_RESIDENCIA = exports.RESIDENCIAS = exports.servidorDoOrgao = exports.NOME_PAIS = exports.TRATAMENTO = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = exports.RECURSOS = void 0;
 exports.noBrasil = noBrasil;
 exports.recusaResidencia = recusaResidencia;
 exports.limparChave = limparChave;
@@ -25,6 +25,8 @@ exports.resolverFonte = resolverFonte;
 exports.limparOrcamento = limparOrcamento;
 exports.motivoSemOrcamento = motivoSemOrcamento;
 exports.avisosCruzados = avisosCruzados;
+const labNotasModelos_1 = require("./labNotasModelos");
+exports.RECURSOS = ['ferramentas', 'raciocinio', 'json'];
 /** Dado inválido vindo da tela (a function devolve como invalid-argument). */
 class Invalido extends Error {
 }
@@ -486,6 +488,12 @@ function limparModelo(m) {
     // B3: preço em reais vale como veio; o país (`pais`) não vem da tela: só do cadastro (paisDoCadastro).
     if (m.moeda === 'BRL')
         out.moeda = 'BRL';
+    const rec = Array.isArray(m.recursos) ? exports.RECURSOS.filter((r) => m.recursos.includes(r)) : [];
+    if (rec.length)
+        out.recursos = rec;
+    const notas = (0, labNotasModelos_1.notasLimpas)(m.notas);
+    if (notas)
+        out.notas = notas;
     return out;
 }
 const capsDoNome = (id) => (/embed/i.test(id) ? ['embedding'] : ['texto']);
@@ -512,7 +520,15 @@ function normalizarModelos(prov, json) {
                 caps.push('imagem');
             if (mods.includes('audio'))
                 caps.push('audio');
-            return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: String(m.id || ''), nome: String(m.name || m.id || '') }, (m.context_length ? { contexto: Number(m.context_length) } : {})), (Number.isFinite(ent) ? { entrada: +ent.toFixed(4) } : {})), (Number.isFinite(sai) ? { saida: +sai.toFixed(4) } : {})), (Number.isFinite(cl) && cl > 0 ? { cache_leitura: +cl.toFixed(4) } : {})), (Number.isFinite(ce) && ce > 0 ? { cache_escrita: +ce.toFixed(4) } : {})), { capacidades: caps });
+            const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+            const recursos = [];
+            if (params.includes('tools'))
+                recursos.push('ferramentas');
+            if (params.includes('reasoning') || params.includes('include_reasoning'))
+                recursos.push('raciocinio');
+            if (params.includes('structured_outputs') || params.includes('response_format'))
+                recursos.push('json');
+            return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: String(m.id || ''), nome: String(m.name || m.id || '') }, (m.context_length ? { contexto: Number(m.context_length) } : {})), (Number.isFinite(ent) ? { entrada: +ent.toFixed(4) } : {})), (Number.isFinite(sai) ? { saida: +sai.toFixed(4) } : {})), (Number.isFinite(cl) && cl > 0 ? { cache_leitura: +cl.toFixed(4) } : {})), (Number.isFinite(ce) && ce > 0 ? { cache_escrita: +ce.toFixed(4) } : {})), { capacidades: caps }), (recursos.length ? { recursos } : {}));
         });
     }
     else if (prov.lista_formato === 'anthropic') {

@@ -10,6 +10,7 @@ const ia_1 = require("../laboratorio/ia");
 const motor_1 = require("../laboratorio/motor");
 const provedores_1 = require("../laboratorio/provedores");
 const cofre_1 = require("../laboratorio/cofre");
+const NM = require("../shared/labNotasModelos");
 exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120 }, async (request) => {
     const ator = await (0, helpers_1.assertPlatformAdmin)(request);
     const db = admin.firestore();
@@ -29,7 +30,7 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
                 cofre: (0, cofre_1.cofreAtual)(),
                 provedores: (0, provedores_1.cadastro)(),
                 configurados: (0, provedores_1.visaoProvedores)(cfg),
-                catalogo: cfg.catalogo,
+                catalogo: Object.fromEntries(Object.entries(cfg.catalogo || {}).map(([k, v]) => [k, NM.comEstimadas(v)])),
                 autorizacoes: ids.map((id, i) => {
                     var _a, _b, _c, _d, _e, _f, _g, _h;
                     const a = cfg.autorizacoes[id];
@@ -79,7 +80,7 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
         }
         const cfg = await (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA);
         if (p.action === 'buscar_modelos')
-            return { modelos: await (0, ia_1.listarModelos)(await (0, motor_1.destino)(db, labProvedores_1.DONO_PLATAFORMA, prov, cfg)) };
+            return { modelos: NM.comEstimadas(await (0, ia_1.listarModelos)(await (0, motor_1.destino)(db, labProvedores_1.DONO_PLATAFORMA, prov, cfg))) };
         if (p.action === 'salvar_catalogo') {
             const modelos = (0, provedores_1.catalogoDoPedido)(p.modelos);
             await ref.set({ catalogo: { [prov.id]: modelos } }, { merge: true });
