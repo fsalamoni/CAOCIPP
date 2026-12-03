@@ -66,6 +66,15 @@ export function ConfigPerso({ organization }) {
             </div>
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
             <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} />
+            <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <legend className="px-1 font-semibold text-slate-900 dark:text-white">Ferramentas dos módulos</legend>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Ligadas no perfil, deixam o assistente ler o Processo Eletrônico, o Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, o Calendário, a Estrutura e os modelos, sempre com o acesso de quem pergunta: ele só lê o que a pessoa vê na tela. Só leitura: nada é alterado.</p>
+                <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
+                    <Checkbox id="ferramentas-restrito" className="mt-0.5" checked={d.ferramentas_restrito} disabled={!!salvando}
+                        onCheckedChange={(v) => executar('restrito', () => labConversa(orgId, 'ferramentas_salvar', { restrito: v === true }), v === true ? 'As ferramentas agora leem registros com sigilo ou acesso restrito.' : 'Registros com sigilo ou acesso restrito voltam a ficar fora das ferramentas.')} />
+                    <span>Permitir que as ferramentas enviem à IA processos com <strong>sigilo restrito</strong> e registros com <strong>acesso restrito</strong> (de quem pode vê-los). Desmarcado, eles ficam de fora e a trilha avisa.</span>
+                </label>
+            </fieldset>
             <p className="text-xs text-slate-500 dark:text-slate-400">O pacote leva agentes, skills, pipelines e perfis, sem modelos nem documentos do acervo. Importados entram desligados, para revisão.</p>
 
             <Dialog open={!!bib} onOpenChange={(o) => !o && setBib(null)}>

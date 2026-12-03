@@ -192,6 +192,9 @@ da tela é um store em `src/lib/contextoTela.js` marcado por `ProcessoView`, `Pr
 Agentes, skills, pipelines e perfis: regras puras em `shared/labPerso.ts` (validação, resolução do perfil, pacote);
 o turno do assistente executa delegação, skills e pipelines; edição em `components/laboratorio/PersoEditor.jsx`
 (reaproveitado pela biblioteca da plataforma em `components/admin/LaboratorioBiblioteca.jsx`).
+Ferramentas dos módulos: catálogo e regras puras em `shared/labFerramentas.ts`; execução em `laboratorio/ferramentas.ts`,
+que chama as callables das telas (`secretaria/processos`, `secretaria/config`) por `.run()` com o `auth` de quem pergunta
+ou lê o Firestore com a regra da tela; o resultado vira fonte do turno com `link` para a tela.
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

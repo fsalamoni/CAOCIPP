@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 10: ferramentas de leitura nos módulos
+- O orquestrador do assistente consulta ao vivo, só para ler, o Processo Eletrônico, o Fluxo Recursal, Consultas,
+  Expedientes, Parcerias, Jurimetria, Panorama, o calendário, a estrutura e os modelos. Cada ferramenta é ligada no
+  perfil e só aparece se o módulo está ligado no órgão.
+- Mesmo acesso da tela: PE, Fluxo Recursal, estrutura e modelos chamam as funções das telas com o login de quem
+  pergunta. Sigilo restrito fica de fora, salvo marcação em *Agentes e skills › Ferramentas dos módulos* (auditada).
+- Na conversa, cada consulta vira fonte que abre a tela do módulo; com o assistente aberto sobre um registro, o turno
+  começa lendo esse registro.
+- Banco: `labConfig.ferramentas` e `link` nas fontes do turno. Nenhuma regra nova, nenhuma migração.
+
 ### 03/12/2026 — Laboratório, etapa 9: agentes, skills, pipelines e perfis
 - Painel Administrativo › Laboratório › Agentes e skills: agentes (instruções, modelo, ferramentas do acervo, skills),
   skills (instruções, modelo de saída, documentos de referência do acervo), pipelines (até 8 passos, em sequência ou

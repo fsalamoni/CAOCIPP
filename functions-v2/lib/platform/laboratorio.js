@@ -70,7 +70,7 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, 
     if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
         const ref = db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA);
         if (p.action === 'biblioteca_obter')
-            return { biblioteca: (0, labPerso_1.persoDe)((_j = (await ref.get()).data()) === null || _j === void 0 ? void 0 : _j.biblioteca) };
+            return { biblioteca: (0, labPerso_1.persoDe)((_j = (await ref.get()).data()) === null || _j === void 0 ? void 0 : _j.biblioteca), ferramentas: labPerso_1.FERRAMENTAS.map((id) => ({ id, nome: labPerso_1.NOME_FERRAMENTA[id] })) };
         let bib;
         try {
             bib = (0, labPerso_1.persoLimpa)(p.biblioteca, null);

@@ -733,6 +733,13 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 10 (ferramentas dos módulos):** só leitura. Processo Eletrônico, Fluxo Recursal, estrutura e modelos são lidos
+  chamando as funções das próprias telas com o login de quem pergunta (mesma autorização, inclusive lotação e sigilo de
+  documento). Consultas, Expedientes, Parcerias, Jurimetria e Panorama seguem a regra das telas (membro ativo) e conferem
+  o módulo ligado. Registros de sigilo restrito ficam fora, salvo `labConfig.ferramentas.restrito` (D4; `ferramentas_salvar`
+  exige `configure_laboratorio`, auditado `LABORATORIO_FERRAMENTAS_SALVAS`). Argumentos vindos do modelo são limpos no
+  servidor (só campos conhecidos, tamanhos, ids `^[A-Za-z0-9_-]{1,128}$`); a estrutura vai sem e-mails. Ferramenta fora do
+  perfil ou de módulo desligado é recusada.
 - **Etapa 9 (agentes, skills, pipelines e perfis):** configurar exige `configure_laboratorio` (`perso_salvar`,
   `perso_importar`, `biblioteca_copiar`, auditados); a biblioteca só o super-admin (`biblioteca_salvar`, auditado). É só
   dado validado no servidor (tamanhos, ids seguros, catálogo de ferramentas fechado, modelos só do catálogo do órgão,

@@ -4,6 +4,7 @@ import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 import {
     Bot, Check, Circle, Copy, Download, Eye, FileText, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
     Plus, Send, Square, ThumbsDown, ThumbsUp, Trash2, X,
@@ -92,7 +93,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar }) {
                                     <button type="button" className="w-full rounded px-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => abrir(f)}>
                                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">[{f.n}]</span>{' '}
                                         <span className="text-slate-900 dark:text-white">{f.titulo}</span>
-                                        <span className="text-slate-500 dark:text-slate-400">{f.pag_ini ? ` · p. ${f.pag_ini}` : ''}{f.rotulo ? ` · ${f.rotulo}` : ''}{f.usada ? '' : ' · consultada, não citada'}</span>
+                                        <span className="text-slate-500 dark:text-slate-400">{f.pag_ini ? ` · p. ${f.pag_ini}` : ''}{f.rotulo ? ` · ${f.rotulo}` : ''}{f.link ? ' · abre a tela do módulo' : ''}{f.usada ? '' : ' · consultada, não citada'}</span>
                                         {f.trecho && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{f.trecho}</span>}
                                     </button>
                                 </li>
@@ -186,6 +187,9 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [renomear, setRenomear] = useState(null);
     const [apagar, setApagar] = useState(null);
     const [fonteAberta, setFonteAberta] = useState(null);
+    const navigate = useNavigate();
+    // Etapa 10: fonte de ferramenta de módulo abre a tela do registro; a do acervo abre o documento aqui.
+    const abrirFonte = (f) => (f.link ? (String(f.link).startsWith('/') && navigate(f.link)) : setFonteAberta(f));
     const arquivo = useRef(null);
     const fimConversa = useRef(null);
     const turnos = useAoVivo(sel ? ['labConversas', sel, 'turnos'] : null, 'criado_em');
@@ -337,7 +341,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={setFonteAberta} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}

@@ -268,9 +268,12 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         if (sistema.includes('ORQUESTRADOR')) {
             const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];
             const ag = item('AGENTES DISPONÍVEIS'); const sk = item('SKILLS DISPONÍVEIS'); const pl = item('PIPELINES DISPONÍVEIS');
+            // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
+            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos) \{/g)].map((m) => m[1]).find((id) => new RegExp(`\\b${id}\\b`).test((/PEDIDO: (.*)/.exec(pedido)?.[1] || '')));
             const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
                 : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (/PEDIDO: (.*)/.exec(pedido)?.[1] || '').slice(0, 120), passo: 1 }
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
+                        : ferr && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: /texto (\S+)/.exec(pedido)?.[1] || '', registro: /registro (\S+)/.exec(pedido)?.[1] || '', documento: /documento (\S+)/.exec(pedido)?.[1] || '' } }
                         : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
                             : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
                                 : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }

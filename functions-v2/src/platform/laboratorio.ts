@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, nomeSimples } from '../shared/laboratorio';
-import { InvalidoPerso, persoDe, persoLimpa } from '../shared/labPerso';
+import { FERRAMENTAS, InvalidoPerso, NOME_FERRAMENTA, persoDe, persoLimpa } from '../shared/labPerso';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
 
 /**
@@ -101,7 +101,7 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (req
 
     if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
         const ref = db.collection('labConfig').doc(DONO_PLATAFORMA);
-        if (p.action === 'biblioteca_obter') return { biblioteca: persoDe((await ref.get()).data()?.biblioteca) };
+        if (p.action === 'biblioteca_obter') return { biblioteca: persoDe((await ref.get()).data()?.biblioteca), ferramentas: FERRAMENTAS.map((id) => ({ id, nome: NOME_FERRAMENTA[id] })) };
         let bib;
         try { bib = persoLimpa(p.biblioteca, null); } catch (e) {
             if (e instanceof InvalidoPerso) throw new HttpsError('invalid-argument', e.message);
