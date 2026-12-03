@@ -116,6 +116,18 @@ assert.ok(r.t.fontes.some((f) => f.doc_id === idModelo), 'referência da skill v
 assert.ok(r.ev.some((x) => x.tipo === 'agente' && /Agente Analista de Contratos: confiança (alta|baixa)/.test(x.texto)), 'C2: a trilha mostra a confiança do agente');
 const finalidades = new Set((await db.collection('labUso').get()).docs.map((x) => x.data().finalidade));
 assert.ok(finalidades.has('assistente:agente:analista'));
+// C4: o turno guarda a rota (agentes, skills e pipelines usados); a avaliação mede quanto da rota esperada foi seguida.
+assert.ok(['analista', 'resumo'].every((id) => r.t.rota.includes(id)), `rota do turno: ${r.t.rota}`);
+await como('admin@teste.dev');
+await cv('aval_casos_salvar', { casos: [{ pergunta: 'merenda escolar contratos', esperado: 'Resumo do contrato da merenda.', rota: ['analista', 'resumo', 'nao-existe'] }] });
+const avo = await cv('aval_obter');
+assert.ok(avo.rotas.some((x) => x.id === 'analista' && x.tipo === 'Agente') && avo.rotas.some((x) => x.id === 'resumo' && x.tipo === 'Pipeline'));
+const avi = await cv('aval_iniciar', { esforco: 'pesquisa' });
+let avr;
+do { avr = await cv('aval_rodar', { rodada: avi.rodada }); } while (avr.restantes > 0);
+assert.equal(avr.rodada.casos[0].rota_acerto, 0.667, JSON.stringify(avr.rodada.casos[0].rota_usada));
+assert.equal(avr.rodada.resumo.rota_media, 0.67);
+await como('usa@teste.dev');
 
 // 4) Pipeline rodado direto: a resposta é a saída do último passo (redator); passos 1 e 2 em paralelo.
 r = await perguntar('merenda escolar contratos', { perfil: 'completo', pipeline: 'resumo', esforco: 'medio' });
@@ -278,6 +290,13 @@ try {
     await page.getByLabel('Condição do passo 4', { exact: true }).scrollIntoViewIfNeeded();
     await foto(page, 'pipeline');
     await page.keyboard.press('Escape');
+    // C4: aba Avaliação — rota esperada marcada no caso e "Rota seguida" na rodada.
+    await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
+    await page.locator('[data-rota="analista"][aria-pressed="true"]').waitFor();
+    assert.equal(await page.locator('[data-rota][aria-pressed="true"]').count(), 2, 'analista e resumo marcados');
+    assert.equal((await page.locator('[data-rota-media]').first().textContent()).trim(), '67%');
+    await page.locator('[data-rota="analista"]').scrollIntoViewIfNeeded();
+    await foto(page, 'avaliacao-rota');
 
     // Conversa: perfil e "Responder com".
     await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);

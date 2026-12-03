@@ -6,8 +6,10 @@ export class InvalidoAvaliacao extends Error {}
 
 export const MAX_CASOS = 30;
 export const MAX_FONTES_CASO = 5;
+export const MAX_ROTA_CASO = 5;
 
-export interface CasoAvaliacao { id: string; pergunta: string; esperado: string; fontes: string[] }
+/** C4: `rota` = agentes, skills e pipelines do órgão que se espera ver em uso (ids); vazia = não avalia o roteamento. */
+export interface CasoAvaliacao { id: string; pergunta: string; esperado: string; fontes: string[]; rota: string[] }
 /** Variante testada numa rodada: outro redator e/ou outras instruções do assistente (A/B). Vazia = configuração atual. */
 export interface Variante { redator: Escolha | null; instrucoes: string | null }
 
@@ -27,7 +29,8 @@ export function casosLimpos(v: unknown): CasoAvaliacao[] {
         while (vistos.has(id)) id += '-b';
         vistos.add(id);
         const fontes = [...new Set((Array.isArray(c?.fontes) ? c.fontes : []).map(idDoc).filter(Boolean))].slice(0, MAX_FONTES_CASO) as string[];
-        return { id, pergunta, esperado, fontes };
+        const rota = [...new Set((Array.isArray(c?.rota) ? c.rota : []).map(idDoc).filter(Boolean))].slice(0, MAX_ROTA_CASO) as string[];
+        return { id, pergunta, esperado, fontes, rota };
     });
 }
 
@@ -44,6 +47,13 @@ export function recallFontes(esperadas: string[], fontes: Pick<FonteTurno, 'doc_
     if (!esperadas.length) return null;
     const achadas = new Set(fontes.map((f) => f.doc_id).filter(Boolean));
     return +(esperadas.filter((id) => achadas.has(id)).length / esperadas.length).toFixed(3);
+}
+
+/** C4: parte da rota esperada que o turno usou (0 a 1); null quando o caso não indica rota. Itens a mais não tiram nota. */
+export function acertoRota(esperada: string[] | undefined, usada: string[] | undefined): number | null {
+    if (!esperada?.length) return null;
+    const u = new Set(usada || []);
+    return +(esperada.filter((id) => u.has(id)).length / esperada.length).toFixed(3);
 }
 
 export const SISTEMA_JUIZ = [
@@ -85,7 +95,7 @@ export function lerOtimizado(t: string): { instrucoes: string; mudancas: string[
 }
 
 /** Resumo de uma rodada: média das notas, do recall e soma de custo e tempo (só casos concluídos). */
-export function resumoRodada(casos: Array<{ status: string; nota: number | null; recall: number | null; custo_brl: number; ms: number }>) {
+export function resumoRodada(casos: Array<{ status: string; nota: number | null; recall: number | null; rota_acerto?: number | null; custo_brl: number; ms: number }>) {
     const feitos = casos.filter((c) => c.status === 'concluido' || c.status === 'erro');
     const media = (xs: number[]) => (xs.length ? +(xs.reduce((s, x) => s + x, 0) / xs.length).toFixed(2) : null);
     return {
@@ -93,6 +103,7 @@ export function resumoRodada(casos: Array<{ status: string; nota: number | null;
         total: casos.length,
         nota_media: media(feitos.map((c) => c.nota).filter((x): x is number => typeof x === 'number')),
         recall_medio: media(feitos.map((c) => c.recall).filter((x): x is number => typeof x === 'number')),
+        rota_media: media(feitos.map((c) => c.rota_acerto).filter((x): x is number => typeof x === 'number')),
         custo_brl: +feitos.reduce((s, c) => s + (c.custo_brl || 0), 0).toFixed(6),
         ms: feitos.reduce((s, c) => s + (c.ms || 0), 0),
     };

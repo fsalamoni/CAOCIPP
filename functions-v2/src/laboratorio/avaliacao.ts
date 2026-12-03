@@ -6,6 +6,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import * as A from '../shared/labAssistente';
 import * as AV from '../shared/labAvaliacao';
+import * as P from '../shared/labPerso';
 import { Recusa, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
 
@@ -50,7 +51,10 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
     if (p.action === 'aval_obter') {
         const [cfgSnap, snap] = await Promise.all([cfgRef.get(), rodadas.where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(10).get()]);
         const casos = AV.casosLimpos(cfgSnap.data()?.avaliacao?.casos || []);
-        return { casos, nomes_docs: await ctx.nomesDocs([...new Set(casos.flatMap((c) => c.fontes))]), rodadas: snap.docs.map((d) => resumoDe({ id: d.id, ...d.data() })) };
+        // C4: o que o órgão tem para indicar na rota esperada (agentes, skills e pipelines).
+        const pe = P.persoDe(cfgSnap.data()?.perso);
+        const rotas = [...pe.agentes.map((x) => ({ id: x.id, nome: x.nome, tipo: 'Agente' })), ...pe.skills.map((x) => ({ id: x.id, nome: x.nome, tipo: 'Skill' })), ...pe.pipelines.map((x) => ({ id: x.id, nome: x.nome, tipo: 'Pipeline' }))];
+        return { casos, rotas, nomes_docs: await ctx.nomesDocs([...new Set(casos.flatMap((c) => c.fontes))]), rodadas: snap.docs.map((d) => resumoDe({ id: d.id, ...d.data() })) };
     }
 
     if (p.action === 'aval_casos_salvar') {
@@ -75,7 +79,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             || (variante.redator || variante.instrucoes !== null ? `Variante${variante.redator ? ` (${variante.redator.modelo})` : ''}${variante.instrucoes !== null ? ' com instruções novas' : ''}` : 'Configuração atual');
         await ref.set({
             organization_id: orgId, uid, nome: rotulo, variante, instrucoes_base: variante.instrucoes ?? cfg.identidade.instrucoes, status: 'rodando', esforco: (A.ESFORCOS as readonly string[]).includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
-            casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
+            casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, rota_esperada: c.rota, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
             criada_em: FieldValue.serverTimestamp(),
         });
         await auditar('LABORATORIO_AVALIACAO_INICIADA', { rodada: ref.id, casos: casos.length, redator: variante.redator?.modelo || null, instrucoes_novas: variante.instrucoes !== null });
@@ -107,7 +111,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
                 await ctx.executarTurno(conv.id, turno.id, Date.now() + 420_000);
                 const t = (await turno.get()).data()!;
                 const fontes = (t.fontes || []) as A.FonteTurno[];
-                resultado = { resposta: String(t.resposta || ''), fontes: fontes.map((f) => ({ n: f.n, doc_id: f.doc_id, titulo: f.titulo })), recall: AV.recallFontes(caso.fontes_esperadas, fontes), custo_brl: Number(t.custo_brl) || 0, erro: t.status === 'concluido' ? null : String(t.erro || 'O turno não terminou.') };
+                resultado = { resposta: String(t.resposta || ''), fontes: fontes.map((f) => ({ n: f.n, doc_id: f.doc_id, titulo: f.titulo })), recall: AV.recallFontes(caso.fontes_esperadas, fontes), rota_usada: (t.rota || []) as string[], rota_acerto: AV.acertoRota(caso.rota_esperada, t.rota), custo_brl: Number(t.custo_brl) || 0, erro: t.status === 'concluido' ? null : String(t.erro || 'O turno não terminou.') };
                 if (t.status === 'concluido') {
                     const cfg = await ctx.lerConfig();
                     const juiz = cfg.modelos.critico.length ? cfg.modelos.critico : cfg.modelos.orquestrador;

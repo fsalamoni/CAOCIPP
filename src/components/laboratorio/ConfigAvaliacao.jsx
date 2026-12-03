@@ -53,6 +53,31 @@ function PainelOtimizacao({ o, rodando, parar, revisar }) {
 }
 
 /** Fontes esperadas de um caso: busca no acervo (só o que quem configura vê) e chips para remover. */
+/** C4: rota esperada do caso — agentes, skills e pipelines que o assistente deveria usar (até 5). */
+function RotaCaso({ i, rota, rotas, mudar }) {
+    if (!rotas?.length) return null;
+    const tem = new Set(rota);
+    // ponytail: lista plana de botões; com muitos itens, trocar por busca.
+    return (
+        <div className="space-y-1">
+            <span className={ROT}>Rota esperada (opcional)</span>
+            <p className={AJUDA}>Marque o que o assistente deveria usar neste caso; a rodada mostra quanto da rota ele seguiu. Até 5.</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Rota esperada do caso ${i + 1}`}>
+                {rotas.map((x) => {
+                    const on = tem.has(x.id);
+                    return (
+                        <button key={x.id} type="button" title={x.id} aria-pressed={on} data-rota={x.id} disabled={!on && rota.length >= 5}
+                            onClick={() => mudar(on ? rota.filter((y) => y !== x.id) : [...rota, x.id])}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs disabled:opacity-50 ${on ? 'border-blue-700 bg-blue-700 text-white dark:border-blue-400 dark:bg-blue-500' : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}>
+                            {x.tipo}: {x.nome}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
 function FontesCaso({ orgId, fontes, nomes, mudar }) {
     const [q, setQ] = useState('');
     const [achados, setAchados] = useState(null);
@@ -101,7 +126,7 @@ function DetalheRodada({ rodada }) {
                     </div>
                     {c.status !== 'pendente' && c.status !== 'rodando' && (
                         <>
-                            <p className={AJUDA}>Fontes esperadas encontradas: {pct(c.recall)} · {brl(c.custo_brl)} · {Math.round((c.ms || 0) / 1000)} s</p>
+                            <p className={AJUDA}>Fontes esperadas encontradas: {pct(c.recall)}{typeof c.rota_acerto === 'number' ? ` · Rota seguida: ${pct(c.rota_acerto)}` : ''} · {brl(c.custo_brl)} · {Math.round((c.ms || 0) / 1000)} s</p>
                             {c.problemas?.length > 0 && <p className="text-sm text-slate-800 dark:text-slate-100">Problemas: {c.problemas.join('; ')}</p>}
                             <details className="text-sm">
                                 <summary className="cursor-pointer text-indigo-700 dark:text-indigo-300">Ver resposta e gabarito</summary>
@@ -230,7 +255,7 @@ export function ConfigAvaliacao({ organization }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 id="aval-casos-titulo" className="font-semibold text-slate-900 dark:text-white">Casos de avaliação ({casos.length} de 30)</h3>
                     <Button type="button" size="sm" variant="outline" className="gap-1" disabled={casos.length >= 30}
-                        onClick={() => { setCasos([...casos, { id: `caso-${Date.now()}`, pergunta: '', esperado: '', fontes: [] }]); setMudou(true); }}>
+                        onClick={() => { setCasos([...casos, { id: `caso-${Date.now()}`, pergunta: '', esperado: '', fontes: [], rota: [] }]); setMudou(true); }}>
                         <Plus className="h-4 w-4" aria-hidden /> Novo caso
                     </Button>
                 </div>
@@ -248,6 +273,7 @@ export function ConfigAvaliacao({ organization }) {
                             <Textarea id={`aval-esperado-${i}`} rows={3} maxLength={4000} value={c.esperado} onChange={(e) => mudarCaso(i, 'esperado', e.target.value)} />
                         </label>
                         <FontesCaso orgId={orgId} fontes={c.fontes} nomes={nomes} mudar={(f) => mudarCaso(i, 'fontes', f)} />
+                        <RotaCaso i={i} rota={c.rota || []} rotas={q.data.rotas} mudar={(x) => mudarCaso(i, 'rota', x)} />
                     </fieldset>
                 ))}
                 <div className="flex justify-end">
@@ -290,7 +316,7 @@ export function ConfigAvaliacao({ organization }) {
                 {!q.data.rodadas.length ? <p className={AJUDA}>Nenhuma rodada ainda.</p> : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="text-slate-600 dark:text-slate-300"><tr><th className="p-2">Rodada</th><th className="p-2">Situação</th><th className="p-2">Nota média</th><th className="p-2">Fontes encontradas</th><th className="p-2">Custo</th><th className="p-2">Tempo</th><th className="p-2"><span className="sr-only">Ações</span></th></tr></thead>
+                            <thead className="text-slate-600 dark:text-slate-300"><tr><th className="p-2">Rodada</th><th className="p-2">Situação</th><th className="p-2">Nota média</th><th className="p-2">Fontes encontradas</th><th className="p-2">Rota seguida</th><th className="p-2">Custo</th><th className="p-2">Tempo</th><th className="p-2"><span className="sr-only">Ações</span></th></tr></thead>
                             <tbody>
                                 {q.data.rodadas.map((r) => (
                                     <tr key={r.id} className="border-t border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100">
@@ -298,6 +324,7 @@ export function ConfigAvaliacao({ organization }) {
                                         <td className="p-2">{SITUACAO[r.status] || r.status} ({r.resumo.feitos}/{r.resumo.total})</td>
                                         <td className="p-2 font-semibold">{num(r.resumo.nota_media)}</td>
                                         <td className="p-2">{pct(r.resumo.recall_medio)}</td>
+                                        <td className="p-2" data-rota-media>{pct(r.resumo.rota_media)}</td>
                                         <td className="whitespace-nowrap p-2">{brl(r.resumo.custo_brl)}</td>
                                         <td className="p-2">{Math.round(r.resumo.ms / 1000)} s</td>
                                         <td className="p-2">

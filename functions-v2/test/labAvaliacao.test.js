@@ -31,7 +31,7 @@ test('recallFontes e resumoRodada', () => {
         { status: 'erro', nota: 0, recall: null, custo_brl: 0, ms: 50 },
         { status: 'pendente', nota: null, recall: null, custo_brl: 0, ms: 0 },
     ]);
-    assert.deepEqual(r, { feitos: 2, total: 3, nota_media: 4, recall_medio: 1, custo_brl: 0.1, ms: 150 });
+    assert.deepEqual(r, { feitos: 2, total: 3, nota_media: 4, recall_medio: 1, rota_media: null, custo_brl: 0.1, ms: 150 });
 });
 
 test('pedidos do juiz e do otimizador não deixam fechar as marcas; leitura do otimizado', () => {
@@ -62,4 +62,15 @@ test('B5: otimização iterativa (limites, melhor candidata, quando parar, tenta
     const ped = AV.pedidoOtimizador('Atuais.', [{ pergunta: 'p', esperado: 'e', resposta: 'r', nota: 3, problemas: [] }], [{ instrucoes: 'Tentei X.', nota: 4 }]);
     assert.match(ped, /TENTATIVAS ANTERIORES[\s\S]*nota média 4[\s\S]*Tentei X\./);
     assert.doesNotMatch(AV.pedidoOtimizador('A.', []), /TENTATIVAS/);
+});
+
+test('C4: rota esperada do caso, acerto e média na rodada', () => {
+    const [c] = AV.casosLimpos([{ pergunta: 'P', esperado: 'E', rota: ['sigo-juridico', 'sigo-juridico', 'x y', 'a', 'b', 'c', 'd', 'e'] }]);
+    assert.deepEqual(c.rota, ['sigo-juridico', 'a', 'b', 'c', 'd']);
+    assert.deepEqual(AV.casosLimpos([{ pergunta: 'P', esperado: 'E' }])[0].rota, []);
+    assert.equal(AV.acertoRota([], ['a']), null);
+    assert.equal(AV.acertoRota(['a', 'b'], ['b', 'z']), 0.5);
+    assert.equal(AV.acertoRota(['a'], undefined), 0);
+    const r = AV.resumoRodada([{ status: 'concluido', nota: 8, recall: null, rota_acerto: 1, custo_brl: 0, ms: 0 }, { status: 'concluido', nota: 6, recall: null, rota_acerto: 0.5, custo_brl: 0, ms: 0 }, { status: 'concluido', nota: 6, recall: null, custo_brl: 0, ms: 0 }]);
+    assert.equal(r.rota_media, 0.75);
 });

@@ -218,6 +218,8 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Avaliação do roteamento (C4): `rota` do turno (`laboratorio/assistente.ts`), `CasoAvaliacao.rota`, `acertoRota` e
+`rota_media` (`shared/labAvaliacao.ts`), `rotas` em `aval_obter` (`laboratorio/avaliacao.ts`), `RotaCaso` em `ConfigAvaliacao.jsx`.
 Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `persoLimpa` (`shared/labPerso.ts`); revisão final no
 caminho do pipeline direto e `conferirTexto` (`laboratorio/assistente.ts`); editor em `PersoEditor.jsx`.
 Contrato de saída (C2): `CONTRATO_SAIDA` e `anterioresNaoUsados` em `shared/labPerso.ts`; `lerNotaAgente` e `resumoNota` em
