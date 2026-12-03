@@ -10,11 +10,11 @@ import { labDoOrgao } from '../shared/laboratorio';
 import * as A from '../shared/labAssistente';
 import { InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, TextoEstruturado, nomeSeguro } from '../shared/labAcervo';
 import { lerArquivoEnviado } from '../secretaria/arquivos';
-import { Recusa, bloqueioDoOrgao, executarIA, modelosDoOrgao } from './motor';
+import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA, Mensagem, Parte } from './ia';
 import { Pessoa, leitorDoAcervo } from './acervo';
 import { COL_DOCS, bucket, textoGuardado } from './acervoDados';
-import { DONO_PLATAFORMA, mesDe } from '../shared/labProvedores';
+import { DONO_PLATAFORMA, mesDe, residenciaDe } from '../shared/labProvedores';
 import { extrairTexto } from './extrair';
 import { contextoLimpo } from '../shared/labAgente';
 import { NOME_FONTE } from '../shared/labFontes';
@@ -200,17 +200,38 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         }
 
         const capacidades = new Map((await modelosDoOrgao(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
+        // B3: com a regra "restritos só no Brasil", a chamada é sensível quando as fontes têm documento restrito do acervo
+        // ou registro de módulo lido com a marcação de sigilo (D4). Com "tudo no Brasil", o motor recusa qualquer outro.
+        const fontes: A.FonteTurno[] = [];
+        const labCfgDoc = (await db.collection('labConfig').doc(orgId).get()).data() || {};
+        const exigeBrasil = residenciaDe(labCfgDoc.residencia?.modo) === 'sensivel';
+        const restritos = new Map<string, boolean>();
+        const sensivel = async (): Promise<boolean> => {
+            if (!exigeBrasil) return false;
+            if (labCfgDoc.ferramentas?.restrito === true && fontes.some((f) => f.link && !f.externa)) return true;
+            const novos = [...new Set(fontes.map((f) => f.doc_id).filter((id) => id && !restritos.has(id)))];
+            if (novos.length) {
+                const snaps = await db.getAll(...novos.map((id) => db.collection('labDocs').doc(id)), { fieldMask: ['acesso'] });
+                for (const s of snaps) restritos.set(s.id, s.data()?.acesso?.modo === 'restrito');
+            }
+            return fontes.some((f) => restritos.get(f.doc_id) === true);
+        };
         const chamarCom = async (lista: A.Escolha[], rotulo: string, finalidade: string, sistema: string, mensagens: Mensagem[], max_tokens: number, json = false, aoVivo?: (parcial: string) => void): Promise<string> => {
+            const sens = await sensivel();
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo });
+                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo, sensivel: sens });
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return r.texto;
                 } catch (e) {
                     if (e instanceof ErroIA && e.temporario && i < lista.length - 1) {
                         await ev('fallback', `O modelo ${m.modelo} não respondeu agora; continuei com ${lista[i + 1].modelo}.`, e.message);
+                        continue;
+                    }
+                    if (e instanceof RecusaResidencia && i < lista.length - 1) {
+                        await ev('fallback', `${m.modelo} não tem tratamento declarado no Brasil (regra do órgão); continuei com ${lista[i + 1].modelo}.`, e.message);
                         continue;
                     }
                     throw e;
@@ -292,7 +313,6 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const skillsEmUso: P.Skill[] = [];
         let plano: Array<{ texto: string; feito: boolean }> = [];
         const buscas: Array<{ consulta: string; achou: number }> = [];
-        const fontes: A.FonteTurno[] = [];
         const leituras: Record<string, string> = {};
         const vistas = new Set<string>();
         const feitas = new Set<string>();

@@ -47,7 +47,7 @@ export async function apagarTrechosDoDoc(db: admin.firestore.Firestore, docId: s
 
 /** Vetoriza um documento com o modelo dado; troca os trechos daquele modelo. Devolve quantos e o custo. */
 export async function vetorizarDoc(db: admin.firestore.Firestore, a: {
-    id: string; orgId: string; titulo: string; texto: TextoEstruturado; escolha: Escolha; quem: { uid: string; nome: string };
+    id: string; orgId: string; titulo: string; texto: TextoEstruturado; escolha: Escolha; quem: { uid: string; nome: string }; sensivel?: boolean;
 }): Promise<{ trechos: number; custo_brl: number; dim: number }> {
     const chave = chaveModelo(a.escolha);
     const trechos = trechosDe(a.texto);
@@ -57,7 +57,7 @@ export async function vetorizarDoc(db: admin.firestore.Firestore, a: {
     for (let i = 0; i < trechos.length; i += LOTE_EMBEDDING) {
         const lote = trechos.slice(i, i + LOTE_EMBEDDING);
         const r = await executarEmbedding(db, {
-            orgId: a.orgId, uid: a.quem.uid, nome: a.quem.nome, finalidade: 'acervo_vetores', ...a.escolha,
+            orgId: a.orgId, uid: a.quem.uid, nome: a.quem.nome, finalidade: 'acervo_vetores', ...a.escolha, sensivel: a.sensivel === true,
             textos: lote.map((t) => `${a.titulo}\n${t.texto}`), dimensao: dimensaoPedida(a.escolha.modelo),
         });
         custo += r.custo_brl;

@@ -43,6 +43,7 @@ function fichaMarkdown(d) {
         `## Modelos de IA por papel\n\n${lista(d.modelos.filter((m) => m.modelos.length).map((m) => `${md(m.papel)}: ${m.modelos.map(md).join(', ')}`))}`,
         `## Níveis de esforço\n\n${lista(d.esforcos.map((e) => `${md(e.nome)}: teto de ${brl(e.teto_brl)} por resposta${e.critico ? ', com crítico' : ''}`))}`,
         `## Agentes, skills e pipelines\n\n**Agentes**\n${lista(d.agentes.map((a) => `${md(a.nome)}: ${md(a.descricao)}${a.modelos.length ? ` (${a.modelos.map(md).join(', ')})` : ''}`))}\n\n**Skills**\n${lista(d.skills.map(md))}\n\n**Pipelines**\n${lista(d.pipelines.map(md))}\n\n**Perfis**\n${lista(d.perfis.map(md))}`,
+        ...(d.tratamento ? [`## Onde os dados são tratados\n\nRegra do órgão: ${md(d.tratamento.regra)}.\n\n${lista(d.tratamento.provedores.map(md), 'nenhum provedor em uso')}`] : []),
         `## Fontes de fora do SIGO (conectores)\n\n${lista(d.conectores.map(md), 'nenhum ligado')}`,
         `## Ações que pode fazer nos módulos\n\n${lista(d.acoes.map((a) => `${md(a.nome)}${a.automatico ? ' (pode rodar no modo automático)' : ' (só com aprovação)'}`), 'nenhuma ligada')}\n\nAções automáticas configuradas: ${d.automacoes}.`,
         '## Proteções',

@@ -35,7 +35,8 @@ vazamento (seção 6.19), **no ar**; A11, governança com política de uso e ace
 mensal (seção 6.20), **no ar**.
 
 **Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
-(seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22).
+(seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22); B3, onde os dados são tratados, provedor Maritaca e regra de tratamento no
+Brasil, **no ar** (seção 6.23).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -151,6 +152,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo | só Functions |
 | `labConfig/{orgId}.governanca` | A11: `politica` (`texto`, `versao`), `relatorio_mensal`, quem e quando | só Functions |
 | `labAceites/{orgId}_{uid}` | A11: aceite da política: pessoa, versão aceita, quando | só Functions |
+| `labConfig/{orgId}.residencia` | B3: `modo` (`livre`, `sensivel`, `tudo`), quem e quando | só Functions |
 | `labConfig/{orgId}.qualidade` | B2: `ligada`, `amostra_pct`, `max_noite`, `alerta_nota`, `alerta_conferencia_pct`, quem ligou (`por`, `por_uid`); `qualidade_alerta_semana` evita alerta repetido | só Functions |
 | `labQualidade/{orgId}_{AAAA-MM-DD}` | B2: resumo do dia julgado: respostas, julgadas, soma das notas, frases e frases a conferir (B1), úteis e não úteis, custo, as 5 piores notas (id do turno, nota, observações) e `parou` quando faltou orçamento ou modelo; sem texto de pergunta nem de resposta | só Functions |
 | `labRelatorios/{orgId}_{AAAA-MM}` | A11: relatório do mês em Markdown e o resumo (perguntas, pessoas, custo, erros, úteis), quem gerou | só Functions |
@@ -1169,6 +1171,33 @@ Laboratório"), em `laboratorio/qualidade.ts`, regras puras em `shared/labQualid
 **Limites conhecidos:** a rotina lê as conversas que mudaram desde o início do dia julgado (uma conversa que mudou de
 novo depois continua entrando, pela data de cada turno); o juiz é um modelo e pode errar, por isso a nota é tendência,
 não veredito; o painel mostra 8 semanas.
+
+### 6.23 Onde os dados são tratados (aprimoramento B3)
+
+Para cumprir a LGPD (art. 33, transferência internacional) com escolha informada, sem recomendar provedor (D2):
+
+- **País de cada provedor** (`TRATAMENTO` em `shared/labProvedores.ts`): onde o provedor declara tratar os dados ou,
+  quando não declara, o país da sede (a nota diz qual), com o link da política de privacidade. Aparece em Provedores e
+  chaves, na ficha do assistente (seção "Onde os dados são tratados", com cada modelo em uso) e no RIPD (coluna de
+  provedores com o país e coluna "Tratamento no Brasil").
+- **Provedor Maritaca AI** (Sabiá, compatível com a API da OpenAI, `https://chat.maritaca.ai/api`): os modelos
+  `sabia-4-br-sp`, `sabiazinho-4-br-sp` e `sabia-4-thinking-br-sp` têm inferência declarada no Brasil (São Paulo);
+  `sabia-4` e `sabiazinho-4` não contam como Brasil (a Maritaca não declara onde tratam). Preços em reais
+  (`moeda: 'BRL'`), contabilizados sem cotação; consultados em 12/2026, o órgão confere antes de usar.
+- **O que conta como tratamento no Brasil:** só a declaração do modelo no cadastro do SIGO (`pais: 'BR'`, que a tela
+  não altera) ou, para servidor do órgão (Ollama, Personalizado, NVIDIA com endereço próprio), a marca "Este servidor
+  fica no Brasil" ao salvar a chave (`no_brasil`, auditada em `LABORATORIO_CHAVE_SALVA`).
+- **Regra do órgão** (Provedores e chaves, "Onde os dados podem ser tratados", auditada em
+  `LABORATORIO_RESIDENCIA_SALVA`): **Sem exigência**; **Documentos restritos e registros com sigilo só no Brasil**; ou
+  **Tudo só no Brasil**. Aplicada no servidor, na porta única de IA (`preparar` em `motor.ts`), para a chave do órgão e
+  a da plataforma. É sensível: a chamada do assistente cujas fontes têm documento restrito do acervo ou registro de
+  módulo lido com a marcação de sigilo (D4); a leitura, a análise (também em lote), os vetores e a reordenação de
+  documento restrito do acervo. O assistente pula o modelo que não atende e usa a reserva (a trilha avisa); sem
+  reserva que atenda, para com a mensagem.
+
+**Limites conhecidos:** a pergunta e os anexos da pessoa não contam como sensíveis na regra intermediária (só fontes);
+o país é o declarado pelo provedor, sem verificação técnica; a avaliação (A8) e a qualidade contínua (B2) seguem a
+mesma regra, porque passam pela mesma porta.
 
 ## 7. Piloto
 

@@ -103,6 +103,7 @@ async function pegar(db, id) {
 }
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
+    var _a;
     const d = await pegar(db, id);
     if (!d)
         return false;
@@ -114,6 +115,8 @@ async function processarDoc(db, id) {
         await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' });
         return true;
     }
+    // B3: documento restrito é sensível para a regra de tratamento no Brasil do órgão.
+    const sensivel = ((_a = d.acesso) === null || _a === void 0 ? void 0 : _a.modo) === 'restrito';
     const [{ ia: cfgIA, taxonomia }, cfgV] = await Promise.all([(0, acervoDados_1.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
     const soVetores = d.ia.so_vetores === true;
     const cfg = soVetores ? Object.assign(Object.assign({}, cfgIA), { leitura: null, analise: null }) : cfgIA;
@@ -141,7 +144,7 @@ async function processarDoc(db, id) {
                 const paginas = [];
                 for (const img of imagens) {
                     const conteudo = [{ tipo: 'texto', texto: 'Transcreva esta página.' }, { tipo: 'imagem', mime: 'image/jpeg', base64: img }];
-                    const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura' }, cfg.leitura), { sistema: labAnalise_1.SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] }));
+                    const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura' }, cfg.leitura), { sensivel, sistema: labAnalise_1.SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] }));
                     custo += r.custo_brl;
                     paginas.push(r.texto);
                 }
@@ -165,13 +168,13 @@ async function processarDoc(db, id) {
             passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
         else if (!plano.trim())
             passos.analise = { situacao: 'sem_texto', motivo: 'O documento não tem texto para analisar.' };
-        else if (d.ia.lote === true && cfg.lote && await (0, motor_1.aceitaLoteIA)(db, Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise))) {
+        else if (d.ia.lote === true && cfg.lote && await (0, motor_1.aceitaLoteIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), { sensivel }))) {
             emLote = true;
             passos.analise = Object.assign(Object.assign({ situacao: 'em_lote' }, cfg.analise), { em: new Date() });
         }
         else {
             const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, cfg.analise);
-            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), pedido.item));
+            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), pedido.item), { sensivel }));
             custo += r.custo_brl;
             Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, Object.assign(Object.assign({}, cfg.analise), { em: new Date(), cortado: pedido.cortado })));
             classificacao = campos.classificacao;
@@ -184,7 +187,7 @@ async function processarDoc(db, id) {
         else if (!texto || !plano.trim())
             passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
         else {
-            const v = await (0, vetores_1.vetorizarDoc)(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem });
+            const v = await (0, vetores_1.vetorizarDoc)(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel });
             custo += v.custo_brl;
             campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
             passos.vetores = Object.assign(Object.assign({ situacao: 'feito' }, vet), { trechos: v.trechos, em: new Date() });
@@ -273,7 +276,7 @@ async function enviarGrupo(db, ids) {
         cortados[id] = pedido.cortado;
     }
     try {
-        const loteId = await (0, motor_1.enviarLoteIA)(db, Object.assign(Object.assign(Object.assign({ orgId }, quem), { finalidade: 'acervo_analise' }), escolha), itens);
+        const loteId = await (0, motor_1.enviarLoteIA)(db, Object.assign(Object.assign(Object.assign(Object.assign({ orgId }, quem), { finalidade: 'acervo_analise' }), escolha), { sensivel: meus.some((x) => { var _a; return ((_a = x.d.acesso) === null || _a === void 0 ? void 0 : _a.modo) === 'restrito'; }) }), itens);
         await loteRef.set(Object.assign(Object.assign({ situacao: 'enviado', organization_id: orgId, uid: quem.uid, nome: quem.nome }, escolha), { lote_id: loteId, pontos: cfg.pontos, docs: cortados, total: itens.length, enviado_em: firestore_1.FieldValue.serverTimestamp(), desde: firestore_1.FieldValue.delete() }), { merge: true });
     }
     catch (e) {

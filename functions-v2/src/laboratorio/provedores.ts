@@ -6,7 +6,7 @@ import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import {
-    DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl,
+    DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl, TRATAMENTO, NOME_PAIS, residenciaDe, servidorDoOrgao,
 } from '../shared/labProvedores';
 import { ErroIA, listarModelos, testarPelaLista } from './ia';
 import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, provedorOuErro, removerChave, salvarChave } from './motor';
@@ -33,6 +33,8 @@ interface Pedido {
     chave?: string;
     base_url?: string;
     ciencia?: boolean;
+    no_brasil?: boolean;
+    residencia?: string;
     modelos?: unknown;
     orcamento?: Record<string, unknown>;
     mes?: string;
@@ -42,10 +44,10 @@ const iso = (v: any): string | null => v?.toDate?.()?.toISOString?.() || null;
 
 /** O que a tela vê da configuração de um dono: nunca a chave, só o final. */
 export const visaoProvedores = (cfg: LabConfig) => Object.fromEntries(Object.entries(cfg.provedores).map(([id, p]) => [id, {
-    final: p.final, base_url: p.base_url, por: p.por, em: iso(p.em),
+    final: p.final, base_url: p.base_url, por: p.por, em: iso(p.em), ...(p.no_brasil !== undefined ? { no_brasil: p.no_brasil } : {}),
 }]));
 
-export const cadastro = () => ORDEM_PROVEDORES.map((id) => PROVEDORES[id]);
+export const cadastro = () => ORDEM_PROVEDORES.map((id) => ({ ...PROVEDORES[id], tratamento: { ...TRATAMENTO[id], nome_pais: NOME_PAIS[TRATAMENTO[id]?.pais] || '' } }));
 
 export function catalogoDoPedido(v: unknown): Modelo[] {
     if (!Array.isArray(v)) throw new Recusa('Lista de modelos inválida.');
@@ -103,6 +105,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
                 configurados: visaoProvedores(cfg),
                 catalogo: cfg.catalogo,
                 orcamento: cfg.orcamento || null,
+                residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {
                     provedores: aut.provedores.filter((id) => !!plat.provedores[id]),
                     orcamento_brl: aut.orcamento_brl,
@@ -127,14 +130,20 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
         // Daqui em diante, só com o módulo ligado e a plataforma permitindo.
         const { motivo } = await bloqueioDoOrgao(db, orgId);
         if (motivo) throw new Recusa(motivo);
+        if (p.action === 'salvar_residencia') {
+            const modo = residenciaDe(p.residencia);
+            await db.collection(COL.config).doc(orgId).set({ residencia: { modo, por: nome, por_uid: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
+            await auditar('LABORATORIO_RESIDENCIA_SALVA', { modo });
+            return { success: true, residencia: modo };
+        }
         const prov = p.action === 'salvar_orcamento' ? null : provedorOuErro(p.provedor);
 
         if (p.action === 'salvar_chave' && prov) {
             if (p.ciencia !== true) throw new Recusa('Confirme a ciência de que os dados enviados à IA vão para este provedor, possivelmente fora do Brasil.');
             const chave = p.chave ? limparChave(p.chave) : '';
             const base = prov.url_editavel && p.base_url ? validarUrl(p.base_url) : (prov.base_url || '');
-            await salvarChave(db, orgId, prov, { chave, base_url: base, ator: { uid, nome } });
-            await auditar('LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave, base_url: base !== prov.base_url ? base : null, ciencia_transferencia: true });
+            await salvarChave(db, orgId, prov, { chave, base_url: base, ator: { uid, nome }, no_brasil: p.no_brasil === true });
+            await auditar('LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave, base_url: base !== prov.base_url ? base : null, ciencia_transferencia: true, ...(servidorDoOrgao(prov.id) ? { no_brasil: p.no_brasil === true } : {}) });
             return { success: true };
         }
 

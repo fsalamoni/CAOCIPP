@@ -223,7 +223,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
         if (cfgV.reordenar && fundidos.length > 1) {
             const topo = fundidos.slice(0, labTrechos_1.REORDENAR_QUANTOS);
             try {
-                const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: eu.uid, nome: eu.nome, finalidade: 'acervo_reordenar' }, cfgV.reordenar), { json: true, max_tokens: 800, sistema: labTrechos_1.SISTEMA_REORDENAR, mensagens: [{ role: 'user', content: (0, labTrechos_1.pedidoReordenar)(consulta, topo.map(({ id }) => {
+                const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: eu.uid, nome: eu.nome, finalidade: 'acervo_reordenar' }, cfgV.reordenar), { json: true, max_tokens: 800, sensivel: topo.some(({ id }) => { var _a, _b; return ((_b = (_a = dados.get(id)) === null || _a === void 0 ? void 0 : _a.acesso) === null || _b === void 0 ? void 0 : _b.modo) === 'restrito'; }), sistema: labTrechos_1.SISTEMA_REORDENAR, mensagens: [{ role: 'user', content: (0, labTrechos_1.pedidoReordenar)(consulta, topo.map(({ id }) => {
                                 var _a, _b;
                                 const d = dados.get(id);
                                 return { titulo: String(d.titulo || ''), assunto: String(((_a = d.ementa) === null || _a === void 0 ? void 0 : _a.assunto) || ''), trecho: ((_b = trechoDe.get(id)) === null || _b === void 0 ? void 0 : _b.texto) || String(d.descricao || '') };

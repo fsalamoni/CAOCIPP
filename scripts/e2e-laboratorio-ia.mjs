@@ -61,7 +61,7 @@ await recusa(ia('salvar_chave', { provedor: 'personalizado', base_url: 'http://i
 let o = await ia('obter');
 assert.equal(o.configurados.openai.final, CHAVE.slice(-4));
 assert.ok(!JSON.stringify(o).includes(CHAVE), 'obter não devolve a chave');
-assert.equal(o.provedores.length, 19);
+assert.equal(o.provedores.length, 20); // B3: + Maritaca
 await semChave('labConfig/org1');
 await semChave('labChaves/org1__openai');
 assert.ok((await db.doc('labChaves/org1__openai').get()).data().dado, 'chave cifrada gravada');

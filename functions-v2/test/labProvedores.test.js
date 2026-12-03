@@ -7,10 +7,10 @@ const ia = require('../lib/laboratorio/ia');
 const CHAVE = 'sk-teste-1234567890abcdefWXYZ';
 
 test('cadastro: provedores do Lexio e do cofrito, mais o Personalizado', () => {
-    for (const id of ['openrouter', 'anthropic', 'openai', 'google', 'deepseek', 'kimi', 'qwen', 'groq', 'nvidia', 'mistral', 'xai', 'cohere', 'together', 'fireworks', 'perplexity', 'ollama', 'elevenlabs', 'fal', 'personalizado']) {
+    for (const id of ['openrouter', 'anthropic', 'openai', 'google', 'deepseek', 'kimi', 'qwen', 'groq', 'nvidia', 'mistral', 'xai', 'cohere', 'together', 'fireworks', 'perplexity', 'ollama', 'elevenlabs', 'fal', 'maritaca', 'personalizado']) {
         assert.ok(L.PROVEDORES[id], id);
     }
-    assert.equal(L.ORDEM_PROVEDORES.length, 19);
+    assert.equal(L.ORDEM_PROVEDORES.length, 20);
     assert.equal(L.PROVEDORES.personalizado.url_editavel, true);
     assert.equal(L.PROVEDORES.ollama.base_url, '', 'Ollama exige endereço do órgão');
 });
@@ -267,4 +267,29 @@ test('A5: lote na Anthropic e na OpenAI (envio, consulta e resultados); outros p
     est = await ia.lerLote(op, 'batch_1', f.buscar);
     assert.deepEqual([est.situacao, est.motivo], ['falhou', 'arquivo inválido']);
     await assert.rejects(ia.enviarLote({ prov: L.PROVEDORES.groq, base_url: L.PROVEDORES.groq.base_url, chave: CHAVE }, 'm', itens, f.buscar), /lote/);
+});
+
+test('B3: país de tratamento, declaração do servidor do órgão e regra do órgão', () => {
+    for (const id of L.ORDEM_PROVEDORES) assert.ok(L.TRATAMENTO[id], `tratamento de ${id}`);
+    const br = L.modeloDoCadastro('maritaca', 'sabia-4-br-sp');
+    assert.equal(br.pais, 'BR');
+    assert.equal(L.noBrasil('maritaca', br, undefined), true);
+    assert.equal(L.noBrasil('maritaca', L.modeloDoCadastro('maritaca', 'sabia-4'), undefined), false, 'provedor brasileiro sem -br-sp não conta');
+    assert.equal(L.noBrasil('openai', L.modeloDoCadastro('openai', 'gpt-4o-mini'), true), false, 'declaração só vale para servidor do órgão');
+    assert.equal(L.noBrasil('personalizado', undefined, true), true);
+    assert.equal(L.noBrasil('ollama', undefined, false), false);
+    assert.equal(L.recusaResidencia('livre', true, false, 'x'), null);
+    assert.equal(L.recusaResidencia('sensivel', false, false, 'x'), null);
+    assert.match(L.recusaResidencia('sensivel', true, false, 'GPT'), /documento restrito.*GPT/);
+    assert.match(L.recusaResidencia('tudo', false, false, 'GPT'), /todas as chamadas/);
+    assert.equal(L.recusaResidencia('tudo', false, true, 'Sabiá'), null);
+    assert.equal(L.residenciaDe('x'), 'livre');
+});
+
+test('B3: preço em reais não passa pela cotação; país não vem da tela', () => {
+    const m = L.limparModelo({ id: 'sabia-4', entrada: 5, saida: 20, moeda: 'BRL', pais: 'BR' });
+    assert.equal(m.moeda, 'BRL');
+    assert.equal(m.pais, undefined);
+    assert.equal(L.custoBrl(m, 1e6, 1e6, 5.5), 25);
+    assert.equal(L.custoBrl({ entrada: 1, saida: 2 }, 1e6, 1e6, 5), 15);
 });

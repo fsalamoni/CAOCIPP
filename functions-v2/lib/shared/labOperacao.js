@@ -141,10 +141,10 @@ function ripdMarkdown(d) {
     l.push('- **Memória:** fatos do órgão e preferências da pessoa, visíveis e editáveis.');
     l.push('- **Nunca enviados à IA:** e-mails, senhas e chaves, valores do cofre de credenciais, documentos "Não enviar à IA" e registros de sigilo restrito sem a marcação do órgão.', '');
     l.push('## 3. Transferências (provedores e serviços externos) por órgão', '');
-    l.push('| Órgão | Ligado | Partes | Provedores de IA (chave) | Conectores externos | Conector de PC | Ações automáticas | Sigilo restrito à IA | Retenção das conversas | Documentos | Conversas |');
-    l.push('|---|---|---|---|---|---|---|---|---|---|---|');
+    l.push('| Órgão | Ligado | Partes | Provedores de IA (chave) | Conectores externos | Conector de PC | Ações automáticas | Sigilo restrito à IA | Tratamento no Brasil | Retenção das conversas | Documentos | Conversas |');
+    l.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const o of d.orgaos) {
-        l.push(`| ${o.nome.replace(/\|/g, '/')} | ${sim(o.ligado)} | ${o.partes.join(', ') || '-'} | ${o.provedores.map((p) => `${p.nome} (${p.fonte})`).join(', ') || '-'} | ${o.conectores.join(', ') || '-'} | ${sim(o.pc)} | ${o.automacoes} | ${sim(o.restrito)} | ${o.retencao_dias} dias | ${o.docs} | ${o.conversas} |`);
+        l.push(`| ${o.nome.replace(/\|/g, '/')} | ${sim(o.ligado)} | ${o.partes.join(', ') || '-'} | ${o.provedores.map((p) => `${p.nome} (${p.fonte}${p.pais ? `; ${p.pais}` : ''})`).join(', ') || '-'} | ${o.conectores.join(', ') || '-'} | ${sim(o.pc)} | ${o.automacoes} | ${sim(o.restrito)} | ${o.residencia || '-'} | ${o.retencao_dias} dias | ${o.docs} | ${o.conversas} |`);
     }
     l.push('');
     l.push('## 4. Retenção', '');

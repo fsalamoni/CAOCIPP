@@ -12,7 +12,9 @@
  * Preços em US$ por milhão de tokens.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.diaDe = exports.mesDe = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = void 0;
+exports.diaDe = exports.mesDe = exports.modeloDoCadastro = exports.custoBrl = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.residenciaDe = exports.NOME_RESIDENCIA = exports.RESIDENCIAS = exports.servidorDoOrgao = exports.NOME_PAIS = exports.TRATAMENTO = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = void 0;
+exports.noBrasil = noBrasil;
+exports.recusaResidencia = recusaResidencia;
 exports.limparChave = limparChave;
 exports.semChave = semChave;
 exports.ipPrivado = ipPrivado;
@@ -298,6 +300,22 @@ exports.PROVEDORES = {
             { "id": "fal-ai/ltx-video-13b-distilled", "nome": "LTX Video 13B", "capacidades": ["video"], "nivel": "rapido" },
         ],
     },
+    maritaca: {
+        id: "maritaca", nome: "Maritaca AI", formato: "openai",
+        descricao: "Modelos Sabiá, treinados para o português do Brasil. Os modelos terminados em -br-sp têm inferência declarada no Brasil (São Paulo).",
+        onde_obter: "https://plataforma.maritaca.ai", prefixo: "",
+        passos: ["Crie uma conta em plataforma.maritaca.ai", "Gere uma chave de API", "Copie a chave e cole aqui"],
+        base_url: "https://chat.maritaca.ai/api", lista_url: "", lista_formato: "static",
+        capacidades: ["texto"],
+        auth_cabecalho: "Authorization", auth_prefixo: "Bearer ",
+        modelos: [
+            { "id": "sabia-4-br-sp", "nome": "Sabiá 4 (Brasil)", "entrada": 6.5, "saida": 26, "moeda": "BRL", "pais": "BR", "capacidades": ["texto"], "nivel": "equilibrado" },
+            { "id": "sabiazinho-4-br-sp", "nome": "Sabiazinho 4 (Brasil)", "entrada": 1.3, "saida": 5.2, "moeda": "BRL", "pais": "BR", "capacidades": ["texto"], "nivel": "rapido" },
+            { "id": "sabia-4-thinking-br-sp", "nome": "Sabiá 4 Thinking (Brasil)", "entrada": 6.5, "saida": 52, "moeda": "BRL", "pais": "BR", "capacidades": ["texto"], "nivel": "premium" },
+            { "id": "sabia-4", "nome": "Sabiá 4", "entrada": 5, "saida": 20, "moeda": "BRL", "capacidades": ["texto"], "nivel": "equilibrado" },
+            { "id": "sabiazinho-4", "nome": "Sabiazinho 4", "entrada": 1, "saida": 4, "moeda": "BRL", "capacidades": ["texto"], "nivel": "rapido" },
+        ],
+    },
     personalizado: {
         id: "personalizado", nome: "Personalizado", formato: "openai",
         descricao: "Qualquer servidor compatível com a API da OpenAI, com endereço próprio (por exemplo, um servidor do próprio órgão).",
@@ -312,6 +330,58 @@ exports.PROVEDORES = {
     },
 };
 exports.ORDEM_PROVEDORES = Object.keys(exports.PROVEDORES);
+const SEDE = 'país da sede; o provedor pode tratar dados em outros países';
+exports.TRATAMENTO = {
+    openrouter: { pais: '', nota: 'roteia para vários provedores; o país depende do modelo escolhido', politica: 'https://openrouter.ai/privacy' },
+    anthropic: { pais: 'US', nota: SEDE, politica: 'https://www.anthropic.com/legal/privacy' },
+    openai: { pais: 'US', nota: SEDE, politica: 'https://openai.com/policies/row-privacy-policy/' },
+    google: { pais: 'US', nota: SEDE, politica: 'https://ai.google.dev/gemini-api/terms' },
+    deepseek: { pais: 'CN', nota: 'a política declara armazenamento na China', politica: 'https://platform.deepseek.com/downloads/DeepSeek%20Privacy%20Policy.html' },
+    kimi: { pais: 'CN', nota: SEDE, politica: 'https://platform.moonshot.ai/docs/agreement/userprivacy' },
+    qwen: { pais: 'SG', nota: 'endereço internacional (Singapura) da Alibaba Cloud', politica: 'https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy' },
+    groq: { pais: 'US', nota: SEDE, politica: 'https://groq.com/privacy-policy/' },
+    nvidia: { pais: 'US', nota: SEDE, politica: 'https://www.nvidia.com/en-us/about-nvidia/privacy-policy/' },
+    mistral: { pais: 'FR', nota: 'a política declara tratamento na União Europeia', politica: 'https://mistral.ai/terms/' },
+    xai: { pais: 'US', nota: SEDE, politica: 'https://x.ai/legal/privacy-policy' },
+    cohere: { pais: 'CA', nota: SEDE, politica: 'https://cohere.com/privacy' },
+    together: { pais: 'US', nota: SEDE, politica: 'https://www.together.ai/privacy' },
+    fireworks: { pais: 'US', nota: SEDE, politica: 'https://fireworks.ai/privacy-policy' },
+    perplexity: { pais: 'US', nota: SEDE, politica: 'https://www.perplexity.ai/hub/legal/privacy-policy' },
+    ollama: { pais: '', nota: 'servidor do próprio órgão: o órgão declara se fica no Brasil', politica: '' },
+    elevenlabs: { pais: 'US', nota: SEDE, politica: 'https://elevenlabs.io/privacy-policy' },
+    fal: { pais: 'US', nota: SEDE, politica: 'https://fal.ai/privacy' },
+    maritaca: { pais: 'BR', nota: 'empresa brasileira; só os modelos -br-sp têm inferência declarada no Brasil', politica: 'https://www.maritaca.ai/en/blog/inferencia-no-brasil/' },
+    personalizado: { pais: '', nota: 'servidor indicado pelo órgão: o órgão declara se fica no Brasil', politica: '' },
+};
+exports.NOME_PAIS = { BR: 'Brasil', US: 'Estados Unidos', CN: 'China', SG: 'Singapura', FR: 'França (UE)', CA: 'Canadá' };
+/** Provedores cujo servidor é escolhido pelo órgão (o órgão declara o país). */
+const servidorDoOrgao = (prov) => { var _a; return !!((_a = exports.PROVEDORES[prov]) === null || _a === void 0 ? void 0 : _a.url_editavel); };
+exports.servidorDoOrgao = servidorDoOrgao;
+/**
+ * B3: o modelo trata os dados no Brasil? Só com declaração: do modelo (`pais: 'BR'`) ou, no servidor do órgão, a
+ * declaração `no_brasil` salva com a chave. Provedor brasileiro sem modelo -br-sp não conta.
+ */
+function noBrasil(prov, modelo, noBrasilDeclarado) {
+    if ((0, exports.servidorDoOrgao)(prov))
+        return noBrasilDeclarado === true;
+    return (modelo === null || modelo === void 0 ? void 0 : modelo.pais) === 'BR';
+}
+exports.RESIDENCIAS = ['livre', 'sensivel', 'tudo'];
+exports.NOME_RESIDENCIA = {
+    livre: 'Sem exigência de país',
+    sensivel: 'Documentos restritos e registros com sigilo só com tratamento no Brasil',
+    tudo: 'Tudo só com tratamento no Brasil',
+};
+const residenciaDe = (v) => (exports.RESIDENCIAS.includes(v) ? v : 'livre');
+exports.residenciaDe = residenciaDe;
+/** Motivo da recusa (ou null) para uma chamada, pela regra do órgão. */
+function recusaResidencia(r, sensivel, noBr, nomeModelo) {
+    if (noBr || r === 'livre' || (r === 'sensivel' && !sensivel))
+        return null;
+    return r === 'tudo'
+        ? `O órgão exige tratamento no Brasil para todas as chamadas de IA, e ${nomeModelo} não tem tratamento declarado no Brasil.`
+        : `Esta tarefa usa documento restrito ou registro com sigilo, e o órgão exige tratamento no Brasil nesses casos: ${nomeModelo} não tem tratamento declarado no Brasil. Configure um modelo com tratamento no Brasil.`;
+}
 exports.CAPACIDADES = ['texto', 'imagem', 'audio', 'video', 'embedding'];
 /** Dono da configuração da plataforma em labConfig/labChaves (id de órgão nunca começa com "_"). */
 exports.DONO_PLATAFORMA = '_plataforma';
@@ -413,6 +483,9 @@ function limparModelo(m) {
         out.cache_escrita = ce;
     if (m.nivel === 'rapido' || m.nivel === 'equilibrado' || m.nivel === 'premium')
         out.nivel = m.nivel;
+    // B3: preço em reais vale como veio; o país (`pais`) não vem da tela: só do cadastro (paisDoCadastro).
+    if (m.moeda === 'BRL')
+        out.moeda = 'BRL';
     return out;
 }
 const capsDoNome = (id) => (/embed/i.test(id) ? ['embedding'] : ['texto']);
@@ -487,6 +560,12 @@ const custoUsd = (m, tokensEntrada, tokensSaida, cache = {}) => {
     return (e * tokensEntrada + (m.saida || 0) * tokensSaida + leitura * (cache.leitura || 0) + escrita * (cache.escrita || 0)) / 1e6;
 };
 exports.custoUsd = custoUsd;
+/** B3: custo em R$ (preço do catálogo em US$ vezes a cotação, ou já em reais quando `moeda` é BRL). */
+const custoBrl = (m, tokensEntrada, tokensSaida, cotacao, cache = {}) => (0, exports.custoUsd)(m, tokensEntrada, tokensSaida, cache) * (m.moeda === 'BRL' ? 1 : cotacao);
+exports.custoBrl = custoBrl;
+/** B3: o modelo do cadastro (com `pais`), se existir; o catálogo do órgão não declara país. */
+const modeloDoCadastro = (prov, id) => { var _a; return (_a = exports.PROVEDORES[prov]) === null || _a === void 0 ? void 0 : _a.modelos.find((m) => m.id === id); };
+exports.modeloDoCadastro = modeloDoCadastro;
 const partesSP = (d) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(d).map((p) => [p.type, p.value]));
 /** Mês de referência do orçamento, no horário de Brasília: "2026-12". */

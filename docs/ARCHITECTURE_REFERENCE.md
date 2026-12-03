@@ -218,6 +218,8 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Tratamento no Brasil (B3): `TRATAMENTO`, `noBrasil` e `recusaResidencia` em `shared/labProvedores.ts`; a regra roda em
+`preparar` (`motor.ts`), que lança `RecusaResidencia`; quem chama marca `sensivel` (assistente, análise, vetores, reordenação).
 
 Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as
