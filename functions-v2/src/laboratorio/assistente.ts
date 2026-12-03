@@ -315,7 +315,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const eu = pessoaDe(uid, vinculo!, nome);
         const leitor = acervoLigado ? leitorDoAcervo(db, orgId, vinculo!, eu, {}) : null;
         // Etapa 9: o perfil da conversa diz quais agentes, skills, pipelines e ferramentas valem.
-        const R = P.resolverPerfil(perso, turno.perfil);
+        // C6: perfil restrito a unidades ou pessoas só vale para quem está nelas; os outros caem no padrão.
+        const R = P.resolverPerfil(perso, turno.perfil, perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : undefined);
+        if (turno.perfil && R.perfil && R.perfil.id !== turno.perfil) await ev('aviso', `O perfil escolhido não está disponível para você; usei o perfil ${R.perfil.nome}.`);
         const podeBuscar = !!leitor && R.ferramentas.includes('acervo_buscar');
         const podeLer = !!leitor && R.ferramentas.includes('acervo_ler');
         const notas: Array<{ de: string; texto: string }> = [];
@@ -964,11 +966,14 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 pronto: A.pronto(cfg),
                 acervo: labDoOrgao(org).acervo.ativo,
                 // Etapa 9: perfis e pipelines que a pessoa escolhe na conversa (só nome e descrição).
-                ...(() => {
-                    const perfis = perso.perfis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
-                    const pipelines = Object.fromEntries((perso.perfis.length ? perso.perfis : [null]).map((f) => [f?.id || '', P.resolverPerfil(perso, f?.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
+                ...(await (async () => {
+                    // C6: só os perfis que esta pessoa vê (por unidade ou pessoa).
+                    const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : null;
+                    const vis = perso.perfis.filter((f) => P.perfilVisivel(f, quem));
+                    const perfis = vis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
+                    const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [f?.id || '', P.resolverPerfil(perso, f?.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
                     return { perfis, pipelines };
-                })(),
+                })()),
                 // Etapa 11: ações que esta pessoa pode comandar agora (a tela mostra o modo só se houver alguma).
                 acoes: await (async () => {
                     if (!usar) return [];
@@ -1055,8 +1060,11 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 const bib = await lerBiblioteca();
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
                 const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
-                const ativos = await gruposAtivos(db, org);
+                const [ativos, membros, uns] = await Promise.all([gruposAtivos(db, org), membrosDo(db, orgId), db.collection('secUnidades').where('organization_id', '==', orgId).get()]);
                 return {
+                    // C6: para "Quem vê" do perfil (nome e uid; nunca e-mail).
+                    membros: membros.sort((a, b) => a.nome.localeCompare(b.nome)),
+                    unidades: uns.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome)),
                     perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id], ...((F.GRUPOS as readonly string[]).includes(id) && !ativos[id as F.Grupo] ? { desligado: true } : {}) })),

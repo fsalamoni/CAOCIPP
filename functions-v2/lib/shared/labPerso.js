@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
+exports.perfilVisivel = perfilVisivel;
 exports.resolverPerfil = resolverPerfil;
 exports.passoRoda = passoRoda;
 exports.gruposDePassos = gruposDePassos;
@@ -43,6 +44,7 @@ const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item';
 exports.slug = slug;
+const idsDoc = (v, max = 30) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x)).filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, max);
 const ids = (v, max = 40) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x)).filter((x) => ID_RE.test(x)))].slice(0, max);
 const escolhas = (v) => (Array.isArray(v) ? v : [])
     .map((e) => ({ provedor: linha(e === null || e === void 0 ? void 0 : e.provedor, 40), modelo: linha(e === null || e === void 0 ? void 0 : e.modelo, 200) }))
@@ -88,6 +90,7 @@ function persoDe(s) {
     const perfis = (Array.isArray(s === null || s === void 0 ? void 0 : s.perfis) ? s.perfis : []).slice(0, exports.LIMITES.perfis).map((f) => ({
         id: idDe(f === null || f === void 0 ? void 0 : f.id, linha(f === null || f === void 0 ? void 0 : f.nome, 60), u.f), nome: linha(f === null || f === void 0 ? void 0 : f.nome, 60), descricao: linha(f === null || f === void 0 ? void 0 : f.descricao, 300),
         agentes: ids(f === null || f === void 0 ? void 0 : f.agentes), skills: ids(f === null || f === void 0 ? void 0 : f.skills), pipelines: ids(f === null || f === void 0 ? void 0 : f.pipelines), ferramentas: ferramentas(f === null || f === void 0 ? void 0 : f.ferramentas), padrao: (f === null || f === void 0 ? void 0 : f.padrao) === true,
+        unidades: idsDoc(f === null || f === void 0 ? void 0 : f.unidades), pessoas: idsDoc(f === null || f === void 0 ? void 0 : f.pessoas),
     }));
     return { agentes, skills, pipelines, perfis };
 }
@@ -164,13 +167,31 @@ function persoLimpa(pedido, modelos) {
     }
     if (p.perfis.filter((f) => f.padrao).length > 1)
         throw new InvalidoPerso('Só um perfil pode ser o padrão.');
+    // C6: o padrão vale para todos (é o que sobra a quem não vê nenhum outro perfil).
+    const restrito = (f) => f.unidades.length > 0 || f.pessoas.length > 0;
+    if (p.perfis.some((f) => f.padrao && restrito(f)))
+        throw new InvalidoPerso('O perfil padrão vale para todos: tire as unidades e pessoas dele ou escolha outro perfil como padrão.');
+    if (p.perfis.length && p.perfis.every(restrito))
+        throw new InvalidoPerso('Deixe ao menos um perfil para todos (o padrão).');
     if (p.perfis.length && !p.perfis.some((f) => f.padrao))
-        p.perfis[0].padrao = true;
+        p.perfis.find((f) => !restrito(f)).padrao = true;
     return p;
 }
-/** O que vale num turno: o perfil escolhido (ou o padrão) com os itens ativos. Sem perfis, tudo o que está ativo. */
-function resolverPerfil(p, perfilId) {
-    const f = p.perfis.find((x) => x.id === perfilId) || p.perfis.find((x) => x.padrao) || null;
+function perfilVisivel(f, quem) {
+    var _a, _b;
+    if (!((_a = f.unidades) === null || _a === void 0 ? void 0 : _a.length) && !((_b = f.pessoas) === null || _b === void 0 ? void 0 : _b.length))
+        return true;
+    if (!quem)
+        return false;
+    return f.pessoas.includes(quem.uid) || f.unidades.some((u) => quem.unidades.includes(u));
+}
+/**
+ * O que vale num turno: o perfil escolhido (ou o padrão) com os itens ativos. Sem perfis, tudo o que está ativo.
+ * C6: com `quem`, perfil que a pessoa não vê não vale (cai no padrão, que é para todos).
+ */
+function resolverPerfil(p, perfilId, quem) {
+    const vis = quem ? p.perfis.filter((x) => perfilVisivel(x, quem)) : p.perfis;
+    const f = vis.find((x) => x.id === perfilId) || p.perfis.find((x) => x.padrao) || null;
     const ativos = (l, so) => l.filter((x) => x.ativo && (!so || so.includes(x.id)));
     return {
         perfil: f,
@@ -335,7 +356,7 @@ exports.FORMATO_PACOTE = 'sigo-laboratorio-pacote';
 function pacoteDe(p, origem) {
     return {
         formato: exports.FORMATO_PACOTE, versao: 1, origem: linha(origem, 120), gerado_em: new Date().toISOString(),
-        agentes: p.agentes.map((a) => (Object.assign(Object.assign({}, a), { modelos: [] }))), skills: p.skills.map((s) => (Object.assign(Object.assign({}, s), { referencias: [] }))), pipelines: p.pipelines, perfis: p.perfis.map((f) => (Object.assign(Object.assign({}, f), { padrao: false }))),
+        agentes: p.agentes.map((a) => (Object.assign(Object.assign({}, a), { modelos: [] }))), skills: p.skills.map((s) => (Object.assign(Object.assign({}, s), { referencias: [] }))), pipelines: p.pipelines, perfis: p.perfis.map((f) => (Object.assign(Object.assign({}, f), { padrao: false, unidades: [], pessoas: [] }))),
     };
 }
 /**
@@ -368,7 +389,7 @@ function juntarPacote(atual, pacote, opcoes = {}) {
     novo.agentes.forEach((a) => { a.skills = a.skills.map((s) => ms[s] || s); a.modelos = []; a.ativo = ativo; });
     novo.skills.forEach((s) => { s.referencias = []; s.ativo = ativo; });
     novo.pipelines.forEach((x) => { x.ativo = ativo; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
-    novo.perfis.forEach((f) => { f.padrao = false; f.agentes = f.agentes.map((a) => ma[a] || a); f.skills = f.skills.map((s) => ms[s] || s); f.pipelines = f.pipelines.map((x) => mp[x] || x); });
+    novo.perfis.forEach((f) => { f.padrao = false; f.unidades = []; f.pessoas = []; f.agentes = f.agentes.map((a) => ma[a] || a); f.skills = f.skills.map((s) => ms[s] || s); f.pipelines = f.pipelines.map((x) => mp[x] || x); });
     const perso = {
         agentes: [...atual.agentes, ...novo.agentes], skills: [...atual.skills, ...novo.skills],
         pipelines: [...atual.pipelines, ...novo.pipelines], perfis: [...atual.perfis, ...novo.perfis],
@@ -376,7 +397,7 @@ function juntarPacote(atual, pacote, opcoes = {}) {
     if (!atual.perfis.length && novo.perfis.length && !perso.perfis.some((f) => f.id === exports.PERFIL_TUDO)) {
         perso.perfis.unshift({
             id: exports.PERFIL_TUDO, nome: 'Tudo do órgão', descricao: 'Todos os agentes, skills e pipelines do órgão (criado ao instalar o primeiro perfil, para nada deixar de valer).',
-            agentes: perso.agentes.map((x) => x.id), skills: perso.skills.map((x) => x.id), pipelines: perso.pipelines.map((x) => x.id), ferramentas: [...exports.FERRAMENTAS], padrao: true,
+            agentes: perso.agentes.map((x) => x.id), skills: perso.skills.map((x) => x.id), pipelines: perso.pipelines.map((x) => x.id), ferramentas: [...exports.FERRAMENTAS], padrao: true, unidades: [], pessoas: [],
         });
     }
     persoLimpa(perso, null); // só confere limites e referências (não muda `perso`)

@@ -41,7 +41,7 @@ B5, otimização automática das instruções com teto em reais, **no ar** (seç
 (seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
 **Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
-com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30); C4, avaliação do roteamento, **no ar** (seção 6.31).
+com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30); C4, avaliação do roteamento, **no ar** (seção 6.31); C5, matriz com o OWASP para aplicações agênticas, **no ar** (seção 6.32); C6, perfis por lotação ou pessoa, **no ar** (seção 6.33).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -770,8 +770,7 @@ ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado
 `assistente:agente:{id}`; conta no orçamento e no teto do esforço. Usar exige *Usar o assistente*; configurar exige
 *Configurar o Laboratório*.
 
-**Limites conhecidos:** sem temperatura por agente; perfis não
-são restritos por pessoa ou lotação (todos com *Usar o assistente* veem todos); agentes e passos de pipeline usam só as
+**Limites conhecidos:** sem temperatura por agente; perfil restrito por lotação ou pessoa está na seção 6.33; agentes e passos de pipeline usam só as
 ferramentas do acervo (as dos módulos e as ações são do orquestrador, seções 6.13 e 6.14); condição de passo e revisão final do pipeline estão na seção 6.30; o protocolo com os modelos é texto em JSON,
 e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem). A8: o gerador não testa as
 instruções que propõe (isso fica com o conjunto de avaliação, parte seguinte do A8).
@@ -1272,7 +1271,7 @@ por isso o mínimo é 85% e o padrão 95%. Respostas sem fonte são reaproveitad
 
 ### 6.27 Matriz de conformidade (aprimoramento B7)
 
-Em **Governança**, a seção **Matriz de conformidade** confere a configuração em vigor do órgão com 14 requisitos e diz,
+Em **Governança**, a seção **Matriz de conformidade** confere a configuração em vigor do órgão com 24 requisitos (14 desde o B7 e 10 agênticos do C5, seção 6.32) e diz,
 para cada um, a situação (**Atende**, **Atende em parte**, **Não atende**), o que o sistema mostra e o que fazer.
 
 | Referência | O que confere |
@@ -1380,6 +1379,39 @@ Nota fora do formato (modelo fraco) continua valendo: vira achados, sem confian�
 - Serve para ajustar descrições de agentes, skills e pipelines (é delas que o orquestrador escolhe) e conferir, depois,
   se a escolha melhorou. Limite: a otimização automática (seção 6.10, B5) mexe só nas instruções do assistente; ela não
   reescreve agentes nem skills.
+
+### 6.32 Matriz com o OWASP para aplicações agênticas (aprimoramento C5)
+
+A matriz de conformidade (seção 6.27) ganhou os 10 itens do **OWASP Top 10 para aplicações agênticas (2026)**, aplicados
+ao orquestrador, aos agentes, às skills e aos pipelines:
+
+| Referência | O que confere | Quando fica "Atende em parte" |
+|---|---|---|
+| ASI01 Sequestro do objetivo | conteúdo lido é material, nunca ordem; contexto isolado por agente (6.29) | — |
+| ASI02 Uso indevido de ferramentas | agentes só leem o acervo; ações são propostas confirmadas | há ação sem confirmação |
+| ASI03 Identidade e privilégio | acesso de quem pergunta; ação automática em nome de pessoa responsável | — |
+| ASI04 Cadeia de suprimentos | agentes, skills e pipelines são configuração do órgão; nada é baixado na hora | há conector ligado |
+| ASI05 Execução de código | o assistente não executa código | — |
+| ASI06 Memória e contexto | memória só com aprovação; cache confere acesso e versão das fontes | — |
+| ASI07 Comunicação entre agentes | só dentro do servidor, pelo orquestrador, como material resumido | — |
+| ASI08 Falhas em cascata | teto por resposta, limite de rodadas, uma reescrita, botão parar | sem orçamento mensal |
+| ASI09 Confiança da pessoa | fontes, trilha, confiança dos agentes, citação sem apoio marcada | conferência sem IA |
+| ASI10 Agentes fora de controle | registro por agente, desligar na hora, avaliação da rota (6.31) | — |
+
+O cabeçalho da matriz baixada cita, como comparação, normas de IA de outros ramos do MP (Resolução Conjunta PGJ/CGMP
+6/2025 do MPMG e Recomendação CMPF 1/2026 do MPF), com a ressalva de conferir vigência e redação. Não foi encontrada
+resolução do CNMP sobre IA até 03/12/2026; quando houver, ela entra como item da matriz.
+
+### 6.33 Perfis por lotação ou pessoa (aprimoramento C6)
+
+- No editor de perfil (Agentes e skills > Perfis), **Quem vê este perfil**: unidades (lotação, de Estrutura e equipes) e
+  pessoas do órgão. Sem nada marcado, todos veem (como antes). Marcado, só quem está numa das unidades ou foi escolhido
+  vê o perfil na conversa e pode usá-lo. A lista mostra o selo *Restrito*.
+- O **perfil padrão é sempre para todos**: o servidor recusa padrão restrito e exige ao menos um perfil aberto. Quem
+  não vê o perfil pedido (por exemplo, numa conversa antiga ou depois de mudar de unidade) cai no padrão, com aviso na
+  trilha. Ação automática segue a pessoa responsável; a avaliação, quem a roda.
+- A conferência é no servidor, a cada pergunta (unidades ativas em que a pessoa é membro). Pacote e biblioteca levam o
+  perfil sem unidades e pessoas, que são do órgão.
 
 ## 7. Piloto
 

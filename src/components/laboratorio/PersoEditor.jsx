@@ -14,16 +14,16 @@ const AJUDA = 'text-xs text-slate-500 dark:text-slate-400';
 const BASE = [{ id: 'redator', nome: 'Redator (padrão)' }, { id: 'pesquisador', nome: 'Pesquisador do acervo (padrão)' }];
 
 const TIPOS = {
-    perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false }) },
+    perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false, unidades: [], pessoas: [] }) },
     agentes: { nome: 'Agente', plural: 'Agentes', icone: Bot, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelos: [], ferramentas: [], skills: [], ativo: true }) },
     skills: { nome: 'Skill', plural: 'Skills', icone: BookOpenCheck, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelo_saida: '', referencias: [], ativo: true }) },
     pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', revisar: false, passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },
 };
 
-const Marcar = ({ itens, valor, mudar, rotulo }) => (
+const Marcar = ({ itens, valor, mudar, rotulo, vazio = 'Nenhum item cadastrado.' }) => (
     <fieldset className="space-y-1">
         <legend className={ROT}>{rotulo}</legend>
-        {!itens.length && <p className={AJUDA}>Nenhum item cadastrado.</p>}
+        {!itens.length && <p className={AJUDA}>{vazio}</p>}
         <ul className="grid gap-1 sm:grid-cols-2">
             {itens.map((x) => (
                 <li key={x.id}><label className="flex items-center gap-2 text-sm text-slate-800 dark:text-slate-100">
@@ -43,7 +43,7 @@ const Marcar = ({ itens, valor, mudar, rotulo }) => (
 /** C3: condições de passo (mesmas de NOME_CONDICAO no servidor). */
 const CONDICOES = { sempre: 'Sempre roda', contem: 'Só se a saída do passo tiver o texto', nao_contem: 'Só se a saída do passo não tiver o texto', confianca_baixa: 'Só se o passo vier com confiança baixa' };
 
-export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null, baixarSkill = null }) {
+export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null, baixarSkill = null, quem = null }) {
     const [aberto, setAberto] = useState(null); // { tipo, i (índice ou -1), v }
     // A8: proposta do gerador de instruções, mostrada para revisão antes de entrar no formulário.
     const [proposta, setProposta] = useState(null);
@@ -101,6 +101,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 <span className="min-w-0 flex-1">
                                     <span className="font-medium text-slate-900 dark:text-white">{x.nome || '(sem nome)'}</span>
                                     {x.padrao && <Badge variant="secondary" className="ml-2">Padrão</Badge>}
+                                    {(x.unidades?.length > 0 || x.pessoas?.length > 0) && <Badge variant="outline" className="ml-2">Restrito</Badge>}
                                     {x.ativo === false && <Badge variant="outline" className="ml-2">Desligado</Badge>}
                                     {tipo === 'agentes' && !plataforma && !x.modelos?.length && <Badge variant="outline" className="ml-2">Usa os modelos do orquestrador</Badge>}
                                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{x.descricao || (tipo === 'pipelines' ? `${x.passos.length} passo(s)` : '')}</span>
@@ -265,6 +266,14 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 <Marcar rotulo="Skills" itens={perso.skills.filter((s) => s.id)} valor={v.skills} mudar={(x) => set('skills', x)} />
                                 <Marcar rotulo="Pipelines" itens={perso.pipelines.filter((p) => p.id)} valor={v.pipelines} mudar={(x) => set('pipelines', x)} />
                                 <p className={AJUDA}>Itens criados agora aparecem aqui depois de salvar.</p>
+                                {quem && (
+                                    <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700" id="perfil-quem">
+                                        <p className={ROT}>Quem vê este perfil</p>
+                                        <p className={AJUDA}>Sem nada marcado, todos do órgão veem. Marcando unidades ou pessoas, só elas veem e escolhem este perfil na conversa. O perfil padrão é sempre para todos.</p>
+                                        <Marcar rotulo="Unidades (lotação)" vazio="Nenhuma unidade ativa em Estrutura e equipes." itens={quem.unidades || []} valor={v.unidades || []} mudar={(x) => set('unidades', x)} />
+                                        <Marcar rotulo="Pessoas" itens={(quem.membros || []).map((m) => ({ id: m.uid, nome: m.nome }))} valor={v.pessoas || []} mudar={(x) => set('pessoas', x)} />
+                                    </div>
+                                )}
                             </>)}
                         </div>
                         <DialogFooter>
