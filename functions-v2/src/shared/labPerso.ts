@@ -20,7 +20,7 @@ export const NOME_FERRAMENTA: Record<Ferramenta, string> = {
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
 
-export const LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
+export const LIMITES = { agentes: 30, skills: 50, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
 
 /** E4: `temperatura` (0 a 1) é opcional; null usa a do motor (0,3). Baixa para extrair e conferir; mais alta para redigir. */
 export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean; temperatura: number | null }

@@ -67,3 +67,14 @@ test('E5: a nota do crítico não passa do pior eixo crítico (fidelidade e cita
     assert.equal(A.lerNota('{"problemas":["x"]}'), null);
     assert.ok(A.SISTEMA_CRITICO.includes('"eixos"'));
 });
+
+test('E6: tese limpa — título e texto obrigatórios, tamanho limitado e nome de arquivo seguro', () => {
+    const AC = require('../lib/shared/labAcervo');
+    const texto = 'Aplica-se quando o aditivo supera o limite legal de acréscimo do contrato.';
+    const t = AC.teseLimpa('  Aditivo: acima do   limite/25%? ', `${texto}\r\n`);
+    assert.deepEqual(t, { titulo: 'Aditivo: acima do limite/25%?', nome_arquivo: 'Aditivo acima do limite 25%.md', md: `# Aditivo: acima do limite/25%?\n\n${texto}\n` });
+    assert.throws(() => AC.teseLimpa('Tese', texto), /título/);
+    assert.throws(() => AC.teseLimpa('Título bom', 'curto'), /curto demais/);
+    assert.throws(() => AC.teseLimpa('Título bom', 'a'.repeat(AC.MAX_TESE + 1)), /12\.000/);
+    assert.ok(AC.MIMES_ACERVO.has('text/markdown'));
+});

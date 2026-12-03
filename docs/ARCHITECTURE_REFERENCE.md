@@ -230,6 +230,9 @@ Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `perso
 caminho do pipeline direto e `conferirTexto` (`laboratorio/assistente.ts`); editor em `PersoEditor.jsx`.
 Contrato de saída (C2): `CONTRATO_SAIDA` e `anterioresNaoUsados` em `shared/labPerso.ts`; `lerNotaAgente` e `resumoNota` em
 `shared/labAssistente.ts`; uso em `rodarAgente` e `rodarPipeline` (`laboratorio/assistente.ts`).
+Banco de teses: `teseLimpa` em `shared/labAcervo.ts`; ação `tese_guardar` em `laboratorio/acervo.ts` (reusa o envio);
+`TeseDialog` em `Assistente.jsx`; coleção marcada `banco_teses` em `labColecoes`.
+
 Rodada 5 do assistente: `pseudonimizar`/`restaurar`/`restaurarParcial` em `shared/labSeguranca.ts`; `foraDoEscopo`,
 ação `perguntar` em `lerAcao`, `lerNota`/`textoNota` (eixos) e `ConfigAssistente.esclarecer`/`fora_escopo`/
 `pseudonimizar` em `shared/labAssistente.ts`; `Agente.temperatura` em `shared/labPerso.ts`; `chamarCom` em

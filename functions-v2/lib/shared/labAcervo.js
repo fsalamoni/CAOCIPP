@@ -7,7 +7,7 @@
  * parágrafo ou tabela. Markdown e texto simples saem dele na hora.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.nomeSeguro = exports.lixeiraVencida = exports.CONFIG_ACERVO_PADRAO = exports.idsLimpos = exports.etiquetasLimpas = exports.termosDaBusca = exports.normalizar = exports.paraTexto = exports.textoVazio = exports.mimeDoNome = exports.MIME_ZIP = exports.MIMES_ACERVO = exports.TIPOS_ACERVO = exports.InvalidoAcervo = void 0;
+exports.nomeSeguro = exports.lixeiraVencida = exports.CONFIG_ACERVO_PADRAO = exports.idsLimpos = exports.etiquetasLimpas = exports.MAX_TESE = exports.ETIQUETA_TESE = exports.NOME_COLECAO_TESES = exports.termosDaBusca = exports.normalizar = exports.paraTexto = exports.textoVazio = exports.mimeDoNome = exports.MIME_ZIP = exports.MIMES_ACERVO = exports.TIPOS_ACERVO = exports.InvalidoAcervo = void 0;
 exports.categoria = categoria;
 exports.paraMarkdown = paraMarkdown;
 exports.textoEmBlocos = textoEmBlocos;
@@ -16,6 +16,7 @@ exports.termosDe = termosDe;
 exports.trechoCom = trechoCom;
 exports.acessoLimpo = acessoLimpo;
 exports.podeVer = podeVer;
+exports.teseLimpa = teseLimpa;
 exports.dataLimpa = dataLimpa;
 exports.configAcervo = configAcervo;
 class InvalidoAcervo extends Error {
@@ -145,6 +146,26 @@ function podeVer(doc, p) {
     return false;
 }
 /** Etiquetas: texto curto, sem repetir, até 20. */
+/**
+ * E6: banco de teses. Uma tese é um documento de texto do acervo (coleção "Teses"): a busca, a citação, o acesso e a
+ * lixeira são os do acervo. Aqui só a limpeza do que a pessoa escreve.
+ */
+exports.NOME_COLECAO_TESES = 'Teses';
+exports.ETIQUETA_TESE = 'tese';
+exports.MAX_TESE = 12000;
+function teseLimpa(tituloBruto, textoBruto) {
+    // eslint-disable-next-line no-control-regex
+    const semControle = (v) => String(v !== null && v !== void 0 ? v : '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    const titulo = semControle(tituloBruto).replace(/\s+/g, ' ').trim().slice(0, 200);
+    const texto = semControle(textoBruto).replace(/\r\n?/g, '\n').trim();
+    if (titulo.length < 5)
+        throw new InvalidoAcervo('Dê um título à tese (ao menos 5 letras).');
+    if (texto.length < 40)
+        throw new InvalidoAcervo('O texto da tese está curto demais para ser reaproveitado.');
+    if (texto.length > exports.MAX_TESE)
+        throw new InvalidoAcervo(`A tese passa de ${exports.MAX_TESE.toLocaleString('pt-BR')} caracteres. Guarde só o entendimento, não a peça inteira.`);
+    return { titulo, nome_arquivo: `${titulo.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}.md`, md: `# ${titulo}\n\n${texto}\n` };
+}
 const etiquetasLimpas = (v) => Array.isArray(v) ? [...new Set(v.map((x) => String(x !== null && x !== void 0 ? x : '').trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean))].slice(0, 20) : [];
 exports.etiquetasLimpas = etiquetasLimpas;
 const idsLimpos = (v, max = 20) => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, max) : [];

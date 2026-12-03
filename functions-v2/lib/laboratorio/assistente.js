@@ -1145,7 +1145,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         const perso = await lerPerso(db, orgId);
         if (p.action === 'estado') {
             const cfg = await lerConfigAssistente(db, orgId);
-            return Object.assign(Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), pode: { usar, configurar }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (await (async () => {
+            return Object.assign(Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), 
+                // E6: guardar a resposta como tese no acervo pede o acervo ligado e a atribuição de enviar (ou curar).
+                pode: { usar, configurar, guardar_tese: usar && (0, laboratorio_1.labDoOrgao)(org).acervo.ativo && ((0, permissions_1.hasOrgPermission)(vinculo, 'acervo_enviar') || (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_curar')) }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (await (async () => {
                 // C6: só os perfis que esta pessoa vê (por unidade ou pessoa).
                 const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : null;
                 const vis = perso.perfis.filter((f) => P.perfilVisivel(f, quem));

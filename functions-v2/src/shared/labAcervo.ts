@@ -137,6 +137,24 @@ export function podeVer(doc: { acesso?: Acesso; enviado_por_uid?: string }, p: {
 }
 
 /** Etiquetas: texto curto, sem repetir, até 20. */
+/**
+ * E6: banco de teses. Uma tese é um documento de texto do acervo (coleção "Teses"): a busca, a citação, o acesso e a
+ * lixeira são os do acervo. Aqui só a limpeza do que a pessoa escreve.
+ */
+export const NOME_COLECAO_TESES = 'Teses';
+export const ETIQUETA_TESE = 'tese';
+export const MAX_TESE = 12_000;
+export function teseLimpa(tituloBruto: unknown, textoBruto: unknown): { titulo: string; nome_arquivo: string; md: string } {
+    // eslint-disable-next-line no-control-regex
+    const semControle = (v: unknown) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    const titulo = semControle(tituloBruto).replace(/\s+/g, ' ').trim().slice(0, 200);
+    const texto = semControle(textoBruto).replace(/\r\n?/g, '\n').trim();
+    if (titulo.length < 5) throw new InvalidoAcervo('Dê um título à tese (ao menos 5 letras).');
+    if (texto.length < 40) throw new InvalidoAcervo('O texto da tese está curto demais para ser reaproveitado.');
+    if (texto.length > MAX_TESE) throw new InvalidoAcervo(`A tese passa de ${MAX_TESE.toLocaleString('pt-BR')} caracteres. Guarde só o entendimento, não a peça inteira.`);
+    return { titulo, nome_arquivo: `${titulo.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}.md`, md: `# ${titulo}\n\n${texto}\n` };
+}
+
 export const etiquetasLimpas = (v: unknown): string[] =>
     Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean))].slice(0, 20) : [];
 

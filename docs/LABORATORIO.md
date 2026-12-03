@@ -766,7 +766,7 @@ Painel Administrativo › Laboratório › *Agentes e skills* (exige *Configurar
   é a saída do último passo. Parar, teto de custo e tempo valem entre passos.
 - **Perfil:** conjunto de agentes, skills e pipelines (e o que o orquestrador pode fazer: buscar, ler). Um é o padrão.
   Com mais de um perfil, a pessoa escolhe no assistente (*Perfil*); a trilha registra o perfil usado.
-- **Limites:** 20 agentes, 40 skills, 20 pipelines, 10 perfis; nomes e "quando usar" obrigatórios; pipeline só com
+- **Limites:** 30 agentes, 50 skills, 20 pipelines, 10 perfis; nomes e "quando usar" obrigatórios; pipeline só com
   agentes que existem; o servidor recusa o que foge disso com a mensagem do campo.
 
 **Escrever com IA (aprimoramento A8):** no editor de agente ou skill, *Escrever com IA* (sem instruções) ou *Melhorar
@@ -1365,7 +1365,7 @@ plataforma; os ids começam por `sigo-` e têm prioridade sobre um item da plata
 
 **Limites conhecidos:** os textos citam leis pela matéria e pedem conferência; não substituem a revisão de quem assina.
 Um item do kit apagado pelo órgão pode ser instalado de novo. Com o kit inteiro e muitos itens próprios, os limites
-do órgão (20 agentes, 40 skills, 20 pipelines, 10 perfis) podem barrar a instalação, com a mensagem do limite.
+do órgão (30 agentes, 50 skills, 20 pipelines, 10 perfis) podem barrar a instalação, com a mensagem do limite.
 
 ### 6.29 Contrato de saída dos agentes e contexto isolado (aprimoramento C2)
 
@@ -1560,6 +1560,68 @@ Do avaliador de qualidade do Lexio. O crítico devolve
 dois eixos críticos (**fidelidade** às fontes e **citações**): resposta bem escrita mas infiel não passa. Sem `nota`,
 vale a média dos eixos, com o mesmo limite. O formato antigo (só nota) continua aceito. A trilha mostra
 "nota 6/10 (fidelidade 6, citações 7, completude 8, clareza 9)". Nenhuma chamada a mais.
+
+### 6.42 Biblioteca do SIGO versão 3 (rodada 5, E7)
+
+Os papéis que faltavam ao orquestrador, tirados da equipe do Lexio (intérprete do pedido, arquiteto de prompts,
+refinador de tese, auditor) e do Cofrito (provas e dados), reescritos para o Ministério Público. A biblioteca passa a
+ter **22 agentes, 33 skills, 15 pipelines e 6 kits** (`VERSAO_BIBLIOTECA_SIGO = 3`). Nada muda sozinho no órgão: quem
+já instalou um kit continua com a sua cópia; os itens novos aparecem na biblioteca para copiar.
+
+| Agente novo | Quando o orquestrador o chama | Temperatura |
+|---|---|---|
+| Intérprete do pedido | Pedido longo ou misturado: vira briefing (objetivo, peça, fatos dados, o que falta, termos de busca) | 0,1 |
+| Arquiteto de instruções | Tarefa a dividir: escreve a instrução de cada passo (papel, contexto, tarefa, formato, limites, pronto quando) | padrão |
+| Analista de provas | Fato por fato: prova, força, prova contrária e diligência que falta | 0,1 |
+| Analista de dados e tabelas | Valores e séries: transcreve, mostra a conta, compara e aponta diferenças | 0 |
+| Comparador de documentos | Edital e contrato, contrato e aditivo, versões: o que mudou e a relevância | 0,1 |
+| Refinador de tese | Depois do contraditório: acolhe ou rejeita cada crítica e entrega a tese mais forte | 0,4 |
+| Auditor final | Antes de entregar: fidelidade, citações, coerência, dados pessoais, compromissos; dá o veredito | 0 |
+| Curador de teses | Extrai entendimentos reutilizáveis em fichas (título, enunciado, fundamento, quando se aplica) | 0,2 |
+
+Os 14 agentes anteriores também ganharam temperatura pelo papel (conferir e extrair em 0 a 0,2; contraditório em 0,6;
+linguagem simples em 0,5); fundamentação e planejador da peça seguem no padrão. O órgão muda no editor (6.40).
+
+**Skills novas (12):** nota técnica, informação, ata de reunião ou audiência, quadro comparativo, matriz de provas,
+roteiro de oitiva, plano de investigação, relatório de dados, ementa, ficha de tese, perguntas e respostas e briefing
+do caso. Nota técnica, ata, plano de investigação e ficha de tese têm checagem sem IA (6.34).
+
+**Pipelines novos (5):** Peça em quatro fases (entender o pedido, pesquisar, fatos e questões, fundamentar,
+contraditório, refinar a tese e redigir; 8 passos, o mais caro da biblioteca); Análise de provas; Plano de
+investigação; Relatório de dados; Nota técnica.
+
+**Kit novo:** Investigação e provas (SIGO). Os kits Geral, Contratos, Parcerias, Improbidade e Tutela coletiva receberam
+os papéis novos que lhes servem.
+
+**Limites do órgão:** subiram para **30 agentes e 50 skills** (pipelines 20 e perfis 10, como antes), para caber a
+biblioteca inteira e ainda sobrar espaço para itens próprios. O catálogo que o orquestrador lê traz só nome e "quando
+usar" dos itens ligados e do perfil da pessoa; ligar tudo de uma vez aumenta o custo de cada pergunta, por isso o
+caminho recomendado continua sendo instalar o kit da área.
+
+### 6.43 Banco de teses (rodada 5, E6)
+
+Do banco de teses do Lexio, sem estrutura nova: **uma tese é um documento de texto do Acervo**, na coleção "Teses".
+Assim a busca (palavras e sentido), a citação [N] com link, o acesso, o histórico, a lixeira e a cota já são os do
+acervo, e o assistente encontra a tese em pedidos parecidos pelo `buscar_acervo` de sempre.
+
+- **Tela:** abaixo de uma resposta concluída, "Guardar tese" abre o texto para a pessoa rever (título e texto; a tela
+  pede para tirar nomes, números de processo e dados do caso) e salva. Não aparece em conversa compartilhada (leitura),
+  na janela compacta do Agente na tela, em pergunta de esclarecimento nem em resposta fora do escopo.
+- **Servidor:** `laboratorioAcervo`, ação `tese_guardar` `{titulo, texto, fontes?}`. `teseLimpa` (`shared/labAcervo.ts`)
+  exige título de 5 a 200 caracteres e texto de 40 a 12.000; o conteúdo vira `# título` + texto em Markdown e segue o
+  caminho do envio comum (cota, repetido por hash, histórico, fila automática da IA). O documento recebe a etiqueta
+  `tese` e a coleção marcada `banco_teses: true` em `labColecoes`, criada na primeira tese (com auditoria) e única por
+  órgão; o curador pode renomeá-la.
+- **Quem pode:** quem tem "Enviar ao acervo" ou "Curar o acervo", com o Acervo ligado (`estado.pode.guardar_tese`).
+  Quem só usa o assistente não vê o botão e o servidor recusa.
+- **Sigilo:** `fontes` são os documentos do acervo citados na resposta. Se algum tem acesso restrito, a tese nasce com
+  acesso **restrito** (quem guardou e quem cura o acervo) e a tela avisa; sem isso, vale o acesso padrão do órgão. A
+  pessoa já vê essas fontes e já pode enviar arquivos: a regra evita o vazamento por descuido, não substitui a revisão.
+- **Extração assistida:** o agente "Curador de teses" e a skill "Ficha de tese" (6.42) produzem a ficha no formato do
+  banco; a pessoa revisa e guarda. Nada é guardado sozinho (D6).
+
+**Ficou de fora:** tela própria de teses (a coleção "Teses" do Acervo já lista, busca, edita e exclui); aviso de tese
+parecida por sentido (só o texto idêntico é barrado); contagem de uso por tese.
 
 ## 7. Piloto
 

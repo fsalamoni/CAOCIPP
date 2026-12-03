@@ -30,7 +30,7 @@ test('persoLimpa: ids, referências, padrão e validação', () => {
     assert.throws(() => P.persoLimpa({ ...base(), pipelines: [{ nome: 'X', passos: [] }] }, cat), /ao menos um passo/);
     assert.throws(() => P.persoLimpa({ ...base(), skills: [{ nome: '<b>', descricao: 'a', instrucoes: 'b' }] }, cat), /só texto/);
     assert.throws(() => P.persoLimpa({ ...base(), perfis: [{ nome: 'a', padrao: true }, { nome: 'b', padrao: true }] }, cat), /Só um perfil/);
-    assert.throws(() => P.persoLimpa({ agentes: new Array(21).fill(base().agentes[0]) }, cat), /Limite/);
+    assert.throws(() => P.persoLimpa({ agentes: new Array(P.LIMITES.agentes + 1).fill(base().agentes[0]) }, cat), /Limite/);
     const bib = P.persoLimpa(base(), null);
     assert.deepEqual([bib.agentes[0].modelos, bib.skills[0].referencias], [[], []], 'biblioteca sem modelos nem documentos');
 });

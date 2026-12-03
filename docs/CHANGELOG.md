@@ -12,6 +12,19 @@ cada mudança está nas mensagens de commit (`git log`).
   bases, coleções, estilo, profundidade e tetos, com o diagnóstico do que falta. Ver
   [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md).
 
+### 03/12/2026 — Laboratório, rodada 5 (parte 3): banco de teses
+- "Guardar tese" abaixo da resposta do assistente: a pessoa revê o texto e ele vira um documento do Acervo, na coleção
+  Teses, que o assistente passa a encontrar e citar. Pede "Enviar ao acervo"; resposta que usou documento restrito
+  gera tese de acesso restrito. Detalhes em LABORATORIO.md, 6.43.
+
+### 03/12/2026 — Laboratório, rodada 5 (parte 2): biblioteca do SIGO versão 3
+- 8 agentes novos para o orquestrador (intérprete do pedido, arquiteto de instruções, analista de provas, analista de
+  dados, comparador de documentos, refinador de tese, auditor final e curador de teses), 12 skills (nota técnica,
+  informação, ata, quadro comparativo, matriz de provas, roteiro de oitiva, plano de investigação, relatório de dados,
+  ementa, ficha de tese, perguntas e respostas, briefing do caso), 5 pipelines e o kit Investigação e provas.
+- Todo agente da biblioteca vem com a temperatura do seu papel. Limites do órgão: 30 agentes e 50 skills.
+  Detalhes em LABORATORIO.md, 6.42.
+
 ### 03/12/2026 — Laboratório, rodada 5 (parte 1): economia e proteção do assistente
 - O assistente pode perguntar antes de pesquisar um pedido ambíguo, com opções em botões (uma chamada pequena em vez de
   uma resposta inteira errada); o órgão pode desligar.
