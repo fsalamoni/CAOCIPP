@@ -733,6 +733,12 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 8 (agente na tela):** salvar a aparência exige `configure_laboratorio` (`agente_salvar`, auditado
+  `LABORATORIO_AGENTE_SALVO`); a aparência vai à tela só pelo `estado` (membro ativo), `labConfig` continua sem regra.
+  Imagens: só PNG, JPEG ou WebP (SVG recusado, pode levar script), até 220 KB, relidas pelo `sharp` com limite de pixels e
+  regravadas como WebP de até 256 px; balão só texto, sem `<` `>`. O contexto da tela é só referência (módulo conhecido,
+  id seguro, rótulo limpo); o conteúdo do registro vem do acervo e passa pela mesma conferência de acesso da busca. As
+  preferências da pessoa (posição, conversa, esconder) ficam no `localStorage`, sem dado do órgão.
 - **Etapa 7 (assistente):** `laboratorioConversa` exige vínculo ativo, Laboratório e Assistente ligados e
   `laboratorio_usar` (configurar: `configure_laboratorio`, auditado). Cada conversa é da dona: o servidor confere `uid` e
   órgão em toda ação, e a regra nova de `labConversas` (com `turnos` e `eventos`) só deixa a dona ler, e só enquanto

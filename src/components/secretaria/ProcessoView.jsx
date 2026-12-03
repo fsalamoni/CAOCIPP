@@ -63,6 +63,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import SalaAudiencia from './SalaAudiencia';
 import DisputaPrecos from './DisputaPrecos';
 import { audienciasParaSala } from '@/lib/audienciaSala';
+import { useMarcarContextoTela } from '@/lib/contextoTela';
 
 const MAX_MB = MAX_ENVIO_MB;
 const folhas = (d) => (d.folha_inicial ? (d.folha_final > d.folha_inicial ? `fls. ${d.folha_inicial}–${d.folha_final}` : `fl. ${d.folha_inicial}`) : null);
@@ -96,6 +97,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar, rotuloVo
     const eventosRef = useRef(null);
 
     const p = q.data?.processo;
+    useMarcarContextoTela('pe', p ? procId : null, p ? `Processo eletrônico ${p.numero || ''}`.trim() : '');
     const posse = q.data?.posse;
     const julgador = q.data?.leitura_julgador === true;
     const arquivado = p?.status === 'arquivado';

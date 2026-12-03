@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 8: agente na tela
+- Personagem flutuante nas páginas do órgão e do Processo Eletrônico que abre o assistente num painel arrastável e
+  redimensionável (Alt+L abre e fecha, Esc fecha), com a lista de conversas e *Abrir em tela cheia*.
+- Contexto da tela: o último processo eletrônico, consulta, expediente ou parceria aberto vira o selo *Contexto: …*; o
+  servidor põe os itens do acervo daquele registro (fontes internas, com o acesso de quem pergunta) como fontes iniciais.
+- Painel Administrativo › Laboratório › Agente na tela: formato, cor (contraste conferido), tamanho, canto, animação,
+  balão de saudação, páginas e imagens por estado (reduzidas no servidor para WebP), com prévia ao vivo.
+- Banco: `labConfig.agente_tela` e `contexto` no turno. Nenhuma regra nova, nenhuma migração.
+
 ### 02/12/2026 — Laboratório, etapa 7: assistente
 - Aba Assistente no Laboratório: conversas da própria pessoa, trilha ao vivo, esforço por pergunta, parar, anexos de
   texto e imagem, citações que abrem o documento do acervo na página, útil/não útil e exportar em Markdown.

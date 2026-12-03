@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Bot, BookOpen, Check, Circle, FlaskConical, Loader2, PanelRightOpen, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -7,6 +8,8 @@ import { useBranding } from '@/lib/BrandingContext';
 import { hasOrgPermission } from '@/constants/orgPermissions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SeloPiloto, Situacao, useLabEstado } from './comum';
+import { MostrarAgenteEscondido } from './AgenteNaTela';
+import { useAuth } from '@/lib/FirebaseAuthContext';
 
 const Acervo = lazy(() => import('./Acervo'));
 const Assistente = lazy(() => import('./Assistente'));
@@ -18,6 +21,10 @@ const Assistente = lazy(() => import('./Assistente'));
 export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     const { nome, acervo: nomeAcervo } = useBranding().modulos.laboratorio;
     const q = useLabEstado(organization?.id);
+    const { user } = useAuth();
+    // "Abrir em tela cheia" do Agente na tela chega com ?conversa=ID.
+    const [params] = useSearchParams();
+    const conversaUrl = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('conversa') || '') ? params.get('conversa') : null;
     const podeConfigurar = hasOrgPermission(membership, 'configure_laboratorio');
 
     if (q.isLoading) {
@@ -115,7 +122,8 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                     </TabsList>
                     {assistenteAberto && (
                         <TabsContent value="assistente">
-                            <Suspense fallback={carregando}><Assistente organization={organization} /></Suspense>
+                            {lab.agente_tela.ativo && user?.uid && <div className="mb-2"><MostrarAgenteEscondido orgId={organization.id} uid={user.uid} /></div>}
+                            <Suspense fallback={carregando}><Assistente organization={organization} conversaInicial={conversaUrl} /></Suspense>
                         </TabsContent>
                     )}
                     {acervoAberto && (

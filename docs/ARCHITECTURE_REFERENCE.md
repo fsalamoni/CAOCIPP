@@ -186,6 +186,9 @@ regras puras em `shared/labAnalise.ts`. Busca por sentido: trechos com vetores e
 `laboratorioConversa` (assistente: `laboratorio/assistente.ts`, regras puras em `shared/labAssistente.ts`; o turno roda
 na ação `rodar` e, se largado, pela rotina do acervo; trilha em `labConversas/{c}/turnos/{t}/eventos`, que a tela ouve
 com `onSnapshot`; a busca reaproveita `leitorDoAcervo` de `laboratorio/acervo.ts`, com o acesso de quem pergunta).
+Agente na tela: `components/laboratorio/AgenteNaTela.jsx` montado no `Layout.jsx` (aparência pelo `estado` de
+`laboratorioConfig`, regras puras em `shared/labAgente.ts`), reaproveita `Assistente.jsx` no modo `compacto`; o contexto
+da tela é um store em `src/lib/contextoTela.js` marcado por `ProcessoView`, `ProcessTable`, `ExpedienteTable` e `ParceriaControl`.
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

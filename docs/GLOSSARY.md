@@ -400,6 +400,9 @@ Ordem do resultado que junta a busca por palavras e a por sentido, com os pesos 
 ### Turno (Laboratório)
 Uma pergunta e a resposta do assistente. Roda no servidor (na fila, rodando, concluído, parado, erro ou interrompido) e guarda a trilha: plano, buscas, fontes, trocas de modelo, crítica e custo.
 
+### Agente na tela (Laboratório)
+Personagem flutuante que abre o assistente num painel sobre a página, com o registro aberto como contexto. A aparência e as páginas são do órgão; posição e "esconder" são de cada pessoa, no navegador.
+
 ### Esforço (Laboratório)
 Nível escolhido a cada pergunta ao assistente (Rápido, Médio, Profundo, Pesquisa profunda): quantos passos ele dá, quanto pode gastar na pesquisa, quantas fontes traz e se o crítico confere a resposta.
 

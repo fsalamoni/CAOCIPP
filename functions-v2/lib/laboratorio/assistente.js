@@ -21,6 +21,8 @@ const ia_1 = require("./ia");
 const acervo_1 = require("./acervo");
 const acervoDados_1 = require("./acervoDados");
 const extrair_1 = require("./extrair");
+const labAgente_1 = require("../shared/labAgente");
+const labFontes_1 = require("../shared/labFontes");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -72,7 +74,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -196,6 +198,31 @@ async function executarTurno(db, convId, turnoId, ate) {
         const leituras = {};
         const vistas = new Set();
         const feitas = new Set();
+        // Contexto da tela (etapa 8): o registro aberto entra como fonte inicial, se estiver
+        // no acervo e a pessoa o vir pelo módulo de origem (mesma conferência da busca).
+        const ctx = (0, labAgente_1.contextoLimpo)(turno.contexto);
+        let perguntaComTela = pergunta;
+        if (ctx) {
+            perguntaComTela = `${pergunta}\n(A pessoa está com esta tela aberta: ${labFontes_1.NOME_FONTE[ctx.modulo]}, ${ctx.rotulo}.)`;
+            let doRegistro = [];
+            if (leitor) {
+                const snap = await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId)
+                    .where('fonte.modulo', '==', ctx.modulo).where('fonte.registro_id', '==', ctx.id).limit(30).get();
+                const vivos = snap.docs.map((x) => ({ id: x.id, d: x.data() })).filter((x) => !x.d.excluido);
+                await leitor.conferirFontes(vivos);
+                doRegistro = vivos.filter((x) => leitor.ve(x.id, x.d)).slice(0, esf.fontes);
+            }
+            for (const { id, d } of doRegistro) {
+                vistas.add(`${id}:0`);
+                fontes.push({
+                    n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0,
+                    trecho: String(((_b = d.ementa) === null || _b === void 0 ? void 0 : _b.assunto) || d.descricao || '').slice(0, 1200), rotulo: ((_c = d.fonte) === null || _c === void 0 ? void 0 : _c.rotulo) || null,
+                });
+            }
+            await ev('contexto', doRegistro.length
+                ? `Tela aberta: ${ctx.rotulo}. ${doRegistro.length} documento(s) dele no acervo entraram como fonte: ${fontes.map((f) => `[${f.n}] ${f.titulo}`).join('; ')}.`
+                : `Tela aberta: ${ctx.rotulo}. O registro não está no acervo (ou você não o vê por lá): respondi sem o conteúdo dele.`);
+        }
         await ev('entendimento', `Pedido recebido. Esforço: ${A.NOME_ESFORCO[esforcoId]} (até ${esf.iteracoes} passos e ${brl(esf.teto_brl)} na pesquisa).`);
         const marcarPasso = async (passo) => {
             if (!passo || !plano.length)
@@ -217,7 +244,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 break;
             }
             const estado = A.estadoParaOrquestrador({
-                pergunta, historico, plano: plano.map((p) => p.texto), buscas, fontes,
+                pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes,
                 lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes,
             });
             const sistema = A.sistemaOrquestrador({ nome: cfg.identidade.nome, acervo: !!leitor, anexos: anexos.length + imagens.length });
@@ -267,7 +294,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 for (const it of r.itens) {
                     if (novas >= esf.fontes)
                         break;
-                    const t = (_b = it.achado) === null || _b === void 0 ? void 0 : _b.trecho;
+                    const t = (_d = it.achado) === null || _d === void 0 ? void 0 : _d.trecho;
                     const chave = `${it.id}:${(t === null || t === void 0 ? void 0 : t.pag_ini) || 0}`;
                     if (vistas.has(chave))
                         continue;
@@ -275,7 +302,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                     novas++;
                     fontes.push({
                         n: fontes.length + 1, doc_id: it.id, titulo: it.titulo, pag_ini: (t === null || t === void 0 ? void 0 : t.pag_ini) || 0, pag_fim: (t === null || t === void 0 ? void 0 : t.pag_fim) || 0,
-                        trecho: ((t === null || t === void 0 ? void 0 : t.texto) || it.trecho || it.ementa_assunto || it.descricao || '').slice(0, 1200), rotulo: ((_c = it.fonte) === null || _c === void 0 ? void 0 : _c.rotulo) || null,
+                        trecho: ((t === null || t === void 0 ? void 0 : t.texto) || it.trecho || it.ementa_assunto || it.descricao || '').slice(0, 1200), rotulo: ((_e = it.fonte) === null || _e === void 0 ? void 0 : _e.rotulo) || null,
                     });
                 }
                 buscas.push({ consulta: acao.consulta, achou: novas });
@@ -316,7 +343,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             await tRef.update({ plano });
         }
         await ev('redacao', fontes.length ? `Redator escrevendo com ${fontes.length} fonte(s).` : 'Redator escrevendo (sem fontes do acervo).');
-        const conteudo = `PEDIDO: ${pergunta}\n\n${A.blocoFontes(fontes, leituras, anexos)}`;
+        const conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos)}`;
         const pedidoFinal = (texto) => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
         const sistemaRedator = A.sistemaRedator(cfg.identidade);
         let resposta = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens)).trim();
@@ -469,7 +496,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 if (ATIVOS.includes(atual.status_turno))
                     throw new A.InvalidoAssistente('Espere a resposta anterior terminar (ou pare).');
                 tx.set(turnoRef, {
-                    pergunta, esforco, status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
+                    pergunta, esforco, contexto: (0, labAgente_1.contextoLimpo)(p.contexto), status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
                     criado_em: firestore_1.FieldValue.serverTimestamp(),
                 });
                 tx.update(c.ref, Object.assign({ status_turno: 'na_fila', turno_atual: turnoRef.id, turnos: firestore_1.FieldValue.increment(1), atualizada_em: firestore_1.FieldValue.serverTimestamp() }, (!atual.turnos && atual.titulo === 'Nova conversa' ? { titulo: A.tituloDaPergunta(pergunta) } : {})));

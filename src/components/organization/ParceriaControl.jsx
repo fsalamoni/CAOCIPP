@@ -16,6 +16,7 @@ import { importParceriasFromExcel, deleteParceria } from '@/services/functionsSe
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
 import { toast } from 'sonner';
 import { useAbrirDaUrl } from '@/hooks/useAbrirDaUrl';
+import { useMarcarContextoTela } from '@/lib/contextoTela';
 
 /**
  * ParceriaControl — container do módulo de Parcerias (lista + import + criar
@@ -69,6 +70,7 @@ export default function ParceriaControl({
         setDetailOpen(true);
     };
     useAbrirDaUrl({ lista: parcerias, colecao: 'parcerias', orgId: organization?.id, carregando: parceriasLoading, abrir: handleView });
+    useMarcarContextoTela('parcerias', detailOpen ? detailParceria?.id : null, detailParceria ? `Parceria ${detailParceria.pgea || detailParceria.partnership_number || ''}`.trim() : '');
 
     const handleDelete = async (p) => {
         if (!p) return;

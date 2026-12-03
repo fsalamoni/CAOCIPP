@@ -33,6 +33,7 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip";
 import { SearchX, FileX2 } from 'lucide-react';
+import { useMarcarContextoTela } from '@/lib/contextoTela';
 
 export default function ProcessTable({
   processes,
@@ -111,6 +112,7 @@ export default function ProcessTable({
   const [selectedProcess, setSelectedProcess] = useState(null);
   // Link de outro lugar (processo eletrônico, busca): ?abrir=<id> abre a ficha.
   useAbrirDaUrl({ lista: processes, colecao: 'processes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedProcess });
+  useMarcarContextoTela('consultas', selectedProcess?.id, selectedProcess ? `Consulta ${getProcessField(selectedProcess, 'process_number') || ''}`.trim() : '');
   const [isAniversarianteFilter, setIsAniversarianteFilter] = useState(false);
 
   // Ações em massa (flag `bulk_actions`): IDs selecionados na página atual.

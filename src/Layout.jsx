@@ -9,7 +9,8 @@ import { bloqueadoPorManutencao } from '@/lib/platformAvisos';
 import { AvisoPlataforma, TelaManutencao } from '@/components/AvisoPlataforma';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { orgTabUrl } from '@/lib/organizationModules';
+import { PROCESSO_ELETRONICO_TAB, laboratorioLigado, orgTabUrl } from '@/lib/organizationModules';
+import { hasOrgPermission } from '@/constants/orgPermissions';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { formatPersonName } from '@/utils/nameUtils';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 // Só carrega para quem é parte em algum processo.
 const ComunicacoesPendentes = React.lazy(() => import('@/components/secretaria/ComunicacoesPendentes'));
+const AgenteNaTela = React.lazy(() => import('@/components/laboratorio/AgenteNaTela'));
 
 const publicPages = ['Landing', 'Help', 'Terms', 'Portal', 'Disputas', 'Conferir'];
 const PAGES_WITH_MENU_WHEN_LOGGED = ['Help', 'Terms'];
@@ -57,6 +59,8 @@ function pickOrgConfig(liveOrg) {
   if (liveOrg.moduleConfig !== undefined) out.moduleConfig = liveOrg.moduleConfig;
   if (liveOrg.name !== undefined) out.name = liveOrg.name;
   if (liveOrg.secretariaConfig !== undefined) out.secretariaConfig = liveOrg.secretariaConfig;
+  // Laboratório ao vivo: ligar o Agente na tela faz o personagem aparecer sem recarregar.
+  if (liveOrg.laboratorio !== undefined) out.laboratorio = liveOrg.laboratorio;
   return out;
 }
 // Título da barra superior (desktop). Sem entrada, mostra o nome da rota.
@@ -143,6 +147,13 @@ export default function Layout({ children, currentPageName }) {
      desenhado para ele. */
   const activeOrg = isOrgPage ? organizations.find((o) => o.id === activeOrgId) : null;
   const activeOrgTabs = useOrganizationTabs(activeOrg, { role: activeOrg?.userRole, permissions: activeOrg?.userPermissions });
+  /* Agente na tela do Laboratório: o órgão ligou o Laboratório, o Assistente e o
+     Agente, e a pessoa pode usar o assistente. A aparência e as páginas vêm do servidor. */
+  const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
+  const comAgente = laboratorioOn && !!activeOrg && laboratorioLigado(activeOrg)
+    && activeOrg.laboratorio?.assistente?.ativo === true && activeOrg.laboratorio?.agente_tela?.ativo === true
+    && hasOrgPermission({ role: activeOrg.userRole, permissions: activeOrg.userPermissions }, 'laboratorio_usar');
+  const paginaAgente = currentPageName === 'ProcessoEletronico' ? PROCESSO_ELETRONICO_TAB : (searchParams.get('tab') || 'info');
 
   const handleLogout = async () => {
     await signOut();
@@ -418,6 +429,11 @@ export default function Layout({ children, currentPageName }) {
           )}
           {children}
         </main>
+        {comAgente && user?.uid && (
+          <React.Suspense fallback={null}>
+            <AgenteNaTela key={activeOrg.id} organization={activeOrg} uid={user.uid} pagina={paginaAgente} />
+          </React.Suspense>
+        )}
       </div>
 
       {/* Mobile Overlay */}

@@ -15,7 +15,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 5. Busca por sentido: trechos com vetores do modelo de busca do órgão, busca híbrida (palavras + sentido) com pesos, troca de modelo sem parar a busca | **no ar** |
 | 6. Fontes internas: regras por módulo (Processo Eletrônico, Consultas, Expedientes, Parcerias), prévia e custo, sincronização, vínculo ao vivo (nada copiado), sigilo restrito só com marcação | **no ar** |
 | 7. Assistente: conversas, turno no servidor com trilha ao vivo, orquestrador, pesquisador, redator e crítico, esforço com teto em reais, modelos reserva, citações que abrem o documento na página, anexos, exportar, parar | **no ar** |
-| 8 em diante: agente na tela, agentes configuráveis, ferramentas sobre os módulos, ações e automações | ainda não existem |
+| 8. Agente na tela: personagem flutuante configurável (formato, cor, tamanho, canto, imagens por estado, balão, páginas), painel arrastável com o assistente, Alt+L, contexto da tela aberta | **no ar** |
+| 9 em diante: agentes configuráveis, ferramentas sobre os módulos, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -75,10 +76,12 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
+  - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
   - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
     módulo ligado.
+- **Agente na tela** (sobre as páginas do órgão e do Processo Eletrônico): personagem flutuante que abre o assistente num painel (seção 6.11).
 - **Administração da plataforma › Laboratório**: chave geral, nomes, situação, órgãos
   autorizados a ligar (com busca e marca de "ligado no órgão"), **IA da plataforma**
   (chaves, modelos liberados, órgãos que usam a chave da plataforma) e pausa de
@@ -88,7 +91,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 
 | Function | Ações |
 |---|---|
-| `laboratorioConfig` | `estado`, `ligar` (`aceite_versao`), `desligar`, `submodulos` |
+| `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
@@ -119,7 +122,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
 | `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual` | **a dona** (regra; membro ativo) |
-| `labConversas/{id}/turnos/{t}` | pergunta, esforço, situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
+| `labConfig/{orgId}.agente_tela` | formato, cor, tamanho, canto, animação, balão (texto, quando), páginas, imagens (WebP em data URL, até 256 px), quem salvou | só Functions (vai à tela pelo `estado`) |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `contexto` (módulo, id, rótulo da tela aberta), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
 | `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
@@ -145,7 +149,9 @@ regras em `functions-v2/src/shared/labTrechos.ts` (`functions-v2/test/labTrechos
 tela em `src/components/laboratorio/FontesInternas.jsx`, e2e `scripts/e2e-laboratorio-fontes.mjs` (etapa 6). Assistente: regras em
 `functions-v2/src/shared/labAssistente.ts` (`functions-v2/test/labAssistente.test.js`), servidor em
 `functions-v2/src/laboratorio/assistente.ts`, telas em `src/components/laboratorio/Assistente.jsx` e `ConfigAssistente.jsx`,
-e2e `scripts/e2e-laboratorio-assistente.mjs` (etapa 7).
+e2e `scripts/e2e-laboratorio-assistente.mjs` (etapa 7). Agente na tela: regras em `functions-v2/src/shared/labAgente.ts`
+(`functions-v2/test/labAgente.test.js`), telas em `src/components/laboratorio/AgenteNaTela.jsx` (no `Layout.jsx`) e
+`ConfigAgente.jsx`, contexto da tela em `src/lib/contextoTela.js`, e2e `scripts/e2e-laboratorio-agente.mjs` (etapa 8).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -456,6 +462,41 @@ assistente chega com as ações, etapa 11); exportar só em Markdown (PDF e DOCX
 conversa apaga de vez (lixeira e retenção chegam na etapa 15); o protocolo do orquestrador é JSON em texto, sem a
 chamada de ferramentas nativa dos provedores; o teto de custo é conferido entre chamadas, então um turno pode passar
 dele pelo valor da redação e da crítica; até 300 conversas por pessoa na lista.
+
+### 6.11 Agente na tela (etapa 8)
+
+**Quando aparece:** Laboratório, Assistente e Agente na tela ligados no órgão, a pessoa com *Usar o assistente* e a
+página entre as escolhidas pelo administrador (todas, ou abas do órgão; o Processo Eletrônico é a aba
+`processo-eletronico`). Ligar ou desligar no Painel aparece sem recarregar a página.
+
+**Aparência** (Painel Administrativo › Laboratório › *Agente na tela*, com prévia ao vivo): formato (círculo, quadrado,
+gota ou livre, só a imagem), cor (contraste mínimo de 4,5:1 com o branco, conferido na tela e no servidor), tamanho
+(56, 80 ou 128 px), canto (direito ou esquerdo), animação enquanto pensa (respeita "reduzir movimento" do sistema),
+balão de saudação (até 140 caracteres; nunca, uma vez por dia ou ao abrir cada página) e imagens: principal e por estado
+(parado, pensando, erro, pronto). Imagens PNG, JPEG ou WebP até 220 KB; SVG recusado; o servidor relê com `sharp` e grava
+WebP de até 256 px (arquivo que não abre é recusado). Sem imagem, aparece o ícone do assistente na cor. Salvar é
+auditado (`LABORATORIO_AGENTE_SALVO`).
+
+**Uso:** clicar no personagem ou Alt+L abre o painel (não modal: a página continua usável); Esc fecha e devolve o foco ao
+personagem. O painel tem o chat do assistente (seção 6.10) com a lista de conversas no alto, *Nova conversa* e *Abrir em
+tela cheia*, que leva à aba Assistente do Laboratório na mesma conversa (lá ficam a trilha e a lista completa; "Ver
+trilha" no painel também leva para lá). O painel se arrasta pelo cabeçalho e se redimensiona pelo canto; posição,
+tamanho, conversa aberta, balão do dia e "esconder o personagem" ficam lembrados **neste navegador**, por pessoa e
+órgão. Quem escondeu traz de volta em Laboratório › Assistente (*Mostrar o agente*); Alt+L funciona mesmo escondido.
+
+**Contexto da tela:** o último registro aberto na página (processo eletrônico aberto, consulta em *Consultas*,
+expediente em *Expedientes*, parceria em *Parcerias*) aparece como selo *Contexto: …* acima da pergunta; o × tira o
+selo. Fica depois de fechar a janela do registro, porque essas janelas travam o resto da tela enquanto abertas; trocar
+de página limpa. A tela manda só a referência (módulo, id, rótulo). No turno, o servidor procura no acervo os itens de
+**fonte interna** daquele registro (seção 6.9) e os confere pelo acesso de quem pergunta, como na busca; os que passam
+entram como fontes iniciais ([1], [2]…) e a pergunta vai aos modelos com a indicação da tela aberta. Registro fora do
+acervo (ou que a pessoa não vê por lá): a trilha avisa e a resposta segue sem o conteúdo dele.
+
+**Limites conhecidos:** o contexto só lê o que está no acervo pelas fontes internas (leitura direta dos módulos chega com
+as ferramentas, etapa 10); os quadros (painéis de Consultas, Expedientes e Parcerias), o Fluxo Recursal e os módulos
+personalizados não marcam contexto; com o painel fechado o personagem não acompanha a resposta em andamento (ela segue
+no servidor e aparece ao reabrir); as preferências do navegador somem se ele for limpo; no celular o painel ocupa quase
+toda a tela e não há atalho de teclado.
 
 ## 7. Piloto
 

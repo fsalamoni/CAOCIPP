@@ -15,6 +15,8 @@ import { ErroIA, Mensagem, Parte } from './ia';
 import { Pessoa, leitorDoAcervo } from './acervo';
 import { COL_DOCS, bucket, textoGuardado } from './acervoDados';
 import { extrairTexto } from './extrair';
+import { contextoLimpo } from '../shared/labAgente';
+import { NOME_FONTE } from '../shared/labFontes';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -190,6 +192,31 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const leituras: Record<string, string> = {};
         const vistas = new Set<string>();
         const feitas = new Set<string>();
+        // Contexto da tela (etapa 8): o registro aberto entra como fonte inicial, se estiver
+        // no acervo e a pessoa o vir pelo módulo de origem (mesma conferência da busca).
+        const ctx = contextoLimpo(turno.contexto);
+        let perguntaComTela = pergunta;
+        if (ctx) {
+            perguntaComTela = `${pergunta}\n(A pessoa está com esta tela aberta: ${NOME_FONTE[ctx.modulo]}, ${ctx.rotulo}.)`;
+            let doRegistro: Array<{ id: string; d: Record<string, any> }> = [];
+            if (leitor) {
+                const snap = await db.collection(COL_DOCS).where('organization_id', '==', orgId)
+                    .where('fonte.modulo', '==', ctx.modulo).where('fonte.registro_id', '==', ctx.id).limit(30).get();
+                const vivos = snap.docs.map((x) => ({ id: x.id, d: x.data() })).filter((x) => !x.d.excluido);
+                await leitor.conferirFontes(vivos);
+                doRegistro = vivos.filter((x) => leitor.ve(x.id, x.d)).slice(0, esf.fontes);
+            }
+            for (const { id, d } of doRegistro) {
+                vistas.add(`${id}:0`);
+                fontes.push({
+                    n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0,
+                    trecho: String(d.ementa?.assunto || d.descricao || '').slice(0, 1200), rotulo: d.fonte?.rotulo || null,
+                });
+            }
+            await ev('contexto', doRegistro.length
+                ? `Tela aberta: ${ctx.rotulo}. ${doRegistro.length} documento(s) dele no acervo entraram como fonte: ${fontes.map((f) => `[${f.n}] ${f.titulo}`).join('; ')}.`
+                : `Tela aberta: ${ctx.rotulo}. O registro não está no acervo (ou você não o vê por lá): respondi sem o conteúdo dele.`);
+        }
         await ev('entendimento', `Pedido recebido. Esforço: ${A.NOME_ESFORCO[esforcoId]} (até ${esf.iteracoes} passos e ${brl(esf.teto_brl)} na pesquisa).`);
 
         const marcarPasso = async (passo?: number) => {
@@ -203,7 +230,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             if (custo >= esf.teto_brl) { await ev('aviso', `O teto de custo do esforço (${brl(esf.teto_brl)}) foi atingido: fechei a pesquisa com o que já havia.`); break; }
             if (Date.now() > ate - 120_000) { await ev('aviso', 'O tempo do turno está acabando: fechei a pesquisa com o que já havia.'); break; }
             const estado = A.estadoParaOrquestrador({
-                pergunta, historico, plano: plano.map((p) => p.texto), buscas, fontes,
+                pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes,
                 lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes,
             });
             const sistema = A.sistemaOrquestrador({ nome: cfg.identidade.nome, acervo: !!leitor, anexos: anexos.length + imagens.length });
@@ -273,7 +300,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         if (await parou()) { await ev('parado', 'Parado por você.'); return await fechar('parado', { fontes }); }
         if (plano.length) { plano = plano.map((p) => ({ ...p, feito: true })); await tRef.update({ plano }); }
         await ev('redacao', fontes.length ? `Redator escrevendo com ${fontes.length} fonte(s).` : 'Redator escrevendo (sem fontes do acervo).');
-        const conteudo = `PEDIDO: ${pergunta}\n\n${A.blocoFontes(fontes, leituras, anexos)}`;
+        const conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos)}`;
         const pedidoFinal = (texto: string): Mensagem => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
         const sistemaRedator = A.sistemaRedator(cfg.identidade);
         let resposta = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens)).trim();
@@ -423,7 +450,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 const atual = (await tx.get(c.ref)).data()!;
                 if (ATIVOS.includes(atual.status_turno)) throw new A.InvalidoAssistente('Espere a resposta anterior terminar (ou pare).');
                 tx.set(turnoRef, {
-                    pergunta, esforco, status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
+                    pergunta, esforco, contexto: contextoLimpo(p.contexto), status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
                     criado_em: FieldValue.serverTimestamp(),
                 });
                 tx.update(c.ref, {
