@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ErroIA = exports.dolar = exports.provedorOuErro = exports.Recusa = exports.COL = void 0;
+exports.ErroIA = exports.FATOR_LOTE = exports.dolar = exports.provedorOuErro = exports.Recusa = exports.COL = void 0;
 exports.lerConfig = lerConfig;
 exports.salvarChave = salvarChave;
 exports.removerChave = removerChave;
@@ -10,6 +10,10 @@ exports.modelosDoOrgao = modelosDoOrgao;
 exports.escolher = escolher;
 exports.executarIA = executarIA;
 exports.executarEmbedding = executarEmbedding;
+exports.aceitaLoteIA = aceitaLoteIA;
+exports.enviarLoteIA = enviarLoteIA;
+exports.lerLoteIA = lerLoteIA;
+exports.registrarUsoLote = registrarUsoLote;
 const ocorrencias_1 = require("../platform/ocorrencias");
 const firestore_1 = require("firebase-admin/firestore");
 const permissions_1 = require("../shared/permissions");
@@ -130,8 +134,8 @@ async function executarIA(db, p, buscar) {
 async function executarEmbedding(db, p, buscar) {
     return porta(db, p, (dest, b) => (0, ia_1.chamarEmbedding)(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
-async function porta(db, p, chamar, buscar) {
-    var _a;
+/** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
+async function preparar(db, p, conferirOrcamento = true) {
     const prov = (0, exports.provedorOuErro)(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
     if (motivo)
@@ -142,10 +146,15 @@ async function porta(db, p, chamar, buscar) {
     const refMes = db.collection(exports.COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, labProvedores_1.DONO_PLATAFORMA), refMes.get(), (0, exports.dolar)(db)]);
     const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
-    const semOrc = (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia });
+    const semOrc = conferirOrcamento && (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia });
     if (semOrc)
         throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
+    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest };
+}
+async function porta(db, p, chamar, buscar) {
+    const pr = await preparar(db, p);
+    const { prov, mes, fonte, dest } = pr;
     let r;
     try {
         r = await chamar(dest, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
@@ -164,12 +173,21 @@ async function porta(db, p, chamar, buscar) {
         });
         throw e;
     }
+    return Object.assign(Object.assign({}, r), { custo_brl: await contabilizar(db, p, pr, r), fonte });
+}
+/** A5: lote sai pela metade do preço nas duas APIs aceitas (Anthropic e OpenAI). */
+exports.FATOR_LOTE = 0.5;
+/** Registro de uso, total do mês e avisos de orçamento de uma resposta. Devolve o custo em R$. */
+async function contabilizar(db, p, pr, r, lote = false) {
+    var _a;
+    const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
+    const fator = lote ? exports.FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida, cache);
+    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida, cache) * fator;
     const brl = +(usd * cotacao).toFixed(6);
-    // A1: quanto a mesma chamada custaria sem o cache (toda a entrada a preço cheio).
-    const semCacheBrl = +((0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
-    await db.collection(exports.COL.uso).add(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita, economia_brl: +(semCacheBrl - brl).toFixed(6) } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
+    // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
+    const cheioBrl = +((0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
+    await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)
         await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
@@ -181,7 +199,32 @@ async function porta(db, p, chamar, buscar) {
             detalhe: `Órgão ${p.orgId}. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`,
         });
     }
-    return Object.assign(Object.assign({}, r), { custo_brl: brl, fonte });
+    return brl;
+}
+/** A5: o provedor e o modelo aceitam lote com a chave que o órgão usaria agora? (sem conferir orçamento) */
+async function aceitaLoteIA(db, p) {
+    try {
+        return (0, ia_1.aceitaLote)((await preparar(db, p, false)).dest);
+    }
+    catch (_a) {
+        return false;
+    }
+}
+/**
+ * A5: envia um lote pela porta (módulo, catálogo e orçamento conferidos no envio). O uso é registrado ao colher.
+ * ponytail: o orçamento é conferido no envio; o custo entra até 24 h depois e pode passar do limite pelo valor do lote.
+ */
+async function enviarLoteIA(db, p, itens, buscar) {
+    const { dest } = await preparar(db, p);
+    return (0, ia_1.enviarLote)(dest, p.modelo, itens, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
+}
+async function lerLoteIA(db, p, id, buscar) {
+    const { dest } = await preparar(db, p, false);
+    return (0, ia_1.lerLote)(dest, id, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
+}
+/** A5: registra o uso de uma resposta do lote (metade do preço) em nome de quem pediu. */
+async function registrarUsoLote(db, p, r) {
+    return contabilizar(db, p, await preparar(db, p, false), r, true);
 }
 async function registrarNoMes(db, ref, a) {
     return db.runTransaction(async (tx) => {
@@ -230,8 +273,29 @@ async function provedorSimulado(db) {
         return undefined;
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
-    return async (url, init) => {
+    const simular = async (url, init) => {
         var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
+        if (init.body instanceof FormData) {
+            const id = `arq-${simLote.size + 1}`;
+            simLote.set(id, await init.body.get('file').text());
+            return new Response(JSON.stringify({ id }), { status: 200 });
+        }
+        const lote = /\/batches(?:\/([^/]+))?$/.exec(url);
+        if (lote && lote[1])
+            return new Response(JSON.stringify({ id: lote[1], status: 'completed', output_file_id: `saida-${lote[1]}` }), { status: 200 });
+        const arquivo = /\/files\/([^/]+)\/content$/.exec(url);
+        if (arquivo)
+            return new Response(simLote.get(decodeURIComponent(arquivo[1])) || '', { status: 200 });
+        if (lote) {
+            const id = `lote-${simLote.size + 1}`;
+            const saida = await Promise.all(String(simLote.get(JSON.parse(String(init.body)).input_file_id) || '').split('\n').filter(Boolean).map(async (l) => {
+                const j = JSON.parse(l);
+                const r = await simular(url.replace(/\/batches$/, '/chat/completions'), { method: 'POST', body: JSON.stringify(j.body) });
+                return JSON.stringify({ custom_id: j.custom_id, response: { status_code: 200, body: await r.json() } });
+            }));
+            simLote.set(`saida-${id}`, saida.join('\n'));
+            return new Response(JSON.stringify({ id, status: 'validating' }), { status: 200 });
+        }
         const corpo = JSON.parse(String(init.body || '{}'));
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
@@ -334,5 +398,8 @@ async function provedorSimulado(db) {
         }
         return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
     };
+    return simular;
 }
+/** Arquivos e saídas dos lotes do simulador (só emulador). */
+const simLote = new Map();
 //# sourceMappingURL=motor.js.map

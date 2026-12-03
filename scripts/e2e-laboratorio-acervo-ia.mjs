@@ -135,6 +135,36 @@ assert.equal((await ac('estimar', { escopo: 'todos' })).documentos, 2, 'todos me
 const usos = (await db.collection('labUso').where('organization_id', '==', 'org1').get()).docs.map((x) => x.data().finalidade);
 assert.ok(usos.includes('acervo_leitura') && usos.includes('acervo_analise'), usos.join(','));
 
+// 8b) A5: análise em lote. O envio (automático) espera o lote; o botão de um documento segue na hora; o lote é colhido,
+// aplicado e cobrado pela metade do preço.
+await ac('ia_salvar', { ia: { ...IA, lote: true }, taxonomia: TAX });
+assert.equal((await ac('estado')).ia.lote, true);
+r = await ac('enviar', { base64: b64('Parecer sobre licitação de merenda escolar no município.'), mime: 'text/plain', nome_arquivo: 'parecer-lote.txt' });
+const idLote = r.criados[0].id;
+await ac('processar_fila');
+d = await ac('abrir', { id: idLote });
+assert.equal(d.analise.ia.situacao, 'em_lote', 'a análise espera o lote');
+const lote = (await db.collection('labLotes').where('organization_id', '==', 'org1').get()).docs.map((x) => x.data());
+assert.equal(lote.length, 1);
+assert.equal(lote[0].situacao, 'enviado');
+assert.ok(lote[0].docs[idLote] !== undefined);
+await ac('processar_fila');
+d = await ac('abrir', { id: idLote });
+assert.equal(d.analise.ia.situacao, 'concluido', 'o lote foi colhido');
+assert.equal(d.analise.ementa.sintese, 'Síntese simulada para teste.');
+assert.equal(d.analise.ia.passos.analise.lote, true);
+assert.equal((await db.collection('labLotes').where('organization_id', '==', 'org1').get()).docs[0].data().situacao, 'concluido');
+const analises = (await db.collection('labUso').where('finalidade', '==', 'acervo_analise').get()).docs.map((x) => x.data());
+const doLote = analises.find((x) => x.lote);
+const avulsa = analises.find((x) => !x.lote);
+assert.ok(doLote && avulsa, 'uso do lote registrado');
+assert.ok(Math.abs(doLote.custo_usd - avulsa.custo_usd / 2) < 1e-9, 'lote pela metade do preço');
+assert.ok(doLote.economia_brl > 0);
+await ac('enfileirar', { escopo: 'doc', id: idLote });
+await ac('processar_fila');
+assert.equal((await ac('abrir', { id: idLote })).analise.ia.passos.analise.lote, undefined, 'Analisar de um documento segue na hora');
+await ac('ia_salvar', { ia: IA, taxonomia: TAX });
+
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
     await page.waitForLoadState('load');

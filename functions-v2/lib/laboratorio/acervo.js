@@ -321,7 +321,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
         if (!ia.automatico || (!ia.leitura && !ia.analise && !(0, labTrechos_1.modeloParaVetorizar)(v)) || !ids.length)
             return 0;
-        return IA.enfileirar(db, ids, eu);
+        return IA.enfileirar(db, ids, eu, { lote: true });
     };
     /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
     const escopo = async () => {
@@ -338,7 +338,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             q = q.where('colecoes', 'array-contains', (0, labAcervo_1.idsLimpos)([p.colecao])[0] || '-');
         const snap = await q.select('arquivo', 'caracteres', 'inicio', 'ia', 'sem_ia', 'acesso', 'enviado_por_uid').limit(5000).get();
         return snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => { var _a, _b; return !d.sem_ia && (p.escopo !== 'pendentes' || ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido') && !['na_fila', 'processando'].includes((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao); });
+            .filter(({ d }) => { var _a, _b; return !d.sem_ia && (p.escopo !== 'pendentes' || ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao); });
     };
     try {
         if (p.action === 'estado') {
@@ -589,7 +589,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (p.action === 'enfileirar') {
                 if (!lista.length)
                     return { na_fila: 0 };
-                await IA.enfileirar(db, lista.map((x) => x.id), eu);
+                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' });
                 return { na_fila: lista.length };
             }
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
@@ -609,7 +609,9 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         if (p.action === 'processar_fila') {
             if (!eu.enviar && !eu.curador && !eu.configurar)
                 throw new https_1.HttpsError('permission-denied', 'Sem atribuição para processar a fila.');
-            return IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60000 });
+            const r = await IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60000 });
+            await IA.rodarLotes(db, { orgId, ate: Date.now() + 60000 });
+            return r;
         }
         if (p.action === 'revisar') {
             if (!eu.curador)
@@ -640,7 +642,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (labAnalise_1.CAMPOS_TAXONOMIA.some((k) => !taxonomia[k].length))
                 throw new labAcervo_1.InvalidoAcervo('Cada lista da taxonomia precisa de ao menos um item.');
             await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
-            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico });
+            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
             return { success: true };
         }
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {

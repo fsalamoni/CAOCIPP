@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A5: análise em lote
+- *IA do acervo* ganhou *Análise em lote*: a análise automática, a das fontes e a pedida por coleção, pendentes ou todos
+  vão pela API de lote da Anthropic ou da OpenAI, pela metade do preço e prontas em até 24 horas. O botão *Analisar* de
+  um documento segue na hora. Falhas voltam à fila comum.
+- Novo selo *Na análise em lote (até 24 h)*; uso do lote marcado e com a economia no registro.
+- Docs: `LABORATORIO.md` 5.10 e tabela de dados. Testes: `labProvedores.test.js` e `e2e-laboratorio-acervo-ia.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A4: reordenação dos resultados da busca
 - Em *Busca por sentido*, o órgão pode escolher um modelo de texto que lê os 20 primeiros resultados e os põe em ordem
   de relevância. Vale para a busca do acervo e para as fontes do assistente; se a IA falhar, fica a ordem anterior.
