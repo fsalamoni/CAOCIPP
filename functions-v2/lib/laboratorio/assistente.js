@@ -41,6 +41,8 @@ const autos_1 = require("../secretaria/autos");
 const pdfDocumento_1 = require("../secretaria/pdfDocumento");
 const docxExportar_1 = require("../secretaria/docxExportar");
 const XLSX = require("xlsx");
+const AV = require("../shared/labAvaliacao");
+const avaliacao_1 = require("./avaliacao");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -106,7 +108,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -145,11 +147,14 @@ async function executarTurno(db, convId, turnoId, ate) {
     };
     const parou = async () => { var _a; return ((_a = (await tRef.get()).data()) === null || _a === void 0 ? void 0 : _a.parar) === true; };
     try {
-        const [vinculoSnap, { motivo, org }, cfg] = await Promise.all([
+        const [vinculoSnap, { motivo, org }, cfgSalva] = await Promise.all([
             db.collection('userOrganizations').doc(`${uid}_${orgId}`).get(),
             (0, motor_1.bloqueioDoOrgao)(db, orgId),
             lerConfigAssistente(db, orgId),
         ]);
+        // A8: turno de avaliação — a variante (A/B) troca o redator e/ou as instruções; sem cache e sem roteador.
+        const va = turno.avaliacao;
+        const cfg = !va ? cfgSalva : Object.assign(Object.assign({}, cfgSalva), { cache_respostas: false, identidade: Object.assign(Object.assign({}, cfgSalva.identidade), (typeof ((_b = va.variante) === null || _b === void 0 ? void 0 : _b.instrucoes) === 'string' ? { instrucoes: va.variante.instrucoes } : {})), modelos: Object.assign(Object.assign({}, cfgSalva.modelos), (((_c = va.variante) === null || _c === void 0 ? void 0 : _c.redator) ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {})) });
         const perso = await lerPerso(db, orgId);
         const vinculo = vinculoSnap.data();
         const impedimento = motivo || motivoUso(org, vinculo);
@@ -299,7 +304,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 vistas.add(`${id}:0`);
                 fontes.push({
                     n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0,
-                    trecho: String(((_b = d.ementa) === null || _b === void 0 ? void 0 : _b.assunto) || d.descricao || '').slice(0, 1200), rotulo: ((_c = d.fonte) === null || _c === void 0 ? void 0 : _c.rotulo) || null,
+                    trecho: String(((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.assunto) || d.descricao || '').slice(0, 1200), rotulo: ((_e = d.fonte) === null || _e === void 0 ? void 0 : _e.rotulo) || null,
                 });
             }
             await ev('contexto', doRegistro.length
@@ -332,7 +337,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                         if (vistas.has(`${id}:0`))
                             continue;
                         vistas.add(`${id}:0`);
-                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_e = d.fonte) === null || _e === void 0 ? void 0 : _e.rotulo) || null });
+                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_f = d.ementa) === null || _f === void 0 ? void 0 : _f.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_g = d.fonte) === null || _g === void 0 ? void 0 : _g.rotulo) || null });
                     }
                 }
                 if (leitor)
@@ -460,7 +465,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
-        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_g = (_f = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _f === void 0 ? void 0 : _f.ferramentas) === null || _g === void 0 ? void 0 : _g.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
+        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_j = (_h = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _h === void 0 ? void 0 : _h.ferramentas) === null || _j === void 0 ? void 0 : _j.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
         // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
         const cfgCon = R.ferramentas.includes('conectores') ? await (0, conectores_1.lerConectores)(db, orgId) : null;
         const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
@@ -764,9 +769,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
         const guardado = refCache ? (await refCache.get()).data() : undefined;
         let resposta = '';
-        if (guardado && guardado.uid === uid && (((_j = (_h = guardado.expira_em) === null || _h === void 0 ? void 0 : _h.toMillis) === null || _j === void 0 ? void 0 : _j.call(_h)) || 0) > Date.now() && guardado.resposta) {
+        if (guardado && guardado.uid === uid && (((_l = (_k = guardado.expira_em) === null || _k === void 0 ? void 0 : _k.toMillis) === null || _l === void 0 ? void 0 : _l.call(_k)) || 0) > Date.now() && guardado.resposta) {
             resposta = String(guardado.resposta);
-            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_l = (_k = guardado.criado_em) === null || _k === void 0 ? void 0 : _k.toMillis) === null || _l === void 0 ? void 0 : _l.call(_k)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_o = (_m = guardado.criado_em) === null || _m === void 0 ? void 0 : _m.toMillis) === null || _o === void 0 ? void 0 : _o.call(_m)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
         }
         else {
             // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.
@@ -908,6 +913,24 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     .sort((a, b) => a.nome.localeCompare(b.nome)),
             };
         }
+        /** Títulos de documentos do acervo, só os que esta pessoa vê (skills e casos de avaliação). */
+        const nomesDocs = async (refs) => {
+            const nomes = {};
+            if (!refs.length)
+                return nomes;
+            const leitor = (0, acervo_1.leitorDoAcervo)(db, orgId, vinculo, pessoaDe(uid, vinculo, nome), {});
+            const vivos = (await Promise.all(refs.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id).get())))
+                .filter((x) => x.exists && x.data().organization_id === orgId && !x.data().excluido).map((x) => ({ id: x.id, d: x.data() }));
+            await leitor.conferirFontes(vivos);
+            vivos.filter((x) => leitor.ve(x.id, x.d)).forEach((x) => { nomes[x.id] = String(x.d.titulo || 'Documento'); });
+            return nomes;
+        };
+        // ---- A8: conjunto de avaliação, A/B e otimização reflexiva (quem configura).
+        if (avaliacao_1.ACOES_AVALIACAO.includes(p.action)) {
+            if (!configurar)
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
+            return await (0, avaliacao_1.acoesAvaliacao)({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
+        }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
@@ -921,15 +944,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             if (p.action === 'perso_obter') {
                 const bib = P.persoDe((_a = (await db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA).get()).data()) === null || _a === void 0 ? void 0 : _a.biblioteca);
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
-                const refs = [...new Set(perso.skills.flatMap((k) => k.referencias))];
-                const nomes_docs = {};
-                if (refs.length) {
-                    const leitor = (0, acervo_1.leitorDoAcervo)(db, orgId, vinculo, pessoaDe(uid, vinculo, nome), {});
-                    const vivos = (await Promise.all(refs.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id).get())))
-                        .filter((x) => x.exists && x.data().organization_id === orgId && !x.data().excluido).map((x) => ({ id: x.id, d: x.data() }));
-                    await leitor.conferirFontes(vivos);
-                    vivos.filter((x) => leitor.ve(x.id, x.d)).forEach((x) => { nomes_docs[x.id] = String(x.d.titulo || 'Documento'); });
-                }
+                const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
                 const ativos = await (0, ferramentas_1.gruposAtivos)(db, org);
                 return {
                     perso, nomes_docs, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId), biblioteca: bib, limites: P.LIMITES,
@@ -1075,10 +1090,10 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         };
         if (p.action === 'listar') {
             const snap = await convs.where('organization_id', '==', orgId).where('uid', '==', uid)
-                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto', 'lixeira_em', 'compartilhada_com').limit(300).get();
+                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto', 'lixeira_em', 'compartilhada_com', 'avaliacao').limit(300).get();
             // ponytail: até 300 conversas por pessoa, ordenadas aqui; paginação quando alguém passar disso.
             return {
-                conversas: snap.docs.filter((c) => !c.data().lixeira_em).map((c) => ({
+                conversas: snap.docs.filter((c) => !c.data().lixeira_em && !c.data().avaliacao).map((c) => ({
                     id: c.id, titulo: c.data().titulo, fixada: !!c.data().fixada, turnos: c.data().turnos || 0,
                     compartilhada_com: (c.data().compartilhada_com || []).map((x) => x.nome),
                     status_turno: c.data().status_turno || null, atualizada_em: iso(c.data().atualizada_em), projeto: c.data().projeto || null,
@@ -1346,7 +1361,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector)
+        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao)
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof motor_1.Recusa)
             throw new https_1.HttpsError('failed-precondition', e.message);

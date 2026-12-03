@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A8 (parte 2): avaliação do assistente
+- Nova aba *Avaliação*: casos com gabarito e fontes esperadas; rodadas que passam cada pergunta pelo assistente de
+  verdade e medem nota (modelo juiz), fontes encontradas, custo e tempo.
+- Comparação A/B com outro redator ou outras instruções; *Sugerir instruções melhores* a partir dos casos ruins, para
+  testar e aplicar (nada muda sem *Aplicar*, auditado).
+- Dados: `labAvalRodadas` (índice por órgão e data; apagada com os dados do órgão) e `labConfig.avaliacao`.
+- Docs: `LABORATORIO.md` 6.10 e tabela de dados; guia do Laboratório. Testes: `labAvaliacao.test.js` e
+  `e2e-laboratorio-assistente.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A8 (parte 1): gerador de instruções
 - No editor de agentes e skills, *Escrever com IA* / *Melhorar com IA* propõe instruções completas a partir do nome, de
   "quando usar" e do rascunho; quem configura revisa e usa (ou descarta). Nada é salvo sem *Salvar*.

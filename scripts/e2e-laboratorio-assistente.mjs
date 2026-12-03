@@ -224,6 +224,50 @@ await como('admin@teste.dev');
 rr = await perguntar('Compare os pareceres sobre transporte escolar', { esforco: 'medio' });
 assert.ok((await eventos(rr.conversa, rr.turno)).some((x) => x.tipo === 'roteador' && /Pedido complexo/.test(x.texto)));
 
+// 9c) A8: conjunto de avaliação — casos, rodada (cada caso num turno oculto, apagado no fim), juiz, recall,
+// otimização reflexiva (só propõe), comparação A/B e aplicar (auditado). Só quem configura.
+await como('usa@teste.dev');
+await recusa(cv('aval_obter'), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+await recusa(cv('aval_iniciar'), /ao menos um caso/);
+await recusa(cv('aval_casos_salvar', { casos: [{ pergunta: 'x' }] }), /gabarito/);
+await cv('aval_casos_salvar', { casos: [
+    { pergunta: 'transporte escolar do município', esperado: 'O município deve garantir o transporte dos alunos da zona rural.', fontes: [idParecer] },
+    { pergunta: 'qual a cor do cavalo branco de napoleão', esperado: 'Branco.' },
+] });
+assert.equal((await cv('aval_obter')).casos.length, 2);
+const convsAntes = (await db.collection('labConversas').get()).size;
+const ini = await cv('aval_iniciar', { esforco: 'medio' });
+await recusa(cv('aval_iniciar'), /em andamento/);
+let ro;
+do { ro = await cv('aval_rodar', { rodada: ini.rodada }); } while (ro.restantes > 0);
+assert.equal(ro.rodada.status, 'concluida');
+assert.deepEqual(ro.rodada.casos.map((c) => [c.status, c.nota]), [['concluido', 8], ['concluido', 3]]);
+assert.equal(ro.rodada.casos[0].recall, 1, 'a fonte esperada foi encontrada');
+assert.equal(ro.rodada.casos[1].recall, null);
+assert.deepEqual([ro.rodada.resumo.feitos, ro.rodada.resumo.nota_media], [2, 5.5]);
+assert.equal((await db.collection('labConversas').get()).size, convsAntes, 'conversas de avaliação apagadas');
+assert.equal((await db.collection('labUso').where('finalidade', '==', 'laboratorio:avaliacao').get()).size, 2);
+assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_AVALIACAO_CONCLUIDA').get()).size === 1);
+assert.deepEqual((await cv('aval_rodar', { rodada: ini.rodada })).restantes, 0, 'rodada concluída não roda de novo');
+const sug = await cv('aval_sugerir', { rodada: ini.rodada });
+assert.match(sug.instrucoes, /Sempre busque no acervo/);
+assert.equal(sug.casos, 1, 'só o caso abaixo da nota mínima');
+assert.equal((await cv('estado')).config.identidade.instrucoes, '', 'sugerir não muda nada');
+await recusa(cv('aval_iniciar', { variante: { redator: M('gpt-9') } }), /catálogo/);
+const ab = await cv('aval_iniciar', { variante: { instrucoes: sug.instrucoes, redator: M('gpt-4o-mini') }, esforco: 'rapido' });
+do { ro = await cv('aval_rodar', { rodada: ab.rodada }); } while (ro.restantes > 0);
+assert.match(ro.rodada.nome, /Variante \(gpt-4o-mini\) com instruções novas/);
+assert.equal(ro.rodada.variante.instrucoes, sug.instrucoes);
+assert.equal((await cv('aval_obter')).rodadas.length, 2);
+const parada = await cv('aval_iniciar');
+await cv('aval_parar', { rodada: parada.rodada });
+assert.equal((await cv('aval_rodar', { rodada: parada.rodada })).restantes, 0, 'parada não roda');
+await cv('aval_aplicar', { rodada: ab.rodada, instrucoes: sug.instrucoes });
+assert.equal((await cv('estado')).config.identidade.instrucoes, sug.instrucoes);
+assert.equal((await cv('estado')).config.identidade.nome, 'Lia', 'o resto da identidade fica igual');
+assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_AVALIACAO_INSTRUCOES_APLICADAS').get()).size === 1);
+
 // 10) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -271,6 +315,18 @@ try {
     assert.equal(await page.locator('#asst-simples-0').inputValue(), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
     assert.equal(await page.locator('#asst-cache').getAttribute('data-state'), 'checked');
     await foto(page, 'config');
+    // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
+    await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
+    await page.locator('#aval-pergunta-1').waitFor();
+    assert.match(await page.locator('#aval-pergunta-1').inputValue(), /napoleão/);
+    await page.getByText('parecer-transporte', { exact: false }).first().waitFor();
+    await page.getByRole('cell', { name: /Configuração atual/ }).first().waitFor();
+    await page.getByRole('button', { name: 'Ver casos' }).last().click();
+    await page.getByRole('region', { name: /Casos da rodada/ }).getByText('Nota 3,0').waitFor();
+    await page.getByRole('button', { name: 'Sugerir instruções melhores' }).last().click();
+    await page.getByRole('region', { name: 'Instruções propostas' }).waitFor();
+    assert.match(await page.locator('#aval-proposta').inputValue(), /Sempre busque no acervo/);
+    await foto(page, 'avaliacao');
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');

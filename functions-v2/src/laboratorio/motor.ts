@@ -366,6 +366,9 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const quando = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)?.[1] || '';
             return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '' }));
         }
+        // A8: juiz da avaliação (nota 8; 3 no caso de teste sobre Napoleão) e otimizador de instruções.
+        if (sistema.includes('JUIZ DA AVALIAÇÃO')) return responder(JSON.stringify(pedido.includes('napoleão') ? { nota: 3, problemas: ['Não usou o acervo.'] } : { nota: 8, problemas: [] }));
+        if (sistema.includes('OTIMIZADOR DE INSTRUÇÕES')) return responder(JSON.stringify({ instrucoes: 'Sempre busque no acervo antes de responder e cite as fontes [N].', mudancas: [`Corrige ${(pedido.match(/CASO \d+/g) || []).length} caso(s) sem fonte.`] }));
         // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;
