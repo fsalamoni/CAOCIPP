@@ -21,6 +21,9 @@ export interface Modelo {
     contexto?: number;
     entrada?: number;
     saida?: number;
+    /** A1: preço (US$ por milhão) da entrada lida do cache e da gravada nele; sem valor, vale o padrão do formato. */
+    cache_leitura?: number;
+    cache_escrita?: number;
     capacidades: Capacidade[];
     nivel?: 'rapido' | 'equilibrado' | 'premium';
 }
@@ -419,6 +422,8 @@ export function limparModelo(m: Record<string, unknown>): Modelo {
     const contexto = num(m.contexto, 100_000_000); if (contexto !== undefined) out.contexto = Math.round(contexto);
     const entrada = num(m.entrada, 10_000); if (entrada !== undefined) out.entrada = entrada;
     const saida = num(m.saida, 10_000); if (saida !== undefined) out.saida = saida;
+    const cl = num(m.cache_leitura, 10_000); if (cl !== undefined) out.cache_leitura = cl;
+    const ce = num(m.cache_escrita, 10_000); if (ce !== undefined) out.cache_escrita = ce;
     if (m.nivel === 'rapido' || m.nivel === 'equilibrado' || m.nivel === 'premium') out.nivel = m.nivel;
     return out;
 }
@@ -438,6 +443,8 @@ export function normalizarModelos(prov: Provedor, json: any): Modelo[] {
         lista = (json?.data || []).map((m: any) => {
             const ent = Number(m.pricing?.prompt) * 1e6;
             const sai = Number(m.pricing?.completion) * 1e6;
+            const cl = Number(m.pricing?.input_cache_read) * 1e6;
+            const ce = Number(m.pricing?.input_cache_write) * 1e6;
             const mods: string[] = m.architecture?.input_modalities || [];
             const caps: Capacidade[] = ['texto'];
             if (mods.includes('image')) caps.push('imagem');
@@ -447,6 +454,8 @@ export function normalizarModelos(prov: Provedor, json: any): Modelo[] {
                 ...(m.context_length ? { contexto: Number(m.context_length) } : {}),
                 ...(Number.isFinite(ent) ? { entrada: +ent.toFixed(4) } : {}),
                 ...(Number.isFinite(sai) ? { saida: +sai.toFixed(4) } : {}),
+                ...(Number.isFinite(cl) && cl > 0 ? { cache_leitura: +cl.toFixed(4) } : {}),
+                ...(Number.isFinite(ce) && ce > 0 ? { cache_escrita: +ce.toFixed(4) } : {}),
                 capacidades: caps,
             };
         });
@@ -479,9 +488,22 @@ export function resolverFonte(a: { provedor: string; orgTemChave: boolean; plata
 
 // ── Custo e orçamento ───────────────────────────────────────────────────────
 
+/**
+ * A1: fração do preço de entrada cobrada pelo cache quando o catálogo não diz. Anthropic: leitura a 10% e gravação
+ * a 125%. Nos outros, a leitura vai a 50% (o menor desconto publicado; o real pode ser maior) e não há gravação paga.
+ * ponytail: padrão por formato; quem souber o preço exato do modelo põe no catálogo.
+ */
+export const fatoresCache = (formato: string) => (formato === 'anthropic' ? { leitura: 0.1, escrita: 1.25 } : { leitura: 0.5, escrita: 1 });
+
 /** Custo em US$ de uma chamada pelo preço do catálogo (US$ por milhão de tokens). */
-export const custoUsd = (m: Pick<Modelo, 'entrada' | 'saida'>, tokensEntrada: number, tokensSaida: number): number =>
-    ((m.entrada || 0) * tokensEntrada + (m.saida || 0) * tokensSaida) / 1e6;
+export const custoUsd = (m: Pick<Modelo, 'entrada' | 'saida' | 'cache_leitura' | 'cache_escrita'>, tokensEntrada: number, tokensSaida: number,
+    cache: { leitura?: number; escrita?: number; formato?: string } = {}): number => {
+    const f = fatoresCache(cache.formato || '');
+    const e = m.entrada || 0;
+    const leitura = m.cache_leitura ?? e * f.leitura;
+    const escrita = m.cache_escrita ?? e * f.escrita;
+    return (e * tokensEntrada + (m.saida || 0) * tokensSaida + leitura * (cache.leitura || 0) + escrita * (cache.escrita || 0)) / 1e6;
+};
 
 const partesSP = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(d).map((p) => [p.type, p.value]));

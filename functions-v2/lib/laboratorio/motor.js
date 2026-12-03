@@ -164,13 +164,12 @@ async function porta(db, p, chamar, buscar) {
         });
         throw e;
     }
-    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida);
+    const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
+    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida, cache);
     const brl = +(usd * cotacao).toFixed(6);
-    await db.collection(exports.COL.uso).add({
-        organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
-        tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,
-        sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp(),
-    });
+    // A1: quanto a mesma chamada custaria sem o cache (toda a entrada a preço cheio).
+    const semCacheBrl = +((0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
+    await db.collection(exports.COL.uso).add(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita, economia_brl: +(semCacheBrl - brl).toFixed(6) } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)
         await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));

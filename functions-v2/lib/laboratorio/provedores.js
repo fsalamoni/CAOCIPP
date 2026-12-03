@@ -45,6 +45,7 @@ async function usoDoMes(db, orgId, mes) {
             return {
                 em: iso(x.em), nome: x.nome, finalidade: x.finalidade, provedor: x.provedor, modelo: x.modelo, fonte: x.fonte,
                 tokens_entrada: x.tokens_entrada, tokens_saida: x.tokens_saida, custo_brl: x.custo_brl, ms: x.ms, erro: x.erro || null, sem_preco: !!x.sem_preco,
+                tokens_cache_leitura: Number(x.tokens_cache_leitura) || 0, tokens_cache_escrita: Number(x.tokens_cache_escrita) || 0, economia_brl: Number(x.economia_brl) || 0,
             };
         }).sort((a, b) => String(b.em).localeCompare(String(a.em))),
     };

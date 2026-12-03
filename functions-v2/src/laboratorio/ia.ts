@@ -34,7 +34,12 @@ export function conteudoPara(formato: string, c: string | Parte[]): unknown {
             : { type: 'image_url', image_url: { url: `data:${x.mime};base64,${x.base64}` } }));
 }
 const mensagensPara = (formato: string, ms: Mensagem[]) => ms.map((m) => ({ role: m.role, content: conteudoPara(formato, m.content) }));
-export interface Resposta { texto: string; tokens_entrada: number; tokens_saida: number; ms: number }
+/**
+ * Tokens de entrada SEM cache em `tokens_entrada`; os lidos do cache e os gravados nele vêm à parte
+ * (A1: o preço de cada um é diferente). OpenAI e compatíveis contam o cache dentro de prompt_tokens:
+ * aqui ele é tirado de lá, para as três parcelas somarem a entrada total.
+ */
+export interface Resposta { texto: string; tokens_entrada: number; tokens_saida: number; ms: number; tokens_cache_leitura?: number; tokens_cache_escrita?: number }
 
 export class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
@@ -135,12 +140,16 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
     if (d.prov.formato === 'anthropic') {
         const r = await pedir(d, `${d.base_url}/messages`, {
             method: 'POST',
-            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.sistema ? { system: a.sistema } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
+            // A1: as instruções (o começo estável do pedido) vão marcadas para o cache do provedor.
+            // Abaixo do mínimo do modelo (cerca de 1.024 tokens) o provedor só ignora a marca.
+            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.sistema ? { system: sistemaComCache(a.sistema) } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
         }, buscar, 120_000);
         return {
             texto: (r.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
             tokens_entrada: Number(r.usage?.input_tokens) || 0,
             tokens_saida: Number(r.usage?.output_tokens) || 0,
+            tokens_cache_leitura: Number(r.usage?.cache_read_input_tokens) || 0,
+            tokens_cache_escrita: Number(r.usage?.cache_creation_input_tokens) || 0,
             ms: Date.now() - t,
         };
     }
@@ -151,10 +160,17 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
             messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
         }),
     }, buscar, 120_000);
+    // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.
+    const entrada = Number(r.usage?.prompt_tokens) || 0;
+    const lidos = Math.min(entrada, Number(r.usage?.prompt_tokens_details?.cached_tokens) || 0);
     return {
         texto: String(r.choices?.[0]?.message?.content ?? ''),
-        tokens_entrada: Number(r.usage?.prompt_tokens) || 0,
+        tokens_entrada: entrada - lidos,
         tokens_saida: Number(r.usage?.completion_tokens) || 0,
+        tokens_cache_leitura: lidos,
         ms: Date.now() - t,
     };
 }
+
+/** Instruções em bloco com a marca de cache da Anthropic. */
+export const sistemaComCache = (sistema: string) => [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }];

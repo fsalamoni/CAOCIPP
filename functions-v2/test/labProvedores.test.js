@@ -125,7 +125,25 @@ test('adaptador Anthropic: /messages, x-api-key e versão', async () => {
     assert.equal(pedidos[0].url, 'https://api.anthropic.com/v1/messages');
     assert.equal(pedidos[0].init.headers['x-api-key'], CHAVE);
     assert.equal(pedidos[0].init.headers['anthropic-version'], '2023-06-01');
-    assert.equal(JSON.parse(pedidos[0].init.body).system, 's');
+    assert.deepEqual(JSON.parse(pedidos[0].init.body).system, [{ type: 'text', text: 's', cache_control: { type: 'ephemeral' } }]);
+});
+
+test('A1: cache de prompt — tokens lidos e gravados vêm à parte e o custo usa o preço de cada um', async () => {
+    const an = falso([{ corpo: { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 900, cache_creation_input_tokens: 50 } } }]);
+    const ra = await ia.chamarTexto({ prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE }, { modelo: 'c', mensagens: [{ role: 'user', content: 'oi' }], sistema: 's' }, an.buscar);
+    assert.deepEqual([ra.tokens_entrada, ra.tokens_cache_leitura, ra.tokens_cache_escrita], [100, 900, 50]);
+    // OpenAI conta o cache dentro de prompt_tokens: sai de lá.
+    const op = falso([{ corpo: { choices: [{ message: { content: 'oi' } }], usage: { prompt_tokens: 2000, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 1536 } } } }]);
+    const ro = await ia.chamarTexto({ prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE }, { modelo: 'g', mensagens: [{ role: 'user', content: 'oi' }] }, op.buscar);
+    assert.deepEqual([ro.tokens_entrada, ro.tokens_cache_leitura], [464, 1536]);
+    // Preço: entrada 10, saída 20 (US$ por milhão). Anthropic: leitura a 10%, gravação a 125%.
+    const m = { entrada: 10, saida: 20 };
+    assert.equal(L.custoUsd(m, 1_000_000, 0, { leitura: 1_000_000, escrita: 1_000_000, formato: 'anthropic' }), 10 + 1 + 12.5);
+    // Outros formatos: leitura a 50%, sem gravação paga; preço do catálogo vence o padrão.
+    assert.equal(L.custoUsd(m, 0, 0, { leitura: 1_000_000, formato: 'openai' }), 5);
+    assert.equal(L.custoUsd({ ...m, cache_leitura: 1 }, 0, 0, { leitura: 1_000_000, formato: 'openai' }), 1);
+    // Sem cache, igual ao de antes.
+    assert.equal(L.custoUsd(m, 1_000_000, 1_000_000), 30);
 });
 
 test('erro do provedor: mensagem clara, temporário ou não, sem a chave', async () => {

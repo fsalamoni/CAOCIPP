@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A1: cache de prompt
+- As chamadas à Anthropic marcam as instruções para o cache do provedor; OpenAI, Google e compatíveis usam o cache
+  automático. Os tokens lidos e gravados no cache entram no custo pelo preço próprio (coluna *Cache* em *Modelos*, ou o
+  padrão: 10% da entrada na Anthropic e 50% nos outros).
+- Aba *Uso*: tokens reaproveitados e economia estimada do mês; a planilha ganhou as colunas do cache.
+- Plano de aprimoramentos A1 a A11 (cache, saída estruturada, resposta ao vivo, busca contextual com reordenação, lote,
+  memória com compactação, roteador de modelos, meta-IA, skills em padrão aberto, segurança OWASP 2026, governança).
+- Docs: `LABORATORIO.md` 5.7. Testes: `labProvedores.test.js`.
+
 ### 03/12/2026 — Laboratório, etapa 16: passeio de usabilidade e Guia do Laboratório
 - Passeio com cinco contas (criador, quem configura, quem usa, quem cura e quem só lê) em PC, PC no modo escuro e
   celular, em todas as telas do Laboratório e no painel da plataforma: `scripts/e2e-usabilidade-laboratorio.mjs` confere

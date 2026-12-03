@@ -263,7 +263,7 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                 <div className="relative max-h-[28rem] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
                     <table className="w-full text-sm">
                         <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            <tr><th className="p-2 w-8"><span className="sr-only">Marcar</span></th><th className="p-2">Modelo</th><th className="p-2">Usa</th><th className="p-2">Contexto</th><th className="p-2">Entrada</th><th className="p-2">Saída</th></tr>
+                            <tr><th className="p-2 w-8"><span className="sr-only">Marcar</span></th><th className="p-2">Modelo</th><th className="p-2">Usa</th><th className="p-2">Contexto</th><th className="p-2">Entrada</th><th className="p-2">Saída</th><th className="p-2" title="Preço da entrada reaproveitada do cache do provedor. Vazio: 10% da entrada na Anthropic, 50% nos outros.">Cache</th></tr>
                         </thead>
                         <tbody>
                             {visiveis.map((m) => {
@@ -275,10 +275,10 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                                         <td className="p-2"><span className="font-medium text-slate-900 dark:text-white">{m.nome}</span>{m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}</td>
                                         <td className="p-2 text-xs">{(m.capacidades || []).map((c) => CAPS[c] || c).join(', ')}</td>
                                         <td className="p-2 text-xs">{m.contexto ? `${Math.round(m.contexto / 1000)} mil` : ''}</td>
-                                        {['entrada', 'saida'].map((campo) => (
+                                        {['entrada', 'saida', 'cache_leitura'].map((campo) => (
                                             <td key={campo} className="p-2">
                                                 {sel && !daPlataforma
-                                                    ? <Input type="number" min="0" step="0.01" className="h-8 w-24" value={v[campo] ?? ''} onChange={(e) => preco(m, campo, e.target.value)} aria-label={`Preço de ${campo} de ${m.nome}`} />
+                                                    ? <Input type="number" min="0" step="0.01" className="h-8 w-24" value={v[campo] ?? ''} onChange={(e) => preco(m, campo, e.target.value)} aria-label={`Preço de ${campo === 'cache_leitura' ? 'entrada em cache' : campo} de ${m.nome}`} />
                                                     : <span className="text-xs">{v[campo] != null ? `US$ ${v[campo]}` : '—'}</span>}
                                             </td>
                                         ))}
@@ -366,8 +366,8 @@ const agrupar = (linhas, chave) => Object.entries(linhas.reduce((acc, l) => {
     return acc;
 }, {})).sort((a, b) => b[1].brl - a[1].brl);
 
-const csv = (linhas) => ['data;pessoa;finalidade;provedor;modelo;fonte;tokens_entrada;tokens_saida;custo_brl;ms;erro']
-    .concat(linhas.map((l) => [l.em, l.nome, l.finalidade, l.provedor, l.modelo, l.fonte, l.tokens_entrada, l.tokens_saida, String(l.custo_brl ?? 0).replace('.', ','), l.ms, l.erro || '']
+const csv = (linhas) => ['data;pessoa;finalidade;provedor;modelo;fonte;tokens_entrada;tokens_saida;tokens_cache;custo_brl;economia_cache_brl;ms;erro']
+    .concat(linhas.map((l) => [l.em, l.nome, l.finalidade, l.provedor, l.modelo, l.fonte, l.tokens_entrada, l.tokens_saida, l.tokens_cache_leitura || 0, String(l.custo_brl ?? 0).replace('.', ','), String(l.economia_brl ?? 0).replace('.', ','), l.ms, l.erro || '']
         .map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';'))).join('\n');
 
 export function UsoIA({ chamar }) {
@@ -405,6 +405,16 @@ export function UsoIA({ chamar }) {
                     <p className="text-sm text-slate-700 dark:text-slate-200">
                         {dados.chamadas} chamada(s): {reais(dados.orgao_brl)} nas chaves do órgão e {reais(dados.plataforma_brl)} na chave da plataforma.
                     </p>
+                    {(() => {
+                        // A1: o que o cache de prompt dos provedores economizou no mês.
+                        const lidos = dados.linhas.reduce((t, l) => t + (l.tokens_cache_leitura || 0), 0);
+                        const economia = dados.linhas.reduce((t, l) => t + (l.economia_brl || 0), 0);
+                        return lidos > 0 ? (
+                            <p className="text-sm text-emerald-800 dark:text-emerald-300">
+                                Cache dos provedores: {lidos.toLocaleString('pt-BR')} tokens reaproveitados, economia estimada de {reais(economia)} no mês.
+                            </p>
+                        ) : null;
+                    })()}
                     {!dados.linhas.length
                         ? <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma chamada de IA neste mês.</p>
                         : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{tabela('Por pessoa', 'nome')}{tabela('Por modelo', 'modelo')}{tabela('Por provedor', 'provedor')}{tabela('Por finalidade', 'finalidade')}</div>}

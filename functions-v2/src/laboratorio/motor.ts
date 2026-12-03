@@ -182,11 +182,15 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
         });
         throw e;
     }
-    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida);
+    const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
+    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida, cache);
     const brl = +(usd * cotacao).toFixed(6);
+    // A1: quanto a mesma chamada custaria sem o cache (toda a entrada a preço cheio).
+    const semCacheBrl = +(custoUsd(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
     await db.collection(COL.uso).add({
         organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
         tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,
+        ...(cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita, economia_brl: +(semCacheBrl - brl).toFixed(6) } : {}),
         sem_preco: !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
     });
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });

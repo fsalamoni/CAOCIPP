@@ -12,7 +12,7 @@
  * Preços em US$ por milhão de tokens.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.diaDe = exports.mesDe = exports.custoUsd = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = void 0;
+exports.diaDe = exports.mesDe = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = void 0;
 exports.limparChave = limparChave;
 exports.semChave = semChave;
 exports.ipPrivado = ipPrivado;
@@ -405,6 +405,12 @@ function limparModelo(m) {
     const saida = num(m.saida, 10000);
     if (saida !== undefined)
         out.saida = saida;
+    const cl = num(m.cache_leitura, 10000);
+    if (cl !== undefined)
+        out.cache_leitura = cl;
+    const ce = num(m.cache_escrita, 10000);
+    if (ce !== undefined)
+        out.cache_escrita = ce;
     if (m.nivel === 'rapido' || m.nivel === 'equilibrado' || m.nivel === 'premium')
         out.nivel = m.nivel;
     return out;
@@ -422,16 +428,18 @@ function normalizarModelos(prov, json) {
     }
     else if (prov.lista_formato === 'openrouter') {
         lista = ((json === null || json === void 0 ? void 0 : json.data) || []).map((m) => {
-            var _a, _b, _c;
+            var _a, _b, _c, _d, _e;
             const ent = Number((_a = m.pricing) === null || _a === void 0 ? void 0 : _a.prompt) * 1e6;
             const sai = Number((_b = m.pricing) === null || _b === void 0 ? void 0 : _b.completion) * 1e6;
-            const mods = ((_c = m.architecture) === null || _c === void 0 ? void 0 : _c.input_modalities) || [];
+            const cl = Number((_c = m.pricing) === null || _c === void 0 ? void 0 : _c.input_cache_read) * 1e6;
+            const ce = Number((_d = m.pricing) === null || _d === void 0 ? void 0 : _d.input_cache_write) * 1e6;
+            const mods = ((_e = m.architecture) === null || _e === void 0 ? void 0 : _e.input_modalities) || [];
             const caps = ['texto'];
             if (mods.includes('image'))
                 caps.push('imagem');
             if (mods.includes('audio'))
                 caps.push('audio');
-            return Object.assign(Object.assign(Object.assign(Object.assign({ id: String(m.id || ''), nome: String(m.name || m.id || '') }, (m.context_length ? { contexto: Number(m.context_length) } : {})), (Number.isFinite(ent) ? { entrada: +ent.toFixed(4) } : {})), (Number.isFinite(sai) ? { saida: +sai.toFixed(4) } : {})), { capacidades: caps });
+            return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: String(m.id || ''), nome: String(m.name || m.id || '') }, (m.context_length ? { contexto: Number(m.context_length) } : {})), (Number.isFinite(ent) ? { entrada: +ent.toFixed(4) } : {})), (Number.isFinite(sai) ? { saida: +sai.toFixed(4) } : {})), (Number.isFinite(cl) && cl > 0 ? { cache_leitura: +cl.toFixed(4) } : {})), (Number.isFinite(ce) && ce > 0 ? { cache_escrita: +ce.toFixed(4) } : {})), { capacidades: caps });
         });
     }
     else if (prov.lista_formato === 'anthropic') {
@@ -462,8 +470,22 @@ function resolverFonte(a) {
     return null;
 }
 // ── Custo e orçamento ───────────────────────────────────────────────────────
+/**
+ * A1: fração do preço de entrada cobrada pelo cache quando o catálogo não diz. Anthropic: leitura a 10% e gravação
+ * a 125%. Nos outros, a leitura vai a 50% (o menor desconto publicado; o real pode ser maior) e não há gravação paga.
+ * ponytail: padrão por formato; quem souber o preço exato do modelo põe no catálogo.
+ */
+const fatoresCache = (formato) => (formato === 'anthropic' ? { leitura: 0.1, escrita: 1.25 } : { leitura: 0.5, escrita: 1 });
+exports.fatoresCache = fatoresCache;
 /** Custo em US$ de uma chamada pelo preço do catálogo (US$ por milhão de tokens). */
-const custoUsd = (m, tokensEntrada, tokensSaida) => ((m.entrada || 0) * tokensEntrada + (m.saida || 0) * tokensSaida) / 1e6;
+const custoUsd = (m, tokensEntrada, tokensSaida, cache = {}) => {
+    var _a, _b;
+    const f = (0, exports.fatoresCache)(cache.formato || '');
+    const e = m.entrada || 0;
+    const leitura = (_a = m.cache_leitura) !== null && _a !== void 0 ? _a : e * f.leitura;
+    const escrita = (_b = m.cache_escrita) !== null && _b !== void 0 ? _b : e * f.escrita;
+    return (e * tokensEntrada + (m.saida || 0) * tokensSaida + leitura * (cache.leitura || 0) + escrita * (cache.escrita || 0)) / 1e6;
+};
 exports.custoUsd = custoUsd;
 const partesSP = (d) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(d).map((p) => [p.type, p.value]));
