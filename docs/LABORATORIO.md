@@ -37,7 +37,8 @@ mensal (seção 6.20), **no ar**.
 **Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
 (seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22); B3, onde os dados são tratados, provedor Maritaca e regra de tratamento no
 Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no ar** (seção 6.24);
-B5, otimização automática das instruções com teto em reais, **no ar** (seção 6.25).
+B5, otimização automática das instruções com teto em reais, **no ar** (seção 6.25); B6, cache por sentido, **no ar**
+(seção 6.26).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -157,6 +158,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.qualidade` | B2: `ligada`, `amostra_pct`, `max_noite`, `alerta_nota`, `alerta_conferencia_pct`, quem ligou (`por`, `por_uid`); `qualidade_alerta_semana` evita alerta repetido | só Functions |
 | `labQualidade/{orgId}_{AAAA-MM-DD}` | B2: resumo do dia julgado: respostas, julgadas, soma das notas, frases e frases a conferir (B1), úteis e não úteis, custo, as 5 piores notas (id do turno, nota, observações) e `parou` quando faltou orçamento ou modelo; sem texto de pergunta nem de resposta | só Functions |
 | `labRelatorios/{orgId}_{AAAA-MM}` | A11: relatório do mês em Markdown e o resumo (perguntas, pessoas, custo, erros, úteis), quem gerou | só Functions |
+| `labCacheSemantico/{id}` | B6: resposta guardada para perguntas parecidas: órgão, pessoa, `chave` (esforço, perfil, projeto, memória, instruções, redator e modelo de vetores), pergunta, vetor, resposta, fontes, conferência, `criado_em`, `expira_em` (TTL de 7 dias; vetor, resposta e fontes sem índice) | só Functions |
 | `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
@@ -1243,6 +1245,27 @@ Ciclo de melhoria no estilo do GEPA (otimização reflexiva de prompts), sobre o
 
 **Limites conhecidos:** otimiza só as instruções do assistente (não as de agentes e skills); a nota vem do juiz de IA,
 que pode errar; com poucos casos, a versão pode se ajustar demais a eles: mantenha casos variados.
+
+### 6.26 Cache por sentido (aprimoramento B6)
+
+Reaproveita a resposta de uma pergunta **parecida** (não só igual, como o cache da A7), sem chamar a pesquisa nem o redator.
+
+- **Desligado por padrão.** Em Assistente, "Reaproveitar a resposta de uma pergunta parecida (até 7 dias)" e a
+  semelhança mínima (85% a 99%; padrão 95%). A ficha do assistente mostra se está ligado e o limiar.
+- **Quando vale:** só a primeira pergunta de uma conversa (sem histórico nem resumo), da **mesma pessoa**, sem anexos,
+  tela aberta, pipeline nem ações, com o mesmo esforço, perfil, projeto, memória, instruções, redator e modelo de
+  vetores (`chave`). Nunca em avaliação nem em ação automática, e nunca entre pessoas.
+- **Como compara:** o vetor da pergunta vem do modelo de vetores do acervo (IA do acervo; custo pequeno, registrado como
+  `assistente:cache`); compara por cosseno com as 100 respostas mais recentes da pessoa com a mesma `chave`. Sem modelo
+  de vetores escolhido, a trilha avisa e segue sem o cache.
+- **Fontes conferidas de novo:** antes de reaproveitar, cada documento citado tem de existir, não estar na lixeira, não ter
+  mudado depois (`atualizado_em`) e a pessoa tem de vê-lo hoje. Se falhar, a trilha avisa e a resposta é gerada de novo.
+- **Transparência:** a resposta reaproveitada mostra a pergunta original e a semelhança, e o botão **Responder de novo**
+  (envia a mesma pergunta com `sem_cache`). A trilha registra o reaproveitamento.
+- Apagado com os dados do órgão (`labCacheSemantico` na lista de exclusão) e pelo TTL de 7 dias.
+
+**Limites conhecidos:** perguntas parecidas com sentido diferente (ex.: só muda o ano) podem passar de um limiar baixo;
+por isso o mínimo é 85% e o padrão 95%. Respostas sem fonte são reaproveitadas sem conferência de documento.
 
 ## 7. Piloto
 

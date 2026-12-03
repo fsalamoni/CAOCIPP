@@ -40,6 +40,8 @@ export interface DadosFicha {
     conectores: string[]; acoes: Array<{ nome: string; automatico: boolean }>;
     automacoes: number; orcamento_mensal_brl: number | null; retencao_dias: number | null;
     memoria_pessoal: boolean | null; cache_respostas: boolean; politica_versao: number | null;
+    /** B6: cache por sentido (ligado e semelhança mínima). */
+    cache_semantico?: { ligado: boolean; limiar: number };
     avaliacao: { nome: string; nota_media: number | null; em: string | null } | null;
     /** B3: regra de país e onde cada provedor usado trata os dados. */
     tratamento?: { regra: string; provedores: string[] };
@@ -62,6 +64,7 @@ export function fichaMarkdown(d: DadosFicha): string {
             `Orçamento mensal: ${d.orcamento_mensal_brl === null ? 'não definido (sem orçamento não há chamada à IA)' : brl(d.orcamento_mensal_brl)}`,
             `Conversas guardadas por ${d.retencao_dias === null ? 'prazo padrão' : `${d.retencao_dias} dias`}; memória pessoal ${d.memoria_pessoal === false ? 'desligada' : 'ligada, só com o que a pessoa aprova'}`,
             `Reaproveitar respostas repetidas: ${d.cache_respostas ? 'ligado (só para a mesma pessoa, até 24 h)' : 'desligado'}`,
+            `Reaproveitar respostas de perguntas parecidas: ${d.cache_semantico?.ligado ? `ligado (só para a mesma pessoa, até 7 dias, semelhança mínima de ${Math.round(d.cache_semantico.limiar * 100)}%, fontes conferidas de novo)` : 'desligado'}`,
             'Conteúdo lido vai ao modelo marcado como dado; texto com cara de ordem gera aviso e, com ele ou com conteúdo de fora, nenhuma ação roda sozinha',
             'CPF, CNPJ, e-mail e telefone não vão a serviços de fora (web, páginas, GitHub, MCP)',
             'Sigilo restrito só vai à IA com a marcação expressa do órgão; chaves e credenciais nunca vão à IA',

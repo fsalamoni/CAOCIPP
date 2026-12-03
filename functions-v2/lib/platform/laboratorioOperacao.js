@@ -16,7 +16,7 @@ const O = require("../shared/labOperacao");
 const paisDe = (id, noBr) => { var _a; return ((0, labProvedores_1.servidorDoOrgao)(id) ? (noBr ? 'servidor declarado no Brasil' : 'servidor do órgão, país não declarado') : (labProvedores_1.NOME_PAIS[(_a = labProvedores_1.TRATAMENTO[id]) === null || _a === void 0 ? void 0 : _a.pais] || 'depende do modelo')); };
 exports.LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
-    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
+    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labCacheSemantico', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
 ];
 const mesAtual = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
 const conta = async (q) => (await q.count().get()).data().count;

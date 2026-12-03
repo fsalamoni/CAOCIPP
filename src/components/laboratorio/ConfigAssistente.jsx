@@ -39,7 +39,7 @@ export function ConfigAssistente({ organization }) {
         ...cfg.identidade,
         sugestoes: cfg.identidade.sugestoes.join('\n'),
         modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave((cfg.modelos[p.id] || [])[i]))])),
-        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas, conferencia: cfg.conferencia || 'regras',
+        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas, conferencia: cfg.conferencia || 'regras', cache_semantico: cfg.cache_semantico || { ligado: false, limiar: 0.95 },
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
     const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
@@ -52,7 +52,7 @@ export function ConfigAssistente({ organization }) {
                     identidade: { nome: v.nome, descricao: v.descricao, saudacao: v.saudacao, sugestoes: v.sugestoes.split('\n'), tom: v.tom, instrucoes: v.instrucoes, limites: v.limites },
                     modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
                     esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
-                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas, conferencia: v.conferencia,
+                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas, conferencia: v.conferencia, cache_semantico: { ligado: !!v.cache_semantico?.ligado, limiar: Number(v.cache_semantico?.limiar) },
                 },
             });
             setForm(null);
@@ -139,6 +139,18 @@ export function ConfigAssistente({ organization }) {
                     <Checkbox id="asst-cache" className="mt-0.5" checked={!!v.cache_respostas} onCheckedChange={(x) => set('cache_respostas', !!x)} />
                     <span>Reaproveitar a resposta de um pedido repetido (até 24 horas)<span className="block text-xs text-slate-500 dark:text-slate-400">Só para a mesma pessoa, com o mesmo pedido, a mesma conversa até ali e as mesmas fontes (lidas de novo, com o acesso de agora). A pesquisa roda; o redator não é chamado. A trilha avisa quando a resposta foi reaproveitada.</span></span>
                 </label>
+                <div className="space-y-2">
+                    <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                        <Checkbox id="asst-cache-semantico" className="mt-0.5" checked={!!v.cache_semantico?.ligado} onCheckedChange={(x) => set('cache_semantico', { ...v.cache_semantico, ligado: !!x })} />
+                        <span>Reaproveitar a resposta de uma pergunta parecida (até 7 dias)<span className="block text-xs text-slate-500 dark:text-slate-400">Desligado por padrão. Só a primeira pergunta de uma conversa, da mesma pessoa, sem anexos nem tela aberta, com o mesmo esforço, perfil, projeto, memória e instruções. Compara o sentido (usa o modelo de vetores da IA do acervo, custo pequeno) e confere de novo cada fonte: se alguma mudou ou a pessoa não a vê mais, responde de novo. A resposta mostra a pergunta original e o botão "Responder de novo".</span></span>
+                    </label>
+                    {v.cache_semantico?.ligado && (
+                        <label className={ROTULO}>Semelhança mínima: {Math.round((v.cache_semantico.limiar || 0.95) * 100)}%
+                            <input id="asst-cache-limiar" type="range" min="0.85" max="0.99" step="0.01" className="mt-1 block w-full max-w-sm" value={v.cache_semantico.limiar || 0.95} onChange={(e) => set('cache_semantico', { ...v.cache_semantico, limiar: Number(e.target.value) })} />
+                            <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Quanto mais alto, menos reaproveita e menor o risco de devolver a resposta de outra pergunta. Recomendado: 95%.</span>
+                        </label>
+                    )}
+                </div>
                 <label className={ROTULO}>Conferência das citações, frase a frase
                     <select id="asst-conferencia" className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={v.conferencia || 'regras'} onChange={(e) => set('conferencia', e.target.value)}>
                         <option value="desligada">Desligada</option>

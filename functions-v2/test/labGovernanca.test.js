@@ -33,7 +33,7 @@ const ficha = {
     esforcos: [{ nome: 'Rápido', teto_brl: 0.5, critico: false }, { nome: 'Profundo', teto_brl: 3, critico: true }],
     agentes: [{ nome: 'Revisor', descricao: 'revisa', modelos: [] }], skills: ['Ofício'], pipelines: [], perfis: [],
     conectores: ['DataJud'], acoes: [{ nome: 'Criar tarefa', automatico: true }], automacoes: 2,
-    orcamento_mensal_brl: 100, retencao_dias: 90, memoria_pessoal: false, cache_respostas: true, politica_versao: 3,
+    orcamento_mensal_brl: 100, retencao_dias: 90, memoria_pessoal: false, cache_respostas: true, cache_semantico: { ligado: true, limiar: 0.95 }, politica_versao: 3,
     avaliacao: { nome: 'Base', nota_media: 7.5, em: '2026-12-02T00:00:00Z' },
 };
 
@@ -41,6 +41,7 @@ test('ficha: mostra o que o assistente usa e pode fazer, escapando Markdown', ()
     const m = G.fichaMarkdown(ficha);
     assert.match(m, /^# Ficha do assistente "Assistente \\\| teste"/);
     assert.match(m, /03\/12\/2026/);
+    assert.match(m, /perguntas parecidas: ligado \(só para a mesma pessoa, até 7 dias, semelhança mínima de 95%/);
     assert.match(m, /Redator: anthropic\/m1/);
     assert.doesNotMatch(m, /Crítico:/);
     assert.match(m, /Profundo: teto de R\$ 3,00 por resposta, com crítico/);

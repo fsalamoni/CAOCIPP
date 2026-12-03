@@ -25,7 +25,7 @@ const paisDe = (id: string, noBr?: boolean): string => (servidorDoOrgao(id) ? (n
 
 export const LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
-    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
+    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labCacheSemantico', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
 ] as const;
 
 const mesAtual = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);

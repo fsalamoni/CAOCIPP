@@ -3,7 +3,7 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
+exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
 exports.configAssistente = configAssistente;
 exports.configAssistenteLimpa = configAssistenteLimpa;
 exports.perguntaIdentidade = perguntaIdentidade;
@@ -18,6 +18,8 @@ exports.lerCompactacao = lerCompactacao;
 exports.blocoFontes = blocoFontes;
 exports.citacoesUsadas = citacoesUsadas;
 exports.conversaEmMarkdown = conversaEmMarkdown;
+exports.cosseno = cosseno;
+exports.maisParecida = maisParecida;
 const labConferencia_1 = require("./labConferencia");
 const labSeguranca_1 = require("./labSeguranca");
 class InvalidoAssistente extends Error {
@@ -56,6 +58,7 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     nota_minima: 7,
     cache_respostas: false,
     conferencia: 'regras',
+    cache_semantico: { ligado: false, limiar: 0.95 },
 });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -70,6 +73,7 @@ const escolhas = (v) => (Array.isArray(v) ? v : [])
     .slice(0, 3);
 /** Junta o salvo com o padrão; nunca lança (lê o que estiver gravado). */
 function configAssistente(salvo) {
+    var _a, _b;
     const s = salvo || {};
     const P = exports.CONFIG_ASSISTENTE_PADRAO;
     const i = s.identidade || {};
@@ -100,6 +104,7 @@ function configAssistente(salvo) {
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
         cache_respostas: s.cache_respostas === true,
         conferencia: (0, labConferencia_1.modoConferencia)(s.conferencia),
+        cache_semantico: { ligado: ((_a = s.cache_semantico) === null || _a === void 0 ? void 0 : _a.ligado) === true, limiar: +entre((_b = s.cache_semantico) === null || _b === void 0 ? void 0 : _b.limiar, exports.LIMIAR_SEMANTICO.min, exports.LIMIAR_SEMANTICO.max, P.cache_semantico.limiar).toFixed(2) },
     };
 }
 /** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
@@ -375,5 +380,35 @@ function conversaEmMarkdown(c, turnos, eventos) {
         partes.push(`*Custo do turno: R$ ${t.custo_brl.toFixed(2).replace('.', ',')}*`);
     });
     return partes.join('\n\n') + '\n';
+}
+// ── B6: cache por sentido ────────────────────────────────────────────────────
+/** Semelhança mínima aceita (cosseno). Abaixo de 0,85 o risco de devolver a resposta de outra pergunta cresce demais. */
+exports.LIMIAR_SEMANTICO = { min: 0.85, max: 0.99 };
+/** Quanto tempo a resposta guardada vale para perguntas parecidas. */
+exports.CACHE_SEMANTICO_MS = 7 * 24 * 3600000;
+function cosseno(a, b) {
+    if (!a.length || a.length !== b.length)
+        return 0;
+    let p = 0;
+    let na = 0;
+    let nb = 0;
+    for (let i = 0; i < a.length; i++) {
+        p += a[i] * b[i];
+        na += a[i] * a[i];
+        nb += b[i] * b[i];
+    }
+    return na && nb ? p / Math.sqrt(na * nb) : 0;
+}
+/** A guardada mais parecida com a pergunta, se passar do limiar e ainda valer. */
+function maisParecida(v, guardadas, limiar, agora) {
+    let melhor = null;
+    for (const g of guardadas) {
+        if (g.expira_ms <= agora)
+            continue;
+        const s = cosseno(v, g.vetor);
+        if (s >= limiar && (!melhor || s > melhor.similaridade))
+            melhor = Object.assign(Object.assign({}, g), { similaridade: +s.toFixed(4) });
+    }
+    return melhor;
 }
 //# sourceMappingURL=labAssistente.js.map

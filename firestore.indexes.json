@@ -775,9 +775,52 @@
                     "order": "ASCENDING"
                 }
             ]
+        },
+        {
+            "collectionGroup": "labCacheSemantico",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "organization_id",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "uid",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "chave",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "criado_em",
+                    "order": "DESCENDING"
+                }
+            ]
         }
     ],
     "fieldOverrides": [
+        {
+            "collectionGroup": "labCacheSemantico",
+            "fieldPath": "expira_em",
+            "ttl": true,
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labCacheSemantico",
+            "fieldPath": "vetor",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labCacheSemantico",
+            "fieldPath": "resposta",
+            "indexes": []
+        },
+        {
+            "collectionGroup": "labCacheSemantico",
+            "fieldPath": "fontes",
+            "indexes": []
+        },
         {
             "collectionGroup": "labCacheRespostas",
             "fieldPath": "expira_em",

@@ -51,6 +51,8 @@ export interface ConfigAssistente {
     cache_respostas: boolean;
     /** B1: conferência das citações frase a frase (regras sem custo; "ia" usa os modelos do crítico). */
     conferencia: ModoConferencia;
+    /** B6: cache por sentido (pergunta parecida da mesma pessoa, primeira da conversa); desligado por padrão. */
+    cache_semantico: { ligado: boolean; limiar: number };
 }
 
 export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
@@ -74,6 +76,7 @@ export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
     nota_minima: 7,
     cache_respostas: false,
     conferencia: 'regras' as ModoConferencia,
+    cache_semantico: { ligado: false, limiar: 0.95 },
 }) as ConfigAssistente;
 
 const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
@@ -119,6 +122,7 @@ export function configAssistente(salvo: any): ConfigAssistente {
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
         cache_respostas: s.cache_respostas === true,
         conferencia: modoConferencia(s.conferencia),
+        cache_semantico: { ligado: s.cache_semantico?.ligado === true, limiar: +entre(s.cache_semantico?.limiar, LIMIAR_SEMANTICO.min, LIMIAR_SEMANTICO.max, P.cache_semantico.limiar).toFixed(2) },
     };
 }
 
@@ -405,4 +409,29 @@ export function conversaEmMarkdown(c: { titulo: string; assistente: string }, tu
         partes.push(`*Custo do turno: R$ ${t.custo_brl.toFixed(2).replace('.', ',')}*`);
     });
     return partes.join('\n\n') + '\n';
+}
+
+// ── B6: cache por sentido ────────────────────────────────────────────────────
+
+/** Semelhança mínima aceita (cosseno). Abaixo de 0,85 o risco de devolver a resposta de outra pergunta cresce demais. */
+export const LIMIAR_SEMANTICO = { min: 0.85, max: 0.99 } as const;
+/** Quanto tempo a resposta guardada vale para perguntas parecidas. */
+export const CACHE_SEMANTICO_MS = 7 * 24 * 3_600_000;
+
+export function cosseno(a: number[], b: number[]): number {
+    if (!a.length || a.length !== b.length) return 0;
+    let p = 0; let na = 0; let nb = 0;
+    for (let i = 0; i < a.length; i++) { p += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    return na && nb ? p / Math.sqrt(na * nb) : 0;
+}
+
+/** A guardada mais parecida com a pergunta, se passar do limiar e ainda valer. */
+export function maisParecida<T extends { vetor: number[]; expira_ms: number }>(v: number[], guardadas: T[], limiar: number, agora: number): (T & { similaridade: number }) | null {
+    let melhor: (T & { similaridade: number }) | null = null;
+    for (const g of guardadas) {
+        if (g.expira_ms <= agora) continue;
+        const s = cosseno(v, g.vetor);
+        if (s >= limiar && (!melhor || s > melhor.similaridade)) melhor = { ...g, similaridade: +s.toFixed(4) };
+    }
+    return melhor;
 }
