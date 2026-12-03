@@ -26,7 +26,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
-(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8). As demais ainda não existem.
+(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9). As demais ainda não
+existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -338,6 +339,23 @@ pedem JSON.
 **Limites conhecidos:** o modo JSON garante um JSON válido, não o formato de cada ação (a leitura `lerAcao` continua
 conferindo); o orquestrador ainda não usa a chamada nativa de ferramentas dos provedores (entra com a resposta ao vivo,
 A3).
+
+### 5.9 Resposta ao vivo (aprimoramento A3)
+
+O texto do redator aparece na conversa (e no Agente na tela) enquanto o modelo escreve, com o aviso *Escrevendo…*.
+
+- **Servidor:** a chamada do redator pede a resposta em eventos (`stream: true`; nos compatíveis com OpenAI também
+  `stream_options.include_usage`, para o uso vir no fim). `lerEventos` (`laboratorio/ia.ts`) junta os pedaços e devolve
+  no mesmo formato da resposta inteira, então cache, custo, registro de uso e modelos reserva seguem iguais. Um erro no
+  meio do fluxo vira `ErroIA` (temporário quando o provedor está sobrecarregado).
+- **Gravação:** o texto acumulado vai ao campo `parcial` do turno no máximo a cada 0,8 s; ao fechar o turno, `parcial` é
+  apagado e fica a resposta final. A regra do Firestore é a mesma (só a dona lê o turno; só as Functions gravam).
+- **Quem não transmite:** provedor que devolve a resposta inteira funciona como antes, sem o texto ao vivo. Compatível
+  que recusa com 400 recebe o pedido de novo sem eventos e sem modo JSON, e o modelo fica lembrado.
+
+**Limites conhecidos:** só o redator transmite (orquestrador, crítico e agentes esperam a resposta inteira); se o crítico
+pedir reescrita, a segunda versão aparece inteira no fim; um modelo reserva recomeça o texto do zero; o simulador do
+emulador transmite em pedaços para os testes.
 
 ## 6. Acervo (etapas 3 e 4)
 

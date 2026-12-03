@@ -72,7 +72,48 @@ function motivoHttp(status: number): { msg: string; temporario: boolean } {
     return { msg: `O provedor recusou o pedido (${status}).`, temporario: false };
 }
 
-async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar, ms: number): Promise<any> {
+/**
+ * A3: lê a resposta em eventos (SSE) e devolve no mesmo formato da resposta inteira, chamando `aoVivo` com o texto
+ * acumulado a cada pedaço. Anthropic: message_start (entrada e cache), content_block_delta (texto), message_delta
+ * (saída). OpenAI e compatíveis: choices[0].delta.content e, no último pedaço, usage.
+ */
+async function lerEventos(res: Response, formato: string, aoVivo: (parcial: string) => void): Promise<any> {
+    const leitor = res.body!.getReader();
+    const dec = new TextDecoder();
+    let resto = '';
+    let texto = '';
+    let usage: Record<string, any> = {};
+    const linha = (l: string) => {
+        if (!l.startsWith('data:')) return;
+        const dado = l.slice(5).trim();
+        if (!dado || dado === '[DONE]') return;
+        let j: any;
+        try { j = JSON.parse(dado); } catch { return; }
+        if (formato === 'anthropic') {
+            if (j.type === 'error') throw new ErroIA(`O provedor interrompeu a resposta: ${String(j.error?.message || '').slice(0, 160)}`, j.error?.type === 'overloaded_error');
+            if (j.type === 'message_start') usage = { ...usage, ...(j.message?.usage || {}) };
+            if (j.type === 'message_delta') usage = { ...usage, ...(j.usage || {}) };
+            if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') { texto += j.delta.text || ''; aoVivo(texto); }
+        } else {
+            const pedaco = j.choices?.[0]?.delta?.content;
+            if (pedaco) { texto += pedaco; aoVivo(texto); }
+            if (j.usage) usage = j.usage;
+        }
+    };
+    for (;;) {
+        const { done, value } = await leitor.read();
+        resto += dec.decode(value || new Uint8Array(), { stream: !done });
+        const linhas = resto.split(/\r?\n/);
+        resto = done ? '' : linhas.pop() || '';
+        linhas.forEach(linha);
+        if (done) break;
+    }
+    return formato === 'anthropic'
+        ? { content: [{ type: 'text', text: texto }], usage }
+        : { choices: [{ message: { content: texto } }], usage };
+}
+
+async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar, ms: number, aoVivo?: (parcial: string) => void): Promise<any> {
     if (personalizado(d)) await conferirHost(url);
     let res: Response;
     try {
@@ -80,6 +121,13 @@ async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar,
     } catch (e: any) {
         const tempo = e?.name === 'TimeoutError' || e?.name === 'AbortError';
         throw new ErroIA(tempo ? 'O provedor demorou demais para responder.' : 'Não foi possível falar com o provedor.', true);
+    }
+    if (res.ok && aoVivo && res.body && /text\/event-stream/i.test(res.headers.get('content-type') || '')) {
+        try { return await lerEventos(res, d.prov.formato, aoVivo); } catch (e: any) {
+            if (e instanceof ErroIA) throw e;
+            const tempo = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+            throw new ErroIA(tempo ? 'O provedor demorou demais para responder.' : 'A resposta do provedor foi interrompida.', true);
+        }
     }
     const corpo = (await res.text()).slice(0, 5_000_000);
     if (!res.ok) {
@@ -131,18 +179,21 @@ export async function chamarEmbedding(d: Destino, a: { modelo: string; textos: s
     return { texto: '', vetores, tokens_entrada: Number(r.usage?.prompt_tokens ?? r.usage?.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
 }
 
-/** Chamada de texto (chat). */
 /**
- * A2: modelos (endereço + id) que recusaram o modo JSON nesta instância; nas próximas chamadas vão sem ele.
- * ponytail: memória do processo, some ao reiniciar; o custo é uma recusa a mais por modelo.
+ * A2 e A3: modelos (endereço + id) que recusaram o modo JSON ou a resposta ao vivo nesta instância; nas próximas
+ * chamadas vão sem eles. ponytail: memória do processo, some ao reiniciar; o custo é uma recusa a mais por modelo.
  */
-const semModoJson = new Set<string>();
+const simples = new Set<string>();
 
 /**
- * Chamada de texto (chat). `json`: pede saída JSON garantida (A2) a quem aceita `response_format` (OpenAI e
- * compatíveis); se o servidor recusar com 400, repete sem e lembra. A Anthropic segue só pelas instruções.
+ * Chamada de texto (chat).
+ * - `json` (A2): pede saída JSON garantida a quem aceita `response_format` (OpenAI e compatíveis). A Anthropic segue
+ *   só pelas instruções.
+ * - `aoVivo` (A3): pede a resposta em eventos e chama a função com o texto acumulado. Quem devolve a resposta inteira
+ *   continua funcionando (a função só não é chamada).
+ * Se um servidor compatível recusar o pedido com 400, repete sem os dois e lembra o modelo.
  */
-export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number; json?: boolean }, buscar: Buscar = fetch): Promise<Resposta> {
+export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number; json?: boolean; aoVivo?: (parcial: string) => void }, buscar: Buscar = fetch): Promise<Resposta> {
     if (d.prov.formato === 'voz' || d.prov.formato === 'video') throw new ErroIA('Este provedor não gera texto.', false);
     if (!d.base_url) throw new ErroIA('Falta o endereço do servidor deste provedor.', false);
     const t = Date.now();
@@ -152,8 +203,8 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
             method: 'POST',
             // A1: as instruções (o começo estável do pedido) vão marcadas para o cache do provedor.
             // Abaixo do mínimo do modelo (cerca de 1.024 tokens) o provedor só ignora a marca.
-            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.sistema ? { system: sistemaComCache(a.sistema) } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
-        }, buscar, 120_000);
+            body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.aoVivo ? { stream: true } : {}), ...(a.sistema ? { system: sistemaComCache(a.sistema) } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
+        }, buscar, 120_000, a.aoVivo);
         return {
             texto: (r.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
             tokens_entrada: Number(r.usage?.input_tokens) || 0,
@@ -163,19 +214,20 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
             ms: Date.now() - t,
         };
     }
-    const chaveJson = `${d.base_url}|${a.modelo}`;
-    const corpo = (json: boolean) => JSON.stringify({
-        model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, stream: false,
-        ...(json ? { response_format: { type: 'json_object' } } : {}),
+    const chave = `${d.base_url}|${a.modelo}`;
+    const extras = !simples.has(chave) && (!!a.json || !!a.aoVivo);
+    const corpo = (comExtras: boolean) => JSON.stringify({
+        model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3,
+        ...(comExtras && a.aoVivo ? { stream: true, stream_options: { include_usage: true } } : { stream: false }),
+        ...(comExtras && a.json ? { response_format: { type: 'json_object' } } : {}),
         messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
     });
-    const comJson = !!a.json && !semModoJson.has(chaveJson);
     let r: any;
     try {
-        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(comJson) }, buscar, 120_000);
+        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(extras) }, buscar, 120_000, extras ? a.aoVivo : undefined);
     } catch (e) {
-        if (!comJson || !(e instanceof ErroIA) || e.status !== 400) throw e;
-        semModoJson.add(chaveJson);
+        if (!extras || !(e instanceof ErroIA) || e.status !== 400) throw e;
+        simples.add(chave);
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120_000);
     }
     // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.

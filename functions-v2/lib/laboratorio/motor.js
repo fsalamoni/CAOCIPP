@@ -124,7 +124,7 @@ function escolher(cfgOrg, cfgPlat, orgId, prov, modeloId) {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 async function executarIA(db, p, buscar) {
-    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json }, b), buscar);
+    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo }, b), buscar);
 }
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 async function executarEmbedding(db, p, buscar) {
@@ -252,7 +252,12 @@ async function provedorSimulado(db) {
         const ultima = (_b = (_a = corpo.messages) === null || _a === void 0 ? void 0 : _a[corpo.messages.length - 1]) === null || _b === void 0 ? void 0 : _b.content;
         const sistema = String(((_d = (_c = corpo.messages) === null || _c === void 0 ? void 0 : _c.find((m) => m.role === 'system')) === null || _d === void 0 ? void 0 : _d.content) || '');
         const pedido = Array.isArray(ultima) ? String(((_e = ultima.find((x) => x.type === 'text')) === null || _e === void 0 ? void 0 : _e.text) || '') : String(ultima || '');
-        const responder = (texto) => new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+        const usage = { prompt_tokens: 1000, completion_tokens: 500 };
+        // A3: com stream, responde em eventos (pedaços de 12 caracteres e o uso no fim), como os provedores.
+        const responder = (texto) => (corpo.stream
+            ? new Response([...(texto.match(/[\s\S]{1,12}/g) || []).map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
+                `data: ${JSON.stringify({ choices: [], usage })}\n\n`, 'data: [DONE]\n\n'].join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+            : new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 }));
         // Modelo "fora do ar" de propósito, para o e2e conferir a troca pelo modelo reserva.
         if (String(corpo.model || '').includes('fora-do-ar'))
             return new Response('indisponível', { status: 503 });
