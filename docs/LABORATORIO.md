@@ -31,7 +31,8 @@ longas e memória com sugestões para aprovar, **no ar** (seção 6.15); A7, rot
 **no ar** (seção 6.10); A8, gerador de instruções de agentes e skills (seção 6.12) e avaliação do assistente com
 comparação A/B e instruções propostas a partir dos erros (seção 6.10), **no ar**; A9, skills no padrão SKILL.md e
 subagentes em paralelo (seção 6.12) e MCP com OAuth (seção 6.16), **no ar**; A10, medidas OWASP contra injeção e
-vazamento (seção 6.19), **no ar**. As demais ainda não existem.
+vazamento (seção 6.19), **no ar**; A11, governança com política de uso e aceite, ficha do assistente e relatório
+mensal (seção 6.20), **no ar**.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -127,7 +128,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver` (exigem `configure_laboratorio`; seção 6.20) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
@@ -145,6 +146,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
 | `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo | só Functions |
+| `labConfig/{orgId}.governanca` | A11: `politica` (`texto`, `versao`), `relatorio_mensal`, quem e quando | só Functions |
+| `labAceites/{orgId}_{uid}` | A11: aceite da política: pessoa, versão aceita, quando | só Functions |
+| `labRelatorios/{orgId}_{AAAA-MM}` | A11: relatório do mês em Markdown e o resumo (perguntas, pessoas, custo, erros, úteis), quem gerou | só Functions |
 | `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
@@ -1080,6 +1084,33 @@ Medidas do OWASP Top 10 para aplicações com LLM, em `shared/labSeguranca.ts`, 
 **Limites conhecidos:** a detecção é por padrões e não pega toda injeção (por isso a separação entre ler e agir); o
 documento do acervo continua indo ao modelo inteiro quando lido; número de 11 dígitos sem pontuação em busca externa é
 tratado como CPF; o telefone só é reconhecido com DDD entre parênteses ou +55.
+
+### 6.20 Governança (aprimoramento A11)
+
+Aba **Governança** em Painel Administrativo › Laboratório (quem tem "Configurar o Laboratório"), em
+`laboratorio/governanca.ts`, regras puras em `shared/labGovernanca.ts`:
+
+- **Política de uso com aceite:** texto do órgão (até 20.000 caracteres, Markdown). Ao publicar texto novo a versão
+  sobe; quem usa o assistente vê a política no lugar da conversa e só pergunta depois de marcar "Li a política" e
+  aceitar. O servidor confere: `enviar` recusa enquanto a versão atual não foi aceita. Cada aceite fica em `labAceites` e
+  na auditoria (`LABORATORIO_POLITICA_ACEITA`); salvar fica como `LABORATORIO_GOVERNANCA_SALVA`. Política em branco
+  não exige aceite.
+- **Ficha do assistente:** botão **Sobre** na lista de conversas (para quem usa) e na aba Governança. Mostra, montado
+  da configuração de agora: modelos por papel, níveis de esforço e tetos, agentes, skills, pipelines e perfis, conectores
+  ligados, ações ligadas (e se podem rodar no automático), quantas ações automáticas existem, orçamento, retenção,
+  memória pessoal, cache de respostas, proteções do A10, versão da política e a nota da última avaliação (A8). Sem chaves
+  nem dados de pessoas. Baixa em `.md`.
+- **Relatório mensal:** para o encarregado de dados e o RIPD. Escolha o mês e gere; ou ligue "todo dia 1º, às 4h" e a
+  rotina `laboratorioRelatorioMensal` gera o do mês anterior para os órgãos que ligaram (D6: só roda se configurado).
+  Traz perguntas e pessoas (de `labUsoMensal.turnos`), chamadas, erros e custo por finalidade (de `labUso`), economia
+  com cache e lote, respostas marcadas úteis e não úteis (contador `avaliacoes` em `labUsoMensal`, mantido pela ação
+  `avaliar`), ações executadas, recusadas e desfeitas e usos de conector (da auditoria), aceites da versão atual e as
+  avaliações concluídas no mês. Não traz conteúdo de conversas nem de documentos. Fica em `labRelatorios` (gerar de
+  novo substitui) e na auditoria (`LABORATORIO_RELATORIO_GERADO`).
+- **Recusa auditada:** recusar uma proposta de ação agora gera `LABORATORIO_ACAO_RECUSADA` na auditoria.
+
+**Limites conhecidos:** o relatório lê até 20.000 chamadas e 20.000 registros de auditoria do mês; as avaliações
+úteis só contam a partir desta entrega; quem configura mas não usa o assistente não precisa aceitar a política.
 
 ## 7. Piloto
 

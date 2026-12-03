@@ -212,6 +212,8 @@ conferidas para compartilhar, totais, texto do RIPD); `platform/laboratorioOpera
 (`platformLaboratorio` `operacao`/`saude`/`ripd`/`excluir_dados`) e `aoExcluirOrgao` (chamado por `organizations/delete.ts`);
 `laboratorio/conversasOperacao.ts` faz lixeira, compartilhamento, retenção do órgão e a cota diária de perguntas
 (`contarTurno`, chamada por `enviar` e pelas ações automáticas). A rotina diária `laboratorioRetencao` chama `aplicarRetencao`.
+Governança (A11): `laboratorio/governanca.ts` (ações `gov_*` e `politica_aceitar` de `laboratorioConversa`, rotina
+`laboratorioRelatorioMensal`), regras puras em `shared/labGovernanca.ts`.
 
 Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as

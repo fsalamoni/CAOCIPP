@@ -21,6 +21,7 @@ exports.ROTINAS = {
     verificarUsoDiario: { nome: 'Sensor de uso e custo (banco e funções, últimas 24 h)', agenda: 'A cada hora', horas: 1 },
     laboratorioFilaAcervo: { nome: 'Laboratório: fila da IA do acervo, fontes internas e turnos do assistente', agenda: 'A cada 5 minutos', horas: 1 },
     laboratorioRetencao: { nome: 'Laboratório: retenção de conversas, lixeira, anexos e registro de uso', agenda: 'Todo dia, 3h30', horas: 24 },
+    laboratorioRelatorioMensal: { nome: 'Laboratório: relatório mensal de governança (órgãos que ligaram)', agenda: 'Todo dia 1º, 4h', horas: 24 * 32 },
 };
 const HISTORICO = 10;
 async function gravar(chave, inicio, erro) {

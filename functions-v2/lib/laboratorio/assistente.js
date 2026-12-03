@@ -44,6 +44,8 @@ const XLSX = require("xlsx");
 const AV = require("../shared/labAvaliacao");
 const SG = require("../shared/labSeguranca");
 const avaliacao_1 = require("./avaliacao");
+const labGovernanca_1 = require("../shared/labGovernanca");
+const governanca_1 = require("./governanca");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -935,7 +937,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         const perso = await lerPerso(db, orgId);
         if (p.action === 'estado') {
             const cfg = await lerConfigAssistente(db, orgId);
-            return Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), pode: { usar, configurar }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (() => {
+            return Object.assign(Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), pode: { usar, configurar }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (() => {
                 const perfis = perso.perfis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
                 const pipelines = Object.fromEntries((perso.perfis.length ? perso.perfis : [null]).map((f) => [(f === null || f === void 0 ? void 0 : f.id) || '', P.resolverPerfil(perso, f === null || f === void 0 ? void 0 : f.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
                 return { perfis, pipelines };
@@ -946,7 +948,13 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                         return [];
                     const [cfgA, uns, ativos] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org)]);
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
-                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })) }), (configurar ? { config: cfg, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {}));
+                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })) }), (await (async () => {
+                const pol = await (0, governanca_1.lerPolitica)(db, orgId);
+                if (!pol)
+                    return { politica: null, politica_aceita: true };
+                const ac = (await db.collection(governanca_1.COL_ACEITES).doc(`${orgId}_${uid}`).get()).data();
+                return { politica: pol, politica_aceita: (ac === null || ac === void 0 ? void 0 : ac.versao) === pol.versao };
+            })())), (configurar ? { config: cfg, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {}));
         }
         // ---- Etapa 9: agentes, skills, pipelines, perfis, biblioteca e pacote (quem configura).
         // ---- Etapa 11: ações do assistente e quem pode comandá-las (D5; quem configura).
@@ -993,6 +1001,14 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             if (!configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
             return await (0, avaliacao_1.acoesAvaliacao)({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
+        }
+        // ---- A11: governança (política com aceite, ficha do assistente, relatório mensal).
+        if (governanca_1.ACOES_GOV.includes(p.action)) {
+            return await (0, governanca_1.acoesGovernanca)({
+                db, orgId, uid, nome, org: org || {}, usar, configurar,
+                lerConfigAssistente: () => lerConfigAssistente(db, orgId), lerPerso: async () => perso,
+                lerConectores: () => (0, conectores_1.lerConectores)(db, orgId), lerConfigAcoes: () => (0, acoes_1.lerConfigAcoes)(db, orgId),
+            }, p);
         }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar)
@@ -1177,6 +1193,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 throw new A.InvalidoAssistente('Escreva a pergunta.');
             if (pergunta.length > 8000)
                 throw new A.InvalidoAssistente('Pergunta longa demais (até 8.000 caracteres). Anexe o texto como arquivo.');
+            const semAceite = await (0, governanca_1.faltaAceite)(db, orgId, uid);
+            if (semAceite)
+                throw new https_1.HttpsError('failed-precondition', semAceite);
             const esforco = A.ESFORCOS.includes(p.esforco) ? p.esforco : (await lerConfigAssistente(db, orgId)).esforco_padrao;
             let projetoNovo = null;
             if (!p.conversa && p.projeto) {
@@ -1247,9 +1266,11 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     if (!sel.length)
                         throw new A.InvalidoAssistente('Esta proposta já foi decidida.');
                     tx.update(tRef, { propostas: lista.map((x) => (sel.includes(x) ? Object.assign(Object.assign({}, x), { situacao: 'recusada', itens: x.itens.map((i) => (i.situacao === 'pendente' ? Object.assign(Object.assign({}, i), { situacao: 'recusado' }) : i)) }) : x)) });
-                    return sel.length;
+                    return sel;
                 });
-                return { success: true, recusadas: r };
+                for (const x of r)
+                    await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_RECUSADA', x, c.ref.id, tId);
+                return { success: true, recusadas: r.length };
             }
             // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
             const [cfgA, uns, ativos, labCfg] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org), db.collection('labConfig').doc(orgId).get()]);
@@ -1376,9 +1397,16 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         if (p.action === 'avaliar') {
             const c = await conversa(p.conversa);
             const tRef = c.ref.collection('turnos').doc(idValido(p.turno) || '-');
-            if (!(await tRef.get()).exists)
+            const antes = await tRef.get();
+            if (!antes.exists)
                 throw new https_1.HttpsError('not-found', 'Resposta não encontrada.');
             await tRef.update({ avaliacao: { util: p.util === true, motivo: String(p.motivo || '').trim().slice(0, 500), em: firestore_1.FieldValue.serverTimestamp() } });
+            // A11: contagem do mês para o relatório (troca de opinião move de um lado para o outro).
+            const velho = antes.data().avaliacao;
+            const campo = (u) => (u ? 'uteis' : 'nao_uteis');
+            if (!velho || velho.util !== (p.util === true)) {
+                await db.collection('labUsoMensal').doc(`${orgId}_${(0, labProvedores_1.mesDe)(new Date())}`).set({ avaliacoes: Object.assign({ [campo(p.util === true)]: firestore_1.FieldValue.increment(1) }, (velho ? { [campo(velho.util === true)]: firestore_1.FieldValue.increment(-1) } : {})) }, { merge: true });
+            }
             return { success: true };
         }
         if (p.action === 'exportar') {
@@ -1431,7 +1459,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao)
+        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof labGovernanca_1.InvalidoGovernanca)
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof motor_1.Recusa)
             throw new https_1.HttpsError('failed-precondition', e.message);

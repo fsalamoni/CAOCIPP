@@ -25,7 +25,8 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 | 13 | Conectores (opcional) | Conectores | Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura. |
 | 14 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes. |
 | 15 | Agente na tela (opcional) | Agente na tela | Aparência do personagem, balão e em que páginas ele aparece. |
-| 16 | Atribuições | Atribuições especiais | Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver. |
+| 16 | Governança (recomendado) | Governança | Política de uso que cada pessoa aceita antes da primeira pergunta (a versão sobe quando o texto muda), ficha do assistente para transparência e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou todo dia 1º. |
+| 17 | Atribuições | Atribuições especiais | Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver. |
 
 ## 2. Antes de ligar
 

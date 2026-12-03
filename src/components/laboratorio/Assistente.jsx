@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
     Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
-    Plus, Send, Share2, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
+    Plus, Send, Share2, ShieldCheck, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import { DocumentoDialog } from './Acervo';
 import Propostas from './Propostas';
 import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
 import { CompartilharDialog, LixeiraDialog } from './ConversasExtras';
+import { FichaDialog, PoliticaAceite } from './Governanca';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -292,6 +293,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (!e.disponivel) return <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>;
     if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Atribuições especiais, área Laboratório).</AlertDescription></Alert>;
     const nomeIA = e.identidade.nome;
+    if (e.politica && !e.politica_aceita) return <PoliticaAceite orgId={orgId} politica={e.politica} nomeIA={nomeIA} />;
     const esforcoAtual = esforco || e.esforco_padrao;
     // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.
     const perfis = e.perfis || [];
@@ -365,7 +367,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     <div className="grid grid-cols-2 gap-1.5">
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('projetos')}><FolderKanban className="h-4 w-4" aria-hidden /> Projetos</Button>
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('memoria')}><Brain className="h-4 w-4" aria-hidden /> Sua memória</Button>
-                        <Button id="assistente-lixeira" size="sm" variant="outline" className="col-span-2 gap-1 px-2" onClick={() => setJanela('lixeira')}><Trash2 className="h-4 w-4" aria-hidden /> Lixeira</Button>
+                        <Button id="assistente-lixeira" size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('lixeira')}><Trash2 className="h-4 w-4" aria-hidden /> Lixeira</Button>
+                        <Button id="assistente-ficha" size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('ficha')}><ShieldCheck className="h-4 w-4" aria-hidden /> Sobre</Button>
                     </div>
                     <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar no texto das conversas" aria-label="Buscar no texto das conversas" />
                     {listaProjetos.length > 0 && (
@@ -553,6 +556,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
             <ProjetosDialog orgId={orgId} aberto={janela === 'projetos'} fechar={() => setJanela('')} />
             <MemoriaDialog orgId={orgId} aberto={janela === 'memoria'} fechar={() => setJanela('')} />
             <LixeiraDialog orgId={orgId} aberto={janela === 'lixeira'} fechar={() => setJanela('')} aoMudar={recarregar} />
+            <FichaDialog orgId={orgId} aberto={janela === 'ficha'} fechar={() => setJanela('')} />
             <CompartilharDialog orgId={orgId} conversa={compartilhar} fechar={() => setCompartilhar(null)} aoMudar={recarregar} />
 
             <AlertDialog open={!!apagar} onOpenChange={(o) => !o && setApagar(null)}>
