@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ErroIA = exports.FATOR_LOTE = exports.dolar = exports.provedorOuErro = exports.Recusa = exports.COL = void 0;
+exports.ErroIA = exports.FATOR_LOTE = exports.dolar = exports.provedorOuErro = exports.RecusaResidencia = exports.Recusa = exports.COL = void 0;
 exports.lerConfig = lerConfig;
 exports.salvarChave = salvarChave;
 exports.removerChave = removerChave;
@@ -41,9 +41,14 @@ exports.COL = { config: 'labConfig', chaves: 'labChaves', mensal: 'labUsoMensal'
 class Recusa extends Error {
 }
 exports.Recusa = Recusa;
+/** B3: o modelo não atende à regra de tratamento no Brasil (quem chama pode tentar o próximo da lista). */
+class RecusaResidencia extends Recusa {
+}
+exports.RecusaResidencia = RecusaResidencia;
 async function lerConfig(db, dono) {
+    var _a;
     const d = (await db.collection(exports.COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {} };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: (0, labProvedores_1.residenciaDe)((_a = d.residencia) === null || _a === void 0 ? void 0 : _a.modo) };
 }
 const provedorOuErro = (id) => {
     const p = labProvedores_1.PROVEDORES[String(id || '')];
@@ -62,7 +67,7 @@ async function salvarChave(db, dono, prov, a) {
         throw new Recusa('Informe o endereço do servidor.');
     if (a.chave)
         await refChave(db, dono, prov.id).set(await (0, cofre_1.cifrar)(db, a.chave));
-    const registro = Object.assign({ final: a.chave ? (0, labProvedores_1.finalDaChave)(a.chave) : ((atual === null || atual === void 0 ? void 0 : atual.final) || ''), base_url: a.base_url, por: a.ator.nome, por_uid: a.ator.uid, em: firestore_1.FieldValue.serverTimestamp() }, (dono !== labProvedores_1.DONO_PLATAFORMA ? { ciencia_em: firestore_1.FieldValue.serverTimestamp() } : {}));
+    const registro = Object.assign(Object.assign({ final: a.chave ? (0, labProvedores_1.finalDaChave)(a.chave) : ((atual === null || atual === void 0 ? void 0 : atual.final) || ''), base_url: a.base_url, por: a.ator.nome, por_uid: a.ator.uid, em: firestore_1.FieldValue.serverTimestamp() }, ((0, labProvedores_1.servidorDoOrgao)(prov.id) ? { no_brasil: a.no_brasil === true } : {})), (dono !== labProvedores_1.DONO_PLATAFORMA ? { ciencia_em: firestore_1.FieldValue.serverTimestamp() } : {}));
     await db.collection(exports.COL.config).doc(dono).set({ provedores: { [prov.id]: registro } }, { merge: true });
 }
 async function removerChave(db, dono, prov) {
@@ -147,6 +152,11 @@ async function preparar(db, p, conferirOrcamento = true) {
     const refMes = db.collection(exports.COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, labProvedores_1.DONO_PLATAFORMA), refMes.get(), (0, exports.dolar)(db)]);
     const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    // B3: regra do órgão de tratamento no Brasil (vale para a chave do órgão e para a da plataforma).
+    const provCfg = (fonte === 'orgao' ? cfgOrg : cfgPlat).provedores[prov.id];
+    const recRes = (0, labProvedores_1.recusaResidencia)(cfgOrg.residencia || 'livre', p.sensivel === true, (0, labProvedores_1.noBrasil)(prov.id, (0, labProvedores_1.modeloDoCadastro)(prov.id, p.modelo), provCfg === null || provCfg === void 0 ? void 0 : provCfg.no_brasil), modelo.nome || p.modelo);
+    if (recRes)
+        throw new RecusaResidencia(recRes);
     const semOrc = conferirOrcamento && (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia });
     if (semOrc)
         throw new Recusa(semOrc);
@@ -184,10 +194,10 @@ async function contabilizar(db, p, pr, r, lote = false) {
     const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
     const fator = lote ? exports.FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida, cache) * fator;
-    const brl = +(usd * cotacao).toFixed(6);
+    const brl = +((0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    const usd = brl / cotacao;
     // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
-    const cheioBrl = +((0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
+    const cheioBrl = +(0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida, cotacao).toFixed(6);
     await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)

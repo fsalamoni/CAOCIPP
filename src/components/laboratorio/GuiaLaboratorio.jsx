@@ -10,7 +10,7 @@ import { useBranding } from '@/lib/BrandingContext';
 /** Implantação, na ordem das abas da configuração: [aba, título, o que fazer]. */
 export const PASSOS_LABORATORIO = [
     ['modulo', 'Ligar o módulo', 'Leia o termo, aceite e escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente). Desligar não apaga nada.'],
-    ['provedores', 'Provedor e chave', 'Cadastre a chave de um provedor de IA (custo na conta do órgão) e teste a conexão. Se a plataforma autorizou o órgão, a chave dela também aparece. Nenhum provedor é recomendado: escolha pelo contrato e pela política do órgão.'],
+    ['provedores', 'Provedor e chave', 'Cadastre a chave de um provedor de IA (custo na conta do órgão) e teste a conexão. Se a plataforma autorizou o órgão, a chave dela também aparece. Nenhum provedor é recomendado: escolha pelo contrato e pela política do órgão. Cada provedor mostra onde trata os dados; em "Onde os dados podem ser tratados", o órgão pode exigir tratamento no Brasil para restritos e sigilo, ou para tudo.'],
     ['modelos', 'Modelos', 'Busque os modelos no provedor e marque os que o órgão usa, conferindo o preço. Para a busca por sentido, marque também um modelo de embedding.'],
     ['orcamento', 'Orçamento', 'Defina o orçamento mensal em reais e, se quiser, limites por pessoa no mês e no dia. Sem orçamento nenhuma chamada de IA acontece. Avisos aos 50%, 80% e 100%.'],
     ['acervo', 'Acervo', 'Tamanho máximo por arquivo, quem vê por padrão e dias na lixeira.'],

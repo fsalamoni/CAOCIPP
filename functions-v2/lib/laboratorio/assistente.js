@@ -114,7 +114,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -190,11 +190,32 @@ async function executarTurno(db, convId, turnoId, ate) {
             return await fechar('erro', { erro: m });
         }
         const capacidades = new Map((await (0, motor_1.modelosDoOrgao)(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
+        // B3: com a regra "restritos só no Brasil", a chamada é sensível quando as fontes têm documento restrito do acervo
+        // ou registro de módulo lido com a marcação de sigilo (D4). Com "tudo no Brasil", o motor recusa qualquer outro.
+        const fontes = [];
+        const labCfgDoc = (await db.collection('labConfig').doc(orgId).get()).data() || {};
+        const exigeBrasil = (0, labProvedores_1.residenciaDe)((_d = labCfgDoc.residencia) === null || _d === void 0 ? void 0 : _d.modo) === 'sensivel';
+        const restritos = new Map();
+        const sensivel = async () => {
+            var _a, _b, _c;
+            if (!exigeBrasil)
+                return false;
+            if (((_a = labCfgDoc.ferramentas) === null || _a === void 0 ? void 0 : _a.restrito) === true && fontes.some((f) => f.link && !f.externa))
+                return true;
+            const novos = [...new Set(fontes.map((f) => f.doc_id).filter((id) => id && !restritos.has(id)))];
+            if (novos.length) {
+                const snaps = await db.getAll(...novos.map((id) => db.collection('labDocs').doc(id)), { fieldMask: ['acesso'] });
+                for (const s of snaps)
+                    restritos.set(s.id, ((_c = (_b = s.data()) === null || _b === void 0 ? void 0 : _b.acesso) === null || _c === void 0 ? void 0 : _c.modo) === 'restrito');
+            }
+            return fontes.some((f) => restritos.get(f.doc_id) === true);
+        };
         const chamarCom = async (lista, rotulo, finalidade, sistema, mensagens, max_tokens, json = false, aoVivo) => {
+            const sens = await sensivel();
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo });
+                    const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo, sensivel: sens });
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return r.texto;
@@ -202,6 +223,10 @@ async function executarTurno(db, convId, turnoId, ate) {
                 catch (e) {
                     if (e instanceof ia_1.ErroIA && e.temporario && i < lista.length - 1) {
                         await ev('fallback', `O modelo ${m.modelo} não respondeu agora; continuei com ${lista[i + 1].modelo}.`, e.message);
+                        continue;
+                    }
+                    if (e instanceof motor_1.RecusaResidencia && i < lista.length - 1) {
+                        await ev('fallback', `${m.modelo} não tem tratamento declarado no Brasil (regra do órgão); continuei com ${lista[i + 1].modelo}.`, e.message);
                         continue;
                     }
                     throw e;
@@ -288,7 +313,6 @@ async function executarTurno(db, convId, turnoId, ate) {
         const skillsEmUso = [];
         let plano = [];
         const buscas = [];
-        const fontes = [];
         const leituras = {};
         const vistas = new Set();
         const feitas = new Set();
@@ -310,7 +334,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 vistas.add(`${id}:0`);
                 fontes.push({
                     n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0,
-                    trecho: String(((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.assunto) || d.descricao || '').slice(0, 1200), rotulo: ((_e = d.fonte) === null || _e === void 0 ? void 0 : _e.rotulo) || null,
+                    trecho: String(((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.assunto) || d.descricao || '').slice(0, 1200), rotulo: ((_f = d.fonte) === null || _f === void 0 ? void 0 : _f.rotulo) || null,
                 });
             }
             await ev('contexto', doRegistro.length
@@ -343,7 +367,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                         if (vistas.has(`${id}:0`))
                             continue;
                         vistas.add(`${id}:0`);
-                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_f = d.ementa) === null || _f === void 0 ? void 0 : _f.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_g = d.fonte) === null || _g === void 0 ? void 0 : _g.rotulo) || null });
+                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_g = d.ementa) === null || _g === void 0 ? void 0 : _g.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_h = d.fonte) === null || _h === void 0 ? void 0 : _h.rotulo) || null });
                     }
                 }
                 if (leitor)
@@ -471,7 +495,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
-        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_j = (_h = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _h === void 0 ? void 0 : _h.ferramentas) === null || _j === void 0 ? void 0 : _j.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
+        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_k = (_j = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _j === void 0 ? void 0 : _j.ferramentas) === null || _k === void 0 ? void 0 : _k.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
         // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
         const cfgCon = R.ferramentas.includes('conectores') ? await (0, conectores_1.lerConectores)(db, orgId) : null;
         const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
@@ -837,9 +861,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
         const guardado = refCache ? (await refCache.get()).data() : undefined;
         let resposta = '';
-        if (guardado && guardado.uid === uid && (((_l = (_k = guardado.expira_em) === null || _k === void 0 ? void 0 : _k.toMillis) === null || _l === void 0 ? void 0 : _l.call(_k)) || 0) > Date.now() && guardado.resposta) {
+        if (guardado && guardado.uid === uid && (((_m = (_l = guardado.expira_em) === null || _l === void 0 ? void 0 : _l.toMillis) === null || _m === void 0 ? void 0 : _m.call(_l)) || 0) > Date.now() && guardado.resposta) {
             resposta = String(guardado.resposta);
-            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_o = (_m = guardado.criado_em) === null || _m === void 0 ? void 0 : _m.toMillis) === null || _o === void 0 ? void 0 : _o.call(_m)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_p = (_o = guardado.criado_em) === null || _o === void 0 ? void 0 : _o.toMillis) === null || _p === void 0 ? void 0 : _p.call(_o)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
         }
         else {
             // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.

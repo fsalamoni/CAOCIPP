@@ -12,6 +12,8 @@ const labProvedores_1 = require("../shared/labProvedores");
 const labConectores_1 = require("../shared/labConectores");
 const O = require("../shared/labOperacao");
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
+/** B3: país de tratamento para o RIPD (sede, declaração do modelo ou do servidor do órgão). */
+const paisDe = (id, noBr) => { var _a; return ((0, labProvedores_1.servidorDoOrgao)(id) ? (noBr ? 'servidor declarado no Brasil' : 'servidor do órgão, país não declarado') : (labProvedores_1.NOME_PAIS[(_a = labProvedores_1.TRATAMENTO[id]) === null || _a === void 0 ? void 0 : _a.pais] || 'depende do modelo')); };
 exports.LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
     'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
@@ -84,7 +86,7 @@ async function ripd(db) {
     const pc = plat.data() || {};
     const p = (0, laboratorio_1.mesclarPlataforma)(platCfg.data());
     const orgaos = await Promise.all(lista.map(async (o) => {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g;
         const lab = (0, laboratorio_1.labDoOrgao)(o.org);
         const v = await volumes(db, o.id);
         const aut = (_a = pc.autorizacoes) === null || _a === void 0 ? void 0 : _a[o.id];
@@ -92,13 +94,14 @@ async function ripd(db) {
             nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`, ligado: lab.ativo,
             partes: [lab.acervo.ativo && 'acervo', lab.assistente.ativo && 'assistente', lab.agente_tela.ativo && 'agente na tela'].filter(Boolean),
             provedores: [
-                ...Object.keys(o.cfg.provedores || {}).map((id) => { var _a; return ({ nome: ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id, fonte: 'do órgão' }); }),
-                ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).map((id) => { var _a; return ({ nome: ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id, fonte: 'da plataforma' }); }),
+                ...Object.keys(o.cfg.provedores || {}).map((id) => { var _a, _b; return ({ nome: ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id, fonte: 'do órgão', pais: paisDe(id, (_b = o.cfg.provedores[id]) === null || _b === void 0 ? void 0 : _b.no_brasil) }); }),
+                ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).map((id) => { var _a, _b, _c; return ({ nome: ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id, fonte: 'da plataforma', pais: paisDe(id, (_c = (_b = pc.provedores) === null || _b === void 0 ? void 0 : _b[id]) === null || _c === void 0 ? void 0 : _c.no_brasil) }); }),
             ],
+            residencia: labProvedores_1.NOME_RESIDENCIA[(0, labProvedores_1.residenciaDe)((_b = o.cfg.residencia) === null || _b === void 0 ? void 0 : _b.modo)],
             conectores: labConectores_1.CONECTORES.filter((c) => { var _a, _b; return ((_b = (_a = o.cfg.conectores) === null || _a === void 0 ? void 0 : _a[c]) === null || _b === void 0 ? void 0 : _b.ligado) === true; }).map((c) => labConectores_1.NOME_CONECTOR[c]),
-            pc: ((_b = o.cfg.automacao) === null || _b === void 0 ? void 0 : _b.pc_ligado) === true, automacoes: v.automacoes, retencao_dias: O.diasDeConversa(o.cfg.retencao),
-            restrito: ((_c = o.cfg.ferramentas) === null || _c === void 0 ? void 0 : _c.restrito) === true, docs: v.docs, conversas: v.conversas,
-            aceite: ((_f = (_e = (_d = o.org) === null || _d === void 0 ? void 0 : _d.laboratorio) === null || _e === void 0 ? void 0 : _e.aceite) === null || _f === void 0 ? void 0 : _f.em) ? iso(o.org.laboratorio.aceite.em) : null,
+            pc: ((_c = o.cfg.automacao) === null || _c === void 0 ? void 0 : _c.pc_ligado) === true, automacoes: v.automacoes, retencao_dias: O.diasDeConversa(o.cfg.retencao),
+            restrito: ((_d = o.cfg.ferramentas) === null || _d === void 0 ? void 0 : _d.restrito) === true, docs: v.docs, conversas: v.conversas,
+            aceite: ((_g = (_f = (_e = o.org) === null || _e === void 0 ? void 0 : _e.laboratorio) === null || _f === void 0 ? void 0 : _f.aceite) === null || _g === void 0 ? void 0 : _g.em) ? iso(o.org.laboratorio.aceite.em) : null,
         };
     }));
     const aceites = orgaos.map((o) => o.aceite).filter(Boolean).sort();

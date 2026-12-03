@@ -7,7 +7,7 @@ import { sendEmail } from '../shared/email';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
 import {
     Autorizacao, DONO_PLATAFORMA, Modelo, Orcamento, PROVEDORES, Provedor, UsoMes,
-    avisosCruzados, custoUsd, diaDe, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
+    avisosCruzados, custoBrl, diaDe, modeloDoCadastro, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
 import { Buscar, Destino, EstadoLote, ErroIA, ItemLote, Mensagem, Resposta, aceitaLote, chamarEmbedding, chamarTexto, enviarLote, lerLote } from './ia';
@@ -27,19 +27,23 @@ import { Buscar, Destino, EstadoLote, ErroIA, ItemLote, Mensagem, Resposta, acei
 
 export const COL = { config: 'labConfig', chaves: 'labChaves', mensal: 'labUsoMensal', uso: 'labUso' } as const;
 
-export interface ProvConfig { final: string; base_url: string; por: string; por_uid: string; em?: unknown; ciencia_em?: unknown }
+export interface ProvConfig { final: string; base_url: string; por: string; por_uid: string; em?: unknown; ciencia_em?: unknown; /** B3: servidor próprio declarado no Brasil. */ no_brasil?: boolean }
 export interface LabConfig {
     provedores: Record<string, ProvConfig>;
     catalogo: Record<string, Modelo[]>;
     orcamento?: Orcamento;
     autorizacoes?: Record<string, Autorizacao & { por?: string; em?: unknown }>;
+    /** B3: exigência de tratamento no Brasil (só no órgão). */
+    residencia?: Residencia;
 }
 
 export class Recusa extends Error {}
+/** B3: o modelo não atende à regra de tratamento no Brasil (quem chama pode tentar o próximo da lista). */
+export class RecusaResidencia extends Recusa {}
 
 export async function lerConfig(db: admin.firestore.Firestore, dono: string): Promise<LabConfig> {
     const d = (await db.collection(COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {} };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: residenciaDe(d.residencia?.modo) };
 }
 
 export const provedorOuErro = (id: unknown): Provedor => {
@@ -51,7 +55,7 @@ export const provedorOuErro = (id: unknown): Provedor => {
 const refChave = (db: admin.firestore.Firestore, dono: string, prov: string) => db.collection(COL.chaves).doc(`${dono}__${prov}`);
 
 /** Grava (ou troca) a chave de um provedor. Chave vazia mantém a atual (padrão do cofrito). */
-export async function salvarChave(db: admin.firestore.Firestore, dono: string, prov: Provedor, a: { chave: string; base_url: string; ator: { uid: string; nome: string } }) {
+export async function salvarChave(db: admin.firestore.Firestore, dono: string, prov: Provedor, a: { chave: string; base_url: string; ator: { uid: string; nome: string }; no_brasil?: boolean }) {
     const atual = (await lerConfig(db, dono)).provedores[prov.id];
     if (!a.chave && !atual && !prov.chave_opcional) throw new Recusa('Cole a chave do provedor.');
     if (prov.url_editavel && !a.base_url && !prov.base_url) throw new Recusa('Informe o endereço do servidor.');
@@ -61,6 +65,7 @@ export async function salvarChave(db: admin.firestore.Firestore, dono: string, p
         base_url: a.base_url,
         por: a.ator.nome, por_uid: a.ator.uid,
         em: FieldValue.serverTimestamp(),
+        ...(servidorDoOrgao(prov.id) ? { no_brasil: a.no_brasil === true } : {}),
         ...(dono !== DONO_PLATAFORMA ? { ciencia_em: FieldValue.serverTimestamp() } : {}),
     };
     await db.collection(COL.config).doc(dono).set({ provedores: { [prov.id]: registro } }, { merge: true });
@@ -127,6 +132,8 @@ export interface PedidoBase {
     nome: string;
     /** Para que foi a chamada (aparece no painel de uso): teste, acervo, assistente… */
     finalidade: string;
+    /** B3: a chamada leva documento restrito ou registro com sigilo (vale a regra de tratamento no Brasil do órgão). */
+    sensivel?: boolean;
     provedor: string;
     modelo: string;
 }
@@ -166,6 +173,10 @@ async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOr
     const refMes = db.collection(COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, DONO_PLATAFORMA), refMes.get(), dolar(db)]);
     const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    // B3: regra do órgão de tratamento no Brasil (vale para a chave do órgão e para a da plataforma).
+    const provCfg = (fonte === 'orgao' ? cfgOrg : cfgPlat).provedores[prov.id];
+    const recRes = recusaResidencia(cfgOrg.residencia || 'livre', p.sensivel === true, noBrasil(prov.id, modeloDoCadastro(prov.id, p.modelo), provCfg?.no_brasil), modelo.nome || p.modelo);
+    if (recRes) throw new RecusaResidencia(recRes);
     const semOrc = conferirOrcamento && motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
     if (semOrc) throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
@@ -204,10 +215,10 @@ async function contabilizar(db: admin.firestore.Firestore, p: PedidoBase, pr: Pr
     const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
     const fator = lote ? FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida, cache) * fator;
-    const brl = +(usd * cotacao).toFixed(6);
+    const brl = +(custoBrl(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    const usd = brl / cotacao;
     // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
-    const cheioBrl = +(custoUsd(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
+    const cheioBrl = +custoBrl(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida, cotacao).toFixed(6);
     await db.collection(COL.uso).add({
         organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
         tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,

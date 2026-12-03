@@ -3,7 +3,7 @@ import { FieldPath, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { writePlatformAudit } from './helpers';
 import { labDoOrgao, mesclarPlataforma, FLAG_LABORATORIO } from '../shared/laboratorio';
-import { DONO_PLATAFORMA, PROVEDORES } from '../shared/labProvedores';
+import { DONO_PLATAFORMA, NOME_PAIS, NOME_RESIDENCIA, PROVEDORES, TRATAMENTO, residenciaDe, servidorDoOrgao } from '../shared/labProvedores';
 import { CONECTORES, NOME_CONECTOR } from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
 
@@ -20,6 +20,9 @@ type Db = admin.firestore.Firestore;
 type Dados = Record<string, any>;
 
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
+/** B3: país de tratamento para o RIPD (sede, declaração do modelo ou do servidor do órgão). */
+const paisDe = (id: string, noBr?: boolean): string => (servidorDoOrgao(id) ? (noBr ? 'servidor declarado no Brasil' : 'servidor do órgão, país não declarado') : (NOME_PAIS[TRATAMENTO[id]?.pais] || 'depende do modelo'));
+
 export const LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
     'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas', 'labAceites', 'labRelatorios', 'labQualidade',
@@ -113,9 +116,10 @@ async function ripd(db: Db) {
             nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`, ligado: lab.ativo,
             partes: [lab.acervo.ativo && 'acervo', lab.assistente.ativo && 'assistente', lab.agente_tela.ativo && 'agente na tela'].filter(Boolean) as string[],
             provedores: [
-                ...Object.keys(o.cfg.provedores || {}).map((id) => ({ nome: PROVEDORES[id]?.nome || id, fonte: 'do órgão' })),
-                ...((aut?.provedores || []) as string[]).map((id) => ({ nome: PROVEDORES[id]?.nome || id, fonte: 'da plataforma' })),
+                ...Object.keys(o.cfg.provedores || {}).map((id) => ({ nome: PROVEDORES[id]?.nome || id, fonte: 'do órgão', pais: paisDe(id, o.cfg.provedores[id]?.no_brasil) })),
+                ...((aut?.provedores || []) as string[]).map((id) => ({ nome: PROVEDORES[id]?.nome || id, fonte: 'da plataforma', pais: paisDe(id, pc.provedores?.[id]?.no_brasil) })),
             ],
+            residencia: NOME_RESIDENCIA[residenciaDe(o.cfg.residencia?.modo)],
             conectores: CONECTORES.filter((c) => o.cfg.conectores?.[c]?.ligado === true).map((c) => NOME_CONECTOR[c]),
             pc: o.cfg.automacao?.pc_ligado === true, automacoes: v.automacoes, retencao_dias: O.diasDeConversa(o.cfg.retencao),
             restrito: o.cfg.ferramentas?.restrito === true, docs: v.docs, conversas: v.conversas,

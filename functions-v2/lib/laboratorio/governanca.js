@@ -20,6 +20,7 @@ const K = require("../shared/labConectores");
 const O = require("../shared/labOperacao");
 const PJ = require("../shared/labProjetos");
 const motor_1 = require("./motor");
+const PV = require("../shared/labProvedores");
 exports.COL_ACEITES = 'labAceites';
 exports.COL_RELATORIOS = 'labRelatorios';
 const lerPolitica = async (db, orgId) => {
@@ -62,6 +63,16 @@ async function dadosFicha(c) {
         retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
         cache_respostas: cfg.cache_respostas, politica_versao: (_b = pol === null || pol === void 0 ? void 0 : pol.versao) !== null && _b !== void 0 ? _b : null,
         avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, em: ((_f = (_d = (_c = ultima.criada_em) === null || _c === void 0 ? void 0 : _c.toDate) === null || _d === void 0 ? void 0 : (_e = _d.call(_c)).toISOString) === null || _f === void 0 ? void 0 : _f.call(_e)) || null } : null,
+        // B3: onde cada modelo em uso trata os dados (declaração do modelo, do servidor do órgão ou país da sede).
+        tratamento: {
+            regra: PV.NOME_RESIDENCIA[orgCfg.residencia || 'livre'],
+            provedores: [...new Map(A.PAPEIS.flatMap((p) => cfg.modelos[p]).map((m) => [`${m.provedor}/${m.modelo}`, m])).values()].map((m) => {
+                var _a, _b;
+                const t = PV.TRATAMENTO[m.provedor];
+                const br = PV.noBrasil(m.provedor, PV.modeloDoCadastro(m.provedor, m.modelo), (_a = orgCfg.provedores[m.provedor]) === null || _a === void 0 ? void 0 : _a.no_brasil);
+                return `${((_b = PV.PROVEDORES[m.provedor]) === null || _b === void 0 ? void 0 : _b.nome) || m.provedor} / ${m.modelo}: ${br ? 'tratamento declarado no Brasil' : (PV.NOME_PAIS[(t === null || t === void 0 ? void 0 : t.pais) || ''] || 'país não declarado')}${!br && (t === null || t === void 0 ? void 0 : t.nota) ? ` (${t.nota})` : ''}`;
+            }),
+        },
     };
 }
 /** Monta, guarda e audita o relatório de um mês. */

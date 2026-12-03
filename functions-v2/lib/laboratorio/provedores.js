@@ -15,11 +15,9 @@ const ia_1 = require("./ia");
 const motor_1 = require("./motor");
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 /** O que a tela vê da configuração de um dono: nunca a chave, só o final. */
-const visaoProvedores = (cfg) => Object.fromEntries(Object.entries(cfg.provedores).map(([id, p]) => [id, {
-        final: p.final, base_url: p.base_url, por: p.por, em: iso(p.em),
-    }]));
+const visaoProvedores = (cfg) => Object.fromEntries(Object.entries(cfg.provedores).map(([id, p]) => [id, Object.assign({ final: p.final, base_url: p.base_url, por: p.por, em: iso(p.em) }, (p.no_brasil !== undefined ? { no_brasil: p.no_brasil } : {}))]));
 exports.visaoProvedores = visaoProvedores;
-const cadastro = () => labProvedores_1.ORDEM_PROVEDORES.map((id) => labProvedores_1.PROVEDORES[id]);
+const cadastro = () => labProvedores_1.ORDEM_PROVEDORES.map((id) => { var _a; return (Object.assign(Object.assign({}, labProvedores_1.PROVEDORES[id]), { tratamento: Object.assign(Object.assign({}, labProvedores_1.TRATAMENTO[id]), { nome_pais: labProvedores_1.NOME_PAIS[(_a = labProvedores_1.TRATAMENTO[id]) === null || _a === void 0 ? void 0 : _a.pais] || '' }) })); });
 exports.cadastro = cadastro;
 function catalogoDoPedido(v) {
     if (!Array.isArray(v))
@@ -81,6 +79,7 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
                 configurados: (0, exports.visaoProvedores)(cfg),
                 catalogo: cfg.catalogo,
                 orcamento: cfg.orcamento || null,
+                residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {
                     provedores: aut.provedores.filter((id) => !!plat.provedores[id]),
                     orcamento_brl: aut.orcamento_brl,
@@ -103,14 +102,20 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         const { motivo } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
         if (motivo)
             throw new motor_1.Recusa(motivo);
+        if (p.action === 'salvar_residencia') {
+            const modo = (0, labProvedores_1.residenciaDe)(p.residencia);
+            await db.collection(motor_1.COL.config).doc(orgId).set({ residencia: { modo, por: nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() } }, { merge: true });
+            await auditar('LABORATORIO_RESIDENCIA_SALVA', { modo });
+            return { success: true, residencia: modo };
+        }
         const prov = p.action === 'salvar_orcamento' ? null : (0, motor_1.provedorOuErro)(p.provedor);
         if (p.action === 'salvar_chave' && prov) {
             if (p.ciencia !== true)
                 throw new motor_1.Recusa('Confirme a ciência de que os dados enviados à IA vão para este provedor, possivelmente fora do Brasil.');
             const chave = p.chave ? (0, labProvedores_1.limparChave)(p.chave) : '';
             const base = prov.url_editavel && p.base_url ? (0, labProvedores_1.validarUrl)(p.base_url) : (prov.base_url || '');
-            await (0, motor_1.salvarChave)(db, orgId, prov, { chave, base_url: base, ator: { uid, nome } });
-            await auditar('LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave, base_url: base !== prov.base_url ? base : null, ciencia_transferencia: true });
+            await (0, motor_1.salvarChave)(db, orgId, prov, { chave, base_url: base, ator: { uid, nome }, no_brasil: p.no_brasil === true });
+            await auditar('LABORATORIO_CHAVE_SALVA', Object.assign({ provedor: prov.id, trocou_chave: !!chave, base_url: base !== prov.base_url ? base : null, ciencia_transferencia: true }, ((0, labProvedores_1.servidorDoOrgao)(prov.id) ? { no_brasil: p.no_brasil === true } : {})));
             return { success: true };
         }
         const cfg = await (0, motor_1.lerConfig)(db, orgId);

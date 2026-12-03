@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B3: onde os dados são tratados
+- País de cada provedor (declarado ou da sede) com a política de privacidade, na tela, na ficha e no RIPD.
+- Novo provedor Maritaca AI (Sabiá), com os modelos -br-sp de inferência declarada no Brasil e preços em reais.
+- Regra do órgão aplicada no servidor: sem exigência, documentos restritos e registros com sigilo só no Brasil, ou tudo
+  no Brasil; o assistente usa a reserva que atende; servidor próprio pode ser declarado no Brasil.
+
 ### 03/12/2026 — Laboratório, aprimoramento B2: qualidade contínua
 - Nova aba Qualidade: amostra das respostas reais julgada toda noite pelo crítico do assistente (rotina
   `laboratorioQualidadeNoturna`, só para quem ligar, em nome de quem ligou), somada à conferência das citações e às

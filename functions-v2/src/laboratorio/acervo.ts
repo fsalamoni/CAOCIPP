@@ -208,7 +208,7 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
             const topo = fundidos.slice(0, REORDENAR_QUANTOS);
             try {
                 const r = await executarIA(db, {
-                    orgId, uid: eu.uid, nome: eu.nome, finalidade: 'acervo_reordenar', ...cfgV.reordenar, json: true, max_tokens: 800,
+                    orgId, uid: eu.uid, nome: eu.nome, finalidade: 'acervo_reordenar', ...cfgV.reordenar, json: true, max_tokens: 800, sensivel: topo.some(({ id }) => dados.get(id)?.acesso?.modo === 'restrito'),
                     sistema: SISTEMA_REORDENAR,
                     mensagens: [{ role: 'user', content: pedidoReordenar(consulta, topo.map(({ id }) => {
                         const d = dados.get(id)!;

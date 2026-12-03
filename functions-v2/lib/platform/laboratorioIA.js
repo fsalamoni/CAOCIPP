@@ -68,7 +68,7 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
         if (p.action === 'salvar_chave') {
             const chave = p.chave ? (0, labProvedores_1.limparChave)(p.chave) : '';
             const base = prov.url_editavel && p.base_url ? (0, labProvedores_1.validarUrl)(p.base_url) : (prov.base_url || '');
-            await (0, motor_1.salvarChave)(db, labProvedores_1.DONO_PLATAFORMA, prov, { chave, base_url: base, ator: { uid: ator.uid, nome: ator.name } });
+            await (0, motor_1.salvarChave)(db, labProvedores_1.DONO_PLATAFORMA, prov, { chave, base_url: base, ator: { uid: ator.uid, nome: ator.name }, no_brasil: p.no_brasil === true });
             await auditar('PLATFORM_LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave });
             return { success: true };
         }
@@ -97,7 +97,7 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
             if (!modelo)
                 return { ok: false, mensagem: 'Este provedor não lista modelos: libere um modelo no catálogo para testar com uma chamada mínima.' };
             const t = await (0, ia_1.chamarTexto)(dest, { modelo: modelo.id, mensagens: [{ role: 'user', content: 'ok' }], max_tokens: 1 });
-            const brl = (0, labProvedores_1.custoUsd)(modelo, t.tokens_entrada, t.tokens_saida) * await (0, motor_1.dolar)(db);
+            const brl = (0, labProvedores_1.custoBrl)(modelo, t.tokens_entrada, t.tokens_saida, await (0, motor_1.dolar)(db));
             await db.collection(motor_1.COL.uso).add({
                 organization_id: labProvedores_1.DONO_PLATAFORMA, mes: (0, labProvedores_1.mesDe)(new Date()), uid: ator.uid, nome: ator.name, finalidade: 'teste', provedor: prov.id, modelo: modelo.id,
                 fonte: 'plataforma', tokens_entrada: t.tokens_entrada, tokens_saida: t.tokens_saida, custo_brl: brl, ms: t.ms, em: firestore_1.FieldValue.serverTimestamp(),

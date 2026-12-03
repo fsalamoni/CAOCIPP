@@ -66,6 +66,7 @@ export function ProvedoresIA({ dados, modo, chamar, recarregar }) {
 
     return (
         <div className="space-y-3">
+            {modo === 'orgao' && <Residencia atual={dados.residencia || 'livre'} ocupado={ocupado} salvar={(r) => rodar('residencia', () => chamar('salvar_residencia', { residencia: r }), 'Regra de tratamento no Brasil salva.')} />}
             <p className="text-sm text-slate-600 dark:text-slate-300">
                 {modo === 'orgao'
                     ? 'Nenhum provedor vem ligado nem é recomendado. Só existe para o órgão o provedor com chave do órgão, ou com a chave da plataforma quando a administração da plataforma autorizar.'
@@ -90,6 +91,14 @@ export function ProvedoresIA({ dados, modo, chamar, recarregar }) {
                             <div className="flex-1 min-w-[16rem]">
                                 <p className="font-medium text-slate-900 dark:text-white">{p.nome}</p>
                                 <p className="text-sm text-slate-600 dark:text-slate-300">{p.descricao}</p>
+                                {p.tratamento && (
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300" data-tratamento>
+                                        Onde trata os dados: <span className="font-medium">{p.tratamento.nome_pais || 'depende do servidor ou do modelo'}</span>
+                                        {p.tratamento.nota ? ` (${p.tratamento.nota})` : ''}
+                                        {conf?.no_brasil === true ? ' · servidor declarado no Brasil pelo órgão' : ''}
+                                        {p.tratamento.politica && <> · <a href={p.tratamento.politica} target="_blank" rel="noreferrer noopener" className="text-sky-700 underline dark:text-sky-300">política de privacidade</a></>}
+                                    </p>
+                                )}
                                 <p className="mt-0.5 text-xs">
                                     {conf
                                         ? <span className="text-emerald-700 dark:text-emerald-300">Configurado{conf.final ? `, chave terminada em ${conf.final}` : ', sem chave'}{conf.por ? ` (${conf.por}${conf.em ? `, ${dataCurta(conf.em)}` : ''})` : ''}</span>
@@ -142,10 +151,37 @@ export function ProvedoresIA({ dados, modo, chamar, recarregar }) {
     );
 }
 
+// B3: regra do órgão sobre onde os dados podem ser tratados (o servidor recusa o modelo que não atende).
+const RESIDENCIAS = [
+    ['livre', 'Sem exigência de país'],
+    ['sensivel', 'Documentos restritos e registros com sigilo só com tratamento no Brasil'],
+    ['tudo', 'Tudo só com tratamento no Brasil'],
+];
+function Residencia({ atual, ocupado, salvar }) {
+    const [v, setV] = useState(atual);
+    return (
+        <section aria-labelledby="lab-residencia-tit" className={`${caixa} space-y-2`}>
+            <h3 id="lab-residencia-tit" className="font-medium text-slate-900 dark:text-white">Onde os dados podem ser tratados</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+                Contam como tratamento no Brasil só os modelos com declaração do provedor (por exemplo, os da Maritaca terminados em -br-sp) e o servidor próprio
+                (Ollama, Personalizado, NVIDIA com endereço próprio) que o órgão declarar no Brasil ao salvar a chave. Com a regra ligada, o assistente pula o modelo que não atende
+                e usa a reserva; sem reserva que atenda, a tarefa para com o aviso. Vale também para a leitura, a análise e os vetores do acervo.
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+                <select id="lab-residencia" aria-labelledby="lab-residencia-tit" className="rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={v} onChange={(e) => setV(e.target.value)}>
+                    {RESIDENCIAS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+                </select>
+                <Button size="sm" disabled={v === atual || !!ocupado} onClick={() => salvar(v)}><Girando on={ocupado === 'residencia'} />Salvar regra</Button>
+            </div>
+        </section>
+    );
+}
+
 function DialogoChave({ prov, conf, modo, ocupado, onFechar, onSalvar }) {
     const [chave, setChave] = useState('');
     const [url, setUrl] = useState(conf?.base_url || prov.base_url || '');
     const [ciente, setCiente] = useState(false);
+    const [noBrasil, setNoBrasil] = useState(conf?.no_brasil === true);
     const precisaChave = !conf && !prov.chave_opcional;
     const pode = (!precisaChave || chave.trim()) && (!prov.url_editavel || url.trim()) && (modo !== 'orgao' || ciente);
     return (
@@ -175,6 +211,10 @@ function DialogoChave({ prov, conf, modo, ocupado, onFechar, onSalvar }) {
                             <label htmlFor="lab-url" className="font-medium text-slate-900 dark:text-white">{prov.url_rotulo || 'Endereço do servidor'}</label>
                             <Input id="lab-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/v1" />
                             {prov.url_ajuda && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{prov.url_ajuda}</p>}
+                            <label className="mt-2 flex items-start gap-2 text-slate-900 dark:text-white">
+                                <Checkbox id="lab-no-brasil" checked={noBrasil} onCheckedChange={(v) => setNoBrasil(v === true)} className="mt-0.5" />
+                                <span>Este servidor fica no Brasil<span className="block text-xs text-slate-500 dark:text-slate-400">Declaração do órgão, registrada na auditoria. Vale para a regra "tratamento no Brasil".</span></span>
+                            </label>
                         </div>
                     )}
                     {modo === 'orgao' && (
@@ -186,7 +226,7 @@ function DialogoChave({ prov, conf, modo, ocupado, onFechar, onSalvar }) {
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onFechar}>Cancelar</Button>
-                    <Button disabled={!pode || ocupado} onClick={() => onSalvar({ chave: chave.trim(), base_url: url.trim(), ciencia: ciente })}><Girando on={ocupado} />Salvar</Button>
+                    <Button disabled={!pode || ocupado} onClick={() => onSalvar({ chave: chave.trim(), base_url: url.trim(), ciencia: ciente, ...(prov.url_editavel ? { no_brasil: noBrasil } : {}) })}><Girando on={ocupado} />Salvar</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -272,7 +312,7 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                                 return (
                                     <tr key={m.id} className="border-t border-slate-100 dark:border-slate-800">
                                         <td className="p-2"><Checkbox checked={!!sel} onCheckedChange={(x) => alternar(m, x === true)} aria-label={`Marcar ${m.nome}`} /></td>
-                                        <td className="p-2"><span className="font-medium text-slate-900 dark:text-white">{m.nome}</span>{m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}</td>
+                                        <td className="p-2"><span className="font-medium text-slate-900 dark:text-white">{m.nome}</span>{m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}{(m.pais === 'BR' || m.moeda === 'BRL') && <span className="block text-xs text-emerald-700 dark:text-emerald-300">{[m.pais === 'BR' && 'tratamento declarado no Brasil', m.moeda === 'BRL' && 'preço em R$'].filter(Boolean).join(' · ')}</span>}</td>
                                         <td className="p-2 text-xs">{(m.capacidades || []).map((c) => CAPS[c] || c).join(', ')}</td>
                                         <td className="p-2 text-xs">{m.contexto ? `${Math.round(m.contexto / 1000)} mil` : ''}</td>
                                         {['entrada', 'saida', 'cache_leitura'].map((campo) => (

@@ -55,7 +55,7 @@ async function vetorizarDoc(db, a) {
     const vetores = [];
     for (let i = 0; i < trechos.length; i += labTrechos_1.LOTE_EMBEDDING) {
         const lote = trechos.slice(i, i + labTrechos_1.LOTE_EMBEDDING);
-        const r = await (0, motor_1.executarEmbedding)(db, Object.assign(Object.assign({ orgId: a.orgId, uid: a.quem.uid, nome: a.quem.nome, finalidade: 'acervo_vetores' }, a.escolha), { textos: lote.map((t) => `${a.titulo}\n${t.texto}`), dimensao: (0, labTrechos_1.dimensaoPedida)(a.escolha.modelo) }));
+        const r = await (0, motor_1.executarEmbedding)(db, Object.assign(Object.assign({ orgId: a.orgId, uid: a.quem.uid, nome: a.quem.nome, finalidade: 'acervo_vetores' }, a.escolha), { sensivel: a.sensivel === true, textos: lote.map((t) => `${a.titulo}\n${t.texto}`), dimensao: (0, labTrechos_1.dimensaoPedida)(a.escolha.modelo) }));
         custo += r.custo_brl;
         for (const v of r.vetores)
             vetores.push((0, labTrechos_1.ajustarVetor)(v, a.escolha.modelo));

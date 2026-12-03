@@ -2,7 +2,7 @@ import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';
-import { DONO_PLATAFORMA, Invalido, PROVEDORES, custoUsd, limparChave, mesDe, validarUrl } from '../shared/labProvedores';
+import { DONO_PLATAFORMA, Invalido, PROVEDORES, custoBrl, limparChave, mesDe, validarUrl } from '../shared/labProvedores';
 import { ErroIA, chamarTexto, listarModelos, testarPelaLista } from '../laboratorio/ia';
 import { COL, Recusa, destino, dolar, lerConfig, provedorOuErro, removerChave, salvarChave } from '../laboratorio/motor';
 import { cadastro, catalogoDoPedido, visaoProvedores } from '../laboratorio/provedores';
@@ -24,6 +24,7 @@ interface Pedido {
     provedor?: string;
     chave?: string;
     base_url?: string;
+    no_brasil?: boolean;
     modelos?: unknown;
     orgId?: string;
     provedores?: unknown;
@@ -89,7 +90,7 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
         if (p.action === 'salvar_chave') {
             const chave = p.chave ? limparChave(p.chave) : '';
             const base = prov.url_editavel && p.base_url ? validarUrl(p.base_url) : (prov.base_url || '');
-            await salvarChave(db, DONO_PLATAFORMA, prov, { chave, base_url: base, ator: { uid: ator.uid, nome: ator.name } });
+            await salvarChave(db, DONO_PLATAFORMA, prov, { chave, base_url: base, ator: { uid: ator.uid, nome: ator.name }, no_brasil: p.no_brasil === true });
             await auditar('PLATFORM_LABORATORIO_CHAVE_SALVA', { provedor: prov.id, trocou_chave: !!chave });
             return { success: true };
         }
@@ -115,7 +116,7 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
             const modelo = (cfg.catalogo[prov.id] || [])[0];
             if (!modelo) return { ok: false, mensagem: 'Este provedor não lista modelos: libere um modelo no catálogo para testar com uma chamada mínima.' };
             const t = await chamarTexto(dest, { modelo: modelo.id, mensagens: [{ role: 'user', content: 'ok' }], max_tokens: 1 });
-            const brl = custoUsd(modelo, t.tokens_entrada, t.tokens_saida) * await dolar(db);
+            const brl = custoBrl(modelo, t.tokens_entrada, t.tokens_saida, await dolar(db));
             await db.collection(COL.uso).add({
                 organization_id: DONO_PLATAFORMA, mes: mesDe(new Date()), uid: ator.uid, nome: ator.name, finalidade: 'teste', provedor: prov.id, modelo: modelo.id,
                 fonte: 'plataforma', tokens_entrada: t.tokens_entrada, tokens_saida: t.tokens_saida, custo_brl: brl, ms: t.ms, em: FieldValue.serverTimestamp(),

@@ -93,6 +93,8 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
     const fim = (situacao: string, extra: Record<string, unknown> = {}) => ref.update({ 'ia.situacao': situacao, 'ia.atualizado_em': FieldValue.serverTimestamp(), 'ia.desde': FieldValue.delete(), ...extra });
 
     if (d.sem_ia) { await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' }); return true; }
+    // B3: documento restrito é sensível para a regra de tratamento no Brasil do órgão.
+    const sensivel = d.acesso?.modo === 'restrito';
     const [{ ia: cfgIA, taxonomia }, cfgV] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
     const soVetores = d.ia.so_vetores === true;
     const cfg = soVetores ? { ...cfgIA, leitura: null, analise: null } : cfgIA;
@@ -117,7 +119,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
                 const paginas: string[] = [];
                 for (const img of imagens) {
                     const conteudo: Parte[] = [{ tipo: 'texto', texto: 'Transcreva esta página.' }, { tipo: 'imagem', mime: 'image/jpeg', base64: img }];
-                    const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura', ...cfg.leitura, sistema: SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] });
+                    const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura', ...cfg.leitura, sensivel, sistema: SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] });
                     custo += r.custo_brl;
                     paginas.push(r.texto);
                 }
@@ -139,12 +141,12 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         let emLote = false;
         if (soVetores) { /* só os vetores */ } else if (!cfg.analise) passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
         else if (!plano.trim()) passos.analise = { situacao: 'sem_texto', motivo: 'O documento não tem texto para analisar.' };
-        else if (d.ia.lote === true && cfg.lote && await aceitaLoteIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise })) {
+        else if (d.ia.lote === true && cfg.lote && await aceitaLoteIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, sensivel })) {
             emLote = true;
             passos.analise = { situacao: 'em_lote', ...cfg.analise, em: new Date() };
         } else {
             const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, cfg.analise);
-            const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, ...pedido.item });
+            const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, ...pedido.item, sensivel });
             custo += r.custo_brl;
             Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, { ...cfg.analise, em: new Date(), cortado: pedido.cortado }));
             classificacao = campos.classificacao;
@@ -155,7 +157,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         if (!vet) passos.vetores = { situacao: 'nao_configurado', motivo: 'Sem modelo de busca por sentido: a busca fica só por palavras.' };
         else if (!texto || !plano.trim()) passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
         else {
-            const v = await vetorizarDoc(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem });
+            const v = await vetorizarDoc(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel });
             custo += v.custo_brl;
             campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
             passos.vetores = { situacao: 'feito', ...vet, trechos: v.trechos, em: new Date() };
@@ -243,7 +245,7 @@ async function enviarGrupo(db: admin.firestore.Firestore, ids: string[]) {
         cortados[id] = pedido.cortado;
     }
     try {
-        const loteId = await enviarLoteIA(db, { orgId, ...quem, finalidade: 'acervo_analise', ...escolha }, itens);
+        const loteId = await enviarLoteIA(db, { orgId, ...quem, finalidade: 'acervo_analise', ...escolha, sensivel: meus.some((x) => x.d.acesso?.modo === 'restrito') }, itens);
         await loteRef.set({
             situacao: 'enviado', organization_id: orgId, uid: quem.uid, nome: quem.nome, ...escolha, lote_id: loteId,
             pontos: cfg.pontos, docs: cortados, total: itens.length, enviado_em: FieldValue.serverTimestamp(), desde: FieldValue.delete(),

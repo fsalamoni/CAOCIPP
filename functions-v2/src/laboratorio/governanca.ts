@@ -13,6 +13,7 @@ import * as K from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
 import * as PJ from '../shared/labProjetos';
 import { lerConfig } from './motor';
+import * as PV from '../shared/labProvedores';
 
 type Db = admin.firestore.Firestore;
 export const COL_ACEITES = 'labAceites';
@@ -63,6 +64,15 @@ async function dadosFicha(c: CtxGov): Promise<G.DadosFicha> {
         retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
         cache_respostas: cfg.cache_respostas, politica_versao: pol?.versao ?? null,
         avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, em: ultima.criada_em?.toDate?.().toISOString?.() || null } : null,
+        // B3: onde cada modelo em uso trata os dados (declaração do modelo, do servidor do órgão ou país da sede).
+        tratamento: {
+            regra: PV.NOME_RESIDENCIA[orgCfg.residencia || 'livre'],
+            provedores: [...new Map(A.PAPEIS.flatMap((p) => cfg.modelos[p]).map((m) => [`${m.provedor}/${m.modelo}`, m])).values()].map((m) => {
+                const t = PV.TRATAMENTO[m.provedor];
+                const br = PV.noBrasil(m.provedor, PV.modeloDoCadastro(m.provedor, m.modelo), orgCfg.provedores[m.provedor]?.no_brasil);
+                return `${PV.PROVEDORES[m.provedor]?.nome || m.provedor} / ${m.modelo}: ${br ? 'tratamento declarado no Brasil' : (PV.NOME_PAIS[t?.pais || ''] || 'país não declarado')}${!br && t?.nota ? ` (${t.nota})` : ''}`;
+            }),
+        },
     };
 }
 
