@@ -218,6 +218,8 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `persoLimpa` (`shared/labPerso.ts`); revisão final no
+caminho do pipeline direto e `conferirTexto` (`laboratorio/assistente.ts`); editor em `PersoEditor.jsx`.
 Contrato de saída (C2): `CONTRATO_SAIDA` e `anterioresNaoUsados` em `shared/labPerso.ts`; `lerNotaAgente` e `resumoNota` em
 `shared/labAssistente.ts`; uso em `rodarAgente` e `rodarPipeline` (`laboratorio/assistente.ts`).
 Biblioteca do SIGO (C1): dados em `shared/labBibliotecaSigo.ts` (`BIBLIOTECA_SIGO`, `bibliotecaCompleta`, `escolherDaBiblioteca`);

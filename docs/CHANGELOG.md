@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento C3: pipelines com condição e revisão final
+- Passo de pipeline pode rodar só se a saída de um passo anterior tiver (ou não) um texto, ou vier com confiança baixa;
+  a decisão não custa nada e a trilha mostra o passo pulado.
+- Revisão final opcional: o pipeline rodado direto passa pela conferência das citações e pelo crítico, com uma reescrita
+  se preciso. Os pipelines do SIGO terminam sempre na peça do redator.
+
 ### 03/12/2026 — Laboratório, aprimoramento C2: contrato de saída dos agentes
 - Todo agente devolve achados, lacunas e confiança; a trilha mostra a confiança, e o orquestrador decide com ela.
 - Agentes trabalham com contexto isolado (sem as notas dos outros), e os pipelines não mandam a mesma saída duas vezes

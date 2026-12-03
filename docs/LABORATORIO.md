@@ -41,7 +41,7 @@ B5, otimização automática das instruções com teto em reais, **no ar** (seç
 (seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
 **Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
-com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29).
+com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -770,9 +770,9 @@ ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado
 `assistente:agente:{id}`; conta no orçamento e no teto do esforço. Usar exige *Usar o assistente*; configurar exige
 *Configurar o Laboratório*.
 
-**Limites conhecidos:** passos de pipeline sem condição (sempre rodam todos); sem temperatura por agente; perfis não
+**Limites conhecidos:** sem temperatura por agente; perfis não
 são restritos por pessoa ou lotação (todos com *Usar o assistente* veem todos); agentes e passos de pipeline usam só as
-ferramentas do acervo (as dos módulos e as ações são do orquestrador, seções 6.13 e 6.14); pipeline rodado direto não passa pelo crítico; o protocolo com os modelos é texto em JSON,
+ferramentas do acervo (as dos módulos e as ações são do orquestrador, seções 6.13 e 6.14); condição de passo e revisão final do pipeline estão na seção 6.30; o protocolo com os modelos é texto em JSON,
 e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem). A8: o gerador não testa as
 instruções que propõe (isso fica com o conjunto de avaliação, parte seguinte do A8).
 
@@ -1353,6 +1353,21 @@ Efeitos:
   novo ao fim (antes ia duas vezes ao modelo); as não citadas continuam anexadas.
 
 Nota fora do formato (modelo fraco) continua valendo: vira achados, sem confiança na trilha.
+
+### 6.30 Pipelines com condição e revisão final (aprimoramento C3)
+
+- **Condição do passo** (do 2º em diante): *Sempre roda*; *Só se a saída do passo tiver o texto*; *Só se não tiver o
+  texto*; *Só se o passo vier com confiança baixa* (lida do contrato de saída, seção 6.29). Olha um passo que já
+  terminou (antes, e não no mesmo grupo "junto com o anterior"); o servidor recusa o contrário. Decidir não custa nada:
+  nenhuma chamada à IA. Passo pulado aparece na trilha com o motivo e conta como saída vazia em `{passo:ID}`; a saída do
+  pipeline é a do último passo que rodou.
+- **Revisão final** (opção do pipeline): quando a pessoa roda o pipeline direto, a saída passa pela conferência das
+  citações (como o órgão configurou, seção 6.21) e pelo crítico; abaixo da nota mínima ou com citação a conferir, o
+  redator reescreve uma vez, mantendo a estrutura. A conferência fica na resposta como nas demais. Quando o orquestrador
+  chama o pipeline, a saída vira nota e a resposta final já passa pelo crítico do esforço.
+- Na biblioteca do SIGO, os pipelines de parecer, contratação, parceria, inquérito civil e improbidade vêm com revisão
+  final; o de contratação pesquisa de novo se a análise vier com confiança baixa; todos terminam num passo do redator
+  (a saída é a peça, não uma nota de agente).
 
 ## 7. Piloto
 

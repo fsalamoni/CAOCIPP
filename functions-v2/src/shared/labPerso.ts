@@ -1,7 +1,7 @@
 // Agentes, skills, pipelines e perfis do assistente (docs/LABORATORIO.md, etapa 9).
 // Configuração como DADOS (nunca código): o órgão cria sem programar; ferramentas novas
 // só entram por PR. Regras puras, testadas em test/labPerso.test.js.
-import type { Escolha } from './labAssistente';
+import { lerNotaAgente, type Escolha } from './labAssistente';
 import { GRUPOS, NOME_GRUPO } from './labFerramentas';
 import { REGRA_DADOS } from './labSeguranca';
 
@@ -23,8 +23,15 @@ export const LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, pas
 
 export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean }
 export interface Skill { id: string; nome: string; descricao: string; instrucoes: string; modelo_saida: string; referencias: string[]; ativo: boolean }
-export interface Passo { id: string; titulo: string; agente: string; instrucao: string; buscar: string; paralelo: boolean }
-export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean }
+/** C3: condição do passo — roda sempre, ou conforme a saída de um passo anterior (sem custo: nada vai à IA para decidir). */
+export const TIPOS_CONDICAO = ['sempre', 'contem', 'nao_contem', 'confianca_baixa'] as const;
+export type TipoCondicao = typeof TIPOS_CONDICAO[number];
+export const NOME_CONDICAO: Record<TipoCondicao, string> = {
+    sempre: 'Sempre', contem: 'Só se a saída do passo tiver o texto', nao_contem: 'Só se a saída do passo não tiver o texto', confianca_baixa: 'Só se o passo vier com confiança baixa',
+};
+export interface Condicao { tipo: TipoCondicao; passo: string; texto: string }
+export interface Passo { id: string; titulo: string; agente: string; instrucao: string; buscar: string; paralelo: boolean; se: Condicao }
+export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean; revisar: boolean }
 export interface Perfil { id: string; nome: string; descricao: string; agentes: string[]; skills: string[]; pipelines: string[]; ferramentas: Ferramenta[]; padrao: boolean }
 export interface Perso { agentes: Agente[]; skills: Skill[]; pipelines: Pipeline[]; perfis: Perfil[] }
 
@@ -65,10 +72,11 @@ export function persoDe(s: any): Perso {
     const pipelines = (Array.isArray(s?.pipelines) ? s.pipelines : []).slice(0, LIMITES.pipelines).map((p: any): Pipeline => {
         const up = new Set<string>();
         return {
-            id: idDe(p?.id, linha(p?.nome, 60), u.p), nome: linha(p?.nome, 60), descricao: linha(p?.descricao, 300), ativo: p?.ativo !== false,
+            id: idDe(p?.id, linha(p?.nome, 60), u.p), nome: linha(p?.nome, 60), descricao: linha(p?.descricao, 300), ativo: p?.ativo !== false, revisar: p?.revisar === true,
             passos: (Array.isArray(p?.passos) ? p.passos : []).slice(0, LIMITES.passos).map((x: any, i: number): Passo => ({
                 id: idDe(x?.id, `passo-${i + 1}`, up), titulo: linha(x?.titulo, 80) || `Passo ${i + 1}`, agente: String(x?.agente || 'redator'),
                 instrucao: texto(x?.instrucao, 3000), buscar: linha(x?.buscar, 300), paralelo: i > 0 && x?.paralelo === true,
+                se: condicaoDe(x?.se, i),
             })),
         };
     });
@@ -119,6 +127,14 @@ export function persoLimpa(pedido: any, modelos: Set<string> | null): Perso {
             if (!(AGENTES_BASE as readonly string[]).includes(passo.agente) && !agentes.has(passo.agente)) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escolha um agente que exista.`);
             if (!passo.instrucao) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escreva a instrução do passo.`);
         }
+        // C3: a condição só pode olhar um passo que já terminou (antes, e fora do grupo que roda junto).
+        const grupos = gruposDePassos(x.passos);
+        grupos.forEach((g, gi) => g.forEach((passo) => {
+            if (passo.se.tipo === 'sempre') return;
+            const antes = grupos.slice(0, gi).flat().map((y) => y.id);
+            if (!antes.includes(passo.se.passo)) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: a condição tem de olhar um passo anterior (que não rode junto com este).`);
+            if ((passo.se.tipo === 'contem' || passo.se.tipo === 'nao_contem') && !passo.se.texto) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: diga o texto da condição.`);
+        }));
     }
     for (const f of p.perfis) {
         nomeOk('Perfil', f.nome);
@@ -142,6 +158,26 @@ export function resolverPerfil(p: Perso, perfilId?: string | null) {
         pipelines: ativos(p.pipelines, f?.pipelines),
         ferramentas: f ? f.ferramentas : [...FERRAMENTAS],
     };
+}
+
+function condicaoDe(v: any, i: number): Condicao {
+    const tipo = i > 0 && (TIPOS_CONDICAO as readonly string[]).includes(v?.tipo) ? v.tipo as TipoCondicao : 'sempre';
+    return tipo === 'sempre' ? { tipo, passo: '', texto: '' } : { tipo, passo: String(v?.passo || '').slice(0, 48), texto: tipo === 'confianca_baixa' ? '' : linha(v?.texto, 100) };
+}
+
+const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** C3: se o passo roda, conforme a saída do passo que a condição olha (passo pulado conta como saída vazia). */
+export function passoRoda(ps: Passo, saidas: Record<string, string>): { roda: boolean; motivo: string } {
+    const se = ps.se || { tipo: 'sempre' };
+    if (se.tipo === 'sempre') return { roda: true, motivo: '' };
+    const saida = saidas[se.passo] || '';
+    if (se.tipo === 'confianca_baixa') {
+        const c = lerNotaAgente(saida).confianca;
+        return { roda: c === 'baixa', motivo: `o passo ${se.passo} veio com confiança ${c === 'baixa' ? 'baixa' : c === 'media' ? 'média' : c || 'não informada'}` };
+    }
+    const tem = normal(saida).includes(normal(se.texto));
+    return { roda: se.tipo === 'contem' ? tem : !tem, motivo: `a saída do passo ${se.passo} ${tem ? 'tem' : 'não tem'} "${se.texto}"` };
 }
 
 /** Grupos de passos: um passo marcado "junto com o anterior" roda em paralelo com ele. */
