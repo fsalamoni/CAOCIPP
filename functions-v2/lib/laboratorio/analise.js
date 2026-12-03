@@ -165,7 +165,7 @@ async function processarDoc(db, id) {
         else {
             const modelo = await doCatalogo(db, orgId, cfg.analise);
             const { conteudo, cortado } = (0, labAnalise_1.pedidoAnalise)({ titulo: d.titulo, texto: plano, taxonomia, pontos: cfg.pontos, limite: (0, labAnalise_1.limiteCaracteres)(modelo === null || modelo === void 0 ? void 0 : modelo.contexto) });
-            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), { sistema: labAnalise_1.SISTEMA_ANALISE, max_tokens: cfg.pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] }));
+            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), { json: true, sistema: labAnalise_1.SISTEMA_ANALISE, max_tokens: cfg.pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] }));
             custo += r.custo_brl;
             const lido = (0, labAnalise_1.lerAnalise)(r.texto, taxonomia, cfg.pontos);
             const meta = Object.assign(Object.assign({}, cfg.analise), { em: new Date(), cortado });

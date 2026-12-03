@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A2: modo JSON
+- Orquestrador, crítico e análise do acervo pedem saída JSON garantida aos provedores no formato OpenAI e compatíveis;
+  quem recusa (erro 400) recebe o pedido de novo sem o modo e fica lembrado. Menos chamadas perdidas por JSON quebrado.
+- Docs: `LABORATORIO.md` 5.8. Testes: `labProvedores.test.js`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A1: cache de prompt
 - As chamadas à Anthropic marcam as instruções para o cache do provedor; OpenAI, Google e compatíveis usam o cache
   automático. Os tokens lidos e gravados no cache entram no custo pelo preço próprio (coluna *Cache* em *Modelos*, ou o

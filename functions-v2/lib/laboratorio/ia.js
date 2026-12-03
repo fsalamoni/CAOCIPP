@@ -22,9 +22,10 @@ function conteudoPara(formato, c) {
 const mensagensPara = (formato, ms) => ms.map((m) => ({ role: m.role, content: conteudoPara(formato, m.content) }));
 class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
-    constructor(message, temporario) {
+    constructor(message, temporario, status) {
         super(message);
         this.temporario = temporario;
+        this.status = status;
     }
 }
 exports.ErroIA = ErroIA;
@@ -74,7 +75,7 @@ async function pedir(d, url, init, buscar, ms) {
     if (!res.ok) {
         const m = motivoHttp(res.status);
         const det = (0, labProvedores_1.semChave)(corpo, d.chave).replace(/\s+/g, ' ').trim().slice(0, 160);
-        throw new ErroIA(det ? `${m.msg} Detalhe: ${det}` : m.msg, m.temporario);
+        throw new ErroIA(det ? `${m.msg} Detalhe: ${det}` : m.msg, m.temporario, res.status);
     }
     try {
         return JSON.parse(corpo);
@@ -129,8 +130,17 @@ async function chamarEmbedding(d, a, buscar = fetch) {
     return { texto: '', vetores, tokens_entrada: Number((_b = (_a = r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) !== null && _b !== void 0 ? _b : (_c = r.usage) === null || _c === void 0 ? void 0 : _c.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
 }
 /** Chamada de texto (chat). */
+/**
+ * A2: modelos (endereço + id) que recusaram o modo JSON nesta instância; nas próximas chamadas vão sem ele.
+ * ponytail: memória do processo, some ao reiniciar; o custo é uma recusa a mais por modelo.
+ */
+const semModoJson = new Set();
+/**
+ * Chamada de texto (chat). `json`: pede saída JSON garantida (A2) a quem aceita `response_format` (OpenAI e
+ * compatíveis); se o servidor recusar com 400, repete sem e lembra. A Anthropic segue só pelas instruções.
+ */
 async function chamarTexto(d, a, buscar = fetch) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
     if (d.prov.formato === 'voz' || d.prov.formato === 'video')
         throw new ErroIA('Este provedor não gera texto.', false);
     if (!d.base_url)
@@ -153,20 +163,29 @@ async function chamarTexto(d, a, buscar = fetch) {
             ms: Date.now() - t,
         };
     }
-    const r = await pedir(d, `${d.base_url}/chat/completions`, {
-        method: 'POST',
-        body: JSON.stringify({
-            model: a.modelo, max_tokens: max, temperature: (_g = a.temperatura) !== null && _g !== void 0 ? _g : 0.3, stream: false,
-            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
-        }),
-    }, buscar, 120000);
+    const chaveJson = `${d.base_url}|${a.modelo}`;
+    const corpo = (json) => {
+        var _a;
+        return JSON.stringify(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_a = a.temperatura) !== null && _a !== void 0 ? _a : 0.3, stream: false }, (json ? { response_format: { type: 'json_object' } } : {})), { messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)] }));
+    };
+    const comJson = !!a.json && !semModoJson.has(chaveJson);
+    let r;
+    try {
+        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(comJson) }, buscar, 120000);
+    }
+    catch (e) {
+        if (!comJson || !(e instanceof ErroIA) || e.status !== 400)
+            throw e;
+        semModoJson.add(chaveJson);
+        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120000);
+    }
     // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.
-    const entrada = Number((_h = r.usage) === null || _h === void 0 ? void 0 : _h.prompt_tokens) || 0;
-    const lidos = Math.min(entrada, Number((_k = (_j = r.usage) === null || _j === void 0 ? void 0 : _j.prompt_tokens_details) === null || _k === void 0 ? void 0 : _k.cached_tokens) || 0);
+    const entrada = Number((_g = r.usage) === null || _g === void 0 ? void 0 : _g.prompt_tokens) || 0;
+    const lidos = Math.min(entrada, Number((_j = (_h = r.usage) === null || _h === void 0 ? void 0 : _h.prompt_tokens_details) === null || _j === void 0 ? void 0 : _j.cached_tokens) || 0);
     return {
-        texto: String((_p = (_o = (_m = (_l = r.choices) === null || _l === void 0 ? void 0 : _l[0]) === null || _m === void 0 ? void 0 : _m.message) === null || _o === void 0 ? void 0 : _o.content) !== null && _p !== void 0 ? _p : ''),
+        texto: String((_o = (_m = (_l = (_k = r.choices) === null || _k === void 0 ? void 0 : _k[0]) === null || _l === void 0 ? void 0 : _l.message) === null || _m === void 0 ? void 0 : _m.content) !== null && _o !== void 0 ? _o : ''),
         tokens_entrada: entrada - lidos,
-        tokens_saida: Number((_q = r.usage) === null || _q === void 0 ? void 0 : _q.completion_tokens) || 0,
+        tokens_saida: Number((_p = r.usage) === null || _p === void 0 ? void 0 : _p.completion_tokens) || 0,
         tokens_cache_leitura: lidos,
         ms: Date.now() - t,
     };

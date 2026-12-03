@@ -187,11 +187,11 @@ async function executarTurno(db, convId, turnoId, ate) {
             { role: 'assistant', content: String(t.resposta || '').slice(0, 3000) },
         ]);
         const capacidades = new Map((await (0, motor_1.modelosDoOrgao)(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
-        const chamarCom = async (lista, rotulo, finalidade, sistema, mensagens, max_tokens) => {
+        const chamarCom = async (lista, rotulo, finalidade, sistema, mensagens, max_tokens, json = false) => {
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens });
+                    const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json });
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return r.texto;
@@ -210,7 +210,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             const reserva = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
             return cfg.modelos[papel].length ? cfg.modelos[papel] : cfg.modelos[reserva];
         };
-        const chamar = (papel, sistema, mensagens, max_tokens) => chamarCom(modelosDe(papel), A.NOME_PAPEL[papel], `assistente:${papel}`, sistema, mensagens, max_tokens);
+        const chamar = (papel, sistema, mensagens, max_tokens, json = false) => chamarCom(modelosDe(papel), A.NOME_PAPEL[papel], `assistente:${papel}`, sistema, mensagens, max_tokens, json);
         // Anexos: texto inteiro (cortado) e imagens, que vão ao redator.
         const anexos = [];
         const imagens = [];
@@ -608,9 +608,9 @@ async function executarTurno(db, convId, turnoId, ate) {
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
                 agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
             });
-            let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
+            let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
-                acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600));
+                acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
             if (!acao) {
                 await ev('aviso', 'O orquestrador não indicou um passo válido: segui para a resposta.');
                 break;
@@ -718,7 +718,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             throw new ia_1.ErroIA('O modelo devolveu uma resposta vazia.', false);
         // ---- Crítico
         if (esf.critico && !(await parou())) {
-            const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600));
+            const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
             if (!nota)
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else {

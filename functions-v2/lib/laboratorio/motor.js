@@ -124,7 +124,7 @@ function escolher(cfgOrg, cfgPlat, orgId, prov, modeloId) {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 async function executarIA(db, p, buscar) {
-    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, b), buscar);
+    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json }, b), buscar);
 }
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 async function executarEmbedding(db, p, buscar) {

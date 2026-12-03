@@ -26,7 +26,7 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
-(seção 5.7). As demais ainda não existem.
+(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8). As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -326,6 +326,18 @@ passos do orquestrador e entre as perguntas da mesma conversa.
 **Limites conhecidos:** o estado do orquestrador muda a cada passo, então só as instruções entram no cache dele; a
 Anthropic guarda o cache por 5 minutos (perguntas espaçadas pagam a gravação de novo); a economia é estimada pelos
 preços do catálogo.
+
+### 5.8 Modo JSON (aprimoramento A2)
+
+O orquestrador, o crítico e a análise do acervo respondem com um objeto JSON. Nessas chamadas o Laboratório pede ao
+provedor a saída JSON garantida (`response_format: {type: "json_object"}`) quando o formato é OpenAI ou compatível
+(OpenAI, Google, OpenRouter, DeepSeek e outros). Se o servidor recusar o pedido com erro 400, a chamada é repetida sem o
+modo JSON e aquele modelo passa a ir sem ele até a instância reiniciar. A Anthropic segue só pelas instruções, que já
+pedem JSON.
+
+**Limites conhecidos:** o modo JSON garante um JSON válido, não o formato de cada ação (a leitura `lerAcao` continua
+conferindo); o orquestrador ainda não usa a chamada nativa de ferramentas dos provedores (entra com a resposta ao vivo,
+A3).
 
 ## 6. Acervo (etapas 3 e 4)
 
