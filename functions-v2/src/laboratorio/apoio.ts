@@ -14,9 +14,11 @@ import { numeroDe, restrito } from '../shared/labFontes';
 import { mesDe } from '../shared/labProvedores';
 import * as A from '../shared/labApoio';
 import * as M from '../shared/labApoioMotor';
-import { dolar, lerConfig, modelosDoOrgao } from './motor';
+import * as SG from '../shared/labSeguranca';
+import { Recusa, dolar, executarIA, lerConfig, modelosDoOrgao } from './motor';
+import { ErroIA } from './ia';
 import { membrosDo, unidadesDa } from './acoes';
-import { COL_COLECOES, COL_DOCS } from './acervoDados';
+import { COL_COLECOES, COL_DOCS, textoGuardado } from './acervoDados';
 import { COL_FONTES } from './fontes';
 import { lerConfigAssistente, motivoUso } from './assistente';
 import { faltaAceite } from './governanca';
@@ -30,6 +32,7 @@ import { COL_APOIO, COL_APOIO_MES, historicoDoRegistro, rodarApoio, seloNoRegist
  * Configuração (exigem "Configurar o Laboratório"):
  *  - config_obter:  configuração, diagnóstico e as listas para escolher (membros, unidades, coleções).
  *  - config_salvar: grava `labConfig/{org}.apoio` (auditado `ANALISE_PRELIMINAR_CONFIG`).
+ *  - config_gerar_guia: lê até 8 pareceres e propõe um guia de estilo; não grava (auditado `ANALISE_PRELIMINAR_GUIA`).
  * Análise de um registro (etapa 2; módulo ligado; motor em apoioMotor.ts):
  *  - estimar / pedir: quem está em "quem pede"; pedir cria `labApoio/{id}` na fila (uma em andamento por consulta).
  *  - obter: versões e a análise que a pessoa vê (M.podeVerAnalise); rodar: roda até ~8 min.
@@ -41,7 +44,8 @@ type Dados = Record<string, any>;
 
 interface Pedido {
     organizationId?: string;
-    action?: 'config_obter' | 'config_salvar' | 'estimar' | 'pedir' | 'obter' | 'rodar' | 'cancelar' | 'retomar';
+    action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'estimar' | 'pedir' | 'obter' | 'rodar' | 'cancelar' | 'retomar';
+    docs?: unknown;
     config?: unknown;
     registroId?: string;
     id?: string;
@@ -190,6 +194,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             const { em: _em, ...resto } = s.data();
             // O texto lido de cada ficha fica no servidor (pode ser longo); a tela mostra resumo, pontos e trechos.
             if (s.id === 'fichas') resto.fichas = (resto.fichas || []).map(({ texto: _t, ...f }: Dados) => f);
+            if (s.id === 'estilo') resto.modelos = (resto.modelos || []).map(({ texto: _t, ...m }: Dados) => m);
             return [s.id, resto];
         })) : null;
         const resumo = (s: admin.firestore.QueryDocumentSnapshot) => {
@@ -284,11 +289,12 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
 
     if (p.action === 'config_obter') {
         const c = A.configApoio(labDoc.apoio);
-        const [membros, unidades, colecoes, entrada] = await Promise.all([
+        const [membros, unidades, colecoes, entrada, estilo] = await Promise.all([
             membrosDo(db, orgId),
             db.collection('secUnidades').where('organization_id', '==', orgId).get(),
             db.collection(COL_COLECOES).where('organization_id', '==', orgId).get(),
             entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c),
+            candidatosDeEstilo(db, orgId, c.estilo.docs),
         ]);
         return {
             config: c,
@@ -300,6 +306,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
             unidades: unidades.docs.filter((d) => d.data().ativa !== false && !d.data().excluida)
                 .map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             colecoes: colecoes.docs.map((d) => ({ id: d.id, nome: String(d.data().nome || 'Coleção') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+            estilo_candidatos: estilo,
             atualizado: labDoc.apoio?.por_nome ? { por: String(labDoc.apoio.por_nome), em: labDoc.apoio.em?.toDate?.()?.toISOString() || null } : null,
         };
     }
@@ -336,5 +343,78 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
         return { success: true, config: c };
     }
 
+    if (p.action === 'config_gerar_guia') return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
+
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');
 });
+
+/**
+ * T9: documentos do acervo que podem servir de modelo de estilo: pareceres e minutas aprovados das fontes de
+ * registros e os documentos enviados ao acervo (não capas, não anexos, nunca "Não enviar à IA").
+ * Os já escolhidos vêm sempre, mesmo fora dos 300 mais recentes.
+ */
+async function candidatosDeEstilo(db: Db, orgId: string, escolhidos: string[]) {
+    // ponytail: lê até 1500 itens do acervo (sem índice novo) e fica com os 300 mais recentes; busca por título se crescer.
+    const snap = await db.collection(COL_DOCS).where('organization_id', '==', orgId).limit(1500)
+        .select('titulo', 'fonte', 'sem_ia', 'excluido', 'criado_em').get();
+    const ms = (d: admin.firestore.QueryDocumentSnapshot) => d.data().criado_em?.toMillis?.() || 0;
+    const ok = snap.docs.filter((d) => !d.data().excluido && !d.data().sem_ia && (!d.data().fonte || M.ehModeloDeEstilo(d.data().fonte)))
+        .sort((x, y) => ms(y) - ms(x));
+    const lista = ok.slice(0, 300);
+    const faltam = escolhidos.filter((id) => !lista.some((d) => d.id === id));
+    const extras = faltam.length ? (await db.getAll(...faltam.map((id) => db.collection(COL_DOCS).doc(id)))).filter((s) => s.exists && s.data()?.organization_id === orgId) : [];
+    return [...lista, ...extras].map((d) => ({
+        id: d.id,
+        titulo: String(d.data()?.titulo || 'Documento').slice(0, 200),
+        origem: d.data()?.fonte?.modulo ? `${String(d.data()!.fonte.modulo)} · ${String(d.data()!.fonte.tipo_documento || 'documento')}` : 'enviado ao acervo',
+    }));
+}
+
+/** T9: "Gerar guia de estilo": lê uma amostra de pareceres e propõe um guia, que quem configura revisa e salva. */
+async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.ConfigApoio, pedidos: unknown) {
+    const cfgAs = await lerConfigAssistente(db, orgId);
+    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    const mes = Number((await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get()).data()?.custo_brl) || 0;
+    if (mes >= c.teto_mes_brl) throw new HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
+    // A amostra: os documentos que a tela mandou (até 8), ou os fixados e os pareceres aprovados mais recentes.
+    let ids = Array.isArray(pedidos) ? [...new Set(pedidos.filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 8) : [];
+    if (!ids.length) {
+        const recentes = (await candidatosDeEstilo(db, orgId, c.estilo.docs)).filter((x) => x.origem !== 'enviado ao acervo').map((x) => x.id);
+        ids = [...new Set([...c.estilo.docs, ...recentes])].slice(0, 6);
+    }
+    if (!ids.length) throw new HttpsError('failed-precondition', 'Não há pareceres aprovados no acervo para ler. Escolha documentos de estilo ou escreva o guia.');
+    const snaps = await db.getAll(...ids.map((id) => db.collection(COL_DOCS).doc(id)));
+    const amostras: Array<{ titulo: string; texto: string }> = [];
+    for (const s of snaps) {
+        const d = s.data();
+        if (!d || d.organization_id !== orgId || d.excluido || d.sem_ia) continue;
+        const t = await textoGuardado(d.arquivo).catch(() => null);
+        const texto = t ? t.paginas.map((pg) => pg.blocos.map((b) => b.texto).join('\n')).join('\n') : String(d.inicio || '');
+        if (texto.trim()) amostras.push({ titulo: String(d.titulo || 'Parecer'), texto: texto.slice(0, 5000) });
+    }
+    if (!amostras.length) throw new HttpsError('failed-precondition', 'Os documentos escolhidos não têm texto lido. Confira o acervo.');
+    const lista = cfgAs.modelos.redator;
+    const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    const conteudo = pseud ? SG.pseudonimizar(M.pedidoGuia(amostras), pseud) : M.pedidoGuia(amostras);
+    let ultimo: unknown = null;
+    for (const m of lista) {
+        try {
+            const r = await executarIA(db, {
+                orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
+                sistema: M.SISTEMA_GUIA, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 1500, json: false,
+            });
+            await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl) }, { merge: true });
+            await db.collection('auditLogs').add({
+                organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_GUIA',
+                details: { documentos: amostras.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: FieldValue.serverTimestamp(),
+            });
+            return { guia: (pseud ? SG.restaurar(r.texto, pseud) : r.texto).trim().slice(0, A.LIMITES.guia), lidos: amostras.map((a) => a.titulo), custo_brl: +r.custo_brl.toFixed(4) };
+        } catch (e) {
+            ultimo = e;
+            if (e instanceof ErroIA && e.temporario) continue;
+            break;
+        }
+    }
+    if (ultimo instanceof Recusa || ultimo instanceof ErroIA) throw new HttpsError('failed-precondition', ultimo.message);
+    throw ultimo;
+}

@@ -28,7 +28,9 @@ const labFontes_1 = require("../shared/labFontes");
 const labProvedores_2 = require("../shared/labProvedores");
 const A = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
+const SG = require("../shared/labSeguranca");
 const motor_1 = require("./motor");
+const ia_1 = require("./ia");
 const acoes_1 = require("./acoes");
 const acervoDados_1 = require("./acervoDados");
 const fontes_1 = require("./fontes");
@@ -186,6 +188,11 @@ async function acoesDaAnalise(db, c) {
                     var { texto: _t } = _a, f = __rest(_a, ["texto"]);
                     return f;
                 });
+            if (s.id === 'estilo')
+                resto.modelos = (resto.modelos || []).map((_a) => {
+                    var { texto: _t } = _a, m = __rest(_a, ["texto"]);
+                    return m;
+                });
             return [s.id, resto];
         })) : null;
         const resumo = (s) => {
@@ -283,11 +290,12 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
     }
     if (p.action === 'config_obter') {
         const c = A.configApoio(labDoc.apoio);
-        const [membros, unidades, colecoes, entrada] = await Promise.all([
+        const [membros, unidades, colecoes, entrada, estilo] = await Promise.all([
             (0, acoes_1.membrosDo)(db, orgId),
             db.collection('secUnidades').where('organization_id', '==', orgId).get(),
             db.collection(acervoDados_1.COL_COLECOES).where('organization_id', '==', orgId).get(),
             entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c),
+            candidatosDeEstilo(db, orgId, c.estilo.docs),
         ]);
         return {
             config: c,
@@ -299,6 +307,7 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
             unidades: unidades.docs.filter((d) => d.data().ativa !== false && !d.data().excluida)
                 .map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             colecoes: colecoes.docs.map((d) => ({ id: d.id, nome: String(d.data().nome || 'Coleção') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+            estilo_candidatos: estilo,
             atualizado: ((_d = labDoc.apoio) === null || _d === void 0 ? void 0 : _d.por_nome) ? { por: String(labDoc.apoio.por_nome), em: ((_g = (_f = (_e = labDoc.apoio.em) === null || _e === void 0 ? void 0 : _e.toDate) === null || _f === void 0 ? void 0 : _f.call(_e)) === null || _g === void 0 ? void 0 : _g.toISOString()) || null } : null,
         };
     }
@@ -338,6 +347,90 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
         });
         return { success: true, config: c };
     }
+    if (p.action === 'config_gerar_guia')
+        return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });
+/**
+ * T9: documentos do acervo que podem servir de modelo de estilo: pareceres e minutas aprovados das fontes de
+ * registros e os documentos enviados ao acervo (não capas, não anexos, nunca "Não enviar à IA").
+ * Os já escolhidos vêm sempre, mesmo fora dos 300 mais recentes.
+ */
+async function candidatosDeEstilo(db, orgId, escolhidos) {
+    // ponytail: lê até 1500 itens do acervo (sem índice novo) e fica com os 300 mais recentes; busca por título se crescer.
+    const snap = await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).limit(1500)
+        .select('titulo', 'fonte', 'sem_ia', 'excluido', 'criado_em').get();
+    const ms = (d) => { var _a, _b; return ((_b = (_a = d.data().criado_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0; };
+    const ok = snap.docs.filter((d) => !d.data().excluido && !d.data().sem_ia && (!d.data().fonte || M.ehModeloDeEstilo(d.data().fonte)))
+        .sort((x, y) => ms(y) - ms(x));
+    const lista = ok.slice(0, 300);
+    const faltam = escolhidos.filter((id) => !lista.some((d) => d.id === id));
+    const extras = faltam.length ? (await db.getAll(...faltam.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id)))).filter((s) => { var _a; return s.exists && ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId; }) : [];
+    return [...lista, ...extras].map((d) => {
+        var _a, _b, _c;
+        return ({
+            id: d.id,
+            titulo: String(((_a = d.data()) === null || _a === void 0 ? void 0 : _a.titulo) || 'Documento').slice(0, 200),
+            origem: ((_c = (_b = d.data()) === null || _b === void 0 ? void 0 : _b.fonte) === null || _c === void 0 ? void 0 : _c.modulo) ? `${String(d.data().fonte.modulo)} · ${String(d.data().fonte.tipo_documento || 'documento')}` : 'enviado ao acervo',
+        });
+    });
+}
+/** T9: "Gerar guia de estilo": lê uma amostra de pareceres e propõe um guia, que quem configura revisa e salva. */
+async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
+    var _a;
+    const cfgAs = await (0, assistente_1.lerConfigAssistente)(db, orgId);
+    if (!(0, labAssistente_1.pronto)(cfgAs))
+        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    const mes = Number((_a = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0;
+    if (mes >= c.teto_mes_brl)
+        throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
+    // A amostra: os documentos que a tela mandou (até 8), ou os fixados e os pareceres aprovados mais recentes.
+    let ids = Array.isArray(pedidos) ? [...new Set(pedidos.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 8) : [];
+    if (!ids.length) {
+        const recentes = (await candidatosDeEstilo(db, orgId, c.estilo.docs)).filter((x) => x.origem !== 'enviado ao acervo').map((x) => x.id);
+        ids = [...new Set([...c.estilo.docs, ...recentes])].slice(0, 6);
+    }
+    if (!ids.length)
+        throw new https_1.HttpsError('failed-precondition', 'Não há pareceres aprovados no acervo para ler. Escolha documentos de estilo ou escreva o guia.');
+    const snaps = await db.getAll(...ids.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id)));
+    const amostras = [];
+    for (const s of snaps) {
+        const d = s.data();
+        if (!d || d.organization_id !== orgId || d.excluido || d.sem_ia)
+            continue;
+        const t = await (0, acervoDados_1.textoGuardado)(d.arquivo).catch(() => null);
+        const texto = t ? t.paginas.map((pg) => pg.blocos.map((b) => b.texto).join('\n')).join('\n') : String(d.inicio || '');
+        if (texto.trim())
+            amostras.push({ titulo: String(d.titulo || 'Parecer'), texto: texto.slice(0, 5000) });
+    }
+    if (!amostras.length)
+        throw new https_1.HttpsError('failed-precondition', 'Os documentos escolhidos não têm texto lido. Confira o acervo.');
+    const lista = cfgAs.modelos.redator;
+    const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    const conteudo = pseud ? SG.pseudonimizar(M.pedidoGuia(amostras), pseud) : M.pedidoGuia(amostras);
+    let ultimo = null;
+    for (const m of lista) {
+        try {
+            const r = await (0, motor_1.executarIA)(db, {
+                orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
+                sistema: M.SISTEMA_GUIA, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 1500, json: false,
+            });
+            await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl) }, { merge: true });
+            await db.collection('auditLogs').add({
+                organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_GUIA',
+                details: { documentos: amostras.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+            });
+            return { guia: (pseud ? SG.restaurar(r.texto, pseud) : r.texto).trim().slice(0, A.LIMITES.guia), lidos: amostras.map((a) => a.titulo), custo_brl: +r.custo_brl.toFixed(4) };
+        }
+        catch (e) {
+            ultimo = e;
+            if (e instanceof ia_1.ErroIA && e.temporario)
+                continue;
+            break;
+        }
+    }
+    if (ultimo instanceof motor_1.Recusa || ultimo instanceof ia_1.ErroIA)
+        throw new https_1.HttpsError('failed-precondition', ultimo.message);
+    throw ultimo;
+}
 //# sourceMappingURL=apoio.js.map

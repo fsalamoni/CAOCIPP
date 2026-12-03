@@ -103,3 +103,27 @@ test('minuta: base e guia entram nas instruções; passos na ordem', () => {
     assert.equal(M.PASSOS[M.PASSOS.length - 1], 'entrega');
     assert.equal(M.PASSOS.length, 10);
 });
+
+test('etapa 4 (T10): transcrição entre aspas confere com a fonte, sem acento, caixa e marca de página', () => {
+    const fontes = { 1: '[p. 1]\nA prorrogação do contrato emergencial é VEDADA pelo art. 75, VIII.\n[p. 2]\nTexto da página dois sobre o prazo.' };
+    assert.equal(M.trechoLiteral('a prorrogacao do contrato emergencial e vedada', fontes[1]), true);
+    assert.equal(M.trechoLiteral('é vedada pelo art. 75, VIII. Texto da página dois', fontes[1]), true, 'atravessa a marca [p. N]');
+    assert.equal(M.trechoLiteral('A prorrogação do contrato [...] vedada pelo art. 75', fontes[1]), true, 'supressão divide em partes');
+    assert.equal(M.trechoLiteral('curto', fontes[1]), false);
+    const ok = M.conferirTranscricoes('Como já dito, “A prorrogação do contrato emergencial é vedada” [1].', fontes);
+    assert.deepEqual([ok.transcricoes, ok.problemas.length], [1, 0]);
+    const ruim = M.conferirTranscricoes('Diz "a prorrogação é sempre permitida pela lei" [1] e "texto de fonte que não existe aqui" [2], mas "sem citação nenhuma aqui".', fontes);
+    assert.equal(ruim.transcricoes, 2);
+    assert.deepEqual(ruim.problemas.map((p) => p.fontes), [[1], [2]]);
+    assert.match(M.pedidoCorrecaoTranscricao(ruim.problemas), /sempre permitida/);
+});
+
+test('etapa 4 (T9): modelos de estilo e guia', () => {
+    const m = M.modelosDeEstilo(['fix1'], [{ modelo_id: 'a' }, { modelo_id: null }, { modelo_id: 'fix1' }, { modelo_id: 'b' }, { modelo_id: 'c' }, { modelo_id: 'd' }]);
+    assert.deepEqual(m.map((x) => `${x.origem}:${x.id}`), ['fixado:fix1', 'semelhante:a', 'semelhante:b', 'semelhante:c']);
+    assert.equal(M.ehModeloDeEstilo({ documento_id: 'x', tipo_documento: 'parecer' }), true);
+    assert.equal(M.ehModeloDeEstilo({ documento_id: 'x', tipo_documento: 'anexo' }), false);
+    assert.equal(M.ehModeloDeEstilo({ tipo_documento: 'capa' }), false);
+    assert.match(M.pedidoGuia([{ titulo: 'Parecer 1', texto: 'É o parecer.' }]), /<documento n="parecer 1"/);
+    assert.match(M.SISTEMA_GUIA, /GUIA DE ESTILO/);
+});

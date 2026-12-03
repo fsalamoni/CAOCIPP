@@ -63,8 +63,17 @@ export default function ConfigApoio({ organization, onIr }) {
     const [c, setC] = useState(null);
     const [filtro, setFiltro] = useState('');
     const [salvando, setSalvando] = useState(false);
+    const [filtroEstilo, setFiltroEstilo] = useState('');
+    const [gerando, setGerando] = useState(false);
+    const [lidosGuia, setLidosGuia] = useState(null);
 
     useEffect(() => { if (q.data) setC(q.data.config); }, [q.data]);
+
+    const estiloVisiveis = useMemo(() => {
+        if (!q.data || !c) return [];
+        const t = filtroEstilo.trim().toLowerCase();
+        return (q.data.estilo_candidatos || []).filter((x) => !c.estilo.docs.includes(x.id) && (!t || x.titulo.toLowerCase().includes(t))).slice(0, 30);
+    }, [q.data, c, filtroEstilo]);
 
     const pessoasVisiveis = useMemo(() => {
         if (!q.data || !c) return [];
@@ -88,6 +97,19 @@ export default function ConfigApoio({ organization, onIr }) {
             await qc.invalidateQueries({ queryKey: ['lab-estado', orgId] });
             toast.success('Análise preliminar salva.');
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar.'); } finally { setSalvando(false); }
+    };
+
+    const nomeDoc = (id) => (d.estilo_candidatos || []).find((x) => x.id === id)?.titulo || 'Documento do acervo';
+    const alternarEstilo = (id) => set({ estilo: { ...c.estilo, docs: c.estilo.docs.includes(id) ? c.estilo.docs.filter((x) => x !== id) : [...c.estilo.docs, id] } });
+    const gerarGuia = async () => {
+        if (c.estilo.guia.trim() && !window.confirm('O guia gerado substitui o texto atual do guia (você revisa antes de salvar). Continuar?')) return;
+        setGerando(true);
+        try {
+            const r = await labApoio(orgId, 'config_gerar_guia', { docs: c.estilo.docs });
+            set({ estilo: { ...c.estilo, guia: r.guia } });
+            setLidosGuia(r.lidos);
+            toast.success('Guia gerado. Revise o texto e clique em Salvar.');
+        } catch (e) { toast.error(e?.message || 'Não foi possível gerar o guia.'); } finally { setGerando(false); }
     };
 
     return (
@@ -201,8 +223,46 @@ export default function ConfigApoio({ organization, onIr }) {
                 </div>
             </Secao>
 
-            <Secao titulo="Estilo do órgão" descricao="A minuta segue a estrutura e as fórmulas dos pareceres do órgão. Os pareceres aprovados mais parecidos com a consulta já servem de modelo; o guia abaixo completa.">
-                <Label htmlFor="apoio-guia">Guia de estilo (estrutura, abertura e fecho, tratamento, como citar)</Label>
+            <Secao titulo="Estilo do órgão" descricao="A minuta segue a estrutura e as fórmulas dos pareceres do órgão. O parecer aprovado das 3 consultas mais parecidas já serve de modelo; os documentos fixados abaixo e o guia completam. Modelo de estilo não é fonte: a minuta não cita nada dele.">
+                <div className="space-y-1">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Documentos de estilo fixados ({c.estilo.docs.length} de {d.limites.estilo_docs})</p>
+                    {c.estilo.docs.length > 0 ? (
+                        <ul className="flex flex-wrap gap-2">
+                            {c.estilo.docs.map((id) => (
+                                <li key={id} className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm dark:border-slate-700">
+                                    <span className="max-w-[18rem] truncate" title={nomeDoc(id)}>{nomeDoc(id)}</span>
+                                    <Button size="sm" variant="ghost" className="h-6 px-1.5" aria-label={`Tirar ${nomeDoc(id)} dos documentos de estilo`} onClick={() => alternarEstilo(id)}>×</Button>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum: só os pareceres das consultas semelhantes e o guia.</p>}
+                </div>
+                {c.estilo.docs.length < d.limites.estilo_docs && (
+                    <div className="space-y-1">
+                        <Label htmlFor="apoio-estilo-busca">Fixar um parecer ou documento do acervo</Label>
+                        <Input id="apoio-estilo-busca" value={filtroEstilo} onChange={(e) => setFiltroEstilo(e.target.value)} placeholder="Procure pelo título" />
+                        {estiloVisiveis.length > 0 ? (
+                            <ul className="max-h-48 overflow-y-auto rounded-md border dark:border-slate-800" aria-label="Documentos que podem ser modelo de estilo">
+                                {estiloVisiveis.map((x) => (
+                                    <li key={x.id} className="flex items-center justify-between gap-2 border-b px-2 py-1 text-sm last:border-0 dark:border-slate-800">
+                                        <span className="min-w-0 flex-1 truncate">{x.titulo} <span className="text-xs text-slate-500 dark:text-slate-400">· {x.origem}</span></span>
+                                        <Button size="sm" variant="outline" className="h-7" onClick={() => alternarEstilo(x.id)}>Fixar</Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : <p className="text-xs text-slate-500 dark:text-slate-400">{(d.estilo_candidatos || []).length ? 'Nenhum documento com esse título.' : 'Ainda não há pareceres aprovados nem documentos no acervo.'}</p>}
+                    </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Label htmlFor="apoio-guia">Guia de estilo (estrutura, abertura e fecho, tratamento, como citar)</Label>
+                    <Button size="sm" variant="outline" onClick={gerarGuia} disabled={gerando}>
+                        {gerando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Gerar guia de estilo
+                    </Button>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                    "Gerar" lê os documentos fixados (ou os pareceres aprovados mais recentes do acervo) e propõe um guia. Usa o modelo do redator e conta no teto do mês desta função.
+                </p>
+                {lidosGuia && <p className="text-xs text-slate-600 dark:text-slate-300" role="status">Guia proposto a partir de: {lidosGuia.join('; ')}. Revise e salve.</p>}
                 <Textarea id="apoio-guia" rows={6} maxLength={d.limites.guia} value={c.estilo.guia} onChange={(e) => set({ estilo: { ...c.estilo, guia: e.target.value } })}
                     placeholder="Ex.: Parecer com EMENTA em caixa alta; relatório em terceira pessoa; fundamentação por tópicos numerados; conclusão iniciada por 'Ante o exposto, opina-se…'." />
                 <p className="text-xs text-slate-500 dark:text-slate-400">{c.estilo.guia.length} de {d.limites.guia} caracteres.</p>

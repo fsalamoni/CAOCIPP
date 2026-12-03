@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_QUESTOES = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
+exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.paraComparar = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
 exports.pedidoLimpo = pedidoLimpo;
 exports.podeVerAnalise = podeVerAnalise;
 exports.estimarApoioBrl = estimarApoioBrl;
@@ -12,6 +12,11 @@ exports.fundirListas = fundirListas;
 exports.pedidoFicha = pedidoFicha;
 exports.lerFicha = lerFicha;
 exports.trechoLiteral = trechoLiteral;
+exports.transcricoes = transcricoes;
+exports.conferirTranscricoes = conferirTranscricoes;
+exports.pedidoCorrecaoTranscricao = pedidoCorrecaoTranscricao;
+exports.modelosDeEstilo = modelosDeEstilo;
+exports.pedidoGuia = pedidoGuia;
 exports.lerQuestoes = lerQuestoes;
 exports.sistemaMinuta = sistemaMinuta;
 // Análise preliminar (função reservada), etapa 2: o pedido, os passos, quem vê, a estimativa e os textos
@@ -85,7 +90,8 @@ function estimarApoioBrl(e, p, cotacao) {
     let total = brl(p.orquestrador, 1500 + ctx, 600)
         + e.semelhantes * brl(pesq, 3500 + ctx, 700)
         + brl(p.orquestrador, 1500 + ctx + e.semelhantes * 300, 300 + e.questoes * 250)
-        + brl(p.redator, 5000 + ctx + e.semelhantes * 400, 3500);
+        + brl(p.redator, 5000 + ctx + e.semelhantes * 400, 3500)
+        + 0.3 * brl(p.redator, 9000, 3500); // T10: reescrita quando uma transcrição não confere (nem sempre acontece)
     if (e.profundidade === 'profunda')
         total += brl(p.orquestrador, 6000, 800) + 0.5 * brl(p.redator, 9000, 3500);
     return Math.round(total * 100) / 100;
@@ -200,11 +206,61 @@ function lerFicha(t) {
         }).filter((x) => x.texto || x.trecho),
     };
 }
-/** O trecho que o modelo diz ser cópia está mesmo no texto? (espaços e quebras não contam). */
+/** T10: forma de comparar transcrições: sem acento, caixa, espaços, marcas de página [p. N] e tipo de aspas. */
+const paraComparar = (s) => String(s || '').replace(/\[p\. \d+\]/g, ' ').normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/[“”«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
+exports.paraComparar = paraComparar;
+/** O trecho que o modelo diz ser cópia está mesmo no texto? Supressões "[...]" dividem o trecho em partes. */
 function trechoLiteral(trecho, texto) {
-    const n = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-    const t = n(trecho);
-    return t.length >= 15 && n(texto).includes(t);
+    const partes = (0, exports.paraComparar)(trecho).split(/\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\(\s*(?:\.\.\.|…)\s*\)|…|\.\.\.)\s*/)
+        .map((p) => p.replace(/^[\s"',;:.]+|[\s"',;:]+$/g, '')).filter((p) => p.length >= 15);
+    const t = (0, exports.paraComparar)(texto);
+    return partes.length > 0 && partes.every((p) => t.includes(p));
+}
+/** Trechos entre aspas (15+ caracteres) seguidos de [N] na minuta. */
+function transcricoes(texto) {
+    const re = /[“"«]([^“”"«»\n]{15,1200})[”"»]\s*(?:\((?:p\.|pág\.|fl\.)[^)]{0,20}\)\s*)?((?:\[\d{1,3}\][\s,e]*)+)/g;
+    return [...String(texto || '').matchAll(re)].map((m) => ({
+        trecho: m[1].trim(),
+        fontes: [...new Set([...m[2].matchAll(/\[(\d{1,3})\]/g)].map((x) => Number(x[1])))],
+    }));
+}
+/** T10: todo trecho entre aspas seguido de [N] tem de existir, literal, em alguma fonte citada. */
+function conferirTranscricoes(texto, textos) {
+    const lista = transcricoes(texto);
+    const problemas = [];
+    for (const t of lista) {
+        if (t.fontes.some((n) => textos[n] !== undefined && trechoLiteral(t.trecho, textos[n])))
+            continue;
+        problemas.push({ trecho: t.trecho.slice(0, 300), fontes: t.fontes, motivo: `o trecho entre aspas não está, palavra por palavra, na fonte ${t.fontes.map((n) => `[${n}]`).join(', ')}` });
+    }
+    return { transcricoes: lista.length, problemas };
+}
+function pedidoCorrecaoTranscricao(p) {
+    return `Estes trechos estão entre aspas mas não são cópia exata da fonte citada. Para cada um: troque pelo texto exato da fonte, entre aspas, ou tire as aspas e deixe como paráfrase com [N].\n${p.map((x, i) => `${i + 1}. "${x.trecho}" ${x.fontes.map((n) => `[${n}]`).join('')}`).join('\n')}`;
+}
+/** T9: os modelos de estilo: os fixados pelo órgão e o parecer aprovado das consultas mais semelhantes (até 3). */
+function modelosDeEstilo(fixados, fichas, max = 3) {
+    const out = fixados.map((id) => ({ id, origem: 'fixado' }));
+    for (const f of fichas) {
+        if (out.filter((x) => x.origem === 'semelhante').length >= max)
+            break;
+        if (f.modelo_id && !out.some((x) => x.id === f.modelo_id))
+            out.push({ id: f.modelo_id, origem: 'semelhante' });
+    }
+    return out;
+}
+/** Documento do acervo que é parecer/minuta aprovado de registro (não a capa, não anexo). */
+const ehModeloDeEstilo = (fonte) => !!(fonte === null || fonte === void 0 ? void 0 : fonte.documento_id) && !['capa', 'anexo'].includes(String(fonte.tipo_documento || ''));
+exports.ehModeloDeEstilo = ehModeloDeEstilo;
+exports.SISTEMA_GUIA = [
+    'ANÁLISE PRELIMINAR · GUIA DE ESTILO. Você lê pareceres de um órgão e descreve COMO os membros escrevem, para orientar quem redige uma minuta nova.',
+    labSeguranca_1.REGRA_DADOS,
+    'Descreva: estrutura e títulos das partes; como abre e como fecha (fórmulas usadas, com as palavras exatas); tratamento e pessoa verbal; como cita normas, decisões e documentos; tamanho e tom das frases; o que se repete em todos.',
+    'Não descreva o conteúdo jurídico nem casos concretos; não copie nomes de pessoas nem números de processo. Escreva em tópicos curtos, em português, com até 3500 caracteres. Responda só com o guia.',
+].join('\n');
+function pedidoGuia(amostras) {
+    return amostras.map((a, i) => (0, labSeguranca_1.emDocumento)(`parecer ${i + 1}`, 'acervo', `${a.titulo}\n${a.texto}`)).join('\n\n');
 }
 exports.SISTEMA_QUESTOES = [
     'ANÁLISE PRELIMINAR · QUESTÕES. Para cada questão da consulta, diga o que as fontes numeradas dizem.',

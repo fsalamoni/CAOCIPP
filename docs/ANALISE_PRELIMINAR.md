@@ -15,7 +15,7 @@ Este documento descreve **o que existe hoje**.
 | 1. Fundamentos: concessão do super-admin, configuração do órgão, diagnóstico de prontidão | **no ar** |
 | 2. Motor em passos (fila, retomada, tetos, estimativa), só no servidor | **no ar** (seção 6) |
 | 3. Consultas semelhantes (busca híbrida e estruturada, cache das fichas, acesso do grupo) | **no ar** (seção 6) |
-| 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | a fazer |
+| 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | **no ar** (seções 3 e 6) |
 | 5. Tela do pedido (cadastro, ficha, aditivo) | a fazer |
 | 6. Tela do resultado (ficha, Painel, sino, versões, levar ao editor) | a fazer |
 | 7. Ensaio com consultas já respondidas e qualidade | a fazer |
@@ -69,12 +69,19 @@ Painel Administrativo › Laboratório › *Análise preliminar* (`labConfig/{or
 | `colecoes` | coleções do acervo onde procurar primeiro (até 10; o servidor confere que são do órgão) | nenhuma |
 | `periodo_anos` | consultas anteriores dos últimos N anos (0 = todas; até 30) | 0 |
 | `max_semelhantes` | consultas semelhantes na análise (3 a 20) | 10 |
-| `estilo.guia` | guia de estilo do órgão (até 6.000 caracteres) | vazio |
-| `estilo.docs`, `estilo.skill` | documentos de estilo (até 5, do acervo do órgão, nunca marcados *Não enviar à IA*) e skill de redação: gravados e conferidos no servidor; a escolha pela tela chega na etapa 4 | vazio |
+| `estilo.guia` | guia de estilo do órgão (até 6.000 caracteres). *Gerar guia de estilo* propõe um texto (abaixo), que quem configura revisa e salva | vazio |
+| `estilo.docs` | documentos de estilo fixados (até 5, do acervo do órgão, nunca marcados *Não enviar à IA*), escolhidos na tela entre os pareceres e minutas aprovados das fontes internas e os documentos enviados ao acervo (capas e anexos não entram; a lista mostra os 300 mais recentes entre até 1.500 itens lidos) | vazio |
+| `estilo.skill` | skill de redação: gravada e conferida no servidor, ainda sem uso nem tela | vazio |
 | `profundidade` | padrão ou profunda | padrão |
 | `teto_analise_brl` | teto por análise (R$ 0,20 a 50) | 3 |
 | `teto_mes_brl` | teto do mês da função (R$ 1 a 10.000) | 100 |
 | `aviso_pct` | avisar quem configura a partir deste % do teto do mês (50 a 100) | 80 |
+
+**Gerar guia de estilo** (`config_gerar_guia`, só com *Configurar o Laboratório*): lê os documentos fixados (até 8)
+ou, sem nenhum, os 6 pareceres aprovados mais recentes do acervo (até 5 mil caracteres cada) e pede ao modelo do
+redator como os membros escrevem: estrutura, abertura e fecho, tratamento, como citam, tom. Não grava nada: o texto
+vai para o campo do guia, e quem configura revisa e clica em *Salvar*. Conta no teto do mês da função, usa a
+pseudonimização do assistente e fica em Uso (`analise_preliminar:guia`) e na auditoria (`ANALISE_PRELIMINAR_GUIA`).
 
 ### Diagnóstico de prontidão
 
@@ -98,7 +105,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, limites) e `config_salvar`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seção 6): `estimar`, `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seção 6): `estimar`, `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
 | `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
@@ -109,7 +116,8 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   respostas; `functions-v2/test/labApoioMotor.test.js`).
 - Servidor: `functions-v2/src/laboratorio/apoio.ts` (ações), `functions-v2/src/laboratorio/apoioMotor.ts` (motor e
   rotina), `functions-v2/src/platform/laboratorio.ts` (ação `reservada`), `functions-v2/src/laboratorio/config.ts`
-  (bloco no `estado`). O provedor simulado do emulador (`motor.ts`) responde aos quatro passos com IA.
+  (bloco no `estado`). O provedor simulado do emulador (`motor.ts`) responde aos quatro passos com IA e ao guia de
+  estilo; `ASPAS-FALSAS` no contexto faz a minuta simulada trazer uma citação inventada, para testar a T10.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
   (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional).
 - E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
@@ -117,7 +125,9 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
   todos, restrita), cancelar, teto do mês com parada e retomada, profunda com verificador, concessão revogada no meio,
   prazo vencido e a rotina. Etapa 3: consulta fora do acervo achada pela busca estruturada (ficha pela capa), restrita
-  deixada de fora com aviso e incluída com a marcação, fichas reaproveitadas do cache.
+  deixada de fora com aviso e incluída com a marcação, fichas reaproveitadas do cache. Etapa 4: o parecer da
+  semelhante vira modelo de estilo, candidatos a documento de estilo, *Gerar guia* (permissão, não grava, auditoria,
+  uso), documento fixado antes da semelhante, citação inventada entre aspas achada e corrigida numa reescrita.
 
 ## 6. O motor (etapa 2)
 
@@ -147,9 +157,9 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 | `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache` | pesquisador (reserva: orquestrador) |
 | `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas, com a mesma regra de acesso do grupo | não |
 | `questoes` | o que as fontes numeradas `[N]` dizem sobre cada questão, se convergem e as lacunas | orquestrador |
-| `estilo` | lê os documentos de estilo do órgão (até 3 mil caracteres cada) e o guia | não |
-| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo | redator |
-| `conferencia` | citações por regras (B1); na profundidade *Profunda*, também o verificador e uma correção da minuta | crítico e redator (só na profunda) |
+| `estilo` | **T9**: os modelos de estilo são os documentos fixados pelo órgão e o parecer aprovado das 3 consultas semelhantes mais bem colocadas (`modelo_id` da ficha: documento da consulta no acervo que não é capa nem anexo), sem repetir, lidos com a mesma regra de acesso do grupo (até 3 mil caracteres cada), e o guia. Sem modelo e sem guia, avisa. O texto dos modelos fica no servidor (`obter` devolve só título, `doc_id` e `origem`: `fixado` ou `semelhante`) | não |
+| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo (que não são fonte e não são citados) | redator |
+| `conferencia` | **T10, conferência de transcrição** (sem IA): todo trecho entre aspas (15+ caracteres) seguido de `[N]` tem de estar, palavra por palavra, numa fonte citada, comparando sem acento, caixa, espaços, tipo de aspas e marcas de página; supressões `[...]` dividem o trecho em partes. Trecho que não confere leva a **uma reescrita** da minuta, em qualquer profundidade, e a conferência é refeita (`transcricao`, `transcricao_antes`, `corrigida`; o que restar vira aviso). Depois, as citações por regras (B1); na *Profunda*, também o verificador e uma correção | redator (só se uma transcrição não conferir); crítico e redator na profunda |
 | `entrega` | lista das fontes; status final; selo; histórico; sino; auditoria | não |
 
 Consulta, contexto, fontes e modelos de estilo vão ao modelo entre marcas de documento (dado, nunca ordem). A

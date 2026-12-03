@@ -298,22 +298,24 @@ async function rodarApoio(db, id, ate) {
                 return { itens: lista };
             },
             fichas: async () => {
-                var _a, _b, _c;
+                var _a, _b, _c, _d, _e;
                 const e = (await lerSaida('entendimento'));
                 const { itens = [] } = await lerSaida('semelhantes');
                 const fichas = [];
                 let fichasDoCache = 0;
                 for (const g of itens) {
                     // Lê a capa e os documentos da consulta que estão no acervo (o parecer aprovado é o que mais importa).
-                    const docs = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido').get())
+                    const doAcervo = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido', 'sem_ia').get())
                         .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === 'consultas' && !d.data().excluido; })
-                        .sort((x, y) => { var _a, _b; return Number(!!((_a = x.data().fonte) === null || _a === void 0 ? void 0 : _a.documento_id)) - Number(!!((_b = y.data().fonte) === null || _b === void 0 ? void 0 : _b.documento_id)); })
-                        .slice(0, 4).map((d) => d.id);
+                        .sort((x, y) => { var _a, _b; return Number(!!((_a = x.data().fonte) === null || _a === void 0 ? void 0 : _a.documento_id)) - Number(!!((_b = y.data().fonte) === null || _b === void 0 ? void 0 : _b.documento_id)); });
+                    const docs = doAcervo.slice(0, 4).map((d) => d.id);
+                    // T9: o parecer aprovado desta consulta pode servir de modelo de estilo (lido de novo, com o acesso conferido).
+                    const modelo_id = (_b = (_a = doAcervo.find((d) => !d.data().sem_ia && M.ehModeloDeEstilo(d.data().fonte))) === null || _a === void 0 ? void 0 : _a.id) !== null && _b !== void 0 ? _b : null;
                     const lidos = (await Promise.all(docs.map((d) => lerDoc(d, MAX_LEITURA / 2)))).filter(Boolean);
                     // Fora do acervo (achada pela busca estruturada): a capa do registro, que todo membro do órgão lê.
                     if (!lidos.length) {
                         const s = await db.collection('processes').doc(g.registro_id).get();
-                        if (!s.exists || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
+                        if (!s.exists || ((_c = s.data()) === null || _c === void 0 ? void 0 : _c.organization_id) !== orgId)
                             continue;
                         lidos.push({ titulo: `Capa da consulta ${g.numero}`, texto: (0, labFontes_1.capaDe)('consultas', s.id, s.data()).slice(0, 4000) });
                     }
@@ -325,7 +327,7 @@ async function rodarApoio(db, id, ate) {
                         const chave = (0, crypto_1.createHash)('sha256').update(JSON.stringify([orgId, g.registro_id, texto, e.resumo, e.questoes, cfgAs.modelos.pesquisador, cfgAs.modelos.orquestrador])).digest('hex');
                         const refCache = db.collection(exports.COL_APOIO_CACHE).doc(chave);
                         const guardada = (await refCache.get()).data();
-                        if ((guardada === null || guardada === void 0 ? void 0 : guardada.organization_id) === orgId && (((_c = (_b = guardada.expira_em) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0) > Date.now() && guardada.ficha) {
+                        if ((guardada === null || guardada === void 0 ? void 0 : guardada.organization_id) === orgId && (((_e = (_d = guardada.expira_em) === null || _d === void 0 ? void 0 : _d.toMillis) === null || _e === void 0 ? void 0 : _e.call(_d)) || 0) > Date.now() && guardada.ficha) {
                             f = guardada.ficha;
                             fichasDoCache++;
                         }
@@ -349,7 +351,7 @@ async function rodarApoio(db, id, ate) {
                     }
                     // T10 (primeira versão): o trecho "exato" tem de estar no texto lido; o que não está fica marcado.
                     const pontos = f.pontos.map((p) => (Object.assign(Object.assign({}, p), { literal: !!p.trecho && M.trechoLiteral(p.trecho, texto) })));
-                    fichas.push(Object.assign(Object.assign(Object.assign(Object.assign({}, g), { docs }), f), { pontos, texto }));
+                    fichas.push(Object.assign(Object.assign(Object.assign(Object.assign({}, g), { docs, modelo_id }), f), { pontos, texto }));
                 }
                 return { fichas, do_cache: fichasDoCache };
             },
@@ -384,7 +386,16 @@ async function rodarApoio(db, id, ate) {
                 }
             },
             estilo: async () => {
-                const modelos = (await Promise.all(cfg.estilo.docs.map((d) => lerDoc(d, MAX_ESTILO)))).filter(Boolean);
+                // T9: os documentos fixados pelo órgão e o parecer aprovado das 3 consultas mais semelhantes.
+                const { fichas = [] } = await lerSaida('fichas');
+                const escolha = M.modelosDeEstilo(cfg.estilo.docs, fichas);
+                const lidos = await Promise.all(escolha.map(async (x) => {
+                    const l = await lerDoc(x.id, MAX_ESTILO);
+                    return l && Object.assign(Object.assign({}, l), { doc_id: x.id, origem: x.origem });
+                }));
+                const modelos = lidos.filter(Boolean);
+                if (!modelos.length && !cfg.estilo.guia.trim())
+                    avisos.push('Sem modelo de estilo nem guia de estilo: a minuta segue a estrutura padrão.');
                 return { modelos, guia: cfg.estilo.guia };
             },
             minuta: async () => {
@@ -410,10 +421,26 @@ async function rodarApoio(db, id, ate) {
                 const fontes = await fontesNumeradas();
                 const textos = {};
                 fontes.forEach((f) => { textos[f.n] = f.texto; });
+                let corrigida = false;
+                // T10: transcrição que não confere com a fonte leva a uma reescrita (em qualquer profundidade).
+                const t10 = M.conferirTranscricoes(texto, textos);
+                if (t10.problemas.length) {
+                    try {
+                        const nova = (await chamar('redator', 'conferencia', M.sistemaMinuta(pedido.base, ''), `Corrija a minuta abaixo só nos pontos apontados, mantendo o resto igual.\n${M.pedidoCorrecaoTranscricao(t10.problemas)}\n\n${blocoFontes(fontes, true)}\n\nMINUTA:\n${texto}`, 4000, false, false)).trim();
+                        if (nova) {
+                            texto = nova;
+                            corrigida = true;
+                        }
+                    }
+                    catch (x) {
+                        if (!(x instanceof Teto) || x.doMes)
+                            throw x;
+                        avisos.push(`${x.message} A correção das transcrições ficou de fora.`);
+                    }
+                }
                 const afs = CF.afirmacoes(texto);
                 let regras = CF.conferirRegras(afs, textos, fontes.length);
                 let ia = null;
-                let corrigida = false;
                 if (pedido.profundidade === 'profunda' && afs.length) {
                     try {
                         ia = CF.lerVerificador(await chamar('critico', 'conferencia', CF.SISTEMA_VERIFICADOR, CF.pedidoVerificador(afs.slice(0, CF.MAX_FRASES_IA), blocoFontes(fontes, true)), 1500, true, false), afs);
@@ -435,11 +462,14 @@ async function rodarApoio(db, id, ate) {
                     }
                 }
                 const conferencia = CF.juntar(ia ? 'ia' : 'regras', CF.afirmacoes(texto).length, regras, ia);
+                const transcricao = M.conferirTranscricoes(texto, textos);
                 if (conferencia.problemas.length)
                     avisos.push(`A conferência apontou ${conferencia.problemas.length} ponto(s) para revisar na minuta.`);
+                if (transcricao.problemas.length)
+                    avisos.push(`${transcricao.problemas.length} trecho(s) entre aspas não conferem palavra por palavra com a fonte.`);
                 if (corrigida)
                     await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
-                return Object.assign(Object.assign({}, conferencia), { corrigida });
+                return Object.assign(Object.assign({}, conferencia), { transcricao, transcricao_antes: t10.problemas.length, corrigida });
             },
             entrega: async () => ({ fontes: (await fontesNumeradas()).map((_a) => {
                     var { texto: _t } = _a, f = __rest(_a, ["texto"]);
