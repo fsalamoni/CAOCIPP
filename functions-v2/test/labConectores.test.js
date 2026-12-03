@@ -67,3 +67,10 @@ test('artefatos: Markdown → documento, gráfico vira tabela, planilha pelas ta
     assert.deepEqual(abas[0].linhas, [['A', 'B'], ['x', 1234.5]]);
     assert.deepEqual(AR.tabelasDoMarkdown('Só texto.\n\nOutra linha.'), [{ nome: 'Resposta', linhas: [['Só texto.'], ['Outra linha.']] }]);
 });
+
+test('A9: MCP com OAuth — configuração e credenciais', () => {
+    const c = K.configConectores({ mcp: { servidores: [{ id: 'a', url: 'https://x.gov.br/mcp', auth: 'oauth', token_url: 'http://mau/t', escopo: 'ler <b>' }, { id: 'b', url: 'https://y.gov.br/mcp' }] } });
+    assert.deepEqual(c.mcp.servidores.map((s) => [s.auth, s.token_url, s.escopo]), [['oauth', '', 'ler b'], ['token', '', '']]);
+    assert.deepEqual(K.credenciaisOAuth('cli:se:gr'), { id: 'cli', segredo: 'se:gr' });
+    for (const ruim of ['semdois', ':seg', 'cli:']) assert.equal(K.credenciaisOAuth(ruim), null);
+});

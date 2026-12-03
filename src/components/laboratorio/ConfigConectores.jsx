@@ -194,9 +194,28 @@ export function ConfigConectores({ organization }) {
                                 <Input aria-label={`Endereço do servidor ${i + 1}`} className="h-8 text-sm" placeholder="https://…/mcp" value={s.url} onChange={(e) => mudarServidor(i, { url: e.target.value })} />
                                 <Button size="sm" variant="ghost" className="gap-1 text-red-700 dark:text-red-300" onClick={() => mudar('mcp', { servidores: servidores.filter((_, j) => j !== i) })}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Tirar</Button>
                             </div>
+                            {/* A9: autenticação do servidor — token fixo ou OAuth com credenciais do cliente. */}
+                            <div className="grid gap-2 md:grid-cols-3">
+                                <label className="space-y-1 text-xs text-slate-700 dark:text-slate-200">Autenticação
+                                    <select id={`mcp-auth-${i}`} className="block h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={s.auth || 'token'} onChange={(e) => mudarServidor(i, { auth: e.target.value })}>
+                                        <option value="token">Token fixo (ou nenhum)</option>
+                                        <option value="oauth">OAuth (credenciais do cliente)</option>
+                                    </select>
+                                </label>
+                                {s.auth === 'oauth' && (
+                                    <>
+                                        <label className="space-y-1 text-xs text-slate-700 dark:text-slate-200">Endereço do token (vazio: descobrir no servidor)
+                                            <Input className="h-8 text-sm" placeholder="https://…/token" value={s.token_url || ''} onChange={(e) => mudarServidor(i, { token_url: e.target.value })} />
+                                        </label>
+                                        <label className="space-y-1 text-xs text-slate-700 dark:text-slate-200">Escopo (opcional)
+                                            <Input className="h-8 text-sm" maxLength={200} value={s.escopo || ''} onChange={(e) => mudarServidor(i, { escopo: e.target.value })} />
+                                        </label>
+                                    </>
+                                )}
+                            </div>
                             {salvo ? (
                                 <>
-                                    <Chave id={`mcp_${s.id}`} rotulo="Token do servidor (se ele pedir)" final={s.final} salvar={salvarChave} ocupado={!!ocupado} />
+                                    <Chave id={`mcp_${s.id}`} rotulo={s.auth === 'oauth' ? 'Credenciais OAuth: id_do_cliente:segredo' : 'Token do servidor (se ele pedir)'} final={s.final} salvar={salvarChave} ocupado={!!ocupado} />
                                     <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => chamar(`mcp-${s.id}`, 'mcp_ferramentas', { servidor: s.id }, (r) => `${r.total} ferramenta(s) encontrada(s).`)}>
                                         {ocupado === `mcp-${s.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />} Buscar ferramentas
                                     </Button>
@@ -221,7 +240,7 @@ export function ConfigConectores({ organization }) {
                     <Button size="sm" variant="outline" className="gap-1.5" onClick={() => {
                         const usados = new Set(servidores.map((s) => s.id));
                         let n = 1; while (usados.has(`mcp${n}`)) n++;
-                        mudar('mcp', { servidores: [...servidores, { id: `mcp${n}`, nome: `Servidor ${n}`, url: '', final: '', ferramentas: [] }] });
+                        mudar('mcp', { servidores: [...servidores, { id: `mcp${n}`, nome: `Servidor ${n}`, url: '', final: '', ferramentas: [], auth: 'token', token_url: '', escopo: '' }] });
                     }}><Plus className="h-3.5 w-3.5" aria-hidden /> Adicionar servidor</Button>
                 )}
             </section>

@@ -391,6 +391,9 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
                         : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
                         : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: /texto (\S+)/.exec(pedido)?.[1] || '', registro: /registro (\S+)/.exec(pedido)?.[1] || '', documento: /documento (\S+)/.exec(pedido)?.[1] || '' } }
+                        // A9: "em paralelo" no pedido delega aos dois primeiros agentes ao mesmo tempo.
+                        : ag && pedido.includes('NOTAS: (nenhuma)') && /PEDIDO: .*em paralelo/.test(pedido) && sistema.includes('delegar_varios')
+                            ? { acao: 'delegar_varios', tarefas: [...(sistema.split('AGENTES DISPONÍVEIS:\n')[1] || '').matchAll(/^- ([a-z0-9_-]+):/gm)].slice(0, 2).map((m) => ({ agente: m[1], tarefa: 'Analise as fontes encontradas.' })) }
                         : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
                             : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
                                 : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }

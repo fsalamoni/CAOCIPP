@@ -84,3 +84,13 @@ test('A7: roteador (complexidade ao finalizar, só com redator de pedidos simple
     assert.deepEqual([A.configAssistente({}).modelos.simples, A.configAssistente({}).cache_respostas], [[], false]);
     assert.equal(A.NOME_PAPEL.simples, 'Redator de pedidos simples');
 });
+
+test('A9: delegar a vários agentes em paralelo (até 3, sem repetidos)', () => {
+    const t = (o) => A.lerAcao(JSON.stringify(o));
+    assert.deepEqual(t({ acao: 'delegar_varios', tarefas: [{ agente: 'a', tarefa: 'x' }, { agente: 'a', tarefa: 'y' }, { agente: 'b', tarefa: '' }, { agente: 'c', tarefa: 'z' }, { agente: 'd', tarefa: 'w' }, { agente: 'e', tarefa: 'v' }] }),
+        { acao: 'delegar_varios', tarefas: [{ agente: 'a', tarefa: 'x' }, { agente: 'c', tarefa: 'z' }, { agente: 'd', tarefa: 'w' }] });
+    assert.equal(t({ acao: 'delegar_varios', tarefas: [] }), null);
+    const ag = (id) => ({ id, nome: id, descricao: id });
+    assert.match(A.sistemaOrquestrador({ nome: 'X', acervo: true, anexos: 0, agentes: [ag('a'), ag('b')] }), /delegar_varios/);
+    assert.doesNotMatch(A.sistemaOrquestrador({ nome: 'X', acervo: true, anexos: 0, agentes: [ag('a')] }), /delegar_varios/);
+});

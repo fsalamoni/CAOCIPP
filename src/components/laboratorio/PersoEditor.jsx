@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Bot, Copy, Pencil, Plus, Search, Trash2, Workflow, Users, BookOpenCheck, Sparkles, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, Copy, Pencil, Plus, Search, Trash2, Workflow, Users, BookOpenCheck, Sparkles, Loader2, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,7 +40,7 @@ const Marcar = ({ itens, valor, mudar, rotulo }) => (
  * da plataforma (sem modelos nem documentos, que são de cada órgão). Edita em memória: quem
  * usa salva tudo de uma vez.
  */
-export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null }) {
+export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null, baixarSkill = null }) {
     const [aberto, setAberto] = useState(null); // { tipo, i (índice ou -1), v }
     // A8: proposta do gerador de instruções, mostrada para revisão antes de entrar no formulário.
     const [proposta, setProposta] = useState(null);
@@ -104,6 +104,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 </span>
                                 {tipo !== 'perfis' && <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200"><Checkbox checked={x.ativo !== false} onCheckedChange={() => alternar(tipo, i)} aria-label={`Ligar ${x.nome}`} /> Ligado</label>}
                                 <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Editar ${x.nome}`} onClick={() => setAberto({ tipo, i, v: JSON.parse(JSON.stringify(x)) })}><Pencil className="h-4 w-4" /></Button>
+                                {tipo === 'skills' && baixarSkill && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Baixar SKILL.md de ${x.nome}`} title="Baixar no padrão aberto SKILL.md" onClick={() => baixarSkill(x)}><FileDown className="h-4 w-4" /></Button>}
                                 <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Duplicar ${x.nome}`} onClick={() => duplicar(tipo, i)}><Copy className="h-4 w-4" /></Button>
                                 <Button size="icon" variant="ghost" className="h-8 w-8 text-red-700 dark:text-red-300" aria-label={`Excluir ${x.nome}`} onClick={() => remover(tipo, i)}><Trash2 className="h-4 w-4" /></Button>
                             </li>

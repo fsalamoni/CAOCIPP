@@ -41,8 +41,22 @@ export function ConfigPerso({ organization }) {
         Object.assign(document.createElement('a'), { href: url, download: `laboratorio-pacote-${new Date().toISOString().slice(0, 10)}.json` }).click();
         URL.revokeObjectURL(url);
     };
+    // A9: skill no padrão aberto (SKILL.md), baixada como está salva.
+    const baixarSkill = async (s) => {
+        if (mudou) { toast.error('Salve antes de baixar: o arquivo sai do que está salvo.'); return; }
+        const r = await executar('exportar', () => labConversa(orgId, 'perso_exportar', { skill: s.id }), 'SKILL.md gerado.');
+        if (!r) return;
+        const url = URL.createObjectURL(new Blob([r.arquivo.texto], { type: 'text/markdown' }));
+        Object.assign(document.createElement('a'), { href: url, download: `${r.arquivo.pasta}-SKILL.md` }).click();
+        URL.revokeObjectURL(url);
+    };
     const importar = async (file) => {
         if (!file) return;
+        if (/\.md$/i.test(file.name)) {
+            await executar('importar', async () => labConversa(orgId, 'perso_importar', { skill_md: await file.text() }), 'Skill importada do SKILL.md, desligada. Revise e ligue.');
+            if (arquivo.current) arquivo.current.value = '';
+            return;
+        }
         let pacote;
         try { pacote = JSON.parse(await file.text()); } catch { toast.error('O arquivo não é um JSON válido.'); return; }
         await executar('importar', () => labConversa(orgId, 'perso_importar', { pacote }), (r) => `Importado: ${r.relatorio.agentes} agente(s), ${r.relatorio.skills} skill(s), ${r.relatorio.pipelines} pipeline(s), ${r.relatorio.perfis} perfil(is). Revise e ligue os itens.`);
@@ -68,11 +82,11 @@ export function ConfigPerso({ organization }) {
                 <span className="flex-1" />
                 <Button variant="outline" className="gap-1.5" disabled={bibVazia || mudou} title={mudou ? 'Salve antes' : bibVazia ? 'A biblioteca da plataforma está vazia' : undefined} onClick={() => setBib({ agentes: [], skills: [], pipelines: [] })}><Library className="h-4 w-4" aria-hidden /> Copiar da biblioteca</Button>
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={exportar}><Download className="h-4 w-4" aria-hidden /> Exportar pacote</Button>
-                <input ref={arquivo} type="file" accept="application/json,.json" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => importar(e.target.files?.[0])} />
-                <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={() => arquivo.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Importar pacote</Button>
+                <input ref={arquivo} type="file" accept="application/json,.json,text/markdown,.md" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => importar(e.target.files?.[0])} />
+                <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={() => arquivo.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Importar pacote ou SKILL.md</Button>
             </div>
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
-            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} />
+            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} baixarSkill={baixarSkill} />
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <legend className="px-1 font-semibold text-slate-900 dark:text-white">Ferramentas dos módulos</legend>
                 <p className="text-sm text-slate-600 dark:text-slate-300">Ligadas no perfil, deixam o assistente ler o Processo Eletrônico, o Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, o Calendário, a Estrutura e os modelos, sempre com o acesso de quem pergunta: ele só lê o que a pessoa vê na tela. Só leitura: nada é alterado.</p>

@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A9: SKILL.md, subagentes em paralelo e MCP com OAuth
+- Skills: baixar cada uma como `SKILL.md` (padrão aberto) e importar `SKILL.md` de outras ferramentas (entra desligada;
+  scripts que acompanham não são importados).
+- Orquestrador: `delegar_varios` chama até 3 agentes ao mesmo tempo (buscas em ordem, modelos em paralelo).
+- Servidores MCP com OAuth 2.1 (credenciais do cliente): descoberta do endereço do token, `resource` e escopo, token
+  guardado até vencer e renovado num 401.
+- Guia do Laboratório: passos de Avaliação, SKILL.md e OAuth (tela e `GUIA_LABORATORIO.md`).
+- Docs: `LABORATORIO.md` 6.12 e 6.16. Testes: `labPerso`, `labAssistente`, `labConectores` e e2e de perfis e conectores.
+
 ### 03/12/2026 — Laboratório, aprimoramento A8 (parte 2): avaliação do assistente
 - Nova aba *Avaliação*: casos com gabarito e fontes esperadas; rodadas que passam cada pergunta pelo assistente de
   verdade e medem nota (modelo juiz), fontes encontradas, custo e tempo.

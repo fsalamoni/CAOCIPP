@@ -16,7 +16,8 @@ export type ProvedorWeb = keyof typeof PROVEDORES_WEB;
 export const LIMITES = { dominios: 50, repos: 20, servidores: 5, ferramentas_mcp: 40 } as const;
 
 export interface FerramentaMcp { nome: string; descricao: string; somente_leitura: boolean; aprovada: boolean }
-export interface ServidorMcp { id: string; nome: string; url: string; final: string; ferramentas: FerramentaMcp[] }
+/** A9: `auth` 'token' (Bearer fixo) ou 'oauth' (OAuth 2.1, credenciais do cliente; a chave guardada é id:segredo). */
+export interface ServidorMcp { id: string; nome: string; url: string; final: string; ferramentas: FerramentaMcp[]; auth: 'token' | 'oauth'; token_url: string; escopo: string }
 export interface ConfigConectores {
     web: { ligado: boolean; provedor: ProvedorWeb; final: string };
     datajud: { ligado: boolean; final: string };
@@ -53,6 +54,8 @@ export function configConectores(v: any): ConfigConectores {
             ligado: bool(v?.mcp?.ligado),
             servidores: (Array.isArray(v?.mcp?.servidores) ? v.mcp.servidores : []).slice(0, LIMITES.servidores).map((s: any, i: number) => ({
                 id: idMcp(s?.id, i), nome: txt(s?.nome, 80) || `Servidor ${i + 1}`, url: urlServidor(s?.url), final: txt(s?.final, 8),
+                auth: s?.auth === 'oauth' ? 'oauth' as const : 'token' as const, token_url: s?.token_url ? urlServidor(s.token_url) : '',
+                escopo: txt(s?.escopo, 200).replace(/[^\w:./ -]+/g, ''),
                 ferramentas: (Array.isArray(s?.ferramentas) ? s.ferramentas : []).slice(0, LIMITES.ferramentas_mcp).map((f: any) => ({
                     nome: txt(f?.nome, 80), descricao: txt(f?.descricao, 300), somente_leitura: bool(f?.somente_leitura),
                     // Só ferramenta de leitura é aprovada nesta etapa (as de escrita precisariam das três chaves da 6.14).
@@ -61,6 +64,12 @@ export function configConectores(v: any): ConfigConectores {
             })).filter((s: ServidorMcp, i: number, l: ServidorMcp[]) => s.url && l.findIndex((x) => x.id === s.id) === i),
         },
     };
+}
+
+/** A9: credenciais OAuth guardadas como "id_do_cliente:segredo" (o id não tem ":"). */
+export function credenciaisOAuth(chave: string): { id: string; segredo: string } | null {
+    const k = String(chave || '').indexOf(':');
+    return k > 0 && k < chave.length - 1 ? { id: chave.slice(0, k), segredo: chave.slice(k + 1) } : null;
 }
 
 /** Endereço de servidor MCP: https (http://127.0.0.1 só serve ao teste: fora do emulador a busca recusa http e IP interno). */

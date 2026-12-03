@@ -53,7 +53,7 @@ const servidor = http.createServer((rq, rs) => {
     rq.on('end', () => {
         const u = new URL(rq.url, 'http://x');
         const j = (() => { try { return JSON.parse(corpo); } catch { return null; } })();
-        recebidos.push({ metodo: rq.method, caminho: u.pathname, busca: u.search, auth: rq.headers.authorization || rq.headers['x-api-key'] || '', corpo: j });
+        recebidos.push({ metodo: rq.method, caminho: u.pathname, busca: u.search, auth: rq.headers.authorization || rq.headers['x-api-key'] || '', corpo: j, bruto: corpo });
         const json = (st, o, h = {}) => { rs.writeHead(st, { 'Content-Type': 'application/json', ...h }); rs.end(JSON.stringify(o)); };
         if (u.pathname === '/search' && rq.method === 'POST') {
             if (rq.headers.authorization !== 'Bearer tvly-teste-1234') return json(401, { error: 'chave' });
@@ -75,8 +75,14 @@ const servidor = http.createServer((rq, rs) => {
         if (u.pathname === '/repos/dono/normas') return json(rq.headers.authorization === 'Bearer ghp-teste' ? 200 : 401, { full_name: 'dono/normas' });
         if (u.pathname === '/search/issues') return json(200, { items: [{ number: 7, title: 'Atualizar a norma de diárias', state: 'open', html_url: 'https://github.com/dono/normas/issues/7', body: 'A norma de diárias precisa citar o decreto novo.' }] });
         if (u.pathname === '/repos/dono/normas/contents/README.md') { rs.writeHead(200, { 'Content-Type': 'text/plain' }); return rs.end('# Normas internas\n\nDiárias: decreto 1/2026.'); }
+        // A9: servidor de autorização OAuth (descoberta e token por credenciais do cliente).
+        if (u.pathname === '/.well-known/oauth-authorization-server') return json(200, { issuer: BASE, token_endpoint: `${BASE}/token` });
+        if (u.pathname === '/token' && rq.method === 'POST') {
+            const f = new URLSearchParams(corpo);
+            return f.get('client_id') === 'cli' && f.get('client_secret') === 'seg' ? json(200, { access_token: 'tok-oauth', token_type: 'Bearer', expires_in: 3600 }) : json(401, { error: 'invalid_client' });
+        }
         if (u.pathname === '/mcp') {
-            if (rq.headers.authorization !== 'Bearer tok-mcp') return json(401, {});
+            if (rq.headers.authorization !== 'Bearer tok-mcp' && rq.headers.authorization !== 'Bearer tok-oauth') return json(401, {});
             if (j?.method === 'initialize') return json(200, { jsonrpc: '2.0', id: j.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'leis', version: '1' } } }, { 'Mcp-Session-Id': 'sessao-1' });
             if (!j?.id) { rs.writeHead(202); return rs.end(); }
             if (rq.headers['mcp-session-id'] !== 'sessao-1') return json(400, {});
@@ -169,6 +175,28 @@ r = await cv('conectores_salvar', { config: { ...r.config, mcp: { ligado: true, 
 assert.deepEqual(r.config.mcp.servidores[0].ferramentas.map((f) => f.aprovada), [true, false]);
 assert.equal(r.config.mcp.servidores[0].final, '-mcp', 'fim do token mantido');
 assert.deepEqual(r.prontos, ['web', 'datajud', 'url', 'github', 'mcp']);
+
+// 5b) A9: MCP com OAuth (credenciais do cliente): descobre o endereço do token, pede com resource e escopo, guarda o
+// token e o usa; credencial errada é recusada com mensagem clara.
+const cfgAntesOAuth = r.config;
+r = await cv('conectores_salvar', { config: { ...r.config, mcp: { ligado: true, servidores: [...r.config.mcp.servidores, { id: 'mcp2', nome: 'Leis OAuth', url: `${BASE}/mcp`, auth: 'oauth', escopo: 'leitura <x>' }] } } });
+assert.deepEqual([r.config.mcp.servidores[1].auth, r.config.mcp.servidores[1].escopo], ['oauth', 'leitura x']);
+await cv('conector_chave', { conector: 'mcp_mcp2', chave: 'sem-separador' });
+await recusa(cv('mcp_ferramentas', { servidor: 'mcp2' }), /id_do_cliente:segredo/);
+await cv('conector_chave', { conector: 'mcp_mcp2', chave: 'cli:seg-errado' });
+await recusa(cv('mcp_ferramentas', { servidor: 'mcp2' }), /recusou as credenciais \(401\)/);
+await cv('conector_chave', { conector: 'mcp_mcp2', chave: 'cli:seg' });
+recebidos.length = 0;
+r = await cv('mcp_ferramentas', { servidor: 'mcp2' });
+assert.equal(r.total, 2);
+const pedidoToken = new URLSearchParams(recebidos.find((x) => x.caminho === '/token').bruto);
+assert.deepEqual([pedidoToken.get('grant_type'), pedidoToken.get('resource'), pedidoToken.get('scope')], ['client_credentials', `${BASE}/mcp`, 'leitura x']);
+assert.ok(recebidos.filter((x) => x.caminho === '/mcp').every((x) => x.auth === 'Bearer tok-oauth'));
+recebidos.length = 0;
+await cv('mcp_ferramentas', { servidor: 'mcp2' });
+assert.ok(!recebidos.some((x) => x.caminho === '/token'), 'token reaproveitado até expirar');
+r = await cv('conectores_salvar', { config: cfgAntesOAuth });
+assert.equal(r.config.mcp.servidores.length, 1);
 
 // 6) O assistente usa os conectores: fonte externa, link, auditoria sem conteúdo; à web vai só a pesquisa.
 await como('usa@teste.dev');
@@ -284,6 +312,11 @@ try {
     await p2.locator('#conectores-salvar').waitFor();
     await p2.getByText('Guardada (termina em').first().waitFor();
     await p2.locator('[data-servidor="mcp1"]').getByText('buscar_lei').waitFor();
+    // A9: escolher OAuth mostra o endereço do token e o escopo, e o campo da chave pede id:segredo.
+    await p2.locator('#mcp-auth-0').selectOption('oauth');
+    await p2.getByText(/Credenciais OAuth: id_do_cliente:segredo/).first().waitFor();
+    await p2.getByText('Escopo (opcional)').waitFor();
+    await p2.locator('#mcp-auth-0').selectOption('token');
     assert.equal(await p2.getByRole('checkbox', { name: 'Aprovar apagar_registro' }).isDisabled(), true);
     await p2.locator('#conector-url-dominios').fill('planalto.gov.br\nstf.jus.br');
     await p2.getByText('Há mudanças não salvas.').waitFor();

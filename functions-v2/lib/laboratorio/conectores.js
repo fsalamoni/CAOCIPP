@@ -207,10 +207,41 @@ async function github(c, cfg, op, a) {
         throw falha('GitHub', r.status);
     return { titulo: `${repo}/${caminho}`, texto: r.corpo.slice(0, MAX_TEXTO), link: `https://github.com/${repo}/blob/HEAD/${caminho}` };
 }
+// A9: OAuth 2.1 com credenciais do cliente (servidor a servidor, sem tela de login). O endereço do token vem da
+// configuração ou da descoberta (RFC 8414); o pedido leva `resource` (RFC 8707) e o escopo. O segredo nunca vai à IA.
+// ponytail: token guardado na memória da instância até perto de expirar; cada instância nova pede o seu.
+const tokensMcp = new Map();
+async function tokenMcp(c, s, renovar = false) {
+    var _a;
+    const chave = await chaveDe(c.db, c.orgId, `mcp_${s.id}`);
+    if (s.auth !== 'oauth')
+        return chave;
+    const cred = K.credenciaisOAuth(chave);
+    if (!cred)
+        throw new ferramentas_1.AvisoFerramenta(`Guarde as credenciais OAuth do servidor MCP ${s.nome} como id_do_cliente:segredo.`);
+    const k = `${c.orgId}/${s.id}/${K.finalDe(chave)}`;
+    const guardado = tokensMcp.get(k);
+    if (guardado && !renovar && guardado.ate > Date.now())
+        return guardado.token;
+    let tokenUrl = s.token_url;
+    if (!tokenUrl) {
+        const meta = await buscarSeguro(`${new URL(s.url).origin}/.well-known/oauth-authorization-server`, { headers: { Accept: 'application/json' } });
+        tokenUrl = meta.status === 200 ? K.urlServidor((_a = json(meta.corpo)) === null || _a === void 0 ? void 0 : _a.token_endpoint) : '';
+        if (!tokenUrl)
+            throw new ferramentas_1.AvisoFerramenta(`O servidor MCP ${s.nome} não informou o endereço do token: preencha-o na configuração.`);
+    }
+    const corpo = new URLSearchParams(Object.assign({ grant_type: 'client_credentials', client_id: cred.id, client_secret: cred.segredo, resource: s.url }, (s.escopo ? { scope: s.escopo } : {})));
+    const r = await buscarSeguro(tokenUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: corpo.toString() });
+    const t = json(r.corpo);
+    if (r.status !== 200 || !(t === null || t === void 0 ? void 0 : t.access_token))
+        throw new ferramentas_1.AvisoFerramenta(`O servidor de autorização do MCP ${s.nome} recusou as credenciais (${r.status}).`);
+    tokensMcp.set(k, { token: String(t.access_token), ate: Date.now() + Math.max(60, Number(t.expires_in) || 3600) * 1000 - 30000 });
+    return String(t.access_token);
+}
 /** Cliente MCP (HTTP "streamable"): initialize → initialized → método. Resposta em JSON ou em SSE. */
 async function mcpChamar(c, s, metodo, params) {
-    const token = await chaveDe(c.db, c.orgId, `mcp_${s.id}`);
-    const h = Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, (token ? { Authorization: `Bearer ${token}` } : {}));
+    const cab = (token) => (Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, (token ? { Authorization: `Bearer ${token}` } : {})));
+    let h = cab(await tokenMcp(c, s));
     const ler = (r, id) => {
         const msgs = /event-stream/.test(r.tipo)
             ? r.corpo.split('\n').filter((l) => l.startsWith('data:')).map((l) => json(l.slice(5).trim())).filter(Boolean)
@@ -222,7 +253,13 @@ async function mcpChamar(c, s, metodo, params) {
             throw new ferramentas_1.AvisoFerramenta(`O servidor MCP ${s.nome} recusou: ${String(m.error.message || 'erro').slice(0, 200)}`);
         return m.result || {};
     };
-    const ini = await buscarSeguro(s.url, { method: 'POST', headers: h, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'SIGO Laboratório', version: '1.0' } } }) });
+    const iniciar = () => buscarSeguro(s.url, { method: 'POST', headers: h, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'SIGO Laboratório', version: '1.0' } } }) });
+    let ini = await iniciar();
+    // Token OAuth vencido ou revogado antes da hora: pede outro uma vez.
+    if (ini.status === 401 && s.auth === 'oauth') {
+        h = cab(await tokenMcp(c, s, true));
+        ini = await iniciar();
+    }
     if (ini.status !== 200)
         throw falha(`O servidor MCP ${s.nome}`, ini.status);
     ler(ini, 1);

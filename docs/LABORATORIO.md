@@ -29,7 +29,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 (seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10); A6, compactação de conversas
 longas e memória com sugestões para aprovar, **no ar** (seção 6.15); A7, roteador de modelos e cache de respostas,
 **no ar** (seção 6.10); A8, gerador de instruções de agentes e skills (seção 6.12) e avaliação do assistente com
-comparação A/B e instruções propostas a partir dos erros (seção 6.10), **no ar**. As demais ainda não existem.
+comparação A/B e instruções propostas a partir dos erros (seção 6.10), **no ar**; A9, skills no padrão SKILL.md e
+subagentes em paralelo (seção 6.12) e MCP com OAuth (seção 6.16), **no ar**. As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -729,6 +730,19 @@ agentes, skills e pipelines sem modelos nem documentos. O órgão escolhe em *Co
 cada item usa (agentes de um pipeline, skills de um agente), **entra desligada** e é do órgão: mudar a biblioteca não
 muda cópias feitas (auditado `LABORATORIO_BIBLIOTECA_COPIADA`).
 
+**Skill no padrão aberto (aprimoramento A9):** o ícone de baixar ao lado de cada skill gera um `SKILL.md` (cabeçalho
+YAML com `name` = id e `description` = "quando usar"; o nome legível vai em `metadata.nome`; corpo com `# Nome`, as
+instruções e, se houver, `## Modelo de saída`), do que está salvo. *Importar pacote ou SKILL.md* aceita também um
+`SKILL.md` de outras ferramentas de IA: lê `name`, `description` (inclusive em bloco `>`/`|`) e o corpo; entra
+**desligada**, sem documentos de referência, com o sufixo `-importado` se o id já existir (auditado
+`LABORATORIO_PACOTE_IMPORTADO` com `formato: SKILL.md`). Scripts e arquivos que acompanham o SKILL.md fora do SIGO não
+são importados: nenhum código de fora roda aqui.
+
+**Subagentes em paralelo (aprimoramento A9):** com dois ou mais agentes no perfil, o orquestrador pode pedir
+`delegar_varios` (até 3 agentes de uma vez, sem repetir, quando as tarefas não dependem uma da outra). As buscas no
+acervo de cada agente rodam antes, em ordem (a numeração das fontes não se embaralha); as chamadas aos modelos rodam ao
+mesmo tempo. A trilha mostra "Em paralelo: …"; cada nota vai ao redator. Custo e teto valem como na delegação simples.
+
 **Pacote para outro órgão:** *Exportar pacote* baixa um JSON (`sigo-laboratorio-pacote`) com agentes, skills, pipelines
 e perfis, **sem** modelos, documentos nem perfil padrão. *Importar pacote* confere tudo como no salvar; id repetido
 ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado para revisão (auditado
@@ -888,7 +902,7 @@ dentro dele.
 | DataJud (CNJ) | dados públicos de um processo pelo número CNJ: classe, órgão julgador, assuntos e os 15 últimos movimentos (tribunais estaduais, federais, do trabalho e STJ) | o número do processo |
 | Leitura de endereço | texto de uma página (sem scripts nem menus), só de domínios da lista do órgão (`planalto.gov.br` vale para os subdomínios; `*.jus.br` para os que terminam assim) | o endereço |
 | GitHub | busca em issues e pull requests e leitura de arquivo, só dos repositórios da lista, com token de leitura | o texto da busca ou o caminho |
-| Servidores MCP | até 5 servidores (endereço https e token opcional); *Buscar ferramentas* lista as do servidor e quem configura aprova as de leitura | os argumentos da ferramenta |
+| Servidores MCP | até 5 servidores (endereço https e token opcional ou OAuth com credenciais do cliente, A9); *Buscar ferramentas* lista as do servidor e quem configura aprova as de leitura | os argumentos da ferramenta |
 
 As chaves ficam cifradas em `labChaves` (como as dos provedores de IA, seção 5); a tela mostra só os 4 últimos caracteres.
 *Testar* confere cada conector (chave recusada, cota e falta de resposta viram mensagem clara). Toda chamada sai por um
@@ -911,8 +925,16 @@ viram números) e **Markdown (.md)**. A lista das fontes citadas vai no fim. Só
 `grafico` (barras, linhas ou pizza, até 50 itens) que a tela desenha, com *Ver os dados* em tabela para leitores de tela.
 Nos arquivos baixados, o gráfico vira tabela.
 
-**Limites conhecidos:** Google Drive e outros serviços com login institucional (OAuth) não entram nesta versão: exigem
-um cliente OAuth criado pelo órgão no console do provedor. Geração de imagens e ferramentas MCP que alteram dados também
+**MCP com OAuth (aprimoramento A9):** cada servidor MCP escolhe a *Autenticação*: *Token fixo* (Bearer, como antes) ou
+*OAuth (credenciais do cliente)*, para servidores que exigem OAuth 2.1 entre máquinas. Na chave guarda-se
+`id_do_cliente:segredo` (cifrada, como as demais). O endereço do token vem do campo ou, vazio, da descoberta em
+`/.well-known/oauth-authorization-server` do servidor (RFC 8414). O pedido leva `grant_type=client_credentials`,
+`resource` = endereço do servidor (RFC 8707) e o escopo, se houver. O token fica na memória da instância até perto de
+vencer; um 401 do servidor faz pedir outro uma vez. Credencial errada aparece como "recusou as credenciais".
+
+**Limites conhecidos:** Google Drive e outros serviços com login institucional da pessoa (OAuth com tela de login) não
+entram nesta versão: exigem um cliente OAuth criado pelo órgão no console do provedor; o OAuth do A9 é só entre
+máquinas (credenciais do cliente). Geração de imagens e ferramentas MCP que alteram dados também
 não. O DNS é conferido antes da chamada, não no socket (janela pequena para um servidor que muda de endereço no meio).
 A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo). O nome do arquivo baixado vem do título da conversa.
 

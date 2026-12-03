@@ -3,7 +3,7 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.assinaturaAcao = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
+exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
 exports.configAssistente = configAssistente;
 exports.configAssistenteLimpa = configAssistenteLimpa;
 exports.perguntaIdentidade = perguntaIdentidade;
@@ -123,6 +123,9 @@ function respostaIdentidade(i) {
     return [`Sou ${i.nome}. ${i.descricao}`, i.saudacao !== i.descricao ? i.saudacao : '']
         .filter(Boolean).join('\n\n') + '\n\n*(Resposta da identidade configurada pelo órgão, sem uso de IA.)*';
 }
+// ---------- Protocolo do orquestrador (JSON em texto) ----------
+/** A9: agentes chamados ao mesmo tempo numa delegação. */
+exports.MAX_PARALELO = 3;
 /** Primeiro objeto JSON do texto (com ou sem cerca ```), validado; null se não houver ação reconhecível. */
 function lerAcao(t) {
     const s = String(t || '');
@@ -178,6 +181,13 @@ function lerAcao(t) {
             const tarefa = linha(o.tarefa, 1000);
             return agente && tarefa ? Object.assign({ acao: 'delegar', agente, tarefa }, passo) : null;
         }
+        case 'delegar_varios': {
+            // A9: até 3 agentes ao mesmo tempo (tarefas independentes); repetidos e incompletos ficam de fora.
+            const vistos = new Set();
+            const tarefas = (Array.isArray(o.tarefas) ? o.tarefas : []).map((x) => ({ agente: linha(x === null || x === void 0 ? void 0 : x.agente, 48), tarefa: linha(x === null || x === void 0 ? void 0 : x.tarefa, 1000) }))
+                .filter((x) => x.agente && x.tarefa && !vistos.has(x.agente) && vistos.add(x.agente)).slice(0, exports.MAX_PARALELO);
+            return tarefas.length ? Object.assign({ acao: 'delegar_varios', tarefas }, passo) : null;
+        }
         case 'usar_skill': {
             const skill = linha(o.skill, 48);
             return skill ? Object.assign({ acao: 'usar_skill', skill }, passo) : null;
@@ -200,7 +210,7 @@ function lerAcao(t) {
 const assinaturaAcao = (a) => JSON.stringify(Object.assign(Object.assign({}, a), { passo: undefined }));
 exports.assinaturaAcao = assinaturaAcao;
 function sistemaOrquestrador(a) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     const lista = (l) => l.map((x) => `- ${x.id}: ${x.nome} — ${x.descricao}`).join('\n');
     const ler = a.acervo && a.ler !== false;
     return [
@@ -210,9 +220,10 @@ function sistemaOrquestrador(a) {
         a.acervo ? '{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão.' : 'O acervo está desligado: não há busca.',
         ler ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
         ((_a = a.agentes) === null || _a === void 0 ? void 0 : _a.length) ? `{"acao":"delegar","agente":"id","tarefa":"o que o agente deve fazer"} — chama um agente do órgão; a nota dele vai ao redator. AGENTES DISPONÍVEIS:\n${lista(a.agentes)}` : '',
-        ((_b = a.skills) === null || _b === void 0 ? void 0 : _b.length) ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
-        ((_c = a.pipelines) === null || _c === void 0 ? void 0 : _c.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
-        ((_d = a.ferramentas) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
+        (((_b = a.agentes) === null || _b === void 0 ? void 0 : _b.length) || 0) > 1 ? `{"acao":"delegar_varios","tarefas":[{"agente":"id","tarefa":"..."},{"agente":"id","tarefa":"..."}]} — até ${exports.MAX_PARALELO} agentes ao mesmo tempo, quando as tarefas não dependem uma da outra (mais rápido).` : '',
+        ((_c = a.skills) === null || _c === void 0 ? void 0 : _c.length) ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
+        ((_d = a.pipelines) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
+        ((_e = a.ferramentas) === null || _e === void 0 ? void 0 : _e.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
         a.acoes || '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         a.roteador
