@@ -226,6 +226,8 @@ await db.doc('processes/nova').set({ organization_id: 'org1', process_number: '0
 await db.doc('processes/sigilosa').set({ organization_id: 'org1', process_number: '00043/2026', matter_object: 'Contrato emergencial de transporte escolar', access_restriction: 'Sim', updated_at: agora });
 const { id: regra } = await fo('salvar', { regra: { nome: 'Consultas', modulo: 'consultas', documentos: 'especies', especies: ['aprovados'] } });
 await fo('sincronizar', { id: regra });
+// Etapa 3: consulta parecida que ainda não está no acervo (criada depois da sincronização): só a busca estruturada acha.
+await db.doc('processes/fora').set({ organization_id: 'org1', process_number: '00020/2025', matter_object: 'Pode prorrogar contrato emergencial de transporte escolar rural?', consultant: 'Prefeitura D', updated_at: agora });
 const outro = await admin.auth().createUser({ email: 'outro@teste.dev', password: 'segredo123' });
 await db.doc(`userOrganizations/${outro.uid}_org1`).set({ id: `${outro.uid}_org1`, user_id: outro.uid, organization_id: 'org1', active: true, role: 'member', user_name: 'Outro', permissions: { laboratorio_usar: true }, joined_at: new Date().toISOString() });
 const salvarCfg = async (x) => apoio('org1', 'config_salvar', { config: { ...(await apoio('org1', 'config_obter')).config, ...x } });
@@ -256,6 +258,12 @@ assert.equal(r.saidas.entendimento.materia, 'Contrato emergencial de transporte 
 const sem = r.saidas.semelhantes.itens.map((x) => x.registro_id);
 assert.ok(sem.includes('antiga'), `achou a consulta antiga: ${sem}`);
 assert.ok(!sem.includes('nova') && !sem.includes('sigilosa'), 'nem a própria nem a restrita');
+assert.ok(sem.includes('fora'), 'a busca estruturada acha a consulta fora do acervo');
+assert.equal(r.saidas.semelhantes.itens.find((x) => x.registro_id === 'fora').no_acervo, false);
+assert.equal(r.saidas.semelhantes.itens.find((x) => x.registro_id === 'antiga').no_acervo, true, JSON.stringify(r.saidas.semelhantes.itens));
+assert.ok(r.saidas.fichas.fichas.some((f) => f.registro_id === 'fora'), 'ficha pela capa do registro');
+assert.ok(r.avisos.some((x) => /restrição de acesso ficaram de fora/.test(x)), 'avisa a restrita deixada de fora');
+assert.equal(r.saidas.fichas.do_cache, 0);
 const ficha = r.saidas.fichas.fichas.find((f) => f.registro_id === 'antiga');
 assert.equal(ficha.semelhanca, 'alta');
 assert.equal(ficha.pontos[0].literal, true, 'trecho copiado do texto lido');
@@ -308,7 +316,14 @@ await recusa(ap('pedir', { registroId: 'antiga', pedido: PEDIDO }), /teto do mê
 await refMes.update({ custo_brl: gasto });
 assert.equal((await ap('retomar', { id: a3 })).status, 'na_fila');
 assert.equal((await ap('rodar', { id: a3 })).status, 'concluida_aviso');
-assert.equal((await ap('obter', { registroId: 'nova', id: a3 })).analise.saidas.conferencia.modo, 'ia');
+const r3 = (await ap('obter', { registroId: 'nova', id: a3 })).analise;
+assert.equal(r3.saidas.conferencia.modo, 'ia');
+assert.ok(r3.saidas.fichas.do_cache >= 2, `T8: fichas reaproveitadas (${r3.saidas.fichas.do_cache})`);
+// T6: com "incluir restritos", a consulta restrita parecida entra e a análise fica restrita.
+const { id: a6 } = await ap('pedir', { registroId: 'antiga', pedido: { ...PEDIDO, incluir_restritos: true } });
+assert.equal((await db.doc(`labApoio/${a6}`).get()).data().restrita, true);
+await ap('rodar', { id: a6 });
+assert.ok((await ap('obter', { registroId: 'antiga', id: a6 })).analise.saidas.semelhantes.itens.some((x) => x.registro_id === 'sigilosa'), 'restrita entra com a marcação');
 
 // 6) Concessão revogada no meio: para com o motivo; prazo vencido volta à fila; a rotina termina.
 const { id: a4 } = await ap('pedir', { registroId: 'antiga', pedido: PEDIDO });
@@ -331,4 +346,4 @@ assert.equal((await db.doc(`labApoio/${a5}`).get()).data().restrita, true);
 await ap('cancelar', { id: a5 });
 await como('outro@teste.dev');
 assert.deepEqual((await ap('obter', { registroId: 'sigilosa' })).versoes, [], 'restrita some mesmo com "todos"');
-console.log('E2E análise preliminar etapa 2 (motor): ok');
+console.log('E2E análise preliminar etapas 2 e 3 (motor e semelhantes): ok');

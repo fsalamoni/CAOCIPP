@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { createHash } from 'crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { REGION } from '../platform/helpers';
@@ -36,6 +37,8 @@ type Dados = Record<string, any>;
 
 export const COL_APOIO = 'labApoio';
 export const COL_APOIO_MES = 'labApoioMes';
+/** T8: fichas guardadas (TTL do Firestore em `expira_em`). */
+export const COL_APOIO_CACHE = 'labApoioCache';
 /** Rodando sem pulso há mais que isso: a function caiu; volta para a fila. */
 const PRAZO_PULSO_MS = 12 * 60_000;
 const MAX_LEITURA = 12_000;
@@ -192,11 +195,20 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
         };
 
         const leitor = leitorDoAcervo(db, orgId, vinculo!, eu, {});
+        /**
+         * T6: só entra o que todo o grupo que vê a análise pode ver: documento do acervo aberto ao órgão. Restrito ou
+         * para pessoas escolhidas, só com a marcação expressa de quem pede (a análise então já é restrita).
+         * "Não enviar à IA" nunca entra.
+         */
+        // Item de fonte interna (modo "fonte") segue o acesso do módulo: Consultas, Expedientes e Parcerias o órgão
+        // inteiro lê (a restrição da consulta é conferida à parte); o Processo Eletrônico depende de lotação e sigilo.
+        const entraNoGrupo = (d: Dados) => !d.sem_ia && (pedido.incluir_restritos === true
+            || (d.acesso?.modo || 'orgao') === 'orgao' || (d.acesso?.modo === 'fonte' && d.fonte?.modulo !== 'pe'));
         /** Texto guardado de um documento do acervo, com [p. N], se a pessoa o vê e ele pode ir à IA. */
         const lerDoc = async (docId: string, max: number): Promise<{ titulo: string; texto: string } | null> => {
             const s = await db.collection(COL_DOCS).doc(docId).get();
             const d = s.data();
-            if (!d || d.organization_id !== orgId || d.excluido || d.sem_ia || d.acesso?.modo === 'restrito') return null;
+            if (!d || d.organization_id !== orgId || d.excluido || !entraNoGrupo(d)) return null;
             await leitor.conferirFontes([{ id: s.id, d }]);
             if (!leitor.ve(s.id, d)) return null;
             const t = await textoGuardado(d.arquivo).catch(() => null);
@@ -215,32 +227,54 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             },
             semelhantes: async () => {
                 const e = (await lerSaida('entendimento')) as M.Entendimento;
-                // A busca por palavras exige todas as palavras: uma busca pela frase toda e uma por matéria e
-                // palavra-chave; a consulta achada em mais buscas (e antes) fica na frente.
-                // ponytail: até 4 buscas; a etapa 3 troca por busca híbrida + estruturada nos registros.
+                const atual = regSnap.data() || {};
+                // 1) Acervo (palavras + sentido, com o acesso de quem pede): a busca por palavras exige todas as palavras,
+                // então uma busca pela frase toda e uma por matéria e por 2 palavras-chave. Cada busca é uma lista.
                 const frases = [...new Set([M.consultaDeBusca(e, pedido.contexto), e.materia, ...e.palavras_chave.slice(0, 2)].filter(Boolean))];
-                const desde = cfg.periodo_anos ? `${new Date().getFullYear() - cfg.periodo_anos}-01-01` : '';
-                const grupos = new Map<string, { registro_id: string; numero: string; titulo: string; nota: number }>();
+                const listas: string[][] = [];
+                const porAcervo = new Set<string>();
                 for (const frase of frases) {
                     const r = await leitor.buscarHibrido(frase);
                     if (r.aviso) avisos.push(r.aviso);
-                    r.itens.forEach((it, i) => {
-                        if (it.fonte?.modulo !== 'consultas' || it.fonte.registro_id === a.registro_id || it.sem_ia || it.acesso?.modo === 'restrito') return;
-                        if (desde && it.data_documento && it.data_documento < desde) return;
-                        // Agrupa por consulta de origem (capa, pareceres e aditivos da mesma consulta viram uma só).
-                        const g = grupos.get(it.fonte.registro_id) || { registro_id: it.fonte.registro_id, numero: String(it.fonte.numero || ''), titulo: String(it.titulo || ''), nota: 0 };
-                        g.nota += 1 / (10 + i);
-                        grupos.set(it.fonte.registro_id, g);
-                    });
+                    const ids = [...new Set(r.itens.filter((it) => it.fonte?.modulo === 'consultas' && entraNoGrupo(it)).map((it) => String(it.fonte!.registro_id)))];
+                    ids.forEach((id) => porAcervo.add(id));
+                    listas.push(ids);
                 }
-                const lista = [...grupos.values()].sort((x, y) => y.nota - x.nota).slice(0, cfg.max_semelhantes);
-                if (!lista.length) avisos.push('Não achei consultas anteriores semelhantes no acervo.');
+                // 2) Busca estruturada nos registros de Consultas do órgão (objeto e categoria da matéria), para achar a
+                // consulta parecida mesmo fora do acervo ou com outras palavras.
+                // ponytail: até 3.000 consultas lidas (só os campos da capa); acima disso, só as mais recentes.
+                const termos = M.termosDe([e.materia, ...e.palavras_chave, atual.matter_object].join(' ')).slice(0, 20);
+                const regs = await db.collection('processes').where('organization_id', '==', orgId)
+                    .select('organization_id', 'process_number', 'matter_object', 'matter_category', 'access_restriction', 'anonymized', 'entry_date', 'created_at').limit(3000).get();
+                const dados = new Map(regs.docs.map((s) => [s.id, s.data()]));
+                listas.push(regs.docs.map((s) => ({ id: s.id, n: M.notaEstruturada(termos, String(s.data().matter_object || ''), !!atual.matter_category && s.data().matter_category === atual.matter_category) }))
+                    .filter((x) => x.n >= 0.4).sort((x, y) => y.n - x.n).slice(0, 30).map((x) => x.id));
+                // 3) Funde (RRF) e confere cada consulta: não a própria; restrita só com a marcação; dentro do período.
+                const desde = cfg.periodo_anos ? `${new Date().getFullYear() - cfg.periodo_anos}-01-01` : '';
+                const faltam = [...new Set(listas.flat())].filter((id) => !dados.has(id));
+                for (let i = 0; i < faltam.length; i += 100) {
+                    (await db.getAll(...faltam.slice(i, i + 100).map((id) => db.collection('processes').doc(id)))).forEach((s) => s.exists && dados.set(s.id, s.data()!));
+                }
+                let restritasFora = 0;
+                const lista = M.fundirListas(listas).filter(({ id }) => {
+                    const d = dados.get(id);
+                    if (!d || d.organization_id !== orgId || id === a.registro_id) return false;
+                    if (restrito('consultas', d) && !pedido.incluir_restritos) { restritasFora++; return false; }
+                    const entrada = String(d.entry_date || d.created_at?.toDate?.()?.toISOString?.() || '').slice(0, 10);
+                    return !desde || !entrada || entrada >= desde;
+                }).slice(0, cfg.max_semelhantes).map(({ id, nota }) => {
+                    const d = dados.get(id)!;
+                    return { registro_id: id, numero: String(d.process_number || ''), titulo: String(d.matter_object || 'Consulta').slice(0, 200), nota: +nota.toFixed(4), no_acervo: porAcervo.has(id) };
+                });
+                if (restritasFora) avisos.push(`${restritasFora} consulta(s) parecida(s) com restrição de acesso ficaram de fora (sem a marcação "incluir restritos").`);
+                if (!lista.length) avisos.push('Não achei consultas anteriores semelhantes.');
                 return { itens: lista };
             },
             fichas: async () => {
                 const e = (await lerSaida('entendimento')) as M.Entendimento;
                 const { itens = [] } = await lerSaida('semelhantes');
                 const fichas: Dados[] = [];
+                let fichasDoCache = 0;
                 for (const g of itens as Array<{ registro_id: string; numero: string; titulo: string }>) {
                     // Lê a capa e os documentos da consulta que estão no acervo (o parecer aprovado é o que mais importa).
                     const docs = (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido').get())
@@ -248,11 +282,27 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                         .sort((x, y) => Number(!!x.data().fonte?.documento_id) - Number(!!y.data().fonte?.documento_id))
                         .slice(0, 4).map((d) => d.id);
                     const lidos = (await Promise.all(docs.map((d) => lerDoc(d, MAX_LEITURA / 2)))).filter(Boolean) as Array<{ titulo: string; texto: string }>;
-                    if (!lidos.length) continue;
+                    // Fora do acervo (achada pela busca estruturada): a capa do registro, que todo membro do órgão lê.
+                    if (!lidos.length) {
+                        const s = await db.collection('processes').doc(g.registro_id).get();
+                        if (!s.exists || s.data()?.organization_id !== orgId) continue;
+                        lidos.push({ titulo: `Capa da consulta ${g.numero}`, texto: capaDe('consultas', s.id, s.data()!).slice(0, 4000) });
+                    }
                     const texto = lidos.map((l) => `## ${l.titulo}\n${l.texto}`).join('\n\n').slice(0, MAX_LEITURA);
                     let f: M.Ficha | null = null;
                     try {
-                        f = M.lerFicha(await chamar('pesquisador', 'fichas', M.SISTEMA_FICHA, M.pedidoFicha(e, g.titulo, texto), 1500, true, true));
+                        // T8: a mesma consulta anterior, lida com o mesmo texto, para as mesmas questões e o mesmo modelo,
+                        // reaproveita a ficha (retomar, nova versão, outra pessoa pedindo o mesmo). Validade de 90 dias.
+                        const chave = createHash('sha256').update(JSON.stringify([orgId, g.registro_id, texto, e.resumo, e.questoes, cfgAs.modelos.pesquisador, cfgAs.modelos.orquestrador])).digest('hex');
+                        const refCache = db.collection(COL_APOIO_CACHE).doc(chave);
+                        const guardada = (await refCache.get()).data();
+                        if (guardada?.organization_id === orgId && (guardada.expira_em?.toMillis?.() || 0) > Date.now() && guardada.ficha) {
+                            f = guardada.ficha as M.Ficha;
+                            fichasDoCache++;
+                        } else {
+                            f = M.lerFicha(await chamar('pesquisador', 'fichas', M.SISTEMA_FICHA, M.pedidoFicha(e, g.titulo, texto), 1500, true, true));
+                            if (f) await refCache.set({ organization_id: orgId, ficha: f, criado_em: FieldValue.serverTimestamp(), expira_em: Timestamp.fromMillis(Date.now() + 90 * 86_400_000) });
+                        }
                     } catch (x) {
                         if (x instanceof Teto && !x.doMes) { parcial = true; avisos.push(`${x.message} As fichas pararam em ${fichas.length} de ${itens.length}.`); break; }
                         throw x;
@@ -262,12 +312,12 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     const pontos = f.pontos.map((p) => ({ ...p, literal: !!p.trecho && M.trechoLiteral(p.trecho, texto) }));
                     fichas.push({ ...g, docs, ...f, pontos, texto });
                 }
-                return { fichas };
+                return { fichas, do_cache: fichasDoCache };
             },
             outros: async () => {
                 const e = (await lerSaida('entendimento')) as M.Entendimento;
                 const r = await leitor.buscarHibrido([e.resumo, ...e.questoes].join(' ').slice(0, 500));
-                const itens = r.itens.filter((it) => it.fonte?.modulo !== 'consultas' && !it.sem_ia && it.acesso?.modo !== 'restrito'
+                const itens = r.itens.filter((it) => it.fonte?.modulo !== 'consultas' && entraNoGrupo(it)
                     && (!pedido.colecoes.length || (it.colecoes || []).some((c: string) => pedido.colecoes.includes(c))))
                     .slice(0, 5)
                     .map((it) => ({ doc_id: it.id, titulo: String(it.titulo || ''), trecho: String(it.achado?.trecho?.texto || it.trecho || it.descricao || '').slice(0, 1500), pagina: it.achado?.trecho?.pag_ini || null }));
@@ -351,7 +401,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             const { fichas = [] } = await lerSaida('fichas');
             const { itens = [] } = await lerSaida('outros');
             const l: Fonte[] = [];
-            for (const f of fichas as Dados[]) l.push({ n: l.length + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), registro_id: f.registro_id, numero: f.numero, doc_id: f.docs?.[0], texto: String(f.texto || ''), ficha: f });
+            for (const f of fichas as Dados[]) l.push({ n: l.length + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), registro_id: f.registro_id, numero: f.numero, doc_id: f.docs?.[0] ?? null, texto: String(f.texto || ''), ficha: f });
             for (const o of itens as Dados[]) l.push({ n: l.length + 1, tipo: 'documento', titulo: String(o.titulo || 'Documento'), doc_id: o.doc_id, texto: String(o.trecho || '') });
             cacheFontes = l;
             return l;

@@ -149,7 +149,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
                 { contexto: pedido.contexto.length + 2000, questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
                 { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao,
             );
-            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito('consultas', d), base: pedido.base };
+            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito('consultas', d) || pedido.incluir_restritos, base: pedido.base };
         }
         if (c.bloqueio) throw new HttpsError('failed-precondition', c.bloqueio);
         const impedimento = motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid);
@@ -164,7 +164,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: numeroDe('consultas', d), versao, status: 'na_fila', passo: 0,
-                pedido, restrita: restrito('consultas', d), por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                pedido, restrita: restrito('consultas', d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);

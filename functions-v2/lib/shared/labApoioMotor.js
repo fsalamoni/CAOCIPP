@@ -6,6 +6,9 @@ exports.podeVerAnalise = podeVerAnalise;
 exports.estimarApoioBrl = estimarApoioBrl;
 exports.pedidoEntendimento = pedidoEntendimento;
 exports.lerEntendimento = lerEntendimento;
+exports.termosDe = termosDe;
+exports.notaEstruturada = notaEstruturada;
+exports.fundirListas = fundirListas;
 exports.pedidoFicha = pedidoFicha;
 exports.lerFicha = lerFicha;
 exports.trechoLiteral = trechoLiteral;
@@ -61,7 +64,7 @@ function pedidoLimpo(v, c, consultaRestrita) {
     const confirmo_restrita = v.confirmo_restrita === true;
     if (consultaRestrita && !confirmo_restrita)
         throw new labApoio_1.InvalidoApoio('Esta consulta tem restrição de acesso: confirme o envio ao assistente.');
-    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
 }
 /** Quem vê a análise: quem pediu, o responsável e quem configura sempre; restrita, só eles; senão, a regra do órgão. */
 function podeVerAnalise(c, a, q) {
@@ -133,6 +136,32 @@ function lerEntendimento(t, p) {
         normas: textos(o.normas, 20, 120),
         lacunas: textos(o.lacunas, 10, 300),
     };
+}
+const PALAVRAS_VAZIAS = new Set('de da do das dos para por com sem sobre que como uma um uns umas nos nas aos ao a o as os e ou em no na se ser sua seu suas seus pelo pela pelos pelas qual quais entre ate mais menos muito pode deve sao esta este essa esse isso isto'.split(' '));
+/** Palavras de uma frase, sem acento, sem as vazias, com 3 letras ou mais. */
+function termosDe(t) {
+    return [...new Set(String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter((w) => !PALAVRAS_VAZIAS.has(w));
+}
+/**
+ * Etapa 3, busca estruturada nos registros: nota de uma consulta anterior pela parte das palavras da consulta
+ * atual (matéria, palavras-chave, objeto) que aparecem no objeto dela; mesma categoria de matéria soma.
+ * ponytail: sobreposição de palavras; a busca por sentido do acervo cobre sinônimos.
+ */
+function notaEstruturada(termos, objeto, mesmaCategoria) {
+    if (!termos.length)
+        return 0;
+    const t = new Set(termosDe(objeto));
+    // Prefixo de 5 letras conta: "prorrogação" acha "prorrogar".
+    const acha = (w) => t.has(w) || [...t].some((x) => x.length >= 5 && w.length >= 5 && x.slice(0, 5) === w.slice(0, 5));
+    const parte = termos.filter(acha).length / termos.length;
+    return parte === 0 ? 0 : parte + (mesmaCategoria ? 0.25 : 0);
+}
+/** Funde listas ordenadas (ids) por RRF: a consulta que aparece cedo em mais listas vem antes. */
+function fundirListas(listas, k = 10) {
+    const nota = new Map();
+    for (const l of listas)
+        l.forEach((id, i) => nota.set(id, (nota.get(id) || 0) + 1 / (k + i)));
+    return [...nota].map(([id, n]) => ({ id, nota: n })).sort((a, b) => b.nota - a.nota);
 }
 /** A frase de busca das consultas semelhantes (até 500 caracteres, o limite da busca do acervo). */
 const consultaDeBusca = (e, contexto) => linhaLimpa([e.materia, ...e.palavras_chave].filter(Boolean).join(' ') || contexto, 500);

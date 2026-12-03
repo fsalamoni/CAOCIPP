@@ -84,6 +84,18 @@ test('questões: fontes fora do intervalo saem; sem formato, uma linha por quest
     assert.equal(f[1].convergem, 'sem_fontes');
 });
 
+test('etapa 3: termos, nota estruturada e fusão', () => {
+    assert.deepEqual(M.termosDe('Prorrogação do Contrato de transporte'), ['prorrogacao', 'contrato', 'transporte']);
+    const t = M.termosDe('contrato emergencial prorrogação');
+    assert.equal(M.notaEstruturada(t, 'Concurso público', false), 0);
+    assert.equal(M.notaEstruturada(t, 'Pode prorrogar contrato emergencial?', false), 1, 'prefixo acha prorrogar');
+    assert.ok(M.notaEstruturada(t, 'Contrato de obra', true) > M.notaEstruturada(t, 'Contrato de obra', false));
+    assert.equal(M.notaEstruturada([], 'x', true), 0);
+    assert.deepEqual(M.fundirListas([['a', 'b'], ['b', 'c']]).map((x) => x.id), ['b', 'a', 'c']);
+    assert.equal(M.pedidoLimpo({ contexto: CTX, incluir_restritos: true }, cfg(), false).incluir_restritos, true);
+    assert.equal(M.pedidoLimpo({ contexto: CTX }, cfg(), false).incluir_restritos, false);
+});
+
 test('minuta: base e guia entram nas instruções; passos na ordem', () => {
     assert.match(M.sistemaMinuta('acervo', ''), /só o acervo/);
     assert.match(M.sistemaMinuta('acervo_geral', 'Use "Senhor Prefeito".'), /Senhor Prefeito/);
