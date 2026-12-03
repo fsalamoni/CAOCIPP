@@ -251,13 +251,16 @@ async function executarTurno(db, convId, turnoId, ate) {
         if (depoisDoResumo.length > A.JANELA_MAX && !au) {
             const velhos = depoisDoResumo.slice(0, depoisDoResumo.length - A.JANELA);
             try {
-                const lido = A.lerCompactacao(await chamarCom(modelosDe('orquestrador'), 'Compactador', 'assistente:compactar', A.SISTEMA_COMPACTAR, [{ role: 'user', content: A.pedidoCompactar(resumoConversa, velhos) }], 1500, true));
+                // B4: o compactador vê a memória vigente da pessoa para apontar o item que um fato novo substitui.
+                const vigente = (await (0, projetos_1.lerMemoria)(db, orgId, uid)).pessoal;
+                const lido = A.lerCompactacao(await chamarCom(modelosDe('orquestrador'), 'Compactador', 'assistente:compactar', A.SISTEMA_COMPACTAR, [{ role: 'user', content: A.pedidoCompactar(resumoConversa, velhos, vigente) }], 1500, true));
                 if (!lido)
                     throw new ia_1.ErroIA('O compactador não devolveu o resumo no formato pedido.', false);
                 resumoConversa = lido.resumo;
                 anteriores = depoisDoResumo.slice(-A.JANELA);
                 await cRef.update({ resumo: { texto: lido.resumo, ate_ms: velhos[velhos.length - 1].criado_em.toMillis(), turnos: resumoAntes.turnos + velhos.length, em: firestore_1.FieldValue.serverTimestamp() } });
-                const sugeridas = await (0, projetos_1.sugerirMemoria)(db, orgId, uid, convId, [...lido.fatos.map((texto) => ({ texto, tipo: 'fato' })), ...lido.procedimentos.map((texto) => ({ texto, tipo: 'procedimento' }))]);
+                const comoSugestao = (tipo) => (x) => (Object.assign({ texto: x.texto, tipo }, (x.substitui && vigente[x.substitui - 1] ? { substitui: vigente[x.substitui - 1].id } : {})));
+                const sugeridas = await (0, projetos_1.sugerirMemoria)(db, orgId, uid, convId, [...lido.fatos.map(comoSugestao('fato')), ...lido.procedimentos.map(comoSugestao('procedimento'))]);
                 await ev('memoria', `Conversa longa: resumi ${velhos.length} turno(s) antigo(s); os ${A.JANELA} últimos seguem inteiros.${sugeridas ? ` Sugeri ${sugeridas} item(ns) para a sua memória: aprove ou descarte em "Sua memória".` : ''}`);
             }
             catch (e) {

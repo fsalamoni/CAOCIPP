@@ -29,11 +29,12 @@ const GRUPO_DO_MODULO: Record<PJ.ModuloRegistro, F.Grupo> = { pe: 'processo_elet
 export async function lerMemoria(db: Db, orgId: string, uid: string) {
     const [cfg, minha] = await Promise.all([db.collection('labConfig').doc(orgId).get(), db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).get()]);
     const m = PJ.configMemoria(cfg.data()?.memoria);
-    return { orgao: m.orgao, pessoal_ligada: m.pessoal, pessoal: m.pessoal ? PJ.memoriaDe(minha.data()?.itens) : [] };
+    // B4: só os itens vigentes (itens) vão ao assistente; o histórico (encerrados e substituídos) fica à parte.
+    return { orgao: m.orgao, pessoal_ligada: m.pessoal, pessoal: m.pessoal ? PJ.memoriaDe(minha.data()?.itens) : [], historico: m.pessoal ? PJ.historicoDe(minha.data()?.historico) : [] };
 }
 
 /** A6: o compactador sugere fatos e procedimentos; ficam esperando a aprovação da pessoa em "Sua memória". */
-export async function sugerirMemoria(db: Db, orgId: string, uid: string, conversa: string, novas: Array<{ texto: string; tipo: PJ.TipoMemoria }>): Promise<number> {
+export async function sugerirMemoria(db: Db, orgId: string, uid: string, conversa: string, novas: Array<{ texto: string; tipo: PJ.TipoMemoria; substitui?: string }>): Promise<number> {
     if (!novas.length) return 0;
     const mem = await lerMemoria(db, orgId, uid);
     if (!mem.pessoal_ligada) return 0;
@@ -195,7 +196,7 @@ export async function acoesProjetos(c: CtxProjetos, p: Dados): Promise<unknown> 
         case 'memoria_obter': {
             const m = await lerMemoria(db, orgId, uid);
             const sugestoes = m.pessoal_ligada ? PJ.sugestoesDe((await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).get()).data()?.sugestoes) : [];
-            return { orgao: m.orgao.map((x) => x.texto), pessoal_ligada: m.pessoal_ligada, pessoal: m.pessoal, sugestoes, limites: PJ.LIMITES };
+            return { orgao: m.orgao.map((x) => x.texto), pessoal_ligada: m.pessoal_ligada, pessoal: m.pessoal, historico: m.historico, sugestoes, limites: PJ.LIMITES };
         }
 
         // A6: aprovar (vira item da memória, com o tipo e a origem "assistente") ou descartar uma sugestão.
@@ -208,22 +209,32 @@ export async function acoesProjetos(c: CtxProjetos, p: Dados): Promise<unknown> 
                 const sugestoes = PJ.sugestoesDe(d.sugestoes);
                 const s = sugestoes.find((x) => x.id === String(p.id || ''));
                 if (!s) throw new PJ.InvalidoProjeto('Esta sugestão não existe mais.');
-                const itens = PJ.memoriaDe(d.itens);
+                const antes = PJ.memoriaDe(d.itens);
+                let itens = antes;
+                let historico = PJ.historicoDe(d.historico);
                 if (p.aceitar === true) {
-                    if (itens.length >= PJ.LIMITES.memoria) throw new PJ.InvalidoProjeto(`Sua memória já tem ${PJ.LIMITES.memoria} itens. Apague algum antes de aprovar.`);
-                    if (!itens.some((x) => x.texto.toLowerCase() === s.texto.toLowerCase())) itens.push({ id: `m${Date.now().toString(36)}`, texto: s.texto, origem: 'assistente', tipo: s.tipo, em: new Date().toISOString() });
+                    // B4: a sugestão que substitui um item encerra o antigo (vai ao histórico, com a data) e entra no lugar.
+                    const agora = new Date().toISOString();
+                    const velho = s.substitui ? antes.find((x) => x.id === s.substitui!.id) : undefined;
+                    if (!velho && antes.length >= PJ.LIMITES.memoria) throw new PJ.InvalidoProjeto(`Sua memória já tem ${PJ.LIMITES.memoria} itens. Apague algum antes de aprovar.`);
+                    itens = antes.filter((x) => x !== velho);
+                    if (!itens.some((x) => x.texto.toLowerCase() === s.texto.toLowerCase())) itens.push({ id: `m${Date.now().toString(36)}`, texto: s.texto, origem: 'assistente', tipo: s.tipo, em: agora });
+                    if (velho) historico = [...historico, { ...velho, ate: agora, motivo: 'substituido' as const, substituido_por: s.texto }].slice(-PJ.MAX_HISTORICO);
                 }
-                tx.set(ref, { organization_id: orgId, uid, itens, sugestoes: sugestoes.filter((x) => x.id !== s.id), atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
-                return { success: true, itens };
+                tx.set(ref, { organization_id: orgId, uid, itens, historico, sugestoes: sugestoes.filter((x) => x.id !== s.id), atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
+                return { success: true, itens, historico };
             });
         }
 
         case 'memoria_salvar': {
             const m = await lerMemoria(db, orgId, uid);
             if (!m.pessoal_ligada) throw new PJ.InvalidoProjeto('A memória pessoal está desligada neste órgão.');
-            const itens = PJ.memoriaLimpa(p.itens, m.pessoal, new Date().toISOString(), 'pessoa');
-            await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).set({ organization_id: orgId, uid, itens, atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
-            return { success: true, itens };
+            const agora = new Date().toISOString();
+            const itens = PJ.memoriaLimpa(p.itens, m.pessoal, agora, 'pessoa');
+            // B4: o que saiu ou mudou vai ao histórico; "apagar_historico" apaga de vez o histórico (a pessoa decide).
+            const historico = p.apagar_historico === true ? [] : PJ.comHistorico(m.historico, m.pessoal, itens, agora);
+            await db.collection(COL_MEMORIA).doc(`${orgId}_${uid}`).set({ organization_id: orgId, uid, itens, historico, atualizada_em: FieldValue.serverTimestamp() }, { merge: true });
+            return { success: true, itens, historico };
         }
 
         case 'memoria_orgao_obter':
@@ -232,11 +243,13 @@ export async function acoesProjetos(c: CtxProjetos, p: Dados): Promise<unknown> 
             const ref = db.collection('labConfig').doc(orgId);
             const atual = PJ.configMemoria((await ref.get()).data()?.memoria);
             if (p.action === 'memoria_orgao_obter') return { ...atual, limites: PJ.LIMITES };
-            const orgao = PJ.memoriaLimpa(p.itens, atual.orgao, new Date().toISOString(), 'orgao');
+            const agora = new Date().toISOString();
+            const orgao = PJ.memoriaLimpa(p.itens, atual.orgao, agora, 'orgao');
             const pessoal = p.pessoal !== false;
-            await ref.set({ memoria: { orgao, pessoal, por: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
-            await auditar('LABORATORIO_MEMORIA_SALVA', { itens: orgao.length, pessoal });
-            return { success: true, orgao, pessoal };
+            const historico = p.apagar_historico === true ? [] : PJ.comHistorico(atual.historico, atual.orgao, orgao, agora);
+            await ref.set({ memoria: { orgao, pessoal, historico, por: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
+            await auditar('LABORATORIO_MEMORIA_SALVA', { itens: orgao.length, pessoal, encerrados: historico.length - atual.historico.length, ...(p.apagar_historico === true ? { historico_apagado: true } : {}) });
+            return { success: true, orgao, pessoal, historico };
         }
 
         case 'conversa_projeto': {

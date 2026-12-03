@@ -28,7 +28,7 @@ test('memória: itens limpos, sem repetir, mantêm id e origem', () => {
     assert.equal(m[1].texto, 'Prefiro tabelas.');
     assert.equal(m[1].origem, 'pessoa');
     assert.throws(() => PJ.memoriaLimpa(Array.from({ length: 51 }, (_, i) => ({ texto: `x${i}` })), [], 'a', 'pessoa'), /Até 50/);
-    assert.deepEqual(PJ.configMemoria(undefined), { orgao: [], pessoal: true });
+    assert.deepEqual(PJ.configMemoria(undefined), { orgao: [], pessoal: true, historico: [] });
     assert.equal(PJ.configMemoria({ pessoal: false }).pessoal, false);
     assert.equal(PJ.blocoMemoria([], []), '');
     assert.match(PJ.blocoMemoria([{ texto: 'Timbrado X.' }], [{ texto: 'Sou da 2ª PJ.' }]), /MEMÓRIA DO ÓRGÃO[\s\S]*Timbrado X[\s\S]*PREFERÊNCIAS DA PESSOA[\s\S]*2ª PJ/);
@@ -62,7 +62,7 @@ test('A6: compactação (pedido delimitado e leitura) e sugestões de memória',
     assert.equal((ped.match(/<\/turno>/g) || []).length, 1, 'o texto não fecha o bloco');
     const l = A.lerCompactacao('x {"resumo":"Pediu X.","fatos":["Sou da PJ de Canoas.","a",1,"bbb","ccc","ddd"],"procedimentos":["Citar a lei."]} y');
     assert.equal(l.resumo, 'Pediu X.');
-    assert.deepEqual(l.fatos, ['Sou da PJ de Canoas.', 'bbb', 'ccc'], 'curtos fora, até 3');
+    assert.deepEqual(l.fatos.map((x) => x.texto), ['Sou da PJ de Canoas.', 'bbb', 'ccc'], 'curtos fora, até 3');
     assert.equal(A.lerCompactacao('{"resumo":""}'), null);
     assert.equal(A.lerCompactacao('nada'), null);
     assert.deepEqual(A.resumoDe(undefined), { texto: '', ate_ms: 0, turnos: 0 });
@@ -78,4 +78,33 @@ test('A6: compactação (pedido delimitado e leitura) e sugestões de memória',
     const pessoal = PJ.memoriaDe([{ id: '1', texto: 'Prefiro tópicos.' }, { id: '2', texto: 'Citar a lei.', tipo: 'procedimento', origem: 'assistente' }]);
     assert.equal(pessoal[1].tipo, 'procedimento');
     assert.match(PJ.blocoMemoria([], pessoal), /PREFERÊNCIAS DA PESSOA[\s\S]*Prefiro tópicos[\s\S]*COMO A PESSOA FAZ[\s\S]*Citar a lei/);
+});
+
+test('B4: memória com vigência (histórico, substituição apontada pelo compactador)', () => {
+    const A = require('../lib/shared/labAssistente');
+    const antes = [{ id: 'm1', texto: 'Trabalho na PJ de Canoas.', origem: 'pessoa', em: '2026-01-01' }, { id: 'm2', texto: 'Prefiro tópicos.', origem: 'pessoa', em: '2026-01-02' }, { id: 'm3', texto: 'Use ABNT.', origem: 'pessoa', em: '2026-01-03' }];
+    const depois = [{ ...antes[0], texto: 'Trabalho na PJ de Esteio.' }, antes[2]];
+    const h = PJ.comHistorico([], antes, depois, '2026-12-03');
+    assert.deepEqual(h.map((x) => [x.id, x.motivo, x.ate, x.substituido_por]), [['m1', 'substituido', '2026-12-03', 'Trabalho na PJ de Esteio.'], ['m2', 'encerrado', '2026-12-03', undefined]]);
+    assert.equal(h[0].texto, 'Trabalho na PJ de Canoas.', 'guarda o texto antigo e a data de início');
+    assert.equal(h[0].em, '2026-01-01');
+    const reenviada = PJ.memoriaLimpa([{ texto: 'Use ABNT.' }], antes, 'z', 'pessoa');
+    assert.equal(reenviada[0].id, 'm3', 'sem id, o mesmo texto é o mesmo item');
+    assert.deepEqual(PJ.comHistorico([], [antes[2]], reenviada, 'z').length, 0);
+    const cheio = Array.from({ length: 50 }, (_, i) => ({ id: `h${i}`, texto: `x${i}`, origem: 'pessoa', em: '', ate: 'a', motivo: 'encerrado' }));
+    const h2 = PJ.comHistorico(PJ.historicoDe(cheio), antes, [], 'b');
+    assert.equal(h2.length, PJ.MAX_HISTORICO);
+    assert.equal(h2.at(-1).id, 'm3', 'os mais recentes ficam');
+    assert.deepEqual(PJ.historicoDe([{ id: 'x', texto: 'sem fim' }, { texto: 'y', ate: 'a', motivo: 'outro' }]).map((x) => x.motivo), ['encerrado']);
+    // O compactador recebe a memória numerada e pode apontar o item substituído (número, "M2" ou nada).
+    const ped = A.pedidoCompactar('', [{ pergunta: 'p', resposta: 'r' }], antes);
+    assert.match(ped, /MEMÓRIA ATUAL:\nM1\. Trabalho na PJ de Canoas\.\nM2\. Prefiro tópicos\./);
+    assert.doesNotMatch(A.pedidoCompactar('', []), /MEMÓRIA ATUAL/);
+    const l = A.lerCompactacao('{"resumo":"R.","fatos":[{"texto":"Trabalho na PJ de Esteio.","substitui":"M1"},{"texto":"Uso PDF.","substitui":"zz"},"Texto simples."],"procedimentos":[{"texto":"Citar lei.","substitui":2}]}');
+    assert.deepEqual(l.fatos, [{ texto: 'Trabalho na PJ de Esteio.', substitui: 1 }, { texto: 'Uso PDF.' }, { texto: 'Texto simples.' }]);
+    assert.deepEqual(l.procedimentos, [{ texto: 'Citar lei.', substitui: 2 }]);
+    // A sugestão guarda o texto do item que troca; id que não vale mais é ignorado.
+    const s = PJ.juntarSugestoes(antes, [], [{ texto: 'Trabalho na PJ de Esteio.', tipo: 'fato', substitui: 'm1' }, { texto: 'Outro.', tipo: 'fato', substitui: 'sumiu' }], 'c', 't');
+    assert.deepEqual(s.map((x) => x.substitui), [{ id: 'm1', texto: 'Trabalho na PJ de Canoas.' }, undefined]);
+    assert.deepEqual(PJ.sugestoesDe(s)[0].substitui, { id: 'm1', texto: 'Trabalho na PJ de Canoas.' }, 'sobrevive à leitura');
 });

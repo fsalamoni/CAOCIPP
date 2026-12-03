@@ -5,7 +5,8 @@
 // busca no texto das conversas. O servidor (laboratorio/projetos.ts) grava.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.casaBusca = exports.termosBusca = exports.normalBusca = exports.configMemoria = exports.memoriaDe = exports.participa = exports.sugestoesDe = exports.MAX_SUGESTOES = exports.NOME_MODULO_REGISTRO = exports.MODULOS_REGISTRO = exports.LIMITES = exports.InvalidoProjeto = void 0;
+exports.casaBusca = exports.termosBusca = exports.normalBusca = exports.configMemoria = exports.memoriaDe = exports.participa = exports.sugestoesDe = exports.historicoDe = exports.MAX_HISTORICO = exports.MAX_SUGESTOES = exports.NOME_MODULO_REGISTRO = exports.MODULOS_REGISTRO = exports.LIMITES = exports.InvalidoProjeto = void 0;
+exports.comHistorico = comHistorico;
 exports.juntarSugestoes = juntarSugestoes;
 exports.projetoLimpo = projetoLimpo;
 exports.memoriaLimpa = memoriaLimpa;
@@ -19,6 +20,24 @@ exports.LIMITES = { docs: 20, colecoes: 3, registros: 10, membros: 100, instruco
 exports.MODULOS_REGISTRO = ['pe', 'consultas', 'expedientes', 'parcerias'];
 exports.NOME_MODULO_REGISTRO = { pe: 'Processo Eletrônico', consultas: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias' };
 exports.MAX_SUGESTOES = 20;
+exports.MAX_HISTORICO = 50;
+const historicoDe = (v) => (Array.isArray(v) ? v : [])
+    .filter((x) => typeof (x === null || x === void 0 ? void 0 : x.texto) === 'string' && x.texto.trim() && x.ate)
+    .map((x) => (Object.assign(Object.assign(Object.assign({}, (0, exports.memoriaDe)([x])[0]), { ate: String(x.ate), motivo: (x.motivo === 'substituido' ? 'substituido' : 'encerrado') }), (typeof x.substituido_por === 'string' ? { substituido_por: x.substituido_por.slice(0, exports.LIMITES.texto_memoria) } : {}))))
+    .slice(-exports.MAX_HISTORICO);
+exports.historicoDe = historicoDe;
+/** B4: o que saiu da memória (encerrado) ou mudou de texto (substituído) vai ao histórico, com a data de fim; guarda os 50 mais recentes. */
+function comHistorico(historico, antes, depois, agora) {
+    const novos = [];
+    for (const a of antes) {
+        const d = depois.find((x) => x.id === a.id);
+        if (!d)
+            novos.push(Object.assign(Object.assign({}, a), { ate: agora, motivo: 'encerrado' }));
+        else if (d.texto !== a.texto)
+            novos.push(Object.assign(Object.assign({}, a), { ate: agora, motivo: 'substituido', substituido_por: d.texto }));
+    }
+    return [...historico, ...novos].slice(-exports.MAX_HISTORICO);
+}
 /** Sugestões novas: sem repetir a memória nem as que já esperam; as mais recentes ficam quando passa do limite. */
 function juntarSugestoes(memoria, atuais, novas, conversa, agora) {
     const vistos = new Set([...memoria, ...atuais].map((x) => x.texto.toLowerCase()));
@@ -28,13 +47,15 @@ function juntarSugestoes(memoria, atuais, novas, conversa, agora) {
         if (vistos.has(texto.toLowerCase()))
             continue;
         vistos.add(texto.toLowerCase());
-        out.push({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora });
+        // B4: o fato novo que contradiz um da memória aponta qual troca (só se o item ainda vale).
+        const velho = n.substitui ? memoria.find((m) => m.id === n.substitui) : undefined;
+        out.push(Object.assign({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora }, (velho ? { substitui: { id: velho.id, texto: velho.texto } } : {})));
     }
     return out.slice(-exports.MAX_SUGESTOES);
 }
 const sugestoesDe = (v) => (Array.isArray(v) ? v : [])
     .filter((x) => typeof (x === null || x === void 0 ? void 0 : x.texto) === 'string' && x.texto.trim() && x.id)
-    .map((x) => ({ id: String(x.id), texto: String(x.texto).slice(0, exports.LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato'), conversa: String(x.conversa || ''), em: String(x.em || '') }))
+    .map((x) => { var _a; return (Object.assign({ id: String(x.id), texto: String(x.texto).slice(0, exports.LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato'), conversa: String(x.conversa || ''), em: String(x.em || '') }, (((_a = x.substitui) === null || _a === void 0 ? void 0 : _a.id) ? { substitui: { id: String(x.substitui.id), texto: String(x.substitui.texto || '').slice(0, exports.LIMITES.texto_memoria) } } : {}))); })
     .slice(-exports.MAX_SUGESTOES);
 exports.sugestoesDe = sugestoesDe;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -81,7 +102,8 @@ function memoriaLimpa(v, antes, agora, origemNova) {
         const texto = linha(x === null || x === void 0 ? void 0 : x.texto, exports.LIMITES.texto_memoria);
         if (!texto || out.some((o) => o.texto.toLowerCase() === texto.toLowerCase()))
             continue;
-        const velho = antes.find((a) => a.id === (x === null || x === void 0 ? void 0 : x.id));
+        // B4: sem id, o mesmo texto é o mesmo item (não vai ao histórico só por ter sido reenviado).
+        const velho = antes.find((a) => a.id === (x === null || x === void 0 ? void 0 : x.id)) || ((x === null || x === void 0 ? void 0 : x.id) ? undefined : antes.find((a) => a.texto.toLowerCase() === texto.toLowerCase() && !out.some((o) => o.id === a.id)));
         out.push(velho
             ? Object.assign(Object.assign(Object.assign({}, velho), { texto }), (velho.texto !== texto ? { em: agora } : {})) : { id: `m${Date.now().toString(36)}${out.length}`, texto, origem: origemNova, em: agora });
     }
@@ -94,7 +116,7 @@ const memoriaDe = (v) => (Array.isArray(v) ? v : [])
     .slice(0, exports.LIMITES.memoria);
 exports.memoriaDe = memoriaDe;
 /** Configuração de memória do órgão: itens do órgão e se a memória pessoal está ligada (padrão: ligada). */
-const configMemoria = (v) => ({ orgao: (0, exports.memoriaDe)(v === null || v === void 0 ? void 0 : v.orgao), pessoal: (v === null || v === void 0 ? void 0 : v.pessoal) !== false });
+const configMemoria = (v) => ({ orgao: (0, exports.memoriaDe)(v === null || v === void 0 ? void 0 : v.orgao), pessoal: (v === null || v === void 0 ? void 0 : v.pessoal) !== false, historico: (0, exports.historicoDe)(v === null || v === void 0 ? void 0 : v.historico) });
 exports.configMemoria = configMemoria;
 /**
  * "Lembre que…", "lembre-se de que…", "memorize…", "anote que…" no começo do pedido (sem "?" no fim):

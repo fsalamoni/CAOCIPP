@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B4: memória com vigência
+- Só os itens vigentes da memória vão ao assistente; o que sai ou muda vai ao histórico, com o período em que valeu.
+- Ao resumir conversas longas, o assistente aponta o item que um fato novo substitui; a troca só vale com aprovação.
+- Histórico visível em "Sua memória" e na memória do órgão, com a opção de apagá-lo de vez (auditado no órgão).
+
 ### 03/12/2026 — Laboratório, aprimoramento B3: onde os dados são tratados
 - País de cada provedor (declarado ou da sede) com a política de privacidade, na tela, na ficha e no RIPD.
 - Novo provedor Maritaca AI (Sabiá), com os modelos -br-sp de inferência declarada no Brasil e preços em reais.
