@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B5: otimização automática das instruções
+- A partir de uma rodada de avaliação, ciclos que escrevem uma versão nova das instruções a partir dos erros (lembrando
+  as tentativas anteriores), testam com todos os casos e ficam com a melhor.
+- Teto em reais e número de ciclos escolhidos por quem configura; para no teto, nos ciclos ou quando todos os casos passam.
+- Nada é aplicado sozinho: a melhor versão abre para revisar, testar e aplicar. Início e fim auditados.
+
 ### 03/12/2026 — Laboratório, aprimoramento B4: memória com vigência
 - Só os itens vigentes da memória vão ao assistente; o que sai ou muda vai ao histórico, com o período em que valeu.
 - Ao resumir conversas longas, o assistente aponta o item que um fato novo substitui; a troca só vale com aprovação.

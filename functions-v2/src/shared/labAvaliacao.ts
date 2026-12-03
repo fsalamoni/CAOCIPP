@@ -66,9 +66,11 @@ export const SISTEMA_OTIMIZADOR = [
 ].join('\n');
 
 export interface ResultadoCaso { caso_id: string; pergunta: string; esperado: string; resposta: string; nota: number | null; problemas: string[] }
-export function pedidoOtimizador(instrucoes: string, falhas: ResultadoCaso[]): string {
+export function pedidoOtimizador(instrucoes: string, falhas: ResultadoCaso[], tentativas: Array<{ instrucoes: string; nota: number | null }> = []): string {
     const m = (t: string) => t.replace(/<\/?material>/gi, '');
-    return `<material>\nINSTRUÇÕES ATUAIS:\n${m(instrucoes) || '(nenhuma)'}\n\n${falhas.slice(0, 10).map((f, i) => `CASO ${i + 1} (nota ${f.nota ?? 'sem nota'}):\nPERGUNTA: ${m(f.pergunta)}\nGABARITO: ${m(f.esperado).slice(0, 1500)}\nRESPOSTA: ${m(f.resposta).slice(0, 1500)}\nPROBLEMAS: ${f.problemas.map(m).join('; ') || '(não informados)'}`).join('\n\n')}\n</material>`;
+    // B5: as tentativas anteriores da otimização (com a nota) entram para o modelo não repetir o que não melhorou.
+    const antes = tentativas.length ? `TENTATIVAS ANTERIORES (não repita o que não melhorou a nota):\n${tentativas.slice(-4).map((t, i) => `TENTATIVA ${i + 1} (nota média ${t.nota ?? 'sem nota'}):\n${m(t.instrucoes).slice(0, 2000)}`).join('\n\n')}\n\n` : '';
+    return `<material>\nINSTRUÇÕES ATUAIS:\n${m(instrucoes) || '(nenhuma)'}\n\n${antes}${falhas.slice(0, 10).map((f, i) => `CASO ${i + 1} (nota ${f.nota ?? 'sem nota'}):\nPERGUNTA: ${m(f.pergunta)}\nGABARITO: ${m(f.esperado).slice(0, 1500)}\nRESPOSTA: ${m(f.resposta).slice(0, 1500)}\nPROBLEMAS: ${f.problemas.map(m).join('; ') || '(não informados)'}`).join('\n\n')}\n</material>`;
 }
 
 export function lerOtimizado(t: string): { instrucoes: string; mudancas: string[] } | null {
@@ -94,4 +96,41 @@ export function resumoRodada(casos: Array<{ status: string; nota: number | null;
         custo_brl: +feitos.reduce((s, c) => s + (c.custo_brl || 0), 0).toFixed(6),
         ms: feitos.reduce((s, c) => s + (c.ms || 0), 0),
     };
+}
+
+// ── B5: otimização iterativa das instruções (estilo GEPA: refletir sobre os erros, testar, ficar com a melhor) ──
+
+export const OTIM = { teto_min: 0.01, teto_max: 50, teto_padrao: 5, ciclos_max: 5, ciclos_padrao: 3 } as const;
+
+/** Teto em reais e número de ciclos pedidos pela tela, dentro dos limites. */
+export function otimLimpa(p: any): { teto_brl: number; ciclos: number } {
+    const teto = Number(p?.teto_brl);
+    const ciclos = Math.trunc(Number(p?.ciclos));
+    return {
+        teto_brl: Number.isFinite(teto) ? Math.min(OTIM.teto_max, Math.max(OTIM.teto_min, +teto.toFixed(2))) : OTIM.teto_padrao,
+        ciclos: Number.isFinite(ciclos) && ciclos >= 1 ? Math.min(OTIM.ciclos_max, ciclos) : OTIM.ciclos_padrao,
+    };
+}
+
+export interface Candidata { rodada: string; instrucoes: string; nota_media: number | null; recall_medio: number | null }
+
+/**
+ * A melhor candidata: maior nota média; no empate, a que achou mais fontes; depois, a mais antiga (a base ganha o empate).
+ * ponytail: média em vez da fronteira de Pareto por caso do GEPA; com até 30 casos e 5 ciclos, a diferença é pequena.
+ */
+export function melhorCandidata(c: Candidata[]): Candidata | null {
+    let melhor: Candidata | null = null;
+    for (const x of c) {
+        if (x.nota_media === null) continue;
+        if (!melhor || x.nota_media > (melhor.nota_media as number) || (x.nota_media === melhor.nota_media && (x.recall_medio ?? -1) > (melhor.recall_medio ?? -1))) melhor = x;
+    }
+    return melhor;
+}
+
+/** Por que a otimização para antes do próximo ciclo (ou null para seguir). A estimativa é o custo de um ciclo já visto. */
+export function motivoFimOtim(s: { ciclos_feitos: number; ciclos: number; gasto_brl: number; teto_brl: number; estimativa_brl: number; falhas_da_melhor: number }): string | null {
+    if (s.falhas_da_melhor === 0) return 'todos os casos ficaram na nota mínima ou acima';
+    if (s.ciclos_feitos >= s.ciclos) return `fez os ${s.ciclos} ciclo(s) pedidos`;
+    if (s.gasto_brl + s.estimativa_brl > s.teto_brl) return `o próximo ciclo (cerca de R$ ${s.estimativa_brl.toFixed(2)}) passaria do teto de R$ ${s.teto_brl.toFixed(2)}`;
+    return null;
 }

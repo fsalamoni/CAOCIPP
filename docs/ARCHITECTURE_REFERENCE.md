@@ -218,6 +218,8 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Otimização automática (B5): `otimLimpa`, `melhorCandidata` e `motivoFimOtim` em `shared/labAvaliacao.ts`; ações
+`aval_otimizar_iniciar`, `aval_otimizar_passo` e `aval_otimizar_parar` em `laboratorio/avaliacao.ts` (estado em `labAvalRodadas.otimizacao`).
 Memória com vigência (B4): `comHistorico`, `historicoDe` e `MAX_HISTORICO` em `shared/labProjetos.ts`; o compactador
 (`pedidoCompactar` com a memória numerada, `lerCompactacao` com `substitui`) aponta trocas; `memoria_sugestao` encerra o antigo.
 Tratamento no Brasil (B3): `TRATAMENTO`, `noBrasil` e `recusaResidencia` em `shared/labProvedores.ts`; a regra roda em

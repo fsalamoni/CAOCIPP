@@ -297,6 +297,36 @@ assert.equal((await cv('estado')).config.identidade.instrucoes, sug.instrucoes);
 assert.equal((await cv('estado')).config.identidade.nome, 'Lia', 'o resto da identidade fica igual');
 assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_AVALIACAO_INSTRUCOES_APLICADAS').get()).size === 1);
 
+// 9d) B5: otimização iterativa a partir da rodada base (nota 5,5, feita com instruções vazias). Ciclo 1 não melhora
+// (empate: a base fica); ciclo 2 recebe a tentativa anterior e chega a 9; aí todos os casos passam e para. Nada é aplicado.
+await cv('aval_otimizar_iniciar', { rodada: ab.rodada, ciclos: 3 });
+await recusa(cv('aval_otimizar_iniciar', { rodada: ini.rodada }), /em andamento/);
+assert.equal((await cv('aval_otimizar_parar', { rodada: ab.rodada })).otimizacao.status, 'parada');
+await db.doc(`labAvalRodadas/${ab.rodada}`).update({ otimizacao: null });
+let ot = await cv('aval_otimizar_iniciar', { rodada: ini.rodada, teto_brl: 50, ciclos: 3 });
+assert.equal(ot.otimizacao.candidatas[0].instrucoes, '', 'a base guarda as instruções com que rodou');
+let passos = 0;
+do { ot = await cv('aval_otimizar_passo', { rodada: ini.rodada }); passos++; } while (ot.otimizacao.status === 'rodando' && passos < 30);
+const oFim = ot.otimizacao;
+assert.equal(oFim.status, 'concluida');
+assert.match(oFim.motivo, /todos os casos/);
+assert.deepEqual(oFim.candidatas.map((c) => c.nota_media), [5.5, 5.5, 9]);
+assert.match(oFim.candidatas[2].instrucoes, /Responda só o que o gabarito pede/);
+assert.ok(oFim.gasto_brl > 0 && oFim.gasto_brl <= 50);
+const ciclos = (await cv('aval_obter')).rodadas.filter((r) => r.de_otimizacao === ini.rodada);
+assert.equal(ciclos.length, 2);
+assert.equal((await cv('estado')).config.identidade.instrucoes, sug.instrucoes, 'otimizar não muda nada');
+assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_OTIMIZACAO_CONCLUIDA').get()).docs.map((d) => d.data().details).find((x) => x.rodada === ini.rodada).nota_melhor, 9);
+await recusa(cv('aval_otimizar_iniciar', { rodada: ciclos[0].id }), /rodada normal/);
+// Teto: com R$ 0,03 cabe um ciclo (cerca de R$ 0,024 no simulador); o segundo passaria do teto e não começa.
+ot = await cv('aval_otimizar_iniciar', { rodada: ab.rodada, teto_brl: 0.03, ciclos: 5 });
+passos = 0;
+do { ot = await cv('aval_otimizar_passo', { rodada: ab.rodada }); passos++; } while (ot.otimizacao.status === 'rodando' && passos < 30);
+assert.match(ot.otimizacao.motivo, /passaria do teto de R\$ 0\.03/);
+assert.equal(ot.otimizacao.candidatas.length, 2);
+assert.ok(ot.otimizacao.gasto_brl <= 0.03);
+assert.equal((await cv('aval_obter')).rodadas.filter((r) => r.status === 'rodando').length, 0);
+
 // 10) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -358,6 +388,18 @@ try {
     await page.getByRole('region', { name: 'Instruções propostas' }).waitFor();
     assert.match(await page.locator('#aval-proposta').inputValue(), /Sempre busque no acervo/);
     await foto(page, 'avaliacao');
+    // B5: a otimização feita aparece com os ciclos, a melhor versão e "Revisar e aplicar" (abre a proposta, sem aplicar).
+    await page.getByRole('row').filter({ hasText: 'Configuração atual' }).getByRole('button', { name: 'Ver otimização' }).click();
+    const otReg = page.getByRole('region', { name: 'Otimização automática' });
+    await otReg.getByText('Terminou: todos os casos ficaram na nota mínima ou acima.', { exact: false }).waitFor();
+    await otReg.getByText('melhor', { exact: true }).waitFor();
+    await foto(page, 'otimizacao');
+    await page.locator('#otim-revisar').click();
+    await page.getByText('Melhor versão da otimização (nota 9,0)').waitFor();
+    assert.match(await page.locator('#aval-proposta').inputValue(), /Responda só o que o gabarito pede/);
+    // Rodada parada sem casos feitos e rodadas já otimizadas não oferecem "Otimizar automaticamente".
+    assert.equal(await page.getByRole('button', { name: 'Otimizar automaticamente' }).count(), 0);
+    await otReg.getByRole('button', { name: 'Fechar' }).click();
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
