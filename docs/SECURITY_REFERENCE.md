@@ -733,6 +733,16 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 11 (ações nos módulos, D5):** três chaves: ação ligada (`labConfig.acoes`, só `configure_laboratorio`
+  muda, auditado), atribuição da pessoa por uid ou unidade de lotação (nem o criador tem por padrão) e a função da
+  própria tela (`secretariaProcesso`, `secretariaDocumento`, `updateProcess`, `updateExpediente`, `updateParceria`,
+  chamadas por `.run()` com o `auth` de quem comandou), que confere posse, lotação, fase e versão. Chaves 1 e 2 são
+  conferidas de novo ao executar e desfazer. Catálogo fechado; campos dos quadros só de uma lista (sem número,
+  restrição de acesso, situação ou ids); atos personalíssimos fora. Só a dona da conversa decide; a proposta passa a
+  "executando" numa transação (não roda duas vezes); irreversível exige `confirmo` e nunca roda no automático. As
+  chamadas prontas ficam no turno, que o navegador não escreve (`labConversas` sem escrita). Auditoria
+  `LABORATORIO_ACAO_EXECUTADA`/`DESFEITA` e histórico do módulo "(pelo assistente)". A lista de membros da tela de
+  configuração vai sem e-mails.
 - **Etapa 10 (ferramentas dos módulos):** só leitura. Processo Eletrônico, Fluxo Recursal, estrutura e modelos são lidos
   chamando as funções das próprias telas com o login de quem pergunta (mesma autorização, inclusive lotação e sigilo de
   documento). Consultas, Expedientes, Parcerias, Jurimetria e Panorama seguem a regra das telas (membro ativo) e conferem

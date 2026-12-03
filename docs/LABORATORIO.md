@@ -18,7 +18,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 8. Agente na tela: personagem flutuante configurável (formato, cor, tamanho, canto, imagens por estado, balão, páginas), painel arrastável com o assistente, Alt+L, contexto da tela aberta | **no ar** |
 | 9. Agentes, skills, pipelines e perfis do órgão; biblioteca da plataforma para copiar; pacote para outro órgão | **no ar** |
 | 10. Ferramentas de leitura nos módulos: o assistente consulta ao vivo Processo Eletrônico, Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, calendário, estrutura e modelos, com o mesmo acesso da pessoa | **no ar** |
-| 11 em diante: ações nos módulos, projetos e memória, conectores, automações | ainda não existem |
+| 11. O assistente age nos módulos (D5): catálogo de ações, três chaves, modos Perguntar antes / Planejar / Automático, prévia em tabela e lote, desfazer por 24 horas, minutas, auditoria "pelo assistente" | **no ar** |
+| 12 em diante: projetos e memória, conectores, automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -79,6 +80,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
   - *Agentes e skills*: perfis, agentes, skills e pipelines do órgão, cópia da biblioteca da plataforma e pacote (seção 6.12), e *Ferramentas dos módulos* (sigilo restrito, seção 6.13).
+  - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -99,7 +101,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar` (exigem `configure_laboratorio`; seções 6.12 e 6.13) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
@@ -126,10 +128,11 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
 | `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual` | **a dona** (regra; membro ativo) |
 | `labConfig/{orgId}.agente_tela` | formato, cor, tamanho, canto, animação, balão (texto, quando), páginas, imagens (WebP em data URL, até 256 px), quem salvou | só Functions (vai à tela pelo `estado`) |
+| `labConfig/{orgId}.acoes` | `itens` (por ação: `ligada`, `automatico`, `pessoas`, `unidades`), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.ferramentas` | `restrito` (as ferramentas dos módulos leem registros de sigilo restrito), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.perso` | agentes, skills, pipelines e perfis do órgão (só dados: texto e escolhas; nenhum código) | só Functions |
 | `labConfig/_plataforma.biblioteca` | agentes, skills e pipelines da biblioteca (sem modelos nem documentos) | só Functions |
-| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
 | `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
@@ -162,7 +165,9 @@ e2e `scripts/e2e-laboratorio-assistente.mjs` (etapa 7). Agente na tela: regras e
 telas em `src/components/laboratorio/PersoEditor.jsx`, `ConfigPerso.jsx` e `src/components/admin/LaboratorioBiblioteca.jsx`,
 e2e `scripts/e2e-laboratorio-perso.mjs` (etapa 9). Ferramentas dos módulos: regras em `functions-v2/src/shared/labFerramentas.ts`
 (`functions-v2/test/labFerramentas.test.js`), servidor em `functions-v2/src/laboratorio/ferramentas.ts`, e2e
-`scripts/e2e-laboratorio-ferramentas.mjs` (etapa 10).
+`scripts/e2e-laboratorio-ferramentas.mjs` (etapa 10). Ações: regras em `functions-v2/src/shared/labAcoes.ts` (`functions-v2/test/labAcoes.test.js`),
+servidor em `functions-v2/src/laboratorio/acoes.ts`, telas em `src/components/laboratorio/ConfigAcoes.jsx` e `Propostas.jsx`, e2e
+`scripts/e2e-laboratorio-acoes.mjs` (etapa 11).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -546,13 +551,13 @@ ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado
 
 **Limites conhecidos:** passos de pipeline sem condição (sempre rodam todos); sem temperatura por agente; perfis não
 são restritos por pessoa ou lotação (todos com *Usar o assistente* veem todos); agentes e passos de pipeline usam só as
-ferramentas do acervo (as dos módulos são do orquestrador, seção 6.13); pipeline rodado direto não passa pelo crítico; o protocolo com os modelos é texto em JSON,
+ferramentas do acervo (as dos módulos e as ações são do orquestrador, seções 6.13 e 6.14); pipeline rodado direto não passa pelo crítico; o protocolo com os modelos é texto em JSON,
 e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem).
 
 ### 6.13 Ferramentas dos módulos (etapa 10)
 
 O orquestrador do assistente pode **consultar ao vivo** os módulos do órgão, só para ler: nada é criado, mudado ou
-movido (agir nos módulos é a etapa 11). Cada ferramenta é um grupo que o perfil liga ou desliga em *Agentes e skills ›
+movido (agir nos módulos é a seção 6.14). Cada ferramenta é um grupo que o perfil liga ou desliga em *Agentes e skills ›
 Perfis* (perfis novos e órgãos sem perfis vêm com todas; perfis salvos na etapa 9 ficam só com as do acervo até alguém
 marcar as novas). Um grupo só aparece ao orquestrador se o módulo está **ligado no órgão**; o editor mostra "(módulo
 desligado no órgão)" ao lado.
@@ -587,6 +592,49 @@ quadros, até 3.000 registros por módulo; as ferramentas são só do orquestrad
 usam); quando um julgador abre um processo pela ferramenta, o registro de leitura ("Abriu os autos") é feito como na
 tela; páginas personalizadas do órgão não são consultadas; o Panorama só conta por coluna (sem o motor de relatórios);
 o calendário mostra só datas dentro da janela (não as vencidas dos quadros).
+
+### 6.14 O assistente age nos módulos (etapa 11, D5)
+
+Quando a pessoa **pede**, o assistente prepara a ação e, conforme o modo, a executa. Cada ação chama **a mesma função do
+servidor que o botão da tela chama**, com a identidade de quem comandou e o nome "Fulano (pelo assistente)": é assim que
+o histórico do módulo e os autos registram o ato.
+
+| Módulo | Ação | Desfaz em 24 h | Irreversível | Vários registros |
+|---|---|---|---|---|
+| Processo Eletrônico | Atribuir processo (`pe_atribuir`) | sim | | sim |
+| Processo Eletrônico | Marcar ou tirar urgência (`pe_urgencia`) | sim | | sim |
+| Processo Eletrônico | Redigir minuta no editor (`pe_minuta`; não junta nem assina) | sim (exclui a minuta) | | |
+| Processo Eletrônico | Abrir pendência para o decisor (`pe_pendencia`) | | sim | |
+| Processo Eletrônico | Mudar a fase (`pe_avancar_fase`; também move o caso do Fluxo Recursal) | | sim | |
+| Processo Eletrônico | Tramitar (`pe_tramitar`) | | sim | |
+| Consultas, Expedientes, Parcerias | Preencher campos (`*_preencher`; os campos do histórico da tela, mais *Responsável* pelo nome; datas mudam a situação no quadro) | sim | | sim |
+
+**Três chaves, todas abertas:** (1) a ação está ligada em *Painel Administrativo › Laboratório › Ações do assistente*
+(tudo começa desligado); (2) a pessoa está marcada naquela ação, pelo nome ou por uma unidade em que está lotada (ter o
+Laboratório não dá direito de agir, nem ao criador do órgão); (3) a função da tela aceita o ato (posse, lotação, fase,
+sigilo). As chaves 1 e 2 são conferidas ao preparar e de novo ao executar e ao desfazer; o módulo precisa estar ligado.
+Registros de sigilo restrito seguem a regra das ferramentas (seção 6.13). Salvar a configuração é auditado
+(`LABORATORIO_ACOES_SALVAS`).
+
+**Modos** (escolhidos em *Ações*, ao lado do esforço, quando a pessoa pode comandar alguma ação):
+- *Perguntar antes* (padrão): cada ação vira um cartão abaixo da resposta, com a tabela do que muda em cada registro
+  (antes → depois) e *Aprovar e fazer* ou *Recusar*. Registro que não pode receber a ação aparece como "fica de fora".
+- *Planejar*: com mais de uma ação no turno, o plano inteiro é aprovado com *Pode seguir* (ou recusado de uma vez).
+- *Automático*: faz no próprio turno só as ações em que o órgão marcou *Permitir no modo automático*. Ação irreversível
+  nunca roda sozinha e sempre pede a marcação "Confirmo esta ação".
+
+**Depois de feito:** cada item mostra *feito* ou o erro da tela (o resto do lote segue); ações reversíveis ganham
+*Desfazer* por 24 horas (tudo ou item a item), que roda a ação inversa pela mesma função. Executar e desfazer são
+auditados (`LABORATORIO_ACAO_EXECUTADA`, `LABORATORIO_ACAO_DESFEITA`, com conversa e turno). Uma proposta não roda duas
+vezes. Até 5 propostas por resposta e 30 registros por ação.
+
+**Atos da própria pessoa ficam humanos:** assinar, votar em sessão, dar lance e aprovar minuta não existem no catálogo; o
+assistente explica como fazer na tela.
+
+**Limites conhecidos:** criar consultas, expedientes e parcerias, autuar processos, juntar documentos, intimar e abrir
+prazo ainda não estão no catálogo (só pela tela); a prévia dos quadros mostra o valor do momento em que foi preparada
+(se alguém mudar antes da aprovação, o desfazer volta ao valor da prévia); no Processo Eletrônico a versão do processo
+vai junto e a tela recusa se ele andou nesse meio-tempo; campos personalizados dos quadros não entram.
 
 ## 7. Piloto
 

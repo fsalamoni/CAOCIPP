@@ -207,7 +207,7 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localh
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Assistente' }).waitFor();
+    await page.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
     await page.getByText('Olá! Eu pesquiso o acervo do órgão.').waitFor();
     await foto(page, 'vazio');
     await page.getByRole('button', { name: /^Transporte escolar/ }).click();
@@ -229,7 +229,7 @@ try {
     await page.keyboard.press('Escape');
 
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
-    await page.getByRole('tab', { name: 'Assistente' }).click();
+    await page.getByRole('tab', { name: 'Assistente', exact: true }).click();
     await page.locator('#asst-nome').waitFor();
     assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
     assert.equal(await page.locator('#asst-orquestrador-1').inputValue(), 'openai::gpt-4o-mini');

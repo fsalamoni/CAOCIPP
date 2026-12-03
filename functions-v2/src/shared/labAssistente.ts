@@ -145,6 +145,7 @@ export type AcaoOrq =
     | { acao: 'usar_skill'; skill: string; passo?: number }
     | { acao: 'rodar_pipeline'; pipeline: string; entrada: string; passo?: number }
     | { acao: 'consultar'; ferramenta: string; args: Record<string, unknown>; passo?: number }
+    | { acao: 'propor'; ferramenta: string; args: Record<string, unknown>; passo?: number }
     | { acao: 'finalizar' };
 
 /** Primeiro objeto JSON do texto (com ou sem cerca ```), validado; null se não houver ação reconhecível. */
@@ -183,10 +184,10 @@ export function lerAcao(t: string): AcaoOrq | null {
             const pipeline = linha(o.pipeline, 48);
             return pipeline ? { acao: 'rodar_pipeline', pipeline, entrada: linha(o.entrada, 2000), ...passo } : null;
         }
-        case 'consultar': {
+        case 'consultar': case 'propor': {
             const ferramenta = linha(o.ferramenta, 40);
             const args = o.args && typeof o.args === 'object' && !Array.isArray(o.args) ? o.args : {};
-            return /^[a-z_]{3,40}$/.test(ferramenta) ? { acao: 'consultar', ferramenta, args, ...passo } : null;
+            return /^[a-z_]{3,40}$/.test(ferramenta) ? { acao: o.acao, ferramenta, args, ...passo } : null;
         }
         case 'finalizar': return { acao: 'finalizar' };
         default: return null;
@@ -204,6 +205,8 @@ export function sistemaOrquestrador(a: {
     ler?: boolean; agentes?: ItemOrq[]; skills?: ItemOrq[]; pipelines?: ItemOrq[];
     /** Etapa 10: ferramentas de leitura dos módulos ligadas no perfil e ativas no órgão. */
     ferramentas?: Array<{ id: string; args: string; descricao: string }>;
+    /** Etapa 11: bloco das ações que a pessoa pode comandar (labAcoes.blocoAcoes). */
+    acoes?: string;
 }): string {
     const lista = (l: ItemOrq[]) => l.map((x) => `- ${x.id}: ${x.nome} — ${x.descricao}`).join('\n');
     const ler = a.acervo && a.ler !== false;
@@ -217,6 +220,7 @@ export function sistemaOrquestrador(a: {
         a.skills?.length ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
         a.pipelines?.length ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         a.ferramentas?.length ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
+        a.acoes || '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
         'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',

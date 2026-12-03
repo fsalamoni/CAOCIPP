@@ -24,6 +24,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, labConversa, mimeAcervo } from '@/services/laboratorioService';
 import { DocumentoDialog } from './Acervo';
+import Propostas from './Propostas';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -66,7 +67,7 @@ function Resposta({ texto, fontes, abrir }) {
     );
 }
 
-function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar }) {
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
     const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
@@ -101,6 +102,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar }) {
                         </ul>
                     </div>
                 )}
+                {!ativo && <Propostas orgId={orgId} conversa={conversa} turno={t} />}
                 {!ativo && (
                     <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                         {t.status === 'concluido' && (
@@ -182,6 +184,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [esforco, setEsforco] = useState('');
     const [perfil, setPerfil] = useState('');
     const [pipeline, setPipeline] = useState('');
+    const [modo, setModo] = useState('perguntar');
     const [ocupado, setOcupado] = useState('');
     const [filtro, setFiltro] = useState('');
     const [renomear, setRenomear] = useState(null);
@@ -226,7 +229,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
         if (!q || ocupado || ultimoAtivo) return;
         setOcupado('enviar');
         try {
-            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
             setTexto('');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
@@ -341,7 +344,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}
@@ -391,6 +394,13 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     <select id="assistente-pipeline" className={`${SEL} w-auto max-w-[14rem]`} value={pipelineAtual} onChange={(ev) => setPipeline(ev.target.value)} title={pipelinesDoPerfil.find((x) => x.id === pipelineAtual)?.descricao}>
                                         <option value="">{nomeIA}</option>
                                         {pipelinesDoPerfil.map((x) => <option key={x.id} value={x.id}>Pipeline: {x.nome}</option>)}
+                                    </select>
+                                </label>
+                            )}
+                            {e.acoes?.length > 0 && (
+                                <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200" title={`Ações que você pode pedir: ${e.acoes.map((a) => a.nome).join(', ')}`}>Ações
+                                    <select id="assistente-modo" className={`${SEL} w-auto`} value={modo} onChange={(ev) => setModo(ev.target.value)}>
+                                        {(e.modos || []).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
                                     </select>
                                 </label>
                             )}

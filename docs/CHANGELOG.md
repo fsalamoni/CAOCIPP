@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 11: o assistente age nos módulos
+- Painel Administrativo › Laboratório › Ações do assistente: por ação, ligar, permitir no modo automático e marcar quem
+  pode comandar (pessoas ou unidades). Tudo começa desligado.
+- No assistente: modos Perguntar antes, Planejar e Automático; cartão com a prévia (antes → depois) por registro,
+  aprovar, recusar e desfazer por 24 horas. Ações: atribuir, urgência, minuta, pendência, fase e tramitação no Processo
+  Eletrônico; preencher campos em Consultas, Expedientes e Parcerias.
+- Cada ato passa pela função da tela, com a pessoa, e fica no histórico como "Fulano (pelo assistente)". Irreversíveis
+  pedem confirmação expressa.
+- Banco: `labConfig.acoes`, `modo` e `propostas` no turno. Nenhuma regra nova, nenhuma migração.
+
 ### 03/12/2026 — Laboratório, etapa 10: ferramentas de leitura nos módulos
 - O orquestrador do assistente consulta ao vivo, só para ler, o Processo Eletrônico, o Fluxo Recursal, Consultas,
   Expedientes, Parcerias, Jurimetria, Panorama, o calendário, a estrutura e os modelos. Cada ferramenta é ligada no
