@@ -361,14 +361,16 @@ const nomeModelo = (modelos, e) => {
 function ConfigBuscaSentido({ organization, estado, recarregar }) {
     const vt = estado.vetores;
     const modelos = (estado.modelos || []).filter((m) => (m.capacidades || []).includes('embedding') || /embed/i.test(m.id));
-    const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido) };
+    const textos = (estado.modelos || []).filter((m) => (m.capacidades || ['texto']).includes('texto'));
+    const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido), reordenar: vt.reordenar ? `${vt.reordenar.provedor}::${vt.reordenar.modelo}` : '' };
     const [form, setForm] = useState(null);
     const [est, setEst] = useState(null);
     const [ocupado, setOcupado] = useState(false);
     const { processar, restantes } = useProcessarFila(organization.id, recarregar);
     const v = form || inicial;
+    const escolha = (x) => (x ? { provedor: x.split('::')[0], modelo: x.split('::').slice(1).join('::') } : null);
     const pedido = () => ({
-        modelo: v.modelo ? { provedor: v.modelo.split('::')[0], modelo: v.modelo.split('::').slice(1).join('::') } : null,
+        modelo: escolha(v.modelo), reordenar: escolha(v.reordenar),
         peso_palavras: Number(v.peso_palavras), peso_sentido: Number(v.peso_sentido),
     });
     const estimar = async () => {
@@ -411,6 +413,13 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
                     <Input id="busca-peso-sentido" type="number" min={0} max={10} step={0.5} className="mt-1 w-32" value={v.peso_sentido} onChange={(e) => setForm({ ...v, peso_sentido: e.target.value })} />
                 </label>
             </div>
+            <label className="block text-sm font-medium text-slate-900 dark:text-white">Reordenar os primeiros resultados
+                <select id="busca-reordenar" className={`${SEL} mt-1`} value={v.reordenar} onChange={(e) => { setForm({ ...v, reordenar: e.target.value }); setEst(null); }}>
+                    <option value="">Não reordenar</option>
+                    {textos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
+                </select>
+                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Um modelo de texto lê os 20 primeiros resultados e os põe em ordem de relevância. Melhora a busca e as respostas do assistente; custa uma chamada pequena por busca (prefira um modelo rápido).</span>
+            </label>
             {est && (
                 <div className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
                     <p className="text-slate-900 dark:text-white">{est.documentos ? <><strong>{est.documentos}</strong> documento(s) vão receber vetores do modelo. Custo estimado: <strong>{reais(est.estimativa_brl)}</strong>.</> : 'Nenhum documento precisa de vetores novos.'}</p>
