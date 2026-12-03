@@ -59,7 +59,7 @@ test('crítico, citações, fontes e exportação', () => {
     assert.deepEqual(A.citacoesUsadas('a [2] b [1] c [2] d [9] [x]', 3), [1, 2]);
     const fontes = [{ n: 1, doc_id: 'd', titulo: 'Parecer 1', pag_ini: 3, pag_fim: 4, trecho: 'trecho curto', rotulo: null }];
     const b = A.blocoFontes(fontes, { 1: 'leitura longa' }, [{ n: 1, nome: 'a.txt', texto: 'texto do anexo' }]);
-    assert.match(b, /\[1\] Parecer 1 \(p\. 3-4\)\nleitura longa/);
+    assert.match(b, /\[1\] Parecer 1 \(p\. 3-4\)\n<documento n="1" origem="acervo">\nleitura longa\n<\/documento>/);
     assert.match(b, /ANEXO 1 \(a\.txt\)/);
     assert.equal(A.tituloDaPergunta('x'.repeat(80)).length, 58);
     assert.equal(A.tituloDaPergunta('   '), 'Nova conversa');

@@ -14,6 +14,7 @@ exports.pacoteDeSkillMd = pacoteDeSkillMd;
 exports.pacoteDe = pacoteDe;
 exports.juntarPacote = juntarPacote;
 const labFerramentas_1 = require("./labFerramentas");
+const labSeguranca_1 = require("./labSeguranca");
 class InvalidoPerso extends Error {
 }
 exports.InvalidoPerso = InvalidoPerso;
@@ -175,6 +176,7 @@ function sistemaAgente(a, skills) {
     return [
         `Você é o AGENTE «${a.nome}», chamado pelo orquestrador do assistente do órgão. Faça só a tarefa pedida, em português do Brasil.`,
         'Use as FONTES numeradas quando houver e cite [N]. Não invente fontes.',
+        labSeguranca_1.REGRA_DADOS,
         `INSTRUÇÕES DO AGENTE:\n${a.instrucoes}`,
         ...skills.map(exports.blocoSkill),
     ].join('\n\n');
