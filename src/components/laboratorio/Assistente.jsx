@@ -120,10 +120,12 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                 {ativo && (
                     <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                        {t.status === 'na_fila' ? 'Na fila…' : 'Trabalhando…'} <span className="text-slate-500 dark:text-slate-400">acompanhe na trilha</span>
+                        {t.status === 'na_fila' ? 'Na fila…' : t.parcial ? 'Escrevendo…' : 'Trabalhando…'} <span className="text-slate-500 dark:text-slate-400">acompanhe na trilha</span>
                         {!leitura && <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={() => parar(t)}><Square className="h-3.5 w-3.5" aria-hidden /> Parar</Button>}
                     </div>
                 )}
+                {/* A3: o texto do redator aparece enquanto é escrito; a resposta final o substitui. */}
+                {ativo && t.parcial && <div className="mt-2 text-slate-800 dark:text-slate-100" aria-busy="true"><Resposta texto={t.parcial} fontes={fontes} abrir={abrir} /></div>}
                 {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
                 {MENSAGEM_STATUS[t.status] && <p className="text-sm text-slate-600 dark:text-slate-300">{MENSAGEM_STATUS[t.status]}{t.erro ? ` ${t.erro}` : ''}</p>}
                 {t.status === 'erro' && <Alert variant="destructive"><AlertDescription>{t.erro || 'Não foi possível responder.'}</AlertDescription></Alert>}

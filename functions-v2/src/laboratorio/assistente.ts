@@ -137,7 +137,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     // Etapa 14: turno de uma ação automática (conversa em nome da pessoa responsável).
     const au = turno.automacao as { id: string; exec: string; nome: string; modo: string; simular: boolean; teto_brl: number; max_itens: number } | undefined;
     const fechar = async (status: string, extra: Record<string, unknown>) => {
-        await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), ...extra });
+        await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), parcial: FieldValue.delete(), ...extra });
         await cRef.update({
             status_turno: null, atualizada_em: FieldValue.serverTimestamp(), custo_brl: FieldValue.increment(+custo.toFixed(6)),
             // Etapa 12: texto para "buscar nas conversas" (sem acento, minúsculo, até 30 mil caracteres).
@@ -194,11 +194,11 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         ]);
 
         const capacidades = new Map((await modelosDoOrgao(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
-        const chamarCom = async (lista: A.Escolha[], rotulo: string, finalidade: string, sistema: string, mensagens: Mensagem[], max_tokens: number, json = false): Promise<string> => {
+        const chamarCom = async (lista: A.Escolha[], rotulo: string, finalidade: string, sistema: string, mensagens: Mensagem[], max_tokens: number, json = false, aoVivo?: (parcial: string) => void): Promise<string> => {
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json });
+                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo });
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return r.texto;
@@ -626,7 +626,17 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill),
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
-        let resposta = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens)).trim();
+        // A3: o texto do redator aparece na tela enquanto é escrito (campo `parcial` do turno, gravado no máximo a cada
+        // 0,8 s; a resposta final o substitui). Um modelo reserva recomeça o texto do zero.
+        let ultimaGravacao = 0;
+        let gravando: Promise<unknown> = Promise.resolve();
+        const aoVivo = (parcial: string) => {
+            if (Date.now() - ultimaGravacao < 800) return;
+            ultimaGravacao = Date.now();
+            gravando = gravando.then(() => tRef.update({ parcial: parcial.slice(0, 60_000) })).catch(() => undefined);
+        };
+        let resposta = (await chamarCom(modelosDe('redator'), A.NOME_PAPEL.redator, 'assistente:redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens, false, aoVivo)).trim();
+        await gravando;
         if (!resposta) throw new ErroIA('O modelo devolveu uma resposta vazia.', false);
 
         // ---- Crítico

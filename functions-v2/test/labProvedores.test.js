@@ -164,6 +164,30 @@ test('A2: modo JSON pedido a quem aceita; recusa 400 repete sem ele e lembra', a
     assert.equal(JSON.parse(c.pedidos[0].init.body).response_format, undefined);
 });
 
+test('A3: resposta ao vivo em eventos (OpenAI e Anthropic), com uso no fim; resposta inteira segue valendo', async () => {
+    const sse = (linhas) => ({ buscar: async () => new Response(linhas.map((l) => `data: ${typeof l === 'string' ? l : JSON.stringify(l)}\n\n`).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } }) });
+    const vistos = [];
+    const op = sse([{ choices: [{ delta: { content: 'Olá, ' } }] }, { choices: [{ delta: { content: 'mundo' } }] }, { choices: [], usage: { prompt_tokens: 50, completion_tokens: 2, prompt_tokens_details: { cached_tokens: 20 } } }, '[DONE]']);
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const r = await ia.chamarTexto(d, { modelo: 'g', mensagens: [{ role: 'user', content: 'oi' }], aoVivo: (t) => vistos.push(t) }, op.buscar);
+    assert.deepEqual(vistos, ['Olá, ', 'Olá, mundo']);
+    assert.deepEqual([r.texto, r.tokens_entrada, r.tokens_cache_leitura, r.tokens_saida], ['Olá, mundo', 30, 20, 2]);
+    const an = sse([{ type: 'message_start', message: { usage: { input_tokens: 9, cache_read_input_tokens: 100 } } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'ok' } }, { type: 'message_delta', usage: { output_tokens: 1 } }]);
+    const ra = await ia.chamarTexto({ prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE }, { modelo: 'c', mensagens: [{ role: 'user', content: 'oi' }], aoVivo: () => undefined }, an.buscar);
+    assert.deepEqual([ra.texto, ra.tokens_entrada, ra.tokens_cache_leitura, ra.tokens_saida], ['ok', 9, 100, 1]);
+    // Erro no meio do fluxo da Anthropic vira ErroIA.
+    const er = sse([{ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]);
+    const e = await ia.chamarTexto({ prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE }, { modelo: 'c', mensagens: [], aoVivo: () => undefined }, er.buscar).catch((x) => x);
+    assert.ok(e instanceof ia.ErroIA && e.temporario);
+    // Provedor que ignora o stream e devolve JSON: funciona igual, sem chamar aoVivo.
+    const j = falso([{ corpo: { choices: [{ message: { content: 'inteira' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } }]);
+    let chamado = false;
+    const rj = await ia.chamarTexto(d, { modelo: 'h', mensagens: [{ role: 'user', content: 'oi' }], aoVivo: () => { chamado = true; } }, j.buscar);
+    assert.equal(rj.texto, 'inteira');
+    assert.equal(chamado, false);
+    assert.equal(JSON.parse(j.pedidos[0].init.body).stream, true);
+});
+
 test('erro do provedor: mensagem clara, temporário ou não, sem a chave', async () => {
     const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
     const e401 = await ia.chamarTexto(d, { modelo: 'm', mensagens: [] }, falso([{ status: 401, corpo: `Incorrect API key provided: ${CHAVE}` }]).buscar).catch((e) => e);

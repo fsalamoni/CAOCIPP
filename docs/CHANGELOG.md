@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A3: resposta ao vivo
+- O redator do assistente transmite a resposta: o texto aparece na conversa e no Agente na tela enquanto é escrito
+  (*Escrevendo…*), e a resposta final o substitui. Funciona com Anthropic, OpenAI e compatíveis; quem não transmite
+  segue como antes.
+- Docs: `LABORATORIO.md` 5.9. Testes: `labProvedores.test.js` (eventos OpenAI e Anthropic, erro no fluxo, provedor que
+  ignora o stream).
+
 ### 03/12/2026 — Laboratório, aprimoramento A2: modo JSON
 - Orquestrador, crítico e análise do acervo pedem saída JSON garantida aos provedores no formato OpenAI e compatíveis;
   quem recusa (erro 400) recebe o pedido de novo sem o modo e fica lembrado. Menos chamadas perdidas por JSON quebrado.

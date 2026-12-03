@@ -136,6 +136,8 @@ export interface Pedido extends PedidoBase {
     max_tokens?: number;
     /** A2: a resposta é um objeto JSON (orquestrador, análise do acervo): pede o modo JSON a quem aceita. */
     json?: boolean;
+    /** A3: recebe o texto acumulado enquanto o provedor responde (resposta ao vivo). */
+    aoVivo?: (parcial: string) => void;
 }
 
 /**
@@ -145,7 +147,7 @@ export interface Pedido extends PedidoBase {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
-    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json }, b), buscar);
+    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo }, b), buscar);
 }
 
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
@@ -276,7 +278,12 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         const ultima = corpo.messages?.[corpo.messages.length - 1]?.content;
         const sistema = String(corpo.messages?.find((m: any) => m.role === 'system')?.content || '');
         const pedido = Array.isArray(ultima) ? String(ultima.find((x: any) => x.type === 'text')?.text || '') : String(ultima || '');
-        const responder = (texto: string) => new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+        const usage = { prompt_tokens: 1000, completion_tokens: 500 };
+        // A3: com stream, responde em eventos (pedaços de 12 caracteres e o uso no fim), como os provedores.
+        const responder = (texto: string) => (corpo.stream
+            ? new Response([...(texto.match(/[\s\S]{1,12}/g) || []).map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
+                `data: ${JSON.stringify({ choices: [], usage })}\n\n`, 'data: [DONE]\n\n'].join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+            : new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 }));
         // Modelo "fora do ar" de propósito, para o e2e conferir a troca pelo modelo reserva.
         if (String(corpo.model || '').includes('fora-do-ar')) return new Response('indisponível', { status: 503 });
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
