@@ -1,3 +1,4 @@
+import { exigirDentroDaCota } from '../shared/cotas';
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'crypto';
@@ -364,6 +365,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 }
             } else arquivos.push({ nome: nomeArquivo, mime, buf });
 
+            // Etapa 15: cota da plataforma de documentos por órgão (conta os da lixeira e os de fontes internas).
+            await exigirDentroDaCota('lab_docs_por_orgao', (await docs.where('organization_id', '==', orgId).count().get()).data().count, arquivos.length, db);
             const criados: Array<{ id: string; titulo: string }> = [];
             const duplicados: Array<{ nome: string; existente: { id: string; titulo: string; na_lixeira: boolean } }> = [];
             for (const a of arquivos) {

@@ -32,6 +32,7 @@ const L = require("../shared/labAcoes");
 const acoes_1 = require("./acoes");
 const PJ = require("../shared/labProjetos");
 const projetos_1 = require("./projetos");
+const conversasOperacao_1 = require("./conversasOperacao");
 const K = require("../shared/labConectores");
 const AR = require("../shared/labArtefatos");
 const U = require("../shared/labAutomacoes");
@@ -942,6 +943,10 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         };
         if (p.action === 'memoria_orgao_obter' || p.action === 'memoria_orgao_salvar')
             return await (0, projetos_1.acoesProjetos)(await ctxProjetos(), p);
+        // ---- Etapa 15: retenção (quem configura), lixeira e compartilhamento das conversas.
+        const ctxConversas = { db, orgId, uid, nome, org, configurar };
+        if (p.action === 'retencao_obter' || p.action === 'retencao_salvar')
+            return await (0, conversasOperacao_1.acoesConversas)(ctxConversas, p);
         // Daqui em diante: usar o assistente.
         const impedimento = motivo || motivoUso(org, vinculo);
         if (impedimento)
@@ -951,13 +956,18 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             return deProjetos;
         /** Conversa da pessoa (dona) no órgão. */
         const conversa = async (id) => {
-            var _a, _b;
+            var _a, _b, _c;
             const cid = idValido(id);
             const s = cid ? await convs.doc(cid).get() : null;
             if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId || ((_b = s.data()) === null || _b === void 0 ? void 0 : _b.uid) !== uid)
                 throw new https_1.HttpsError('not-found', 'Conversa não encontrada.');
+            if ((_c = s.data()) === null || _c === void 0 ? void 0 : _c.lixeira_em)
+                throw new https_1.HttpsError('failed-precondition', 'Esta conversa está na lixeira. Restaure-a para continuar.');
             return { ref: s.ref, d: s.data() };
         };
+        const deConversas = await (0, conversasOperacao_1.acoesConversas)(ctxConversas, p);
+        if (deConversas !== undefined)
+            return deConversas;
         const nova = async (titulo, projeto = null) => {
             const ref = convs.doc();
             await ref.set({
@@ -968,11 +978,12 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         };
         if (p.action === 'listar') {
             const snap = await convs.where('organization_id', '==', orgId).where('uid', '==', uid)
-                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto').limit(300).get();
+                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto', 'lixeira_em', 'compartilhada_com').limit(300).get();
             // ponytail: até 300 conversas por pessoa, ordenadas aqui; paginação quando alguém passar disso.
             return {
-                conversas: snap.docs.map((c) => ({
+                conversas: snap.docs.filter((c) => !c.data().lixeira_em).map((c) => ({
                     id: c.id, titulo: c.data().titulo, fixada: !!c.data().fixada, turnos: c.data().turnos || 0,
+                    compartilhada_com: (c.data().compartilhada_com || []).map((x) => x.nome),
                     status_turno: c.data().status_turno || null, atualizada_em: iso(c.data().atualizada_em), projeto: c.data().projeto || null,
                     anexos: (c.data().anexos || []).map((a) => ({ id: a.id, nome: a.nome, mime: a.mime, tamanho: a.tamanho, imagem: !!a.imagem, caracteres: a.caracteres || 0 })),
                 })).sort((a, b) => Number(b.fixada) - Number(a.fixada) || String(b.atualizada_em).localeCompare(String(a.atualizada_em))),
@@ -992,8 +1003,11 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     throw new A.InvalidoAssistente(r.aviso.replace(': a conversa seguiu sem ele', ''));
                 projetoNovo = r.id;
             }
+            await (0, conversasOperacao_1.contarTurno)(db, orgId, uid);
             const c = p.conversa ? await conversa(p.conversa) : await nova(A.tituloDaPergunta(pergunta), projetoNovo);
             const turnoRef = c.ref.collection('turnos').doc();
+            // Etapa 15: a conferência das fontes valia para o que existia; pergunta nova desfaz o compartilhamento.
+            const descompartilhou = (c.d.leitores || []).length > 0;
             await db.runTransaction(async (tx) => {
                 const atual = (await tx.get(c.ref)).data();
                 if (ATIVOS.includes(atual.status_turno))
@@ -1002,9 +1016,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     pergunta, esforco, contexto: (0, labAgente_1.contextoLimpo)(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
                     criado_em: firestore_1.FieldValue.serverTimestamp(),
                 });
-                tx.update(c.ref, Object.assign({ status_turno: 'na_fila', turno_atual: turnoRef.id, turnos: firestore_1.FieldValue.increment(1), atualizada_em: firestore_1.FieldValue.serverTimestamp() }, (!atual.turnos && atual.titulo === 'Nova conversa' ? { titulo: A.tituloDaPergunta(pergunta) } : {})));
+                tx.update(c.ref, Object.assign(Object.assign({ status_turno: 'na_fila', turno_atual: turnoRef.id, turnos: firestore_1.FieldValue.increment(1), atualizada_em: firestore_1.FieldValue.serverTimestamp() }, (!atual.turnos && atual.titulo === 'Nova conversa' ? { titulo: A.tituloDaPergunta(pergunta) } : {})), (descompartilhou ? { leitores: [], compartilhada_com: [] } : {})));
             });
-            return { conversa: c.ref.id, turno: turnoRef.id };
+            return Object.assign({ conversa: c.ref.id, turno: turnoRef.id }, (descompartilhou ? { descompartilhada: true } : {}));
         }
         if (p.action === 'rodar') {
             const c = await conversa(p.conversa);
@@ -1127,8 +1141,8 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             const c = await conversa(p.conversa);
             if (ATIVOS.includes(c.d.status_turno))
                 throw new A.InvalidoAssistente('Pare a resposta em andamento antes de apagar.');
-            await (0, acervoDados_1.bucket)().deleteFiles({ prefix: `laboratorio/${orgId}/conversas/${c.ref.id}/` }).catch(() => undefined);
-            await db.recursiveDelete(c.ref);
+            // Etapa 15: vai à lixeira (30 dias) e deixa de estar compartilhada; apagar de vez é na lixeira.
+            await c.ref.update({ lixeira_em: firestore_1.FieldValue.serverTimestamp(), leitores: [], compartilhada_com: [] });
             return { success: true };
         }
         if (p.action === 'anexar') {
@@ -1161,8 +1175,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 texto_path = `${base}/texto.txt.gz`;
                 await (0, acervoDados_1.bucket)().file(texto_path).save((0, zlib_1.gzipSync)(Buffer.from(plano, 'utf8')), { resumable: false, contentType: 'application/gzip' });
             }
-            const anexo = { id, nome: nomeArq, mime, tamanho: buf.length, imagem, caracteres, texto_path, original_path: `${base}/original` };
-            await c.ref.update({ anexos: firestore_1.FieldValue.arrayUnion(anexo), atualizada_em: firestore_1.FieldValue.serverTimestamp() });
+            // Etapa 15: `em` e `anexo_mais_antigo` para a rotina de retenção apagar o anexo aos 30 dias.
+            const anexo = { id, nome: nomeArq, mime, tamanho: buf.length, imagem, caracteres, texto_path, original_path: `${base}/original`, em: new Date().toISOString() };
+            await c.ref.update(Object.assign({ anexos: firestore_1.FieldValue.arrayUnion(anexo), atualizada_em: firestore_1.FieldValue.serverTimestamp() }, (c.d.anexo_mais_antigo ? {} : { anexo_mais_antigo: new Date() })));
             return { conversa: c.ref.id, anexo: { id, nome: nomeArq, mime, tamanho: buf.length, imagem, caracteres, cortado: caracteres > MAX_ANEXO_CHARS } };
         }
         if (p.action === 'anexo_remover') {

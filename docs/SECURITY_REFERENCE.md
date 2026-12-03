@@ -748,6 +748,14 @@ experiência em vez de falhar visivelmente.
   alteram arquivos pedem aprovação da dona (política por computador). Parada de emergência do órgão e da plataforma
   barra tudo no servidor (e o conector recebe `pausa`). Limite: o conector roda com o usuário do sistema da pessoa; a
   proteção depende das pastas que ela autoriza.
+- **Etapa 15 (operação):** conversa compartilhada só com membro ativo que tem `laboratorio_usar` e vê cada fonte citada
+  (acervo pelo `leitorDoAcervo` dela; registro de módulo pelo `abrirRegistro` com o vínculo dela; fonte de lista ou painel
+  impede); a regra de `labConversas` e subcoleções libera leitura a `leitores` (membro ativo), escrita continua só das
+  Functions; pergunta nova da dona e a lixeira limpam `leitores`. Retenção só com `configure_laboratorio`. Painel de
+  operação, RIPD e exclusão de dados só super-admin; exclusão só de órgão excluído ou com o módulo desligado, com o nome
+  digitado e auditoria de gravidade alta. O painel e o RIPD trazem números e nomes, nunca conteúdo. Excluir órgão apaga
+  as chaves de IA (`labChaves/{org}__*`). Falha ao decifrar chave vira ocorrência de segurança (sem o dado). Cota diária
+  de perguntas por pessoa (transação em `labUsoMensal`).
 - **Etapa 13 (conectores e artefatos):** conectores só de leitura, desligados por padrão, configurados só com
   `configure_laboratorio`; chaves cifradas em `labChaves/{org}__conector_{id}` (a tela recebe só os 4 últimos caracteres;
   o fim nunca vem da tela). Toda chamada externa passa por `buscarSeguro` (`laboratorio/conectores.ts`): só https, sem

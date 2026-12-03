@@ -106,7 +106,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
     return (
         <>
             <Tabs defaultValue="agentes">
-                <TabsList>
+                <TabsList className="h-auto flex-wrap">
                     {Object.entries(TIPOS).map(([k, T]) => <TabsTrigger key={k} value={k}>{T.plural} ({perso[k].length})</TabsTrigger>)}
                 </TabsList>
                 {Object.keys(TIPOS).map((k) => <TabsContent key={k} value={k}>{lista(k)}</TabsContent>)}

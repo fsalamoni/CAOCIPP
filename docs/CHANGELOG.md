@@ -5,6 +5,22 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 15: operação
+- Administração da plataforma › Laboratório › *Operação*: uso e custo por órgão e mês (chave do órgão e chave da
+  plataforma, orçamentos, chamadas, pessoas, documentos, conversas, retenção), saúde dos modelos (24 h ou 7 dias),
+  *Baixar resumo do RIPD* (Markdown montado da configuração) e *Apagar dados* de órgão excluído ou com o módulo desligado.
+- Excluir um órgão remove as chaves de IA dele e desliga automações e computadores; os dados do Laboratório ficam para
+  exportar ou apagar. A exportação do órgão passa a levar as coleções do Laboratório.
+- Cotas novas: documentos no acervo por órgão, orçamento mensal máximo e perguntas ao assistente por pessoa por dia.
+  Ocorrências novas: modelo que falha, orçamento que chega a 100% e chave que não pôde ser decifrada.
+- Assistente: *Lixeira* (30 dias, restaurar ou apagar de vez), *Compartilhar…* só de leitura com colegas que veem
+  todas as fontes citadas, lista *Compartilhadas comigo*; uma pergunta nova tira o compartilhamento.
+- Painel Administrativo › Laboratório › *Memória e retenção*: por quantos dias guardar as conversas (30 a 1.825). Rotina
+  diária `laboratorioRetencao`.
+- Correções: aviso do Laboratório no sino abre o Laboratório (antes ia para Expedientes); a tabela do painel e as abas do
+  editor de agentes não fazem mais a página rolar de lado no celular.
+- Docs: `LABORATORIO.md` 6.18. Testes: `labOperacao.test.js`, regras (conversa compartilhada), e2e `e2e-laboratorio-operacao.mjs`.
+
 ### 03/12/2026 — Laboratório, etapa 14: ações automáticas, scripts e Conector de PC
 - Nova aba *Painel Administrativo › Laboratório › Automação*: ações automáticas (pedido fixo ao assistente por agenda, por
   registro novo ou pelo botão), sempre com uma pessoa responsável, modos *Só propor* / *Executar as reversíveis* /

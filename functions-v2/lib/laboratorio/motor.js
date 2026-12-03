@@ -10,6 +10,7 @@ exports.modelosDoOrgao = modelosDoOrgao;
 exports.escolher = escolher;
 exports.executarIA = executarIA;
 exports.executarEmbedding = executarEmbedding;
+const ocorrencias_1 = require("../platform/ocorrencias");
 const firestore_1 = require("firebase-admin/firestore");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
@@ -155,6 +156,12 @@ async function porta(db, p, chamar, buscar) {
             tokens_entrada: 0, tokens_saida: 0, custo_usd: 0, custo_brl: 0, ms: 0,
             erro: (0, labProvedores_1.semChave)(e instanceof Error ? e.message : String(e), dest.chave), em: firestore_1.FieldValue.serverTimestamp(),
         });
+        // Etapa 15: falha do provedor vira ocorrência (baixa; repetida, sobe de gravidade e avisa).
+        await (0, ocorrencias_1.registrarOcorrencia)({
+            chave: `laboratorio:modelo:${prov.id}:${p.modelo}`, categoria: 'rotinas', gravidade: 'baixa',
+            titulo: `Laboratório: ${prov.nome}, modelo ${p.modelo}, respondeu com erro`,
+            detalhe: (0, labProvedores_1.semChave)(e instanceof Error ? e.message : String(e), dest.chave).slice(0, 500),
+        });
         throw e;
     }
     const usd = (0, labProvedores_1.custoUsd)(modelo, r.tokens_entrada, r.tokens_saida);
@@ -167,6 +174,14 @@ async function porta(db, p, chamar, buscar) {
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)
         await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
+    // Etapa 15: orçamento esgotado vira ocorrência (a da plataforma é dinheiro da plataforma: gravidade alta).
+    if (avisos.includes(100)) {
+        await (0, ocorrencias_1.registrarOcorrencia)({
+            chave: `laboratorio:orcamento:${fonte}:${p.orgId}:${mes}`, categoria: 'custos', gravidade: fonte === 'plataforma' ? 'alta' : 'media',
+            titulo: `Laboratório: ${fonte === 'plataforma' ? 'o orçamento da chave da plataforma' : 'o orçamento do órgão'} se esgotou em ${mes}`,
+            detalhe: `Órgão ${p.orgId}. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`,
+        });
+    }
     return Object.assign(Object.assign({}, r), { custo_brl: brl, fonte });
 }
 async function registrarNoMes(db, ref, a) {

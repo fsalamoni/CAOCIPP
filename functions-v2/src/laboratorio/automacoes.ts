@@ -237,6 +237,13 @@ export async function disparar(db: Db, aRef: admin.firestore.DocumentReference, 
             return falhaExec(db, aRef, execRef, a, `O script «${s.nome}» falhou: ${e.message}`);
         }
     }
+    // Etapa 15: a execução conta como pergunta da responsável (cota da plataforma por pessoa por dia).
+    try {
+        const { contarTurno } = await import('./conversasOperacao');
+        await contarTurno(db, a.organization_id, a.responsavel);
+    } catch (e) {
+        return falhaExec(db, aRef, execRef, a, (e as Error).message);
+    }
     const t = await criarTurno(db, aRef, a, execRef.id, simular, ctx, gat);
     return { exec: execRef.id, ...t, status: 'rodando' };
 }

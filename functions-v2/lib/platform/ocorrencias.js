@@ -130,6 +130,7 @@ exports.ACOES_AUDITADAS = {
     PLATFORM_ORG_SUSPENDED: { gravidade: 'media', titulo: 'Um órgão foi suspenso' },
     PLATFORM_USER_BLOCKED: { gravidade: 'media', titulo: 'Uma pessoa foi bloqueada na plataforma' },
     PLATFORM_MAINTENANCE_ON: { gravidade: 'media', titulo: 'O modo de manutenção foi ligado' },
+    PLATFORM_LABORATORIO_DADOS_EXCLUIDOS: { gravidade: 'alta', titulo: 'Os dados do Laboratório de um órgão foram apagados' },
 };
 const iso = (v) => ((v === null || v === void 0 ? void 0 : v.toDate) ? v.toDate().toISOString() : null);
 /** Painel de ocorrências (só super-admin): listar, reconhecer, resolver e testar o aviso. */

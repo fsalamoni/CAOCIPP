@@ -21,6 +21,7 @@ import { ConfigAgente } from './ConfigAgente';
 import { ConfigPerso } from './ConfigPerso';
 import { ConfigAcoes } from './ConfigAcoes';
 import { ConfigMemoria } from './Projetos';
+import { ConfigRetencao } from './ConversasExtras';
 import { ConfigConectores } from './ConfigConectores';
 import { ConfigAutomacao } from './ConfigAutomacao';
 
@@ -230,7 +231,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
                 <TabsTrigger value="assistente">Assistente</TabsTrigger>
                 <TabsTrigger value="perso">Agentes e skills</TabsTrigger>
                 <TabsTrigger value="acoes">Ações do assistente</TabsTrigger>
-                <TabsTrigger value="memoria">Memória</TabsTrigger>
+                <TabsTrigger value="memoria">Memória e retenção</TabsTrigger>
                 <TabsTrigger value="conectores">Conectores</TabsTrigger>
                 <TabsTrigger value="automacao">Automação</TabsTrigger>
                 <TabsTrigger value="agente">Agente na tela</TabsTrigger>
@@ -245,7 +246,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="fontes">{acervoLigado ? <ConfigFontes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar as fontes internas.</p>}</TabsContent>
             <TabsContent value="perso">{assistenteLigado ? <ConfigPerso organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para criar agentes, skills e pipelines.</p>}</TabsContent>
             <TabsContent value="acoes">{assistenteLigado ? <ConfigAcoes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar as ações do assistente.</p>}</TabsContent>
-            <TabsContent value="memoria">{assistenteLigado ? <ConfigMemoria organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar a memória do assistente.</p>}</TabsContent>
+            <TabsContent value="memoria">{assistenteLigado ? <div className="space-y-6"><ConfigMemoria organization={organization} /><ConfigRetencao orgId={organization.id} /></div> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar a memória do assistente.</p>}</TabsContent>
             <TabsContent value="conectores">{assistenteLigado ? <ConfigConectores organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar os conectores.</p>}</TabsContent>
             <TabsContent value="automacao">{assistenteLigado ? <ConfigAutomacao organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para configurar ações automáticas, scripts e o Conector de PC.</p>}</TabsContent>
             <TabsContent value="agente">{q.data?.agente ? <ConfigAgente organization={organization} estado={q.data} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo, o Assistente e o Agente na tela na aba Módulo para configurar o personagem.</p>}</TabsContent>

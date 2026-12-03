@@ -1,3 +1,4 @@
+import { lerCota } from '../shared/cotas';
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -173,6 +174,9 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
 
         if (p.action === 'salvar_orcamento') {
             const orcamento = limparOrcamento(p.orcamento || {});
+            // Etapa 15: teto da plataforma para o orçamento mensal que o órgão define.
+            const teto = await lerCota('lab_orcamento_max_brl', db);
+            if (Number(orcamento.mensal_brl) > teto) throw new Invalido(`O orçamento mensal passa do teto da plataforma (R$ ${teto.toLocaleString('pt-BR')}). Para mais, fale com a administração do SIGO.`);
             await db.collection(COL.config).doc(orgId).set({ orcamento: { ...orcamento, por: nome, em: FieldValue.serverTimestamp() } }, { merge: true });
             await auditar('LABORATORIO_ORCAMENTO', orcamento as unknown as Record<string, unknown>);
             return { success: true };

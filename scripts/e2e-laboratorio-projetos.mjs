@@ -227,7 +227,7 @@ try {
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await entrar(p2, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
-    await p2.getByRole('tab', { name: 'Memória', exact: true }).click();
+    await p2.getByRole('tab', { name: 'Memória e retenção', exact: true }).click();
     await p2.locator('#memoria-orgao-salvar').waitFor();
     await p2.getByRole('textbox', { name: 'Novo item da memória' }).fill('Use o timbrado institucional.');
     await p2.getByRole('button', { name: 'Adicionar' }).click();

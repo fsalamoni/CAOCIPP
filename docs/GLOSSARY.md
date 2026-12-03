@@ -421,6 +421,15 @@ Pedido fixo ao assistente que roda por agenda, quando entra um registro novo ou 
 ### Script (Laboratório)
 Sequência de passos simples, sem código, para buscar dados num site (script de web, no servidor) ou organizar arquivos no computador da pessoa (script de PC). Quem escreve faz o rascunho; quem configura publica.
 
+### Retenção (Laboratório)
+Por quantos dias uma conversa parada do assistente fica guardada antes de ser apagada sozinha (30 a 1.825, definida por órgão). A lixeira de conversas guarda 30 dias.
+
+### Conversa compartilhada (Laboratório)
+Conversa do assistente que a dona deixou um colega ler, sem perguntar nem agir. Só vale com quem vê todas as fontes citadas e acaba quando a dona faz uma pergunta nova.
+
+### Resumo do RIPD (Laboratório)
+Texto que o super-admin baixa com os dados tratados, para onde vão, a retenção e os controles do Laboratório, para o encarregado de dados completar no Relatório de Impacto à Proteção de Dados.
+
 ### Conector de PC (Laboratório)
 Programa que a pessoa roda no próprio computador para executar scripts de PC só nas pastas que autorizou, com aprovação para alterar arquivos e desfazer.
 

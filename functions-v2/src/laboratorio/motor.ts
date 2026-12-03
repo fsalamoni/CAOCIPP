@@ -1,3 +1,4 @@
+import { registrarOcorrencia } from '../platform/ocorrencias';
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { hasOrgPermission } from '../shared/permissions';
@@ -173,6 +174,12 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
             tokens_entrada: 0, tokens_saida: 0, custo_usd: 0, custo_brl: 0, ms: 0,
             erro: semChave(e instanceof Error ? e.message : String(e), dest.chave), em: FieldValue.serverTimestamp(),
         });
+        // Etapa 15: falha do provedor vira ocorrência (baixa; repetida, sobe de gravidade e avisa).
+        await registrarOcorrencia({
+            chave: `laboratorio:modelo:${prov.id}:${p.modelo}`, categoria: 'rotinas', gravidade: 'baixa',
+            titulo: `Laboratório: ${prov.nome}, modelo ${p.modelo}, respondeu com erro`,
+            detalhe: semChave(e instanceof Error ? e.message : String(e), dest.chave).slice(0, 500),
+        });
         throw e;
     }
     const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida);
@@ -184,6 +191,14 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
     });
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });
     if (avisos.length) await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
+    // Etapa 15: orçamento esgotado vira ocorrência (a da plataforma é dinheiro da plataforma: gravidade alta).
+    if (avisos.includes(100)) {
+        await registrarOcorrencia({
+            chave: `laboratorio:orcamento:${fonte}:${p.orgId}:${mes}`, categoria: 'custos', gravidade: fonte === 'plataforma' ? 'alta' : 'media',
+            titulo: `Laboratório: ${fonte === 'plataforma' ? 'o orçamento da chave da plataforma' : 'o orçamento do órgão'} se esgotou em ${mes}`,
+            detalhe: `Órgão ${p.orgId}. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`,
+        });
+    }
     return { ...r, custo_brl: brl, fonte };
 }
 

@@ -236,3 +236,12 @@ export const laboratorioFilaAcervo = onSchedule(
         await limparTrechos(db, Date.now() + 60_000);
     }),
 );
+
+/** Etapa 15: retenção (conversas, lixeira, anexos e registro de uso), uma vez por dia de madrugada. */
+export const laboratorioRetencao = onSchedule(
+    { schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: REGION, timeoutSeconds: 540, memory: '512MiB' },
+    comRegistro('laboratorioRetencao', async () => {
+        const { aplicarRetencao } = require('./conversasOperacao') as typeof import('./conversasOperacao');
+        console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 8 * 60_000)));
+    }),
+);

@@ -159,6 +159,7 @@ export const ACOES_AUDITADAS: Record<string, { gravidade: Gravidade; titulo: str
     PLATFORM_ORG_SUSPENDED: { gravidade: 'media', titulo: 'Um órgão foi suspenso' },
     PLATFORM_USER_BLOCKED: { gravidade: 'media', titulo: 'Uma pessoa foi bloqueada na plataforma' },
     PLATFORM_MAINTENANCE_ON: { gravidade: 'media', titulo: 'O modo de manutenção foi ligado' },
+    PLATFORM_LABORATORIO_DADOS_EXCLUIDOS: { gravidade: 'alta', titulo: 'Os dados do Laboratório de um órgão foram apagados' },
 };
 
 const iso = (v: any) => (v?.toDate ? v.toDate().toISOString() : null);
