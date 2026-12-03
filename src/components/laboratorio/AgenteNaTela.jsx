@@ -1,0 +1,216 @@
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bot, EyeOff, Loader2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useLabEstado } from './comum';
+import { limparContextoTela, useContextoTela } from '@/lib/contextoTela';
+import { createPageUrl } from '@/utils';
+
+const Assistente = lazy(() => import('./Assistente'));
+
+/** Lados do personagem por tamanho (px). Iguais a TAMANHOS em functions-v2/src/shared/labAgente.ts. */
+export const TAMANHOS = { p: 56, m: 80, g: 128 };
+const FORMA = { circulo: 'rounded-full', quadrado: 'rounded-2xl', gota: 'rounded-[50%_50%_50%_12%]', livre: '' };
+const ATIVOS = ['na_fila', 'rodando'];
+
+// Preferências desta pessoa neste navegador (só conveniência; nada some se o navegador limpar).
+const chave = (uid, orgId, k) => `sigo:agente:${k}:${uid}:${orgId}`;
+const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } };
+const gravar = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento: segue sem lembrar */ } };
+export const agenteEscondido = (uid, orgId) => ler(chave(uid, orgId, 'escondido'), false) === true;
+export const mostrarAgente = (uid, orgId, mostrar) => { gravar(chave(uid, orgId, 'escondido'), mostrar ? null : true); window.dispatchEvent(new Event('sigo-agente')); };
+
+/** Na página do Assistente: traz de volta o personagem que a pessoa escondeu. */
+export function MostrarAgenteEscondido({ orgId, uid }) {
+    const [escondido, setEscondido] = useState(() => agenteEscondido(uid, orgId));
+    useEffect(() => {
+        const f = () => setEscondido(agenteEscondido(uid, orgId));
+        window.addEventListener('sigo-agente', f);
+        return () => window.removeEventListener('sigo-agente', f);
+    }, [uid, orgId]);
+    if (!escondido) return null;
+    return (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            Você escondeu o agente na tela neste navegador.
+            <Button size="sm" variant="outline" onClick={() => { mostrarAgente(uid, orgId, true); setEscondido(false); }}>Mostrar o agente</Button>
+        </p>
+    );
+}
+
+/** Imagem do personagem para a situação do turno (com a principal e o ícone como reserva). */
+function imagemDe(agente, situacao) {
+    const im = agente.imagens || {};
+    return im[situacao] || im.principal || null;
+}
+
+/** Só o personagem (usado também na prévia do Painel Administrativo). */
+export function Personagem({ agente, situacao = 'ocioso', nome, className = '' }) {
+    const lado = TAMANHOS[agente.tamanho] || 80;
+    const img = imagemDe(agente, situacao);
+    const livre = agente.formato === 'livre';
+    const mexe = agente.animacao && situacao === 'pensando' ? 'motion-safe:animate-bounce' : '';
+    return (
+        <span className={`relative inline-flex items-center justify-center overflow-hidden ${FORMA[agente.formato] || ''} ${livre ? '' : 'shadow-lg ring-2 ring-white dark:ring-slate-900'} ${mexe} ${className}`}
+            style={{ width: lado, height: lado, background: livre ? 'transparent' : agente.cor }}>
+            {img
+                ? <img src={img} alt="" className={`h-full w-full ${livre ? 'object-contain' : 'object-cover'}`} draggable={false} />
+                : <Bot className="text-white" style={{ width: lado * 0.5, height: lado * 0.5, color: livre ? agente.cor : '#fff' }} aria-hidden />}
+            {!img && situacao === 'pensando' && <Loader2 className="absolute bottom-1 right-1 h-4 w-4 animate-spin text-white" aria-hidden />}
+            <span className="sr-only">{nome}</span>
+        </span>
+    );
+}
+
+/**
+ * Agente na tela (docs/LABORATORIO.md, etapa 8): personagem flutuante que abre o
+ * assistente num painel por cima da página, com o registro aberto como contexto.
+ * Aparece com o Laboratório, o Assistente e o Agente ligados no órgão, a atribuição
+ * "Usar o assistente" e a página escolhida pelo administrador. Alt+L abre e fecha.
+ */
+export default function AgenteNaTela({ organization, uid, pagina }) {
+    const orgId = organization.id;
+    const navigate = useNavigate();
+    const estado = useLabEstado(orgId);
+    const agente = estado.data?.agente;
+    const nomeIA = estado.data?.nome_assistente || 'Assistente';
+    const contextoTela = useContextoTela();
+    const [aberto, setAberto] = useState(false);
+    const [escondido, setEscondido] = useState(() => agenteEscondido(uid, orgId));
+    const [conversa, setConversa] = useState(() => ler(chave(uid, orgId, 'conversa'), null));
+    const [situacao, setSituacao] = useState('ocioso');
+    const [semContexto, setSemContexto] = useState(null); // id do registro que a pessoa tirou do contexto
+    const [balao, setBalao] = useState(false);
+    const [caixa, setCaixa] = useState(() => ler(chave(uid, orgId, 'caixa'), null));
+    const botao = useRef(null);
+    const painel = useRef(null);
+
+    useEffect(() => {
+        const f = () => setEscondido(agenteEscondido(uid, orgId));
+        window.addEventListener('sigo-agente', f);
+        return () => window.removeEventListener('sigo-agente', f);
+    }, [uid, orgId]);
+
+    // O contexto é o último registro aberto NESTA página: trocar de página limpa.
+    useEffect(() => () => limparContextoTela(), [pagina]);
+
+    const aparece = !!agente && (agente.paginas === 'todas' || agente.paginas.includes(pagina));
+
+    // Balão de saudação: sempre, uma vez por dia ou nunca.
+    useEffect(() => {
+        if (!aparece || escondido || !agente.balao.texto || agente.balao.quando === 'nunca') return;
+        const hoje = new Date().toISOString().slice(0, 10);
+        const k = chave(uid, orgId, 'balao');
+        if (agente.balao.quando === 'dia' && ler(k, '') === hoje) return;
+        gravar(k, hoje);
+        setBalao(true);
+        const t = setTimeout(() => setBalao(false), 12_000);
+        return () => clearTimeout(t);
+    }, [aparece, escondido, agente?.balao?.texto, agente?.balao?.quando]);
+
+    const alternar = useCallback(() => { setBalao(false); setAberto((a) => !a); }, []);
+    // Fechado, o painel não acompanha o turno: o personagem volta a ocioso (a resposta segue no servidor).
+    const fechar = useCallback(() => { setAberto(false); setSituacao('ocioso'); setTimeout(() => botao.current?.focus(), 0); }, []);
+
+    useEffect(() => {
+        if (!aparece) return undefined;
+        const tecla = (ev) => {
+            if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'l' || ev.key === 'L')) { ev.preventDefault(); alternar(); }
+        };
+        window.addEventListener('keydown', tecla);
+        return () => window.removeEventListener('keydown', tecla);
+    }, [aparece, alternar]);
+
+    useEffect(() => { if (aberto) setTimeout(() => painel.current?.querySelector('#assistente-pergunta')?.focus(), 50); }, [aberto]);
+
+    // Turno terminou: mostra "concluído" uns segundos e volta a ocioso.
+    const aoStatus = useCallback((st) => {
+        if (ATIVOS.includes(st)) setSituacao('pensando');
+        else if (st === 'erro') setSituacao('erro');
+        else if (st === 'concluido') setSituacao((s) => (s === 'pensando' ? 'concluido' : s === 'concluido' ? s : 'ocioso'));
+        else setSituacao('ocioso');
+    }, []);
+    useEffect(() => {
+        if (situacao !== 'concluido') return undefined;
+        const t = setTimeout(() => setSituacao('ocioso'), 6000);
+        return () => clearTimeout(t);
+    }, [situacao]);
+
+    // Arrastar pelo cabeçalho; o tamanho muda pelo canto (resize do navegador). Lembra os dois.
+    const arrastar = (ev) => {
+        if (ev.button !== 0 || ev.target.closest('button,select,input,textarea')) return;
+        const r = painel.current.getBoundingClientRect();
+        const dx = ev.clientX - r.left; const dy = ev.clientY - r.top;
+        const mover = (e) => setCaixa((c) => ({
+            ...(c || {}), w: r.width, h: r.height,
+            x: Math.min(Math.max(0, e.clientX - dx), window.innerWidth - 120), y: Math.min(Math.max(0, e.clientY - dy), window.innerHeight - 48),
+        }));
+        const soltar = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); };
+        window.addEventListener('pointermove', mover);
+        window.addEventListener('pointerup', soltar);
+    };
+    useEffect(() => { if (caixa) gravar(chave(uid, orgId, 'caixa'), caixa); }, [caixa]);
+    useEffect(() => {
+        if (!aberto || !painel.current || typeof ResizeObserver === 'undefined') return undefined;
+        const ro = new ResizeObserver(([e]) => {
+            const { width: w, height: h } = e.target.getBoundingClientRect();
+            setCaixa((c) => (c && Math.abs((c.w || 0) - w) < 2 && Math.abs((c.h || 0) - h) < 2 ? c : { ...(c || {}), w, h }));
+        });
+        ro.observe(painel.current);
+        return () => ro.disconnect();
+    }, [aberto]);
+
+    if (!aparece) return null;
+    const lado = TAMANHOS[agente.tamanho] || 80;
+    const esquerda = agente.posicao === 'esquerda';
+    const lateral = esquerda ? { left: 24 } : { right: 24 };
+    const contexto = contextoTela && contextoTela.id !== semContexto ? contextoTela : null;
+    const abrirCheia = (id) => {
+        setAberto(false);
+        navigate(`${createPageUrl('Organization')}?id=${encodeURIComponent(orgId)}&tab=laboratorio${id ? `&conversa=${encodeURIComponent(id)}` : ''}`);
+    };
+    const escolherConversa = (id) => { setConversa(id); gravar(chave(uid, orgId, 'conversa'), id); };
+    const esconder = () => { mostrarAgente(uid, orgId, false); setAberto(false); };
+    const largura = Math.min(Math.max(caixa?.w || 420, 320), window.innerWidth - 16);
+    const altura = Math.min(Math.max(caixa?.h || 600, 360), window.innerHeight - 16);
+    const pos = caixa?.x !== undefined
+        ? { left: Math.min(caixa.x, window.innerWidth - largura - 8), top: Math.min(caixa.y, window.innerHeight - altura - 8) }
+        : { ...lateral, bottom: lado + 40 };
+
+    return (
+        <>
+            {!escondido && !aberto && (
+                <div className="fixed z-40 flex flex-col items-end gap-2" style={{ ...lateral, bottom: 24, alignItems: esquerda ? 'flex-start' : 'flex-end' }}>
+                    {balao && (
+                        <div role="status" className="relative max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 pr-7 text-sm text-slate-800 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                            {agente.balao.texto}
+                            <button type="button" className="absolute right-1 top-1 rounded p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Fechar o balão" onClick={() => setBalao(false)}><X className="h-3.5 w-3.5" /></button>
+                        </div>
+                    )}
+                    <button ref={botao} type="button" onClick={alternar} title={`${nomeIA} (Alt+L)`} aria-label={`Abrir ${nomeIA} (Alt+L)`} aria-haspopup="dialog" aria-expanded={aberto}
+                        className="rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400" data-agente>
+                        <Personagem agente={agente} situacao={situacao} nome={nomeIA} />
+                    </button>
+                </div>
+            )}
+            {aberto && (
+                <div ref={painel} role="dialog" aria-modal="false" aria-label={nomeIA} data-agente-painel
+                    onKeyDown={(ev) => { if (ev.key === 'Escape' && painel.current?.contains(ev.target)) { ev.stopPropagation(); fechar(); } }}
+                    className="fixed z-50 flex resize flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                    style={{ ...pos, width: largura, height: altura, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }}>
+                    <div className="flex cursor-move select-none items-center gap-2 px-3 py-2 text-white" style={{ background: agente.cor }} onPointerDown={arrastar}>
+                        <Personagem agente={{ ...agente, tamanho: 'p', animacao: false }} situacao={situacao} nome="" className="!h-7 !w-7 !ring-0 !shadow-none" />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{nomeIA}</span>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title="Esconder o personagem (volta em Laboratório › Assistente)" aria-label="Esconder o personagem" onClick={esconder}><EyeOff className="h-4 w-4" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title="Fechar (Esc)" aria-label="Fechar" onClick={fechar}><X className="h-4 w-4" /></Button>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        <Suspense fallback={<div role="status" className="flex items-center gap-2 p-4 text-sm text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>}>
+                            <Assistente organization={organization} compacto conversaInicial={conversa} aoConversa={escolherConversa}
+                                contexto={contexto} tirarContexto={() => setSemContexto(contextoTela?.id || null)} aoStatus={aoStatus} abrirCheia={abrirCheia} />
+                        </Suspense>
+                    </div>
+                </div>
+            )}
+        </>
+    );
+}

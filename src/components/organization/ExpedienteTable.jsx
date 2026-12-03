@@ -33,6 +33,7 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip";
 import { SearchX, FileX2 } from 'lucide-react';
+import { useMarcarContextoTela } from '@/lib/contextoTela';
 
 export default function ExpedienteTable({
   expedientes,
@@ -89,6 +90,7 @@ export default function ExpedienteTable({
   const [isAniversarianteFilter, setIsAniversarianteFilter] = useState(false);
   const [selectedExpediente, setSelectedExpediente] = useState(null);
   useAbrirDaUrl({ lista: expedientes, colecao: 'expedientes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedExpediente });
+  useMarcarContextoTela('expedientes', selectedExpediente?.id, selectedExpediente ? `Expediente ${selectedExpediente.expediente_number || ''}`.trim() : '');
 
   // Ações em massa (flag `bulk_actions`): IDs selecionados na página atual.
   const [selectedIds, setSelectedIds] = useState(() => new Set());

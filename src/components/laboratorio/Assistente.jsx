@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 import {
-    Bot, Check, Circle, Copy, Download, FileText, Loader2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
+    Bot, Check, Circle, Copy, Download, Eye, FileText, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
     Plus, Send, Square, ThumbsDown, ThumbsUp, Trash2, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
@@ -109,7 +109,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar }) {
                                 <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
                             </>
                         )}
-                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => verTrilha(t.id)}>Ver trilha</Button>
+                        {verTrilha && <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => verTrilha(t.id)}>Ver trilha</Button>}
                         <span className="ml-auto">{reais(t.custo_brl)}{t.ms ? ` · ${Math.round(t.ms / 1000)} s` : ''}</span>
                     </div>
                 )}
@@ -162,12 +162,19 @@ function Trilha({ conversa, turno, fechar }) {
     );
 }
 
-export default function Assistente({ organization }) {
+/**
+ * Assistente do Laboratório. Na página (completo): conversas, chat e trilha.
+ * No Agente na tela (`compacto`): só o chat, com a conversa escolhida numa lista,
+ * o selo do contexto da tela e o botão de tela cheia (`abrirCheia`).
+ */
+export default function Assistente({ organization, compacto = false, conversaInicial = null, aoConversa, contexto = null, tirarContexto, aoStatus, abrirCheia }) {
     const orgId = organization.id;
     const qc = useQueryClient();
     const estado = useQuery({ queryKey: ['lab-assist-estado', orgId], queryFn: () => labConversa(orgId, 'estado'), retry: false, staleTime: 60_000 });
     const lista = useQuery({ queryKey: ['lab-conversas', orgId], queryFn: () => labConversa(orgId, 'listar'), retry: false, enabled: !!estado.data?.disponivel && !!estado.data?.pode?.usar });
-    const [sel, setSel] = useState(null);
+    const [sel, setSelLocal] = useState(conversaInicial);
+    const setSel = (id) => { setSelLocal(id); aoConversa?.(id); };
+    useEffect(() => { if (conversaInicial) setSelLocal(conversaInicial); }, [conversaInicial]);
     const [trilhaDe, setTrilhaDe] = useState(null);
     const [trilhaAberta, setTrilhaAberta] = useState(true);
     const [texto, setTexto] = useState('');
@@ -188,6 +195,7 @@ export default function Assistente({ organization }) {
     const ultimoAtivo = !!ultimo && ATIVOS.includes(ultimo.status);
     useEffect(() => { if (ultimo && !ultimoAtivo) recarregar(); }, [ultimo?.id, ultimoAtivo]);
     useEffect(() => { fimConversa.current?.scrollIntoView({ block: 'end' }); }, [turnos.itens.length, ultimo?.status]);
+    useEffect(() => { aoStatus?.(ultimo?.status || null); }, [ultimo?.status]);
 
     const conversas = lista.data?.conversas || [];
     const atual = conversas.find((c) => c.id === sel) || null;
@@ -207,7 +215,7 @@ export default function Assistente({ organization }) {
         if (!q || ocupado || ultimoAtivo) return;
         setOcupado('enviar');
         try {
-            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual });
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
             setTexto('');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
@@ -250,15 +258,15 @@ export default function Assistente({ organization }) {
     };
 
     return (
-        <div className="space-y-3">
+        <div className={compacto ? 'flex h-full min-h-0 flex-col' : 'space-y-3'}>
             {!e.pronto && (
                 <Alert><AlertDescription>
                     {nomeIA} ainda não foi configurado: falta escolher os modelos do orquestrador e do redator{e.pode.configurar ? ' em Painel Administrativo › Laboratório › Assistente' : '. Peça a quem configura o Laboratório'}.
                 </AlertDescription></Alert>
             )}
-            <div className={`grid gap-3 lg:h-[72vh] ${trilhaAberta ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+            <div className={compacto ? 'flex min-h-0 flex-1 flex-col' : `grid gap-3 lg:h-[72vh] ${trilhaAberta ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
                 {/* Conversas */}
-                <nav aria-label="Conversas" className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                {!compacto && <nav aria-label="Conversas" className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                     <Button className="gap-1.5" onClick={() => { setSel(null); setTrilhaDe(null); }}><Plus className="h-4 w-4" aria-hidden /> Nova conversa</Button>
                     <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" />
                     <ul className="min-h-0 max-h-60 flex-1 space-y-1 overflow-y-auto lg:max-h-none">
@@ -287,15 +295,25 @@ export default function Assistente({ organization }) {
                             </li>
                         ))}
                     </ul>
-                </nav>
+                </nav>}
 
                 {/* Conversa */}
-                <section aria-label={atual ? `Conversa: ${atual.titulo}` : 'Nova conversa'} className="flex min-h-[28rem] flex-col rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
-                    <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
+                <section aria-label={atual ? `Conversa: ${atual.titulo}` : 'Nova conversa'} className={compacto ? 'flex min-h-0 flex-1 flex-col bg-slate-50 dark:bg-slate-950' : 'flex min-h-[28rem] flex-col rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'}>
+                    {compacto ? (
+                        <div className="flex items-center gap-1.5 border-b border-slate-200 px-2 py-1.5 dark:border-slate-700">
+                            <label htmlFor="agente-conversa" className="sr-only">Conversa</label>
+                            <select id="agente-conversa" className={`${SEL} h-8 min-w-0 flex-1 py-0 text-sm`} value={sel || ''} onChange={(ev) => { setSel(ev.target.value || null); setTrilhaDe(null); }}>
+                                <option value="">Nova conversa</option>
+                                {conversas.map((c) => <option key={c.id} value={c.id}>{c.titulo}</option>)}
+                            </select>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Nova conversa" title="Nova conversa" onClick={() => { setSel(null); setTrilhaDe(null); }}><Plus className="h-4 w-4" /></Button>
+                            {abrirCheia && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Abrir em tela cheia (com a trilha)" title="Abrir em tela cheia (com a trilha)" onClick={() => abrirCheia(sel)}><Maximize2 className="h-4 w-4" /></Button>}
+                        </div>
+                    ) : <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
                         <Bot className="h-5 w-5 text-indigo-600 dark:text-indigo-300" aria-hidden />
                         <h3 className="truncate font-semibold text-slate-900 dark:text-white">{atual ? atual.titulo : nomeIA}</h3>
                         {!trilhaAberta && <Button size="sm" variant="ghost" className="ml-auto gap-1.5" onClick={() => setTrilhaAberta(true)}><PanelRightOpen className="h-4 w-4" aria-hidden /> Trilha</Button>}
-                    </div>
+                    </div>}
                     <div className="min-h-0 flex-1 overflow-y-auto p-4">
                         {!sel || (!turnos.carregando && !turnos.itens.length) ? (
                             <div className="mx-auto max-w-xl space-y-4 py-6 text-center">
@@ -312,7 +330,7 @@ export default function Assistente({ organization }) {
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={setFonteAberta} verTrilha={(id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={setFonteAberta} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}
@@ -328,8 +346,16 @@ export default function Assistente({ organization }) {
                                 ))}
                             </ul>
                         )}
+                        {contexto && (
+                            <p className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200">
+                                <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-2 pr-1 dark:border-indigo-800 dark:bg-indigo-950" data-contexto>
+                                    <Eye className="h-3 w-3 shrink-0" aria-hidden /> <span className="truncate">Contexto: {contexto.rotulo}</span>
+                                    {tirarContexto && <button type="button" className="rounded-full p-0.5 hover:bg-indigo-100 dark:hover:bg-indigo-900" aria-label="Não usar a tela aberta nesta pergunta" onClick={tirarContexto}><X className="h-3 w-3" /></button>}
+                                </span>
+                            </p>
+                        )}
                         <label htmlFor="assistente-pergunta" className="sr-only">Pergunta para {nomeIA}</label>
-                        <Textarea id="assistente-pergunta" rows={3} value={texto} maxLength={8000} placeholder={`Pergunte a ${nomeIA}… (Enter envia, Shift+Enter quebra a linha)`}
+                        <Textarea id="assistente-pergunta" rows={compacto ? 2 : 3} value={texto} maxLength={8000} placeholder={`Pergunte a ${nomeIA}… (Enter envia, Shift+Enter quebra a linha)`}
                             onChange={(ev) => setTexto(ev.target.value)}
                             onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); enviar(texto); } }} />
                         <div className="flex flex-wrap items-center gap-2">
@@ -350,7 +376,7 @@ export default function Assistente({ organization }) {
                     </form>
                 </section>
 
-                {trilhaAberta && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
+                {!compacto && trilhaAberta && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
             </div>
 
             <Dialog open={!!renomear} onOpenChange={(o) => !o && setRenomear(null)}>

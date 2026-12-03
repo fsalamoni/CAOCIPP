@@ -10,6 +10,7 @@ import {
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
 import { lerConfig } from './motor';
 import { configAssistente, pronto } from '../shared/labAssistente';
+import { InvalidoAgente, agenteDe, agenteLimpo } from '../shared/labAgente';
 
 /**
  * laboratorioConfig — liga, desliga e mostra o estado do Laboratório no órgão
@@ -20,11 +21,14 @@ import { configAssistente, pronto } from '../shared/labAssistente';
  *  - ligar:      exige `configure_laboratorio`, a plataforma permitir e o aceite do termo na versão atual.
  *  - desligar:   esconde as telas; nada é apagado.
  *  - submodulos: liga/desliga Acervo, Assistente e Agente na tela (este exige o Assistente).
+ *  - agente_salvar: aparência do Agente na tela (`labConfig/{org}.agente_tela`); imagens
+ *    reduzidas no servidor para WebP de até 256 px.
  */
 
 interface Pedido {
     organizationId?: string;
-    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos';
+    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar';
+    agente?: Record<string, unknown>;
     aceite_versao?: number;
     submodulos?: Record<string, unknown>;
 }
@@ -75,6 +79,9 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             motivo: bloqueio,
             situacao: plataforma.situacao,
             pode_configurar: podeConfigurar,
+            // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
+            agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
+            nome_assistente: configAssistente(labDoc.data()?.assistente).identidade.nome,
             termo: { versao: TERMO_VERSAO, texto: TERMO_TEXTO },
             aceite: org.laboratorio?.aceite ? {
                 versao: org.laboratorio.aceite.versao,
@@ -124,6 +131,36 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         });
         await auditar('LABORATORIO_SUBMODULOS', { acervo: prox.acervo.ativo, assistente: prox.assistente.ativo, agente_tela: prox.agente_tela.ativo });
         return { success: true, laboratorio: prox };
+    }
+
+    if (p.action === 'agente_salvar') {
+        let limpo;
+        try { limpo = agenteLimpo(p.agente); } catch (e) {
+            if (e instanceof InvalidoAgente) throw new HttpsError('invalid-argument', e.message);
+            throw e;
+        }
+        const labRef = db.collection('labConfig').doc(orgId);
+        const imagens: Record<string, string> = { ...agenteDe((await labRef.get()).data()?.agente_tela).imagens };
+        for (const k of limpo.tirar) delete imagens[k];
+        if (Object.keys(limpo.novas).length) {
+            const sharp = require('sharp') as typeof import('sharp').default;
+            for (const [k, buf] of Object.entries(limpo.novas)) {
+                let saida: Buffer;
+                try {
+                    saida = await sharp(buf, { limitInputPixels: 4096 * 4096 }).rotate()
+                        .resize(256, 256, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+                } catch {
+                    throw new HttpsError('invalid-argument', 'Não foi possível ler a imagem. Envie outro arquivo PNG, JPEG ou WebP.');
+                }
+                imagens[k] = `data:image/webp;base64,${saida.toString('base64')}`;
+            }
+        }
+        const agente = { ...limpo.agente, imagens };
+        // update() de caminho inteiro: troca o mapa todo (imagens tiradas somem de fato).
+        await labRef.set({}, { merge: true });
+        await labRef.update({ agente_tela: { ...agente, atualizado_em: FieldValue.serverTimestamp(), atualizado_por: nome } });
+        await auditar('LABORATORIO_AGENTE_SALVO', { formato: agente.formato, imagens: Object.keys(imagens) });
+        return { success: true, agente: agenteDe(agente) };
     }
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');
