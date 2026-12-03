@@ -2,6 +2,7 @@
 // Configuração como DADOS (nunca código): o órgão cria sem programar; ferramentas novas
 // só entram por PR. Regras puras, testadas em test/labPerso.test.js.
 import { lerNotaAgente, type Escolha } from './labAssistente';
+import { regrasDe, type Regra } from './labChecagem';
 import { GRUPOS, NOME_GRUPO } from './labFerramentas';
 import { REGRA_DADOS } from './labSeguranca';
 
@@ -22,7 +23,8 @@ export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
 export const LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
 
 export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean }
-export interface Skill { id: string; nome: string; descricao: string; instrucoes: string; modelo_saida: string; referencias: string[]; ativo: boolean }
+/** D1: `checagem` = regras sem IA conferidas na peça quando a skill está em uso (shared/labChecagem.ts). */
+export interface Skill { id: string; nome: string; descricao: string; instrucoes: string; modelo_saida: string; referencias: string[]; ativo: boolean; checagem: Regra[] }
 /** C3: condição do passo — roda sempre, ou conforme a saída de um passo anterior (sem custo: nada vai à IA para decidir). */
 export const TIPOS_CONDICAO = ['sempre', 'contem', 'nao_contem', 'confianca_baixa'] as const;
 export type TipoCondicao = typeof TIPOS_CONDICAO[number];
@@ -31,7 +33,8 @@ export const NOME_CONDICAO: Record<TipoCondicao, string> = {
 };
 export interface Condicao { tipo: TipoCondicao; passo: string; texto: string }
 export interface Passo { id: string; titulo: string; agente: string; instrucao: string; buscar: string; paralelo: boolean; se: Condicao }
-export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean; revisar: boolean }
+/** D1: `skill` = skill da peça final (vai ao redator dos passos e traz a checagem); vazia = nenhuma. */
+export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean; revisar: boolean; skill: string }
 /** C6: `unidades` e `pessoas` dizem quem vê o perfil (vazias = todos do órgão). */
 export interface Perfil { id: string; nome: string; descricao: string; agentes: string[]; skills: string[]; pipelines: string[]; ferramentas: Ferramenta[]; padrao: boolean; unidades: string[]; pessoas: string[] }
 export interface Perso { agentes: Agente[]; skills: Skill[]; pipelines: Pipeline[]; perfis: Perfil[] }
@@ -69,12 +72,12 @@ export function persoDe(s: any): Perso {
         id: idDe(k?.id, linha(k?.nome, 60), u.s), nome: linha(k?.nome, 60), descricao: linha(k?.descricao, 300), instrucoes: texto(k?.instrucoes, 8000),
         modelo_saida: texto(k?.modelo_saida, 4000),
         referencias: [...new Set((Array.isArray(k?.referencias) ? k.referencias : []).map(String).filter((x: string) => /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, LIMITES.referencias) as string[],
-        ativo: k?.ativo !== false,
+        ativo: k?.ativo !== false, checagem: regrasDe(k?.checagem),
     }));
     const pipelines = (Array.isArray(s?.pipelines) ? s.pipelines : []).slice(0, LIMITES.pipelines).map((p: any): Pipeline => {
         const up = new Set<string>();
         return {
-            id: idDe(p?.id, linha(p?.nome, 60), u.p), nome: linha(p?.nome, 60), descricao: linha(p?.descricao, 300), ativo: p?.ativo !== false, revisar: p?.revisar === true,
+            id: idDe(p?.id, linha(p?.nome, 60), u.p), nome: linha(p?.nome, 60), descricao: linha(p?.descricao, 300), ativo: p?.ativo !== false, revisar: p?.revisar === true, skill: ID_RE.test(String(p?.skill || '')) ? String(p.skill) : '',
             passos: (Array.isArray(p?.passos) ? p.passos : []).slice(0, LIMITES.passos).map((x: any, i: number): Passo => ({
                 id: idDe(x?.id, `passo-${i + 1}`, up), titulo: linha(x?.titulo, 80) || `Passo ${i + 1}`, agente: String(x?.agente || 'redator'),
                 instrucao: texto(x?.instrucao, 3000), buscar: linha(x?.buscar, 300), paralelo: i > 0 && x?.paralelo === true,
@@ -122,10 +125,12 @@ export function persoLimpa(pedido: any, modelos: Set<string> | null): Perso {
         if (!s.descricao) throw new InvalidoPerso(`Skill "${s.nome}": diga quando usar.`);
         if (!s.instrucoes) throw new InvalidoPerso(`Skill "${s.nome}": escreva as instruções.`);
         if (modelos === null) s.referencias = [];
+        for (const r of s.checagem) if (/[<>{}]/.test(r.texto)) throw new InvalidoPerso(`Skill "${s.nome}": use só texto nas regras de checagem.`);
     }
     for (const x of p.pipelines) {
         nomeOk('Pipeline', x.nome);
         if (!x.passos.length) throw new InvalidoPerso(`Pipeline "${x.nome}": inclua ao menos um passo.`);
+        if (x.skill && !skills.has(x.skill)) x.skill = '';
         for (const passo of x.passos) {
             if (!(AGENTES_BASE as readonly string[]).includes(passo.agente) && !agentes.has(passo.agente)) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escolha um agente que exista.`);
             if (!passo.instrucao) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escreva a instrução do passo.`);
@@ -349,7 +354,7 @@ export function juntarPacote(atual: Perso, pacote: any, opcoes: { ligar?: boolea
     const ativo = opcoes.ligar === true;
     novo.agentes.forEach((a) => { a.skills = a.skills.map((s) => ms[s] || s); a.modelos = []; a.ativo = ativo; });
     novo.skills.forEach((s) => { s.referencias = []; s.ativo = ativo; });
-    novo.pipelines.forEach((x) => { x.ativo = ativo; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
+    novo.pipelines.forEach((x) => { x.ativo = ativo; x.skill = ms[x.skill] || x.skill; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
     novo.perfis.forEach((f) => { f.padrao = false; f.unidades = []; f.pessoas = []; f.agentes = f.agentes.map((a) => ma[a] || a); f.skills = f.skills.map((s) => ms[s] || s); f.pipelines = f.pipelines.map((x) => mp[x] || x); });
     const perso = {
         agentes: [...atual.agentes, ...novo.agentes], skills: [...atual.skills, ...novo.skills],

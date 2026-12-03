@@ -43,6 +43,10 @@ B5, otimização automática das instruções com teto em reais, **no ar** (seç
 **Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
 com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30); C4, avaliação do roteamento, **no ar** (seção 6.31); C5, matriz com o OWASP para aplicações agênticas, **no ar** (seção 6.32); C6, perfis por lotação ou pessoa, **no ar** (seção 6.33).
 
+**Aprimoramentos, rodada 4** (03/12/2026, D1 a D3, o que veio do Lexio, do Cofrito e de repositórios de skills jurídicas):
+D1, checagem da peça sem IA e skill da peça final no pipeline (seção 6.34); D2, biblioteca do SIGO versão 2 (seção 6.35);
+D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.36).
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -1303,16 +1307,16 @@ instruções) não entram na matriz.
 
 ### 6.28 Biblioteca do SIGO: kits prontos (aprimoramento C1)
 
-O SIGO traz, no código (`shared/labBibliotecaSigo.ts`, versão 1), agentes, skills, pipelines e perfis prontos para o
+O SIGO traz, no código (`shared/labBibliotecaSigo.ts`, versão 2 desde a rodada 4, seção 6.35), agentes, skills, pipelines e perfis prontos para o
 trabalho do Ministério Público. Aparecem para todo órgão em *Agentes e skills*, antes dos itens da biblioteca da
 plataforma; os ids começam por `sigo-` e têm prioridade sobre um item da plataforma com o mesmo id.
 
 | Tipo | Itens |
 |---|---|
-| Agentes (10) | Triagem e plano; Analista de fatos; Fundamentação jurídica; Prazos e providências; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Revisor; Proteção de dados; Linguagem simples |
-| Skills (16) | Parecer; Despacho; Ofício; Recomendação; Portaria de inquérito civil; Notificação; Resumo executivo; Linha do tempo; Checklist de contratação; Checklist de parceria; Matriz de improbidade; Minuta de ANPC; Relatório de diligência; Anonimização; Linguagem simples; Resposta ao cidadão |
-| Pipelines (6) | Parecer completo (pesquisa, fatos e fundamentação em paralelo, minuta, revisão); Análise de contratação; Análise de parceria ou convênio; Instauração de inquérito civil; Improbidade e ANPC; Resposta ao cidadão |
-| Perfis (kits, 4) | Geral; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC |
+| Agentes (14) | Triagem e plano; Analista de fatos; Fundamentação jurídica; Prazos e providências; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Questões jurídicas; Contraditório (advogado do diabo); Verificador de citações; Planejador da peça; Revisor; Proteção de dados; Linguagem simples |
+| Skills (21) | Parecer; Despacho; Ofício; Recomendação; Portaria de inquérito civil; Notificação; Resumo executivo; Linha do tempo; Checklist de contratação; Checklist de parceria; Matriz de improbidade; Minuta de ANPC; Relatório de diligência; Ação civil pública; Termo de ajustamento de conduta; Promoção de arquivamento; Recurso ou contrarrazões; Embargos de declaração; Anonimização; Linguagem simples; Resposta ao cidadão |
+| Pipelines (10) | Parecer completo (pesquisa, fatos e fundamentação em paralelo, minuta, revisão); Análise de contratação; Análise de parceria ou convênio; Instauração de inquérito civil; Improbidade e ANPC; Ação civil pública; Termo de ajustamento de conduta; Promoção de arquivamento; Recurso ou contrarrazões; Resposta ao cidadão |
+| Perfis (kits, 5) | Geral; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Tutela coletiva |
 
 - **Regras comuns dos agentes:** só o que está nas fontes, com [N]; norma fora das fontes só com "(conferir vigência e
   redação)"; nunca inventar número, data, valor, nome ou jurisprudência; separar fato de alegação; devolver síntese
@@ -1412,6 +1416,68 @@ resolução do CNMP sobre IA até 03/12/2026; quando houver, ela entra como item
   trilha. Ação automática segue a pessoa responsável; a avaliação, quem a roda.
 - A conferência é no servidor, a cada pergunta (unidades ativas em que a pessoa é membro). Pacote e biblioteca levam o
   perfil sem unidades e pessoas, que são do órgão.
+
+### 6.34 Checagem da peça sem IA e skill da peça final (aprimoramento D1)
+
+Ideia do Lexio (as "quality rules" de cada tipo de peça): regras simples, conferidas por código, sem chamada à IA.
+
+- **Regras de checagem** (skill, editor *Regras de checagem*, até 15): *Deve ter* ou *Não pode ter* um texto, com o
+  motivo. Vários termos aceitos separados por "|" (basta um); a comparação ignora acentos e maiúsculas. Só texto: o
+  servidor recusa `<`, `>`, `{` e `}`. Exemplo da skill Ação civil pública: deve ter "7.347", "art. 129|artigo 129",
+  "DOS FATOS", "DOS PEDIDOS|DO PEDIDO", "valor da causa".
+- **Leis revogadas:** em toda checagem, citar a Lei 8.666/1993, a Lei 10.520/2002 ou a Lei 12.462/2011 gera **aviso**
+  (não falha), porque ainda valem para contratos regidos por elas (`REVOGADAS` em `shared/labChecagem.ts`).
+- **Quando roda:** na resposta final que usou skills com regras, e na saída de um pipeline. O resultado entra na trilha
+  como conferência ("Checagem da peça: tudo certo." ou "falta X (motivo) [skill Nome]"). Falha junta-se aos motivos da
+  reescrita: no pipeline com *Revisão final*, e no orquestrador quando o crítico está ligado; o redator reescreve uma vez
+  e a peça é checada de novo. Sem crítico nem revisão final, a falha só aparece na trilha.
+- **Skill da peça final** (pipeline, campo opcional): a skill entra no passo do redator (estrutura, modelo de saída) e
+  as regras dela são checadas na saída. Pacote e biblioteca levam a ligação; instalar um pipeline da biblioteca traz a
+  skill junto.
+
+**Limites:** é conferência de presença de texto, não de mérito (achar "7.347" não prova que a lei foi bem aplicada). A
+skill exportada em SKILL.md (padrão aberto) não leva as regras de checagem, que são do SIGO.
+
+### 6.35 Biblioteca do SIGO versão 2 (aprimoramento D2)
+
+Fontes pesquisadas em 03/12/2026 e o que entrou de cada uma (o texto foi reescrito para o MP e para o SIGO; nada foi
+copiado como está):
+
+| Fonte | O que entrou |
+|---|---|
+| Lexio (agentes da v3 e módulos por tipo de peça) | agentes Questões jurídicas, Contraditório, Verificador de citações e Planejador da peça; estrutura das peças de ação civil pública e recursos; regras de checagem (D1); supervisor (D3) |
+| Cofrito (orquestrador, crítico de 4 eixos, pesquisa) | já era a base do Laboratório (orquestrador, crítico, conferência); nada novo |
+| claude-for-legal (Anthropic, Apache-2.0) | convenções das skills: "Esta skill não faz" e "Próximos passos" ao fim; linha do tempo com relevância 🔴🟡⚪, versões divergentes marcadas sem escolher uma, lacunas e prazos que correm |
+| Outras coleções de skills jurídicas (awesome-legal-skills, claude-legal-skill, advogado-especialista) | conferidas; o que tinham de útil (revisão de contrato, estrutura de peça) já estava coberto |
+
+Itens novos (ids `sigo-`):
+
+- **Agentes (4):** Questões jurídicas (preliminares primeiro: atribuição, legitimidade, competência, prescrição; depois
+  mérito, com prejudicialidade); Contraditório (simula a defesa: fraqueza, risco processual, contra-argumento, reforço;
+  as 3 vulnerabilidades mais graves); Verificador de citações (lei, precedente e doutrina; troca o duvidoso por linguagem
+  prudente; não acrescenta citação); Planejador da peça (seções e linha de raciocínio premissa, desenvolvimento,
+  aplicação e conclusão).
+- **Skills (5) com regras de checagem:** Ação civil pública; Termo de ajustamento de conduta; Promoção de arquivamento
+  (remessa ao Conselho Superior); Recurso ou contrarrazões (prazo em dobro do MP); Embargos de declaração. A Linha do
+  tempo foi refeita (relevância, divergências, lacunas) e o Parecer ganhou checagem de ementa e conclusão.
+- **Pipelines (4), todos com revisão final e skill da peça:** Ação civil pública (questões; fatos; fundamentação;
+  contraditório e citações em paralelo; plano; inicial); TAC; Promoção de arquivamento; Recurso ou contrarrazões. Os
+  pipelines de parecer e de inquérito civil passaram a ter skill da peça (Parecer; Portaria de inquérito civil).
+- **Perfil (kit) Tutela coletiva**, e o kit Geral ganhou Questões jurídicas e Verificador de citações.
+
+Órgão que já instalou um kit fica com a cópia que tem (seção 6.28); os itens novos aparecem para instalar.
+
+**Ficou de fora:** as 18 áreas do Lexio fora da atuação do CAOCIPP (penal, trabalho, família etc.); a entrevista inicial
+de perfil do claude-for-legal (o SIGO já tem perfis e memória do órgão); integração entre agentes de sistemas diferentes
+(A2A). Os textos citam normas pela matéria e pedem conferência de vigência e redação; não substituem a revisão de quem
+assina.
+
+### 6.36 Nova tentativa no modelo reserva (aprimoramento D3)
+
+Ideia do supervisor do Lexio, sem chamada extra para decidir: quando um agente responde **fora do contrato de saída**
+(sem CONFIANÇA, seção 6.29) e tem um segundo modelo na lista, o sistema avisa na trilha ("a resposta veio fora do
+formato; tentando de novo com o modelo reserva") e chama o reserva uma vez. Fica a resposta do reserva se ela vier no
+formato; senão, a primeira. Custa uma chamada a mais só nesse caso; agente com um modelo só segue como antes.
 
 ## 7. Piloto
 

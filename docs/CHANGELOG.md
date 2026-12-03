@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, rodada 4: o que veio do Lexio, do Cofrito e de skills jurídicas
+- D1: skills com regras de checagem conferidas sem IA (deve ter, não pode ter) e aviso de lei revogada; pipeline com
+  skill da peça final; falha da checagem leva à reescrita quando há revisão final ou crítico.
+- D2: biblioteca do SIGO versão 2: agentes Questões jurídicas, Contraditório, Verificador de citações e Planejador da
+  peça; peças de ação civil pública, TAC, promoção de arquivamento, recurso e embargos; 4 pipelines; kit Tutela coletiva.
+- D3: agente que responde fora do formato tenta de novo, uma vez, no modelo reserva.
+
 ### 03/12/2026 — Laboratório, aprimoramento C6: perfis por lotação ou pessoa
 - O perfil do assistente pode valer só para algumas unidades ou pessoas; o padrão continua para todos e quem não vê o
   perfil pedido cai no padrão, com aviso.

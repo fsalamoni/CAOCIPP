@@ -26,6 +26,7 @@ const extrair_1 = require("./extrair");
 const labAgente_1 = require("../shared/labAgente");
 const labFontes_1 = require("../shared/labFontes");
 const P = require("../shared/labPerso");
+const CK = require("../shared/labChecagem");
 const BS = require("../shared/labBibliotecaSigo");
 const F = require("../shared/labFerramentas");
 const ferramentas_1 = require("./ferramentas");
@@ -480,8 +481,20 @@ async function executarTurno(db, convId, turnoId, ate) {
             const sks = perso.skills.filter((k) => k.ativo && ag.skills.includes(k.id));
             // C2: contexto isolado — o agente recebe a tarefa, o pedido e as fontes, sem as notas dos outros agentes (o que
             // ele precisar de outro passo vem na tarefa); devolve no contrato de saída, e a trilha mostra a confiança.
-            const texto = (await chamarCom(ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos)}` }], 1500)).trim().slice(0, 6000);
-            const nota = A.lerNotaAgente(texto);
+            const lista = ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador;
+            const msgs = [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos)}` }];
+            let texto = (await chamarCom(lista, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500)).trim().slice(0, 6000);
+            let nota = A.lerNotaAgente(texto);
+            // D3 (supervisor, como no Lexio): saída fora do contrato com reserva configurada → uma nova tentativa no modelo reserva.
+            if (!nota.confianca && lista.length > 1 && !(await parou())) {
+                await ev('agente', `Agente ${ag.nome}: a resposta veio fora do formato; tentando de novo com o modelo reserva.`);
+                const outra = (await chamarCom(lista.slice(1), `Agente ${ag.nome} (reserva)`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500)).trim().slice(0, 6000);
+                const n2 = A.lerNotaAgente(outra);
+                if (outra && (n2.confianca || !texto)) {
+                    texto = outra;
+                    nota = n2;
+                }
+            }
             if (nota.confianca)
                 await ev('agente', `Agente ${ag.nome}: confiança ${A.NOME_CONFIANCA[nota.confianca]}${nota.lacunas.length ? `; lacunas: ${nota.lacunas.join('; ').slice(0, 200)}` : ''}.`);
             return texto;
@@ -510,6 +523,12 @@ async function executarTurno(db, convId, turnoId, ate) {
         const rodarPipeline = async (pl, entrada) => {
             rota.add(pl.id);
             await ev('pipeline', `Pipeline ${pl.nome}: ${pl.passos.length} passo(s).`);
+            // D1: a skill da peça final vai ao redator dos passos (e traz a checagem dela).
+            const skPl = pl.skill ? R.skills.find((k) => k.id === pl.skill) : undefined;
+            if (skPl && !skillsEmUso.includes(skPl)) {
+                skillsEmUso.push(skPl);
+                await carregarSkill(skPl);
+            }
             const saidas = {};
             let ultima = '';
             for (const grupo of P.gruposDePassos(pl.passos)) {
@@ -770,6 +789,15 @@ async function executarTurno(db, convId, turnoId, ate) {
             await ev('conferencia', CF.resumoConferencia(c));
             return c;
         };
+        // ---- D1: checagem da peça sem IA (regras das skills em uso e normas revogadas).
+        const checarPeca = async (r) => {
+            if (!skillsEmUso.some((k) => k.checagem.length) && !CK.checar(r, []).avisos.length)
+                return null;
+            const c = CK.checar(r, skillsEmUso);
+            await ev('conferencia', CK.resumoChecagem(c));
+            return c;
+        };
+        const motivosChecagem = (c) => [...((c === null || c === void 0 ? void 0 : c.falhas.length) ? [`checagem da peça: ${c.falhas.join('; ')}`] : []), ...((c === null || c === void 0 ? void 0 : c.avisos.length) ? [`confira: ${c.avisos.join('; ')}`] : [])];
         // Pipeline escolhido pela pessoa: roda a receita direto, sem orquestrador nem redator (C3: com revisão final, se ligada).
         if (turno.pipeline) {
             const pl = R.pipelines.find((x) => x.id === turno.pipeline);
@@ -788,6 +816,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             // C3: revisão final do pipeline rodado direto — conferência das citações (como o órgão configurou) e crítico;
             // abaixo da nota mínima ou com citação a conferir, o redator reescreve uma vez.
             let conferenciaP = null;
+            let checagemP = await checarPeca(resposta);
             if (pl.revisar && !(await parou())) {
                 await ev('critica', `Revisão final do pipeline ${pl.nome}.`);
                 conferenciaP = await conferirTexto(resposta, true);
@@ -797,13 +826,14 @@ async function executarTurno(db, convId, turnoId, ate) {
                     await ev('aviso', 'O crítico não deu uma nota legível; mantive a saída do pipeline.');
                 else
                     await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
-                const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferenciaP)}`] : [])];
-                if ((nota && nota.nota < cfg.nota_minima) || (conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length)) {
+                const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferenciaP)}`] : []), ...motivosChecagem(checagemP)];
+                if ((nota && nota.nota < cfg.nota_minima) || (conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) || (checagemP === null || checagemP === void 0 ? void 0 : checagemP.falhas.length)) {
                     const nova = (await chamar('redator', [A.sistemaRedator(cfg.identidade), blocoMem].filter(Boolean).join('\n\n'), [{ role: 'user', content: `${baseP}\n\nRASCUNHO DO PIPELINE:\n${resposta}\n\nREESCREVA mantendo a estrutura e corrigindo: ${motivos.join('; ') || 'fidelidade às fontes'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".` }], esf.max_tokens)).trim();
                     if (nova) {
                         resposta = nova;
                         await ev('critica', 'Saída do pipeline reescrita com as observações da revisão.');
                         conferenciaP = await conferirTexto(resposta, true);
+                        checagemP = await checarPeca(resposta);
                     }
                 }
             }
@@ -992,6 +1022,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- B1: conferência das citações (o verificador de IA não roda de novo sobre resposta vinda do cache).
         const conferir = (r) => conferirTexto(r, !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta));
         let conferencia = await conferir(resposta);
+        let checagem = await checarPeca(resposta);
         // ---- Crítico (B1: com crítico ligado, frases não confirmadas também levam à reescrita)
         if (esf.critico && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta) && !(await parou())) {
             const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
@@ -999,13 +1030,14 @@ async function executarTurno(db, convId, turnoId, ate) {
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else
                 await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
-            const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : [])];
-            if ((nota && nota.nota < cfg.nota_minima) || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length)) {
+            const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : []), ...motivosChecagem(checagem)];
+            if ((nota && nota.nota < cfg.nota_minima) || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) || (checagem === null || checagem === void 0 ? void 0 : checagem.falhas.length)) {
                 const nova = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(`${conteudo}\n\nRASCUNHO ANTERIOR:\n${resposta}\n\nREESCREVA corrigindo: ${motivos.join('; ') || 'fidelidade às fontes e completude'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".`)], esf.max_tokens)).trim();
                 if (nova) {
                     resposta = nova;
                     await ev('critica', (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? 'Resposta reescrita com as observações do crítico e da conferência das citações.' : 'Resposta reescrita com as observações do crítico.');
                     conferencia = await conferir(resposta);
+                    checagem = await checarPeca(resposta);
                 }
             }
         }

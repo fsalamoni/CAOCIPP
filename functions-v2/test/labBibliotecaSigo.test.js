@@ -6,7 +6,7 @@ const BS = require('../lib/shared/labBibliotecaSigo');
 
 test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgão', () => {
     const b = BS.BIBLIOTECA_SIGO;
-    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [10, 16, 6, 4]);
+    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [14, 21, 10, 5]);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     assert.deepEqual(limpa.perfis.map((f) => f.agentes.length), b.perfis.map((f) => f.agentes.length), 'perfis só citam agentes que existem');
     assert.deepEqual(limpa.agentes.map((a) => a.skills), b.agentes.map((a) => a.skills), 'agentes só citam skills que existem');
@@ -60,7 +60,30 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     // O kit inteiro cabe num órgão vazio.
     const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
     const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
-    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [10, 16, 6, 5]);
+    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [14, 21, 10, 6]);
+});
+
+test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
+    const CK = require('../lib/shared/labChecagem');
+    const b = BS.BIBLIOTECA_SIGO;
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 2);
+    const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
+    for (const x of b.pipelines) if (x.skill) {
+        assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);
+        assert.equal(limpa.pipelines.find((y) => y.id === x.id).skill, x.skill, 'a validação mantém a skill');
+    }
+    assert.deepEqual(limpa.skills.map((k) => k.checagem.length), b.skills.map((k) => k.checagem.length), 'regras válidas');
+    const acp = b.skills.find((k) => k.id === 'sigo-acp');
+    const boa = 'Lei 7.347/1985; CF, art. 129, III.\nDOS FATOS\n…\nDO DIREITO\n…\nDOS PEDIDOS\n…\nDO VALOR DA CAUSA: R$ 1.000,00';
+    assert.deepEqual(CK.checar(boa, [acp]), { falhas: [], avisos: [] });
+    const ruim = CK.checar('DOS FATOS\nContrato pela Lei 8.666/93.', [acp]);
+    assert.ok(ruim.falhas.some((f) => /falta 7\.347/.test(f)) && ruim.avisos.length === 1, 'falta a lei e avisa a revogada');
+    const kit = BS.escolherDaBiblioteca(b, { pipelines: ['sigo-pip-acp'] });
+    assert.ok(kit.skills.some((k) => k.id === 'sigo-acp'), 'o pipeline traz a skill da peça');
+    assert.deepEqual(kit.agentes.map((a) => a.id).sort(), ['sigo-citacoes', 'sigo-contraditorio', 'sigo-estrutura', 'sigo-fatos', 'sigo-juridico', 'sigo-questoes']);
+    for (const k of b.skills.filter((x) => ['sigo-acp', 'sigo-tac', 'sigo-arquivamento-ic', 'sigo-recurso', 'sigo-embargos-declaracao', 'sigo-linha-tempo'].includes(x.id))) {
+        assert.match(k.instrucoes, /Próximos passos/); assert.match(k.instrucoes, /Esta skill não faz/);
+    }
 });
 
 test('C2: nota no contrato, resumo para o orquestrador e passos sem repetição', () => {

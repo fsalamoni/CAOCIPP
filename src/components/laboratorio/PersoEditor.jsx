@@ -16,8 +16,8 @@ const BASE = [{ id: 'redator', nome: 'Redator (padrão)' }, { id: 'pesquisador',
 const TIPOS = {
     perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false, unidades: [], pessoas: [] }) },
     agentes: { nome: 'Agente', plural: 'Agentes', icone: Bot, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelos: [], ferramentas: [], skills: [], ativo: true }) },
-    skills: { nome: 'Skill', plural: 'Skills', icone: BookOpenCheck, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelo_saida: '', referencias: [], ativo: true }) },
-    pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', revisar: false, passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },
+    skills: { nome: 'Skill', plural: 'Skills', icone: BookOpenCheck, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelo_saida: '', referencias: [], ativo: true, checagem: [] }) },
+    pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', revisar: false, skill: '', passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },
 };
 
 const Marcar = ({ itens, valor, mudar, rotulo, vazio = 'Nenhum item cadastrado.' }) => (
@@ -170,6 +170,22 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 <label className="block space-y-1"><span className={ROT}>Modelo de saída (opcional)</span>
                                     <Textarea id="perso-modelo-saida" rows={4} value={v.modelo_saida} maxLength={4000} placeholder="Ex.: EMENTA. Assunto. Conclusão." onChange={(e) => set('modelo_saida', e.target.value)} />
                                 </label>
+                                <fieldset className="space-y-2" id="skill-checagem">
+                                    <legend className={ROT}>Checagem da peça (opcional, até 15 regras)</legend>
+                                    <p className={AJUDA}>Conferidas sem IA quando a skill é usada. Separe termos alternativos com "|" (basta um aparecer); acento e maiúscula não importam. Com crítico ligado, a falha leva à reescrita.</p>
+                                    <ul className="space-y-2">{(v.checagem || []).map((g, i) => (
+                                        <li key={i} className="flex flex-wrap items-center gap-2">
+                                            <select aria-label={`Tipo da regra ${i + 1}`} className={`${SEL} h-9 w-44`} value={g.tipo} onChange={(e) => set('checagem', v.checagem.map((x, k) => (k === i ? { ...x, tipo: e.target.value } : x)))}>
+                                                <option value="deve_ter">A peça deve ter</option>
+                                                <option value="nao_pode_ter">A peça não pode ter</option>
+                                            </select>
+                                            <Input className="h-9 min-w-40 flex-1" aria-label={`Texto da regra ${i + 1}`} value={g.texto} maxLength={200} placeholder="Ex.: Lei 7.347 | Lei nº 7.347" onChange={(e) => set('checagem', v.checagem.map((x, k) => (k === i ? { ...x, texto: e.target.value } : x)))} />
+                                            <Input className="h-9 min-w-40 flex-1" aria-label={`Motivo da regra ${i + 1}`} value={g.motivo} maxLength={200} placeholder="Motivo (opcional)" onChange={(e) => set('checagem', v.checagem.map((x, k) => (k === i ? { ...x, motivo: e.target.value } : x)))} />
+                                            <Button type="button" size="sm" variant="ghost" aria-label={`Tirar regra ${i + 1}`} onClick={() => set('checagem', v.checagem.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                                        </li>
+                                    ))}</ul>
+                                    {(v.checagem || []).length < 15 && <Button type="button" size="sm" variant="outline" className="gap-1" id="skill-checagem-nova" onClick={() => set('checagem', [...(v.checagem || []), { tipo: 'deve_ter', texto: '', motivo: '' }])}><Plus className="h-4 w-4" aria-hidden /> Nova regra</Button>}
+                                </fieldset>
                                 {buscarDocs && (
                                     <fieldset className="space-y-2">
                                         <legend className={ROT}>Documentos de referência do acervo (até 3)</legend>
@@ -213,6 +229,13 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 <fieldset className="space-y-3">
                                     <legend className={ROT}>Passos (até 8)</legend>
                                     <p className={AJUDA}>Use {'{entrada}'} para o pedido da pessoa e {'{passo:ID}'} para a saída de um passo anterior. "Junto com o anterior" roda os dois ao mesmo tempo. A condição faz o passo rodar só conforme a saída de um passo anterior (sem custo para decidir).</p>
+                                    <label className="block space-y-1"><span className={ROT}>Skill da peça final (opcional)</span>
+                                        <select id="pipeline-skill" className={SEL} value={v.skill || ''} onChange={(e) => set('skill', e.target.value)}>
+                                            <option value="">Nenhuma</option>
+                                            {perso.skills.filter((k) => k.id).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
+                                        </select>
+                                        <span className={`block ${AJUDA}`}>Vai ao redator dos passos (estrutura e modelo da peça) e traz a checagem da skill.</span>
+                                    </label>
                                     <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
                                         <Checkbox id="pipeline-revisar" className="mt-0.5" checked={v.revisar === true} onCheckedChange={(x) => set('revisar', x === true)} />
                                         <span>Revisão final quando rodado direto <span className={`block ${AJUDA}`}>Confere as citações e passa pelo crítico; abaixo da nota mínima, o redator reescreve uma vez. Custa mais chamadas.</span></span>

@@ -56,7 +56,7 @@ await cfg('ligar', { aceite_versao: 1 });
 await cfg('submodulos', { submodulos: { acervo: true, assistente: true } });
 await db.doc('labTeste/ia_simulada').set({ ligada: true });
 await ia('salvar_chave', { provedor: 'openai', chave: 'sk-teste-0123456789abcdefghij', ciencia: true });
-await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o-mini', nome: 'Mini', entrada: 0.15, saida: 0.6, capacidades: ['texto'] }] });
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o-mini', nome: 'Mini', entrada: 0.15, saida: 0.6, capacidades: ['texto'] }, { id: 'gpt-fora-do-formato', nome: 'Fora do formato', entrada: 0.15, saida: 0.6, capacidades: ['texto'] }] });
 await ia('salvar_orcamento', { orcamento: { mensal_brl: 50 } });
 const M = { provedor: 'openai', modelo: 'gpt-4o-mini' };
 await cv('config_salvar', { config: { identidade: { nome: 'Lia' }, modelos: { orquestrador: [M], redator: [M], pesquisador: [M] } } });
@@ -80,8 +80,10 @@ assert.deepEqual([r0.biblioteca.agentes[0].modelos, r0.biblioteca.skills[0].refe
 // 2) Personalização do órgão.
 const perso = {
     agentes: [{ id: 'analista', nome: 'Analista de Contratos', descricao: 'Contratos e licitações', instrucoes: 'Aponte riscos nos contratos.', modelos: [M], ferramentas: ['acervo_buscar'], skills: [] }],
-    skills: [{ id: 'ementa', nome: 'Ementa CAO', descricao: 'Ao ementar', instrucoes: 'Escreva a ementa no padrão.', modelo_saida: 'EMENTA: ...', referencias: [idModelo] }],
-    pipelines: [{ id: 'resumo', nome: 'Resumo de contrato', descricao: 'Linha do tempo, riscos e resumo', revisar: true, passos: [
+    skills: [{ id: 'ementa', nome: 'Ementa CAO', descricao: 'Ao ementar', instrucoes: 'Escreva a ementa no padrão.', modelo_saida: 'EMENTA: ...', referencias: [idModelo],
+        // D1: regra de checagem que a resposta simulada não cumpre.
+        checagem: [{ tipo: 'deve_ter', texto: 'texto-obrigatorio-ausente', motivo: 'teste' }] }],
+    pipelines: [{ id: 'resumo', nome: 'Resumo de contrato', descricao: 'Linha do tempo, riscos e resumo', revisar: true, skill: 'ementa', passos: [
         { titulo: 'Fatos', agente: 'pesquisador', instrucao: 'Liste os fatos de {entrada}', buscar: '{entrada}' },
         { titulo: 'Riscos', agente: 'analista', instrucao: 'Riscos de {entrada}', paralelo: true },
         { titulo: 'Resumo', agente: 'redator', instrucao: 'Resuma com {passo:passo-1} e {passo:passo-2}' },
@@ -140,6 +142,10 @@ assert.ok(r.ev.some((x) => x.tipo === 'busca' && /Pipeline Resumo de contrato, F
 assert.ok(r.ev.some((x) => x.tipo === 'pipeline' && /Passo «Extra» pulado: a saída do passo passo-1 não tem "texto-que-nao-aparece"/.test(x.texto)));
 assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Revisão final do pipeline Resumo de contrato/.test(x.texto)));
 assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Crítico: nota/.test(x.texto)));
+// D1: a skill da peça final entra no pipeline e a checagem sem IA aponta a regra que faltou; a revisão reescreve.
+assert.ok(r.ev.some((x) => x.tipo === 'skill' && /Skill em uso: Ementa CAO/.test(x.texto)), 'skill da peça final');
+assert.ok(r.ev.some((x) => x.tipo === 'conferencia' && /Checagem da peça: falta texto-obrigatorio-ausente \(teste\) \[skill Ementa CAO\]/.test(x.texto)), 'checagem');
+assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Saída do pipeline reescrita/.test(x.texto)), 'reescrita pela checagem');
 await como('admin@teste.dev');
 await recusa(cv('perso_salvar', { perso: { ...perso, pipelines: [{ ...perso.pipelines[0], passos: [perso.pipelines[0].passos[0], { ...perso.pipelines[0].passos[1], se: { tipo: 'contem', passo: 'passo-1', texto: 'x' } }] }] } }), /passo anterior/);
 await como('usa@teste.dev');
@@ -157,12 +163,15 @@ assert.match(r.t.erro, /não está mais disponível/);
 // 5b) A9: subagentes em paralelo — com dois agentes no perfil, o orquestrador delega aos dois de uma vez; a nota de
 // cada um vai ao redator.
 await cv('perso_salvar', { perso: { ...perso,
-    agentes: [...perso.agentes, { id: 'revisor', nome: 'Revisor', descricao: 'Revisa a forma', instrucoes: 'Revise a forma.', modelos: [M], ferramentas: [], skills: [] }],
+    agentes: [...perso.agentes, { id: 'revisor', nome: 'Revisor', descricao: 'Revisa a forma', instrucoes: 'Revise a forma.', modelos: [{ provedor: 'openai', modelo: 'gpt-fora-do-formato' }, M], ferramentas: [], skills: [] }],
     perfis: [{ ...perso.perfis[0], agentes: ['analista', 'revisor'] }, perso.perfis[1]] } });
 r = await perguntar('contratos de merenda em paralelo', { perfil: 'completo', esforco: 'pesquisa' });
 assert.equal(r.t.status, 'concluido', r.t.erro);
 assert.ok(r.ev.some((x) => x.tipo === 'agente' && x.texto === 'Em paralelo: Analista de Contratos, Revisor.'), 'delegação em paralelo');
 assert.ok(r.ev.some((x) => x.tipo === 'chamada' && /^Agente Revisor:/.test(x.texto)), 'o revisor foi chamado');
+// D3: o modelo principal do revisor respondeu fora do contrato; o supervisor tentou de novo no reserva.
+assert.ok(r.ev.some((x) => x.tipo === 'agente' && /Agente Revisor: a resposta veio fora do formato; tentando de novo com o modelo reserva/.test(x.texto)));
+assert.ok(r.ev.some((x) => x.tipo === 'agente' && /Agente Revisor: confiança/.test(x.texto)), 'a reserva respondeu no contrato');
 assert.match(r.t.resposta, /As notas dos agentes foram consideradas/);
 await cv('perso_salvar', { perso });
 
@@ -218,7 +227,7 @@ await recusa(cv('biblioteca_copiar', { itens: {} }), /ao menos um item/);
 // 7a) C1: biblioteca do SIGO ao lado da da plataforma; o kit de um perfil vem inteiro e, se pedido, ligado.
 assert.ok(ob.biblioteca.perfis.some((f) => f.id === 'sigo-contratos'), 'kits do SIGO aparecem');
 assert.ok(ob.biblioteca.agentes.some((a) => a.id === 'revisor-de-oficios'), 'itens da plataforma continuam');
-assert.equal(ob.biblioteca_sigo_versao, 1);
+assert.equal(ob.biblioteca_sigo_versao, 2);
 imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] }, ligar: true });
 assert.equal(imp.relatorio.ligado, true);
 assert.equal(imp.relatorio.perfis, 1);
@@ -305,6 +314,7 @@ try {
     assert.equal(await page.getByLabel('Condição do passo 4', { exact: true }).inputValue(), 'contem');
     assert.equal(await page.getByLabel('Texto da condição do passo 4').inputValue(), 'texto-que-nao-aparece');
     assert.equal(await page.locator('#pipeline-revisar').getAttribute('data-state'), 'checked');
+    assert.equal(await page.locator('#pipeline-skill').inputValue(), 'ementa', 'D1: skill da peça final');
     await page.getByLabel('Condição do passo 4', { exact: true }).scrollIntoViewIfNeeded();
     await foto(page, 'pipeline');
     await page.keyboard.press('Escape');
