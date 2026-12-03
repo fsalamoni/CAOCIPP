@@ -11,6 +11,7 @@ import { DONO_PLATAFORMA } from '../shared/labProvedores';
 import { lerConfig } from './motor';
 import { configAssistente, pronto } from '../shared/labAssistente';
 import { InvalidoAgente, agenteDe, agenteLimpo } from '../shared/labAgente';
+import { apoioConcedido, configApoio } from '../shared/labApoio';
 
 /**
  * laboratorioConfig — liga, desliga e mostra o estado do Laboratório no órgão
@@ -82,6 +83,8 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
             agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
             nome_assistente: configAssistente(labDoc.data()?.assistente).identidade.nome,
+            // Função reservada (docs/ANALISE_PRELIMINAR.md): o bloco só existe no órgão a que o super-admin concedeu.
+            ...(apoioConcedido(platSnap.data()?.reservadas, orgId) ? { apoio: { modulos: configApoio(labDoc.data()?.apoio).modulos } } : {}),
             termo: { versao: TERMO_VERSAO, texto: TERMO_TEXTO },
             aceite: org.laboratorio?.aceite ? {
                 versao: org.laboratorio.aceite.versao,

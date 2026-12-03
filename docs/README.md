@@ -32,6 +32,7 @@
 | [LOGICA_PROCESSUAL.md](./LOGICA_PROCESSUAL.md) | Guia de domínio do Processo Eletrônico: ato do processo × trabalho interno, o que vai para os autos, o que a capa mostra. **Leia antes de mexer no módulo** |
 | [MODELOS_DE_RITO.md](./MODELOS_DE_RITO.md) | Catálogo dos modelos de rito da biblioteca da plataforma (gerado a partir de `src/lib/modelos/`) |
 | [GUIA_IMPLANTACAO.md](./GUIA_IMPLANTACAO.md) | Passo a passo para um órgão implantar o Processo Eletrônico (o mesmo guia aparece na tela) |
+| [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md) | Análise preliminar do assistente nas Consultas: **função reservada** que o super-admin concede por órgão; concessão, configuração, diagnóstico e etapas |
 | [GUIA_LABORATORIO.md](./GUIA_LABORATORIO.md) | Guia prático do Laboratório: implantação passo a passo, uso por papel e problemas comuns (o mesmo guia aparece na tela) |
 
 ## Técnica

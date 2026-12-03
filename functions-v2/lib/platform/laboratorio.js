@@ -8,8 +8,9 @@ const helpers_1 = require("./helpers");
 const laboratorio_1 = require("../shared/laboratorio");
 const labPerso_1 = require("../shared/labPerso");
 const labProvedores_1 = require("../shared/labProvedores");
+const labApoio_1 = require("../shared/labApoio");
 exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
     const ator = await (0, helpers_1.assertPlatformAdmin)(request);
     const db = admin.firestore();
     const cfgRef = db.collection('platformConfig').doc('laboratorio');
@@ -22,7 +23,8 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             db.collection('organizations').select('name', 'laboratorio', 'platform_suspension').limit(1000).get(),
         ]);
         const plataforma = (0, laboratorio_1.mesclarPlataforma)(cfg.data());
-        return Object.assign(Object.assign({ disponivel: ((_b = (_a = flags.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true }, plataforma), { nome: ((_e = (_d = (_c = brand.data()) === null || _c === void 0 ? void 0 : _c.modulos) === null || _d === void 0 ? void 0 : _d.laboratorio) === null || _e === void 0 ? void 0 : _e.nome) || '', nome_acervo: ((_h = (_g = (_f = brand.data()) === null || _f === void 0 ? void 0 : _f.modulos) === null || _g === void 0 ? void 0 : _g.laboratorio) === null || _h === void 0 ? void 0 : _h.acervo) || '', orgs: orgs.docs.map((d) => {
+        const reservadas = (_a = cfg.data()) === null || _a === void 0 ? void 0 : _a.reservadas;
+        return Object.assign(Object.assign({ reservadas: { [labApoio_1.RESERVADA_APOIO]: { orgaos: (((_b = reservadas === null || reservadas === void 0 ? void 0 : reservadas[labApoio_1.RESERVADA_APOIO]) === null || _b === void 0 ? void 0 : _b.orgaos) || []).filter((x) => typeof x === 'string') } }, disponivel: ((_d = (_c = flags.data()) === null || _c === void 0 ? void 0 : _c.flags) === null || _d === void 0 ? void 0 : _d[laboratorio_1.FLAG_LABORATORIO]) === true }, plataforma), { nome: ((_g = (_f = (_e = brand.data()) === null || _e === void 0 ? void 0 : _e.modulos) === null || _f === void 0 ? void 0 : _f.laboratorio) === null || _g === void 0 ? void 0 : _g.nome) || '', nome_acervo: ((_k = (_j = (_h = brand.data()) === null || _h === void 0 ? void 0 : _h.modulos) === null || _j === void 0 ? void 0 : _j.laboratorio) === null || _k === void 0 ? void 0 : _k.acervo) || '', orgs: orgs.docs.map((d) => {
                 var _a;
                 const lab = (0, laboratorio_1.labDoOrgao)(d.data());
                 return {
@@ -33,6 +35,7 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     acervo: lab.acervo.ativo,
                     assistente: lab.assistente.ativo,
                     suspenso: ((_a = d.data().platform_suspension) === null || _a === void 0 ? void 0 : _a.ativa) === true,
+                    apoio: (0, labApoio_1.apoioConcedido)(reservadas, d.id),
                 };
             }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
     }
@@ -81,7 +84,7 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, ti
     if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
         const ref = db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA);
         if (p.action === 'biblioteca_obter')
-            return { biblioteca: (0, labPerso_1.persoDe)((_j = (await ref.get()).data()) === null || _j === void 0 ? void 0 : _j.biblioteca), ferramentas: labPerso_1.FERRAMENTAS.map((id) => ({ id, nome: labPerso_1.NOME_FERRAMENTA[id] })) };
+            return { biblioteca: (0, labPerso_1.persoDe)((_l = (await ref.get()).data()) === null || _l === void 0 ? void 0 : _l.biblioteca), ferramentas: labPerso_1.FERRAMENTAS.map((id) => ({ id, nome: labPerso_1.NOME_FERRAMENTA[id] })) };
         let bib;
         try {
             bib = (0, labPerso_1.persoLimpa)(p.biblioteca, null);
@@ -94,6 +97,32 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         await ref.set({ biblioteca: bib }, { merge: true });
         await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
         return { success: true, biblioteca: bib };
+    }
+    // Função reservada (docs/ANALISE_PRELIMINAR.md): só o super-admin concede, órgão a órgão.
+    if (p.action === 'reservada') {
+        if (p.funcao !== labApoio_1.RESERVADA_APOIO)
+            throw new https_1.HttpsError('invalid-argument', 'Função reservada desconhecida.');
+        const orgId = String(p.orgId || '');
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(orgId))
+            throw new https_1.HttpsError('invalid-argument', 'Órgão inválido.');
+        const org = await db.collection('organizations').doc(orgId).get();
+        if (!org.exists)
+            throw new https_1.HttpsError('not-found', 'Órgão não encontrado.');
+        const conceder = p.conceder === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        await cfgRef.set({
+            reservadas: {
+                [labApoio_1.RESERVADA_APOIO]: {
+                    orgaos: conceder ? firestore_1.FieldValue.arrayUnion(orgId) : firestore_1.FieldValue.arrayRemove(orgId),
+                    em: firestore_1.FieldValue.serverTimestamp(),
+                    por: ator.name,
+                },
+            },
+        }, { merge: true });
+        await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, conceder ? 'PLATFORM_RESERVADA_CONCEDIDA' : 'PLATFORM_RESERVADA_REVOGADA', {
+            funcao: labApoio_1.RESERVADA_APOIO, orgId, orgNome: String(((_m = org.data()) === null || _m === void 0 ? void 0 : _m.name) || orgId), motivo,
+        });
+        return { success: true };
     }
     // Etapa 15: operação (uso e custo por órgão, saúde dos modelos, RIPD, exclusão dos dados de um órgão).
     if (['operacao', 'saude', 'ripd', 'excluir_dados'].includes(String(p.action))) {

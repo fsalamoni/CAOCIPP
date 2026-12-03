@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 1 (função reservada)
+- O super-admin concede ou revoga, por órgão, a função reservada de análise preliminar (Administração da plataforma ›
+  Laboratório › Funções reservadas), com auditoria. Órgão sem concessão não vê nada dela.
+- No órgão concedido, a aba *Análise preliminar* na configuração do Laboratório: onde fica ligada, quem pede, quem vê,
+  bases, coleções, estilo, profundidade e tetos, com o diagnóstico do que falta. Ver
+  [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md).
+
 ### 03/12/2026 — Laboratório, rodada 5 (parte 3): banco de teses
 - "Guardar tese" abaixo da resposta do assistente: a pessoa revê o texto e ele vira um documento do Acervo, na coleção
   Teses, que o assistente passa a encontrar e citar. Pede "Enviar ao acervo"; resposta que usou documento restrito
