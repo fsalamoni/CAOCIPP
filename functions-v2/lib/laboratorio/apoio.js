@@ -64,7 +64,7 @@ async function entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c) {
         documentosRegistro: (0, registroDocumentos_1.sanitizeConfig)('processes', (_c = org.documentosRegistros) === null || _c === void 0 ? void 0 : _c.processes).enabled === true,
         estiloDocs: c.estilo.docs.length,
         guia: !!c.estilo.guia.trim(),
-        moduloLigado: c.modulos.processes.ligado,
+        moduloLigado: A.MODULOS_APOIO.some((m) => c.modulos[m].ligado),
     };
 }
 const idOk = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : '');
@@ -78,9 +78,10 @@ const invalido = (e) => {
 async function acoesDaAnalise(db, c) {
     var _a, _b, _c, _d, _e;
     const { p, orgId, uid, nome, cfg } = c;
-    const modulo = 'processes';
+    const modulo = A.MODULOS_APOIO.includes(String(p.modulo)) ? p.modulo : 'processes';
+    const perfil = A.PERFIL_MODULO[modulo];
     if (!cfg.modulos[modulo].ligado)
-        throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está ligada nas Consultas.');
+        throw new https_1.HttpsError('failed-precondition', `A análise preliminar não está ligada em ${A.NOME_MODULO_APOIO[modulo]}.`);
     const col = db.collection(apoioMotor_1.COL_APOIO);
     /** O registro, do mesmo órgão. */
     const registro = async (id) => {
@@ -88,7 +89,7 @@ async function acoesDaAnalise(db, c) {
         const rid = idOk(id);
         const s = rid ? await db.collection(modulo).doc(rid).get() : null;
         if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
-            throw new https_1.HttpsError('not-found', 'Consulta não encontrada.');
+            throw new https_1.HttpsError('not-found', 'Registro não encontrado.');
         return s;
     };
     const podePedirAqui = async () => A.podePedir(cfg, uid, cfg.quem_pede.modo === 'lista' ? await (0, acoes_1.unidadesDa)(db, orgId, uid) : []);
@@ -106,10 +107,10 @@ async function acoesDaAnalise(db, c) {
         return { uid, configura: c.configura, responsavel, atribuicao };
     };
     const analise = async (id) => {
-        var _a;
+        var _a, _b;
         const aid = idOk(id);
         const s = aid ? await col.doc(aid).get() : null;
-        if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId)
+        if (!(s === null || s === void 0 ? void 0 : s.exists) || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId || (((_b = s.data()) === null || _b === void 0 ? void 0 : _b.modulo) || 'processes') !== modulo)
             throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
         return s;
     };
@@ -148,7 +149,7 @@ async function acoesDaAnalise(db, c) {
         const d = reg ? reg.data() || {} : { access_restriction: p.restrita === true ? 'Sim' : '' };
         let pedido;
         try {
-            pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)('consultas', d));
+            pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)(perfil.fonte, d));
         }
         catch (e) {
             throw invalido(e);
@@ -156,7 +157,7 @@ async function acoesDaAnalise(db, c) {
         if (reg && pedido.anexos.length) {
             const docs = await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id)));
             if (docs.some((s) => { var _a, _b; return !s.exists || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.papel) !== 'anexo' || ((_b = s.data()) === null || _b === void 0 ? void 0 : _b.excluido); }))
-                throw new https_1.HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo desta consulta.');
+                throw new https_1.HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo deste registro.');
         }
         const cfgAs = await modelosAs();
         if (p.action === 'estimar') {
@@ -166,7 +167,7 @@ async function acoesDaAnalise(db, c) {
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
             const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000 + 8000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
-            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)('consultas', d) || pedido.incluir_restritos, base: pedido.base };
+            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base };
         }
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
@@ -181,11 +182,11 @@ async function acoesDaAnalise(db, c) {
             // Uma análise em andamento por consulta.
             const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data()).filter((x) => !x.ensaio);
             if (anteriores.some((x) => M.ATIVOS.includes(x.status)))
-                throw new https_1.HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+                throw new https_1.HttpsError('failed-precondition', `Já há uma análise em andamento ${perfil.nesta}.`);
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
-                organization_id: orgId, modulo, registro_id: reg.id, numero: (0, labFontes_1.numeroDe)('consultas', d), versao, status: 'na_fila', passo: 0,
-                pedido, restrita: (0, labFontes_1.restrito)('consultas', d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                organization_id: orgId, modulo, registro_id: reg.id, numero: (0, labFontes_1.numeroDe)(perfil.fonte, d), versao, status: 'na_fila', passo: 0,
+                pedido, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: firestore_1.FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);
@@ -263,7 +264,7 @@ async function acoesDaAnalise(db, c) {
         const novo = await db.runTransaction(async (tx) => {
             const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data()).filter((x) => !x.ensaio);
             if (anteriores.some((x) => M.ATIVOS.includes(x.status)))
-                throw new https_1.HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+                throw new https_1.HttpsError('failed-precondition', `Já há uma análise em andamento ${perfil.nesta}.`);
             const versao = anteriores.reduce((mx, x) => Math.max(mx, Number(x.versao) || 0), 0) + 1;
             const n = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: a.numero, versao, status: 'na_fila', passo: passoMinuta,
@@ -319,7 +320,7 @@ async function acoesDaAnalise(db, c) {
         await modelosAs();
         const ativa = (await daMesma(a.registro_id)).some((x) => x.id !== s.id && M.ATIVOS.includes(x.data().status));
         if (ativa)
-            throw new https_1.HttpsError('failed-precondition', 'Já há outra análise em andamento nesta consulta.');
+            throw new https_1.HttpsError('failed-precondition', `Já há outra análise em andamento ${perfil.nesta}.`);
         await s.ref.update({ status: 'na_fila', tentativas: 0, parar: false, proxima_em: firestore_1.FieldValue.delete(), motivo: firestore_1.FieldValue.delete(), erro: firestore_1.FieldValue.delete(), concluido_em: firestore_1.FieldValue.delete() });
         await (0, apoioMotor_1.seloNoRegistro)(db, a, s.id, 'na_fila', Number(a.passo) || 0);
         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.PASSOS[Number(a.passo) || 0] }, timestamp: firestore_1.FieldValue.serverTimestamp() });
@@ -354,17 +355,17 @@ async function acoesDaAnalise(db, c) {
             return {
                 itens: l.map((s) => {
                     const x = s.data();
-                    return { id: s.id, registro_id: x.registro_id, numero: x.numero, status: x.status, passo: x.passo, custo_brl: x.custo_brl || 0, criado_em: iso(x.criado_em), resultado: x.ensaio_resultado || null, erro: x.erro || x.motivo || null };
+                    return { id: s.id, modulo: x.modulo || 'processes', registro_id: x.registro_id, numero: x.numero, status: x.status, passo: x.passo, custo_brl: x.custo_brl || 0, criado_em: iso(x.criado_em), resultado: x.ensaio_resultado || null, erro: x.erro || x.motivo || null };
                 }),
             };
         }
         // Candidatas: consultas sem restrição com parecer aprovado no acervo.
-        const docs = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.modulo', '==', 'consultas').select('fonte', 'excluido', 'sem_ia').limit(3000).get())
+        const docs = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.modulo', '==', perfil.fonte).select('fonte', 'excluido', 'sem_ia').limit(3000).get())
             .docs.filter((d) => !d.data().excluido && !d.data().sem_ia && M.ehModeloDeEstilo(d.data().fonte));
         const ids = [...new Set(docs.map((d) => String(d.data().fonte.registro_id)))].filter((id) => idOk(id)).slice(0, 300);
-        const regs = ids.length ? (await db.getAll(...ids.map((id) => db.collection(modulo).doc(id)))).filter((s) => { var _a; return s.exists && ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId && !(0, labFontes_1.restrito)('consultas', s.data()); }) : [];
+        const regs = ids.length ? (await db.getAll(...ids.map((id) => db.collection(modulo).doc(id)))).filter((s) => { var _a; return s.exists && ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId && !(0, labFontes_1.restrito)(perfil.fonte, s.data()); }) : [];
         if (p.action === 'ensaio_candidatos') {
-            return { itens: regs.map((s) => ({ id: s.id, numero: (0, labFontes_1.numeroDe)('consultas', s.data()), titulo: String(s.data().matter_object || 'Consulta').slice(0, 200) })) };
+            return { itens: regs.map((s) => ({ id: s.id, numero: (0, labFontes_1.numeroDe)(perfil.fonte, s.data()), titulo: String(s.data()[perfil.objeto] || perfil.singular).slice(0, 200) })) };
         }
         const escolhidas = [...new Set((Array.isArray(p.registros) ? p.registros : []).map(idOk).filter(Boolean))];
         if (!escolhidas.length || escolhidas.length > M.MAX_ENSAIO)
@@ -386,14 +387,14 @@ async function acoesDaAnalise(db, c) {
             const d = porId.get(id).data();
             let pedido;
             try {
-                pedido = M.pedidoLimpo({ contexto: M.contextoDoEnsaio(d), questoes: [], base: 'acervo', profundidade: cfg.profundidade }, cfg, false);
+                pedido = M.pedidoLimpo({ contexto: M.contextoDoEnsaio(d, perfil, (0, labFontes_1.numeroDe)(perfil.fonte, d)), questoes: [], base: 'acervo', profundidade: cfg.profundidade }, cfg, false);
             }
             catch (e) {
                 throw invalido(e);
             }
             const ref = col.doc();
             await ref.set({
-                organization_id: orgId, modulo, registro_id: id, numero: (0, labFontes_1.numeroDe)('consultas', d), versao: 0, ensaio: true, status: 'na_fila', passo: 0,
+                organization_id: orgId, modulo, registro_id: id, numero: (0, labFontes_1.numeroDe)(perfil.fonte, d), versao: 0, ensaio: true, status: 'na_fila', passo: 0,
                 pedido, restrita: false, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: firestore_1.FieldValue.serverTimestamp(),
             });

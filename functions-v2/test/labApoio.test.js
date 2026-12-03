@@ -11,11 +11,16 @@ test('sem configuração: tudo desligado, padrões conservadores', () => {
     assert.equal(c.base_padrao, 'acervo');
 });
 
-test('módulo ainda não liberado nunca liga', () => {
-    const c = A.configApoio({ modulos: { processes: { ligado: true }, expedientes: { ligado: true }, parcerias: { ligado: true } } });
+test('etapa 8: os três módulos ligam; módulo desconhecido não entra', () => {
+    const c = A.configApoio({ modulos: { processes: { ligado: true }, expedientes: { ligado: true }, parcerias: { ligado: false }, pe: { ligado: true } } });
     assert.equal(c.modulos.processes.ligado, true);
-    assert.equal(c.modulos.expedientes.ligado, false);
+    assert.equal(c.modulos.expedientes.ligado, true);
     assert.equal(c.modulos.parcerias.ligado, false);
+    assert.equal(c.modulos.pe, undefined);
+    assert.equal(A.notaDoModulo('processes'), '');
+    assert.match(A.notaDoModulo('expedientes'), /"consulta" como "expediente".*minuta de resposta/);
+    assert.equal(A.PERFIL_MODULO.parcerias.fonte, 'parcerias');
+    assert.equal(A.PERFIL_MODULO.parcerias.entrada, 'pgea_date');
 });
 
 test('números ficam dentro dos limites; ids estranhos saem', () => {

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 8 (Expedientes e Parcerias)
+- A função reservada liga também nos Expedientes e nas Parcerias (uma chave por módulo). Na ficha do registro, o bloco
+  *Análise preliminar do assistente* pede, acompanha e mostra a análise; o assistente procura registros anteriores do
+  mesmo módulo e prepara uma minuta de resposta (Expedientes) ou de parecer sobre a parceria, que vai ao editor do
+  registro. Ver `docs/ANALISE_PRELIMINAR.md`, seção 10.
+- Corrige o "passo N de 10" do bloco da ficha, que mostrava NaN enquanto a análise rodava.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 7 (ensaio e qualidade)
 - Na configuração da função, *Ensaio com consultas já respondidas*: o assistente analisa até 5 consultas com parecer
   aprovado sem ver esse parecer, e o juiz dá a nota comparando com ele. Nada aparece nas consultas.

@@ -147,3 +147,14 @@ test('etapa 7: contexto do ensaio só da capa e linha de uso do mês', () => {
     assert.deepEqual(A.resumoApoioMes({ analises: 3, ensaios: 1, custo_brl: 2 }), { analises: 3, ensaios: 1, custo_brl: 2, custo_medio_brl: 0.5 });
     assert.deepEqual(A.resumoApoioMes(undefined), { analises: 0, ensaios: 0, custo_brl: 0, custo_medio_brl: 0 });
 });
+
+test('etapa 8: contexto do ensaio de parceria e de expediente usa os campos do módulo', () => {
+    const p = M.contextoDoEnsaio({ object: 'Fomento a oficinas culturais', partnership_type: 'Termo de fomento', subject: 'Cultura' }, A.PERFIL_MODULO.parcerias, 'PGEA 77/2026');
+    assert.match(p, /da parceria PGEA 77\/2026/);
+    assert.match(p, /Tipo de parceria: Termo de fomento/);
+    assert.match(p, /Objeto: Fomento a oficinas culturais/);
+    const e = M.contextoDoEnsaio({ object: 'Pedido de informações', origin: 'Câmara Municipal' }, A.PERFIL_MODULO.expedientes, '123');
+    assert.match(e, /do expediente 123/);
+    assert.match(e, /Origem: Câmara Municipal/);
+    assert.ok(!/Matéria/.test(e), 'origem não se repete como matéria');
+});

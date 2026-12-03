@@ -120,7 +120,9 @@ export default function ConfigApoio({ organization, onIr }) {
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                     Ao cadastrar uma consulta, quem registra pode pedir ao assistente uma análise preliminar: as consultas anteriores semelhantes,
                     os documentos do acervo que servem ao caso e uma minuta de parecer no estilo do órgão. O resultado fica na consulta, rotulado
-                    como preliminar, para quem tem atribuição continuar. Função reservada, liberada pela administração da plataforma.
+                    como preliminar, para quem tem atribuição continuar. Nos Expedientes e nas Parcerias, a mesma análise, pedida na ficha do registro,
+                    procura registros anteriores do mesmo módulo e prepara uma minuta de resposta (Expedientes) ou de parecer sobre a parceria.
+                    Função reservada, liberada pela administração da plataforma.
                 </p>
                 {d.atualizado && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Última alteração: {d.atualizado.por}{d.atualizado.em ? `, ${new Date(d.atualizado.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}.</p>}
             </div>

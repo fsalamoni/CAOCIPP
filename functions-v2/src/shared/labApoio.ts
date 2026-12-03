@@ -8,8 +8,42 @@ export const RESERVADA_APOIO = 'analise_preliminar';
 /** Módulos que o motor conhece. Só os de MODULOS_LIBERADOS aparecem na configuração nesta versão. */
 export const MODULOS_APOIO = ['processes', 'expedientes', 'parcerias'] as const;
 export type ModuloApoio = typeof MODULOS_APOIO[number];
-export const MODULOS_LIBERADOS: ModuloApoio[] = ['processes'];
+export const MODULOS_LIBERADOS: ModuloApoio[] = ['processes', 'expedientes', 'parcerias'];
 export const NOME_MODULO_APOIO: Record<ModuloApoio, string> = { processes: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias' };
+
+/**
+ * Etapa 8: o que muda de um módulo para outro. `fonte` é o nome do módulo no acervo (labFontes); `peca`, o documento
+ * que a minuta prepara; `objeto`, `categoria` e `entrada`, os campos do registro que a busca estruturada lê.
+ */
+export interface PerfilModulo {
+    fonte: 'consultas' | 'expedientes' | 'parcerias';
+    singular: string;
+    plural: string;
+    peca: string;
+    objeto: string;
+    categoria: string;
+    entrada: string;
+    entidade: string;
+    /** "da consulta", "neste expediente": para as mensagens. */
+    da: string;
+    nesta: string;
+}
+export const PERFIL_MODULO: Record<ModuloApoio, PerfilModulo> = {
+    processes: { fonte: 'consultas', singular: 'consulta', plural: 'consultas', peca: 'parecer', objeto: 'matter_object', categoria: 'matter_category', entrada: 'entry_date', entidade: 'process', da: 'da consulta', nesta: 'nesta consulta' },
+    expedientes: { fonte: 'expedientes', singular: 'expediente', plural: 'expedientes', peca: 'minuta de resposta ou manifestação (ofício, despacho ou nota)', objeto: 'object', categoria: 'origin', entrada: 'entry_date', entidade: 'expediente', da: 'do expediente', nesta: 'neste expediente' },
+    parcerias: { fonte: 'parcerias', singular: 'parceria', plural: 'parcerias', peca: 'parecer sobre a parceria (plano de trabalho, regularidade e riscos)', objeto: 'object', categoria: 'partnership_type', entrada: 'pgea_date', entidade: 'parceria', da: 'da parceria', nesta: 'nesta parceria' },
+};
+
+/**
+ * Os textos dos passos foram escritos para Consultas. Nos outros módulos, esta nota vai antes deles e diz ao
+ * modelo como ler "consulta" e "parecer". ponytail: nota em vez de um jogo de textos por módulo; separar se a
+ * qualidade pedir.
+ */
+export function notaDoModulo(m: ModuloApoio): string {
+    if (m === 'processes') return '';
+    const p = PERFIL_MODULO[m];
+    return `MÓDULO: ${NOME_MODULO_APOIO[m]}. Nestas instruções, leia "consulta" como "${p.singular}" (o registro deste módulo), "consultas anteriores" como "${p.plural} anteriores" e "parecer" como "${p.peca}".`;
+}
 
 export type BaseApoio = 'acervo' | 'acervo_geral' | 'acervo_web';
 export const BASES: BaseApoio[] = ['acervo', 'acervo_geral', 'acervo_web'];
@@ -185,6 +219,6 @@ export function diagnostico(e: EntradaDiagnostico): ItemDiagnostico[] {
         it('busca_sentido', e.vetores, 'recomendado', 'Busca por sentido com um modelo de vetores (acha consultas parecidas mesmo com outras palavras).', 'acervo_ia'),
         it('estilo', e.estiloDocs > 0 || e.guia, 'recomendado', 'Documentos de estilo ou guia de estilo do órgão (a minuta segue o jeito de escrever dos membros).', 'analise'),
         it('documentos_registro', e.documentosRegistro, 'recomendado', 'Documentos ligados nas Consultas (Painel › Consultas), para levar a minuta ao editor da consulta.', ''),
-        it('modulo', e.moduloLigado, 'obrigatorio', 'Análise preliminar ligada nas Consultas (nesta aba).', 'analise'),
+        it('modulo', e.moduloLigado, 'obrigatorio', 'Análise preliminar ligada em ao menos um módulo (nesta aba).', 'analise'),
     ];
 }

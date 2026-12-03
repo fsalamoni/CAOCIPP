@@ -5,7 +5,8 @@
 
 Ao cadastrar uma consulta, quem registra pode pedir ao assistente do Laboratório uma análise preliminar: as consultas
 anteriores semelhantes (resumo e pontos pertinentes), os documentos do acervo que servem ao caso e uma minuta de parecer
-preliminar no estilo do órgão. O resultado fica na consulta para quem tem atribuição continuar.
+preliminar no estilo do órgão. O resultado fica na consulta para quem tem atribuição continuar. Nos Expedientes e nas
+Parcerias, a mesma análise é pedida na ficha do registro (seção 10).
 
 Plano completo (9 etapas, 03/12/2026): `/mnt/project-files/laboratorio/analise-preliminar-plano.md` (pasta do projeto).
 Este documento descreve **o que existe hoje**.
@@ -19,7 +20,7 @@ Este documento descreve **o que existe hoje**.
 | 5. Tela do pedido (cadastro, ficha) | **no ar** (seção 7) |
 | 6. Tela do resultado (ficha, selo e filtro, versões, levar ao editor, refazer a minuta) | **no ar** (seção 8) |
 | 7. Ensaio com consultas já respondidas, pertinente/não pertinente, linha de uso | **no ar** (seção 9) |
-| 8. Expedientes e Parcerias | a fazer |
+| 8. Expedientes e Parcerias (pedido e resultado na ficha, motor por módulo) | **no ar** (seção 10) |
 | 9. Acabamento (passeio de usabilidade, Guia e Ajuda ocultos, RIPD) | a fazer |
 
 ---
@@ -62,7 +63,7 @@ Painel Administrativo › Laboratório › *Análise preliminar* (`labConfig/{or
 
 | Campo | O que é | Padrão |
 |---|---|---|
-| `modulos` | onde fica ligada. Nesta versão só **Consultas**; Expedientes e Parcerias aparecem "(em breve)" e o servidor não os liga | desligado |
+| `modulos` | onde fica ligada: **Consultas**, **Expedientes** e **Parcerias**, cada um com sua chave (seção 10) | desligado |
 | `quem_pede` | todos os membros, ou só as pessoas e unidades escolhidas (quem está lotado nelas). Lista vazia com a função ligada é recusada | todos |
 | `quem_ve` | `grupo` (quem pediu, o responsável e a equipe dele, quem aprova a minuta, quem configura) ou `todos` os membros | grupo |
 | `permitir_geral`, `permitir_web`, `base_padrao` | bases que quem pede pode escolher: só o acervo, acervo e conhecimento geral, acervo e web (conector web). A base padrão nunca é uma não permitida | geral permitido, web não; padrão só o acervo |
@@ -98,14 +99,14 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Busca por sentido | recomendado | `labConfig.vetores.ativo` |
 | Documentos ou guia de estilo | recomendado | `labConfig.apoio.estilo` |
 | Documentos ligados nas Consultas | recomendado | `organizations.documentosRegistros.processes.enabled` |
-| A função ligada nas Consultas | obrigatório | `labConfig.apoio.modulos.processes` |
+| A função ligada em ao menos um módulo | obrigatório | `labConfig.apoio.modulos` |
 
 ## 4. Servidor
 
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`, `refazer_minuta` (seção 8), `marcar`, `ensaio_candidatos`, `ensaio_iniciar` e `ensaio_listar` (seção 9). Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada no módulo; seções 6, 7 e 10; toda ação leva `modulo`, padrão `processes`, e uma análise só responde no módulo em que nasceu): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`, `refazer_minuta` (seção 8), `marcar`, `ensaio_candidatos`, `ensaio_iniciar` e `ensaio_listar` (seção 9). Sem vínculo ou sem concessão, tudo responde "não encontrado" |
 | `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
@@ -120,7 +121,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   estilo; `ASPAS-FALSAS` no contexto faz a minuta simulada trazer uma citação inventada, para testar a T10.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
   (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional),
-  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha, selo; seção 7), `ResultadoApoio.jsx` (resultado; seção 8), `EnsaioApoio.jsx` (ensaio; seção 9).
+  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha, selo; seção 7), `ResultadoApoio.jsx` (resultado; seção 8), `EnsaioApoio.jsx` (ensaio; seção 9); bloco da ficha em `ExpedienteDetailSheet.jsx` e `ParceriaDetailSheet.jsx` (seção 10).
 - E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
   validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
@@ -138,7 +139,10 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   editor*, celular sem rolagem lateral. Etapa 7: ensaio (só quem configura, candidata com parecer aprovado, nota do
   juiz, a própria consulta fora das fichas, sem selo nem versão na consulta, auditoria), marcar e desmarcar
   pertinente, marcação fora das semelhantes recusada, linha de uso no órgão e na Operação; telas: ensaio na
-  configuração e marcação na ficha.
+  configuração e marcação na ficha. Etapa 8: módulo desligado recusado, registro de outro módulo recusado, análise
+  de Expedientes rodada com o mesmo motor (expediente anterior achado, consultas fora, selo, histórico, sino com
+  `entity_type: expediente`), análise usada em outro módulo recusada no *Levar ao editor*, minuta levada ao editor do
+  expediente; telas: resultado na ficha do expediente (*Expedientes semelhantes*) e pedido na ficha da parceria.
 
 ## 6. O motor (etapa 2)
 
@@ -296,3 +300,38 @@ Código em `src/components/laboratorio/ResultadoApoio.jsx` (no mesmo pacote sob 
 **Limites conhecidos:** o ensaio mostra nota e problemas, não a minuta do ensaio (para ler a minuta, peça uma análise
 de verdade); a capa da consulta pode conter pistas da resposta (ex.: observações), que o ensaio não filtra; a marcação
 pertinente ainda não muda a busca (é registro para quem continua e para medir).
+
+## 10. Expedientes e Parcerias (etapa 8)
+
+A mesma análise, com o mesmo motor, nos Expedientes e nas Parcerias. Cada módulo tem sua chave em
+`labConfig.apoio.modulos` (aba *Análise preliminar*, "Onde fica ligada"), e a concessão continua uma só por órgão.
+
+- **Onde aparece:** só na ficha do registro (`ExpedienteDetailSheet.jsx` e `ParceriaDetailSheet.jsx`, depois dos
+  dados principais; na parceria, não quando se vê um aditivo): o bloco *Análise preliminar do assistente* com *Pedir
+  análise preliminar*, *Ver a análise* e o resultado (seções 7 e 8). O cadastro (*Novo expediente*, *Nova parceria*)
+  não tem a seção do pedido; pede-se pela ficha depois de cadastrar. Selo e filtro do Painel seguem só nas Consultas.
+- **Perfil do módulo** (`PERFIL_MODULO` em `shared/labApoio.ts`; o par das telas é `PERFIL_APOIO` em `apoioLazy.jsx`):
+
+  | Módulo | Fonte no acervo | Peça da minuta | Busca estruturada (objeto, categoria) | Data do período | Sino |
+  |---|---|---|---|---|---|
+  | Consultas (`processes`) | `consultas` | parecer | `matter_object`, `matter_category` | `entry_date` | `process` |
+  | Expedientes | `expedientes` | minuta de resposta ou manifestação (tipo *Ofício* no editor) | `object`, `origin` | `entry_date` | `expediente` |
+  | Parcerias | `parcerias` | parecer sobre a parceria (plano de trabalho, regularidade e riscos) | `object`, `partnership_type` | `pgea_date` | `parceria` |
+
+- **Motor:** `labApoio.modulo` diz a coleção do registro. Semelhantes, fichas, "outros documentos", o estilo do
+  ensaio e o parecer do gabarito usam a fonte do módulo; a análise de um expediente só acha expedientes anteriores.
+  Os textos dos passos foram escritos para Consultas: nos outros módulos, `notaDoModulo` vai antes de cada texto de
+  sistema e diz ao modelo para ler "consulta" como o registro do módulo e "parecer" como a peça do módulo. A restrição
+  de acesso (`restrito`) só existe nas Consultas.
+- **Servidor:** toda ação de análise recebe `modulo` (padrão `processes`), validado contra os três módulos e a chave
+  ligada; o registro é lido na coleção do módulo e uma análise só é encontrada no módulo em que nasceu (outro módulo
+  responde "Análise não encontrada"). *Levar ao editor* (`registroDocumento.criarMinuta` com `assistente`) confere que
+  a análise é do mesmo módulo e do mesmo registro e não é de ensaio.
+- **Ensaio:** o servidor aceita `modulo` em `ensaio_candidatos` e `ensaio_iniciar` (contexto da capa pelos campos do
+  módulo, `contextoDoEnsaio`), mas a tela do ensaio continua só com Consultas.
+- **Diagnóstico:** o item obrigatório passou a ser "ligada em ao menos um módulo"; os itens recomendados de fonte
+  interna e documentos continuam olhando as Consultas.
+
+**Limites conhecidos:** a nota do módulo é um ajuste dos textos de Consultas, não um jogo de textos próprio de cada
+módulo (separar se a qualidade pedir); nos Expedientes, a "categoria" da busca estruturada é a origem; não há pedido
+no cadastro dos dois módulos nem selo no Painel deles; o ensaio pela tela é só de Consultas.

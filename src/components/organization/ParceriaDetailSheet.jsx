@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ProcessosVinculados from '@/components/secretaria/ProcessosVinculados';
 import { registroDe } from '@/lib/registrosModulos';
+import { ApoioNaFichaLazy } from '@/components/laboratorio/apoioLazy';
 import {
     Sheet,
     SheetContent,
@@ -296,6 +297,8 @@ export default function ParceriaDetailSheet({
                             )}
                         </div>
                     </Section>
+
+                    {parceria?.id && !isViewingAdditive && <ApoioNaFichaLazy organization={{ id: organizationId || parceria.organization_id }} registro={parceria} modulo="parcerias" />}
 
                     {/* Timeline do Workflow */}
                     <Section title="Timeline da Parceria">

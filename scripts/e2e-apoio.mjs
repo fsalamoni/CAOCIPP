@@ -95,7 +95,8 @@ const salvo = await apoio('org1', 'config_salvar', { config: {
     teto_analise_brl: 2.5, teto_mes_brl: 80, max_semelhantes: 8, estilo: { guia: 'Conclusão: "Ante o exposto, opina-se".' },
 } });
 assert.equal(salvo.config.modulos.processes.ligado, true);
-assert.equal(salvo.config.modulos.expedientes.ligado, false, 'Expedientes ainda não liberado');
+assert.equal(salvo.config.modulos.expedientes.ligado, true, 'etapa 8: Expedientes liga');
+assert.equal(salvo.config.modulos.parcerias.ligado, false, 'o que não veio fica desligado');
 assert.equal(salvo.config.teto_analise_brl, 2.5);
 c = await apoio('org1', 'config_obter');
 assert.equal(c.diagnostico.find((i) => i.id === 'modulo').ok, true);
@@ -240,7 +241,7 @@ const mesAtual = `org1_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Ame
 await recusa(ap('pedir', { registroId: 'nova', pedido: PEDIDO }), /não está entre/);
 await como('membro@teste.dev');
 await recusa(ap('pedir', { registroId: 'nova', pedido: { contexto: 'curto' } }), /contexto/);
-await recusa(ap('pedir', { registroId: 'nao-existe', pedido: PEDIDO }), /Consulta não encontrada/);
+await recusa(ap('pedir', { registroId: 'nao-existe', pedido: PEDIDO }), /Registro não encontrado/);
 const e1 = await ap('estimar', { registroId: 'nova', pedido: PEDIDO });
 assert.ok(e1.estimado_brl > 0 && e1.estimado_brl <= e1.teto_brl, `estimativa ${e1.estimado_brl}`);
 const { id: a1, versao } = await ap('pedir', { registroId: 'nova', pedido: PEDIDO });
@@ -405,7 +406,7 @@ assert.equal((await ap('estimar', { pedido: PEDIDO, restrita: true })).restrita,
 // 3) Anexo do registro: só anexo da própria consulta; o texto entra na análise e fica no servidor.
 await db.doc('processes/outra/documentos/ax1').set({ titulo: 'Ofício do consulente', papel: 'anexo', origem: 'editor', conteudo_json: doc('O ofício pede a prorrogação por mais seis meses do contrato emergencial.') });
 await db.doc('processes/outra/documentos/mn1').set({ titulo: 'Minuta', papel: 'minuta', origem: 'editor', conteudo_json: doc('Rascunho.') });
-await recusa(ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: ['mn1'] } }), /não é anexo desta consulta/);
+await recusa(ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: ['mn1'] } }), /não é anexo deste registro/);
 const { id: a8 } = await ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: ['ax1'] } });
 await ap('rodar', { id: a8 });
 const r8 = (await ap('obter', { registroId: 'outra', id: a8 })).analise;
@@ -630,4 +631,70 @@ try {
     throw err;
 } finally {
     await browser7.close();
+}
+
+// ── Etapa 8: Expedientes e Parcerias ──
+await como('admin@teste.dev');
+await salvarCfg({ modulos: { processes: { ligado: true }, expedientes: { ligado: true }, parcerias: { ligado: false } } });
+await db.doc('expedientes/ex-antigo').set({ organization_id: 'org1', expediente_number: 'EXP-1/2025', object: 'Pedido de informações sobre contrato emergencial de transporte escolar', origin: 'Câmara Municipal', updated_at: agora });
+await db.doc('expedientes/ex-outro').set({ organization_id: 'org1', expediente_number: 'EXP-2/2025', object: 'Convite para audiência pública sobre saneamento', origin: 'Prefeitura B', updated_at: agora });
+await db.doc('expedientes/ex-novo').set({ organization_id: 'org1', expediente_number: 'EXP-9/2026', object: 'Câmara pede informações sobre contrato emergencial de transporte escolar', origin: 'Câmara Municipal', responsible_user_id: uid, updated_at: agora });
+await db.doc('parcerias/pa1').set({ organization_id: 'org1', pgea: 'PGEA 1/2026', object: 'Fomento a oficinas culturais', partnership_type: 'Termo de fomento', updated_at: agora });
+const PED_EX = { contexto: 'A Câmara Municipal pede informações sobre o contrato emergencial de transporte escolar e os prazos.', questoes: [] };
+const ax8 = (action, extra) => ap(action, { modulo: 'expedientes', ...extra });
+await recusa(ap('pedir', { modulo: 'parcerias', registroId: 'pa1', pedido: PED_EX }), /não está ligada em Parcerias/);
+await recusa(ax8('pedir', { registroId: 'nova', pedido: PED_EX }), /Registro não encontrado/);
+const { id: ex1, versao: vx } = await ax8('pedir', { registroId: 'ex-novo', pedido: PED_EX });
+assert.equal(vx, 1, 'versões contam por registro');
+await recusa(ap('rodar', { id: ex1 }), /Análise não encontrada/);
+assert.ok(['concluida', 'concluida_aviso'].includes((await ax8('rodar', { id: ex1 })).status));
+const rx = (await ax8('obter', { registroId: 'ex-novo' })).analise;
+const semx = rx.saidas.semelhantes.itens.map((x) => x.registro_id);
+assert.ok(semx.includes('ex-antigo'), `achou o expediente anterior: ${semx}`);
+assert.ok(!semx.includes('ex-novo') && !semx.some((x) => ['antiga', 'nova', 'fora'].includes(x)), `só expedientes, sem o próprio: ${semx}`);
+assert.equal(rx.saidas.semelhantes.itens.find((x) => x.registro_id === 'ex-antigo').numero, 'EXP-1/2025');
+assert.ok(rx.saidas.minuta.texto.length > 20, 'tem minuta');
+assert.equal((await db.doc('expedientes/ex-novo').get()).data().ia_analise.status, rx.status);
+assert.ok((await db.collection('expedientes/ex-novo/history').get()).docs.some((x) => /Análise preliminar/.test(x.data().action)), 'histórico do expediente');
+const sinoX = (await db.collection('notifications').where('entity_id', '==', 'ex-novo').get()).docs.map((x) => x.data());
+assert.ok(sinoX.length && sinoX.every((n) => n.entity_type === 'expediente' && /do expediente EXP-9\/2026/.test(n.message)), JSON.stringify(sinoX));
+// Levar ao editor nos Expedientes; a análise de um módulo não serve a outro.
+const rdx = (action, extra) => chamar('registroDocumento')(action, { organizationId: 'org1', modulo: 'expedientes', registroId: 'ex-novo', ...extra });
+await rdx('salvarConfig', { config: { enabled: true, fases_elaboracao: ['Pendente'], fases_aprovacao: [], assinatura: 'nao' } });
+await recusa(rd('criarMinuta', { titulo: 'X', assistente: ex1 }), /não está pronta/);
+const { id: dmx } = await rdx('criarMinuta', { titulo: 'Minuta preliminar do assistente (versão 1)', tipo: 'Ofício', assistente: ex1 });
+assert.equal((await db.doc(`expedientes/ex-novo/documentos/${dmx}`).get()).data().assistente.analise_id, ex1);
+// Ensaio e diagnóstico seguem; o diagnóstico vê o módulo ligado.
+assert.ok((await ap('config_obter')).diagnostico.find((i) => i.id === 'modulo').ok);
+console.log('E2E análise preliminar etapa 8 (servidor): ok');
+
+await salvarCfg({ modulos: { processes: { ligado: true }, expedientes: { ligado: true }, parcerias: { ligado: true } } });
+const browser8 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser8.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => erros.push(e.message));
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=expedientes&abrir=ex-novo');
+    const sec = page.getByRole('region', { name: 'Análise preliminar do assistente' });
+    await sec.getByRole('button', { name: 'Ver a análise' }).click();
+    const res = page.getByRole('dialog', { name: 'Análise preliminar do assistente' });
+    await res.getByText(/Minuta preliminar de resposta/).first().waitFor({ timeout: 60_000 });
+    await res.getByRole('tab', { name: /Expedientes semelhantes/ }).click();
+    await res.getByText('EXP-1/2025').first().waitFor({ timeout: 30_000 });
+    await foto(page, 'expediente-resultado-pc');
+    await page.keyboard.press('Escape');
+    // Parceria: pedido pela ficha.
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=parcerias&abrir=pa1');
+    const secP = page.getByRole('region', { name: 'Análise preliminar do assistente' });
+    await secP.getByRole('button', { name: 'Pedir análise preliminar' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Pedir análise preliminar ao assistente' });
+    await dlg.getByText(/Parceria PGEA 1\/2026/).waitFor({ timeout: 30_000 });
+    assert.equal(await dlg.locator('#apoio-contexto').inputValue(), 'Fomento a oficinas culturais', 'contexto começa com o objeto da parceria');
+    await foto(page, 'parceria-pedido-pc');
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar etapa 8 (telas): ok');
+} catch (err) {
+    for (const [i, pg] of browser8.contexts().flatMap((cx) => cx.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha8-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser8.close();
 }

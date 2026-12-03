@@ -3,7 +3,8 @@
 // só existe no órgão a que o super-admin concedeu. Regras puras, sem Firestore, para o teste rodar sem emulador.
 // Nome neutro ("apoio") de propósito: o JavaScript do site é público.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.InvalidoApoio = exports.CONFIG_PADRAO = exports.LIMITES = exports.NOME_BASE = exports.BASES = exports.NOME_MODULO_APOIO = exports.MODULOS_LIBERADOS = exports.MODULOS_APOIO = exports.RESERVADA_APOIO = void 0;
+exports.InvalidoApoio = exports.CONFIG_PADRAO = exports.LIMITES = exports.NOME_BASE = exports.BASES = exports.PERFIL_MODULO = exports.NOME_MODULO_APOIO = exports.MODULOS_LIBERADOS = exports.MODULOS_APOIO = exports.RESERVADA_APOIO = void 0;
+exports.notaDoModulo = notaDoModulo;
 exports.configApoio = configApoio;
 exports.configApoioLimpa = configApoioLimpa;
 exports.apoioConcedido = apoioConcedido;
@@ -14,8 +15,24 @@ exports.diagnostico = diagnostico;
 exports.RESERVADA_APOIO = 'analise_preliminar';
 /** Módulos que o motor conhece. Só os de MODULOS_LIBERADOS aparecem na configuração nesta versão. */
 exports.MODULOS_APOIO = ['processes', 'expedientes', 'parcerias'];
-exports.MODULOS_LIBERADOS = ['processes'];
+exports.MODULOS_LIBERADOS = ['processes', 'expedientes', 'parcerias'];
 exports.NOME_MODULO_APOIO = { processes: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias' };
+exports.PERFIL_MODULO = {
+    processes: { fonte: 'consultas', singular: 'consulta', plural: 'consultas', peca: 'parecer', objeto: 'matter_object', categoria: 'matter_category', entrada: 'entry_date', entidade: 'process', da: 'da consulta', nesta: 'nesta consulta' },
+    expedientes: { fonte: 'expedientes', singular: 'expediente', plural: 'expedientes', peca: 'minuta de resposta ou manifestação (ofício, despacho ou nota)', objeto: 'object', categoria: 'origin', entrada: 'entry_date', entidade: 'expediente', da: 'do expediente', nesta: 'neste expediente' },
+    parcerias: { fonte: 'parcerias', singular: 'parceria', plural: 'parcerias', peca: 'parecer sobre a parceria (plano de trabalho, regularidade e riscos)', objeto: 'object', categoria: 'partnership_type', entrada: 'pgea_date', entidade: 'parceria', da: 'da parceria', nesta: 'nesta parceria' },
+};
+/**
+ * Os textos dos passos foram escritos para Consultas. Nos outros módulos, esta nota vai antes deles e diz ao
+ * modelo como ler "consulta" e "parecer". ponytail: nota em vez de um jogo de textos por módulo; separar se a
+ * qualidade pedir.
+ */
+function notaDoModulo(m) {
+    if (m === 'processes')
+        return '';
+    const p = exports.PERFIL_MODULO[m];
+    return `MÓDULO: ${exports.NOME_MODULO_APOIO[m]}. Nestas instruções, leia "consulta" como "${p.singular}" (o registro deste módulo), "consultas anteriores" como "${p.plural} anteriores" e "parecer" como "${p.peca}".`;
+}
 exports.BASES = ['acervo', 'acervo_geral', 'acervo_web'];
 exports.NOME_BASE = {
     acervo: 'Só o acervo do órgão',
@@ -143,7 +160,7 @@ function diagnostico(e) {
         it('busca_sentido', e.vetores, 'recomendado', 'Busca por sentido com um modelo de vetores (acha consultas parecidas mesmo com outras palavras).', 'acervo_ia'),
         it('estilo', e.estiloDocs > 0 || e.guia, 'recomendado', 'Documentos de estilo ou guia de estilo do órgão (a minuta segue o jeito de escrever dos membros).', 'analise'),
         it('documentos_registro', e.documentosRegistro, 'recomendado', 'Documentos ligados nas Consultas (Painel › Consultas), para levar a minuta ao editor da consulta.', ''),
-        it('modulo', e.moduloLigado, 'obrigatorio', 'Análise preliminar ligada nas Consultas (nesta aba).', 'analise'),
+        it('modulo', e.moduloLigado, 'obrigatorio', 'Análise preliminar ligada em ao menos um módulo (nesta aba).', 'analise'),
     ];
 }
 //# sourceMappingURL=labApoio.js.map

@@ -2,6 +2,7 @@ import ProcedimentosVinculados from './ProcedimentosVinculados';
 import SeloVinculo from './SeloVinculo';
 import ProcessosVinculados from '@/components/secretaria/ProcessosVinculados';
 import { registroDe } from '@/lib/registrosModulos';
+import { ApoioNaFichaLazy } from '@/components/laboratorio/apoioLazy';
 import React from 'react';
 import {
     Sheet,
@@ -130,6 +131,8 @@ export default function ExpedienteDetailSheet({ expediente, open, onClose, onEdi
                             <DetailItem icon={User} label="Assessor Responsável" value={field('responsible_user_name')} />
                         )}
                     </Section>
+
+                    {expediente?.id && <ApoioNaFichaLazy organization={organization} registro={expediente} modulo="expedientes" />}
 
                     {/* Timeline do Workflow */}
                     <Section title={expediente.aditivo_de ? `Linha do tempo do aditivo ${expediente.aditivo_numero}` : (Number(expediente.aditivos_count) > 0 ? 'Linha do tempo do original' : 'Timeline do Expediente')}>

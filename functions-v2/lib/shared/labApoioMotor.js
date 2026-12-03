@@ -39,13 +39,18 @@ exports.NOME_STATUS = {
 /** Ensaio (etapa 7): consultas por rodada. */
 exports.MAX_ENSAIO = 5;
 /** Contexto do ensaio: só a capa (objeto, consulente, matéria), nunca o parecer. */
-function contextoDoEnsaio(d) {
+function contextoDoEnsaio(d, p, numero) {
+    var _a;
+    if (p === void 0) { p = labApoio_1.PERFIL_MODULO.processes; }
+    if (numero === void 0) { numero = String((_a = d.process_number) !== null && _a !== void 0 ? _a : ''); }
     const s = (v) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim();
     const partes = [
-        `Prepare o parecer preliminar da consulta ${s(d.process_number)}`.trim(),
+        (p.fonte === 'consultas' ? `Prepare o parecer preliminar da consulta ${s(numero)}` : `Prepare a minuta preliminar (${p.peca}) ${p.da} ${s(numero)}`).trim(),
         s(d.consultant) && `Consulente: ${s(d.consultant)}.`,
-        s(d.matter_category) && `Matéria: ${s(d.matter_category)}.`,
-        `Objeto: ${s(d.matter_object) || '(sem objeto informado)'}.`,
+        s(d.origin) && `Origem: ${s(d.origin)}.`,
+        s(d[p.categoria]) && p.categoria !== 'origin' && `${p.fonte === 'parcerias' ? 'Tipo de parceria' : 'Matéria'}: ${s(d[p.categoria])}.`,
+        s(d.subject) && `Assunto: ${s(d.subject)}.`,
+        `Objeto: ${s(d[p.objeto]) || '(sem objeto informado)'}.`,
     ].filter(Boolean);
     return partes.join(' ').slice(0, exports.LIMITES_PEDIDO.contexto);
 }
