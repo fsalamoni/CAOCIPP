@@ -36,6 +36,7 @@ const md = (t) => String(t !== null && t !== void 0 ? t : '').replace(/\s+/g, ' 
 const lista = (xs, vazio = '(nenhum)') => (xs.length ? xs.map((x) => `- ${x}`).join('\n') : `- ${vazio}`);
 /** Ficha do assistente em Markdown: o que ele é, o que usa e o que pode fazer (sem chaves nem dados de pessoas). */
 function fichaMarkdown(d) {
+    var _a;
     return [
         `# Ficha do assistente "${md(d.nome)}"`,
         `${md(d.orgao)} · gerada em ${d.gerado_em.slice(0, 10).split('-').reverse().join('/')}`,
@@ -51,6 +52,7 @@ function fichaMarkdown(d) {
             `Orçamento mensal: ${d.orcamento_mensal_brl === null ? 'não definido (sem orçamento não há chamada à IA)' : brl(d.orcamento_mensal_brl)}`,
             `Conversas guardadas por ${d.retencao_dias === null ? 'prazo padrão' : `${d.retencao_dias} dias`}; memória pessoal ${d.memoria_pessoal === false ? 'desligada' : 'ligada, só com o que a pessoa aprova'}`,
             `Reaproveitar respostas repetidas: ${d.cache_respostas ? 'ligado (só para a mesma pessoa, até 24 h)' : 'desligado'}`,
+            `Reaproveitar respostas de perguntas parecidas: ${((_a = d.cache_semantico) === null || _a === void 0 ? void 0 : _a.ligado) ? `ligado (só para a mesma pessoa, até 7 dias, semelhança mínima de ${Math.round(d.cache_semantico.limiar * 100)}%, fontes conferidas de novo)` : 'desligado'}`,
             'Conteúdo lido vai ao modelo marcado como dado; texto com cara de ordem gera aviso e, com ele ou com conteúdo de fora, nenhuma ação roda sozinha',
             'CPF, CNPJ, e-mail e telefone não vão a serviços de fora (web, páginas, GitHub, MCP)',
             'Sigilo restrito só vai à IA com a marcação expressa do órgão; chaves e credenciais nunca vão à IA',

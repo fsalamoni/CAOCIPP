@@ -253,6 +253,59 @@ await cv('config_salvar', { config: {
     nota_minima: 7, cache_respostas: true, conferencia: 'ia',
 } });
 
+// 9b3) B6: cache por sentido (desligado por padrão). Pergunta parecida da mesma pessoa, primeira da conversa, reaproveita
+// sem chamar o redator; outra pergunta, outra pessoa, outro esforço, "Responder de novo" e fonte alterada respondem de novo.
+assert.equal((await cv('estado')).config.cache_semantico.ligado, false, 'desligado por padrão');
+const cfgB6 = {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 7, cache_semantico: { ligado: true, limiar: 0.5 },
+};
+await cv('config_salvar', { config: cfgB6 });
+assert.deepEqual((await cv('estado')).config.cache_semantico, { ligado: true, limiar: 0.85 }, 'limiar mínimo de 85%');
+const s1 = await perguntar('Transporte escolar do município?', { esforco: 'medio' });
+assert.equal(s1.t.status, 'concluido', s1.t.erro);
+assert.equal(s1.t.cache_semantico, undefined);
+assert.ok(s1.t.fontes.length > 0, 'o teste depende de fontes citadas');
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'assistente:cache').get()).size >= 1, 'vetor da pergunta contabilizado');
+let antesB6 = await redacoes();
+let s2 = await perguntar('transporte escolar do municipio', { esforco: 'medio' });
+assert.equal(s2.t.status, 'concluido', s2.t.erro);
+assert.ok(s2.t.cache_semantico?.similaridade >= 0.85, 'reaproveitada');
+assert.equal(s2.t.cache_semantico.pergunta, 'Transporte escolar do município?');
+assert.equal(s2.t.resposta, s1.t.resposta);
+assert.deepEqual(s2.t.fontes.map((f) => f.doc_id), s1.t.fontes.map((f) => f.doc_id));
+assert.equal(await redacoes(), antesB6, 'o redator não foi chamado');
+assert.ok((await eventos(s2.conversa, s2.turno)).some((x) => x.tipo === 'cache' && /pergunta parecida \(\d+% de semelhança\)/.test(x.texto)));
+// "Responder de novo" na mesma conversa: sem cache.
+let s3 = await perguntar('transporte escolar do municipio', { esforco: 'medio', conversa: s2.conversa, sem_cache: true });
+assert.equal(s3.t.cache_semantico, undefined);
+assert.equal(await redacoes(), antesB6 + 1);
+// Outra pergunta, outro esforço e outra pessoa: sem cache.
+s3 = await perguntar('Qual a cor do cavalo branco de napoleão?', { esforco: 'medio' });
+assert.equal(s3.t.cache_semantico, undefined, 'pergunta diferente');
+s3 = await perguntar('transporte escolar do municipio', { esforco: 'rapido' });
+assert.equal(s3.t.cache_semantico, undefined, 'outro esforço');
+await como('usa@teste.dev');
+s3 = await perguntar('transporte escolar do municipio', { esforco: 'medio' });
+assert.equal(s3.t.cache_semantico, undefined, 'nunca entre pessoas');
+await como('admin@teste.dev');
+// Fonte alterada depois de guardar: responde de novo e avisa.
+for (const f of s1.t.fontes) await db.doc(`labDocs/${f.doc_id}`).update({ atualizado_em: new Date(Date.now() + 1000) });
+antesB6 = await redacoes();
+s3 = await perguntar('Transporte escolar do município!', { esforco: 'medio' });
+assert.equal(s3.t.cache_semantico, undefined, 'fonte mudou');
+assert.ok((await eventos(s3.conversa, s3.turno)).some((x) => x.tipo === 'cache' && /alguma fonte dela mudou/.test(x.texto)));
+assert.equal(await redacoes(), antesB6 + 1);
+const convCacheSem = s2.conversa;
+await cv('renomear', { conversa: convCacheSem, titulo: 'Cache por sentido' });
+// Volta à configuração da 9b (cache por sentido desligado).
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-fora-do-ar'), M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], simples: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 7, cache_respostas: true, conferencia: 'ia',
+} });
+
 // 9c) A8: conjunto de avaliação — casos, rodada (cada caso num turno oculto, apagado no fim), juiz, recall,
 // otimização reflexiva (só propõe), comparação A/B e aplicar (auditado). Só quem configura.
 await como('usa@teste.dev');
@@ -348,7 +401,7 @@ try {
     await page.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
     await page.getByText('Olá! Eu pesquiso o acervo do órgão.').waitFor();
     await foto(page, 'vazio');
-    await page.getByRole('button', { name: /^Transporte escolar/ }).click();
+    await page.getByRole('button', { name: /^Transporte escolar(?! do)/ }).click();
     await page.getByText(/Resposta revisada/).waitFor();
     await page.locator('li', { hasText: 'Resposta revisada' }).getByRole('button', { name: 'Ver trilha' }).click();
     await page.getByText(/continuei com gpt-4o-mini/).first().waitFor();
@@ -375,7 +428,11 @@ try {
     assert.equal(await page.locator('#asst-simples-0').inputValue(), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
     assert.equal(await page.locator('#asst-cache').getAttribute('data-state'), 'checked');
     assert.equal(await page.locator('#asst-conferencia').inputValue(), 'ia', 'B1: modo da conferência');
+    assert.equal(await page.locator('#asst-cache-semantico').getAttribute('data-state'), 'unchecked', 'B6: desligado');
+    await page.locator('#asst-cache-semantico').click();
+    await page.locator('#asst-cache-limiar').waitFor();
     await foto(page, 'config');
+    await page.locator('#asst-cache-semantico').click();
     // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
     await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
     await page.locator('#aval-pergunta-1').waitFor();
@@ -406,6 +463,13 @@ try {
     await p2.getByRole('button', { name: /^transporte escolar do município/ }).click();
     await p2.getByText(/Segundo o acervo/).waitFor();
     await p2.screenshot({ path: `${SHOTS}/laboratorio-assistente-escuro.png`, fullPage: true });
+    // B6: a resposta reaproveitada mostra a pergunta original e "Responder de novo" (que envia sem cache).
+    const p4 = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    await entrar(p4, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await p4.getByRole('button', { name: /^Cache por sentido/ }).click();
+    await p4.locator('[data-cache-semantico]').getByText('Transporte escolar do município?', { exact: false }).waitFor();
+    await p4.locator('[data-cache-semantico]').getByRole('button', { name: 'Responder de novo' }).waitFor();
+    await p4.screenshot({ path: `${SHOTS}/laboratorio-assistente-cache-semantico.png`, fullPage: true });
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');

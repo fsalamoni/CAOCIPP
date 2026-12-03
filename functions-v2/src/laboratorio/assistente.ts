@@ -42,6 +42,9 @@ import * as CF from '../shared/labConferencia';
 import { ACOES_GOV, acoesGovernanca, faltaAceite, lerPolitica, COL_ACEITES } from './governanca';
 import { ACOES_QUALIDADE, acoesQualidade } from './qualidade';
 import { InvalidoQualidade } from '../shared/labQualidade';
+import { lerVetores } from './vetores';
+import { executarEmbedding } from './motor';
+import { ajustarVetor, chaveModelo, dimensaoPedida } from '../shared/labTrechos';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -168,7 +171,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         // A8: turno de avaliação — a variante (A/B) troca o redator e/ou as instruções; sem cache e sem roteador.
         const va = turno.avaliacao as { variante?: AV.Variante } | undefined;
         const cfg: A.ConfigAssistente = !va ? cfgSalva : {
-            ...cfgSalva, cache_respostas: false,
+            ...cfgSalva, cache_respostas: false, cache_semantico: { ...cfgSalva.cache_semantico, ligado: false },
             identidade: { ...cfgSalva.identidade, ...(typeof va.variante?.instrucoes === 'string' ? { instrucoes: va.variante.instrucoes } : {}) },
             modelos: { ...cfgSalva.modelos, ...(va.variante?.redator ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {}) },
         };
@@ -348,6 +351,42 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const memoria = await lerMemoria(db, orgId, uid);
         const blocoMem = PJ.blocoMemoria(memoria.orgao, memoria.pessoal);
         if (blocoMem) await ev('memoria', `Memória considerada: ${memoria.orgao.length} item(ns) do órgão e ${memoria.pessoal.length} seu(s).`);
+
+        // ---- B6: cache por sentido (desligado por padrão). Só a primeira pergunta da conversa, da mesma pessoa, sem anexos,
+        // tela, pipeline nem ações, com o mesmo esforço, perfil, projeto, memória, instruções e redator. As fontes da resposta
+        // guardada são conferidas agora: se alguma sumiu, mudou depois ou a pessoa não a vê mais, responde de novo.
+        const sc = cfg.cache_semantico;
+        let semantico: { ref: admin.firestore.DocumentReference; chave: string; vetor: number[] } | null = null;
+        if (sc.ligado && !au && !va && turno.sem_cache !== true && !anteriores.length && !resumoConversa && !anexos.length && !imagens.length
+            && !turno.contexto && !turno.pipeline && (turno.modo || 'perguntar') === 'perguntar') {
+            const vet = await lerVetores(db, orgId);
+            if (!vet.ativo) await ev('aviso', 'O cache por sentido está ligado, mas o órgão não escolheu o modelo de vetores (IA do acervo): segui sem ele.');
+            else {
+                const emb = await executarEmbedding(db, { orgId, uid, nome, finalidade: 'assistente:cache', ...vet.ativo, textos: [pergunta.slice(0, 2000)], dimensao: dimensaoPedida(vet.ativo.modelo) });
+                custo += emb.custo_brl;
+                const vetor = ajustarVetor(emb.vetores[0] || [], vet.ativo.modelo);
+                const chave = createHash('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, chaveModelo(vet.ativo)])).digest('hex');
+                const guardadas = (await db.collection(COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
+                    .docs.map((d) => ({ ...d.data(), vetor: (d.data().vetor || []) as number[], expira_ms: d.data().expira_em?.toMillis?.() || 0, criado_ms: d.data().criado_em?.toMillis?.() || 0 }));
+                const achada = A.maisParecida(vetor, guardadas, sc.limiar, Date.now()) as (typeof guardadas[number] & { similaridade: number; pergunta?: string; resposta?: string; fontes?: A.FonteTurno[]; conferencia?: unknown }) | null;
+                semantico = { ref: db.collection(COL_CACHE_SEMANTICO).doc(), chave, vetor };
+                if (achada?.resposta) {
+                    const ids = [...new Set((achada.fontes || []).map((f) => f.doc_id).filter(Boolean))] as string[];
+                    const vivos = (await Promise.all(ids.map((id) => db.collection(COL_DOCS).doc(id).get())))
+                        .filter((x) => x.exists && x.data()!.organization_id === orgId && !x.data()!.excluido
+                            && (x.data()!.atualizado_em?.toMillis?.() || 0) <= achada.criado_ms)
+                        .map((x) => ({ id: x.id, d: x.data()! }));
+                    if (leitor && vivos.length) await leitor.conferirFontes(vivos);
+                    const fontesOk = vivos.length === ids.length && (!ids.length || (!!leitor && vivos.every((x) => leitor.ve(x.id, x.d))));
+                    if (fontesOk) {
+                        const quando = new Date(achada.criado_ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+                        await ev('cache', `Resposta reaproveitada de uma pergunta parecida (${Math.round(achada.similaridade * 100)}% de semelhança) que você fez em ${quando}: "${String(achada.pergunta || '').slice(0, 200)}". As fontes foram conferidas agora. O redator não foi chamado. Para gerar outra, use "Responder de novo".`);
+                        return await fechar('concluido', { resposta: achada.resposta, fontes: achada.fontes || [], plano: [], cache_semantico: { pergunta: String(achada.pergunta || ''), similaridade: achada.similaridade }, ...(achada.conferencia ? { conferencia: achada.conferencia } : {}) });
+                    }
+                    await ev('cache', 'Havia uma resposta para uma pergunta parecida, mas alguma fonte dela mudou, saiu do acervo ou você não a vê mais: respondi de novo.');
+                }
+            }
+        }
         let projeto: { id: string; d: Record<string, any> } | null = null;
         const leitoresProjeto: Array<ReturnType<typeof leitorDoAcervo>> = [];
         if (conv.projeto) {
@@ -813,6 +852,13 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 .catch((e) => console.error('laboratorio: cache de respostas', e));
         }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
+        if (semantico) {
+            await semantico.ref.set({
+                organization_id: orgId, uid, chave: semantico.chave, pergunta: pergunta.slice(0, 2000), vetor: semantico.vetor, resposta,
+                fontes: fontes.map((f) => ({ ...f, usada: usadas.has(f.n) })), ...(conferencia ? { conferencia } : {}),
+                criado_em: FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + A.CACHE_SEMANTICO_MS),
+            }).catch((e) => console.error('laboratorio: cache por sentido', e));
+        }
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
         return await fechar('concluido', { resposta, fontes: fontes.map((f) => ({ ...f, usada: usadas.has(f.n) })), plano, ...(conferencia ? { conferencia } : {}) });
     } catch (e) {
@@ -827,6 +873,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
 
 /** A7: respostas guardadas por pessoa (só Functions; o TTL do Firestore apaga depois de `expira_em`). */
 export const COL_CACHE_RESPOSTAS = 'labCacheRespostas';
+export const COL_CACHE_SEMANTICO = 'labCacheSemantico';
 const CACHE_RESPOSTAS_MS = 24 * 3_600_000;
 
 /** Turnos largados: na fila sem quem rodasse (tela fechou antes) e rodando sem pulso (function interrompida). */
@@ -1139,7 +1186,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 const atual = (await tx.get(c.ref)).data()!;
                 if (ATIVOS.includes(atual.status_turno)) throw new A.InvalidoAssistente('Espere a resposta anterior terminar (ou pare).');
                 tx.set(turnoRef, {
-                    pergunta, esforco, contexto: contextoLimpo(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
+                    pergunta, esforco, ...(p.sem_cache === true ? { sem_cache: true } : {}), contexto: contextoLimpo(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
                     criado_em: FieldValue.serverTimestamp(),
                 });
                 tx.update(c.ref, {

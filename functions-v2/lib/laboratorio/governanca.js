@@ -61,7 +61,7 @@ async function dadosFicha(c) {
         acoes: L.ACOES.filter((a) => { var _a; return (_a = acoes[a.id]) === null || _a === void 0 ? void 0 : _a.ligada; }).map((a) => ({ nome: a.nome, automatico: acoes[a.id].automatico && !a.irreversivel })),
         automacoes: autos.size, orcamento_mensal_brl: ((_a = orgCfg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) ? Number(orgCfg.orcamento.mensal_brl) : null,
         retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
-        cache_respostas: cfg.cache_respostas, politica_versao: (_b = pol === null || pol === void 0 ? void 0 : pol.versao) !== null && _b !== void 0 ? _b : null,
+        cache_respostas: cfg.cache_respostas, cache_semantico: cfg.cache_semantico, politica_versao: (_b = pol === null || pol === void 0 ? void 0 : pol.versao) !== null && _b !== void 0 ? _b : null,
         avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, em: ((_f = (_d = (_c = ultima.criada_em) === null || _c === void 0 ? void 0 : _c.toDate) === null || _d === void 0 ? void 0 : (_e = _d.call(_c)).toISOString) === null || _f === void 0 ? void 0 : _f.call(_e)) || null } : null,
         // B3: onde cada modelo em uso trata os dados (declaração do modelo, do servidor do órgão ou país da sede).
         tratamento: {

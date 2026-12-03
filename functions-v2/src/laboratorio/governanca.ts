@@ -62,7 +62,7 @@ async function dadosFicha(c: CtxGov): Promise<G.DadosFicha> {
         acoes: L.ACOES.filter((a) => acoes[a.id]?.ligada).map((a) => ({ nome: a.nome, automatico: acoes[a.id].automatico && !a.irreversivel })),
         automacoes: autos.size, orcamento_mensal_brl: orgCfg.orcamento?.mensal_brl ? Number(orgCfg.orcamento.mensal_brl) : null,
         retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
-        cache_respostas: cfg.cache_respostas, politica_versao: pol?.versao ?? null,
+        cache_respostas: cfg.cache_respostas, cache_semantico: cfg.cache_semantico, politica_versao: pol?.versao ?? null,
         avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, em: ultima.criada_em?.toDate?.().toISOString?.() || null } : null,
         // B3: onde cada modelo em uso trata os dados (declaração do modelo, do servidor do órgão ou país da sede).
         tratamento: {

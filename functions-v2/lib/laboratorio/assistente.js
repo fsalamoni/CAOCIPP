@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioConversa = exports.COL_CACHE_RESPOSTAS = exports.COL_CONVERSAS = void 0;
+exports.laboratorioConversa = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
 exports.executarTurno = executarTurno;
@@ -49,6 +49,9 @@ const CF = require("../shared/labConferencia");
 const governanca_1 = require("./governanca");
 const qualidade_1 = require("./qualidade");
 const labQualidade_1 = require("../shared/labQualidade");
+const vetores_1 = require("./vetores");
+const motor_2 = require("./motor");
+const labTrechos_1 = require("../shared/labTrechos");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -160,7 +163,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         ]);
         // A8: turno de avaliação — a variante (A/B) troca o redator e/ou as instruções; sem cache e sem roteador.
         const va = turno.avaliacao;
-        const cfg = !va ? cfgSalva : Object.assign(Object.assign({}, cfgSalva), { cache_respostas: false, identidade: Object.assign(Object.assign({}, cfgSalva.identidade), (typeof ((_b = va.variante) === null || _b === void 0 ? void 0 : _b.instrucoes) === 'string' ? { instrucoes: va.variante.instrucoes } : {})), modelos: Object.assign(Object.assign({}, cfgSalva.modelos), (((_c = va.variante) === null || _c === void 0 ? void 0 : _c.redator) ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {})) });
+        const cfg = !va ? cfgSalva : Object.assign(Object.assign({}, cfgSalva), { cache_respostas: false, cache_semantico: Object.assign(Object.assign({}, cfgSalva.cache_semantico), { ligado: false }), identidade: Object.assign(Object.assign({}, cfgSalva.identidade), (typeof ((_b = va.variante) === null || _b === void 0 ? void 0 : _b.instrucoes) === 'string' ? { instrucoes: va.variante.instrucoes } : {})), modelos: Object.assign(Object.assign({}, cfgSalva.modelos), (((_c = va.variante) === null || _c === void 0 ? void 0 : _c.redator) ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {})) });
         const perso = await lerPerso(db, orgId);
         const vinculo = vinculoSnap.data();
         const impedimento = motivo || motivoUso(org, vinculo);
@@ -349,6 +352,46 @@ async function executarTurno(db, convId, turnoId, ate) {
         const blocoMem = PJ.blocoMemoria(memoria.orgao, memoria.pessoal);
         if (blocoMem)
             await ev('memoria', `Memória considerada: ${memoria.orgao.length} item(ns) do órgão e ${memoria.pessoal.length} seu(s).`);
+        // ---- B6: cache por sentido (desligado por padrão). Só a primeira pergunta da conversa, da mesma pessoa, sem anexos,
+        // tela, pipeline nem ações, com o mesmo esforço, perfil, projeto, memória, instruções e redator. As fontes da resposta
+        // guardada são conferidas agora: se alguma sumiu, mudou depois ou a pessoa não a vê mais, responde de novo.
+        const sc = cfg.cache_semantico;
+        let semantico = null;
+        if (sc.ligado && !au && !va && turno.sem_cache !== true && !anteriores.length && !resumoConversa && !anexos.length && !imagens.length
+            && !turno.contexto && !turno.pipeline && (turno.modo || 'perguntar') === 'perguntar') {
+            const vet = await (0, vetores_1.lerVetores)(db, orgId);
+            if (!vet.ativo)
+                await ev('aviso', 'O cache por sentido está ligado, mas o órgão não escolheu o modelo de vetores (IA do acervo): segui sem ele.');
+            else {
+                const emb = await (0, motor_2.executarEmbedding)(db, Object.assign(Object.assign({ orgId, uid, nome, finalidade: 'assistente:cache' }, vet.ativo), { textos: [pergunta.slice(0, 2000)], dimensao: (0, labTrechos_1.dimensaoPedida)(vet.ativo.modelo) }));
+                custo += emb.custo_brl;
+                const vetor = (0, labTrechos_1.ajustarVetor)(emb.vetores[0] || [], vet.ativo.modelo);
+                const chave = (0, crypto_1.createHash)('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, (0, labTrechos_1.chaveModelo)(vet.ativo)])).digest('hex');
+                const guardadas = (await db.collection(exports.COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
+                    .docs.map((d) => { var _a, _b, _c, _d; return (Object.assign(Object.assign({}, d.data()), { vetor: (d.data().vetor || []), expira_ms: ((_b = (_a = d.data().expira_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0, criado_ms: ((_d = (_c = d.data().criado_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0 })); });
+                const achada = A.maisParecida(vetor, guardadas, sc.limiar, Date.now());
+                semantico = { ref: db.collection(exports.COL_CACHE_SEMANTICO).doc(), chave, vetor };
+                if (achada === null || achada === void 0 ? void 0 : achada.resposta) {
+                    const ids = [...new Set((achada.fontes || []).map((f) => f.doc_id).filter(Boolean))];
+                    const vivos = (await Promise.all(ids.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id).get())))
+                        .filter((x) => {
+                        var _a, _b;
+                        return x.exists && x.data().organization_id === orgId && !x.data().excluido
+                            && (((_b = (_a = x.data().atualizado_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0) <= achada.criado_ms;
+                    })
+                        .map((x) => ({ id: x.id, d: x.data() }));
+                    if (leitor && vivos.length)
+                        await leitor.conferirFontes(vivos);
+                    const fontesOk = vivos.length === ids.length && (!ids.length || (!!leitor && vivos.every((x) => leitor.ve(x.id, x.d))));
+                    if (fontesOk) {
+                        const quando = new Date(achada.criado_ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+                        await ev('cache', `Resposta reaproveitada de uma pergunta parecida (${Math.round(achada.similaridade * 100)}% de semelhança) que você fez em ${quando}: "${String(achada.pergunta || '').slice(0, 200)}". As fontes foram conferidas agora. O redator não foi chamado. Para gerar outra, use "Responder de novo".`);
+                        return await fechar('concluido', Object.assign({ resposta: achada.resposta, fontes: achada.fontes || [], plano: [], cache_semantico: { pergunta: String(achada.pergunta || ''), similaridade: achada.similaridade } }, (achada.conferencia ? { conferencia: achada.conferencia } : {})));
+                    }
+                    await ev('cache', 'Havia uma resposta para uma pergunta parecida, mas alguma fonte dela mudou, saiu do acervo ou você não a vê mais: respondi de novo.');
+                }
+            }
+        }
         let projeto = null;
         const leitoresProjeto = [];
         if (conv.projeto) {
@@ -918,6 +961,9 @@ async function executarTurno(db, convId, turnoId, ate) {
                 .catch((e) => console.error('laboratorio: cache de respostas', e));
         }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
+        if (semantico) {
+            await semantico.ref.set(Object.assign(Object.assign({ organization_id: orgId, uid, chave: semantico.chave, pergunta: pergunta.slice(0, 2000), vetor: semantico.vetor, resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))) }, (conferencia ? { conferencia } : {})), { criado_em: firestore_1.FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + A.CACHE_SEMANTICO_MS) })).catch((e) => console.error('laboratorio: cache por sentido', e));
+        }
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
         return await fechar('concluido', Object.assign({ resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))), plano }, (conferencia ? { conferencia } : {})));
     }
@@ -933,6 +979,7 @@ async function executarTurno(db, convId, turnoId, ate) {
 }
 /** A7: respostas guardadas por pessoa (só Functions; o TTL do Firestore apaga depois de `expira_em`). */
 exports.COL_CACHE_RESPOSTAS = 'labCacheRespostas';
+exports.COL_CACHE_SEMANTICO = 'labCacheSemantico';
 const CACHE_RESPOSTAS_MS = 24 * 3600000;
 /** Turnos largados: na fila sem quem rodasse (tela fechou antes) e rodando sem pulso (function interrompida). */
 async function retomarTurnos(db, ate) {
@@ -1265,10 +1312,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 const atual = (await tx.get(c.ref)).data();
                 if (ATIVOS.includes(atual.status_turno))
                     throw new A.InvalidoAssistente('Espere a resposta anterior terminar (ou pare).');
-                tx.set(turnoRef, {
-                    pergunta, esforco, contexto: (0, labAgente_1.contextoLimpo)(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false,
-                    criado_em: firestore_1.FieldValue.serverTimestamp(),
-                });
+                tx.set(turnoRef, Object.assign(Object.assign({ pergunta, esforco }, (p.sem_cache === true ? { sem_cache: true } : {})), { contexto: (0, labAgente_1.contextoLimpo)(p.contexto), perfil: idValido(p.perfil) || null, pipeline: idValido(p.pipeline) || null, modo: L.modoDe(p.modo), propostas: [], status: 'na_fila', seq: 0, resposta: '', fontes: [], plano: [], custo_brl: 0, parar: false, criado_em: firestore_1.FieldValue.serverTimestamp() }));
                 tx.update(c.ref, Object.assign(Object.assign({ status_turno: 'na_fila', turno_atual: turnoRef.id, turnos: firestore_1.FieldValue.increment(1), atualizada_em: firestore_1.FieldValue.serverTimestamp() }, (!atual.turnos && atual.titulo === 'Nova conversa' ? { titulo: A.tituloDaPergunta(pergunta) } : {})), (descompartilhou ? { leitores: [], compartilhada_com: [] } : {})));
             });
             return Object.assign({ conversa: c.ref.id, turno: turnoRef.id }, (descompartilhou ? { descompartilhada: true } : {}));

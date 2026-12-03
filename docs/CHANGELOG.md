@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B6: cache por sentido
+- Opção (desligada por padrão) para reaproveitar a resposta de uma pergunta parecida da mesma pessoa, até 7 dias,
+  com semelhança mínima configurável (85% a 99%).
+- As fontes da resposta guardada são conferidas de novo (existem, não mudaram, a pessoa ainda as vê); a resposta mostra
+  a pergunta original e o botão "Responder de novo". A ficha do assistente informa a opção.
+
 ### 03/12/2026 — Laboratório, aprimoramento B5: otimização automática das instruções
 - A partir de uma rodada de avaliação, ciclos que escrevem uma versão nova das instruções a partir dos erros (lembrando
   as tentativas anteriores), testam com todos os casos e ficam com a melhor.

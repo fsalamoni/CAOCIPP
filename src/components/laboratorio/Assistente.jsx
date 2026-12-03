@@ -110,7 +110,7 @@ function BaixarResposta({ orgId, conversa, turno }) {
     );
 }
 
-function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false }) {
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
     const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
@@ -163,6 +163,12 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                     </div>
                 )}
                 {!ativo && !leitura && <Propostas orgId={orgId} conversa={conversa} turno={t} />}
+                {t.status === 'concluido' && t.cache_semantico && (
+                    <div data-cache-semantico className="mt-2 flex flex-wrap items-center gap-2 rounded border border-sky-200 bg-sky-50 px-2 py-1.5 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
+                        <span>Resposta reaproveitada de uma pergunta parecida ({Math.round(t.cache_semantico.similaridade * 100)}% de semelhança): “{t.cache_semantico.pergunta}”.</span>
+                        {!leitura && responderDeNovo && <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => responderDeNovo(t)}>Responder de novo</Button>}
+                    </div>
+                )}
                 {!ativo && (
                     <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                         {t.status === 'concluido' && (
@@ -323,13 +329,13 @@ export default function Assistente({ organization, compacto = false, conversaIni
         try { await labConversa(orgId, 'conversa_projeto', { conversa: sel, projeto: id || null }); await recarregar(); toast.success(id ? `Conversa no projeto ${nomeProjeto(id)}.` : 'Conversa sem projeto.'); } catch (err) { toast.error(err?.message || 'Não foi possível mudar o projeto.'); }
     };
 
-    const enviar = async (pergunta) => {
+    const enviar = async (pergunta, extra = {}) => {
         const q = String(pergunta || '').trim();
         if (!q || ocupado || ultimoAtivo) return;
         setOcupado('enviar');
         try {
-            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(!sel && projetoDaNova ? { projeto: projetoDaNova } : {}), ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
-            setTexto('');
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(!sel && projetoDaNova ? { projeto: projetoDaNova } : {}), ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}), ...extra });
+            if (!extra.sem_cache) setTexto('');
             if (r.descompartilhada) toast.info('A conversa deixou de ser compartilhada: a nova pergunta pode trazer fontes que as outras pessoas não veem. Compartilhe de novo, se quiser.');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
@@ -474,7 +480,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} />)}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} responderDeNovo={(x) => enviar(x.pergunta, { sem_cache: true })} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}

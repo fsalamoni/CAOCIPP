@@ -94,3 +94,22 @@ test('A9: delegar a vários agentes em paralelo (até 3, sem repetidos)', () => 
     assert.match(A.sistemaOrquestrador({ nome: 'X', acervo: true, anexos: 0, agentes: [ag('a'), ag('b')] }), /delegar_varios/);
     assert.doesNotMatch(A.sistemaOrquestrador({ nome: 'X', acervo: true, anexos: 0, agentes: [ag('a')] }), /delegar_varios/);
 });
+
+test('B6: cache por sentido (configuração, cosseno e a guardada mais parecida)', () => {
+    assert.deepEqual(A.configAssistente({}).cache_semantico, { ligado: false, limiar: 0.95 }, 'desligado por padrão');
+    assert.deepEqual(A.configAssistente({ cache_semantico: { ligado: true, limiar: 0.5 } }).cache_semantico, { ligado: true, limiar: 0.85 });
+    assert.deepEqual(A.configAssistente({ cache_semantico: { ligado: 'sim', limiar: 2 } }).cache_semantico, { ligado: false, limiar: 0.99 });
+    assert.equal(A.cosseno([1, 0], [1, 0]), 1);
+    assert.equal(A.cosseno([1, 0], [0, 1]), 0);
+    assert.equal(A.cosseno([1, 0], [1, 0, 0]), 0, 'dimensões diferentes não comparam');
+    const agora = 1000;
+    const g = [
+        { id: 'a', vetor: [1, 0], expira_ms: 2000 },
+        { id: 'b', vetor: [0.98, 0.2], expira_ms: 2000 },
+        { id: 'velha', vetor: [1, 0], expira_ms: 500 },
+    ];
+    assert.equal(A.maisParecida([1, 0], g, 0.95, agora).id, 'a');
+    assert.equal(A.maisParecida([0.98, 0.2], g, 0.95, agora).id, 'b');
+    assert.equal(A.maisParecida([0, 1], g, 0.95, agora), null, 'abaixo do limiar');
+    assert.equal(A.maisParecida([1, 0], [g[2]], 0.5, agora), null, 'vencida');
+});
