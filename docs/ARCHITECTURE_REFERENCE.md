@@ -218,6 +218,9 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Perfis por lotação (C6): `Perfil.unidades`/`pessoas`, `perfilVisivel` e `resolverPerfil(p, id, quem)` (`shared/labPerso.ts`);
+filtro no `estado` e no turno (`laboratorio/assistente.ts`, com `unidadesDa`); "Quem vê" em `PersoEditor.jsx`.
+Matriz agêntica (C5): itens OWASP ASI01 a ASI10 em `matrizConformidade` (`shared/labGovernanca.ts`).
 Avaliação do roteamento (C4): `rota` do turno (`laboratorio/assistente.ts`), `CasoAvaliacao.rota`, `acertoRota` e
 `rota_media` (`shared/labAvaliacao.ts`), `rotas` em `aval_obter` (`laboratorio/avaliacao.ts`), `RotaCaso` em `ConfigAvaliacao.jsx`.
 Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `persoLimpa` (`shared/labPerso.ts`); revisão final no

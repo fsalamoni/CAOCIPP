@@ -97,7 +97,7 @@ function MatrizConformidade({ orgId }) {
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <h3 id="gov-conf" className="text-base font-semibold text-slate-900 dark:text-white">Matriz de conformidade</h3>
-                    <p className={AJUDA}>Confere a configuração em vigor com o OWASP Top 10 para aplicações com LLM (2025), a LGPD e a supervisão humana. É apoio à gestão, não parecer jurídico.</p>
+                    <p className={AJUDA}>Confere a configuração em vigor com o OWASP Top 10 para aplicações com LLM (2025), o OWASP Top 10 para aplicações agênticas (2026), a LGPD e a supervisão humana. É apoio à gestão, não parecer jurídico.</p>
                 </div>
                 {q.data && (
                     <div className="flex gap-2">

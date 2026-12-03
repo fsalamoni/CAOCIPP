@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento C6: perfis por lotação ou pessoa
+- O perfil do assistente pode valer só para algumas unidades ou pessoas; o padrão continua para todos e quem não vê o
+  perfil pedido cai no padrão, com aviso.
+
+### 03/12/2026 — Laboratório, aprimoramento C5: matriz com o OWASP para aplicações agênticas
+- A matriz de conformidade (Governança) passa de 14 para 24 itens, com o OWASP Top 10 para aplicações agênticas (2026)
+  conferido contra a configuração do órgão; a matriz baixada cita normas de IA de outros ramos do MP como comparação.
+
 ### 03/12/2026 — Laboratório, aprimoramento C4: avaliação do roteamento
 - O turno guarda quais agentes, skills e pipelines usou. O caso de avaliação pode marcar a rota esperada, e a rodada
   mostra quanto dela o assistente seguiu (por caso e em média).

@@ -315,7 +315,10 @@ async function executarTurno(db, convId, turnoId, ate) {
         const eu = pessoaDe(uid, vinculo, nome);
         const leitor = acervoLigado ? (0, acervo_1.leitorDoAcervo)(db, orgId, vinculo, eu, {}) : null;
         // Etapa 9: o perfil da conversa diz quais agentes, skills, pipelines e ferramentas valem.
-        const R = P.resolverPerfil(perso, turno.perfil);
+        // C6: perfil restrito a unidades ou pessoas só vale para quem está nelas; os outros caem no padrão.
+        const R = P.resolverPerfil(perso, turno.perfil, perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : undefined);
+        if (turno.perfil && R.perfil && R.perfil.id !== turno.perfil)
+            await ev('aviso', `O perfil escolhido não está disponível para você; usei o perfil ${R.perfil.nome}.`);
         const podeBuscar = !!leitor && R.ferramentas.includes('acervo_buscar');
         const podeLer = !!leitor && R.ferramentas.includes('acervo_ler');
         const notas = [];
@@ -1083,11 +1086,14 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         const perso = await lerPerso(db, orgId);
         if (p.action === 'estado') {
             const cfg = await lerConfigAssistente(db, orgId);
-            return Object.assign(Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), pode: { usar, configurar }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (() => {
-                const perfis = perso.perfis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
-                const pipelines = Object.fromEntries((perso.perfis.length ? perso.perfis : [null]).map((f) => [(f === null || f === void 0 ? void 0 : f.id) || '', P.resolverPerfil(perso, f === null || f === void 0 ? void 0 : f.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
+            return Object.assign(Object.assign(Object.assign(Object.assign({ disponivel: !motivo && (0, laboratorio_1.labDoOrgao)(org).assistente.ativo, motivo: motivo || ((0, laboratorio_1.labDoOrgao)(org).assistente.ativo ? null : 'O Assistente está desligado neste órgão.'), pode: { usar, configurar }, identidade: cfg.identidade, esforcos: A.ESFORCOS.map((id) => (Object.assign({ id, nome: A.NOME_ESFORCO[id] }, cfg.esforcos[id]))), esforco_padrao: cfg.esforco_padrao, pronto: A.pronto(cfg), acervo: (0, laboratorio_1.labDoOrgao)(org).acervo.ativo }, (await (async () => {
+                // C6: só os perfis que esta pessoa vê (por unidade ou pessoa).
+                const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : null;
+                const vis = perso.perfis.filter((f) => P.perfilVisivel(f, quem));
+                const perfis = vis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
+                const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [(f === null || f === void 0 ? void 0 : f.id) || '', P.resolverPerfil(perso, f === null || f === void 0 ? void 0 : f.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
                 return { perfis, pipelines };
-            })()), { 
+            })())), { 
                 // Etapa 11: ações que esta pessoa pode comandar agora (a tela mostra o modo só se houver alguma).
                 acoes: await (async () => {
                     if (!usar)
@@ -1174,8 +1180,11 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 const bib = await lerBiblioteca();
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
                 const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
-                const ativos = await (0, ferramentas_1.gruposAtivos)(db, org);
+                const [ativos, membros, uns] = await Promise.all([(0, ferramentas_1.gruposAtivos)(db, org), (0, acoes_1.membrosDo)(db, orgId), db.collection('secUnidades').where('organization_id', '==', orgId).get()]);
                 return {
+                    // C6: para "Quem vê" do perfil (nome e uid; nunca e-mail).
+                    membros: membros.sort((a, b) => a.nome.localeCompare(b.nome)),
+                    unidades: uns.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome)),
                     perso, nomes_docs, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => (Object.assign({ id, nome: P.NOME_FERRAMENTA[id] }, (F.GRUPOS.includes(id) && !ativos[id] ? { desligado: true } : {})))),

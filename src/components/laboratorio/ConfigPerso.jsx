@@ -116,7 +116,7 @@ export function ConfigPerso({ organization }) {
                 </section>
             )}
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
-            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} baixarSkill={baixarSkill} />
+            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} quem={{ unidades: d.unidades, membros: d.membros }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} baixarSkill={baixarSkill} />
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <legend className="px-1 font-semibold text-slate-900 dark:text-white">Ferramentas dos módulos</legend>
                 <p className="text-sm text-slate-600 dark:text-slate-300">Ligadas no perfil, deixam o assistente ler o Processo Eletrônico, o Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, o Calendário, a Estrutura e os modelos, sempre com o acesso de quem pergunta: ele só lê o que a pessoa vê na tela. Só leitura: nada é alterado.</p>

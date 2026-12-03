@@ -166,6 +166,24 @@ assert.ok(r.ev.some((x) => x.tipo === 'chamada' && /^Agente Revisor:/.test(x.tex
 assert.match(r.t.resposta, /As notas dos agentes foram consideradas/);
 await cv('perso_salvar', { perso });
 
+// 5c) C6: perfil por lotação — "Enxuto" só para a unidade do admin; quem não está nela não vê e cai no padrão.
+const uidAdmin = auth.currentUser.uid;
+await db.doc('secUnidades/un-c6').set({ organization_id: 'org1', nome: 'Gabinete C6', membros_uids: [uidAdmin], ativa: true });
+await recusa(cv('perso_salvar', { perso: { ...perso, perfis: [{ ...perso.perfis[0], unidades: ['un-c6'] }, perso.perfis[1]] } }), /padrão vale para todos/);
+await cv('perso_salvar', { perso: { ...perso, perfis: [perso.perfis[0], { ...perso.perfis[1], unidades: ['un-c6'] }] } });
+const obC6 = await cv('perso_obter');
+assert.ok(obC6.unidades.some((u) => u.id === 'un-c6') && obC6.membros.length > 0, 'opções de "Quem vê"');
+assert.ok(obC6.membros.every((m) => !('email' in m)), 'sem e-mail');
+assert.deepEqual((await cv('estado')).perfis.map((f) => f.id), ['completo', 'enxuto'], 'o admin está na unidade');
+await como('usa@teste.dev');
+assert.deepEqual((await cv('estado')).perfis.map((f) => f.id), ['completo'], 'quem não está na unidade não vê');
+r = await perguntar('qualquer coisa', { perfil: 'enxuto', esforco: 'rapido' });
+assert.equal(r.t.status, 'concluido', r.t.erro);
+assert.ok(r.ev.some((x) => x.tipo === 'aviso' && /O perfil escolhido não está disponível para você; usei o perfil Completo/.test(x.texto)));
+await como('admin@teste.dev');
+await cv('perso_salvar', { perso });
+await db.doc('secUnidades/un-c6').delete();
+
 // 6) Pacote: exporta sem modelos nem documentos; importa com ids novos, desligado.
 const { pacote } = await cv('perso_exportar');
 assert.deepEqual([pacote.formato, pacote.agentes[0].modelos, pacote.skills[0].referencias], ['sigo-laboratorio-pacote', [], []]);
@@ -289,6 +307,13 @@ try {
     assert.equal(await page.locator('#pipeline-revisar').getAttribute('data-state'), 'checked');
     await page.getByLabel('Condição do passo 4', { exact: true }).scrollIntoViewIfNeeded();
     await foto(page, 'pipeline');
+    await page.keyboard.press('Escape');
+    // C6: "Quem vê este perfil" (unidades e pessoas) no editor de perfil.
+    await page.getByRole('tab', { name: /^Perfis \(/ }).click();
+    await page.getByRole('button', { name: 'Editar Enxuto', exact: true }).first().click();
+    await page.locator('#perfil-quem').getByText('Unidades (lotação)').waitFor();
+    await page.locator('#perfil-quem').scrollIntoViewIfNeeded();
+    await foto(page, 'perfil-quem');
     await page.keyboard.press('Escape');
     // C4: aba Avaliação — rota esperada marcada no caso e "Rota seguida" na rodada.
     await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();

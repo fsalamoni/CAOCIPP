@@ -85,7 +85,8 @@ function relatorioMarkdown(d) {
 }
 exports.NOME_SITUACAO_CONF = { atende: 'Atende', parcial: 'Atende em parte', nao_atende: 'Não atende' };
 /**
- * Cada linha liga um requisito de referência (OWASP Top 10 para aplicações com LLM, 2025; LGPD; supervisão humana) ao
+ * Cada linha liga um requisito de referência (OWASP Top 10 para aplicações com LLM, 2025; OWASP Top 10 para aplicações
+ * agênticas, 2026 — C5; LGPD; supervisão humana) ao
  * que o SIGO faz e ao que o órgão configurou. Controles embutidos (sem opção de desligar) contam como "Atende".
  * O que depende de ato fora do sistema (aprovar o RIPD, base legal) fica "Atende em parte", com a ação a tomar.
  */
@@ -107,6 +108,17 @@ function matrizConformidade(d) {
         it('Supervisão humana', 'Pessoa decide; nada roda sozinho sem configuração', d.automacoes_ativas > 0 ? 'parcial' : 'atende', `Propostas de ação aguardam confirmação; ${d.automacoes_ativas} ação(ões) automática(s) ativa(s), cada uma com pessoa responsável.`, d.automacoes_ativas > 0 ? 'Confira os responsáveis e as execuções das ações automáticas.' : ''),
         it('Avaliação e monitoramento', 'Medir a qualidade antes e durante o uso', !avalVelha && d.qualidade_ligada ? 'atende' : !avalVelha || d.qualidade_ligada ? 'parcial' : 'nao_atende', `Última avaliação: ${d.avaliacao ? `"${d.avaliacao.nome}", nota ${d.avaliacao.nota_media === null ? '—' : String(d.avaliacao.nota_media).replace('.', ',')}, há ${d.avaliacao.dias} dia(s)` : 'nenhuma'}. Qualidade contínua: ${d.qualidade_ligada ? 'ligada' : 'desligada'}.`, [avalVelha ? 'Rode a avaliação (Avaliação) ao menos a cada 90 dias.' : '', d.qualidade_ligada ? '' : 'Ligue a qualidade contínua (Qualidade).'].filter(Boolean).join(' ')),
         it('Prestação de contas', 'Relatório periódico de uso', d.relatorio_mensal ? 'atende' : 'parcial', `Relatório mensal automático: ${d.relatorio_mensal ? 'ligado' : 'desligado (gerado sob demanda)'}. Conectores externos ligados: ${d.conectores}.`, d.relatorio_mensal ? '' : 'Ligue o relatório mensal (Governança).'),
+        // C5: OWASP Top 10 para aplicações agênticas (2026), aplicado ao orquestrador, agentes, skills e pipelines.
+        it('OWASP ASI01', 'Sequestro do objetivo do agente', 'atende', 'O pedido da pessoa é o objetivo; conteúdo lido entra marcado como material, nunca como ordem; cada agente recebe só a tarefa e as fontes (contexto isolado), sem as notas dos outros.'),
+        it('OWASP ASI02', 'Uso indevido de ferramentas', d.acoes_automaticas > 0 ? 'parcial' : 'atende', `Agentes só têm ferramentas de leitura do acervo, ligadas por agente e por perfil; ações nos módulos são propostas que a pessoa confirma (sem confirmação: ${d.acoes_automaticas}).`, d.acoes_automaticas > 0 ? 'Revise as ações que rodam sem confirmação (Ações do assistente).' : ''),
+        it('OWASP ASI03', 'Abuso de identidade e de privilégio', 'atende', 'O assistente e os agentes agem com o acesso de quem pergunta (cada documento é conferido); ação automática roda em nome de uma pessoa responsável; credenciais nunca vão à IA.'),
+        it('OWASP ASI04', 'Cadeia de suprimentos agêntica', d.conectores > 0 ? 'parcial' : 'atende', `Agentes, skills e pipelines são configuração do órgão (ou cópia da biblioteca, instalada por quem configura); nada é baixado ou trocado durante a resposta. Conectores ligados: ${d.conectores} (só trazem dados).`, d.conectores > 0 ? 'Confira periodicamente quem mantém cada conector ligado e o que ele traz (Conectores).' : ''),
+        it('OWASP ASI05', 'Execução inesperada de código', 'atende', 'O assistente não executa código: agentes, skills e pipelines são texto e regras; as ações nos módulos são operações fechadas do SIGO, com validação no servidor.'),
+        it('OWASP ASI06', 'Envenenamento de memória e de contexto', 'atende', `Memória pessoal ${d.memoria_pessoal ? 'só guarda o que a pessoa aprova, com histórico apagável' : 'desligada'}; o cache de respostas confere de novo o acesso e a versão dos documentos; nada que a IA lê vira instrução permanente.`),
+        it('OWASP ASI07', 'Comunicação insegura entre agentes', 'atende', 'Agentes conversam só dentro do servidor, pelo orquestrador; a saída de um agente chega ao outro como material resumido (achados, lacunas, confiança), nunca como ordem; não há agente de fora.'),
+        it('OWASP ASI08', 'Falhas em cascata', d.orcamento_mensal_brl ? 'atende' : 'parcial', `Teto por resposta e orçamento mensal (${d.orcamento_mensal_brl ? 'definido' : 'não definido'}); limite de rodadas do orquestrador; revisão final com no máximo uma reescrita; a pessoa pode parar a resposta.`, d.orcamento_mensal_brl ? '' : 'Defina o orçamento mensal (Orçamento).'),
+        it('OWASP ASI09', 'Exploração da confiança da pessoa no agente', d.conferencia === 'ia' ? 'atende' : 'parcial', `Respostas mostram fontes, trilha e confiança dos agentes; citação sem apoio é marcada; conferência das citações: ${d.conferencia === 'ia' ? 'regras e IA' : d.conferencia === 'regras' ? 'só regras' : 'desligada'}.`, d.conferencia === 'ia' ? '' : 'Ligue a conferência das citações com IA (Assistente).'),
+        it('OWASP ASI10', 'Agentes fora de controle', 'atende', 'Cada chamada de agente fica registrada com o nome dele (finalidade, custo); quem configura desliga um agente, skill ou pipeline na hora; a avaliação mede a rota que o orquestrador seguiu.'),
     ];
 }
 function resumoMatriz(itens) {
@@ -118,7 +130,7 @@ function matrizMarkdown(orgao, gerado_em, itens) {
     return [
         `# Matriz de conformidade do Laboratório: ${md(orgao)}`,
         `Gerada em ${gerado_em.slice(0, 10).split('-').reverse().join('/')} a partir da configuração em vigor. Atende: ${r.atende}; em parte: ${r.parcial}; não atende: ${r.nao_atende}.`,
-        'Referências: OWASP Top 10 para aplicações com LLM (2025), LGPD (Lei 13.709/2018) e supervisão humana. É apoio à gestão, não parecer jurídico.',
+        'Referências: OWASP Top 10 para aplicações com LLM (2025), OWASP Top 10 para aplicações agênticas (2026), LGPD (Lei 13.709/2018) e supervisão humana. Normas de IA de outros ramos do MP (como a Resolução Conjunta PGJ/CGMP 6/2025 do MPMG e a Recomendação CMPF 1/2026 do MPF) servem de comparação; conferir vigência e redação. É apoio à gestão, não parecer jurídico.',
         `| Referência | Requisito | Situação | Evidência | O que fazer |\n| --- | --- | --- | --- | --- |\n${itens.map((x) => `| ${c(x.ref)} | ${c(x.requisito)} | ${exports.NOME_SITUACAO_CONF[x.situacao]} | ${c(x.evidencia)} | ${c(x.acao) || '—'} |`).join('\n')}`,
     ].join('\n\n') + '\n';
 }

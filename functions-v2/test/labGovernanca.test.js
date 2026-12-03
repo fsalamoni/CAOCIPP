@@ -87,8 +87,8 @@ test('B7: matriz de conformidade montada da configuração', () => {
     };
     const m = G.matrizConformidade(base);
     const sit = (itens, ref) => itens.find((x) => x.ref === ref).situacao;
-    assert.equal(m.length, 14);
-    assert.deepEqual(G.resumoMatriz(m), { atende: 13, parcial: 1, nao_atende: 0 }, 'só o RIPD depende de ato fora do sistema');
+    assert.equal(m.length, 24);
+    assert.deepEqual(G.resumoMatriz(m), { atende: 23, parcial: 1, nao_atende: 0 }, 'só o RIPD depende de ato fora do sistema');
     assert.equal(sit(m, 'LGPD art. 38'), 'parcial');
     const ruim = G.matrizConformidade({ ...base, conferencia: 'desligada', orcamento_mensal_brl: null, residencia: 'livre', fora_do_brasil: ['OpenAI / gpt-4o-mini'], politica_versao: null, avaliacao: null, qualidade_ligada: false, relatorio_mensal: false, automacoes_ativas: 1, restrito_ia: true });
     assert.equal(sit(ruim, 'OWASP LLM09'), 'nao_atende');
@@ -98,12 +98,18 @@ test('B7: matriz de conformidade montada da configuração', () => {
     assert.equal(sit(ruim, 'OWASP LLM02'), 'parcial');
     assert.equal(sit(ruim, 'Supervisão humana'), 'parcial');
     assert.equal(sit(ruim, 'Avaliação e monitoramento'), 'nao_atende');
+    // C5: itens agênticos acompanham a configuração.
+    assert.equal(sit(ruim, 'OWASP ASI08'), 'parcial');
+    assert.equal(sit(ruim, 'OWASP ASI09'), 'parcial');
+    assert.equal(sit(G.matrizConformidade({ ...base, conectores: 2, acoes_automaticas: 1 }), 'OWASP ASI04'), 'parcial');
+    assert.equal(sit(G.matrizConformidade({ ...base, acoes_automaticas: 1 }), 'OWASP ASI02'), 'parcial');
     assert.equal(sit(G.matrizConformidade({ ...base, conferencia: 'regras', residencia: 'sensivel', fora_do_brasil: ['x'], avaliacao: { nome: 'v', nota_media: 7, dias: 200 } }), 'Avaliação e monitoramento'), 'parcial');
     assert.ok(ruim.filter((x) => x.situacao !== 'atende').every((x) => x.acao), 'todo item pendente diz o que fazer');
     const md = G.matrizMarkdown('Órgão | X', '2026-12-03T10:00:00Z', ruim);
     assert.match(md, /^# Matriz de conformidade do Laboratório: Órgão \\\| X/);
     assert.match(md, /03\/12\/2026/);
     assert.match(md, /\| OWASP LLM10 \| Consumo sem limite \| Não atende \|/);
+    assert.match(md, /aplicações agênticas \(2026\)/);
     const rel = G.relatorioMarkdown({ orgao: 'O', mes: '2026-11', gerado_em: '2026-12-01T00:00:00Z', turnos: 0, pessoas: 0, custo_brl: 0, economia_brl: 0, chamadas: 0, erros: 0, por_finalidade: [], uteis: 0, nao_uteis: 0, acoes: {}, conectores: {}, aceites: 0, politica_versao: null, avaliacoes: [], matriz: ruim });
     assert.match(rel, /## Conformidade \(na data do relatório\)[\s\S]*OWASP LLM10 \(não atende\): Defina o orçamento mensal/);
 });

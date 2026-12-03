@@ -100,3 +100,25 @@ test('A8: pedidoGerador e lerGerado', () => {
     assert.equal(P.lerGerado('{"instrucoes":"curto"}', 'skill'), null);
     assert.equal(P.lerGerado('sem json', 'skill'), null);
 });
+
+test('C6: perfil por lotação ou pessoa', () => {
+    const b = base();
+    b.perfis = [{ ...b.perfis[0], padrao: true }, { nome: 'Gabinete', agentes: [], skills: [], pipelines: ['resumo-do-processo'], ferramentas: [], unidades: ['un1', 'x/y'], pessoas: ['u9'] }];
+    const p = P.persoLimpa(b, cat);
+    assert.deepEqual([p.perfis[1].unidades, p.perfis[1].pessoas], [['un1'], ['u9']]);
+    assert.deepEqual([p.perfis[0].unidades, p.perfis[0].pessoas], [[], []]);
+    assert.equal(P.perfilVisivel(p.perfis[0], null), true, 'sem restrição: todos');
+    assert.equal(P.perfilVisivel(p.perfis[1], { uid: 'u1', unidades: ['un1'] }), true, 'pela unidade');
+    assert.equal(P.perfilVisivel(p.perfis[1], { uid: 'u9', unidades: [] }), true, 'pela pessoa');
+    assert.equal(P.perfilVisivel(p.perfis[1], { uid: 'u2', unidades: ['un2'] }), false);
+    assert.equal(P.resolverPerfil(p, 'gabinete', { uid: 'u2', unidades: [] }).perfil.id, 'contratos', 'quem não vê cai no padrão');
+    assert.equal(P.resolverPerfil(p, 'gabinete', { uid: 'u9', unidades: [] }).perfil.id, 'gabinete');
+    assert.throws(() => P.persoLimpa({ ...b, perfis: [{ ...b.perfis[1], padrao: true }] }, cat), /padrão vale para todos/);
+    assert.throws(() => P.persoLimpa({ ...b, perfis: [b.perfis[1]] }, cat), /ao menos um perfil para todos/);
+    assert.equal(P.persoLimpa({ ...b, perfis: [b.perfis[1], { ...b.perfis[0], padrao: false }] }, cat).perfis[1].padrao, true, 'o padrão automático é o aberto');
+    // O pacote leva o perfil sem as unidades e pessoas (são do órgão).
+    const pac = P.pacoteDe(p, 'Órgão');
+    assert.deepEqual([pac.perfis[1].unidades, pac.perfis[1].pessoas], [[], []]);
+    const j = P.juntarPacote(P.persoDe({}), { ...pac, perfis: [{ ...pac.perfis[1], unidades: ['z'], pessoas: ['w'] }] });
+    assert.ok(j.perso.perfis.every((f) => !f.unidades.length && !f.pessoas.length));
+});
