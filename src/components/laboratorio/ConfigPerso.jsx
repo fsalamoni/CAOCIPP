@@ -51,6 +51,13 @@ export function ConfigPerso({ organization }) {
     const buscarDocs = async (texto) => {
         try { return (await labAcervo(orgId, 'listar', { q: texto })).itens.slice(0, 20).map((x) => ({ id: x.id, titulo: x.titulo })); } catch (err) { toast.error(err?.message || 'Não foi possível buscar.'); return []; }
     };
+    // A8: gerador de instruções (o resultado volta para revisão no editor).
+    const gerar = async (tipo, v) => {
+        try {
+            const r = await labConversa(orgId, 'perso_gerar', { tipo, nome: v.nome, descricao: v.descricao, rascunho: v.instrucoes });
+            return { ...r.gerado, modelo: r.modelo };
+        } catch (err) { toast.error(err?.message || 'Não foi possível gerar.'); return null; }
+    };
     const bibVazia = !d.biblioteca.agentes.length && !d.biblioteca.skills.length && !d.biblioteca.pipelines.length;
 
     return (
@@ -65,7 +72,7 @@ export function ConfigPerso({ organization }) {
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={() => arquivo.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Importar pacote</Button>
             </div>
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
-            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} />
+            <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} />
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <legend className="px-1 font-semibold text-slate-900 dark:text-white">Ferramentas dos módulos</legend>
                 <p className="text-sm text-slate-600 dark:text-slate-300">Ligadas no perfil, deixam o assistente ler o Processo Eletrônico, o Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, o Calendário, a Estrutura e os modelos, sempre com o acesso de quem pergunta: ele só lê o que a pessoa vê na tela. Só leitura: nada é alterado.</p>

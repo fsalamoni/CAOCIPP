@@ -274,7 +274,7 @@ async function provedorSimulado(db) {
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
     const simular = async (url, init) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await init.body.get('file').text());
@@ -338,10 +338,15 @@ async function provedorSimulado(db) {
             const blocos = [...pedido.matchAll(/<resultado n="(\d+)">([\s\S]*?)<\/resultado>/g)];
             return responder(JSON.stringify({ notas: blocos.map((b) => ({ n: Number(b[1]), nota: Math.min(10, palavrasConsulta.filter((w) => b[2].toLowerCase().includes(w)).length * 3) })) }));
         }
+        // A8: gerador de instruções — devolve instruções simuladas a partir do pedido.
+        if (sistema.includes('GERADOR DE INSTRUÇÕES')) {
+            const quando = ((_j = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '';
+            return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '' }));
+        }
         // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;
-            const fato = (_j = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1];
+            const fato = (_k = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1];
             return responder(JSON.stringify({ resumo: `Resumo simulado de ${turnos} turnos antigos.`, fatos: fato ? [fato] : [], procedimentos: pedido.includes('cite a lei antes') ? ['Citar a lei antes da jurisprudência.'] : [] }));
         }
         if (sistema.includes('ORQUESTRADOR')) {
@@ -368,10 +373,10 @@ async function provedorSimulado(db) {
             } })();
             const acao = prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
                 : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
-                    : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_k = /PEDIDO: (.*)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '').slice(0, 120), passo: 1 }
+                    : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_l = /PEDIDO: (.*)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '').slice(0, 120), passo: 1 }
                         : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
                             : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
-                                : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_l = /texto (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '', registro: ((_m = /registro (\S+)/.exec(pedido)) === null || _m === void 0 ? void 0 : _m[1]) || '', documento: ((_o = /documento (\S+)/.exec(pedido)) === null || _o === void 0 ? void 0 : _o[1]) || '' } }
+                                : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_m = /texto (\S+)/.exec(pedido)) === null || _m === void 0 ? void 0 : _m[1]) || '', registro: ((_o = /registro (\S+)/.exec(pedido)) === null || _o === void 0 ? void 0 : _o[1]) || '', documento: ((_p = /documento (\S+)/.exec(pedido)) === null || _p === void 0 ? void 0 : _p[1]) || '' } }
                                     : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
                                         : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
                                             : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
@@ -393,7 +398,7 @@ async function provedorSimulado(db) {
                 + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }
         let texto;
-        if (Array.isArray(ultima) || ((_p = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _p === void 0 ? void 0 : _p.type))
+        if (Array.isArray(ultima) || ((_q = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _q === void 0 ? void 0 : _q.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };

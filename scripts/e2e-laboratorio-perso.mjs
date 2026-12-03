@@ -149,6 +149,18 @@ ob = await cv('perso_obter');
 assert.ok(ob.perso.agentes.some((a) => a.id === 'revisor-de-oficios' && a.ativo === false && a.skills[0] === 'oficio-padrao'));
 await recusa(cv('biblioteca_copiar', { itens: {} }), /ao menos um item/);
 
+// 7b) A8: gerador de instruções — só quem configura; exige "quando usar"; devolve para revisão (nada é salvo).
+const antesGer = JSON.stringify((await cv('perso_obter')).perso);
+await recusa(cv('perso_gerar', { tipo: 'agente', nome: 'X', descricao: 'curto' }), /Quando usar/);
+const ger = await cv('perso_gerar', { tipo: 'skill', nome: '', descricao: 'Revisar minutas de TAC ambiental', rascunho: 'Cite a lei.' });
+assert.match(ger.gerado.instrucoes, /Revisar minutas de TAC ambiental/);
+assert.equal(ger.gerado.modelo_saida, 'EMENTA. Análise. Conclusão.');
+assert.equal(JSON.stringify((await cv('perso_obter')).perso), antesGer, 'nada salvo');
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'laboratorio:gerador').get()).size === 1);
+await como('usa@teste.dev');
+await recusa(cv('perso_gerar', { tipo: 'agente', descricao: 'Revisar minutas de TAC' }), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+
 // 8) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -176,6 +188,13 @@ try {
     await page.locator('#perso-novo-skills').click();
     await page.locator('#perso-nome').fill('Checklist de improbidade');
     await page.locator('#perso-descricao').fill('Ao analisar improbidade');
+    // A8: "Melhorar com IA" mostra a proposta; "Usar este texto" a põe no formulário.
+    await page.locator('#perso-instrucoes').fill('Confira dolo.');
+    await page.locator('#perso-gerar').click();
+    await page.getByRole('region', { name: 'Proposta da IA' }).waitFor();
+    await foto(page, 'gerador');
+    await page.locator('#perso-proposta-usar').click();
+    assert.match(await page.locator('#perso-instrucoes').inputValue(), /Ao analisar improbidade/);
     await page.locator('#perso-instrucoes').fill('Confira dolo, dano e enriquecimento.');
     await page.getByLabel('Buscar documento de referência').fill('parecer');
     await page.getByRole('button', { name: 'Buscar' }).click();

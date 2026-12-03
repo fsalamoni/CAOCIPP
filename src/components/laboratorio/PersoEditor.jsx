@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Bot, Copy, Pencil, Plus, Search, Trash2, Workflow, Users, BookOpenCheck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, Copy, Pencil, Plus, Search, Trash2, Workflow, Users, BookOpenCheck, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -40,8 +40,19 @@ const Marcar = ({ itens, valor, mudar, rotulo }) => (
  * da plataforma (sem modelos nem documentos, que são de cada órgão). Edita em memória: quem
  * usa salva tudo de uma vez.
  */
-export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {} }) {
+export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null }) {
     const [aberto, setAberto] = useState(null); // { tipo, i (índice ou -1), v }
+    // A8: proposta do gerador de instruções, mostrada para revisão antes de entrar no formulário.
+    const [proposta, setProposta] = useState(null);
+    const [gerando, setGerando] = useState(false);
+    const pedirGeracao = async () => {
+        setGerando(true);
+        try { setProposta(await gerar(aberto.tipo === 'skills' ? 'skill' : 'agente', aberto.v)); } finally { setGerando(false); }
+    };
+    const usarProposta = () => {
+        setAberto((a) => ({ ...a, v: { ...a.v, nome: a.v.nome || proposta.nome, descricao: a.v.descricao || proposta.descricao, instrucoes: proposta.instrucoes, ...(a.tipo === 'skills' && proposta.modelo_saida ? { modelo_saida: proposta.modelo_saida } : {}) } }));
+        setProposta(null);
+    };
     const [docsAchados, setDocsAchados] = useState([]);
     const [q, setQ] = useState('');
     const plataforma = modelos === null;
@@ -112,7 +123,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                 {Object.keys(TIPOS).map((k) => <TabsContent key={k} value={k}>{lista(k)}</TabsContent>)}
             </Tabs>
 
-            <Dialog open={!!aberto} onOpenChange={(o) => !o && setAberto(null)}>
+            <Dialog open={!!aberto} onOpenChange={(o) => { if (!o) { setAberto(null); setProposta(null); } }}>
                 <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                     {aberto && (<>
                         <DialogHeader>
@@ -125,9 +136,30 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                 <label className="space-y-1"><span className={ROT}>{aberto.tipo === 'perfis' ? 'Descrição' : 'Quando usar'}</span><Input id="perso-descricao" value={v.descricao} maxLength={300} onChange={(e) => set('descricao', e.target.value)} /></label>
                             </div>
                             {(aberto.tipo === 'agentes' || aberto.tipo === 'skills') && (
-                                <label className="block space-y-1"><span className={ROT}>Instruções</span>
+                                <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <label htmlFor="perso-instrucoes" className={ROT}>Instruções</label>
+                                        {gerar && (
+                                            <Button id="perso-gerar" type="button" size="sm" variant="outline" className="gap-1.5" disabled={gerando || (v.descricao || '').trim().length < 10}
+                                                title={(v.descricao || '').trim().length < 10 ? 'Descreva antes em "Quando usar" o que ele deve fazer' : undefined} onClick={pedirGeracao}>
+                                                {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />} {v.instrucoes ? 'Melhorar com IA' : 'Escrever com IA'}
+                                            </Button>
+                                        )}
+                                    </div>
+                                    {gerar && <p className={AJUDA}>A IA escreve (ou melhora) as instruções a partir do nome, de "Quando usar" e do rascunho. Você revisa antes de usar; nada é salvo sem Salvar. Usa os modelos do redator e entra no orçamento.</p>}
                                     <Textarea id="perso-instrucoes" rows={7} value={v.instrucoes} maxLength={aberto.tipo === 'skills' ? 8000 : 6000} onChange={(e) => set('instrucoes', e.target.value)} />
-                                </label>
+                                    {proposta && (
+                                        <div role="region" aria-label="Proposta da IA" className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-800 dark:bg-indigo-950/40">
+                                            <p className={ROT}>Proposta da IA{proposta.modelo ? ` (${proposta.modelo})` : ''}</p>
+                                            <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-100">{proposta.instrucoes}</pre>
+                                            {aberto.tipo === 'skills' && proposta.modelo_saida && <p className="text-xs text-slate-600 dark:text-slate-300">Modelo de saída proposto: {proposta.modelo_saida}</p>}
+                                            <div className="flex gap-2">
+                                                <Button id="perso-proposta-usar" type="button" size="sm" onClick={usarProposta}>Usar este texto</Button>
+                                                <Button type="button" size="sm" variant="outline" onClick={() => setProposta(null)}>Descartar</Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                             )}
                             {aberto.tipo === 'skills' && (<>
                                 <label className="block space-y-1"><span className={ROT}>Modelo de saída (opcional)</span>

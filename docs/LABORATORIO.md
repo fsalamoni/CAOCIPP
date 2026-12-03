@@ -28,7 +28,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
 (seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10); A6, compactação de conversas
 longas e memória com sugestões para aprovar, **no ar** (seção 6.15); A7, roteador de modelos e cache de respostas,
-**no ar** (seção 6.10). As demais ainda não existem.
+**no ar** (seção 6.10); A8, primeira parte, gerador de instruções de agentes e skills, **no ar** (seção 6.12). As
+demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -692,6 +693,15 @@ Painel Administrativo › Laboratório › *Agentes e skills* (exige *Configurar
 - **Limites:** 20 agentes, 40 skills, 20 pipelines, 10 perfis; nomes e "quando usar" obrigatórios; pipeline só com
   agentes que existem; o servidor recusa o que foge disso com a mensagem do campo.
 
+**Escrever com IA (aprimoramento A8):** no editor de agente ou skill, *Escrever com IA* (sem instruções) ou *Melhorar
+com IA* (com rascunho) pede ao gerador instruções completas: papel, passos, o que não fazer, como citar as fontes [N],
+formato da saída e quando dizer que não sabe (na skill, também um modelo de saída). Exige "quando usar" com ao menos 10
+caracteres e o redator do assistente escolhido (aba *Assistente*): usa os modelos dele, em ordem, como reserva
+(finalidade `laboratorio:gerador`, modo JSON, conta no orçamento). A proposta aparece ao lado para revisão: *Usar este
+texto* a põe no formulário (nome e "quando usar" só se estiverem vazios); *Descartar* a joga fora. **Nada é salvo** sem
+*Salvar*. O texto de quem configura vai ao gerador entre marcas `<pedido>`, tratado como requisito e nunca como ordem.
+Só quem tem *Configurar o Laboratório* usa (o servidor confere).
+
 **Biblioteca da plataforma** (Administração da plataforma › Laboratório; auditado `PLATFORM_LABORATORIO_BIBLIOTECA`):
 agentes, skills e pipelines sem modelos nem documentos. O órgão escolhe em *Copiar da biblioteca*; a cópia leva o que
 cada item usa (agentes de um pipeline, skills de um agente), **entra desligada** e é do órgão: mudar a biblioteca não
@@ -709,7 +719,8 @@ ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado
 **Limites conhecidos:** passos de pipeline sem condição (sempre rodam todos); sem temperatura por agente; perfis não
 são restritos por pessoa ou lotação (todos com *Usar o assistente* veem todos); agentes e passos de pipeline usam só as
 ferramentas do acervo (as dos módulos e as ações são do orquestrador, seções 6.13 e 6.14); pipeline rodado direto não passa pelo crítico; o protocolo com os modelos é texto em JSON,
-e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem).
+e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem). A8: o gerador não testa as
+instruções que propõe (isso fica com o conjunto de avaliação, parte seguinte do A8).
 
 ### 6.13 Ferramentas dos módulos (etapa 10)
 
