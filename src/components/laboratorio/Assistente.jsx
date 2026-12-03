@@ -179,6 +179,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [trilhaAberta, setTrilhaAberta] = useState(true);
     const [texto, setTexto] = useState('');
     const [esforco, setEsforco] = useState('');
+    const [perfil, setPerfil] = useState('');
+    const [pipeline, setPipeline] = useState('');
     const [ocupado, setOcupado] = useState('');
     const [filtro, setFiltro] = useState('');
     const [renomear, setRenomear] = useState(null);
@@ -208,6 +210,11 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Membros).</AlertDescription></Alert>;
     const nomeIA = e.identidade.nome;
     const esforcoAtual = esforco || e.esforco_padrao;
+    // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.
+    const perfis = e.perfis || [];
+    const perfilAtual = perfis.some((f) => f.id === perfil) ? perfil : (perfis.find((f) => f.padrao)?.id || '');
+    const pipelinesDoPerfil = e.pipelines?.[perfilAtual] || [];
+    const pipelineAtual = pipelinesDoPerfil.some((x) => x.id === pipeline) ? pipeline : '';
     const turnoTrilha = turnos.itens.find((t) => t.id === trilhaDe) || ultimo || null;
 
     const enviar = async (pergunta) => {
@@ -215,7 +222,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
         if (!q || ocupado || ultimoAtivo) return;
         setOcupado('enviar');
         try {
-            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
             setTexto('');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
@@ -368,6 +375,21 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     {e.esforcos.map((x) => <option key={x.id} value={x.id}>{x.nome} (até {reais(x.teto_brl)})</option>)}
                                 </select>
                             </label>
+                            {perfis.length > 1 && (
+                                <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Perfil
+                                    <select id="assistente-perfil" className={`${SEL} w-auto`} value={perfilAtual} onChange={(ev) => { setPerfil(ev.target.value); setPipeline(''); }} title={perfis.find((f) => f.id === perfilAtual)?.descricao}>
+                                        {perfis.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                                    </select>
+                                </label>
+                            )}
+                            {pipelinesDoPerfil.length > 0 && (
+                                <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Responder com
+                                    <select id="assistente-pipeline" className={`${SEL} w-auto max-w-[14rem]`} value={pipelineAtual} onChange={(ev) => setPipeline(ev.target.value)} title={pipelinesDoPerfil.find((x) => x.id === pipelineAtual)?.descricao}>
+                                        <option value="">{nomeIA}</option>
+                                        {pipelinesDoPerfil.map((x) => <option key={x.id} value={x.id}>Pipeline: {x.nome}</option>)}
+                                    </select>
+                                </label>
+                            )}
                             <Button type="submit" className="ml-auto gap-1.5" disabled={!texto.trim() || !!ocupado || ultimoAtivo || !e.pronto}>
                                 {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
                             </Button>

@@ -167,6 +167,19 @@ function lerAcao(t) {
             return consulta ? Object.assign({ acao: 'buscar_acervo', consulta }, passo) : null;
         }
         case 'ler': return Number.isInteger(o.fonte) && o.fonte > 0 ? Object.assign({ acao: 'ler', fonte: o.fonte }, passo) : null;
+        case 'delegar': {
+            const agente = linha(o.agente, 48);
+            const tarefa = linha(o.tarefa, 1000);
+            return agente && tarefa ? Object.assign({ acao: 'delegar', agente, tarefa }, passo) : null;
+        }
+        case 'usar_skill': {
+            const skill = linha(o.skill, 48);
+            return skill ? Object.assign({ acao: 'usar_skill', skill }, passo) : null;
+        }
+        case 'rodar_pipeline': {
+            const pipeline = linha(o.pipeline, 48);
+            return pipeline ? Object.assign({ acao: 'rodar_pipeline', pipeline, entrada: linha(o.entrada, 2000) }, passo) : null;
+        }
         case 'finalizar': return { acao: 'finalizar' };
         default: return null;
     }
@@ -175,12 +188,18 @@ function lerAcao(t) {
 const assinaturaAcao = (a) => JSON.stringify(Object.assign(Object.assign({}, a), { passo: undefined }));
 exports.assinaturaAcao = assinaturaAcao;
 function sistemaOrquestrador(a) {
+    var _a, _b, _c;
+    const lista = (l) => l.map((x) => `- ${x.id}: ${x.nome} — ${x.descricao}`).join('\n');
+    const ler = a.acervo && a.ler !== false;
     return [
         `Você é o ORQUESTRADOR do assistente "${a.nome}". Não responde à pessoa: decide o próximo passo para que o redator responda com fontes.`,
         'Responda SEMPRE com um único objeto JSON, sem texto em volta. Ações:',
         '{"acao":"plano","passos":["...","..."]} — só no começo e só em pedidos com várias partes (até 8 passos).',
         a.acervo ? '{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão.' : 'O acervo está desligado: não há busca.',
-        a.acervo ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
+        ler ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
+        ((_a = a.agentes) === null || _a === void 0 ? void 0 : _a.length) ? `{"acao":"delegar","agente":"id","tarefa":"o que o agente deve fazer"} — chama um agente do órgão; a nota dele vai ao redator. AGENTES DISPONÍVEIS:\n${lista(a.agentes)}` : '',
+        ((_b = a.skills) === null || _b === void 0 ? void 0 : _b.length) ? `{"acao":"usar_skill","skill":"id"} — carrega as instruções de uma skill para a resposta (use quando o pedido combinar com a descrição). SKILLS DISPONÍVEIS:\n${lista(a.skills)}` : '',
+        ((_c = a.pipelines) === null || _c === void 0 ? void 0 : _c.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
         'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',
@@ -195,6 +214,8 @@ function estadoParaOrquestrador(a) {
         `FONTES:${a.fontes.length ? `\n${a.fontes.map((f) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}: ${f.trecho.slice(0, 240)}`).join('\n')}` : ' (nenhuma)'}`,
         `LEITURAS: ${a.lidas.length ? a.lidas.join(', ') : '(nenhuma)'}`,
         a.anexos.length ? `ANEXOS: ${a.anexos.map((x) => `${x.n}. ${x.nome}`).join('; ')}` : '',
+        a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${x.texto.slice(0, 300)}`).join(' | ') : '(nenhuma)'}` : '',
+        a.skills ? `SKILLS EM USO: ${a.skills.length ? a.skills.join(', ') : '(nenhuma)'}` : '',
         `PASSO ${a.passo} de ${a.total}. Responda com um único JSON.`,
     ].filter(Boolean).join('\n\n');
 }
@@ -235,10 +256,11 @@ function lerNota(t) {
     }
 }
 /** Bloco de fontes que vai ao redator e ao crítico. */
-function blocoFontes(fontes, leituras, anexos) {
+function blocoFontes(fontes, leituras, anexos, notas = []) {
     const f = fontes.map((x) => `[${x.n}] ${x.titulo}${x.pag_ini ? ` (p. ${x.pag_ini}${x.pag_fim > x.pag_ini ? `-${x.pag_fim}` : ''})` : ''}\n${leituras[String(x.n)] || x.trecho}`);
     const a = anexos.map((x) => `ANEXO ${x.n} (${x.nome}) — cite como "anexo ${x.n}":\n${x.texto}`);
-    return [f.length ? `FONTES:\n\n${f.join('\n\n')}` : 'FONTES: nenhuma encontrada.', ...a].join('\n\n');
+    const n = notas.length ? [`NOTAS DOS AGENTES (trabalho intermediário; as citações [N] delas valem as mesmas FONTES):\n\n${notas.map((x) => `${x.de}:\n${x.texto}`).join('\n\n')}`] : [];
+    return [f.length ? `FONTES:\n\n${f.join('\n\n')}` : 'FONTES: nenhuma encontrada.', ...a, ...n].join('\n\n');
 }
 /** Números [N] citados no texto que existem entre as fontes. */
 function citacoesUsadas(t, total) {

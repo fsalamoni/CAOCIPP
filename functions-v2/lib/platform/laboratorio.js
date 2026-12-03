@@ -6,8 +6,10 @@ const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("./helpers");
 const laboratorio_1 = require("../shared/laboratorio");
+const labPerso_1 = require("../shared/labPerso");
+const labProvedores_1 = require("../shared/labProvedores");
 exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     const ator = await (0, helpers_1.assertPlatformAdmin)(request);
     const db = admin.firestore();
     const cfgRef = db.collection('platformConfig').doc('laboratorio');
@@ -64,6 +66,23 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, 
         await cfgRef.set({ emergencia: { ativa, motivo: ativa ? motivo : '', em: firestore_1.FieldValue.serverTimestamp(), por: ator.name } }, { merge: true });
         await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, ativa ? 'PLATFORM_LABORATORIO_PAUSADO' : 'PLATFORM_LABORATORIO_RETOMADO', { motivo });
         return { success: true };
+    }
+    if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
+        const ref = db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA);
+        if (p.action === 'biblioteca_obter')
+            return { biblioteca: (0, labPerso_1.persoDe)((_j = (await ref.get()).data()) === null || _j === void 0 ? void 0 : _j.biblioteca) };
+        let bib;
+        try {
+            bib = (0, labPerso_1.persoLimpa)(p.biblioteca, null);
+        }
+        catch (e) {
+            if (e instanceof labPerso_1.InvalidoPerso)
+                throw new https_1.HttpsError('invalid-argument', e.message);
+            throw e;
+        }
+        await ref.set({ biblioteca: bib }, { merge: true });
+        await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
+        return { success: true, biblioteca: bib };
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });

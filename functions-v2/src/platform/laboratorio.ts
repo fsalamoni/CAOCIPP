@@ -3,6 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, nomeSimples } from '../shared/laboratorio';
+import { InvalidoPerso, persoDe, persoLimpa } from '../shared/labPerso';
+import { DONO_PLATAFORMA } from '../shared/labProvedores';
 
 /**
  * platformLaboratorio — controles do super-admin sobre o Laboratório (docs/LABORATORIO.md).
@@ -12,13 +14,16 @@ import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, nomeSimples } from '..
  *               conteúdo de acervo nem conversas: só números e situação.
  * - salvar:     chave geral (flag `laboratorio_enabled`), quem pode ligar, situação e nomes.
  * - emergencia: pausa (ou retoma) o Laboratório em todos os órgãos, com motivo.
+ * - biblioteca_obter / biblioteca_salvar: biblioteca de agentes, skills e pipelines (e perfis)
+ *               que os órgãos copiam (etapa 9). Sem modelos nem documentos: são de cada órgão.
  *
  * platformConfig/laboratorio fica fechado ao navegador; o nome do módulo vai em
  * platformConfig/branding.modulos.laboratorio (público, lido pelo BrandingContext).
  */
 
 interface Pedido {
-    action?: 'obter' | 'salvar' | 'emergencia';
+    action?: 'obter' | 'salvar' | 'emergencia' | 'biblioteca_obter' | 'biblioteca_salvar';
+    biblioteca?: unknown;
     disponivel?: boolean;
     orgaos_modo?: string;
     orgaos?: unknown;
@@ -92,6 +97,19 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (req
         await cfgRef.set({ emergencia: { ativa, motivo: ativa ? motivo : '', em: FieldValue.serverTimestamp(), por: ator.name } }, { merge: true });
         await writePlatformAudit(ator.uid, ator.name, ativa ? 'PLATFORM_LABORATORIO_PAUSADO' : 'PLATFORM_LABORATORIO_RETOMADO', { motivo });
         return { success: true };
+    }
+
+    if (p.action === 'biblioteca_obter' || p.action === 'biblioteca_salvar') {
+        const ref = db.collection('labConfig').doc(DONO_PLATAFORMA);
+        if (p.action === 'biblioteca_obter') return { biblioteca: persoDe((await ref.get()).data()?.biblioteca) };
+        let bib;
+        try { bib = persoLimpa(p.biblioteca, null); } catch (e) {
+            if (e instanceof InvalidoPerso) throw new HttpsError('invalid-argument', e.message);
+            throw e;
+        }
+        await ref.set({ biblioteca: bib }, { merge: true });
+        await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
+        return { success: true, biblioteca: bib };
     }
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');

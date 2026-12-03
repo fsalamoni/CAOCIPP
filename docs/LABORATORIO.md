@@ -16,7 +16,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 6. Fontes internas: regras por módulo (Processo Eletrônico, Consultas, Expedientes, Parcerias), prévia e custo, sincronização, vínculo ao vivo (nada copiado), sigilo restrito só com marcação | **no ar** |
 | 7. Assistente: conversas, turno no servidor com trilha ao vivo, orquestrador, pesquisador, redator e crítico, esforço com teto em reais, modelos reserva, citações que abrem o documento na página, anexos, exportar, parar | **no ar** |
 | 8. Agente na tela: personagem flutuante configurável (formato, cor, tamanho, canto, imagens por estado, balão, páginas), painel arrastável com o assistente, Alt+L, contexto da tela aberta | **no ar** |
-| 9 em diante: agentes configuráveis, ferramentas sobre os módulos, ações e automações | ainda não existem |
+| 9. Agentes, skills, pipelines e perfis do órgão; biblioteca da plataforma para copiar; pacote para outro órgão | **no ar** |
+| 10 em diante: ferramentas sobre os módulos, ações e automações | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -76,6 +77,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
+  - *Agentes e skills*: perfis, agentes, skills e pipelines do órgão, cópia da biblioteca da plataforma e pacote (seção 6.12).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -85,18 +87,18 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 - **Administração da plataforma › Laboratório**: chave geral, nomes, situação, órgãos
   autorizados a ligar (com busca e marca de "ligado no órgão"), **IA da plataforma**
   (chaves, modelos liberados, órgãos que usam a chave da plataforma) e pausa de
-  emergência. O super-admin não vê acervo nem conversas, só a situação e o gasto de cada órgão.
+  emergência, e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação e o gasto de cada órgão.
 
 ## 4. Servidor e dados
 
 | Function | Ações |
 |---|---|
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
-| `platformLaboratorio` | `obter`, `salvar`, `emergencia` (super-admin) |
+| `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar` (exigem `configure_laboratorio`; seção 6.12) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
@@ -123,7 +125,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
 | `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual` | **a dona** (regra; membro ativo) |
 | `labConfig/{orgId}.agente_tela` | formato, cor, tamanho, canto, animação, balão (texto, quando), páginas, imagens (WebP em data URL, até 256 px), quem salvou | só Functions (vai à tela pelo `estado`) |
-| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `contexto` (módulo, id, rótulo da tela aberta), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
+| `labConfig/{orgId}.perso` | agentes, skills, pipelines e perfis do órgão (só dados: texto e escolhas; nenhum código) | só Functions |
+| `labConfig/_plataforma.biblioteca` | agentes, skills e pipelines da biblioteca (sem modelos nem documentos) | só Functions |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
 | `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labTeste/ia_simulada` | só no emulador: liga o provedor simulado dos e2e (sem efeito em produção) | só Functions |
@@ -151,7 +155,10 @@ tela em `src/components/laboratorio/FontesInternas.jsx`, e2e `scripts/e2e-labora
 `functions-v2/src/laboratorio/assistente.ts`, telas em `src/components/laboratorio/Assistente.jsx` e `ConfigAssistente.jsx`,
 e2e `scripts/e2e-laboratorio-assistente.mjs` (etapa 7). Agente na tela: regras em `functions-v2/src/shared/labAgente.ts`
 (`functions-v2/test/labAgente.test.js`), telas em `src/components/laboratorio/AgenteNaTela.jsx` (no `Layout.jsx`) e
-`ConfigAgente.jsx`, contexto da tela em `src/lib/contextoTela.js`, e2e `scripts/e2e-laboratorio-agente.mjs` (etapa 8).
+`ConfigAgente.jsx`, contexto da tela em `src/lib/contextoTela.js`, e2e `scripts/e2e-laboratorio-agente.mjs` (etapa 8). Agentes e skills: regras em
+`functions-v2/src/shared/labPerso.ts` (`functions-v2/test/labPerso.test.js`), execução em `functions-v2/src/laboratorio/assistente.ts`,
+telas em `src/components/laboratorio/PersoEditor.jsx`, `ConfigPerso.jsx` e `src/components/admin/LaboratorioBiblioteca.jsx`,
+e2e `scripts/e2e-laboratorio-perso.mjs` (etapa 9).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -497,6 +504,46 @@ as ferramentas, etapa 10); os quadros (painéis de Consultas, Expedientes e Parc
 personalizados não marcam contexto; com o painel fechado o personagem não acompanha a resposta em andamento (ela segue
 no servidor e aparece ao reabrir); as preferências do navegador somem se ele for limpo; no celular o painel ocupa quase
 toda a tela e não há atalho de teclado.
+
+### 6.12 Agentes, skills, pipelines e perfis (etapa 9)
+
+Painel Administrativo › Laboratório › *Agentes e skills* (exige *Configurar o Laboratório*). Tudo é **só dado**
+(texto e escolhas em listas): nenhum código de fora roda no SIGO. Mudanças valem depois de *Salvar* (auditado,
+`LABORATORIO_PERSONALIZACAO_SALVA`).
+
+- **Agente:** nome, "quando usar" (o orquestrador lê para decidir), instruções, modelo (do catálogo do órgão; sem
+  escolha, usa os do orquestrador), ferramentas (*Buscar no acervo*, *Ler documento do acervo*) e skills que usa. O
+  orquestrador pode **delegar** uma tarefa a ele; a nota que volta entra no texto do redator. Os papéis da etapa 7
+  (pesquisador, redator) aparecem como agentes padrão para os pipelines.
+- **Skill:** instruções de como fazer um tipo de trabalho, modelo de saída opcional e até 3 documentos de referência do
+  acervo. Os documentos entram como fontes **só se quem pergunta os vê** no acervo (mesma conferência da busca).
+- **Pipeline:** até 8 passos em ordem; cada passo tem agente, instrução com `{entrada}` (o pedido) e `{passo:ID}` (a
+  saída de um passo anterior), busca opcional no acervo antes do passo e *Junto com o anterior* (rodam ao mesmo tempo).
+  Roda pelo orquestrador ou direto, quando a pessoa escolhe *Responder com › Pipeline: …* no assistente: aí a resposta
+  é a saída do último passo. Parar, teto de custo e tempo valem entre passos.
+- **Perfil:** conjunto de agentes, skills e pipelines (e o que o orquestrador pode fazer: buscar, ler). Um é o padrão.
+  Com mais de um perfil, a pessoa escolhe no assistente (*Perfil*); a trilha registra o perfil usado.
+- **Limites:** 20 agentes, 40 skills, 20 pipelines, 10 perfis; nomes e "quando usar" obrigatórios; pipeline só com
+  agentes que existem; o servidor recusa o que foge disso com a mensagem do campo.
+
+**Biblioteca da plataforma** (Administração da plataforma › Laboratório; auditado `PLATFORM_LABORATORIO_BIBLIOTECA`):
+agentes, skills e pipelines sem modelos nem documentos. O órgão escolhe em *Copiar da biblioteca*; a cópia leva o que
+cada item usa (agentes de um pipeline, skills de um agente), **entra desligada** e é do órgão: mudar a biblioteca não
+muda cópias feitas (auditado `LABORATORIO_BIBLIOTECA_COPIADA`).
+
+**Pacote para outro órgão:** *Exportar pacote* baixa um JSON (`sigo-laboratorio-pacote`) com agentes, skills, pipelines
+e perfis, **sem** modelos, documentos nem perfil padrão. *Importar pacote* confere tudo como no salvar; id repetido
+ganha o sufixo `-importado` (e as referências acompanham); tudo entra desligado para revisão (auditado
+`LABORATORIO_PACOTE_IMPORTADO`).
+
+**Custo e acesso:** cada agente e passo é uma chamada pela mesma porta (`executarIA`), com finalidade
+`assistente:agente:{id}`; conta no orçamento e no teto do esforço. Usar exige *Usar o assistente*; configurar exige
+*Configurar o Laboratório*.
+
+**Limites conhecidos:** passos de pipeline sem condição (sempre rodam todos); sem temperatura por agente; perfis não
+são restritos por pessoa ou lotação (todos com *Usar o assistente* veem todos); as ferramentas são só do acervo (as dos
+módulos chegam na etapa 10); pipeline rodado direto não passa pelo crítico; o protocolo com os modelos é texto em JSON,
+e um modelo fraco pode errar o formato (o orquestrador então finaliza com o que tem).
 
 ## 7. Piloto
 
