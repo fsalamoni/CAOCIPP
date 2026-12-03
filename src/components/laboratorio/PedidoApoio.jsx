@@ -1,0 +1,335 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Bot, ChevronDown, Loader2, Paperclip, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { labApoio } from '@/services/laboratorioService';
+import { regDocumento } from '@/services/registroDocumentosService';
+import { prepararEnvio, TIPOS_ENVIO } from '@/services/secretariaService';
+import { useLabEstado } from './comum';
+
+/**
+ * Pedido da análise preliminar do assistente (função reservada; docs/ANALISE_PRELIMINAR.md, seção 7).
+ * Aparece só no órgão concedido, com a função ligada nas Consultas, para quem está em "quem pede".
+ * O servidor confere tudo de novo (laboratorioApoio: formulario, estimar, pedir).
+ */
+
+/** O formulário do órgão, ou null quando a função não existe para esta pessoa. */
+export function useApoioFormulario(orgId) {
+    const estado = useLabEstado(orgId);
+    const ligada = !!estado.data?.apoio?.modulos?.processes;
+    const q = useQuery({
+        queryKey: ['lab-apoio-formulario', orgId],
+        queryFn: () => labApoio(orgId, 'formulario'),
+        enabled: !!orgId && ligada,
+        retry: false,
+        staleTime: 60_000,
+    });
+    return ligada && q.data?.pode ? q.data : null;
+}
+
+export const pedidoVazio = (f, objeto = '') => ({
+    contexto: objeto, questoes: '', base: f?.base_padrao || 'acervo', profundidade: f?.profundidade || 'padrao',
+    incluir_restritos: false, confirmo_restrita: false, colecoes: [],
+});
+
+const paraServidor = (v, anexos = []) => ({
+    contexto: v.contexto, questoes: v.questoes.split('\n').map((q) => q.trim()).filter(Boolean), base: v.base,
+    profundidade: v.profundidade, incluir_restritos: v.incluir_restritos, confirmo_restrita: v.confirmo_restrita,
+    colecoes: v.colecoes, anexos,
+});
+
+const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Estimativa ao vivo (meio segundo depois da última mudança). */
+function Estimativa({ orgId, registroId, valor, restrita, anexosQtd }) {
+    const [chave, setChave] = useState(null);
+    const pronto = valor.contexto.trim().length >= 30;
+    useEffect(() => {
+        const t = setTimeout(() => setChave(JSON.stringify([valor.contexto.length >> 7, valor.questoes, valor.base, valor.profundidade, valor.incluir_restritos, anexosQtd, restrita])), 500);
+        return () => clearTimeout(t);
+    }, [valor, anexosQtd, restrita]);
+    const q = useQuery({
+        queryKey: ['lab-apoio-estimar', orgId, registroId || 'novo', chave],
+        queryFn: () => labApoio(orgId, 'estimar', { registroId: registroId || undefined, restrita, anexos_qtd: anexosQtd, pedido: { ...paraServidor(valor), confirmo_restrita: true } }),
+        enabled: !!chave && pronto,
+        retry: false,
+        staleTime: 60_000,
+    });
+    if (!pronto) return <p className="text-xs text-slate-500 dark:text-slate-400">A estimativa de custo aparece quando o contexto tiver ao menos 30 caracteres.</p>;
+    if (q.isFetching && !q.data) return <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400" role="status"><Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Calculando a estimativa…</p>;
+    if (q.isError) return <p className="text-xs text-red-700 dark:text-red-300">{q.error?.message || 'Não foi possível estimar.'}</p>;
+    if (!q.data) return null;
+    return (
+        <p className="text-xs text-slate-600 dark:text-slate-300" role="status">
+            {q.data.sem_preco ? 'Sem preço cadastrado para os modelos: o custo aparece em Uso depois.' : `Custo estimado: cerca de ${brl(q.data.estimado_brl)}`}
+            {` (teto desta análise: ${brl(q.data.teto_brl)}). Leva em geral de 2 a 8 minutos; você recebe um aviso no sino quando ficar pronta.`}
+            {q.data.restrita && ' A análise ficará restrita a quem pediu, ao responsável e a quem configura o Laboratório.'}
+        </p>
+    );
+}
+
+/**
+ * Campos do pedido. `arquivos`/`setArquivos`: arquivos novos (cadastro); `anexosDoRegistro`: anexos já na consulta
+ * (ficha), com `anexosEscolhidos`/`setAnexosEscolhidos`.
+ */
+export function CamposPedidoApoio({ orgId, form, valor, onChange, registroId, restrita, arquivos, setArquivos, anexosDoRegistro, anexosEscolhidos, setAnexosEscolhidos }) {
+    const [avancado, setAvancado] = useState(false);
+    const set = (patch) => onChange({ ...valor, ...patch });
+    const lim = form.limites;
+    const nQuestoes = valor.questoes.split('\n').filter((q) => q.trim()).length;
+    const anexosQtd = arquivos ? arquivos.length : (anexosEscolhidos || []).length;
+    const aceitos = Object.keys(TIPOS_ENVIO).map((x) => `.${x}`).join(',');
+    return (
+        <div className="space-y-3">
+            {form.impedimento && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert">{form.impedimento}</p>}
+            <div className="space-y-1">
+                <Label htmlFor="apoio-contexto">Contexto para o assistente *</Label>
+                <Textarea id="apoio-contexto" rows={4} maxLength={lim.contexto} value={valor.contexto} onChange={(e) => set({ contexto: e.target.value })}
+                    placeholder="O que o consulente pergunta, os fatos e o que já se sabe. Quanto mais claro, melhor a busca das consultas anteriores." />
+                <p className="text-xs text-slate-500 dark:text-slate-400">{valor.contexto.length} de {lim.contexto} caracteres (mínimo {lim.contexto_min}).</p>
+            </div>
+            <div className="space-y-1">
+                <Label htmlFor="apoio-questoes">Questões (uma por linha; opcional)</Label>
+                <Textarea id="apoio-questoes" rows={3} value={valor.questoes} onChange={(e) => set({ questoes: e.target.value })}
+                    placeholder={'Pode prorrogar o contrato emergencial?\nQual o prazo máximo?'} aria-describedby="apoio-questoes-ajuda" />
+                <p id="apoio-questoes-ajuda" className={nQuestoes > lim.questoes ? 'text-xs text-red-700 dark:text-red-300' : 'text-xs text-slate-500 dark:text-slate-400'}>
+                    {nQuestoes} de até {lim.questoes} questões. Sem questões, o assistente deduz do contexto.
+                </p>
+            </div>
+            {setArquivos && (
+                <div className="space-y-1">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Documentos para o assistente ler (opcional, até {lim.anexos})</p>
+                    <input id="apoio-arquivos" type="file" multiple accept={aceitos} className="peer sr-only"
+                        onChange={(e) => { setArquivos([...arquivos, ...Array.from(e.target.files || [])].slice(0, lim.anexos)); e.target.value = ''; }} />
+                    {arquivos.length < lim.anexos && (
+                        <label htmlFor="apoio-arquivos" className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                            <Paperclip className="h-4 w-4" aria-hidden /> Escolher arquivos
+                        </label>
+                    )}
+                    {arquivos.length > 0 && (
+                        <ul className="space-y-1">
+                            {arquivos.map((f, i) => (
+                                <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-sm">
+                                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
+                                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                                    <Button type="button" size="sm" variant="ghost" className="h-6 px-1.5" aria-label={`Tirar ${f.name}`} onClick={() => setArquivos(arquivos.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></Button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Os arquivos entram como anexos da consulta (Documentos) e o assistente lê o texto deles. Imagem sem texto não é lida.</p>
+                </div>
+            )}
+            {anexosDoRegistro && anexosDoRegistro.length > 0 && (
+                <fieldset className="space-y-1">
+                    <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Anexos da consulta que o assistente deve ler (até {lim.anexos})</legend>
+                    {anexosDoRegistro.map((a) => (
+                        <label key={a.id} className="flex items-center gap-2 text-sm">
+                            <Checkbox checked={anexosEscolhidos.includes(a.id)} disabled={!anexosEscolhidos.includes(a.id) && anexosEscolhidos.length >= lim.anexos}
+                                onCheckedChange={() => setAnexosEscolhidos(anexosEscolhidos.includes(a.id) ? anexosEscolhidos.filter((x) => x !== a.id) : [...anexosEscolhidos, a.id])} />
+                            <span className="truncate">{a.rotulo ? `${a.rotulo}: ` : ''}{a.titulo}</span>
+                        </label>
+                    ))}
+                </fieldset>
+            )}
+            <fieldset className="space-y-1">
+                <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Base da análise</legend>
+                <RadioGroup value={valor.base} onValueChange={(v) => set({ base: v })} className="gap-1.5">
+                    {form.bases.map((b) => (
+                        <div key={b.id} className="flex items-center gap-2"><RadioGroupItem id={`apoio-pedido-base-${b.id}`} value={b.id} /><Label htmlFor={`apoio-pedido-base-${b.id}`} className="font-normal">{b.nome}</Label></div>
+                    ))}
+                </RadioGroup>
+            </fieldset>
+            {restrita && (
+                <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                    <Checkbox className="mt-0.5" checked={valor.confirmo_restrita} onCheckedChange={(v) => set({ confirmo_restrita: v === true })} />
+                    <span>Esta consulta tem restrição de acesso. Confirmo enviá-la ao assistente (a análise ficará restrita).</span>
+                </label>
+            )}
+            <div>
+                <Button type="button" variant="ghost" size="sm" className="h-8 px-2" aria-expanded={avancado} onClick={() => setAvancado(!avancado)}>
+                    <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${avancado ? 'rotate-180' : ''}`} aria-hidden />Opções avançadas
+                </Button>
+                {avancado && (
+                    <div className="mt-2 space-y-3 rounded-md border p-3 dark:border-slate-800">
+                        <fieldset className="space-y-1">
+                            <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Profundidade</legend>
+                            <RadioGroup value={valor.profundidade} onValueChange={(v) => set({ profundidade: v })} className="gap-1.5">
+                                <div className="flex items-center gap-2"><RadioGroupItem id="apoio-pedido-padrao" value="padrao" /><Label htmlFor="apoio-pedido-padrao" className="font-normal">Padrão</Label></div>
+                                <div className="flex items-center gap-2"><RadioGroupItem id="apoio-pedido-profunda" value="profunda" /><Label htmlFor="apoio-pedido-profunda" className="font-normal">Profunda (confere cada citação com outro modelo; custa mais)</Label></div>
+                            </RadioGroup>
+                        </fieldset>
+                        {form.colecoes.length > 0 && (
+                            <fieldset className="space-y-1">
+                                <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Coleções onde procurar outros documentos (nenhuma = as do órgão)</legend>
+                                {form.colecoes.map((col) => (
+                                    <label key={col.id} className="flex items-center gap-2 text-sm">
+                                        <Checkbox checked={valor.colecoes.includes(col.id)} onCheckedChange={() => set({ colecoes: valor.colecoes.includes(col.id) ? valor.colecoes.filter((x) => x !== col.id) : [...valor.colecoes, col.id] })} /> {col.nome}
+                                    </label>
+                                ))}
+                            </fieldset>
+                        )}
+                        <label className="flex items-start gap-2 text-sm">
+                            <Checkbox className="mt-0.5" checked={valor.incluir_restritos} onCheckedChange={(v) => set({ incluir_restritos: v === true })} />
+                            <span>Incluir consultas e documentos restritos que eu vejo. A análise fica restrita a quem pediu, ao responsável e a quem configura o Laboratório.</span>
+                        </label>
+                    </div>
+                )}
+            </div>
+            <Estimativa orgId={orgId} registroId={registroId} valor={valor} restrita={restrita} anexosQtd={anexosQtd} />
+        </div>
+    );
+}
+
+/** O pedido não pode sair? Devolve o motivo para a tela (o servidor confere de novo). */
+export function faltaNoPedido(form, valor, restrita) {
+    if (form.impedimento) return form.impedimento;
+    if (valor.contexto.trim().length < form.limites.contexto_min) return `Escreva o contexto para o assistente (ao menos ${form.limites.contexto_min} caracteres).`;
+    if (valor.questoes.split('\n').filter((q) => q.trim()).length > form.limites.questoes) return `Até ${form.limites.questoes} questões.`;
+    if (restrita && !valor.confirmo_restrita) return 'Confirme o envio da consulta restrita ao assistente.';
+    return null;
+}
+
+/**
+ * Envia os arquivos como anexos da consulta, pede a análise e já a põe para rodar (a rotina continua se a tela fechar).
+ * Devolve { ok, id, avisos } e nunca lança: a consulta já existe, então a tela só diz o que não deu certo.
+ */
+export async function enviarPedidoApoio(orgId, registroId, valor, { arquivos = [], anexos = [] } = {}) {
+    const avisos = [];
+    const ids = [...anexos];
+    for (const f of arquivos) {
+        try {
+            const r = await regDocumento(orgId, { modulo: 'processes', registroId }, 'upload', { papel: 'anexo', titulo: f.name.replace(/\.[^.]+$/, ''), ...await prepararEnvio(f) });
+            if (r?.id) ids.push(r.id);
+        } catch (e) { avisos.push(`O arquivo ${f.name} não foi anexado (${e?.message || 'erro'}); a análise segue sem ele.`); }
+    }
+    try {
+        const { id } = await labApoio(orgId, 'pedir', { registroId, pedido: paraServidor(valor, ids) });
+        labApoio(orgId, 'rodar', { id }).catch(() => undefined);
+        return { ok: true, id, avisos };
+    } catch (e) {
+        return { ok: false, motivo: e?.message || 'Não foi possível pedir a análise.', avisos };
+    }
+}
+
+/** Pedido pela ficha, para consulta já cadastrada. */
+export function PedirApoioDialog({ open, onOpenChange, orgId, form, registro, onPedido }) {
+    const restrita = String(registro?.access_restriction || '').toLowerCase().trim() === 'sim' || registro?.access_restriction === true;
+    const [valor, setValor] = useState(() => pedidoVazio(form, registro?.matter_object || ''));
+    const [escolhidos, setEscolhidos] = useState([]);
+    const [enviando, setEnviando] = useState(false);
+    const alvo = useMemo(() => ({ modulo: 'processes', registroId: registro?.id }), [registro?.id]);
+    const anexosQ = useQuery({
+        queryKey: ['reg-docs', orgId, 'processes', registro?.id],
+        queryFn: () => regDocumento(orgId, alvo, 'listar'),
+        enabled: open && !!registro?.id,
+        retry: false,
+    });
+    useEffect(() => { if (open) { setValor(pedidoVazio(form, registro?.matter_object || '')); setEscolhidos([]); } }, [open, form, registro?.id, registro?.matter_object]);
+    const anexos = (anexosQ.data?.documentos || []).filter((d) => d.papel === 'anexo');
+    const falta = faltaNoPedido(form, valor, restrita);
+    const pedir = async () => {
+        setEnviando(true);
+        const r = await enviarPedidoApoio(orgId, registro.id, valor, { anexos: escolhidos });
+        setEnviando(false);
+        r.avisos.forEach((a) => toast.warning(a));
+        if (!r.ok) { toast.error(`A análise não começou: ${r.motivo}`); return; }
+        toast.success('Análise preliminar pedida. Você recebe um aviso no sino quando ficar pronta.');
+        onOpenChange(false);
+        onPedido?.(r.id);
+    };
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Pedir análise preliminar ao assistente</DialogTitle>
+                    <DialogDescription>
+                        Consulta {registro?.process_number}. O assistente procura consultas anteriores semelhantes e documentos do acervo e prepara uma minuta de parecer preliminar, para quem tem atribuição revisar e continuar.
+                    </DialogDescription>
+                </DialogHeader>
+                <CamposPedidoApoio orgId={orgId} form={form} valor={valor} onChange={setValor} registroId={registro?.id} restrita={restrita}
+                    anexosDoRegistro={anexos} anexosEscolhidos={escolhidos} setAnexosEscolhidos={setEscolhidos} />
+                <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+                    <Button onClick={pedir} disabled={enviando || !!falta} title={falta || undefined}>
+                        {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Pedir análise
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/**
+ * Seção recolhida no fim do "Nova Consulta". Aberta, entrega ao cadastro (por `onPedido`) o que ele precisa:
+ * `falta` (motivo para não criar ainda) e `enviar(registroId)`, chamado depois que a consulta é criada.
+ */
+export function SecaoPedidoNoCadastro({ orgId, objeto, onPedido }) {
+    const form = useApoioFormulario(orgId);
+    const [aberta, setAberta] = useState(false);
+    const [valor, setValor] = useState(null);
+    const [arquivos, setArquivos] = useState([]);
+    const [editouContexto, setEditouContexto] = useState(false);
+    // O contexto começa com o objeto da consulta e o acompanha até a pessoa mexer nele.
+    useEffect(() => { if (aberta && valor && !editouContexto && valor.contexto !== objeto) setValor((v) => ({ ...v, contexto: objeto || '' })); }, [objeto, aberta, valor, editouContexto]);
+    useEffect(() => {
+        if (!aberta || !valor || !form) { onPedido(null); return; }
+        onPedido({ falta: faltaNoPedido(form, valor, false), enviar: (registroId) => enviarPedidoApoio(orgId, registroId, valor, { arquivos }) });
+    }, [aberta, valor, arquivos, form, orgId, onPedido]);
+    if (!form) return null;
+    const abrir = (v) => { setAberta(v); if (v && !valor) setValor(pedidoVazio(form, objeto || '')); };
+    return (
+        <section aria-labelledby="apoio-cadastro" className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/40">
+            <div className="flex items-start justify-between gap-3">
+                <div>
+                    <h3 id="apoio-cadastro" className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100"><Bot className="h-4 w-4" aria-hidden /> Pedir análise preliminar ao assistente</h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                        Opcional. Depois de cadastrar, o assistente procura consultas anteriores semelhantes e documentos do acervo e prepara uma minuta de parecer preliminar para quem tem atribuição continuar. Leva em geral de 2 a 8 minutos.
+                    </p>
+                </div>
+                <Button type="button" size="sm" variant={aberta ? 'ghost' : 'outline'} aria-expanded={aberta} onClick={() => abrir(!aberta)}>{aberta ? 'Não pedir' : 'Pedir'}</Button>
+            </div>
+            {aberta && valor && (
+                <div className="mt-3">
+                    <CamposPedidoApoio orgId={orgId} form={form} valor={valor} onChange={(v) => { if (v.contexto !== valor.contexto) setEditouContexto(true); setValor(v); }}
+                        restrita={false} arquivos={arquivos} setArquivos={setArquivos} />
+                </div>
+            )}
+        </section>
+    );
+}
+
+const NOME_STATUS = {
+    na_fila: 'Na fila', rodando: 'Em andamento', parada: 'Parada', concluida: 'Pronta', concluida_aviso: 'Pronta, com avisos',
+    erro: 'Erro', cancelada: 'Cancelada',
+};
+
+/** Bloco da ficha: situação da última análise e o botão de pedir (o resultado completo fica na etapa 6). */
+export function ApoioNaFicha({ organization, registro }) {
+    const orgId = organization?.id;
+    const form = useApoioFormulario(orgId);
+    const qc = useQueryClient();
+    const [aberto, setAberto] = useState(false);
+    const selo = registro?.ia_analise;
+    if (!form && !selo) return null;
+    const ativa = selo && ['na_fila', 'rodando'].includes(selo.status);
+    return (
+        <section aria-labelledby="apoio-ficha" className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+            <h3 id="apoio-ficha" className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100"><Bot className="h-4 w-4" aria-hidden /> Análise preliminar do assistente</h3>
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+                {selo ? `Versão ${selo.versao}: ${NOME_STATUS[selo.status] || selo.status}${ativa ? ` (passo ${Number(selo.passo || 0) + 1} de 10)` : ''}.` : 'Nenhuma análise pedida.'}
+            </p>
+            {form && !ativa && (
+                <Button size="sm" variant="outline" onClick={() => setAberto(true)}>{selo ? 'Pedir nova versão' : 'Pedir análise preliminar'}</Button>
+            )}
+            {form && <PedirApoioDialog open={aberto} onOpenChange={setAberto} orgId={orgId} form={form} registro={registro}
+                onPedido={() => qc.invalidateQueries({ queryKey: ['processes'] })} />}
+        </section>
+    );
+}

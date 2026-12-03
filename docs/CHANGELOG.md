@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 5 (o pedido na tela)
+- No órgão concedido, quem pode pedir vê, no fim da *Nova Consulta*, a seção *Pedir análise preliminar ao assistente*
+  (contexto, questões, arquivos, base, opções e estimativa ao vivo; botão *Cadastrar e pedir análise*), e na ficha da
+  consulta o bloco com a situação da análise e *Pedir análise preliminar*. Anexos da consulta vão ao assistente como
+  fatos do caso. Ver [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seção 7.
+- `createProcess` passa a usar o `FieldValue` modular do Firestore (mesmo comportamento; funciona também no emulador).
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 4 (fidelidade e estilo)
 - A minuta segue o estilo do órgão: o parecer aprovado das 3 consultas mais semelhantes e até 5 documentos fixados
   na configuração servem de modelo; *Gerar guia de estilo* lê pareceres do acervo e propõe um guia para revisar e

@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateStatus } from '../shared/status';
 import { formatPersonName } from '../shared/normalization';
@@ -98,8 +99,8 @@ export const createProcess = onCall<CreateProcessRequest>(
             network_folder: data.networkFolder || '',
             decision: data.decision || '',
             created_by: userId,
-            created_at: admin.firestore.FieldValue.serverTimestamp(),
-            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+            created_at: FieldValue.serverTimestamp(),
+            updated_at: FieldValue.serverTimestamp(),
             activity_log: [{
                 date: logDate,
                 time: logTime,
@@ -126,7 +127,7 @@ export const createProcess = onCall<CreateProcessRequest>(
             };
             await processRef.collection('history').doc(historyEntryId(createEntry)).set({
                 ...createEntry,
-                created_at: admin.firestore.FieldValue.serverTimestamp(),
+                created_at: FieldValue.serverTimestamp(),
             });
         } catch (histErr) {
             console.error('[history dual-write] process create', processRef.id, histErr);
@@ -134,8 +135,8 @@ export const createProcess = onCall<CreateProcessRequest>(
 
         // 4. Update stats
         await db.collection('organizations').doc(organizationId).update({
-            'stats.processes_count': admin.firestore.FieldValue.increment(1),
-            'stats.active_processes': admin.firestore.FieldValue.increment(1)
+            'stats.processes_count': FieldValue.increment(1),
+            'stats.active_processes': FieldValue.increment(1)
         });
 
         // Webhooks de integração externa (flag `outbound_webhooks`).
@@ -155,7 +156,7 @@ export const createProcess = onCall<CreateProcessRequest>(
             user_name: request.auth.token.name || '',
             action: 'CREATE_PROCESS',
             details: { process_number: processNumber, process_id: processRef.id },
-            timestamp: admin.firestore.FieldValue.serverTimestamp()
+            timestamp: FieldValue.serverTimestamp()
         });
 
         return { success: true, processId: processRef.id };

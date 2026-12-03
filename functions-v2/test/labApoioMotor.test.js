@@ -118,6 +118,16 @@ test('etapa 4 (T10): transcrição entre aspas confere com a fonte, sem acento, 
     assert.match(M.pedidoCorrecaoTranscricao(ruim.problemas), /sempre permitida/);
 });
 
+test('etapa 5: anexos no pedido e no texto ao modelo', () => {
+    assert.deepEqual(M.pedidoLimpo({ contexto: CTX, anexos: ['a1', 'a1', 'x/y', 3] }, cfg(), false).anexos, ['a1']);
+    assert.deepEqual(M.pedidoLimpo({ contexto: CTX }, cfg(), false).anexos, []);
+    assert.throws(() => M.pedidoLimpo({ contexto: CTX, anexos: ['a', 'b', 'c', 'd', 'e', 'f'] }, cfg(), false), /Até 5 documentos/);
+    const p = M.pedidoLimpo({ contexto: CTX }, cfg(), false);
+    assert.match(M.pedidoEntendimento('capa', p, [{ titulo: 'Ofício', texto: 'Fatos do caso.' }]), /<documento n="anexo 1" origem="anexo">\nOfício/);
+    assert.doesNotMatch(M.pedidoEntendimento('capa', p), /ANEXADOS/);
+    assert.equal(M.blocoAnexos([], 10), '');
+});
+
 test('etapa 4 (T9): modelos de estilo e guia', () => {
     const m = M.modelosDeEstilo(['fix1'], [{ modelo_id: 'a' }, { modelo_id: null }, { modelo_id: 'fix1' }, { modelo_id: 'b' }, { modelo_id: 'c' }, { modelo_id: 'd' }]);
     assert.deepEqual(m.map((x) => `${x.origem}:${x.id}`), ['fixado:fix1', 'semelhante:a', 'semelhante:b', 'semelhante:c']);

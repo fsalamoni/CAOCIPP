@@ -36,6 +36,7 @@ const motor_1 = require("./motor");
 const ia_1 = require("./ia");
 const acervo_1 = require("./acervo");
 const acervoDados_1 = require("./acervoDados");
+const fontes_1 = require("./fontes");
 const assistente_1 = require("./assistente");
 exports.COL_APOIO = 'labApoio';
 exports.COL_APOIO_MES = 'labApoioMes';
@@ -45,6 +46,7 @@ exports.COL_APOIO_CACHE = 'labApoioCache';
 const PRAZO_PULSO_MS = 12 * 60000;
 const MAX_LEITURA = 12000;
 const MAX_ESTILO = 3000;
+const MAX_ANEXO = 12000;
 const PESQUISA_VAZIA = { semelhantes: { itens: [] }, fichas: { fichas: [] }, outros: { itens: [] }, questoes: { questoes: [] } };
 const brl = (n) => `R$ ${n.toFixed(2).replace('.', ',')}`;
 /** Parou por teto (da análise ou do mês): a pesquisa encerra e a minuta é escrita com o que há. */
@@ -238,11 +240,28 @@ async function rodarApoio(db, id, ate) {
         const passos = {
             preparo: async () => {
                 const d = regSnap.data() || {};
-                return { consulta: (0, labFontes_1.capaDe)('consultas', regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)('consultas', d) };
+                // Anexos escolhidos no pedido: documentos do próprio registro (papel "anexo"), lidos agora.
+                const anexos = [];
+                for (const docId of pedido.anexos || []) {
+                    const s = await regSnap.ref.collection('documentos').doc(docId).get();
+                    const x = s.data();
+                    if (!x || x.papel !== 'anexo' || x.excluido) {
+                        avisos.push('Um documento anexado ao pedido não está mais na consulta e ficou de fora.');
+                        continue;
+                    }
+                    const t = await (0, fontes_1.textoDoDocumento)(x).catch(() => null);
+                    const texto = t ? t.paginas.map((p) => p.blocos.map((b) => b.texto).join('\n')).join('\n') : '';
+                    if (!texto.trim()) {
+                        avisos.push(`O anexo "${String(x.titulo || x.nome_arquivo || 'documento')}" não tem texto lido (imagem ou arquivo sem texto) e ficou de fora.`);
+                        continue;
+                    }
+                    anexos.push({ id: s.id, titulo: String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200), texto: texto.slice(0, MAX_ANEXO) });
+                }
+                return { consulta: (0, labFontes_1.capaDe)('consultas', regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)('consultas', d), anexos };
             },
             entendimento: async () => {
-                const { consulta } = await lerSaida('preparo');
-                return M.lerEntendimento(await chamar('orquestrador', 'entendimento', M.SISTEMA_ENTENDIMENTO, M.pedidoEntendimento(String(consulta || ''), pedido), 1200, true, true), pedido);
+                const { consulta, anexos = [] } = await lerSaida('preparo');
+                return M.lerEntendimento(await chamar('orquestrador', 'entendimento', M.SISTEMA_ENTENDIMENTO, M.pedidoEntendimento(String(consulta || ''), pedido, anexos), 1200, true, true), pedido);
             },
             semelhantes: async () => {
                 const e = (await lerSaida('entendimento'));
@@ -400,13 +419,14 @@ async function rodarApoio(db, id, ate) {
             },
             minuta: async () => {
                 const e = (await lerSaida('entendimento'));
-                const { consulta } = await lerSaida('preparo');
+                const { consulta, anexos = [] } = await lerSaida('preparo');
                 const { questoes = [] } = await lerSaida('questoes');
                 const { modelos = [], guia = '' } = await lerSaida('estilo');
                 const fontes = await fontesNumeradas();
                 const conteudo = [
                     `CONSULTA:\n${SG.emDocumento('consulta', 'modulo', String(consulta || ''))}`,
                     `CONTEXTO DE QUEM PEDIU:\n${SG.emDocumento('contexto', 'anexo', pedido.contexto)}`,
+                    M.blocoAnexos(anexos, 6000),
                     `ENTENDIMENTO: ${e.resumo}\nQUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') || '(nenhuma)'}\nLACUNAS: ${e.lacunas.join('; ') || 'nenhuma'}`,
                     questoes.length ? `ANÁLISE POR QUESTÃO (trabalho intermediário):\n${questoes.map((q) => `- ${q.questao}: ${q.fontes_dizem || '(sem fontes)'}${q.lacunas ? ` Lacunas: ${q.lacunas}` : ''}`).join('\n')}` : '',
                     blocoFontes(fontes, true),

@@ -386,3 +386,100 @@ assert.doesNotMatch(r7.saidas.minuta.texto, /inventado/);
 assert.equal(r7.saidas.estilo.modelos[0].origem, 'fixado', 'o fixado vem antes; a semelhante repetida não duplica');
 assert.equal(r7.saidas.estilo.modelos.length, 1);
 console.log('E2E análise preliminar etapa 4 (estilo e transcrição): ok');
+
+// ---------------------------------------------------------------- Etapa 5: o pedido (servidor e telas)
+// 1) formulario: quem não está em "quem pede" recebe só pode: false; quem está recebe bases, limites e impedimento.
+await como('outro@teste.dev');
+assert.deepEqual(await ap('formulario'), { pode: false });
+await como('membro@teste.dev');
+const fm = await ap('formulario');
+assert.equal(fm.pode, true);
+assert.equal(fm.impedimento, null);
+assert.ok(fm.bases.some((b) => b.id === 'acervo'));
+assert.equal(fm.limites.anexos, 5);
+// 2) Estimar no cadastro (sem consulta ainda): anexos pesam; restrita avisa.
+const semAnexo = await ap('estimar', { pedido: PEDIDO });
+const comAnexo = await ap('estimar', { pedido: PEDIDO, anexos_qtd: 3 });
+assert.ok(comAnexo.estimado_brl > semAnexo.estimado_brl, `anexos pesam (${semAnexo.estimado_brl} < ${comAnexo.estimado_brl})`);
+assert.equal((await ap('estimar', { pedido: PEDIDO, restrita: true })).restrita, true);
+// 3) Anexo do registro: só anexo da própria consulta; o texto entra na análise e fica no servidor.
+await db.doc('processes/outra/documentos/ax1').set({ titulo: 'Ofício do consulente', papel: 'anexo', origem: 'editor', conteudo_json: doc('O ofício pede a prorrogação por mais seis meses do contrato emergencial.') });
+await db.doc('processes/outra/documentos/mn1').set({ titulo: 'Minuta', papel: 'minuta', origem: 'editor', conteudo_json: doc('Rascunho.') });
+await recusa(ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: ['mn1'] } }), /não é anexo desta consulta/);
+const { id: a8 } = await ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: ['ax1'] } });
+await ap('rodar', { id: a8 });
+const r8 = (await ap('obter', { registroId: 'outra', id: a8 })).analise;
+assert.deepEqual(r8.saidas.preparo.anexos, [{ id: 'ax1', titulo: 'Ofício do consulente' }], JSON.stringify(r8.saidas.preparo));
+assert.deepEqual(r8.pedido.anexos, ['ax1']);
+console.log('E2E análise preliminar etapa 5 (servidor): ok');
+
+// 4) Telas: cadastro com pedido, pedido pela ficha, escuro e celular.
+await como('admin@teste.dev');
+await salvarCfg({ quem_pede: { modo: 'todos', pessoas: [], unidades: [] } });
+const browser5 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser5.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => erros.push(e.message));
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=processes');
+    await page.getByRole('button', { name: 'Adicionar Consulta' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Nova Consulta' });
+    await dlg.locator('#process_number').fill('00099/2026');
+    await dlg.locator('#consultant').fill('Prefeitura E');
+    await dlg.getByRole('combobox').filter({ hasText: 'Selecione a cidade' }).click();
+    await page.getByPlaceholder('Buscar cidade...').fill('Porto Alegre');
+    await page.getByRole('option', { name: 'Porto Alegre', exact: true }).click();
+    await dlg.locator('#matter_object').fill('Prorrogação de contrato emergencial de transporte escolar por seis meses');
+    await dlg.getByRole('heading', { name: 'Pedir análise preliminar ao assistente' }).waitFor();
+    await dlg.getByRole('button', { name: 'Pedir', exact: true }).click();
+    assert.match(await dlg.locator('#apoio-contexto').inputValue(), /Prorrogação de contrato emergencial/, 'contexto vem do objeto');
+    await dlg.locator('#apoio-questoes').fill('Pode prorrogar o contrato emergencial?');
+    await dlg.getByText(/Custo estimado: cerca de/).waitFor({ timeout: 30_000 });
+    await dlg.getByRole('button', { name: 'Opções avançadas' }).click();
+    await dlg.getByRole('heading', { name: 'Pedir análise preliminar ao assistente' }).scrollIntoViewIfNeeded();
+    await foto(page, 'cadastro-pc');
+    await dlg.getByRole('button', { name: 'Cadastrar e pedir análise' }).click();
+    await page.getByText('Análise preliminar pedida.').first().waitFor({ timeout: 60_000 });
+    const nova5 = (await db.collection('processes').where('process_number', '==', '00099/2026').get()).docs[0];
+    assert.ok(nova5, 'consulta criada');
+    const an5 = (await db.collection('labApoio').where('registro_id', '==', nova5.id).get()).docs;
+    assert.equal(an5.length, 1, 'análise pedida para a consulta nova');
+    assert.match(an5[0].data().pedido.questoes[0], /Pode prorrogar/);
+
+    // Pedido pela ficha (consulta sem análise).
+    await page.goto(`${SITE}/Organization?id=org1&tab=processes&abrir=fora`);
+    const ficha = page.getByRole('dialog').filter({ hasText: 'Análise preliminar do assistente' });
+    await ficha.getByText('Nenhuma análise pedida.').waitFor({ timeout: 60_000 });
+    await ficha.getByRole('button', { name: 'Pedir análise preliminar' }).click();
+    const dp = page.getByRole('dialog', { name: 'Pedir análise preliminar ao assistente' });
+    assert.match(await dp.locator('#apoio-contexto').inputValue(), /prorrogar contrato emergencial/);
+    await dp.getByText(/Custo estimado: cerca de/).waitFor({ timeout: 30_000 });
+    await foto(page, 'ficha-pedido-pc');
+    await dp.getByRole('button', { name: 'Pedir análise' }).click();
+    await page.getByText('Análise preliminar pedida.').first().waitFor({ timeout: 60_000 });
+    assert.equal((await db.collection('labApoio').where('registro_id', '==', 'fora').get()).size, 1);
+
+    // Escuro e celular: o cadastro com a seção aberta.
+    for (const [nome, vp, esquema] of [['cadastro-escuro', { width: 1366, height: 768 }, 'dark'], ['cadastro-celular', { width: 390, height: 844 }, 'light']]) {
+        const pg = await browser5.newPage({ viewport: vp, colorScheme: esquema, deviceScaleFactor: 2 });
+        pg.on('pageerror', (e) => erros.push(e.message));
+        await entrar(pg, 'admin@teste.dev', '/Organization?id=org1&tab=processes');
+        await pg.getByRole('button', { name: 'Adicionar Consulta' }).click();
+        const d = pg.getByRole('dialog', { name: 'Nova Consulta' });
+        await d.locator('#matter_object').fill('Contrato emergencial de transporte escolar');
+        await d.getByRole('button', { name: 'Pedir', exact: true }).click();
+        await d.locator('#apoio-contexto').scrollIntoViewIfNeeded();
+        if (nome === 'cadastro-celular') {
+            const larg = await pg.evaluate(() => document.documentElement.scrollWidth);
+            assert.ok(larg <= 400, `sem rolagem lateral no celular (${larg}px)`);
+        }
+        await pg.waitForTimeout(500);
+        await pg.screenshot({ path: `${SHOTS}/apoio-${nome}.png` });
+    }
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar etapa 5 (telas): ok');
+} catch (err) {
+    for (const [i, pg] of browser5.contexts().flatMap((cx) => cx.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha5-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser5.close();
+}
