@@ -39,7 +39,7 @@ export function ConfigAssistente({ organization }) {
         ...cfg.identidade,
         sugestoes: cfg.identidade.sugestoes.join('\n'),
         modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave((cfg.modelos[p.id] || [])[i]))])),
-        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas,
+        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas, conferencia: cfg.conferencia || 'regras',
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
     const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
@@ -52,7 +52,7 @@ export function ConfigAssistente({ organization }) {
                     identidade: { nome: v.nome, descricao: v.descricao, saudacao: v.saudacao, sugestoes: v.sugestoes.split('\n'), tom: v.tom, instrucoes: v.instrucoes, limites: v.limites },
                     modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
                     esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
-                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas,
+                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas, conferencia: v.conferencia,
                 },
             });
             setForm(null);
@@ -138,6 +138,14 @@ export function ConfigAssistente({ organization }) {
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Checkbox id="asst-cache" className="mt-0.5" checked={!!v.cache_respostas} onCheckedChange={(x) => set('cache_respostas', !!x)} />
                     <span>Reaproveitar a resposta de um pedido repetido (até 24 horas)<span className="block text-xs text-slate-500 dark:text-slate-400">Só para a mesma pessoa, com o mesmo pedido, a mesma conversa até ali e as mesmas fontes (lidas de novo, com o acesso de agora). A pesquisa roda; o redator não é chamado. A trilha avisa quando a resposta foi reaproveitada.</span></span>
+                </label>
+                <label className={ROTULO}>Conferência das citações, frase a frase
+                    <select id="asst-conferencia" className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={v.conferencia || 'regras'} onChange={(e) => set('conferencia', e.target.value)}>
+                        <option value="desligada">Desligada</option>
+                        <option value="regras">Só regras (sem custo)</option>
+                        <option value="ia">Regras e IA (usa os modelos do crítico)</option>
+                    </select>
+                    <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">Cada frase que cita [N] é conferida: números, datas, artigos, normas e número de processo precisam estar na fonte citada. Com IA, um verificador também diz se a fonte sustenta a frase. Com o crítico ligado, o que não for confirmado leva a uma reescrita; o que restar aparece marcado abaixo da resposta.</span>
                 </label>
             </section>
 

@@ -214,6 +214,8 @@ conferidas para compartilhar, totais, texto do RIPD); `platform/laboratorioOpera
 (`contarTurno`, chamada por `enviar` e pelas ações automáticas). A rotina diária `laboratorioRetencao` chama `aplicarRetencao`.
 Governança (A11): `laboratorio/governanca.ts` (ações `gov_*` e `politica_aceitar` de `laboratorioConversa`, rotina
 `laboratorioRelatorioMensal`), regras puras em `shared/labGovernanca.ts`.
+Conferência das citações (B1): regras puras e leitura do verificador em `shared/labConferencia.ts`, chamadas no fim do turno
+por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 
 Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as

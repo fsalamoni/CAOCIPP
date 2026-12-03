@@ -128,6 +128,21 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                 {/* A3: o texto do redator aparece enquanto é escrito; a resposta final o substitui. */}
                 {ativo && t.parcial && <div className="mt-2 text-slate-800 dark:text-slate-100" aria-busy="true"><Resposta texto={t.parcial} fontes={fontes} abrir={abrir} /></div>}
                 {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
+                {/* B1: conferência das citações frase a frase. */}
+                {t.status === 'concluido' && t.conferencia?.frases > 0 && (
+                    <div id={`conferencia-${t.id}`} className={`mt-2 rounded border px-2 py-1.5 text-xs ${t.conferencia.problemas?.length ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100'}`}>
+                        {t.conferencia.problemas?.length ? (
+                            <>
+                                <p className="font-semibold">Conferência das citações: {t.conferencia.problemas.length} de {t.conferencia.frases} frase(s) com fonte a conferir</p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                    {t.conferencia.problemas.map((p, i) => <li key={i}><span className="italic">“{p.frase}”</span>: {p.motivo}</li>)}
+                                </ul>
+                            </>
+                        ) : (
+                            <p>Conferência das citações: nenhuma divergência em números, datas, artigos e normas {t.conferencia.frases === 1 ? 'na frase' : `nas ${t.conferencia.frases} frases`} com fonte{t.conferencia.modo === 'ia' ? ', e o verificador confirmou o apoio das fontes' : ''}.</p>
+                        )}
+                    </div>
+                )}
                 {MENSAGEM_STATUS[t.status] && <p className="text-sm text-slate-600 dark:text-slate-300">{MENSAGEM_STATUS[t.status]}{t.erro ? ` ${t.erro}` : ''}</p>}
                 {t.status === 'erro' && <Alert variant="destructive"><AlertDescription>{t.erro || 'Não foi possível responder.'}</AlertDescription></Alert>}
                 {!!ordenadas.length && t.status === 'concluido' && (

@@ -45,6 +45,7 @@ const AV = require("../shared/labAvaliacao");
 const SG = require("../shared/labSeguranca");
 const avaliacao_1 = require("./avaliacao");
 const labGovernanca_1 = require("../shared/labGovernanca");
+const CF = require("../shared/labConferencia");
 const governanca_1 = require("./governanca");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -848,19 +849,38 @@ async function executarTurno(db, convId, turnoId, ate) {
         await gravando;
         if (!resposta)
             throw new ia_1.ErroIA('O modelo devolveu uma resposta vazia.', false);
-        // ---- Crítico
+        // ---- B1: conferência das citações frase a frase (regras sem custo; verificador de IA se o órgão ligou).
+        const textosFontes = Object.fromEntries(fontes.map((f) => [f.n, leituras[String(f.n)] || f.trecho]));
+        const conferir = async (r) => {
+            if (cfg.conferencia === 'desligada')
+                return null;
+            const afs = CF.afirmacoes(r);
+            const regras = CF.conferirRegras(afs, textosFontes, fontes.length);
+            let ia = null;
+            if (cfg.conferencia === 'ia' && afs.length && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta)) {
+                ia = CF.lerVerificador(await chamar('critico', CF.SISTEMA_VERIFICADOR, [{ role: 'user', content: CF.pedidoVerificador(afs, A.blocoFontes(fontes, leituras, [])) }], 1200, true), afs);
+                if (!ia)
+                    await ev('aviso', 'O verificador de citações não respondeu de forma legível; ficou só a conferência por regras.');
+            }
+            const c = CF.juntar(cfg.conferencia, afs.length, regras, ia);
+            await ev('conferencia', CF.resumoConferencia(c));
+            return c;
+        };
+        let conferencia = await conferir(resposta);
+        // ---- Crítico (B1: com crítico ligado, frases não confirmadas também levam à reescrita)
         if (esf.critico && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta) && !(await parou())) {
             const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
             if (!nota)
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
-            else {
+            else
                 await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
-                if (nota.nota < cfg.nota_minima) {
-                    const nova = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(`${conteudo}\n\nRASCUNHO ANTERIOR:\n${resposta}\n\nREESCREVA corrigindo: ${nota.problemas.join('; ') || 'fidelidade às fontes e completude'}`)], esf.max_tokens)).trim();
-                    if (nova) {
-                        resposta = nova;
-                        await ev('critica', 'Resposta reescrita com as observações do crítico.');
-                    }
+            const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : [])];
+            if ((nota && nota.nota < cfg.nota_minima) || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length)) {
+                const nova = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(`${conteudo}\n\nRASCUNHO ANTERIOR:\n${resposta}\n\nREESCREVA corrigindo: ${motivos.join('; ') || 'fidelidade às fontes e completude'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".`)], esf.max_tokens)).trim();
+                if (nova) {
+                    resposta = nova;
+                    await ev('critica', (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? 'Resposta reescrita com as observações do crítico e da conferência das citações.' : 'Resposta reescrita com as observações do crítico.');
+                    conferencia = await conferir(resposta);
                 }
             }
         }
@@ -870,7 +890,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
-        return await fechar('concluido', { resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))), plano });
+        return await fechar('concluido', Object.assign({ resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))), plano }, (conferencia ? { conferencia } : {})));
     }
     catch (e) {
         const msg = e instanceof motor_1.Recusa ? e.message

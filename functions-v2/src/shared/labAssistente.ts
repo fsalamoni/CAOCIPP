@@ -2,6 +2,7 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 
+import { ModoConferencia, modoConferencia } from './labConferencia';
 import { REGRA_DADOS, emDocumento } from './labSeguranca';
 
 export class InvalidoAssistente extends Error {}
@@ -48,6 +49,8 @@ export interface ConfigAssistente {
     nota_minima: number;
     /** A7: a mesma pessoa, com o mesmo pedido e as mesmas fontes, recebe a resposta anterior (até 24 h) sem chamar o redator. */
     cache_respostas: boolean;
+    /** B1: conferência das citações frase a frase (regras sem custo; "ia" usa os modelos do crítico). */
+    conferencia: ModoConferencia;
 }
 
 export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
@@ -70,6 +73,7 @@ export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
     esforco_padrao: 'medio' as EsforcoId,
     nota_minima: 7,
     cache_respostas: false,
+    conferencia: 'regras' as ModoConferencia,
 }) as ConfigAssistente;
 
 const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
@@ -114,6 +118,7 @@ export function configAssistente(salvo: any): ConfigAssistente {
         esforco_padrao: (ESFORCOS as readonly string[]).includes(s.esforco_padrao) ? s.esforco_padrao : P.esforco_padrao,
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
         cache_respostas: s.cache_respostas === true,
+        conferencia: modoConferencia(s.conferencia),
     };
 }
 

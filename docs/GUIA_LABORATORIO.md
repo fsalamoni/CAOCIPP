@@ -17,7 +17,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 | 5 | Acervo | Acervo | Tamanho máximo por arquivo, quem vê por padrão e dias na lixeira. |
 | 6 | IA do acervo | IA do acervo | Modelos que leem imagens, classificam e resumem, a taxonomia do órgão, a análise automática (ou só sob pedido) e a busca por sentido. |
 | 7 | Fontes internas (opcional) | Fontes internas | Regras que põem no acervo processos e registros dos módulos, por vínculo: nada é copiado, e cada pessoa só vê o que já vê no módulo. Sigilo restrito só entra com marcação expressa. |
-| 8 | Assistente | Assistente | Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. |
+| 8 | Assistente | Assistente | Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. Conferência das citações: deixe em Só regras (sem custo) ou ligue Regras e IA. |
 | 9 | Agentes e skills (opcional) | Agentes e skills | Perfis prontos para tarefas do órgão (parecer, pesquisa, revisão). Copie da biblioteca da plataforma e ajuste. "Escrever com IA" propõe as instruções para você revisar. Skills entram e saem no padrão aberto SKILL.md. |
 | 10 | Avaliação (recomendado) | Avaliação | Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros; nada muda sem Aplicar. |
 | 11 | Ações do assistente (opcional) | Ações do assistente | Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático. |
@@ -40,6 +40,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Abra Laboratório, Assistente. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).
 - Cada afirmação vem com citação [N]: clique para abrir o documento na página citada. O que não veio de fonte aparece como "(sem fonte)". Confira antes de usar.
 - A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.
+- Abaixo da resposta, a caixa **Conferência das citações** diz se os números, datas, artigos e normas de cada frase estão na fonte citada. Amarela: confira a frase listada na fonte antes de usar.
 - Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.
 - Para o assistente agir (atribuir, preencher campos, redigir minuta), a ação precisa estar ligada e você precisa estar na lista dela. Em Perguntar antes, nada acontece sem a sua aprovação; o que é reversível tem Desfazer por 24 horas.
 - Suas conversas são só suas. Compartilhar dá a um colega leitura, desde que ele possa ver todas as fontes citadas. Apagar manda à lixeira.
