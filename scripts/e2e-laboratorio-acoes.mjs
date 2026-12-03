@@ -131,6 +131,7 @@ r = await pedir('consultas_preencher', { registros: ['00123/2026'], campos: { ob
 await cv('acao_recusar', { conversa: r.conversa, turno: r.turno, proposta: r.p.id });
 assert.equal((await turno(r.conversa, r.turno)).propostas[0].situacao, 'recusada');
 assert.notEqual((await db.doc('processes/c1').get()).data().observations, 'Não fazer');
+assert.equal((await auditoria('LABORATORIO_ACAO_RECUSADA')).length, 1, 'A11: recusa auditada');
 
 // 5) Modo automático: o órgão permitiu para esta ação, então faz no turno.
 r = await pedir('consultas_preencher', { registros: ['00123/2026'], campos: { observations: 'Feito sozinho' } }, { modo: 'automatico' });

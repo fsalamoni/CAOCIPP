@@ -14,7 +14,7 @@ import { Recusa, bloqueioDoOrgao, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA, Mensagem, Parte } from './ia';
 import { Pessoa, leitorDoAcervo } from './acervo';
 import { COL_DOCS, bucket, textoGuardado } from './acervoDados';
-import { DONO_PLATAFORMA } from '../shared/labProvedores';
+import { DONO_PLATAFORMA, mesDe } from '../shared/labProvedores';
 import { extrairTexto } from './extrair';
 import { contextoLimpo } from '../shared/labAgente';
 import { NOME_FONTE } from '../shared/labFontes';
@@ -37,6 +37,8 @@ import * as XLSX from 'xlsx';
 import * as AV from '../shared/labAvaliacao';
 import * as SG from '../shared/labSeguranca';
 import { ACOES_AVALIACAO, acoesAvaliacao } from './avaliacao';
+import { InvalidoGovernanca } from '../shared/labGovernanca';
+import { ACOES_GOV, acoesGovernanca, faltaAceite, lerPolitica, COL_ACEITES } from './governanca';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -846,6 +848,13 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(),
                 modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
+                // A11: política de uso publicada pelo órgão e se esta pessoa já aceitou a versão atual.
+                ...(await (async () => {
+                    const pol = await lerPolitica(db, orgId);
+                    if (!pol) return { politica: null, politica_aceita: true };
+                    const ac = (await db.collection(COL_ACEITES).doc(`${orgId}_${uid}`).get()).data();
+                    return { politica: pol, politica_aceita: ac?.versao === pol.versao };
+                })()),
                 ...(configurar ? { config: cfg, modelos: await modelosDoOrgao(db, orgId) } : {}),
             };
         }
@@ -893,6 +902,14 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         if (ACOES_AVALIACAO.includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
             return await acoesAvaliacao({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
+        }
+        // ---- A11: governança (política com aceite, ficha do assistente, relatório mensal).
+        if (ACOES_GOV.includes(p.action)) {
+            return await acoesGovernanca({
+                db, orgId, uid, nome, org: org || {}, usar, configurar,
+                lerConfigAssistente: () => lerConfigAssistente(db, orgId), lerPerso: async () => perso,
+                lerConectores: () => lerConectores(db, orgId), lerConfigAcoes: () => lerConfigAcoes(db, orgId),
+            }, p);
         }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
@@ -1056,6 +1073,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             const pergunta = String(p.pergunta || '').trim();
             if (!pergunta) throw new A.InvalidoAssistente('Escreva a pergunta.');
             if (pergunta.length > 8000) throw new A.InvalidoAssistente('Pergunta longa demais (até 8.000 caracteres). Anexe o texto como arquivo.');
+            const semAceite = await faltaAceite(db, orgId, uid);
+            if (semAceite) throw new HttpsError('failed-precondition', semAceite);
             const esforco = (A.ESFORCOS as readonly string[]).includes(p.esforco) ? p.esforco : (await lerConfigAssistente(db, orgId)).esforco_padrao;
             let projetoNovo: string | null = null;
             if (!p.conversa && p.projeto) {
@@ -1125,9 +1144,10 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     const sel = lista.filter((x) => quer.has(x.id) && x.situacao === 'pendente');
                     if (!sel.length) throw new A.InvalidoAssistente('Esta proposta já foi decidida.');
                     tx.update(tRef, { propostas: lista.map((x) => (sel.includes(x) ? { ...x, situacao: 'recusada', itens: x.itens.map((i) => (i.situacao === 'pendente' ? { ...i, situacao: 'recusado' } : i)) } : x)) });
-                    return sel.length;
+                    return sel;
                 });
-                return { success: true, recusadas: r };
+                for (const x of r) await auditarAcao(db, orgId, uid, nome, 'LABORATORIO_ACAO_RECUSADA', x, c.ref.id, tId);
+                return { success: true, recusadas: r.length };
             }
 
             // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
@@ -1243,8 +1263,17 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         if (p.action === 'avaliar') {
             const c = await conversa(p.conversa);
             const tRef = c.ref.collection('turnos').doc(idValido(p.turno) || '-');
-            if (!(await tRef.get()).exists) throw new HttpsError('not-found', 'Resposta não encontrada.');
+            const antes = await tRef.get();
+            if (!antes.exists) throw new HttpsError('not-found', 'Resposta não encontrada.');
             await tRef.update({ avaliacao: { util: p.util === true, motivo: String(p.motivo || '').trim().slice(0, 500), em: FieldValue.serverTimestamp() } });
+            // A11: contagem do mês para o relatório (troca de opinião move de um lado para o outro).
+            const velho = antes.data()!.avaliacao;
+            const campo = (u: boolean) => (u ? 'uteis' : 'nao_uteis');
+            if (!velho || velho.util !== (p.util === true)) {
+                await db.collection('labUsoMensal').doc(`${orgId}_${mesDe(new Date())}`).set({ avaliacoes: {
+                    [campo(p.util === true)]: FieldValue.increment(1), ...(velho ? { [campo(velho.util === true)]: FieldValue.increment(-1) } : {}),
+                } }, { merge: true });
+            }
             return { success: true };
         }
 
@@ -1292,7 +1321,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao || e instanceof InvalidoGovernanca) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }

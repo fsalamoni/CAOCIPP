@@ -24,6 +24,7 @@ export const PASSOS_LABORATORIO = [
     ['conectores', 'Conectores (opcional)', 'Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura.'],
     ['automacao', 'Automação (opcional)', 'Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes.'],
     ['agente', 'Agente na tela (opcional)', 'Aparência do personagem, balão e em que páginas ele aparece.'],
+    ['governanca', 'Governança (recomendado)', 'Política de uso que cada pessoa aceita antes da primeira pergunta (a versão sobe quando o texto muda), ficha do assistente para transparência e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou todo dia 1º.'],
     ['', 'Atribuições', 'Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver.'],
 ];
 
