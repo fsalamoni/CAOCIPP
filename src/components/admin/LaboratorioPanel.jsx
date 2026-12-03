@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import LaboratorioIAPlataforma from './LaboratorioIAPlataforma';
 import LaboratorioBiblioteca from './LaboratorioBiblioteca';
+import LaboratorioOperacao from './LaboratorioOperacao';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -146,6 +147,7 @@ export default function LaboratorioPanel() {
             </Card>
 
             <LaboratorioIAPlataforma orgs={q.data.orgs} />
+            <LaboratorioOperacao />
             <LaboratorioBiblioteca />
 
             <Card className={emerg.ativa ? 'border-red-300 dark:border-red-800' : ''}>

@@ -41,6 +41,37 @@ exports.QUOTA_DEFS = [
         min: 100,
         max: 20000,
     },
+    // Laboratório (etapa 15).
+    {
+        key: 'lab_docs_por_orgao',
+        label: 'Documentos no acervo do Laboratório por órgão',
+        description: 'Quantos documentos (inclusive os da lixeira e os de fontes internas) o acervo de um órgão guarda. Ao chegar no limite, novos envios e sincronizações são recusados.',
+        onde: 'Laboratório: enviar ao acervo e sincronizar fontes internas',
+        unit: 'documentos',
+        default: 20000,
+        min: 100,
+        max: 1000000,
+    },
+    {
+        key: 'lab_orcamento_max_brl',
+        label: 'Orçamento mensal de IA que um órgão pode definir',
+        description: 'Teto do orçamento mensal (R$) que quem configura o Laboratório pode escolher para a chave do órgão.',
+        onde: 'Laboratório: orçamento',
+        unit: 'reais',
+        default: 5000,
+        min: 10,
+        max: 1000000,
+    },
+    {
+        key: 'lab_turnos_pessoa_dia',
+        label: 'Perguntas ao assistente por pessoa por dia',
+        description: 'Quantas perguntas (turnos) uma pessoa pode enviar ao assistente do Laboratório por dia. Ações automáticas contam para a pessoa responsável.',
+        onde: 'Laboratório: enviar pergunta e ações automáticas',
+        unit: 'perguntas',
+        default: 300,
+        min: 5,
+        max: 10000,
+    },
 ];
 exports.QUOTA_BY_KEY = Object.fromEntries(exports.QUOTA_DEFS.map((q) => [q.key, q]));
 // ponytail: cache por instância de 60 s; uma cota alterada vale em até 1 minuto.

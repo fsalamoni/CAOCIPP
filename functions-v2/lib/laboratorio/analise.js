@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioFilaAcervo = void 0;
+exports.laboratorioRetencao = exports.laboratorioFilaAcervo = void 0;
 exports.imagensDoArquivo = imagensDoArquivo;
 exports.processarDoc = processarDoc;
 exports.enfileirar = enfileirar;
@@ -271,5 +271,10 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
     for (const c of trocas.docs)
         await (0, vetores_1.concluirTroca)(db, c.id);
     await (0, vetores_1.limparTrechos)(db, Date.now() + 60000);
+}));
+/** Etapa 15: retenção (conversas, lixeira, anexos e registro de uso), uma vez por dia de madrugada. */
+exports.laboratorioRetencao = (0, scheduler_1.onSchedule)({ schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '512MiB' }, (0, rotinas_1.comRegistro)('laboratorioRetencao', async () => {
+    const { aplicarRetencao } = require('./conversasOperacao');
+    console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 8 * 60000)));
 }));
 //# sourceMappingURL=analise.js.map

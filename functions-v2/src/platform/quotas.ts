@@ -1,3 +1,4 @@
+import { diaDe, mesDe } from '../shared/labProvedores';
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -45,6 +46,31 @@ async function usoAtual(db: admin.firestore.Firestore): Promise<Record<string, U
         max_members_per_org: orgTopo ? { maior: orgTopo[1], quem: orgNome } : { maior: 0, quem: null },
         max_orgs_per_user: criadorTopo ? { maior: criadorTopo[1].n, quem: criadorTopo[1].nome || null } : { maior: 0, quem: null },
         max_import_rows: null,
+        ...(await usoLaboratorio(db)),
+    };
+}
+
+/** Laboratório (etapa 15): maior acervo, maior orçamento e mais perguntas de uma pessoa hoje. */
+async function usoLaboratorio(db: admin.firestore.Firestore): Promise<Record<string, Uso>> {
+    const cfgs = (await db.collection('labConfig').select('orcamento').limit(2000).get()).docs.filter((d) => !d.id.startsWith('_'));
+    const vazio = { lab_docs_por_orgao: { maior: 0, quem: null }, lab_orcamento_max_brl: { maior: 0, quem: null }, lab_turnos_pessoa_dia: { maior: 0, quem: null } };
+    if (!cfgs.length) return vazio;
+    const ids = cfgs.map((d) => d.id);
+    const agora = new Date();
+    const [orgs, mensais, docs] = await Promise.all([
+        db.getAll(...ids.map((id) => db.collection('organizations').doc(id))),
+        db.getAll(...ids.map((id) => db.collection('labUsoMensal').doc(`${id}_${mesDe(agora)}`))),
+        Promise.all(ids.map(async (id) => (await db.collection('labDocs').where('organization_id', '==', id).count().get()).data().count)),
+    ]);
+    const nome = (i: number) => String(orgs[i].data()?.name || ids[i]);
+    const maior = (valores: number[]): Uso => {
+        const i = valores.reduce((m, v, j) => (v > valores[m] ? j : m), 0);
+        return { maior: valores[i] || 0, quem: valores[i] ? nome(i) : null };
+    };
+    return {
+        lab_docs_por_orgao: maior(docs),
+        lab_orcamento_max_brl: maior(cfgs.map((d) => Number(d.data().orcamento?.mensal_brl) || 0)),
+        lab_turnos_pessoa_dia: maior(mensais.map((m) => Math.max(0, ...Object.values((m.data()?.turnos?.[diaDe(agora)] || {}) as Record<string, number>).map(Number)))),
     };
 }
 

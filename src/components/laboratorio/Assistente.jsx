@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
     Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
-    Plus, Send, Square, ThumbsDown, ThumbsUp, Trash2, X,
+    Plus, Send, Share2, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import { TIPOS_ACERVO, labAcervo, labConversa, mimeAcervo } from '@/services/lab
 import { DocumentoDialog } from './Acervo';
 import Propostas from './Propostas';
 import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
+import { CompartilharDialog, LixeiraDialog } from './ConversasExtras';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -108,7 +109,7 @@ function BaixarResposta({ orgId, conversa, turno }) {
     );
 }
 
-function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa }) {
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
     const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
@@ -120,7 +121,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                     <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                         {t.status === 'na_fila' ? 'Na fila…' : 'Trabalhando…'} <span className="text-slate-500 dark:text-slate-400">acompanhe na trilha</span>
-                        <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={() => parar(t)}><Square className="h-3.5 w-3.5" aria-hidden /> Parar</Button>
+                        {!leitura && <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={() => parar(t)}><Square className="h-3.5 w-3.5" aria-hidden /> Parar</Button>}
                     </div>
                 )}
                 {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
@@ -143,15 +144,17 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                         </ul>
                     </div>
                 )}
-                {!ativo && <Propostas orgId={orgId} conversa={conversa} turno={t} />}
+                {!ativo && !leitura && <Propostas orgId={orgId} conversa={conversa} turno={t} />}
                 {!ativo && (
                     <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                         {t.status === 'concluido' && (
                             <>
                                 <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => navigator.clipboard.writeText(t.resposta || '').then(() => toast.success('Resposta copiada.'))}><Copy className="h-3.5 w-3.5" aria-hidden /> Copiar</Button>
-                                <BaixarResposta orgId={orgId} conversa={conversa} turno={t.id} />
-                                <Button size="sm" variant={t.avaliacao?.util === true ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Útil" aria-pressed={t.avaliacao?.util === true} onClick={() => avaliar(t, true)}><ThumbsUp className="h-3.5 w-3.5" /></Button>
-                                <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
+                                {!leitura && <>
+                                    <BaixarResposta orgId={orgId} conversa={conversa} turno={t.id} />
+                                    <Button size="sm" variant={t.avaliacao?.util === true ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Útil" aria-pressed={t.avaliacao?.util === true} onClick={() => avaliar(t, true)}><ThumbsUp className="h-3.5 w-3.5" /></Button>
+                                    <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
+                                </>}
                             </>
                         )}
                         {verTrilha && <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => verTrilha(t.id)}>Ver trilha</Button>}
@@ -234,6 +237,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [projetoNovo, setProjetoNovo] = useState('');
     const [janela, setJanela] = useState('');
     const [renomear, setRenomear] = useState(null);
+    const [compartilhar, setCompartilhar] = useState(null);
     const [apagar, setApagar] = useState(null);
     const [fonteAberta, setFonteAberta] = useState(null);
     const navigate = useNavigate();
@@ -256,6 +260,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const projetos = useProjetos(orgId, usa);
     useEffect(() => { const t = setTimeout(() => setFiltroServidor(filtro.trim().length >= 3 ? filtro.trim() : ''), 400); return () => clearTimeout(t); }, [filtro]);
     const busca = useQuery({ queryKey: ['lab-conversas-busca', orgId, filtroServidor], queryFn: () => labConversa(orgId, 'conversas_buscar', { q: filtroServidor }), enabled: usa && !!filtroServidor, retry: false, staleTime: 30_000 });
+    // Etapa 15: conversas que colegas compartilharam comigo (só leitura).
+    const compartilhadas = useQuery({ queryKey: ['lab-conversas-compartilhadas', orgId], queryFn: () => labConversa(orgId, 'compartilhadas'), enabled: usa && !compacto, retry: false, staleTime: 60_000 });
 
     // Quando um turno termina, a lista (situação, ordem) se atualiza.
     const ultimo = turnos.itens[turnos.itens.length - 1];
@@ -266,6 +272,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
 
     const conversas = lista.data?.conversas || [];
     const atual = conversas.find((c) => c.id === sel) || null;
+    const daColega = (!atual && (compartilhadas.data?.conversas || []).find((c) => c.id === sel)) || null;
+    const leitura = !!daColega;
     const visiveis = useMemo(() => {
         const achadas = new Set(busca.data?.ids || []);
         const f = filtro.trim().toLowerCase();
@@ -303,6 +311,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
         try {
             const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(!sel && projetoDaNova ? { projeto: projetoDaNova } : {}), ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
             setTexto('');
+            if (r.descompartilhada) toast.info('A conversa deixou de ser compartilhada: a nova pergunta pode trazer fontes que as outras pessoas não veem. Compartilhe de novo, se quiser.');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
             recarregar();
@@ -354,6 +363,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     <div className="grid grid-cols-2 gap-1.5">
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('projetos')}><FolderKanban className="h-4 w-4" aria-hidden /> Projetos</Button>
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('memoria')}><Brain className="h-4 w-4" aria-hidden /> Sua memória</Button>
+                        <Button id="assistente-lixeira" size="sm" variant="outline" className="col-span-2 gap-1 px-2" onClick={() => setJanela('lixeira')}><Trash2 className="h-4 w-4" aria-hidden /> Lixeira</Button>
                     </div>
                     <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar no texto das conversas" aria-label="Buscar no texto das conversas" />
                     {listaProjetos.length > 0 && (
@@ -367,7 +377,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     <ul className="min-h-0 max-h-60 flex-1 space-y-1 overflow-y-auto lg:max-h-none">
                         {lista.isLoading && <li role="status" className="text-sm text-slate-500">Carregando…</li>}
                         {lista.isError && <li><ErroQuery q={lista} /></li>}
-                        {lista.isSuccess && !conversas.length && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa ainda.</li>}
+                        {lista.isSuccess && !conversas.length && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa sua ainda.</li>}
                         {lista.isSuccess && conversas.length > 0 && !visiveis.length && !busca.isFetching && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa com esse filtro.</li>}
                         {visiveis.map((c) => (
                             <li key={c.id} className={`group flex items-center gap-1 rounded-md ${c.id === sel ? 'bg-indigo-50 dark:bg-indigo-950' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
@@ -375,6 +385,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     <span className="flex items-center gap-1 text-sm text-slate-900 dark:text-white">
                                         {c.fixada && <Pin className="h-3 w-3 shrink-0 text-indigo-600" aria-label="Fixada" />}
                                         <span className="truncate">{c.titulo}</span>
+                                        {c.compartilhada_com?.length > 0 && <Users className="h-3 w-3 shrink-0 text-slate-500" aria-label={`Compartilhada com ${c.compartilhada_com.join(', ')}`} />}
                                         {ATIVOS.includes(c.status_turno) && <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Respondendo" />}
                                     </span>
                                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{quando(c.atualizada_em)}{c.projeto && nomeProjeto(c.projeto) ? ` · ${nomeProjeto(c.projeto)}` : ''}</span>
@@ -384,6 +395,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem onSelect={() => acao('fixar', { conversa: c.id, fixada: !c.fixada })}>{c.fixada ? <><PinOff className="mr-2 h-4 w-4" /> Desafixar</> : <><Pin className="mr-2 h-4 w-4" /> Fixar</>}</DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => setRenomear({ id: c.id, titulo: c.titulo })}><Pencil className="mr-2 h-4 w-4" /> Renomear</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setCompartilhar(c)}><Share2 className="mr-2 h-4 w-4" /> Compartilhar…</DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => exportar(c)}><Download className="mr-2 h-4 w-4" /> Exportar (Markdown)</DropdownMenuItem>
                                         <DropdownMenuItem className="text-red-700 dark:text-red-300" onSelect={() => setApagar(c)}><Trash2 className="mr-2 h-4 w-4" /> Apagar</DropdownMenuItem>
                                     </DropdownMenuContent>
@@ -391,6 +403,21 @@ export default function Assistente({ organization, compacto = false, conversaIni
                             </li>
                         ))}
                     </ul>
+                    {(compartilhadas.data?.conversas || []).length > 0 && (
+                        <section aria-labelledby="compartilhadas-titulo" className="space-y-1 border-t border-slate-200 pt-2 dark:border-slate-700">
+                            <h4 id="compartilhadas-titulo" className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"><Users className="h-3.5 w-3.5" aria-hidden /> Compartilhadas comigo</h4>
+                            <ul className="max-h-40 space-y-1 overflow-y-auto">
+                                {compartilhadas.data.conversas.map((c) => (
+                                    <li key={c.id}>
+                                        <button type="button" className={`w-full rounded-md px-2 py-1.5 text-left ${c.id === sel ? 'bg-indigo-50 dark:bg-indigo-950' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`} aria-current={c.id === sel ? 'true' : undefined} onClick={() => { setSel(c.id); setTrilhaDe(null); }}>
+                                            <span className="block truncate text-sm text-slate-900 dark:text-white">{c.titulo}</span>
+                                            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">De {c.dona || 'um colega'} · {quando(c.atualizada_em)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
                 </nav>}
 
                 {/* Conversa */}
@@ -407,7 +434,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         </div>
                     ) : <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700">
                         <Bot className="h-5 w-5 text-indigo-600 dark:text-indigo-300" aria-hidden />
-                        <h3 className="truncate font-semibold text-slate-900 dark:text-white">{atual ? atual.titulo : nomeIA}</h3>
+                        <h3 className="truncate font-semibold text-slate-900 dark:text-white">{atual ? atual.titulo : daColega ? daColega.titulo : nomeIA}</h3>
+                        {daColega && <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">De {daColega.dona || 'um colega'} · só leitura</span>}
                         {!trilhaAberta && <Button size="sm" variant="ghost" className="ml-auto gap-1.5" onClick={() => setTrilhaAberta(true)}><PanelRightOpen className="h-4 w-4" aria-hidden /> Trilha</Button>}
                     </div>}
                     <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -426,12 +454,16 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} />)}
+                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}
                     </div>
-                    <form className="space-y-2 border-t border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900" onSubmit={(ev) => { ev.preventDefault(); enviar(texto); }}>
+                    {leitura ? (
+                        <p className="border-t border-slate-200 bg-white p-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                            {daColega.dona || 'Um colega'} compartilhou esta conversa com você para leitura. Para perguntar sobre o assunto, abra uma <button type="button" className="font-medium text-indigo-700 underline dark:text-indigo-300" onClick={() => { setSel(null); setTrilhaDe(null); }}>nova conversa</button>.
+                        </p>
+                    ) : <form className="space-y-2 border-t border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900" onSubmit={(ev) => { ev.preventDefault(); enviar(texto); }}>
                         {atual?.anexos?.length > 0 && (
                             <ul className="flex flex-wrap gap-1.5" aria-label="Anexos da conversa">
                                 {atual.anexos.map((a) => (
@@ -499,7 +531,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                             </Button>
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.</p>
-                    </form>
+                    </form>}
                 </section>
 
                 {!compacto && trilhaAberta && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
@@ -518,12 +550,14 @@ export default function Assistente({ organization, compacto = false, conversaIni
 
             <ProjetosDialog orgId={orgId} aberto={janela === 'projetos'} fechar={() => setJanela('')} />
             <MemoriaDialog orgId={orgId} aberto={janela === 'memoria'} fechar={() => setJanela('')} />
+            <LixeiraDialog orgId={orgId} aberto={janela === 'lixeira'} fechar={() => setJanela('')} aoMudar={recarregar} />
+            <CompartilharDialog orgId={orgId} conversa={compartilhar} fechar={() => setCompartilhar(null)} aoMudar={recarregar} />
 
             <AlertDialog open={!!apagar} onOpenChange={(o) => !o && setApagar(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Apagar a conversa?</AlertDialogTitle>
-                        <AlertDialogDescription>"{apagar?.titulo}" some de vez, com as respostas, a trilha e os anexos. O registro de uso e custo da IA continua para a prestação de contas.</AlertDialogDescription>
+                        <AlertDialogDescription>"{apagar?.titulo}" vai para a lixeira e some de vez em 30 dias, com as respostas, a trilha e os anexos. Até lá, dá para restaurar. Se estiver compartilhada, as outras pessoas deixam de ver. O registro de uso e custo da IA continua para a prestação de contas.</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>

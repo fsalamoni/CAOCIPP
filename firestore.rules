@@ -435,11 +435,12 @@ service cloud.firestore {
     // As outras coleções lab* não têm regra: fechadas ao navegador.
     function donaDaConversa(conv) {
       let c = get(/databases/$(database)/documents/labConversas/$(conv)).data;
-      return c.uid == request.auth.uid && isMemberOf(c.organization_id);
+      return (c.uid == request.auth.uid || request.auth.uid in c.get('leitores', [])) && isMemberOf(c.organization_id);
     }
 
     match /labConversas/{conv} {
-      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid && isMemberOf(resource.data.organization_id);
+      // Etapa 15: quem recebeu a conversa compartilhada (leitores) só lê.
+      allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || request.auth.uid in resource.data.get('leitores', [])) && isMemberOf(resource.data.organization_id);
       allow write: if false;
       match /turnos/{turno} {
         allow read: if isAuthenticated() && donaDaConversa(conv);

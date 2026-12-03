@@ -22,7 +22,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 12. Projetos e memória: projetos com instruções, documentos e coleções do acervo, registros dos módulos e membros; memória do órgão e pessoal ("Lembre que…"), busca no texto das conversas e filtro por projeto | **no ar** |
 | 13. Conectores e artefatos: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ, leitura de páginas de domínios permitidos, GitHub e servidores MCP (só leitura); a resposta baixa em Word, PDF (com o timbre do órgão), planilha e Markdown; gráficos na resposta | **no ar** |
 | 14. Ações automáticas, scripts e Conector de PC: pedidos fixos ao assistente por agenda, por registro novo ou por botão, sob uma pessoa responsável, com simulação, tetos e pausa automática; scripts de web (com cofre de credenciais) e de PC com versões publicadas; programa no computador da pessoa que só mexe nas pastas autorizadas e pede aprovação; parada de emergência do órgão e da plataforma | **no ar** |
-| 15 em diante: painel da plataforma, retenção, compartilhamento de conversas | ainda não existem |
+| 15. Operação: painel do super-admin (uso e custo por órgão, saúde dos modelos, resumo para o RIPD, apagar dados de órgão desligado ou excluído), cotas e ocorrências do Laboratório, retenção das conversas por órgão, lixeira de conversas, compartilhamento só de leitura | **no ar** |
+| 16. Passeio de usabilidade e guias finais | ainda não existe |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -86,7 +87,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
   - *Agentes e skills*: perfis, agentes, skills e pipelines do órgão, cópia da biblioteca da plataforma e pacote (seção 6.12), e *Ferramentas dos módulos* (sigilo restrito, seção 6.13).
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
-  - *Memória*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15).
+  - *Memória e retenção*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15); por quanto tempo as conversas ficam guardadas (seção 6.18).
   - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
   - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar), cofre de credenciais e o Conector de PC (liga/desliga e computadores pareados; seção 6.17).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
@@ -99,21 +100,24 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   autorizados a ligar (com busca e marca de "ligado no órgão"), **IA da plataforma**
   (chaves, modelos liberados, órgãos que usam a chave da plataforma) e pausa de
   emergência, **Ações automáticas e scripts** (parar tudo em todos os órgãos com motivo, e liberar ou não ações irreversíveis no modo automático; seção 6.17)
-  e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação e o gasto de cada órgão.
+  , a **Operação** (uso e custo por órgão e mês, saúde dos modelos, resumo do RIPD e apagar dados; seção 6.18)
+  e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação, os volumes e o gasto de cada órgão.
+- **Assistente**: botão *Lixeira* e, no menu de cada conversa, *Compartilhar…*; a lista *Compartilhadas comigo* aparece quando um colega compartilha uma conversa (seção 6.18).
 
 ## 4. Servidor e dados
 
 | Function | Ações |
 |---|---|
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
-| `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
+| `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
 | `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
+| `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
@@ -126,7 +130,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/_plataforma` | provedores e catálogo da plataforma, autorizações de órgãos | só Functions |
 | `labChaves/{dono}__{provedor}` | a chave cifrada (AES-256-GCM) | só Functions |
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
-| `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados | só Functions |
+| `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
 | `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
@@ -137,7 +141,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
 | `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
-| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca) | **a dona** (regra; membro ativo) |
+| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca), `lixeira_em`, `leitores` e `compartilhada_com` (seção 6.18), `anexo_mais_antigo` | **a dona** e quem está em `leitores` (regra; membro ativo) |
 | `labProjetos/{id}` | projeto: órgão, `dono`, nome, descrição, instruções, `docs` (acervo), `colecoes`, `registros` (módulo, referência, título, link), `membros` | só Functions |
 | `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data) | só Functions |
 | `labConfig/{orgId}.memoria` | `orgao` (itens da memória do órgão), `pessoal` (memória pessoal ligada), quem salvou, quando | só Functions |
@@ -148,8 +152,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.ferramentas` | `restrito` (as ferramentas dos módulos leem registros de sigilo restrito), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.perso` | agentes, skills, pipelines e perfis do órgão (só dados: texto e escolhas; nenhum código) | só Functions |
 | `labConfig/_plataforma.biblioteca` | agentes, skills e pipelines da biblioteca (sem modelos nem documentos) | só Functions |
-| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** (regra) |
-| `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** (regra; a tela ouve ao vivo) |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** e `leitores` (regra) |
+| `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** e `leitores` (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labAutomacoes/{id}` | ação automática: órgão (`{org}__excluida` quando excluída), nome, finalidade, `ativa`, `gatilho` (`agenda` com dias e hora, `evento` com o tipo de registro, `comando`), `pedido`, `perfil`, `script`, `responsavel` e nome, `disparam`, `modo` (`propor`, `reversiveis`, `tudo` com `justificativa`), `limites` (teto por execução e por mês em R$, máximo de itens), `proxima_em`, `evento_desde`, `vistos`, `gasto` do mês, `falhas` seguidas, `pausada` (motivo, quando), `ultima` | só Functions |
 | `labAutomacoes/{id}/execucoes/{e}` | uma execução: quando, gatilho, quem disparou, `simulacao`, `status` (`preparando`, `aguardando_pc`, `rodando`, `concluido`, `aguardando_aprovacao`, `erro`), conversa e turno da responsável, custo, ações (situação de cada uma), erro, script usado | só Functions (a tela recebe pelo `auto_execucoes`) |
@@ -202,7 +206,10 @@ e2e `scripts/e2e-laboratorio-conectores.mjs` (etapa 13). Ações automáticas, s
 `functions-v2/src/shared/labAutomacoes.ts` (`functions-v2/test/labAutomacoes.test.js`), servidor em
 `functions-v2/src/laboratorio/automacoes.ts` e `conectorPC.ts`, telas em `src/components/laboratorio/Automacao.jsx` e
 `ConfigAutomacao.jsx`, programa em `public/laboratorio/conector-pc.mjs` (guia de instalação em `tools/conector-pc/README.md`),
-e2e `scripts/e2e-laboratorio-automacoes.mjs` (etapa 14).
+e2e `scripts/e2e-laboratorio-automacoes.mjs` (etapa 14). Operação: regras em `functions-v2/src/shared/labOperacao.ts`
+(`functions-v2/test/labOperacao.test.js`), servidor em `functions-v2/src/platform/laboratorioOperacao.ts` e
+`functions-v2/src/laboratorio/conversasOperacao.ts`, telas em `src/components/admin/LaboratorioOperacao.jsx` e
+`src/components/laboratorio/ConversasExtras.jsx`, e2e `scripts/e2e-laboratorio-operacao.mjs` (etapa 15).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -814,6 +821,53 @@ aparece no comando e, se veio de uma ação automática, segue para o assistente
 de registros (não mudanças). Scripts de web não rodam JavaScript da página (sites que montam a tela no navegador não
 funcionam) e não passam por captcha nem por login com dois fatores. Desfazer não remove pastas criadas. O conector precisa
 ficar aberto (não há instalador nem serviço do sistema nesta versão; o guia de TI mostra como deixá-lo rodando).
+
+### 6.18 Operação: painel da plataforma, retenção, lixeira e compartilhamento (etapa 15)
+
+**Painel da plataforma** (*Administração da plataforma › Laboratório › Operação*, só super-admin; `platformLaboratorio`
+ações `operacao`, `saude`, `ripd`, `excluir_dados`, em `functions-v2/src/platform/laboratorioOperacao.ts`):
+
+| Parte | O que mostra |
+|---|---|
+| Uso e custo por órgão | por mês (os últimos 12): gasto com a chave do órgão e com a chave da plataforma (destacada), orçamento de cada uma, chamadas, pessoas, documentos no acervo, conversas e a retenção; situação (ligado, partes, sem autorização, automação pausada, órgão excluído) e os totais |
+| Saúde dos modelos | por provedor e modelo, nas últimas 24 horas ou 7 dias (até as 5.000 chamadas mais recentes): chamadas, erros, tempo médio, órgãos e o último erro. *Fora do ar* = 3 erros ou mais e metade ou mais das chamadas; *Instável* = 2 erros ou mais e 10% ou mais |
+| Resumo do RIPD | baixa um Markdown montado da configuração de hoje: situação do piloto, dados tratados, para onde os dados vão (provedores e conectores de cada órgão, Conector de PC), retenção, controles e os pontos que o encarregado de dados completa. Não leva conteúdo do acervo nem das conversas. Fica na auditoria (`PLATFORM_LABORATORIO_RIPD`) |
+| Apagar dados | só para órgão **excluído** ou com o módulo **desligado**; pede o nome do órgão digitado. Apaga acervo (documentos e arquivos), conversas, projetos, memórias, automações, scripts, computadores, chaves, registro de uso e a configuração do Laboratório do órgão. Auditoria `PLATFORM_LABORATORIO_DADOS_EXCLUIDOS` (gravidade alta) |
+
+Para guardar uma cópia antes de apagar, *Cópias e exportação › Exportar órgão* inclui as coleções do Laboratório e a
+`labConfig` (funciona mesmo com o órgão excluído). **Excluir um órgão** não apaga o Laboratório dele: remove as chaves de
+IA e desliga automações e computadores; os dados ficam até o super-admin apagar aqui.
+
+**Cotas** (*Cotas e limites*, valem para todos os órgãos): `lab_docs_por_orgao` (documentos no acervo por órgão,
+padrão 20.000; o envio e as fontes internas param antes de passar), `lab_orcamento_max_brl` (o maior orçamento mensal
+que um órgão pode definir, padrão R$ 5.000) e `lab_turnos_pessoa_dia` (perguntas ao assistente por pessoa por dia,
+padrão 300, contadas no horário de Brasília; ações automáticas contam para a responsável).
+
+**Ocorrências** (*Ocorrências* do painel): modelo que falha (`laboratorio:modelo:…`, rotinas), orçamento do órgão ou da
+chave da plataforma que chega a 100% no mês (`laboratorio:orcamento:…`, custos) e chave guardada que não pôde ser
+decifrada (`laboratorio:cifra:…`, segurança, alta: a chave-mestra mudou; guarde a chave de novo).
+
+**Retenção** (*Painel Administrativo › Laboratório › Memória e retenção*, quem configura): por quantos dias uma conversa
+parada fica guardada, de 30 a 1.825 (padrão 365). A rotina `laboratorioRetencao` (todo dia, 3h30) apaga as conversas
+paradas além do prazo (nunca uma que está respondendo), as que estão na lixeira há mais de 30 dias, os anexos de conversa
+com mais de 30 dias e o registro de uso com mais de 5 anos. Auditoria `LABORATORIO_RETENCAO`.
+
+**Lixeira** (botão *Lixeira* no Assistente): *Apagar* manda a conversa para a lixeira por 30 dias e tira o
+compartilhamento. Lá, *Restaurar* devolve à lista (sem o compartilhamento) e *Apagar de vez* tira tudo na hora
+(auditoria `LABORATORIO_CONVERSA_APAGADA`). Conversa na lixeira não recebe perguntas.
+
+**Compartilhar** (menu da conversa › *Compartilhar…*): só leitura, com até 20 colegas do órgão que tenham *Usar o
+assistente* e que **vejam todas as fontes citadas** (documento do acervo pelo acesso dela; processo, consulta,
+expediente ou parceria pelo mesmo acesso da tela; fonte que aponta uma lista ou um painel não dá para conferir e impede
+o compartilhamento). A colega recebe aviso no sino e vê a conversa em *Compartilhadas comigo*: perguntas, respostas,
+fontes e trilha, sem caixa de pergunta, ações, avaliação nem download. Uma **pergunta nova** da dona tira o
+compartilhamento (a resposta pode trazer o que a colega não vê) e a tela avisa. A regra do Firestore deixa quem está em
+`leitores` ler a conversa, os turnos e a trilha; só as Functions gravam. Auditoria `LABORATORIO_CONVERSA_COMPARTILHADA`
+e `_DESCOMPARTILHADA`.
+
+**Limites conhecidos:** a saúde dos modelos usa só as chamadas registradas (não testa o provedor). A rotina de retenção
+apaga até 200 conversas por órgão, 300 da lixeira e 450 linhas de uso por dia; o resto fica para o dia seguinte. Anexos
+enviados antes desta etapa não têm data e não vencem. A lista de conversas mostra até 300 por pessoa.
 
 ## 7. Piloto
 

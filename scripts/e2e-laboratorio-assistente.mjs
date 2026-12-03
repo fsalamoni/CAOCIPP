@@ -186,8 +186,11 @@ lista = (await cv('listar')).conversas;
 assert.equal(lista[0].id, an.conversa, 'fixada primeiro');
 assert.ok(lista.some((c) => c.titulo === 'Transporte escolar'));
 await cv('apagar', { conversa: convIdentidade });
-assert.equal((await db.collection(`labConversas/${convIdentidade}/turnos`).get()).size, 0);
+// Etapa 15: apagar manda para a lixeira (30 dias); "apagar de vez" tira os turnos.
 assert.ok(!(await cv('listar')).conversas.some((c) => c.id === convIdentidade));
+assert.ok((await cv('lixeira')).conversas.some((c) => c.id === convIdentidade));
+await cv('apagar_de_vez', { conversa: convIdentidade });
+assert.equal((await db.collection(`labConversas/${convIdentidade}/turnos`).get()).size, 0);
 
 // 10) Telas.
 const entrar = async (page, email, url) => {

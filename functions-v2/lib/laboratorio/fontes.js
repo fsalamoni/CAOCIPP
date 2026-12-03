@@ -5,6 +5,7 @@ exports.textoDoDocumento = textoDoDocumento;
 exports.sincronizarRegra = sincronizarRegra;
 exports.sincronizarFontes = sincronizarFontes;
 exports.fontesVisiveis = fontesVisiveis;
+const cotas_1 = require("../shared/cotas");
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
@@ -149,12 +150,21 @@ async function sincronizarRegra(db, regraId, ate) {
     let terminou = true;
     let erro = null;
     const doRegistro = (regId) => [...existentes.entries()].filter(([, x]) => { var _a; return ((_a = x.fonte) === null || _a === void 0 ? void 0 : _a.registro_id) === regId; }).map(([id]) => id);
+    // Etapa 15: cota da plataforma de documentos por órgão.
+    // ponytail: conferida por registro novo; um registro com muitos documentos pode passar um pouco do limite.
+    const cota = await (0, cotas_1.lerCota)('lab_docs_por_orgao', db);
+    const ocupados = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).count().get()).data().count;
     for (const s of await registrosDoOrgao(db, orgId, regra.modulo)) {
         const d = s.data();
         if (!(0, labFontes_1.registroEntra)(regra, (0, labFontes_1.fichaDe)(regra.modulo, d, situacaoQuadro(regra.modulo, d))))
             continue;
         registros++;
         const capaId = (0, labFontes_1.idFonte)(regraId, s.id, null);
+        if (!existentes.has(capaId) && ocupados + novos.length >= cota) {
+            erro = `Limite da plataforma atingido: ${cota.toLocaleString('pt-BR')} documentos no acervo do órgão. Os registros que faltam não entraram.`;
+            doRegistro(s.id).forEach((id) => desejados.add(id));
+            continue;
+        }
         desejados.add(capaId);
         // Os documentos de Consultas, Expedientes e Parcerias não mudam o `updated_at` do registro: o dia entra na
         // assinatura para conferi-los uma vez por dia (só leitura; nada se refaz se o documento não mudou).

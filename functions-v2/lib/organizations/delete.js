@@ -132,6 +132,10 @@ exports.deleteOrganization = (0, https_1.onCall)({ region: 'southamerica-east1',
     // 5. Exclui o documento do órgão (e qualquer subcoleção remanescente).
     await db.recursiveDelete(orgRef, bulkWriter);
     await bulkWriter.close();
+    // Laboratório (decisão de 17/11/2026): os dados ficam guardados para o super-admin exportar ou apagar
+    // (Administração da plataforma › Laboratório › Operação); as chaves cifradas saem e nada mais age sozinho.
+    const { aoExcluirOrgao } = await Promise.resolve().then(() => require('../platform/laboratorioOperacao'));
+    deletedByCollection.labChaves = (await aoExcluirOrgao(db, organizationId).catch((e) => { console.warn('[DeleteOrg] laboratório', e); return { chaves: 0 }; })).chaves;
     // Arquivos dos documentos de Consultas, Expedientes e Parcerias do órgão.
     await admin.storage().bucket().deleteFiles({ prefix: `registros/${organizationId}/` }).catch((e) => console.warn('[DeleteOrg] arquivos dos registros', e));
     // 6. Registro de auditoria (mantido para rastreabilidade).

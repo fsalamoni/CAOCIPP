@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioIA = exports.cadastro = exports.visaoProvedores = void 0;
 exports.catalogoDoPedido = catalogoDoPedido;
 exports.usoDoMes = usoDoMes;
+const cotas_1 = require("../shared/cotas");
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
@@ -150,6 +151,10 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         }
         if (p.action === 'salvar_orcamento') {
             const orcamento = (0, labProvedores_1.limparOrcamento)(p.orcamento || {});
+            // Etapa 15: teto da plataforma para o orçamento mensal que o órgão define.
+            const teto = await (0, cotas_1.lerCota)('lab_orcamento_max_brl', db);
+            if (Number(orcamento.mensal_brl) > teto)
+                throw new labProvedores_1.Invalido(`O orçamento mensal passa do teto da plataforma (R$ ${teto.toLocaleString('pt-BR')}). Para mais, fale com a administração do SIGO.`);
             await db.collection(motor_1.COL.config).doc(orgId).set({ orcamento: Object.assign(Object.assign({}, orcamento), { por: nome, em: firestore_1.FieldValue.serverTimestamp() }) }, { merge: true });
             await auditar('LABORATORIO_ORCAMENTO', orcamento);
             return { success: true };

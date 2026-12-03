@@ -28,10 +28,13 @@ export const COLECOES_ORGAO = [
     'panoramaBases', 'panoramaRegistros', 'panoramaTemplates', 'userOrganizations',
     'secProcessos', 'secUnidades', 'secRitos', 'secTipos', 'secModelos', 'secUnidadeConfig', 'secConvitesEquipe',
     'auditLogs',
+    // Laboratório (etapa 15). Ficam de fora os trechos com vetores (refeitos a partir dos documentos),
+    // os computadores pareados e os códigos de pareamento (credenciais). Arquivos do Storage não entram no .json.
+    'labDocs', 'labColecoes', 'labFontes', 'labConversas', 'labProjetos', 'labMemoria', 'labAutomacoes', 'labScripts', 'labUso',
 ] as const;
 
-/** Documentos de configuração com o id do órgão. */
-const DOCS_ORGAO = ['organizations', 'secConfig'];
+/** Documentos de configuração com o id do órgão (labConfig não guarda chaves: elas ficam em labChaves). */
+const DOCS_ORGAO = ['organizations', 'secConfig', 'labConfig'];
 
 const RETENCOES = [7, 14, 30];
 const TETO_BYTES = 6 * 1024 * 1024;
@@ -148,7 +151,8 @@ export const platformDados = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
             return { success: true };
         case 'exportarOrgao': {
             const orgId = String(p.organizationId || '');
-            if (!orgId || !(await db.collection('organizations').doc(orgId).get()).exists) throw new HttpsError('not-found', 'Órgão não encontrado.');
+            // Órgão excluído com dados do Laboratório guardados (etapa 15) também exporta.
+            if (!orgId || !(await db.collection('organizations').doc(orgId).get()).exists && !(await db.collection('labConfig').doc(orgId).get()).exists) throw new HttpsError('not-found', 'Órgão não encontrado.');
             const colecao = String(p.colecao || '');
             // Uma linha na auditoria por exportação (no início), não por página.
             if (colecao === '_docs') await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_ORG_EXPORTED', { organization_id: orgId });

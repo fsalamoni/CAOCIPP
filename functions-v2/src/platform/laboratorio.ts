@@ -18,13 +18,18 @@ import { DONO_PLATAFORMA } from '../shared/labProvedores';
  *               "irreversíveis em ações automáticas" (etapa 14; começa desligada).
  * - biblioteca_obter / biblioteca_salvar: biblioteca de agentes, skills e pipelines (e perfis)
  *               que os órgãos copiam (etapa 9). Sem modelos nem documentos: são de cada órgão.
+ * - operacao, saude, ripd, excluir_dados: operação da plataforma (etapa 15, laboratorioOperacao.ts).
  *
  * platformConfig/laboratorio fica fechado ao navegador; o nome do módulo vai em
  * platformConfig/branding.modulos.laboratorio (público, lido pelo BrandingContext).
  */
 
 interface Pedido {
-    action?: 'obter' | 'salvar' | 'emergencia' | 'agir' | 'biblioteca_obter' | 'biblioteca_salvar';
+    action?: 'obter' | 'salvar' | 'emergencia' | 'agir' | 'biblioteca_obter' | 'biblioteca_salvar' | 'operacao' | 'saude' | 'ripd' | 'excluir_dados';
+    mes?: string;
+    dias?: number;
+    orgId?: string;
+    confirmacao?: string;
     parado?: boolean;
     irreversiveis_automaticas?: boolean;
     biblioteca?: unknown;
@@ -38,7 +43,7 @@ interface Pedido {
     motivo?: string;
 }
 
-export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (request) => {
+export const platformLaboratorio = onCall<Pedido>({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
     const ator = await assertPlatformAdmin(request);
     const db = admin.firestore();
     const cfgRef = db.collection('platformConfig').doc('laboratorio');
@@ -125,6 +130,12 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION }, async (req
         await ref.set({ biblioteca: bib }, { merge: true });
         await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
         return { success: true, biblioteca: bib };
+    }
+
+    // Etapa 15: operação (uso e custo por órgão, saúde dos modelos, RIPD, exclusão dos dados de um órgão).
+    if (['operacao', 'saude', 'ripd', 'excluir_dados'].includes(String(p.action))) {
+        const { acaoOperacao } = await import('./laboratorioOperacao');
+        return acaoOperacao(db, ator, p as Record<string, unknown>);
     }
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');

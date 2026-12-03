@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioAcervo = void 0;
 exports.leitorDoAcervo = leitorDoAcervo;
+const cotas_1 = require("../shared/cotas");
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const crypto_1 = require("crypto");
@@ -392,6 +393,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             }
             else
                 arquivos.push({ nome: nomeArquivo, mime, buf });
+            // Etapa 15: cota da plataforma de documentos por órgão (conta os da lixeira e os de fontes internas).
+            await (0, cotas_1.exigirDentroDaCota)('lab_docs_por_orgao', (await docs.where('organization_id', '==', orgId).count().get()).data().count, arquivos.length, db);
             const criados = [];
             const duplicados = [];
             for (const a of arquivos) {

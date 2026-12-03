@@ -14,7 +14,7 @@ async function usuario(email) {
     return { uid: r.localId, token: r.idToken };
 }
 
-const valor = (v) => (typeof v === 'boolean' ? { booleanValue: v } : { stringValue: String(v) });
+const valor = (v) => (Array.isArray(v) ? { arrayValue: { values: v.map(valor) } } : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: String(v) });
 const campos = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, valor(v)])) });
 
 // "Bearer owner" ignora as regras: é como o Admin SDK das Functions grava.
@@ -154,6 +154,16 @@ for (const caminho of ['labConversas/cv1', 'labConversas/cv1/turnos/t1', 'labCon
     assert.equal(await pedir(estranho, 'GET', caminho), 403, `${caminho}: outra pessoa não lê`);
     assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
 }
+// Etapa 15: conversa compartilhada. O colega em leitores lê tudo e não grava; quem não está, não lê.
+await semear('labConversas/cv2', { uid: criador.uid, organization_id: org, titulo: 'y', leitores: [membro.uid] });
+await semear('labConversas/cv2/turnos/t1', { pergunta: 'y' });
+await semear('labConversas/cv2/turnos/t1/eventos/0001', { texto: 'y' });
+for (const caminho of ['labConversas/cv2', 'labConversas/cv2/turnos/t1', 'labConversas/cv2/turnos/t1/eventos/0001']) {
+    assert.equal(await pedir(membro, 'GET', caminho), 200, `${caminho}: o colega com quem foi compartilhada lê`);
+    assert.equal(await pedir(membro, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: o colega não grava`);
+    assert.equal(await pedir(estranho, 'GET', caminho), 403, `${caminho}: quem não recebeu não lê`);
+}
+assert.equal(await pedir(membro, 'GET', 'labConversas/cv1'), 403, 'conversa não compartilhada: o colega não lê');
 
 // Super-admin: o claim abre a config; acesso retirado na lista fecha na hora,
 // mesmo com o claim ainda no token (não revogamos tokens do Auth compartilhado).

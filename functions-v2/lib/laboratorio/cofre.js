@@ -43,8 +43,16 @@ async function cifrar(db, texto) {
     return { cofre, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), dado: dado.toString('base64') };
 }
 async function decifrar(db, x) {
-    const d = (0, crypto_1.createDecipheriv)('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'));
-    d.setAuthTag(Buffer.from(x.tag, 'base64'));
-    return Buffer.concat([d.update(Buffer.from(x.dado, 'base64')), d.final()]).toString('utf8');
+    try {
+        const d = (0, crypto_1.createDecipheriv)('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'));
+        d.setAuthTag(Buffer.from(x.tag, 'base64'));
+        return Buffer.concat([d.update(Buffer.from(x.dado, 'base64')), d.final()]).toString('utf8');
+    }
+    catch (e) {
+        // Etapa 15: chave-mestra trocada ou dado adulterado. Ocorrência de segurança (sem o dado).
+        const { registrarOcorrencia } = await Promise.resolve().then(() => require('../platform/ocorrencias'));
+        await registrarOcorrencia({ chave: `laboratorio:cifra:${x.cofre}`, categoria: 'seguranca', gravidade: 'alta', titulo: 'Laboratório: uma chave guardada não pôde ser decifrada', detalhe: `Cofre ${x.cofre}. A chave-mestra mudou ou o dado foi alterado. Guarde a chave de novo na tela de configuração.` });
+        throw e;
+    }
 }
 //# sourceMappingURL=cofre.js.map

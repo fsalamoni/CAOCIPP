@@ -8,7 +8,7 @@ const helpers_1 = require("./helpers");
 const laboratorio_1 = require("../shared/laboratorio");
 const labPerso_1 = require("../shared/labPerso");
 const labProvedores_1 = require("../shared/labProvedores");
-exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
+exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
     var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     const ator = await (0, helpers_1.assertPlatformAdmin)(request);
     const db = admin.firestore();
@@ -94,6 +94,11 @@ exports.platformLaboratorio = (0, https_1.onCall)({ region: helpers_1.REGION }, 
         await ref.set({ biblioteca: bib }, { merge: true });
         await (0, helpers_1.writePlatformAudit)(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
         return { success: true, biblioteca: bib };
+    }
+    // Etapa 15: operação (uso e custo por órgão, saúde dos modelos, RIPD, exclusão dos dados de um órgão).
+    if (['operacao', 'saude', 'ripd', 'excluir_dados'].includes(String(p.action))) {
+        const { acaoOperacao } = await Promise.resolve().then(() => require('./laboratorioOperacao'));
+        return acaoOperacao(db, ator, p);
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });
