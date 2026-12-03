@@ -12,6 +12,8 @@ const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("./ia");
+const NM = require("../shared/labNotasModelos");
+const labAvaliacao_1 = require("../shared/labAvaliacao");
 const motor_1 = require("./motor");
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 /** O que a tela vê da configuração de um dono: nunca a chave, só o final. */
@@ -69,7 +71,9 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
     });
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioDoOrgao)(db, orgId)]);
+            const [cfg, plat, { motivo }, rodadasAval] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioDoOrgao)(db, orgId),
+                db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get()]);
+            const estimar = (cat) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = (_a = plat.autorizacoes) === null || _a === void 0 ? void 0 : _a[orgId];
             const mes = (0, labProvedores_1.mesDe)(new Date());
             const mensal = (await db.collection(motor_1.COL.mensal).doc(`${orgId}_${mes}`).get()).data() || {};
@@ -77,13 +81,20 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
                 bloqueio: motivo,
                 provedores: (0, exports.cadastro)(),
                 configurados: (0, exports.visaoProvedores)(cfg),
-                catalogo: cfg.catalogo,
+                catalogo: estimar(cfg.catalogo),
+                // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
+                medidas: NM.notasMedidas(rodadasAval.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => {
+                    var _a;
+                    return ({
+                        redator: d.redator_efetivo || ((_a = d.variante) === null || _a === void 0 ? void 0 : _a.redator) || null, nota_media: (0, labAvaliacao_1.resumoRodada)(d.casos || []).nota_media
+                    });
+                })),
                 orcamento: cfg.orcamento || null,
                 residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {
                     provedores: aut.provedores.filter((id) => !!plat.provedores[id]),
                     orcamento_brl: aut.orcamento_brl,
-                    catalogo: Object.fromEntries(aut.provedores.map((id) => [id, plat.catalogo[id] || []])),
+                    catalogo: Object.fromEntries(aut.provedores.map((id) => [id, NM.comEstimadas(plat.catalogo[id] || [])])),
                 } : null,
                 mes: { mes, orgao_brl: Number(mensal.orgao_brl) || 0, plataforma_brl: Number(mensal.plataforma_brl) || 0, chamadas: Number(mensal.chamadas) || 0 },
             };
@@ -136,10 +147,10 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         }
         if (p.action === 'buscar_modelos' && prov) {
             if (cfg.provedores[prov.id])
-                return { fonte: 'orgao', modelos: await (0, ia_1.listarModelos)(await (0, motor_1.destino)(db, orgId, prov, cfg)) };
+                return { fonte: 'orgao', modelos: NM.comEstimadas(await (0, ia_1.listarModelos)(await (0, motor_1.destino)(db, orgId, prov, cfg))) };
             const plat = await (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA);
             if ((_c = (_b = plat.autorizacoes) === null || _b === void 0 ? void 0 : _b[orgId]) === null || _c === void 0 ? void 0 : _c.provedores.includes(prov.id))
-                return { fonte: 'plataforma', modelos: plat.catalogo[prov.id] || [] };
+                return { fonte: 'plataforma', modelos: NM.comEstimadas(plat.catalogo[prov.id] || []) };
             throw new motor_1.Recusa('Cadastre a chave do órgão para este provedor antes de buscar modelos.');
         }
         if (p.action === 'salvar_catalogo' && prov) {

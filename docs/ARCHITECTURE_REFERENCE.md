@@ -230,6 +230,9 @@ Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `perso
 caminho do pipeline direto e `conferirTexto` (`laboratorio/assistente.ts`); editor em `PersoEditor.jsx`.
 Contrato de saída (C2): `CONTRATO_SAIDA` e `anterioresNaoUsados` em `shared/labPerso.ts`; `lerNotaAgente` e `resumoNota` em
 `shared/labAssistente.ts`; uso em `rodarAgente` e `rodarPipeline` (`laboratorio/assistente.ts`).
+Nota dos modelos: `shared/labNotasModelos.ts` (`notasEstimadas`, `notasLimpas`, `notasMedidas`, `custoBeneficio`);
+`Modelo.notas`/`recursos` em `shared/labProvedores.ts`; `obter`/`buscar_modelos` em `laboratorio/provedores.ts` e
+`platform/laboratorioIA.ts`; tela em `ListaModelos` (`ConfigIA.jsx`).
 Biblioteca do SIGO (C1): dados em `shared/labBibliotecaSigo.ts` (`BIBLIOTECA_SIGO`, `bibliotecaCompleta`, `escolherDaBiblioteca`);
 instalação por `biblioteca_copiar` (`laboratorio/assistente.ts`) e `juntarPacote(..., { ligar })` em `shared/labPerso.ts`; tela em `ConfigPerso.jsx`.
 Matriz de conformidade (B7): `matrizConformidade`, `resumoMatriz` e `matrizMarkdown` em `shared/labGovernanca.ts`; dados lidos

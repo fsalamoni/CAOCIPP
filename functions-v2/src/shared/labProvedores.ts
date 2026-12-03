@@ -11,6 +11,7 @@
  * Preços em US$ por milhão de tokens.
  */
 
+import { notasLimpas, type Notas } from './labNotasModelos';
 export type Formato = 'openai' | 'anthropic' | 'ollama' | 'voz' | 'video';
 export type Capacidade = 'texto' | 'imagem' | 'audio' | 'video' | 'embedding';
 export type ListaFormato = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'static';
@@ -30,7 +31,13 @@ export interface Modelo {
     pais?: string;
     /** B3: preços em reais (moeda do provedor); sem isso, US$. */
     moeda?: 'BRL';
+    /** Recursos que o provedor declara (OpenRouter `supported_parameters`): entram na nota estimada. */
+    recursos?: Recurso[];
+    /** Nota por uso (1 a 10) ajustada pelo órgão ou pela plataforma; sem ela, vale a medida ou a estimada. */
+    notas?: Notas;
 }
+export const RECURSOS = ['ferramentas', 'raciocinio', 'json'] as const;
+export type Recurso = typeof RECURSOS[number];
 
 export interface Provedor {
     id: string;
@@ -508,6 +515,9 @@ export function limparModelo(m: Record<string, unknown>): Modelo {
     if (m.nivel === 'rapido' || m.nivel === 'equilibrado' || m.nivel === 'premium') out.nivel = m.nivel;
     // B3: preço em reais vale como veio; o país (`pais`) não vem da tela: só do cadastro (paisDoCadastro).
     if (m.moeda === 'BRL') out.moeda = 'BRL';
+    const rec = Array.isArray(m.recursos) ? RECURSOS.filter((r) => (m.recursos as unknown[]).includes(r)) : [];
+    if (rec.length) out.recursos = rec;
+    const notas = notasLimpas(m.notas); if (notas) out.notas = notas;
     return out;
 }
 
@@ -532,6 +542,11 @@ export function normalizarModelos(prov: Provedor, json: any): Modelo[] {
             const caps: Capacidade[] = ['texto'];
             if (mods.includes('image')) caps.push('imagem');
             if (mods.includes('audio')) caps.push('audio');
+            const params: string[] = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+            const recursos: Recurso[] = [];
+            if (params.includes('tools')) recursos.push('ferramentas');
+            if (params.includes('reasoning') || params.includes('include_reasoning')) recursos.push('raciocinio');
+            if (params.includes('structured_outputs') || params.includes('response_format')) recursos.push('json');
             return {
                 id: String(m.id || ''), nome: String(m.name || m.id || ''),
                 ...(m.context_length ? { contexto: Number(m.context_length) } : {}),
@@ -540,6 +555,7 @@ export function normalizarModelos(prov: Provedor, json: any): Modelo[] {
                 ...(Number.isFinite(cl) && cl > 0 ? { cache_leitura: +cl.toFixed(4) } : {}),
                 ...(Number.isFinite(ce) && ce > 0 ? { cache_escrita: +ce.toFixed(4) } : {}),
                 capacidades: caps,
+                ...(recursos.length ? { recursos } : {}),
             };
         });
     } else if (prov.lista_formato === 'anthropic') {

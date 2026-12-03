@@ -12,7 +12,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 |---|---|---|---|
 | 1 | Ligar o módulo | Módulo | Leia o termo, aceite e escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente). Desligar não apaga nada. |
 | 2 | Provedor e chave | Provedores e chaves | Cadastre a chave de um provedor de IA (custo na conta do órgão) e teste a conexão. Se a plataforma autorizou o órgão, a chave dela também aparece. Nenhum provedor é recomendado: escolha pelo contrato e pela política do órgão. |
-| 3 | Modelos | Modelos | Busque os modelos no provedor e marque os que o órgão usa, conferindo o preço. Para a busca por sentido, marque também um modelo de embedding. |
+| 3 | Modelos | Modelos | Busque os modelos no provedor e marque os que o órgão usa, conferindo o preço. Para escolher, ordene pelas colunas e use "Comparar para": a Nota (estimada, medida na Avaliação ou ajustada por você) e o Custo-benefício mostram a melhor relação para o uso. Para a busca por sentido, marque também um modelo de embedding. |
 | 4 | Orçamento | Orçamento | Defina o orçamento mensal em reais e, se quiser, limites por pessoa no mês e no dia. Sem orçamento nenhuma chamada de IA acontece. Avisos aos 50%, 80% e 100%. |
 | 5 | Acervo | Acervo | Tamanho máximo por arquivo, quem vê por padrão e dias na lixeira. |
 | 6 | IA do acervo | IA do acervo | Modelos que leem imagens, classificam e resumem, a taxonomia do órgão, a análise automática (ou só sob pedido) e a busca por sentido. |

@@ -158,7 +158,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
-| `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo; `instrucoes_base` (B5: instruções com que rodou); `otimizacao` (B5: teto, ciclos, gasto, candidatas com instruções, nota e custo, motivo do fim); `de_otimizacao` (B5: ciclo de qual rodada) | só Functions |
+| `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), `redator_efetivo` (redator usado, para a nota medida dos modelos), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo; `instrucoes_base` (B5: instruções com que rodou); `otimizacao` (B5: teto, ciclos, gasto, candidatas com instruções, nota e custo, motivo do fim); `de_otimizacao` (B5: ciclo de qual rodada) | só Functions |
 | `labConfig/{orgId}.governanca` | A11: `politica` (`texto`, `versao`), `relatorio_mensal`, quem e quando | só Functions |
 | `labAceites/{orgId}_{uid}` | A11: aceite da política: pessoa, versão aceita, quando | só Functions |
 | `labConfig/{orgId}.residencia` | B3: `modo` (`livre`, `sensivel`, `tudo`), quem e quando | só Functions |
@@ -308,6 +308,36 @@ conferida no primeiro uso.
   (`platformConfig/custos.precos.dolar`, padrão 5,40).
 - O **catálogo pessoal** (favoritos e modelo preferido da pessoa) e o **modelo por
   agente** com reservas chegam com o assistente (etapa 7), onde a escolha acontece.
+
+#### 5.4.1 Ordenar, nota e custo-benefício (03/12/2026)
+
+Para escolher o modelo pela relação custo-benefício (ideia das "fit scores" do Lexio), a tabela de *Modelos* (órgão e
+plataforma) tem:
+
+- **Ordenar por coluna:** clique no título (Modelo, Usa, Contexto, Entrada, Saída, Cache, Nota, Custo-benefício); de
+  novo inverte. Nota, custo-benefício e contexto começam do maior; os demais, do menor. Vazio fica sempre no fim.
+- **Comparar para:** uso geral (média ponderada: raciocínio e redação 30% cada, extração e síntese 20% cada), extração e
+  triagem, síntese e revisão, raciocínio jurídico ou redação de peças. Muda a coluna Nota e o custo-benefício.
+- **Nota (1 a 10)**, com a origem escrita embaixo:
+  - *ajustada*: a que o órgão (ou a plataforma) gravou em **Ajustar** (só em modelo marcado; grava ao salvar o
+    catálogo; *Voltar à estimada* apaga). Vale no lugar das outras.
+  - *medida*: média das rodadas concluídas da aba **Avaliação** (A8, seção 6.10) com o modelo como redator; vale para
+    uso geral e redação. Cada rodada nova grava o redator usado (`redator_efetivo`); rodadas antigas contam só quando
+    tinham outro redator escolhido para comparar. Lê as 30 rodadas mais recentes.
+  - *estimada*: regras do SIGO sobre o nome e o que o provedor informa: nível (rápido, equilibrado, premium, como o
+    `inferTier` do Lexio), tamanho no nome (ex.: 4B tem teto 4 ou 5), contexto (200 mil ou mais ajuda na síntese; menos
+    de 16 mil atrapalha), modelo de raciocínio e saída estruturada (do OpenRouter, `supported_parameters`). É ponto de
+    partida, não ranking oficial (D2: o SIGO não recomenda modelo).
+  - Modelo que não gera texto (embedding, só imagem, voz) fica sem nota.
+- **Custo-benefício (0 a 10):** nota ao quadrado dividida pelo custo típico (3 partes do preço de entrada para 1 de
+  saída, porque o assistente lê mais do que escreve), em escala logarítmica entre os modelos da lista (os que passam no
+  filtro): 10 é a melhor relação. A nota ao quadrado evita que um modelo fraco e quase de graça fique no topo. Sem preço,
+  fica vazio; de graça conta como US$ 0,01 e aparece "grátis".
+
+Código: `shared/labNotasModelos.ts` (estimada, limpeza da ajustada, medida, custo-benefício); `notas` e `recursos` no
+`Modelo` (`shared/labProvedores.ts`); `notas_estimadas` e `medidas` vão à tela em `obter` e `buscar_modelos` e não são
+gravadas. **Limites:** a estimada não conhece a qualidade real de um modelo novo pelo nome; meça na Avaliação ou ajuste.
+Com a chave da plataforma, o órgão vê a nota que a plataforma ajustou e não ajusta a sua.
 
 ### 5.5 Orçamento obrigatório (D1) e uso
 

@@ -71,7 +71,7 @@ async function acoesAvaliacao(ctx, p) {
         const rotulo = String(p.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80)
             || (variante.redator || variante.instrucoes !== null ? `Variante${variante.redator ? ` (${variante.redator.modelo})` : ''}${variante.instrucoes !== null ? ' com instruções novas' : ''}` : 'Configuração atual');
         await ref.set({
-            organization_id: orgId, uid, nome: rotulo, variante, instrucoes_base: (_d = variante.instrucoes) !== null && _d !== void 0 ? _d : cfg.identidade.instrucoes, status: 'rodando', esforco: A.ESFORCOS.includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
+            organization_id: orgId, uid, nome: rotulo, variante, redator_efetivo: variante.redator || cfg.modelos.redator[0] || null, instrucoes_base: (_d = variante.instrucoes) !== null && _d !== void 0 ? _d : cfg.identidade.instrucoes, status: 'rodando', esforco: A.ESFORCOS.includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
             casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, rota_esperada: c.rota, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
             criada_em: firestore_1.FieldValue.serverTimestamp(),
         });

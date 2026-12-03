@@ -69,7 +69,21 @@ assert.ok((await db.doc('labChaves/org1__openai').get()).data().dado, 'chave cif
 // 3) Catálogo e orçamento obrigatório (D1): sem orçamento, a chamada mínima de teste é recusada.
 await ia('salvar_chave', { provedor: 'qwen', chave: CHAVE, ciencia: true });
 await ia('salvar_catalogo', { provedor: 'qwen', modelos: [{ id: 'qwen-plus', nome: 'Qwen Plus', entrada: 0.4, saida: 1.2 }] });
-await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o', nome: 'GPT-4o', entrada: 2.5, saida: 10 }] });
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o', nome: 'GPT-4o', entrada: 2.5, saida: 10 },
+    { id: 'gpt-4o-mini', nome: 'GPT-4o mini', entrada: 0.15, saida: 0.6, notas: { extracao: 9, sintese: 6, raciocinio: 6, redacao: 6 }, notas_estimadas: { extracao: 1 } },
+    { id: 'o3', nome: 'o3', entrada: 2, saida: 8 }] });
+// Nota dos modelos: estimada (servidor), ajustada (gravada) e medida (rodada concluída da Avaliação com o modelo como redator).
+await db.collection('labAvalRodadas').add({ organization_id: 'org1', status: 'concluida', redator_efetivo: { provedor: 'openai', modelo: 'gpt-4o' }, criada_em: new Date(),
+    casos: [{ status: 'concluido', nota: 8, recall: null, custo_brl: 0, ms: 0 }, { status: 'concluido', nota: 9, recall: null, custo_brl: 0, ms: 0 }] });
+{
+    const ob = await ia('obter');
+    const [g4o, mini, o3] = ob.catalogo.openai;
+    assert.deepEqual(g4o.notas_estimadas, { extracao: 7, sintese: 7, raciocinio: 7, redacao: 7 });
+    assert.deepEqual(mini.notas, { extracao: 9, sintese: 6, raciocinio: 6, redacao: 6 }, 'ajustada gravada');
+    assert.equal(o3.notas_estimadas.raciocinio, 10, 'modelo de raciocínio');
+    assert.ok(!(await db.doc('labConfig/org1').get()).data().catalogo.openai[1].notas_estimadas, 'a estimada não é gravada');
+    assert.deepEqual(ob.medidas, { 'openai::gpt-4o': { nota: 8.5, rodadas: 1 } });
+}
 await recusa(ia('testar', { provedor: 'qwen' }), /orçamento/);
 await recusa(ia('salvar_orcamento', { orcamento: {} }), /orçamento mensal/);
 await ia('salvar_orcamento', { orcamento: { mensal_brl: 50, pessoa_dia_brl: 5 } });
@@ -80,7 +94,7 @@ assert.equal(usos.size, 1, 'chamada registrada');
 assert.ok(usos.docs[0].data().erro, 'com o erro');
 assert.ok(!JSON.stringify(usos.docs[0].data()).includes(CHAVE), 'registro sem a chave');
 const est = await cfg('estado');
-assert.deepEqual([est.ia.provedores, est.ia.modelos, est.ia.orcamento], [2, 2, true]);
+assert.deepEqual([est.ia.provedores, est.ia.modelos, est.ia.orcamento], [2, 4, true]);
 
 // 4) Quem só usa o assistente não vê nem configura a IA.
 await signInWithEmailAndPassword(auth, 'membro@teste.dev', 'segredo123');
@@ -146,7 +160,31 @@ try {
     await page.getByRole('tab', { name: 'Modelos' }).click();
     await page.getByRole('tab', { name: /OpenAI/ }).click();
     await page.getByText('GPT-4o').first().waitFor();
+    // Nota e custo-benefício: medida no 4o (8,5), ajustada no mini, estimada no o3; ordenar por custo-benefício põe o mini no topo.
+    const nota = (id) => page.locator(`tr[data-modelo="${id}"] td[data-nota]`);
+    await nota('gpt-4o').getByText('medida (1 rodada)').waitFor();
+    await nota('gpt-4o-mini').getByText('ajustada').waitFor();
+    await nota('o3').getByText('estimada').waitFor();
+    await page.locator('button[data-ordem="cb"]').click();
+    const ordem = async () => page.locator('tbody tr[data-modelo]').evaluateAll((ts) => ts.map((t) => t.dataset.modelo));
+    assert.equal((await ordem())[0], 'gpt-4o-mini', 'melhor custo-benefício primeiro');
+    assert.equal(await page.locator('th[aria-sort="descending"]').count(), 1);
+    await page.locator('button[data-ordem="nota"]').click();
+    assert.deepEqual(await ordem(), ['o3', 'gpt-4o', 'gpt-4o-mini'], 'maior nota geral primeiro: o3 estimada 8,7, 4o medida 8,5, mini ajustada 6,6');
+    // Comparar para extração: o mini (ajustada 9) passa à frente.
+    await page.locator('#uso-nota').selectOption('extracao');
+    assert.equal((await ordem())[0], 'gpt-4o-mini');
+    await page.locator('tr[data-modelo="o3"]').getByRole('button', { name: 'Ajustar' }).click();
+    await page.locator('#ajuste-o3').getByLabel('Raciocínio jurídico').fill('8');
+    await nota('o3').getByText('ajustada').waitFor();
+    const caixaModelos = page.locator('#explica-nota').locator('..');
+    const sobra = await caixaModelos.locator('table').evaluate((t) => t.parentElement.scrollWidth - t.parentElement.clientWidth);
+    assert.ok(sobra <= 2, `a tabela cabe sem rolagem lateral no PC (sobra ${sobra}px)`);
     await foto(page, 'modelos');
+    await caixaModelos.screenshot({ path: `${SHOTS}/laboratorio-ia-modelos-tabela.png` });
+    await page.getByRole('button', { name: 'Salvar catálogo de OpenAI' }).click();
+    await page.getByText(/Catálogo salvo/).waitFor();
+    assert.equal((await db.doc('labConfig/org1').get()).data().catalogo.openai.find((m) => m.id === 'o3').notas.raciocinio, 8, 'ajuste gravado pela tela');
 
     // 8) Orçamento: barras do órgão e da plataforma.
     await page.getByRole('tab', { name: 'Orçamento' }).click();

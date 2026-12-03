@@ -9,6 +9,8 @@ import {
     DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl, TRATAMENTO, NOME_PAIS, residenciaDe, servidorDoOrgao,
 } from '../shared/labProvedores';
 import { ErroIA, listarModelos, testarPelaLista } from './ia';
+import * as NM from '../shared/labNotasModelos';
+import { resumoRodada } from '../shared/labAvaliacao';
 import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, provedorOuErro, removerChave, salvarChave } from './motor';
 
 /**
@@ -95,7 +97,9 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
 
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId)]);
+            const [cfg, plat, { motivo }, rodadasAval] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId),
+                db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get()]);
+            const estimar = (cat: Record<string, any[]>) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = plat.autorizacoes?.[orgId];
             const mes = mesDe(new Date());
             const mensal = (await db.collection(COL.mensal).doc(`${orgId}_${mes}`).get()).data() || {};
@@ -103,13 +107,16 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
                 bloqueio: motivo,
                 provedores: cadastro(),
                 configurados: visaoProvedores(cfg),
-                catalogo: cfg.catalogo,
+                catalogo: estimar(cfg.catalogo),
+                // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
+                medidas: NM.notasMedidas(rodadasAval.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => ({
+                    redator: d.redator_efetivo || d.variante?.redator || null, nota_media: resumoRodada(d.casos || []).nota_media }))),
                 orcamento: cfg.orcamento || null,
                 residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {
                     provedores: aut.provedores.filter((id) => !!plat.provedores[id]),
                     orcamento_brl: aut.orcamento_brl,
-                    catalogo: Object.fromEntries(aut.provedores.map((id) => [id, plat.catalogo[id] || []])),
+                    catalogo: Object.fromEntries(aut.provedores.map((id) => [id, NM.comEstimadas(plat.catalogo[id] || [])])),
                 } : null,
                 mes: { mes, orgao_brl: Number(mensal.orgao_brl) || 0, plataforma_brl: Number(mensal.plataforma_brl) || 0, chamadas: Number(mensal.chamadas) || 0 },
             };
@@ -163,9 +170,9 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
         }
 
         if (p.action === 'buscar_modelos' && prov) {
-            if (cfg.provedores[prov.id]) return { fonte: 'orgao', modelos: await listarModelos(await destino(db, orgId, prov, cfg)) };
+            if (cfg.provedores[prov.id]) return { fonte: 'orgao', modelos: NM.comEstimadas(await listarModelos(await destino(db, orgId, prov, cfg))) };
             const plat = await lerConfig(db, DONO_PLATAFORMA);
-            if (plat.autorizacoes?.[orgId]?.provedores.includes(prov.id)) return { fonte: 'plataforma', modelos: plat.catalogo[prov.id] || [] };
+            if (plat.autorizacoes?.[orgId]?.provedores.includes(prov.id)) return { fonte: 'plataforma', modelos: NM.comEstimadas(plat.catalogo[prov.id] || []) };
             throw new Recusa('Cadastre a chave do órgão para este provedor antes de buscar modelos.');
         }
 

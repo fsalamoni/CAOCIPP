@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Download, ExternalLink, KeyRound, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, ExternalLink, KeyRound, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,6 +22,39 @@ export const reais = (n) => (Number(n) || 0).toLocaleString('pt-BR', { style: 'c
 const dataCurta = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
 const CAPS = { texto: 'Texto', imagem: 'Imagem', audio: 'Áudio', video: 'Vídeo', embedding: 'Embedding' };
 const caixa = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
+
+// ── Nota e custo-benefício dos modelos (espelho de functions-v2/src/shared/labNotasModelos.ts) ──────────────
+// A nota estimada vem do servidor (`notas_estimadas`); aqui só se escolhe a origem, ordena e compara.
+export const USOS_NOTA = [
+    { id: 'geral', rotulo: 'Uso geral', dica: 'média ponderada: raciocínio e redação 30% cada, extração e síntese 20% cada' },
+    { id: 'extracao', rotulo: 'Extração e triagem', dica: 'triagem, busca de dados, conferência' },
+    { id: 'sintese', rotulo: 'Síntese e revisão', dica: 'compilar documentos longos, revisar' },
+    { id: 'raciocinio', rotulo: 'Raciocínio jurídico', dica: 'fundamentação, teses, contraditório' },
+    { id: 'redacao', rotulo: 'Redação de peças', dica: 'peça longa em português' },
+];
+const USOS4 = ['extracao', 'sintese', 'raciocinio', 'redacao'];
+const PESOS = { extracao: 0.2, sintese: 0.2, raciocinio: 0.3, redacao: 0.3 };
+const geralDe = (n) => +USOS4.reduce((s, u) => s + n[u] * PESOS[u], 0).toFixed(1);
+const custoTipico = (m) => (m.entrada == null && m.saida == null ? null : ((m.entrada ?? 0) * 3 + (m.saida ?? 0)) / 4);
+const valorBruto = (nota, custo) => (nota == null || custo == null ? null : (nota * nota) / Math.max(custo, 0.01));
+function custoBeneficio(valores) {
+    const ok = valores.filter((x) => x != null && x > 0).map(Math.log);
+    if (!ok.length) return valores.map(() => null);
+    const min = Math.min(...ok); const max = Math.max(...ok);
+    return valores.map((x) => (x == null || x <= 0 ? null : max === min ? 10 : +((10 * (Math.log(x) - min)) / (max - min)).toFixed(1)));
+}
+/** Nota do modelo para o uso: ajustada pelo órgão; senão a medida na Avaliação (uso geral e redação); senão a estimada. */
+export function notaDoModelo(m, uso, medida) {
+    if (!m.notas && medida && (uso === 'geral' || uso === 'redacao')) return { valor: medida.nota, origem: 'medida', rodadas: medida.rodadas };
+    const base = m.notas || m.notas_estimadas;
+    if (!base) return null;
+    return { valor: uso === 'geral' ? geralDe(base) : base[uso], origem: m.notas ? 'ajustada' : 'estimada', base };
+}
+const corNota = (n) => (n >= 8.5 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+    : n >= 7 ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200'
+        : n >= 5 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
+            : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200');
+const num1 = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 function useAcao(recarregar) {
     const [ocupado, setOcupado] = useState('');
@@ -261,6 +294,9 @@ export function CatalogoIA({ dados, modo, chamar, recarregar }) {
 }
 
 function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
+    const [uso, setUso] = useState('geral');
+    const [ordem, setOrdem] = useState(null);
+    const [ajustando, setAjustando] = useState(null);
     const atual = dados.catalogo[prov.id] || [];
     const daPlataforma = modo === 'orgao' && !dados.configurados[prov.id];
     const [candidatos, setCandidatos] = useState(() => (daPlataforma ? (dados.plataforma?.catalogo?.[prov.id] || []) : atual));
@@ -274,7 +310,38 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
         return [...mapa.values()];
     }, [candidatos, marcados]);
     const t = filtro.trim().toLowerCase();
-    const visiveis = todos.filter((m) => !t || `${m.id} ${m.nome}`.toLowerCase().includes(t)).slice(0, 300);
+    // Linhas com nota e custo-benefício do uso escolhido; o custo-benefício compara os modelos que passam no filtro.
+    const linhas = useMemo(() => {
+        const ls = todos.filter((m) => !t || `${m.id} ${m.nome}`.toLowerCase().includes(t)).map((m) => {
+            const v = marcados.get(m.id) || m;
+            const nota = notaDoModelo(v, uso, dados.medidas?.[`${prov.id}::${m.id}`]);
+            return { m, v, nota, custo: custoTipico(v) };
+        });
+        const cb = custoBeneficio(ls.map((l) => valorBruto(l.nota?.valor ?? null, l.custo)));
+        ls.forEach((l, i) => { l.cb = cb[i]; });
+        if (!ordem) return ls;
+        const chave = {
+            nome: (l) => l.m.nome.toLowerCase(), usa: (l) => (l.m.capacidades || []).join(','), contexto: (l) => l.m.contexto ?? null,
+            entrada: (l) => l.v.entrada ?? null, saida: (l) => l.v.saida ?? null, cache: (l) => l.v.cache_leitura ?? null,
+            nota: (l) => l.nota?.valor ?? null, cb: (l) => l.cb,
+        }[ordem.id];
+        // Vazio fica sempre no fim, em qualquer sentido.
+        return [...ls].sort((a, b) => {
+            const x = chave(a); const y = chave(b);
+            if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+            return (x < y ? -1 : x > y ? 1 : 0) * (ordem.asc ? 1 : -1);
+        });
+    }, [todos, t, marcados, uso, ordem, dados.medidas, prov.id]);
+    const visiveis = linhas.slice(0, 300);
+    // Primeiro clique: números do maior para o menor (nota, custo-benefício, contexto) e textos e preços do menor para o maior.
+    const ordenar = (id) => setOrdem((o) => (o?.id === id ? { id, asc: !o.asc } : { id, asc: !['nota', 'cb', 'contexto'].includes(id) }));
+    const ajustarNota = (m, u, valor) => setMarcados((old) => {
+        const n = new Map(old); const atual = n.get(m.id) || m;
+        const base = atual.notas || atual.notas_estimadas || { extracao: 5, sintese: 5, raciocinio: 5, redacao: 5 };
+        n.set(m.id, { ...atual, notas: { ...base, [u]: Math.max(1, Math.min(10, Math.round(Number(valor) || 1))) } });
+        return n;
+    });
+    const voltarEstimada = (m) => setMarcados((old) => { const n = new Map(old); const { notas: _notas, ...resto } = n.get(m.id) || m; n.set(m.id, resto); return n; });
 
     const buscar = () => rodar('buscar', () => chamar('buscar_modelos', { provedor: prov.id }), null).then((r) => {
         if (r?.modelos) { setCandidatos(r.modelos); toast.success(`${r.modelos.length} modelos encontrados.`); }
@@ -296,6 +363,12 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                 <Button size="sm" variant="outline" disabled={!!ocupado} onClick={buscar}><Girando on={ocupado === 'buscar'} />{daPlataforma ? 'Ver o que a plataforma liberou' : 'Buscar modelos no provedor'}</Button>
                 <Input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Filtrar modelos" className="max-w-xs" aria-label="Filtrar modelos" />
                 <span className="text-sm text-slate-600 dark:text-slate-300">{marcados.size} marcado(s)</span>
+                <label className="ml-auto flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                    Comparar para
+                    <select id="uso-nota" value={uso} onChange={(e) => setUso(e.target.value)} className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900">
+                        {USOS_NOTA.map((u) => <option key={u.id} value={u.id}>{u.rotulo}</option>)}
+                    </select>
+                </label>
             </div>
             {daPlataforma && <p className="text-xs text-slate-500 dark:text-slate-400">Chave da plataforma: só os modelos que ela liberou, com o preço que ela definiu.</p>}
             {!todos.length && <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum modelo ainda. {daPlataforma ? 'A plataforma ainda não liberou modelos deste provedor.' : 'Busque no provedor ou cadastre à mão.'}</p>}
@@ -303,31 +376,87 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                 <div className="relative max-h-[28rem] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
                     <table className="w-full text-sm">
                         <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            <tr><th className="p-2 w-8"><span className="sr-only">Marcar</span></th><th className="p-2">Modelo</th><th className="p-2">Usa</th><th className="p-2">Contexto</th><th className="p-2">Entrada</th><th className="p-2">Saída</th><th className="p-2" title="Preço da entrada reaproveitada do cache do provedor. Vazio: 10% da entrada na Anthropic, 50% nos outros.">Cache</th></tr>
+                            <tr>
+                                <th className="p-2 w-8"><span className="sr-only">Marcar</span></th>
+                                {[
+                                    ['nome', 'Modelo'], ['usa', 'Usa'], ['contexto', 'Contexto'], ['entrada', 'Entrada'], ['saida', 'Saída'],
+                                    ['cache', 'Cache', 'Preço da entrada reaproveitada do cache do provedor. Vazio: 10% da entrada na Anthropic, 50% nos outros.'],
+                                    ['nota', 'Nota', `Nota de 1 a 10 para: ${USOS_NOTA.find((u) => u.id === uso).rotulo.toLowerCase()}. Ajustada pelo órgão, medida na Avaliação ou estimada.`],
+                                    ['cb', 'Custo-benefício', 'De 0 a 10 entre os modelos da lista: nota ao quadrado dividida pelo custo típico (3 partes de entrada para 1 de saída).'],
+                                ].map(([id, rotulo, dica]) => (
+                                    <th key={id} scope="col" className="p-2 align-bottom" title={dica} aria-sort={ordem?.id === id ? (ordem.asc ? 'ascending' : 'descending') : 'none'}>
+                                        <button type="button" data-ordem={id} onClick={() => ordenar(id)} className="inline-flex items-center gap-1 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                                            {rotulo}
+                                            {ordem?.id === id ? (ordem.asc ? <ArrowUp className="w-3 h-3" aria-hidden /> : <ArrowDown className="w-3 h-3" aria-hidden />) : <ArrowUpDown className="w-3 h-3 opacity-40" aria-hidden />}
+                                        </button>
+                                    </th>
+                                ))}
+                            </tr>
                         </thead>
                         <tbody>
-                            {visiveis.map((m) => {
+                            {visiveis.map(({ m, v, nota, cb }) => {
                                 const sel = marcados.get(m.id);
-                                const v = sel || m;
+                                const podeAjustar = sel && !daPlataforma && (v.notas || v.notas_estimadas);
                                 return (
-                                    <tr key={m.id} className="border-t border-slate-100 dark:border-slate-800">
+                                    <React.Fragment key={m.id}>
+                                    <tr className="border-t border-slate-100 dark:border-slate-800" data-modelo={m.id}>
                                         <td className="p-2"><Checkbox checked={!!sel} onCheckedChange={(x) => alternar(m, x === true)} aria-label={`Marcar ${m.nome}`} /></td>
-                                        <td className="p-2"><span className="font-medium text-slate-900 dark:text-white">{m.nome}</span>{m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}{(m.pais === 'BR' || m.moeda === 'BRL') && <span className="block text-xs text-emerald-700 dark:text-emerald-300">{[m.pais === 'BR' && 'tratamento declarado no Brasil', m.moeda === 'BRL' && 'preço em R$'].filter(Boolean).join(' · ')}</span>}</td>
+                                        <td className="p-2 min-w-[9rem]"><span className="font-medium text-slate-900 dark:text-white">{m.nome}</span>{m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}{(m.pais === 'BR' || m.moeda === 'BRL') && <span className="block text-xs text-emerald-700 dark:text-emerald-300">{[m.pais === 'BR' && 'tratamento declarado no Brasil', m.moeda === 'BRL' && 'preço em R$'].filter(Boolean).join(' · ')}</span>}</td>
                                         <td className="p-2 text-xs">{(m.capacidades || []).map((c) => CAPS[c] || c).join(', ')}</td>
                                         <td className="p-2 text-xs">{m.contexto ? `${Math.round(m.contexto / 1000)} mil` : ''}</td>
                                         {['entrada', 'saida', 'cache_leitura'].map((campo) => (
                                             <td key={campo} className="p-2">
                                                 {sel && !daPlataforma
-                                                    ? <Input type="number" min="0" step="0.01" className="h-8 w-24" value={v[campo] ?? ''} onChange={(e) => preco(m, campo, e.target.value)} aria-label={`Preço de ${campo === 'cache_leitura' ? 'entrada em cache' : campo} de ${m.nome}`} />
+                                                    ? <Input type="number" min="0" step="0.01" className="h-8 w-[4.75rem] px-2" value={v[campo] ?? ''} onChange={(e) => preco(m, campo, e.target.value)} aria-label={`Preço de ${campo === 'cache_leitura' ? 'entrada em cache' : campo} de ${m.nome}`} />
                                                     : <span className="text-xs">{v[campo] != null ? `US$ ${v[campo]}` : '—'}</span>}
                                             </td>
                                         ))}
+                                        <td className="p-2 whitespace-nowrap" data-nota={nota ? nota.valor : ''}>
+                                            {nota ? (
+                                                <span className="inline-flex flex-col items-start" title={nota.base ? USOS4.map((u) => `${USOS_NOTA.find((x) => x.id === u).rotulo}: ${nota.base[u]}`).join(' · ') : undefined}>
+                                                    <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${corNota(nota.valor)}`}>{num1(nota.valor)}</span>
+                                                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{nota.origem === 'medida' ? `medida (${nota.rodadas} rodada${nota.rodadas > 1 ? 's' : ''})` : nota.origem}</span>
+                                                    {podeAjustar && (
+                                                        <button type="button" className="text-[11px] text-indigo-700 underline dark:text-indigo-300" aria-expanded={ajustando === m.id} onClick={() => setAjustando(ajustando === m.id ? null : m.id)}>Ajustar</button>
+                                                    )}
+                                                </span>
+                                            ) : <span className="text-xs text-slate-400" title="Modelo que não gera texto (embedding, imagem, voz) não tem nota de uso.">—</span>}
+                                        </td>
+                                        <td className="p-2 text-xs whitespace-nowrap" data-cb={cb ?? ''}>
+                                            {cb != null ? <span className="font-semibold">{num1(cb)}</span> : <span className="text-slate-400" title={nota ? 'Sem preço: preencha a entrada e a saída.' : undefined}>—</span>}
+                                            {nota && v.entrada === 0 && v.saida === 0 && <span className="ml-1 text-emerald-700 dark:text-emerald-300">grátis</span>}
+                                        </td>
                                     </tr>
+                                    {ajustando === m.id && podeAjustar && (
+                                        <tr className="bg-indigo-50/60 dark:bg-indigo-950/30">
+                                            <td />
+                                            <td colSpan={8} className="p-2">
+                                                <fieldset className="flex flex-wrap items-end gap-3" id={`ajuste-${m.id}`}>
+                                                    <legend className="mb-1 text-xs text-slate-700 dark:text-slate-200">Nota do órgão para {m.nome} (1 a 10). Vale no lugar da estimada e da medida; grava ao salvar o catálogo.</legend>
+                                                    {USOS4.map((u) => (
+                                                        <label key={u} className="flex flex-col text-xs text-slate-700 dark:text-slate-200">
+                                                            {USOS_NOTA.find((x) => x.id === u).rotulo}
+                                                            <Input type="number" min="1" max="10" step="1" className="h-8 w-20" value={(v.notas || v.notas_estimadas)[u]} onChange={(e) => ajustarNota(m, u, e.target.value)} />
+                                                        </label>
+                                                    ))}
+                                                    {v.notas && <Button size="sm" variant="outline" onClick={() => voltarEstimada(m)}>Voltar à estimada</Button>}
+                                                </fieldset>
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </React.Fragment>
                                 );
                             })}
                         </tbody>
                     </table>
                 </div>
+            )}
+            {todos.length > 0 && (
+                <p className="text-xs text-slate-600 dark:text-slate-300" id="explica-nota">
+                    <strong>Nota</strong> (1 a 10): <em>estimada</em> pelo SIGO a partir do nome e do que o provedor informa (nível, tamanho, contexto, raciocínio, saída estruturada), como no Lexio: é ponto de partida, não ranking oficial;
+                    {' '}<em>medida</em>: média das rodadas da aba Avaliação com o modelo como redator (uso geral e redação);
+                    {' '}<em>ajustada</em>: a que o órgão gravou em "Ajustar" (modelo marcado). <strong>Custo-benefício</strong> (0 a 10): compara os modelos da lista pela nota ao quadrado dividida pelo custo típico; 10 é a melhor relação. Clique no título da coluna para ordenar.
+                </p>
             )}
             {[...marcados.values()].some((m) => !m.entrada && !m.saida) && (
                 <p className="text-xs text-amber-800 dark:text-amber-200">Modelo marcado sem preço conta como custo zero: o orçamento não o limita. Preencha o preço se ele for cobrado.</p>
