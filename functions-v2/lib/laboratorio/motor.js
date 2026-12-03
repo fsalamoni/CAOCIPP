@@ -282,7 +282,8 @@ async function provedorSimulado(db) {
         if (sistema.includes('REDATOR')) {
             const temFonte = pedido.includes('[1] ');
             const imagem = Array.isArray(ultima) && ultima.some((x) => x.type === 'image_url');
-            const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`;
+            const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`
+                + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
             return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
         }
         let texto;

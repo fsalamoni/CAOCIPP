@@ -412,6 +412,12 @@ Sequência de até 8 passos, cada um feito por um agente, em que a saída de um 
 ### Ferramenta de módulo (Laboratório)
 Consulta só de leitura que o assistente faz ao vivo num módulo do órgão (Processo Eletrônico, Consultas, calendário…), com o mesmo acesso que a pessoa tem na tela. É ligada no perfil; o resultado vira fonte que abre a tela.
 
+### Projeto (Laboratório)
+Grupo de conversas do assistente com instruções, documentos e coleções do acervo, registros dos módulos e membros. Não abre acesso: cada fonte vale só para quem já a vê.
+
+### Memória (Laboratório)
+Do órgão: fatos e preferências que o administrador registra e vão a toda resposta. Pessoal: preferências da pessoa, numa lista que ela vê e edita; só se guarda quando ela pede ("Lembre que…").
+
 ### Ação do assistente (Laboratório)
 Ato que o assistente faz num módulo quando a pessoa pede (atribuir, tramitar, redigir minuta, preencher campos…), pela mesma função do botão da tela. Exige a ação ligada no órgão, a pessoa marcada nela e a permissão da tela. Fica no histórico como "Fulano (pelo assistente)".
 

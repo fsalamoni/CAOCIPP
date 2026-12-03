@@ -23,6 +23,8 @@ import * as F from '../shared/labFerramentas';
 import { ABRIR_DO_MODULO, AvisoFerramenta, CtxFerramentas, consultarModulo, gruposAtivos } from './ferramentas';
 import * as L from '../shared/labAcoes';
 import { Proposta, desfazerProposta, executarProposta, lerConfigAcoes, membrosDo, prepararProposta, resumoProposta, unidadesDa } from './acoes';
+import * as PJ from '../shared/labProjetos';
+import { abrirRegistro, acoesProjetos, lembrar, lerMemoria, projetoDe } from './projetos';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -124,7 +126,11 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     };
     const fechar = async (status: string, extra: Record<string, unknown>) => {
         await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), ...extra });
-        await cRef.update({ status_turno: null, atualizada_em: FieldValue.serverTimestamp(), custo_brl: FieldValue.increment(+custo.toFixed(6)) });
+        await cRef.update({
+            status_turno: null, atualizada_em: FieldValue.serverTimestamp(), custo_brl: FieldValue.increment(+custo.toFixed(6)),
+            // Etapa 12: texto para "buscar nas conversas" (sem acento, minúsculo, até 30 mil caracteres).
+            ...(status === 'concluido' ? { texto_busca: PJ.textoBuscaCom(conv.texto_busca || '', String(turno.pergunta || ''), String(extra.resposta || '')) } : {}),
+        });
         return status;
     };
     const parou = async () => (await tRef.get()).data()?.parar === true;
@@ -148,6 +154,12 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         if (A.perguntaIdentidade(pergunta)) {
             await ev('entendimento', 'Pergunta sobre o próprio assistente: respondi pela identidade configurada, sem IA.');
             return await fechar('concluido', { resposta: A.respostaIdentidade(cfg.identidade), fontes: [] });
+        }
+        // Etapa 12: "lembre que…" vai à memória pessoal, sem IA (o aprendizado é só explícito e visível).
+        const lembrete = PJ.pedidoDeLembrar(pergunta);
+        if (lembrete) {
+            await ev('memoria', 'Pedido para guardar na sua memória: anotei sem chamar a IA.');
+            return await fechar('concluido', { resposta: await lembrar(db, orgId, uid, lembrete), fontes: [] });
         }
         if (!A.pronto(cfg)) {
             const m = 'O assistente ainda não foi configurado: falta escolher os modelos do orquestrador e do redator (Painel Administrativo › Laboratório › Assistente).';
@@ -252,21 +264,55 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 ? `Tela aberta: ${ctx.rotulo}. ${doRegistro.length} documento(s) dele no acervo entraram como fonte: ${fontes.map((f) => `[${f.n}] ${f.titulo}`).join('; ')}.`
                 : `Tela aberta: ${ctx.rotulo}. O registro não está no acervo (ou você não o vê por lá); só as ferramentas dos módulos, se ligadas no perfil, o leem ao vivo.`);
         }
+        // ---- Etapa 12: memória (órgão + pessoal) vai ao redator; o projeto da conversa dá instruções e fontes fixas.
+        const memoria = await lerMemoria(db, orgId, uid);
+        const blocoMem = PJ.blocoMemoria(memoria.orgao, memoria.pessoal);
+        if (blocoMem) await ev('memoria', `Memória considerada: ${memoria.orgao.length} item(ns) do órgão e ${memoria.pessoal.length} seu(s).`);
+        let projeto: { id: string; d: Record<string, any> } | null = null;
+        const leitoresProjeto: Array<ReturnType<typeof leitorDoAcervo>> = [];
+        if (conv.projeto) {
+            const r = await projetoDe(db, orgId, uid, conv.projeto);
+            if ('aviso' in r) await ev('aviso', r.aviso);
+            else {
+                projeto = r;
+                const pj = r.d;
+                if (pj.instrucoes) perguntaComTela = `${perguntaComTela}\n(Conversa do projeto «${pj.nome}». Instruções do projeto: ${pj.instrucoes})`;
+                let fixos: Array<{ id: string; d: Record<string, any> }> = [];
+                if (leitor && (pj.docs || []).length) {
+                    const snaps = await db.getAll(...pj.docs.map((id: string) => db.collection(COL_DOCS).doc(id)));
+                    const vivos = snaps.filter((x) => x.exists && x.data()!.organization_id === orgId && !x.data()!.excluido).map((x) => ({ id: x.id, d: x.data()! }));
+                    await leitor.conferirFontes(vivos);
+                    fixos = vivos.filter((x) => leitor.ve(x.id, x.d));
+                    for (const { id, d } of fixos) {
+                        if (vistas.has(`${id}:0`)) continue;
+                        vistas.add(`${id}:0`);
+                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(d.ementa?.assunto || d.descricao || d.inicio || '').slice(0, 1200), rotulo: d.fonte?.rotulo || null });
+                    }
+                }
+                if (leitor) for (const col of pj.colecoes || []) leitoresProjeto.push(leitorDoAcervo(db, orgId, vinculo!, eu, { colecao: col }));
+                const fora = (pj.docs || []).length - fixos.length;
+                await ev('projeto', `Projeto: ${pj.nome}.${fixos.length ? ` ${fixos.length} documento(s) fixo(s) entraram como fonte.` : ''}${leitoresProjeto.length ? ` As buscas olham primeiro ${leitoresProjeto.length} coleção(ões) do projeto.` : ''}${fora > 0 ? ` ${fora} documento(s) do projeto ficaram de fora (você não os vê ou o acervo está desligado).` : ''}`);
+            }
+        }
         await ev('entendimento', `Pedido recebido. Esforço: ${A.NOME_ESFORCO[esforcoId]} (até ${esf.iteracoes} passos e ${brl(esf.teto_brl)} na pesquisa).`);
 
         /** Busca híbrida com o acesso de quem pergunta; novas fontes entram numeradas. */
         const buscar = async (consulta: string, quem: string) => {
             if (!leitor || !podeBuscar) { buscas.push({ consulta, achou: 0 }); return 0; }
             await ev('busca', `${quem}: buscando "${consulta}".`);
-            let r: Awaited<ReturnType<typeof leitor.buscarHibrido>>;
-            try { r = await leitor.buscarHibrido(consulta); } catch (e) {
-                if (!(e instanceof InvalidoAcervo)) throw e;
-                buscas.push({ consulta, achou: 0 });
-                return 0;
+            // Etapa 12: as coleções do projeto vêm primeiro; depois o acervo todo (sempre com o acesso de quem pergunta).
+            const achados: Awaited<ReturnType<typeof leitor.buscarHibrido>>['itens'] = [];
+            for (const l of [...leitoresProjeto, leitor]) {
+                try {
+                    const r = await l.buscarHibrido(consulta);
+                    if (r.aviso && l === leitor) await ev('aviso', r.aviso);
+                    achados.push(...r.itens);
+                } catch (e) {
+                    if (!(e instanceof InvalidoAcervo)) throw e;
+                }
             }
-            if (r.aviso) await ev('aviso', r.aviso);
             let novas = 0;
-            for (const it of r.itens) {
+            for (const it of achados) {
                 if (novas >= esf.fontes) break;
                 const t = it.achado?.trecho;
                 const chave = `${it.id}:${t?.pag_ini || 0}`;
@@ -323,7 +369,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                     if (ag) return [ps.id, await rodarAgente(ag, instr, `ENTRADA: ${entrada}`)] as const;
                     await ev('agente', `Pipeline ${pl.nome}, ${ps.titulo}: ${ps.agente === 'redator' ? 'Redator' : 'Pesquisador'}.`);
                     const papel: A.Papel = ps.agente === 'pesquisador' ? 'pesquisador' : 'redator';
-                    const sistema = papel === 'redator' ? `${A.sistemaRedator(cfg.identidade)}\n\n${skillsEmUso.map(P.blocoSkill).join('\n\n')}`
+                    const sistema = papel === 'redator' ? [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill)].filter(Boolean).join('\n\n')
                         : 'Você é o PESQUISADOR. Extraia das fontes só o que a instrução pede, fiel ao original, citando [N] e a página. Até 400 palavras.';
                     const t = await chamar(papel, sistema, [{ role: 'user', content: `ENTRADA: ${entrada}\n\n${instr}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}` }], esf.max_tokens);
                     return [ps.id, t.trim()] as const;
@@ -394,6 +440,21 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         // Contexto da tela: com a ferramenta do módulo ligada, o registro é lido ao vivo (o acervo só tem o que a fonte interna pôs).
         if (ctx && F.OPERACAO.get(ABRIR_DO_MODULO[ctx.modulo] || '') && ops.some((o) => o.id === ABRIR_DO_MODULO[ctx.modulo])) {
             await consultar(ABRIR_DO_MODULO[ctx.modulo], { registro: ctx.id }, 'Tela aberta');
+        }
+        // Etapa 12: registros fixos do projeto, lidos ao vivo pela função da tela com o acesso de quem pergunta.
+        for (const r of (projeto?.d.registros || []) as PJ.RegistroProjeto[]) {
+            if (await parou()) break;
+            await ev('ferramenta', `Projeto: abrindo ${PJ.NOME_MODULO_REGISTRO[r.modulo]}, ${r.titulo}.`);
+            try {
+                const a = await abrirRegistro(ctxF, r, ativosMod);
+                const n = fontes.length + 1;
+                fontes.push({ n, doc_id: '', titulo: a.titulo, pag_ini: 0, pag_fim: 0, trecho: a.texto.slice(0, 2000), rotulo: null, link: a.link });
+                leituras[String(n)] = a.texto;
+                await ev('fonte', `[${n}] ${a.titulo}`);
+            } catch (e) {
+                if (!(e instanceof AvisoFerramenta)) throw e;
+                await ev('aviso', `Registro do projeto fora: ${r.titulo} (${e.message})`);
+            }
         }
 
         const comPerso = R.agentes.length + R.skills.length + R.pipelines.length > 0;
@@ -495,7 +556,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         await ev('redacao', fontes.length ? `Redator escrevendo com ${fontes.length} fonte(s).` : 'Redator escrevendo (sem fontes do acervo).');
         const conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}`;
         const pedidoFinal = (texto: string): Mensagem => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), ...skillsEmUso.map(P.blocoSkill),
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill),
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
         let resposta = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens)).trim();
@@ -708,9 +769,19 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             return { success: true };
         }
 
+        // ---- Etapa 12: projetos, memória e busca nas conversas (a memória do órgão é de quem configura).
+        const ctxProjetos = async () => ({
+            db, orgId, uid, nome, org, configurar,
+            restrito: p.action === 'projeto_salvar' && (await db.collection('labConfig').doc(orgId).get()).data()?.ferramentas?.restrito === true,
+            leitor: labDoOrgao(org).acervo.ativo ? leitorDoAcervo(db, orgId, vinculo, pessoaDe(uid, vinculo, nome), {}) : null,
+        });
+        if (p.action === 'memoria_orgao_obter' || p.action === 'memoria_orgao_salvar') return await acoesProjetos(await ctxProjetos(), p);
+
         // Daqui em diante: usar o assistente.
         const impedimento = motivo || motivoUso(org, vinculo);
         if (impedimento) throw new HttpsError(motivo ? 'failed-precondition' : 'permission-denied', impedimento);
+        const deProjetos = await acoesProjetos(await ctxProjetos(), p);
+        if (deProjetos !== undefined) return deProjetos;
 
         /** Conversa da pessoa (dona) no órgão. */
         const conversa = async (id: unknown) => {
@@ -719,22 +790,23 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             if (!s?.exists || s.data()?.organization_id !== orgId || s.data()?.uid !== uid) throw new HttpsError('not-found', 'Conversa não encontrada.');
             return { ref: s.ref, d: s.data()! };
         };
-        const nova = async (titulo: string) => {
+        const nova = async (titulo: string, projeto: string | null = null) => {
             const ref = convs.doc();
             await ref.set({
-                organization_id: orgId, uid, nome, titulo, fixada: false, anexos: [], turnos: 0, custo_brl: 0,
+                organization_id: orgId, uid, nome, titulo, fixada: false, anexos: [], turnos: 0, custo_brl: 0, projeto, texto_busca: '',
                 status_turno: null, turno_atual: null, criada_em: FieldValue.serverTimestamp(), atualizada_em: FieldValue.serverTimestamp(),
             });
             return { ref, d: { titulo, turnos: 0, anexos: [] as any[], status_turno: null } as Record<string, any> };
         };
 
         if (p.action === 'listar') {
-            const snap = await convs.where('organization_id', '==', orgId).where('uid', '==', uid).limit(300).get();
+            const snap = await convs.where('organization_id', '==', orgId).where('uid', '==', uid)
+                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto').limit(300).get();
             // ponytail: até 300 conversas por pessoa, ordenadas aqui; paginação quando alguém passar disso.
             return {
                 conversas: snap.docs.map((c) => ({
                     id: c.id, titulo: c.data().titulo, fixada: !!c.data().fixada, turnos: c.data().turnos || 0,
-                    status_turno: c.data().status_turno || null, atualizada_em: iso(c.data().atualizada_em),
+                    status_turno: c.data().status_turno || null, atualizada_em: iso(c.data().atualizada_em), projeto: c.data().projeto || null,
                     anexos: (c.data().anexos || []).map((a: any) => ({ id: a.id, nome: a.nome, mime: a.mime, tamanho: a.tamanho, imagem: !!a.imagem, caracteres: a.caracteres || 0 })),
                 })).sort((a, b) => Number(b.fixada) - Number(a.fixada) || String(b.atualizada_em).localeCompare(String(a.atualizada_em))),
             };
@@ -745,7 +817,13 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             if (!pergunta) throw new A.InvalidoAssistente('Escreva a pergunta.');
             if (pergunta.length > 8000) throw new A.InvalidoAssistente('Pergunta longa demais (até 8.000 caracteres). Anexe o texto como arquivo.');
             const esforco = (A.ESFORCOS as readonly string[]).includes(p.esforco) ? p.esforco : (await lerConfigAssistente(db, orgId)).esforco_padrao;
-            const c = p.conversa ? await conversa(p.conversa) : await nova(A.tituloDaPergunta(pergunta));
+            let projetoNovo: string | null = null;
+            if (!p.conversa && p.projeto) {
+                const r = await projetoDe(db, orgId, uid, p.projeto);
+                if ('aviso' in r) throw new A.InvalidoAssistente(r.aviso.replace(': a conversa seguiu sem ele', ''));
+                projetoNovo = r.id;
+            }
+            const c = p.conversa ? await conversa(p.conversa) : await nova(A.tituloDaPergunta(pergunta), projetoNovo);
             const turnoRef = c.ref.collection('turnos').doc();
             await db.runTransaction(async (tx) => {
                 const atual = (await tx.get(c.ref)).data()!;
@@ -944,7 +1022,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }

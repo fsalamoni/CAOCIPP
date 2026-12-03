@@ -733,6 +733,12 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 12 (projetos e memória):** `labProjetos` e `labMemoria` sem regra (só Functions). O projeto não amplia
+  acesso: documentos conferidos com `podeVer`/fonte interna de quem pergunta em cada turno; registros dos módulos abertos
+  pela função da tela com o `auth` de quem pergunta; ao salvar, só entra documento que quem salva vê e registro que a tela
+  abre para ela. Só a dona altera e exclui; só dona e membros usam (conferido no envio e em cada turno). Memória pessoal
+  só da própria pessoa; desligável pelo órgão; aprendizado só explícito ("Lembre que…", sem IA). Memória do órgão só com
+  `configure_laboratorio`, auditada. A lista de membros do projeto vai sem e-mails.
 - **Etapa 11 (ações nos módulos, D5):** três chaves: ação ligada (`labConfig.acoes`, só `configure_laboratorio`
   muda, auditado), atribuição da pessoa por uid ou unidade de lotação (nem o criador tem por padrão) e a função da
   própria tela (`secretariaProcesso`, `secretariaDocumento`, `updateProcess`, `updateExpediente`, `updateParceria`,
