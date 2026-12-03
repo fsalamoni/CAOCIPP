@@ -80,3 +80,13 @@ test('RIPD: resumo com transferências, retenção e pontos a completar, sem con
     assert.match(md, /90 dias/);
     assert.match(md, /completar/i);
 });
+
+test('RIPD: a análise preliminar só aparece quando há órgão concedido', () => {
+    const base = { gerado_em: 'x', situacao: 'piloto', inicio_piloto: null, disponivel: true, orgaos: [], plataforma: { provedores: [], irreversiveis: false } };
+    assert.ok(!/Análise preliminar/.test(O.ripdMarkdown(base)));
+    assert.match(O.ripdMarkdown({ ...base, apoio: [] }), /## 6\. Pontos a completar/);
+    const md = O.ripdMarkdown({ ...base, apoio: [{ nome: 'Promotoria Y', modulos: ['Consultas', 'Expedientes'], analises_mes: 4 }] });
+    assert.match(md, /## 6\. Análise preliminar do assistente \(função reservada\)/);
+    assert.match(md, /\| Promotoria Y \| Consultas, Expedientes \| 4 \|/);
+    assert.match(md, /## 7\. Pontos a completar/);
+});

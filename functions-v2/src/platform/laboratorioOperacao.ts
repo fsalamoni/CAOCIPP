@@ -7,7 +7,7 @@ import { DONO_PLATAFORMA, NOME_PAIS, NOME_RESIDENCIA, PROVEDORES, TRATAMENTO, re
 import { CONECTORES, NOME_CONECTOR } from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
 import * as G from '../shared/labGovernanca';
-import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
+import { MODULOS_APOIO, NOME_MODULO_APOIO, apoioConcedido, configApoio, resumoApoioMes } from '../shared/labApoio';
 import { dadosConformidade } from '../laboratorio/governanca';
 
 /**
@@ -136,12 +136,24 @@ async function ripd(db: Db) {
         };
     }));
     const aceites = orgaos.map((o) => o.aceite).filter(Boolean).sort() as string[];
+    // Análise preliminar: só os órgãos concedidos (o RIPD é do super-admin, que concede).
+    const concedidos = lista.filter((o) => apoioConcedido(platCfg.data()?.reservadas, o.id));
+    const meses = concedidos.length ? await db.getAll(...concedidos.map((o) => db.collection('labApoioMes').doc(`${o.id}_${mesAtual()}`))) : [];
+    const apoio = concedidos.map((o, i) => {
+        const c = configApoio(o.cfg.apoio);
+        return {
+            nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`,
+            modulos: MODULOS_APOIO.filter((m) => c.modulos[m].ligado).map((m) => NOME_MODULO_APOIO[m]),
+            analises_mes: resumoApoioMes(meses[i]?.data()).analises,
+        };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     const dados: O.DadosRipd = {
         gerado_em: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), situacao: p.situacao,
         inicio_piloto: aceites[0] ? new Date(aceites[0]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null,
         disponivel: flags.data()?.flags?.[FLAG_LABORATORIO] === true,
         orgaos: orgaos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => PROVEDORES[id]?.nome || id), irreversiveis: p.agir.irreversiveis_automaticas },
+        apoio,
     };
     return { markdown: O.ripdMarkdown(dados), orgaos: dados.orgaos.length };
 }

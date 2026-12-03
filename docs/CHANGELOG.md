@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 9 (acabamento)
+- No órgão concedido, o Guia do Laboratório ganha a parte da análise preliminar (com atalho para a configuração) e a
+  Central de Ajuda ganha o cartão dela; sem concessão, nada aparece.
+- O resumo para o RIPD da Operação ganha a seção da função reservada (finalidade, dados, guarda e órgãos concedidos).
+- Passeio de usabilidade com cada papel, no claro, no escuro e no celular. Ver `docs/ANALISE_PRELIMINAR.md`, seção 11.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 8 (Expedientes e Parcerias)
 - A função reservada liga também nos Expedientes e nas Parcerias (uma chave por módulo). Na ficha do registro, o bloco
   *Análise preliminar do assistente* pede, acompanha e mostra a análise; o assistente procura registros anteriores do

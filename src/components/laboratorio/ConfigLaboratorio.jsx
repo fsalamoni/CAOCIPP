@@ -251,7 +251,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         <div className="max-w-5xl space-y-3">
         <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm text-slate-600 dark:text-slate-300">As abas seguem a ordem da implantação: primeiro o módulo e a IA, depois cada parte.</p>
-            <GuiaLaboratorio className="ml-auto" onIr={mudarAba} />
+            <GuiaLaboratorio orgId={organization.id} className="ml-auto" onIr={mudarAba} />
         </div>
         <Tabs value={aba} onValueChange={mudarAba}>
             <TabsList className="flex h-auto flex-wrap justify-start">

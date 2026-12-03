@@ -125,6 +125,7 @@ function totais(linhas) {
     return t;
 }
 function ripdMarkdown(d) {
+    var _a, _b;
     const l = [];
     const sim = (b) => (b ? 'sim' : 'não');
     l.push('# Laboratório do SIGO: resumo para o Relatório de Impacto à Proteção de Dados (RIPD)', '');
@@ -164,7 +165,16 @@ function ripdMarkdown(d) {
         'Matriz de conformidade por órgão (OWASP Top 10 para LLM 2025, LGPD, supervisão humana), montada da configuração em vigor, em Governança e no relatório mensal.',
     ])
         l.push(`- ${c}`);
-    l.push('', '## 6. Pontos a completar pelo encarregado de dados', '');
+    if ((_a = d.apoio) === null || _a === void 0 ? void 0 : _a.length) {
+        l.push('', '## 6. Análise preliminar do assistente (função reservada)', '');
+        l.push('- **Finalidade:** preparar, a pedido de um membro, um trabalho inicial sobre um registro (consulta, expediente ou parceria): registros anteriores semelhantes, documentos do acervo e uma minuta preliminar para revisão humana. Nada é aprovado pela IA.');
+        l.push('- **Dados tratados:** a capa do registro, o contexto e as questões escritas por quem pede, os anexos escolhidos do próprio registro e o que do acervo o grupo que vê a análise pode ver. Registro restrito só com a confirmação expressa de quem pede (a análise fica restrita); "Não enviar à IA" nunca entra. Pseudonimização e tratamento no Brasil seguem a configuração do assistente do órgão.');
+        l.push('- **Guarda:** as versões da análise (pedido, pesquisa, minuta, conferência, custo) ficam no servidor, fechadas ao navegador, enquanto não forem apagadas; quem vê é o grupo do registro (ou todos os membros, se o órgão escolher). Cada pedido, conclusão, cancelamento e marcação fica na auditoria e no histórico do registro.');
+        l.push('', '| Órgão | Módulos ligados | Análises no mês |', '|---|---|---|');
+        for (const a of d.apoio)
+            l.push(`| ${a.nome.replace(/\|/g, '/')} | ${a.modulos.join(', ') || 'nenhum'} | ${a.analises_mes} |`);
+    }
+    l.push('', `## ${((_b = d.apoio) === null || _b === void 0 ? void 0 : _b.length) ? 7 : 6}. Pontos a completar pelo encarregado de dados`, '');
     l.push('- País de processamento e política de retenção de cada provedor contratado (conferir no contrato ou na página do provedor).');
     l.push('- Base legal e finalidade por órgão; avaliação de necessidade e proporcionalidade; riscos residuais e medidas adicionais.');
     return l.join('\n');
