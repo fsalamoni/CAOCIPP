@@ -5,6 +5,19 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 16: passeio de usabilidade e Guia do Laboratório
+- Passeio com cinco contas (criador, quem configura, quem usa, quem cura e quem só lê) em PC, PC no modo escuro e
+  celular, em todas as telas do Laboratório e no painel da plataforma: `scripts/e2e-usabilidade-laboratorio.mjs` confere
+  rolagem lateral, botões sem nome e erros no console, e tira as fotos.
+- *Guia do Laboratório* (`docs/GUIA_LABORATORIO.md`, o mesmo texto na tela): implantação passo a passo com *Abrir* em cada
+  aba, uso por papel, segurança e problemas comuns. Botão na página do módulo e na configuração.
+- Configuração do Laboratório: abas na ordem da implantação (módulo, provedor, modelos e orçamento primeiro) e aba aberta
+  guardada no endereço (`&aba=`).
+- Correções: a página de qualquer órgão rolava de lado no celular (cabeçalho); botões Voltar e Notificações sem nome para
+  leitor de tela; aviso no console do painel de Operação; o Agente na tela cobria a trilha na própria página do
+  Laboratório (agora não aparece lá); quem não usa o assistente abria numa tela que só dizia "sem atribuição" (agora abre
+  no acervo); abas do Laboratório e da Automação quebram linha no celular; a tabela de modelos não estoura a largura.
+
 ### 03/12/2026 — Laboratório, etapa 15: operação
 - Administração da plataforma › Laboratório › *Operação*: uso e custo por órgão e mês (chave do órgão e chave da
   plataforma, orçamentos, chamadas, pessoas, documentos, conversas, retenção), saúde dos modelos (24 h ou 7 dias),

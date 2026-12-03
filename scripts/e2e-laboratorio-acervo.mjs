@@ -240,7 +240,7 @@ try {
 
     // 15) Configuração do acervo no Painel Administrativo.
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
-    await page.getByRole('tab', { name: 'Acervo' }).click();
+    await page.getByRole('tab', { name: 'Acervo', exact: true }).click();
     await page.locator('#acervo-max-mb').waitFor();
     assert.equal(await page.locator('#acervo-max-mb').inputValue(), '10');
     await foto(page, 'config');

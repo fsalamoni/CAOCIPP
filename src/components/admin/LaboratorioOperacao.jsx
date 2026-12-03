@@ -164,11 +164,11 @@ export default function LaboratorioOperacao() {
                         <ul className="grid gap-2 md:grid-cols-2">
                             {saude.data.modelos.map((m) => (
                                 <li key={`${m.provedor}:${m.modelo}`} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                                    <p className="flex flex-wrap items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <span className="font-medium text-slate-900 dark:text-white">{m.modelo}</span>
                                         <span className="text-xs text-slate-500">{m.provedor_nome}</span>
                                         <Badge variant={COR_SAUDE[m.situacao]} className="ml-auto">{m.situacao_nome}</Badge>
-                                    </p>
+                                    </div>
                                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                                         {m.chamadas} chamada(s) · {m.erros} erro(s) ({Math.round(m.taxa_erro * 100)}%) · {m.ms_medio ? `${(m.ms_medio / 1000).toFixed(1)} s em média` : 'sem resposta'} · {m.orgaos} órgão(s)
                                     </p>

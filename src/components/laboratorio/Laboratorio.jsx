@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SeloPiloto, Situacao, useLabEstado } from './comum';
 import { MostrarAgenteEscondido } from './AgenteNaTela';
 import { useAuth } from '@/lib/FirebaseAuthContext';
+import GuiaLaboratorio from './GuiaLaboratorio';
 
 const Acervo = lazy(() => import('./Acervo'));
 const Assistente = lazy(() => import('./Assistente'));
@@ -27,7 +28,9 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     const [params] = useSearchParams();
     const conversaUrl = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('conversa') || '') ? params.get('conversa') : null;
     const podeConfigurar = hasOrgPermission(membership, 'configure_laboratorio');
-    const podeAutomacao = hasOrgPermission(membership, 'laboratorio_usar') || hasOrgPermission(membership, 'laboratorio_scripts');
+    // Quem não usa o assistente abre no acervo (não numa tela que só diz "sem atribuição").
+    const podeUsar = hasOrgPermission(membership, 'laboratorio_usar');
+    const podeAutomacao =hasOrgPermission(membership, 'laboratorio_usar') || hasOrgPermission(membership, 'laboratorio_scripts');
     // A aba é controlada: abrir uma conversa pelo endereço (?conversa=) volta ao Assistente.
     const [aba, setAba] = useState(null);
     useEffect(() => { if (conversaUrl) setAba('assistente'); }, [conversaUrl]);
@@ -60,8 +63,9 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
             <FlaskConical className="w-6 h-6 text-indigo-600 dark:text-indigo-300" aria-hidden />
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{nome}</h2>
             <SeloPiloto situacao={e.situacao} />
+            <GuiaLaboratorio className="ml-auto" onIr={podeConfigurar ? (abaConfig) => onGoToAdmin?.(abaConfig) : undefined} />
             {podeConfigurar && (
-                <Button variant="outline" size="sm" className="gap-1.5 ml-auto" onClick={onGoToAdmin}>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onGoToAdmin?.()}>
                     <Settings className="w-4 h-4" aria-hidden /> Configurar
                 </Button>
             )}
@@ -119,8 +123,8 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                 <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
             )}
             {acervoAberto || assistenteAberto ? (
-                <Tabs value={aba || (assistenteAberto ? 'assistente' : 'acervo')} onValueChange={setAba}>
-                    <TabsList>
+                <Tabs value={aba || (assistenteAberto && (podeUsar || !acervoAberto) ? 'assistente' : 'acervo')} onValueChange={setAba}>
+                    <TabsList className="h-auto max-w-full flex-wrap justify-start">
                         {assistenteAberto && <TabsTrigger value="assistente">Assistente</TabsTrigger>}
                         {acervoAberto && <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>}
                         {assistenteAberto && podeAutomacao && <TabsTrigger value="automacao">Automação</TabsTrigger>}

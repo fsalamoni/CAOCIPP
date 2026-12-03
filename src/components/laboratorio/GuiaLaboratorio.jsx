@@ -1,0 +1,137 @@
+import React, { useState } from 'react';
+import { Compass } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useBranding } from '@/lib/BrandingContext';
+
+// Guia do Laboratório: implantação, uso por papel e o que fazer quando algo não
+// funciona. Texto igual ao de docs/GUIA_LABORATORIO.md.
+
+/** Implantação, na ordem das abas da configuração: [aba, título, o que fazer]. */
+export const PASSOS_LABORATORIO = [
+    ['modulo', 'Ligar o módulo', 'Leia o termo, aceite e escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente). Desligar não apaga nada.'],
+    ['provedores', 'Provedor e chave', 'Cadastre a chave de um provedor de IA (custo na conta do órgão) e teste a conexão. Se a plataforma autorizou o órgão, a chave dela também aparece. Nenhum provedor é recomendado: escolha pelo contrato e pela política do órgão.'],
+    ['modelos', 'Modelos', 'Busque os modelos no provedor e marque os que o órgão usa, conferindo o preço. Para a busca por sentido, marque também um modelo de embedding.'],
+    ['orcamento', 'Orçamento', 'Defina o orçamento mensal em reais e, se quiser, limites por pessoa no mês e no dia. Sem orçamento nenhuma chamada de IA acontece. Avisos aos 50%, 80% e 100%.'],
+    ['acervo', 'Acervo', 'Tamanho máximo por arquivo, quem vê por padrão e dias na lixeira.'],
+    ['acervo_ia', 'IA do acervo', 'Modelos que leem imagens, classificam e resumem, a taxonomia do órgão, a análise automática (ou só sob pedido) e a busca por sentido.'],
+    ['fontes', 'Fontes internas (opcional)', 'Regras que põem no acervo processos e registros dos módulos, por vínculo: nada é copiado, e cada pessoa só vê o que já vê no módulo. Sigilo restrito só entra com marcação expressa.'],
+    ['assistente', 'Assistente', 'Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais.'],
+    ['perso', 'Agentes e skills (opcional)', 'Perfis prontos para tarefas do órgão (parecer, pesquisa, revisão). Copie da biblioteca da plataforma e ajuste.'],
+    ['acoes', 'Ações do assistente (opcional)', 'Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático.'],
+    ['memoria', 'Memória e retenção', 'O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas.'],
+    ['conectores', 'Conectores (opcional)', 'Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP, todos só de leitura.'],
+    ['automacao', 'Automação (opcional)', 'Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes.'],
+    ['agente', 'Agente na tela (opcional)', 'Aparência do personagem, balão e em que páginas ele aparece.'],
+    ['', 'Atribuições', 'Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver.'],
+];
+
+/** Seções de uso: [título, itens]. */
+export const SECOES_LABORATORIO = [
+    ['Antes de ligar', [
+        'Decida quem responde pelo módulo no órgão e quem terá cada atribuição.',
+        'Confira o contrato e a política de dados do provedor de IA: o conteúdo enviado sai do SIGO e pode ser tratado fora do Brasil.',
+        'Enquanto o módulo for piloto, prefira documentos sem dados pessoais sensíveis até o Relatório de Impacto à Proteção de Dados (RIPD) ser aprovado.',
+        'Estime o gasto: comece com um orçamento pequeno e acompanhe a aba Uso nas primeiras semanas.',
+    ]],
+    ['Para quem usa o assistente', [
+        'Abra Laboratório, Assistente. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).',
+        'Cada afirmação vem com citação [N]: clique para abrir o documento na página citada. O que não veio de fonte aparece como "(sem fonte)". Confira antes de usar.',
+        'A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.',
+        'Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.',
+        'Para o assistente agir (atribuir, preencher campos, redigir minuta), a ação precisa estar ligada e você precisa estar na lista dela. Em Perguntar antes, nada acontece sem a sua aprovação; o que é reversível tem Desfazer por 24 horas.',
+        'Suas conversas são só suas. Compartilhar dá a um colega leitura, desde que ele possa ver todas as fontes citadas. Apagar manda à lixeira.',
+        'O personagem do Agente na tela abre o assistente em qualquer página escolhida pelo órgão (Alt+L). Com um registro aberto, ele usa esse registro como contexto.',
+    ]],
+    ['Para quem envia e cura o acervo', [
+        'Envie um arquivo, vários ou um ZIP. O original fica intacto; o SIGO gera uma versão de leitura e o texto para busca.',
+        'Marque "não enviar à IA" no que não deve ir ao provedor. Escolha quem vê cada documento: todos do órgão, unidades ou pessoas.',
+        'Quem cura revisa a classificação, a ementa e os pontos relevantes que a IA sugeriu, organiza coleções e cuida da lixeira.',
+    ]],
+    ['Para quem cria scripts e automações', [
+        'Scripts são passos simples, sem código: abrir um endereço, extrair um trecho, montar o resultado; no PC, listar, ler, mover e renomear nas pastas autorizadas.',
+        'Você escreve e testa o rascunho; quem configura o Laboratório publica. Credenciais ficam no cofre e nunca vão à IA.',
+        'O Conector de PC só age nas pastas que a pessoa autorizou e pede aprovação no computador.',
+    ]],
+    ['Segurança e privacidade', [
+        'Nada usa IA sem provedor, chave, modelo e orçamento configurados. Se não está configurado, não existe.',
+        'Toda ação tem autoria: o histórico diz "Nome (pelo assistente)" ou "Nome (ação automática)".',
+        'O assistente só vê o que a pessoa que pergunta já vê. Sigilo restrito só vai à IA com marcação expressa.',
+        'Fontes internas são vínculos ao vivo: se o registro muda ou a pessoa perde o acesso, o acervo acompanha.',
+        'Parar tudo (no órgão ou na plataforma) suspende automações, scripts e o modo automático, sem apagar nada.',
+    ]],
+];
+
+/** Quando algo não funciona: [o que acontece, o que fazer]. */
+export const PROBLEMAS_LABORATORIO = [
+    ['Não vejo a aba do Laboratório', 'O módulo está desligado no órgão ou a plataforma não autorizou o órgão. Fale com quem configura o Laboratório.'],
+    ['Vejo o acervo, mas não o assistente', 'Falta a atribuição Usar o assistente (Painel Administrativo, Atribuições especiais).'],
+    ['"O orçamento do órgão para este mês acabou" ou "ainda não definiu o orçamento"', 'O orçamento do órgão (ou o seu limite pessoal) acabou ou não foi definido. Quem configura amplia em Orçamento; o mês vira no horário de Brasília.'],
+    ['"Configure o orquestrador e o redator"', 'Faltam os modelos do assistente. Quem configura escolhe em Assistente, entre os modelos marcados em Modelos.'],
+    ['A resposta não achou um documento que existe', 'O documento pode estar restrito, marcado "não enviar à IA" ou ainda sem texto (na fila de leitura). Tente palavras do próprio documento ou o esforço Profundo.'],
+    ['O assistente não fez a ação pedida', 'A ação está desligada, você não está na lista dela ou o módulo recusou (posse, fase, sigilo). A trilha diz qual.'],
+    ['Uma ação automática parou sozinha', 'Três falhas seguidas, teto da execução ou do mês, ou a responsável perdeu a atribuição. Veja o histórico e use Retomar.'],
+    ['O personagem sumiu', 'Você o escondeu: em Laboratório, Assistente, use Mostrar o agente. Alt+L abre o painel mesmo escondido.'],
+];
+
+function Parte({ titulo, children, aberta = false }) {
+    return (
+        <details open={aberta} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+            <summary className="cursor-pointer select-none px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">{titulo}</summary>
+            <div className="space-y-2 border-t border-slate-200 dark:border-slate-700 px-3 py-3 text-sm text-slate-700 dark:text-slate-200">{children}</div>
+        </details>
+    );
+}
+
+/** Botão que abre o guia. Com `onIr`, cada passo da implantação tem "Abrir", que leva à aba. */
+export default function GuiaLaboratorio({ onIr, className = '', variante = 'outline' }) {
+    const [aberto, setAberto] = useState(false);
+    const { nome } = useBranding().modulos.laboratorio;
+    const ir = (aba) => { setAberto(false); onIr?.(aba); };
+    return (
+        <>
+            <Button type="button" variant={variante} size="sm" className={`gap-1.5 ${className}`} onClick={() => setAberto(true)}>
+                <Compass className="w-4 h-4" aria-hidden /> Guia do {nome}
+            </Button>
+            <Dialog open={aberto} onOpenChange={setAberto}>
+                <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Guia do {nome}</DialogTitle>
+                        <DialogDescription>Como implantar, usar e resolver os problemas mais comuns. Os detalhes técnicos estão na documentação do módulo.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <Parte titulo="Implantação, passo a passo" aberta={!!onIr}>
+                            <ol className="space-y-2">
+                                {PASSOS_LABORATORIO.map(([aba, titulo, texto], i) => (
+                                    <li key={titulo} className="flex items-start gap-3">
+                                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100" aria-hidden>{i + 1}</span>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="font-medium text-slate-900 dark:text-white">{titulo}</div>
+                                            <p>{texto}</p>
+                                        </div>
+                                        {onIr && aba && <Button type="button" variant="ghost" size="sm" onClick={() => ir(aba)} aria-label={`Abrir a aba ${titulo}`}>Abrir</Button>}
+                                    </li>
+                                ))}
+                            </ol>
+                        </Parte>
+                        {SECOES_LABORATORIO.map(([titulo, itens]) => (
+                            <Parte key={titulo} titulo={titulo} aberta={!onIr && titulo === 'Para quem usa o assistente'}>
+                                <ul className="list-disc space-y-1.5 pl-5">{itens.map((t) => <li key={t}>{t}</li>)}</ul>
+                            </Parte>
+                        ))}
+                        <Parte titulo="Quando algo não funciona">
+                            <dl className="space-y-2">
+                                {PROBLEMAS_LABORATORIO.map(([p, r]) => (
+                                    <div key={p}>
+                                        <dt className="font-medium text-slate-900 dark:text-white">{p}</dt>
+                                        <dd>{r}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </Parte>
+                    </div>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}

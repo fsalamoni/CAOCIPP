@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { Loader2, ShieldCheck } from 'lucide-react';
@@ -24,6 +25,15 @@ import { ConfigMemoria } from './Projetos';
 import { ConfigRetencao } from './ConversasExtras';
 import { ConfigConectores } from './ConfigConectores';
 import { ConfigAutomacao } from './ConfigAutomacao';
+import GuiaLaboratorio from './GuiaLaboratorio';
+
+/** Abas na ordem da implantação (docs/GUIA_LABORATORIO.md). */
+export const ABAS_CONFIG = [
+    ['modulo', 'Módulo'], ['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'],
+    ['acervo', 'Acervo'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'],
+    ['assistente', 'Assistente'], ['perso', 'Agentes e skills'], ['acoes', 'Ações do assistente'], ['memoria', 'Memória e retenção'],
+    ['conectores', 'Conectores'], ['automacao', 'Automação'], ['agente', 'Agente na tela'], ['uso', 'Uso'],
+];
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
@@ -210,6 +220,14 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
     });
     const chamar = (action, extra) => labIA(organization.id, action, extra);
     const recarregar = () => ia.refetch();
+    // A aba fica no endereço (?aba=): voltar, recarregar ou mandar o link abre a mesma aba.
+    const [params, setParams] = useSearchParams();
+    const aba = ABAS_CONFIG.some(([v]) => v === params.get('aba')) ? params.get('aba') : 'modulo';
+    const mudarAba = (v) => {
+        const next = new URLSearchParams(params);
+        next.set('aba', v);
+        setParams(next, { replace: true });
+    };
     const conteudoIA = (filho) => {
         if (!ligado) return <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo na aba Módulo para configurar a IA.</p>;
         if (ia.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
@@ -222,23 +240,14 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         );
     };
     return (
-        <Tabs defaultValue="modulo" className="max-w-5xl">
+        <div className="max-w-5xl space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-slate-600 dark:text-slate-300">As abas seguem a ordem da implantação: primeiro o módulo e a IA, depois cada parte.</p>
+            <GuiaLaboratorio className="ml-auto" onIr={mudarAba} />
+        </div>
+        <Tabs value={aba} onValueChange={mudarAba}>
             <TabsList className="flex h-auto flex-wrap justify-start">
-                <TabsTrigger value="modulo">Módulo</TabsTrigger>
-                <TabsTrigger value="acervo">Acervo</TabsTrigger>
-                <TabsTrigger value="acervo_ia">IA do acervo</TabsTrigger>
-                <TabsTrigger value="fontes">Fontes internas</TabsTrigger>
-                <TabsTrigger value="assistente">Assistente</TabsTrigger>
-                <TabsTrigger value="perso">Agentes e skills</TabsTrigger>
-                <TabsTrigger value="acoes">Ações do assistente</TabsTrigger>
-                <TabsTrigger value="memoria">Memória e retenção</TabsTrigger>
-                <TabsTrigger value="conectores">Conectores</TabsTrigger>
-                <TabsTrigger value="automacao">Automação</TabsTrigger>
-                <TabsTrigger value="agente">Agente na tela</TabsTrigger>
-                <TabsTrigger value="provedores">Provedores e chaves</TabsTrigger>
-                <TabsTrigger value="modelos">Modelos</TabsTrigger>
-                <TabsTrigger value="orcamento">Orçamento</TabsTrigger>
-                <TabsTrigger value="uso">Uso</TabsTrigger>
+                {ABAS_CONFIG.map(([v, rotulo]) => <TabsTrigger key={v} value={v}>{rotulo}</TabsTrigger>)}
             </TabsList>
             <TabsContent value="modulo"><ModuloLaboratorio organization={organization} onOpenSection={onOpenSection} /></TabsContent>
             <TabsContent value="acervo">{acervoLigado ? <ConfigAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar o acervo.</p>}</TabsContent>
@@ -256,5 +265,6 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="orcamento">{conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="uso">{conteudoIA(() => <UsoIA chamar={chamar} />)}</TabsContent>
         </Tabs>
+        </div>
     );
 }

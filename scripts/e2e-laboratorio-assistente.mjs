@@ -246,6 +246,9 @@ try {
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    // Sem "Usar o assistente", abre no acervo; a aba Assistente explica o que falta.
+    await p3.getByRole('tab', { name: 'Acervo', exact: true, selected: true }).waitFor();
+    await p3.getByRole('tab', { name: 'Assistente', exact: true }).click();
     await p3.getByText(/Usar o assistente/).waitFor();
     await p3.screenshot({ path: `${SHOTS}/laboratorio-assistente-sem-permissao-celular.png`, fullPage: true });
     console.log('E2E Laboratório (etapa 7): ok');

@@ -383,6 +383,8 @@ export default function Help() {
               title="Quem usa"
               items={[
                 `A página ${nomeLaboratorio} aparece no menu do órgão quando está ligada, com o selo Piloto`,
+                `O botão Guia do ${nomeLaboratorio}, na página do módulo e na configuração, traz a implantação passo a passo, o uso de cada papel e o que fazer quando algo não funciona`,
+                "Quem não tem Usar o assistente abre a página direto no acervo",
                 "Usar o assistente, enviar ao acervo e curar o acervo são atribuições dadas em Atribuições especiais; elas não abrem o Painel Administrativo",
               ]}
             />
@@ -392,6 +394,7 @@ export default function Help() {
               items={[
                 `Painel Administrativo, ${nomeLaboratorio}: leia o termo, aceite e ligue. O aceite fica na auditoria`,
                 "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
+                "As abas da configuração seguem a ordem da implantação (módulo, provedor e chave, modelos, orçamento e depois cada parte); a aba aberta fica no endereço, para voltar ou mandar o link",
                 "Desligar esconde as telas e não apaga nada",
                 "Aba Acervo: tamanho máximo por arquivo, quem vê por padrão o que for enviado e quantos dias os documentos ficam na lixeira",
                 "Aba IA do acervo: escolha o leitor de imagens e o analista, ligue os pontos relevantes e a análise automática se precisar, e ajuste a taxonomia do órgão (um item por linha)",

@@ -93,7 +93,8 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
     // O contexto é o último registro aberto NESTA página: trocar de página limpa.
     useEffect(() => () => limparContextoTela(), [pagina]);
 
-    const aparece = !!agente && (agente.paginas === 'todas' || agente.paginas.includes(pagina));
+    // Na própria página do Laboratório o assistente já está aberto inteiro: o personagem não aparece (não cobre a trilha).
+    const aparece = !!agente && pagina !== 'laboratorio' && (agente.paginas === 'todas' || agente.paginas.includes(pagina));
 
     // Balão de saudação: sempre, uma vez por dia ou nunca.
     useEffect(() => {

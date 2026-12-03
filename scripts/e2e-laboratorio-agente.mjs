@@ -161,11 +161,18 @@ try {
     await painel.getByRole('button', { name: /tela cheia/ }).click();
     await page.waitForURL(/tab=laboratorio&conversa=/);
     await page.getByText(/Qual foi a resposta\?/).first().waitFor();
-    // Esconder e mostrar de novo.
+    // Na página do Laboratório o personagem não aparece (o assistente já está em tela cheia).
+    assert.equal(await personagem.count(), 0);
+    // Esconder numa página do órgão e mostrar de novo pelo Laboratório.
+    const voltar = page.url();
+    await page.goto(`${SITE}/Organization?id=org1&tab=processes`);
+    await personagem.waitFor();
     await page.keyboard.press('Alt+l');
     await painel.getByRole('button', { name: 'Esconder o personagem' }).click();
     await personagem.waitFor({ state: 'detached' });
+    await page.goto(voltar);
     await page.getByRole('button', { name: 'Mostrar o agente' }).click();
+    await page.goto(`${SITE}/Organization?id=org1&tab=processes`);
     await personagem.waitFor();
 
     // Configuração: prévia e páginas escolhidas.
