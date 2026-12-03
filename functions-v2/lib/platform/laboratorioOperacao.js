@@ -12,6 +12,7 @@ const labProvedores_1 = require("../shared/labProvedores");
 const labConectores_1 = require("../shared/labConectores");
 const O = require("../shared/labOperacao");
 const G = require("../shared/labGovernanca");
+const labApoio_1 = require("../shared/labApoio");
 const governanca_1 = require("../laboratorio/governanca");
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
 /** B3: país de tratamento para o RIPD (sede, declaração do modelo ou do servidor do órgão). */
@@ -52,11 +53,14 @@ async function operacao(db, mesPedido) {
     const autorizacoes = (((_a = plat.data()) === null || _a === void 0 ? void 0 : _a.autorizacoes) || {});
     const p = (0, laboratorio_1.mesclarPlataforma)(platCfg.data());
     const mensais = lista.length ? await db.getAll(...lista.map((o) => db.collection('labUsoMensal').doc(`${o.id}_${mes}`))) : [];
+    // Análise preliminar (função reservada): linha própria só nos órgãos concedidos.
+    const concedidos = lista.filter((o) => { var _a; return (0, labApoio_1.apoioConcedido)((_a = platCfg.data()) === null || _a === void 0 ? void 0 : _a.reservadas, o.id); });
+    const apoioMes = new Map(concedidos.length ? (await db.getAll(...concedidos.map((o) => db.collection('labApoioMes').doc(`${o.id}_${mes}`)))).map((s, i) => [concedidos[i].id, (0, labApoio_1.resumoApoioMes)(s.data())]) : []);
     const linhas = await Promise.all(lista.map(async (o, i) => {
         var _a, _b, _c, _d;
         const m = mensais[i].data() || {};
         const lab = (0, laboratorio_1.labDoOrgao)(o.org);
-        return Object.assign({ id: o.id, nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`, existe: !!o.org, autorizado: p.orgaos_modo === 'todos' || p.orgaos.includes(o.id), ligado: lab.ativo, partes: [lab.acervo.ativo && 'acervo', lab.assistente.ativo && 'assistente', lab.agente_tela.ativo && 'agente'].filter(Boolean), emergencia: ((_b = (_a = o.cfg.automacao) === null || _a === void 0 ? void 0 : _a.emergencia) === null || _b === void 0 ? void 0 : _b.ativa) === true, orcamento_brl: Number((_c = o.cfg.orcamento) === null || _c === void 0 ? void 0 : _c.mensal_brl) || 0, orcamento_plataforma_brl: Number((_d = autorizacoes[o.id]) === null || _d === void 0 ? void 0 : _d.orcamento_brl) || 0, gasto_orgao_brl: +(Number(m.orgao_brl) || 0).toFixed(2), gasto_plataforma_brl: +(Number(m.plataforma_brl) || 0).toFixed(2), chamadas: Number(m.chamadas) || 0, pessoas: Object.keys(m.pessoas || {}).length, retencao_dias: O.diasDeConversa(o.cfg.retencao) }, (await volumes(db, o.id)));
+        return Object.assign(Object.assign({ id: o.id, nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`, existe: !!o.org, autorizado: p.orgaos_modo === 'todos' || p.orgaos.includes(o.id), ligado: lab.ativo, partes: [lab.acervo.ativo && 'acervo', lab.assistente.ativo && 'assistente', lab.agente_tela.ativo && 'agente'].filter(Boolean), emergencia: ((_b = (_a = o.cfg.automacao) === null || _a === void 0 ? void 0 : _a.emergencia) === null || _b === void 0 ? void 0 : _b.ativa) === true, orcamento_brl: Number((_c = o.cfg.orcamento) === null || _c === void 0 ? void 0 : _c.mensal_brl) || 0, orcamento_plataforma_brl: Number((_d = autorizacoes[o.id]) === null || _d === void 0 ? void 0 : _d.orcamento_brl) || 0, gasto_orgao_brl: +(Number(m.orgao_brl) || 0).toFixed(2), gasto_plataforma_brl: +(Number(m.plataforma_brl) || 0).toFixed(2), chamadas: Number(m.chamadas) || 0, pessoas: Object.keys(m.pessoas || {}).length, retencao_dias: O.diasDeConversa(o.cfg.retencao) }, (apoioMes.has(o.id) ? { apoio: apoioMes.get(o.id) } : {})), (await volumes(db, o.id)));
     }));
     linhas.sort((a, b) => (b.gasto_orgao_brl + b.gasto_plataforma_brl) - (a.gasto_orgao_brl + a.gasto_plataforma_brl) || a.nome.localeCompare(b.nome, 'pt-BR'));
     const meses = [];

@@ -574,6 +574,11 @@ export function UsoIA({ chamar }) {
                     <p className="text-sm text-slate-700 dark:text-slate-200">
                         {dados.chamadas} chamada(s): {reais(dados.orgao_brl)} nas chaves do órgão e {reais(dados.plataforma_brl)} na chave da plataforma.
                     </p>
+                    {dados.apoio && (
+                        <p className="text-sm text-slate-700 dark:text-slate-200">
+                            Análise preliminar: {dados.apoio.analises} análise(s) concluída(s){dados.apoio.ensaios ? ` e ${dados.apoio.ensaios} de ensaio` : ''}, {reais(dados.apoio.custo_brl)} no mês (média de {reais(dados.apoio.custo_medio_brl)} por análise).
+                        </p>
+                    )}
                     {(() => {
                         // A1: o que o cache de prompt dos provedores economizou no mês.
                         const lidos = dados.linhas.reduce((t, l) => t + (l.tokens_cache_leitura || 0), 0);

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 7 (ensaio e qualidade)
+- Na configuração da função, *Ensaio com consultas já respondidas*: o assistente analisa até 5 consultas com parecer
+  aprovado sem ver esse parecer, e o juiz dá a nota comparando com ele. Nada aparece nas consultas.
+- Nas fichas das consultas semelhantes, *Pertinente* / *Não pertinente*. Linha "Análise preliminar" na aba *Uso* do
+  órgão e na *Operação* do super-admin (só nos órgãos concedidos). Ver
+  [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seção 9.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 6 (o resultado na consulta)
 - Na ficha da consulta, *Ver a análise* abre o resultado: minuta com as fontes ao lado (cada [N] acende a fonte),
   fichas das consultas semelhantes, outros documentos, questões, conferência, pedido e versões, com o andamento ao

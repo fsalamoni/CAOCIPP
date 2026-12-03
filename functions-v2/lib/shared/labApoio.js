@@ -7,6 +7,7 @@ exports.InvalidoApoio = exports.CONFIG_PADRAO = exports.LIMITES = exports.NOME_B
 exports.configApoio = configApoio;
 exports.configApoioLimpa = configApoioLimpa;
 exports.apoioConcedido = apoioConcedido;
+exports.resumoApoioMes = resumoApoioMes;
 exports.podePedir = podePedir;
 exports.diagnostico = diagnostico;
 /** Id da função reservada em platformConfig/laboratorio.reservadas. */
@@ -113,6 +114,13 @@ function apoioConcedido(reservadas, orgId) {
     var _a;
     const l = (_a = reservadas === null || reservadas === void 0 ? void 0 : reservadas[exports.RESERVADA_APOIO]) === null || _a === void 0 ? void 0 : _a.orgaos;
     return Array.isArray(l) && l.includes(orgId);
+}
+/** Linha "Análise preliminar" do uso do mês (labApoioMes): análises concluídas, ensaios, custo total e médio. */
+function resumoApoioMes(m) {
+    const analises = Number(m === null || m === void 0 ? void 0 : m.analises) || 0;
+    const ensaios = Number(m === null || m === void 0 ? void 0 : m.ensaios) || 0;
+    const custo_brl = +(Number(m === null || m === void 0 ? void 0 : m.custo_brl) || 0).toFixed(2);
+    return { analises, ensaios, custo_brl, custo_medio_brl: analises + ensaios ? +(custo_brl / (analises + ensaios)).toFixed(2) : 0 };
 }
 /** A pessoa pode pedir? (`unidades`: ids das unidades em que ela está lotada.) */
 function podePedir(c, uid, unidades) {

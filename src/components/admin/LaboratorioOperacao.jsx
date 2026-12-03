@@ -114,7 +114,14 @@ export default function LaboratorioOperacao() {
                                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                             {d.orgaos.map((o) => (
                                                 <tr key={o.id} className="text-slate-800 dark:text-slate-100">
-                                                    <th scope="row" className="px-3 py-2 text-left font-medium">{o.nome}</th>
+                                                    <th scope="row" className="px-3 py-2 text-left font-medium">
+                                                        {o.nome}
+                                                        {o.apoio && (
+                                                            <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                                                                Análise preliminar: {o.apoio.analises} análise(s){o.apoio.ensaios ? `, ${o.apoio.ensaios} de ensaio` : ''} · {reais(o.apoio.custo_brl)} (média {reais(o.apoio.custo_medio_brl)})
+                                                            </span>
+                                                        )}
+                                                    </th>
                                                     <td className="px-3 py-2">
                                                         <span className="flex flex-wrap gap-1">
                                                             {!o.existe ? <Badge variant="destructive">Órgão excluído</Badge> : o.ligado ? <Badge variant="secondary">Ligado</Badge> : <Badge variant="outline">Desligado</Badge>}
