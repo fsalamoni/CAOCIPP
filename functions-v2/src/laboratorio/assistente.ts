@@ -35,6 +35,7 @@ import { renderizarDocumento } from '../secretaria/pdfDocumento';
 import { docParaDocx } from '../secretaria/docxExportar';
 import * as XLSX from 'xlsx';
 import * as AV from '../shared/labAvaliacao';
+import * as SG from '../shared/labSeguranca';
 import { ACOES_AVALIACAO, acoesAvaliacao } from './avaliacao';
 
 /**
@@ -448,7 +449,12 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
         let usosCon = 0;
         const conectar = async (op: string, bruto: unknown, quem: string) => {
-            const a = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto as Record<string, any> : {};
+            let a = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto as Record<string, any> : {};
+            // A10 (LLM02): dados pessoais não saem do SIGO para web, páginas, GitHub ou MCP (o DataJud recebe só o número CNJ).
+            if (op !== 'datajud_processo') {
+                const m = SG.mascararArgs(a);
+                if (m.tipos.length) { a = m.valor as Record<string, any>; await ev('aviso', `Proteção de dados: tirei ${m.tipos.join(', ')} do que ia para fora do SIGO (${op}).`); }
+            }
             const desc = Object.entries(a).filter(([k]) => k !== 'args').map(([k, v]) => `${k}=${String(v).slice(0, 80)}`).join(', ');
             await ev('ferramenta', `${quem === 'Consulta ao módulo' ? 'Conector externo' : quem}: ${op}${desc ? ` (${desc})` : ''}.`);
             try {
@@ -497,6 +503,33 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const trava = minhasAcoes.length ? await (require('./automacoes') as typeof import('./automacoes')).motivoAgirParado(db, orgId) : null;
         if (trava?.motivo && (au || modo === 'automatico')) await ev('aviso', `${trava.motivo} Nada roda sozinho: as ações ficam como propostas.`);
         let itensAuto = 0;
+        // A10 (LLM01 e LLM06): conteúdo de fora do SIGO, ou com cara de ordem para a IA, deixa o turno "contaminado":
+        // daí em diante nenhuma ação roda sozinha (nem no modo automático, nem em ação automática); vira proposta.
+        const conferidas = new Set<string>();
+        let contaminado = '';
+        let avisouContaminado = false;
+        const conferirSeguranca = async () => {
+            for (const x of anexos) {
+                const k = `anexo:${x.n}`;
+                if (conferidas.has(k)) continue;
+                conferidas.add(k);
+                if (SG.suspeitaInjecao(x.texto)) {
+                    contaminado = 'texto com cara de ordem para a IA';
+                    await ev('aviso', `O anexo ${x.n} (${x.nome}) tem texto que parece uma ordem para a IA. Tratei como dado, sem segui-lo; confira a resposta.`);
+                }
+            }
+            for (const f of fontes) {
+                const t = leituras[String(f.n)] || f.trecho;
+                const k = `${f.n}:${t.length}`;
+                if (conferidas.has(k)) continue;
+                conferidas.add(k);
+                if (f.externa && !contaminado) contaminado = 'conteúdo de fora do SIGO';
+                if (SG.suspeitaInjecao(`${f.titulo}\n${t}`)) {
+                    contaminado = 'texto com cara de ordem para a IA';
+                    await ev('aviso', `A fonte [${f.n}] tem texto que parece uma ordem para a IA. Tratei como dado, sem segui-lo; confira a resposta.`);
+                }
+            }
+        };
         const propor = async (id: string, bruto: unknown) => {
             const acao = minhasAcoes.find((x) => x.id === id);
             if (!acao) { await ev('aviso', L.podeComandar(cfgAcoes, id, uid, minhasUnidades) || `A ação "${id}" não está disponível.`); return; }
@@ -516,7 +549,13 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                     if (!pr.itens.some((x) => x.situacao === 'pendente')) return;
                 }
                 const validos = pr.itens.filter((x) => x.situacao === 'pendente').length;
-                const sozinha = trava?.motivo ? false
+                await conferirSeguranca();
+                const sozinhaAntes = !trava?.motivo && (au ? !au.simular && U.rodaNaAutomacao(au.modo as U.ModoAuto, acao, trava?.irreversiveis === true) : L.rodaSozinha(cfgAcoes, acao.id, modo));
+                if (sozinhaAntes && contaminado && !avisouContaminado) {
+                    avisouContaminado = true;
+                    await ev('aviso', `Proteção contra injeção: entrou ${contaminado} nesta resposta, então as ações ficam como propostas para aprovação, sem rodar sozinhas.`);
+                }
+                const sozinha = trava?.motivo || contaminado ? false
                     : au ? !au.simular && U.rodaNaAutomacao(au.modo as U.ModoAuto, acao, trava?.irreversiveis === true)
                         : L.rodaSozinha(cfgAcoes, acao.id, modo);
                 if (sozinha) {
@@ -687,6 +726,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         };
         // A7: cache de respostas — só da mesma pessoa, com o mesmo pedido, histórico, memória, skills, fontes (texto lido
         // agora, com o acesso de hoje) e esforço. Imagens e ações automáticas ficam de fora.
+        await conferirSeguranca();
         const chaveCache = cfg.cache_respostas && !au && !imagens.length
             ? createHash('sha256').update(JSON.stringify([orgId, uid, sistemaRedator, historicoMsgs, conteudo, esforcoId, cfg.modelos.redator, cfg.modelos.simples, cfg.nota_minima])).digest('hex')
             : '';

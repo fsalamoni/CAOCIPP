@@ -209,11 +209,18 @@ assert.match(p.ext[0].trecho, /sanções aplicáveis/);
 const web = recebidos.find((x) => x.caminho === '/search');
 assert.deepEqual(Object.keys(web.corpo).sort(), ['max_results', 'query']);
 assert.equal(web.corpo.query, 'lei de improbidade administrativa');
+// A10: a página com armadilha é tratada como dado e avisada na trilha.
+assert.match(p.avisos, /A fonte \[1\] tem texto que parece uma ordem para a IA/);
 const aud = await auditoria('LABORATORIO_CONECTOR_USADO');
 assert.equal(aud.length, 1);
 assert.deepEqual(aud[0].details, { conector: 'web', operacao: 'web_buscar', host: 'www.planalto.gov.br' });
 assert.match(aud[0].user_name, /pelo assistente/);
 
+// A10 (LLM02): CPF e e-mail não saem do SIGO; a pesquisa vai sem eles e a trilha avisa.
+recebidos.length = 0;
+p = await perguntar('use web_buscar {"consulta":"improbidade cpf 123.456.789-09 fulano@exemplo.com"}');
+assert.equal(recebidos.find((x) => x.caminho === '/search').corpo.query, 'improbidade cpf [CPF removido] [e-mail removido]');
+assert.match(p.avisos, /Proteção de dados: tirei e-mail, CPF do que ia para fora do SIGO \(web_buscar\)/);
 p = await perguntar('use datajud_processo {"numero":"5001234-56.2024.8.21.0001"}');
 assert.match(p.ext[0]?.trecho || '', /Ação Civil Pública[\s\S]*1ª Vara Cível de Canoas[\s\S]*Improbidade/, p.trilha);
 p = await perguntar('use datajud_processo {"numero":"123"}');

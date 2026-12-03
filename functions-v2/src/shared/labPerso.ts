@@ -3,6 +3,7 @@
 // só entram por PR. Regras puras, testadas em test/labPerso.test.js.
 import type { Escolha } from './labAssistente';
 import { GRUPOS, NOME_GRUPO } from './labFerramentas';
+import { REGRA_DADOS } from './labSeguranca';
 
 export class InvalidoPerso extends Error {}
 
@@ -159,6 +160,7 @@ export function sistemaAgente(a: { nome: string; instrucoes: string }, skills: S
     return [
         `Você é o AGENTE «${a.nome}», chamado pelo orquestrador do assistente do órgão. Faça só a tarefa pedida, em português do Brasil.`,
         'Use as FONTES numeradas quando houver e cite [N]. Não invente fontes.',
+        REGRA_DADOS,
         `INSTRUÇÕES DO AGENTE:\n${a.instrucoes}`,
         ...skills.map(blocoSkill),
     ].join('\n\n');
