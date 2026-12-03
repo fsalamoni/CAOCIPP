@@ -23,7 +23,7 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 13. Conectores e artefatos: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ, leitura de páginas de domínios permitidos, GitHub e servidores MCP (só leitura); a resposta baixa em Word, PDF (com o timbre do órgão), planilha e Markdown; gráficos na resposta | **no ar** |
 | 14. Ações automáticas, scripts e Conector de PC: pedidos fixos ao assistente por agenda, por registro novo ou por botão, sob uma pessoa responsável, com simulação, tetos e pausa automática; scripts de web (com cofre de credenciais) e de PC com versões publicadas; programa no computador da pessoa que só mexe nas pastas autorizadas e pede aprovação; parada de emergência do órgão e da plataforma | **no ar** |
 | 15. Operação: painel do super-admin (uso e custo por órgão, saúde dos modelos, resumo para o RIPD, apagar dados de órgão desligado ou excluído), cotas e ocorrências do Laboratório, retenção das conversas por órgão, lixeira de conversas, compartilhamento só de leitura | **no ar** |
-| 16. Passeio de usabilidade e guias finais | ainda não existe |
+| 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -73,14 +73,18 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 
 ## 3. Telas
 
-- **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Assistente
-  ligado, abre na aba *Assistente* (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
+- **Página do Laboratório** (aba do órgão): nome do módulo, selo *Piloto* e o botão *Guia do Laboratório*
+  ([GUIA_LABORATORIO.md](GUIA_LABORATORIO.md); para quem configura, cada passo tem *Abrir*, que leva à aba da
+  configuração). Com o Assistente ligado, abre na aba *Assistente* (quem não tem *Usar o assistente* abre no acervo) (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
   e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
   *Implantação*. Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
-- **Painel Administrativo › Laboratório**, em abas:
+- **Painel Administrativo › Laboratório**, em abas na ordem da implantação (Módulo, Provedores e chaves, Modelos,
+  Orçamento, Acervo, IA do acervo, Fontes internas, Assistente, Agentes e skills, Ações do assistente, Memória e
+  retenção, Conectores, Automação, Agente na tela, Uso; `ABAS_CONFIG` em `ConfigLaboratorio.jsx`). A aba aberta fica no
+  endereço (`&aba=`), e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
@@ -525,7 +529,8 @@ dele pelo valor da redação e da crítica; até 300 conversas por pessoa na lis
 
 **Quando aparece:** Laboratório, Assistente e Agente na tela ligados no órgão, a pessoa com *Usar o assistente* e a
 página entre as escolhidas pelo administrador (todas, ou abas do órgão; o Processo Eletrônico é a aba
-`processo-eletronico`). Ligar ou desligar no Painel aparece sem recarregar a página.
+`processo-eletronico`). Nunca aparece na própria página do Laboratório, onde o assistente já está em tela cheia (o
+personagem cobria a trilha). Ligar ou desligar no Painel aparece sem recarregar a página.
 
 **Aparência** (Painel Administrativo › Laboratório › *Agente na tela*, com prévia ao vivo): formato (círculo, quadrado,
 gota ou livre, só a imagem), cor (contraste mínimo de 4,5:1 com o branco, conferido na tela e no servidor), tamanho

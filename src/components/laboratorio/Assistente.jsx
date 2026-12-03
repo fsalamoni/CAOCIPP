@@ -288,7 +288,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (estado.isError) return <ErroQuery q={estado} />;
     const e = estado.data;
     if (!e.disponivel) return <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>;
-    if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Membros).</AlertDescription></Alert>;
+    if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Atribuições especiais, área Laboratório).</AlertDescription></Alert>;
     const nomeIA = e.identidade.nome;
     const esforcoAtual = esforco || e.esforco_padrao;
     // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.

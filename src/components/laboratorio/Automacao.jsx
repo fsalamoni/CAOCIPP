@@ -556,7 +556,7 @@ export default function Automacao({ organization }) {
         <div className="space-y-4">
             {(e.parado || e.bloqueio) && <Alert><AlertDescription>{e.bloqueio || e.parado} Nada roda sozinho até isso mudar.</AlertDescription></Alert>}
             <Tabs defaultValue={e.pode.usar ? 'minhas' : 'scripts'}>
-                <TabsList className="flex h-auto flex-wrap justify-start">
+                <TabsList className="h-auto max-w-full flex-wrap justify-start">
                     {e.pode.usar && <TabsTrigger value="minhas">Ações automáticas</TabsTrigger>}
                     <TabsTrigger value="scripts">Scripts</TabsTrigger>
                     {e.pode.usar && <TabsTrigger value="pc">Meus computadores</TabsTrigger>}

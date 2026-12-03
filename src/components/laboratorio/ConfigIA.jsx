@@ -260,7 +260,7 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
             {daPlataforma && <p className="text-xs text-slate-500 dark:text-slate-400">Chave da plataforma: só os modelos que ela liberou, com o preço que ela definiu.</p>}
             {!todos.length && <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum modelo ainda. {daPlataforma ? 'A plataforma ainda não liberou modelos deste provedor.' : 'Busque no provedor ou cadastre à mão.'}</p>}
             {todos.length > 0 && (
-                <div className="max-h-[28rem] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
+                <div className="relative max-h-[28rem] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
                     <table className="w-full text-sm">
                         <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             <tr><th className="p-2 w-8"><span className="sr-only">Marcar</span></th><th className="p-2">Modelo</th><th className="p-2">Usa</th><th className="p-2">Contexto</th><th className="p-2">Entrada</th><th className="p-2">Saída</th></tr>
