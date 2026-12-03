@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioConversa = exports.COL_CONVERSAS = void 0;
+exports.laboratorioConversa = exports.COL_CACHE_RESPOSTAS = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
 exports.executarTurno = executarTurno;
@@ -106,7 +106,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -618,6 +618,9 @@ async function executarTurno(db, convId, turnoId, ate) {
             await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadasP.size}.`);
             return await fechar('concluido', { resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadasP.has(f.n) }))), plano });
         }
+        // A7: o orquestrador classifica o pedido ao finalizar (só quando há redator de pedidos simples).
+        const roteador = cfg.modelos.simples.length > 0;
+        let complexidade = null;
         for (let i = 1; i <= esf.iteracoes; i++) {
             if (await parou()) {
                 await ev('parado', 'Parado por você.');
@@ -634,7 +637,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
@@ -649,8 +652,10 @@ async function executarTurno(db, convId, turnoId, ate) {
                 break;
             }
             feitas.add(ass);
-            if (acao.acao === 'finalizar')
+            if (acao.acao === 'finalizar') {
+                complexidade = acao.complexidade || null;
                 break;
+            }
             if (acao.acao === 'plano') {
                 if (plano.length)
                     continue;
@@ -751,12 +756,30 @@ async function executarTurno(db, convId, turnoId, ate) {
             ultimaGravacao = Date.now();
             gravando = gravando.then(() => tRef.update({ parcial: parcial.slice(0, 60000) })).catch(() => undefined);
         };
-        let resposta = (await chamarCom(modelosDe('redator'), A.NOME_PAPEL.redator, 'assistente:redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens, false, aoVivo)).trim();
+        // A7: cache de respostas — só da mesma pessoa, com o mesmo pedido, histórico, memória, skills, fontes (texto lido
+        // agora, com o acesso de hoje) e esforço. Imagens e ações automáticas ficam de fora.
+        const chaveCache = cfg.cache_respostas && !au && !imagens.length
+            ? (0, crypto_1.createHash)('sha256').update(JSON.stringify([orgId, uid, sistemaRedator, historicoMsgs, conteudo, esforcoId, cfg.modelos.redator, cfg.modelos.simples, cfg.nota_minima])).digest('hex')
+            : '';
+        const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
+        const guardado = refCache ? (await refCache.get()).data() : undefined;
+        let resposta = '';
+        if (guardado && guardado.uid === uid && (((_j = (_h = guardado.expira_em) === null || _h === void 0 ? void 0 : _h.toMillis) === null || _j === void 0 ? void 0 : _j.call(_h)) || 0) > Date.now() && guardado.resposta) {
+            resposta = String(guardado.resposta);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_l = (_k = guardado.criado_em) === null || _k === void 0 ? void 0 : _k.toMillis) === null || _l === void 0 ? void 0 : _l.call(_k)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+        }
+        else {
+            // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.
+            const simples = roteador && complexidade === 'simples';
+            if (roteador)
+                await ev('roteador', simples ? 'Pedido simples: redigido pelo redator de pedidos simples.' : 'Pedido complexo: redigido pelo redator principal.');
+            resposta = (await chamarCom(simples ? [...cfg.modelos.simples, ...cfg.modelos.redator] : modelosDe('redator'), simples ? A.NOME_PAPEL.simples : A.NOME_PAPEL.redator, simples ? 'assistente:simples' : 'assistente:redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens, false, aoVivo)).trim();
+        }
         await gravando;
         if (!resposta)
             throw new ia_1.ErroIA('O modelo devolveu uma resposta vazia.', false);
         // ---- Crítico
-        if (esf.critico && !(await parou())) {
+        if (esf.critico && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta) && !(await parou())) {
             const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
             if (!nota)
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
@@ -770,6 +793,10 @@ async function executarTurno(db, convId, turnoId, ate) {
                     }
                 }
             }
+        }
+        if (refCache && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta)) {
+            await refCache.set({ organization_id: orgId, uid, resposta, criado_em: firestore_1.FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + CACHE_RESPOSTAS_MS) })
+                .catch((e) => console.error('laboratorio: cache de respostas', e));
         }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
@@ -785,6 +812,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         return fechar('erro', { erro: msg });
     }
 }
+/** A7: respostas guardadas por pessoa (só Functions; o TTL do Firestore apaga depois de `expira_em`). */
+exports.COL_CACHE_RESPOSTAS = 'labCacheRespostas';
+const CACHE_RESPOSTAS_MS = 24 * 3600000;
 /** Turnos largados: na fila sem quem rodasse (tela fechou antes) e rodando sem pulso (function interrompida). */
 async function retomarTurnos(db, ate) {
     var _a, _b, _c, _d;

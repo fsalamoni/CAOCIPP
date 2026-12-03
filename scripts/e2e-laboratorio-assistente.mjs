@@ -192,6 +192,38 @@ assert.ok((await cv('lixeira')).conversas.some((c) => c.id === convIdentidade));
 await cv('apagar_de_vez', { conversa: convIdentidade });
 assert.equal((await db.collection(`labConversas/${convIdentidade}/turnos`).get()).size, 0);
 
+// 9b) A7: roteador (pedido simples vai ao redator de pedidos simples) e cache de respostas (só a mesma pessoa, mesmo
+// pedido e mesmas fontes; a pesquisa roda, o redator não).
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-fora-do-ar'), M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], simples: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 7, cache_respostas: true,
+} });
+const redacoes = async () => (await db.collection('labUso').where('finalidade', 'in', ['assistente:redator', 'assistente:simples']).get()).size;
+let rr = await perguntar('O que é transporte escolar?', { esforco: 'medio' });
+assert.equal(rr.t.status, 'concluido', rr.t.erro);
+let evr = await eventos(rr.conversa, rr.turno);
+assert.ok(evr.some((x) => x.tipo === 'roteador' && /Pedido simples/.test(x.texto)));
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'assistente:simples').get()).size === 1);
+const primeira = rr.t.resposta;
+let antesRed = await redacoes();
+rr = await perguntar('O que é transporte escolar?', { esforco: 'medio' });
+evr = await eventos(rr.conversa, rr.turno);
+assert.ok(evr.some((x) => x.tipo === 'cache' && /Resposta reaproveitada/.test(x.texto)), 'pedido repetido reaproveitado');
+assert.equal(rr.t.resposta, primeira);
+assert.equal(await redacoes(), antesRed, 'o redator não foi chamado');
+assert.ok(evr.some((x) => x.tipo === 'busca'), 'a pesquisa rodou (fontes com o acesso de agora)');
+rr = await perguntar('O que é transporte escolar?', { esforco: 'profundo' });
+assert.ok(!(await eventos(rr.conversa, rr.turno)).some((x) => x.tipo === 'cache'), 'outro esforço: nova resposta');
+await como('usa@teste.dev');
+antesRed = await redacoes();
+rr = await perguntar('O que é transporte escolar?', { esforco: 'medio' });
+assert.ok(!(await eventos(rr.conversa, rr.turno)).some((x) => x.tipo === 'cache'), 'nunca entre pessoas');
+assert.equal(await redacoes(), antesRed + 1);
+await como('admin@teste.dev');
+rr = await perguntar('Compare os pareceres sobre transporte escolar', { esforco: 'medio' });
+assert.ok((await eventos(rr.conversa, rr.turno)).some((x) => x.tipo === 'roteador' && /Pedido complexo/.test(x.texto)));
+
 // 10) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -236,6 +268,8 @@ try {
     await page.locator('#asst-nome').waitFor();
     assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
     assert.equal(await page.locator('#asst-orquestrador-1').inputValue(), 'openai::gpt-4o-mini');
+    assert.equal(await page.locator('#asst-simples-0').inputValue(), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
+    assert.equal(await page.locator('#asst-cache').getAttribute('data-state'), 'checked');
     await foto(page, 'config');
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });

@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { gunzipSync, gzipSync } from 'zlib';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
@@ -564,6 +564,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             return await fechar('concluido', { resposta, fontes: fontes.map((f) => ({ ...f, usada: usadasP.has(f.n) })), plano });
         }
 
+        // A7: o orquestrador classifica o pedido ao finalizar (só quando há redator de pedidos simples).
+        const roteador = cfg.modelos.simples.length > 0;
+        let complexidade: 'simples' | 'complexa' | null = null;
         for (let i = 1; i <= esf.iteracoes; i++) {
             if (await parou()) { await ev('parado', 'Parado por você.'); return await fechar('parado', { fontes }); }
             if (custo >= esf.teto_brl) { await ev('aviso', `O teto de custo do esforço (${brl(esf.teto_brl)}) foi atingido: fechei a pesquisa com o que já havia.`); break; }
@@ -575,7 +578,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             });
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
@@ -583,7 +586,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             const ass = A.assinaturaAcao(acao);
             if (feitas.has(ass)) { await ev('aviso', 'O mesmo passo se repetiu: segui para a resposta.'); break; }
             feitas.add(ass);
-            if (acao.acao === 'finalizar') break;
+            if (acao.acao === 'finalizar') { complexidade = acao.complexidade || null; break; }
             if (acao.acao === 'plano') {
                 if (plano.length) continue;
                 plano = acao.passos.map((texto) => ({ texto, feito: false }));
@@ -660,12 +663,28 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             ultimaGravacao = Date.now();
             gravando = gravando.then(() => tRef.update({ parcial: parcial.slice(0, 60_000) })).catch(() => undefined);
         };
-        let resposta = (await chamarCom(modelosDe('redator'), A.NOME_PAPEL.redator, 'assistente:redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens, false, aoVivo)).trim();
+        // A7: cache de respostas — só da mesma pessoa, com o mesmo pedido, histórico, memória, skills, fontes (texto lido
+        // agora, com o acesso de hoje) e esforço. Imagens e ações automáticas ficam de fora.
+        const chaveCache = cfg.cache_respostas && !au && !imagens.length
+            ? createHash('sha256').update(JSON.stringify([orgId, uid, sistemaRedator, historicoMsgs, conteudo, esforcoId, cfg.modelos.redator, cfg.modelos.simples, cfg.nota_minima])).digest('hex')
+            : '';
+        const refCache = chaveCache ? db.collection(COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
+        const guardado = refCache ? (await refCache.get()).data() : undefined;
+        let resposta = '';
+        if (guardado && guardado.uid === uid && (guardado.expira_em?.toMillis?.() || 0) > Date.now() && guardado.resposta) {
+            resposta = String(guardado.resposta);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (guardado.criado_em?.toMillis?.() || Date.now())) / 60_000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+        } else {
+            // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.
+            const simples = roteador && complexidade === 'simples';
+            if (roteador) await ev('roteador', simples ? 'Pedido simples: redigido pelo redator de pedidos simples.' : 'Pedido complexo: redigido pelo redator principal.');
+            resposta = (await chamarCom(simples ? [...cfg.modelos.simples, ...cfg.modelos.redator] : modelosDe('redator'), simples ? A.NOME_PAPEL.simples : A.NOME_PAPEL.redator, simples ? 'assistente:simples' : 'assistente:redator', sistemaRedator, [...historicoMsgs, pedidoFinal(conteudo)], esf.max_tokens, false, aoVivo)).trim();
+        }
         await gravando;
         if (!resposta) throw new ErroIA('O modelo devolveu uma resposta vazia.', false);
 
         // ---- Crítico
-        if (esf.critico && !(await parou())) {
+        if (esf.critico && !guardado?.resposta && !(await parou())) {
             const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
             if (!nota) await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else {
@@ -679,6 +698,10 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             }
         }
 
+        if (refCache && !guardado?.resposta) {
+            await refCache.set({ organization_id: orgId, uid, resposta, criado_em: FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + CACHE_RESPOSTAS_MS) })
+                .catch((e) => console.error('laboratorio: cache de respostas', e));
+        }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
         return await fechar('concluido', { resposta, fontes: fontes.map((f) => ({ ...f, usada: usadas.has(f.n) })), plano });
@@ -691,6 +714,10 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         return fechar('erro', { erro: msg });
     }
 }
+
+/** A7: respostas guardadas por pessoa (só Functions; o TTL do Firestore apaga depois de `expira_em`). */
+export const COL_CACHE_RESPOSTAS = 'labCacheRespostas';
+const CACHE_RESPOSTAS_MS = 24 * 3_600_000;
 
 /** Turnos largados: na fila sem quem rodasse (tela fechou antes) e rodando sem pulso (function interrompida). */
 export async function retomarTurnos(db: Db, ate: number): Promise<void> {

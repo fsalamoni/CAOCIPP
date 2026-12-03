@@ -27,7 +27,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
 (seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10); A6, compactação de conversas
-longas e memória com sugestões para aprovar, **no ar** (seção 6.15). As demais ainda não existem.
+longas e memória com sugestões para aprovar, **no ar** (seção 6.15); A7, roteador de modelos e cache de respostas,
+**no ar** (seção 6.10). As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -140,6 +141,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
+| `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
 | `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
@@ -579,10 +581,12 @@ for membro ativo. **Quem configura:** *Configurar o Laboratório*, em Painel Adm
   instruções gerais e limites de escopo. "Quem é você?" (e variações) é respondida pela identidade, **sem IA**.
 - **Modelos por papel**, do catálogo do órgão, cada um com principal e até duas reservas: *orquestrador* e *redator*
   (obrigatórios: sem eles a tela avisa e não envia), *pesquisador do acervo* (resume páginas longas; sem ele, o texto
-  vai cortado ao redator) e *crítico* (sem ele, usa os do orquestrador).
+  vai cortado ao redator), *redator de pedidos simples* (A7, opcional: liga o roteador) e *crítico* (sem ele, usa os do
+  orquestrador).
 - **Esforço** (Rápido, Médio, Profundo, Pesquisa profunda): passos do orquestrador, teto em reais da pesquisa, fontes por
   busca, tamanho da resposta e crítico ligado. Padrão: 2/4/6/10 passos, R$ 0,50/1,50/4/10, crítico só nos dois últimos.
   Nota mínima do crítico (padrão 7).
+- **Reaproveitar a resposta de um pedido repetido** (A7, desligado por padrão): ver *Cache de respostas* abaixo.
 
 **Como um turno roda.** *Enviar* grava o turno na fila e a tela chama *rodar* em seguida (até 9 minutos no servidor).
 Fechar a aba não para o turno; se nem *rodar* chegou, a rotina `laboratorioFilaAcervo` roda o turno parado na fila há
@@ -600,6 +604,18 @@ conversa. *Parar* grava o pedido, que o laço confere a cada passo.
    imagem no modelo dele (senão a trilha avisa).
 5. **Crítico** (conforme o esforço): nota de 0 a 10; abaixo da mínima, o redator reescreve uma vez com as observações.
 
+**Roteador de modelos (aprimoramento A7):** com *redator de pedidos simples* escolhido, o orquestrador, ao finalizar,
+marca o pedido como `simples` (definição, dado pontual, pedido de uma parte) ou `complexa` (na dúvida, complexa). O
+simples vai a esse modelo (finalidade `assistente:simples`), com o redator principal como reserva; o complexo vai ao
+redator principal. Se o crítico reprovar, a reescrita é sempre do redator principal. A trilha mostra a escolha. Sem o
+modelo, nada muda (o orquestrador nem classifica).
+
+**Cache de respostas (aprimoramento A7):** ligado, a resposta fica guardada 24 horas em `labCacheRespostas` (chave
+SHA-256 de órgão, pessoa, instruções do redator com memória e skills, histórico, pedido, fontes com o texto lido no turno,
+esforço, modelos e nota mínima). A mesma pessoa, com tudo igual, recebe a resposta guardada: a pesquisa roda de novo
+(com o acesso de agora), o redator e o crítico não. A trilha avisa e diz como obter outra versão (mudar o pedido ou o
+esforço). Nunca entre pessoas; imagens anexadas e ações automáticas ficam fora. O TTL do Firestore apaga o vencido.
+
 **Reserva de modelo (fallback):** erro temporário do provedor (fora do ar, limite de requisições, demora) troca para o
 próximo modelo do papel e a trilha diz qual; recusa por orçamento, bloqueio ou chave nunca troca. Toda chamada passa
 por `executarIA` (orçamento do mês, uso por pessoa, avisos) com a finalidade `assistente:<papel>`.
@@ -610,12 +626,14 @@ ao centro (saudação e sugestões na conversa nova, esforço por pergunta, anex
 custo e chave de cada chamada). Respostas com citações clicáveis que abrem o documento do acervo **na página**; lista de
 fontes (citadas e só consultadas), copiar, útil/não útil, custo. Exportar baixa a conversa em Markdown com fontes e trilha.
 
-**Limites conhecidos:** sem texto saindo aos poucos (a resposta aparece inteira; a trilha mostra o andamento); a busca do
+**Limites conhecidos:** a resposta ao vivo chegou com o A3 (seção 5.9); a busca do
 assistente é só no acervo (módulos chegam na etapa 10); anexos não vão ao acervo pela conversa (o envio ao acervo pelo
 assistente chega com as ações, etapa 11); exportar só em Markdown (PDF e DOCX com os artefatos, etapa 13); apagar
 conversa apaga de vez (lixeira e retenção chegam na etapa 15); o protocolo do orquestrador é JSON em texto, sem a
 chamada de ferramentas nativa dos provedores; o teto de custo é conferido entre chamadas, então um turno pode passar
-dele pelo valor da redação e da crítica; até 300 conversas por pessoa na lista.
+dele pelo valor da redação e da crítica; até 300 conversas por pessoa na lista. A7: o roteador só classifica quando o
+orquestrador finaliza (se a pesquisa acaba por passos, teto ou tempo, vai ao redator principal); o cache não serve
+pedidos parecidos, só iguais, e o pipeline não usa roteador nem cache.
 
 ### 6.11 Agente na tela (etapa 8)
 

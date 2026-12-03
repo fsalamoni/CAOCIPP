@@ -751,6 +751,12 @@
     ],
     "fieldOverrides": [
         {
+            "collectionGroup": "labCacheRespostas",
+            "fieldPath": "expira_em",
+            "ttl": true,
+            "indexes": []
+        },
+        {
             "collectionGroup": "secLimites",
             "fieldPath": "expira_em",
             "ttl": true,

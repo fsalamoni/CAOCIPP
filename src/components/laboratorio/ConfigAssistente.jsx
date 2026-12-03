@@ -16,6 +16,7 @@ const ROTULO = 'block text-sm font-medium text-slate-900 dark:text-white';
 const PAPEIS = [
     { id: 'orquestrador', nome: 'Orquestrador', texto: 'Entende o pedido, planeja e decide cada passo. Obrigatório. Sugestão: modelo equilibrado.' },
     { id: 'redator', nome: 'Redator', texto: 'Escreve a resposta com as citações. Obrigatório. Sugestão: equilibrado ou premium.' },
+    { id: 'simples', nome: 'Redator de pedidos simples', texto: 'Liga o roteador: o orquestrador marca cada pedido como simples ou complexo, e os simples (definição, dado pontual) vão a este modelo; o redator principal fica de reserva e reescreve se o crítico reprovar. Vazio, tudo vai ao redator. Sugestão: rápido.' },
     { id: 'pesquisador', nome: 'Pesquisador do acervo', texto: 'Resume as páginas longas que o orquestrador manda ler. Sem modelo, o texto vai cortado ao redator. Sugestão: rápido.' },
     { id: 'critico', nome: 'Crítico', texto: 'Confere fidelidade às fontes nos esforços com crítico. Sem modelo, usa os do orquestrador.' },
 ];
@@ -37,8 +38,8 @@ export function ConfigAssistente({ organization }) {
     const v = form || {
         ...cfg.identidade,
         sugestoes: cfg.identidade.sugestoes.join('\n'),
-        modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave(cfg.modelos[p.id][i]))])),
-        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima,
+        modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave((cfg.modelos[p.id] || [])[i]))])),
+        esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas,
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
     const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
@@ -51,7 +52,7 @@ export function ConfigAssistente({ organization }) {
                     identidade: { nome: v.nome, descricao: v.descricao, saudacao: v.saudacao, sugestoes: v.sugestoes.split('\n'), tom: v.tom, instrucoes: v.instrucoes, limites: v.limites },
                     modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
                     esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
-                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima),
+                    esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas,
                 },
             });
             setForm(null);
@@ -134,6 +135,10 @@ export function ConfigAssistente({ organization }) {
                         <Input type="number" min={0} max={10} className="mt-1" value={v.nota_minima} onChange={(e) => set('nota_minima', e.target.value)} />
                     </label>
                 </div>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Checkbox id="asst-cache" className="mt-0.5" checked={!!v.cache_respostas} onCheckedChange={(x) => set('cache_respostas', !!x)} />
+                    <span>Reaproveitar a resposta de um pedido repetido (até 24 horas)<span className="block text-xs text-slate-500 dark:text-slate-400">Só para a mesma pessoa, com o mesmo pedido, a mesma conversa até ali e as mesmas fontes (lidas de novo, com o acesso de agora). A pesquisa roda; o redator não é chamado. A trilha avisa quando a resposta foi reaproveitada.</span></span>
+                </label>
             </section>
 
             <div className="flex gap-2">
