@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 12: projetos e memória
+- Assistente: botão *Projetos* (instruções, documentos e coleções do acervo, processos e PGEAs dos módulos, membros) e
+  seletor *Projeto* na conversa; cada fonte continua com o acesso de quem pergunta.
+- *Sua memória*: lista visível e editável das preferências da pessoa; "Lembre que…" guarda sem chamar a IA.
+- Painel Administrativo › Laboratório › Memória: memória do órgão e liga/desliga da memória pessoal.
+- Busca no texto das conversas e filtro por projeto.
+- Banco: `labProjetos`, `labMemoria`, `labConfig.memoria`, `projeto` e `texto_busca` na conversa. Nenhuma regra nova
+  (as coleções novas ficam fechadas ao navegador), nenhuma migração.
+
 ### 03/12/2026 — Laboratório, etapa 11: o assistente age nos módulos
 - Painel Administrativo › Laboratório › Ações do assistente: por ação, ligar, permitir no modo automático e marcar quem
   pode comandar (pessoas ou unidades). Tudo começa desligado.

@@ -198,6 +198,9 @@ ou lê o Firestore com a regra da tela; o resultado vira fonte do turno com `lin
 Ações nos módulos: catálogo e regras puras em `shared/labAcoes.ts`; `laboratorio/acoes.ts` monta a proposta (prévia) e
 executa/desfaz chamando as callables das telas por `.run()` com o `auth` de quem comandou e o nome "(pelo assistente)";
 as propostas ficam em `labConversas/{c}/turnos/{t}.propostas`, decididas pelas ações `acao_*` de `laboratorioConversa`.
+Projetos e memória: regras puras em `shared/labProjetos.ts`; `laboratorio/projetos.ts` atende as ações de projetos, memória e
+busca de `laboratorioConversa` e dá ao turno a memória (bloco do redator) e o projeto (instruções, documentos fixos,
+leitores do acervo por coleção, registros lidos pela tela).
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

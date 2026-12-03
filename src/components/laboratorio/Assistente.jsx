@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
-    Bot, Check, Circle, Copy, Download, Eye, FileText, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
+    Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
     Plus, Send, Square, ThumbsDown, ThumbsUp, Trash2, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
@@ -25,6 +25,7 @@ import { prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, labConversa, mimeAcervo } from '@/services/laboratorioService';
 import { DocumentoDialog } from './Acervo';
 import Propostas from './Propostas';
+import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -187,6 +188,10 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [modo, setModo] = useState('perguntar');
     const [ocupado, setOcupado] = useState('');
     const [filtro, setFiltro] = useState('');
+    const [filtroServidor, setFiltroServidor] = useState('');
+    const [projetoFiltro, setProjetoFiltro] = useState('');
+    const [projetoNovo, setProjetoNovo] = useState('');
+    const [janela, setJanela] = useState('');
     const [renomear, setRenomear] = useState(null);
     const [apagar, setApagar] = useState(null);
     const [fonteAberta, setFonteAberta] = useState(null);
@@ -198,6 +203,11 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const turnos = useAoVivo(sel ? ['labConversas', sel, 'turnos'] : null, 'criado_em');
     const acervo = useQuery({ queryKey: ['lab-acervo-estado', orgId], queryFn: () => labAcervo(orgId, 'estado'), enabled: !!fonteAberta, retry: false });
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-conversas', orgId] });
+    // Etapa 12: projetos (seletor e filtro) e busca no texto das conversas (no servidor, a partir de 3 letras).
+    const usa = !!estado.data?.disponivel && !!estado.data?.pode?.usar;
+    const projetos = useProjetos(orgId, usa);
+    useEffect(() => { const t = setTimeout(() => setFiltroServidor(filtro.trim().length >= 3 ? filtro.trim() : ''), 400); return () => clearTimeout(t); }, [filtro]);
+    const busca = useQuery({ queryKey: ['lab-conversas-busca', orgId, filtroServidor], queryFn: () => labConversa(orgId, 'conversas_buscar', { q: filtroServidor }), enabled: usa && !!filtroServidor, retry: false, staleTime: 30_000 });
 
     // Quando um turno termina, a lista (situação, ordem) se atualiza.
     const ultimo = turnos.itens[turnos.itens.length - 1];
@@ -208,7 +218,15 @@ export default function Assistente({ organization, compacto = false, conversaIni
 
     const conversas = lista.data?.conversas || [];
     const atual = conversas.find((c) => c.id === sel) || null;
-    const visiveis = useMemo(() => conversas.filter((c) => !filtro.trim() || c.titulo.toLowerCase().includes(filtro.trim().toLowerCase())), [conversas, filtro]);
+    const visiveis = useMemo(() => {
+        const achadas = new Set(busca.data?.ids || []);
+        const f = filtro.trim().toLowerCase();
+        return conversas
+            .filter((c) => !projetoFiltro || (projetoFiltro === '-' ? !c.projeto : c.projeto === projetoFiltro))
+            .filter((c) => !f || c.titulo.toLowerCase().includes(f) || achadas.has(c.id));
+    }, [conversas, filtro, busca.data, projetoFiltro]);
+    const listaProjetos = projetos.data?.projetos || [];
+    const nomeProjeto = (id) => listaProjetos.find((p) => p.id === id)?.nome;
 
     if (estado.isLoading) return <div role="status" className="flex items-center gap-2 py-6 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
     if (estado.isError) return <ErroQuery q={estado} />;
@@ -223,13 +241,19 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const pipelinesDoPerfil = e.pipelines?.[perfilAtual] || [];
     const pipelineAtual = pipelinesDoPerfil.some((x) => x.id === pipeline) ? pipeline : '';
     const turnoTrilha = turnos.itens.find((t) => t.id === trilhaDe) || ultimo || null;
+    // Projeto da conversa nova: o escolhido no seletor ou, sem escolha, o do filtro da lista.
+    const projetoDaNova = projetoNovo === '-' ? '' : [projetoNovo, projetoFiltro].find((x) => x && x !== '-' && listaProjetos.some((p) => p.id === x)) || '';
+    const mudarProjeto = async (id) => {
+        if (!sel) { setProjetoNovo(id || '-'); return; }
+        try { await labConversa(orgId, 'conversa_projeto', { conversa: sel, projeto: id || null }); await recarregar(); toast.success(id ? `Conversa no projeto ${nomeProjeto(id)}.` : 'Conversa sem projeto.'); } catch (err) { toast.error(err?.message || 'Não foi possível mudar o projeto.'); }
+    };
 
     const enviar = async (pergunta) => {
         const q = String(pergunta || '').trim();
         if (!q || ocupado || ultimoAtivo) return;
         setOcupado('enviar');
         try {
-            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
+            const r = await labConversa(orgId, 'enviar', { conversa: sel, pergunta: q, esforco: esforcoAtual, ...(!sel && projetoDaNova ? { projeto: projetoDaNova } : {}), ...(perfilAtual ? { perfil: perfilAtual } : {}), ...(pipelineAtual ? { pipeline: pipelineAtual } : {}), ...(e.acoes?.length ? { modo } : {}), ...(contexto ? { contexto: { modulo: contexto.modulo, id: contexto.id, rotulo: contexto.rotulo } } : {}) });
             setTexto('');
             setSel(r.conversa);
             setTrilhaDe(r.turno);
@@ -281,12 +305,25 @@ export default function Assistente({ organization, compacto = false, conversaIni
             <div className={compacto ? 'flex min-h-0 flex-1 flex-col' : `grid gap-3 lg:h-[72vh] ${trilhaAberta ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
                 {/* Conversas */}
                 {!compacto && <nav aria-label="Conversas" className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-                    <Button className="gap-1.5" onClick={() => { setSel(null); setTrilhaDe(null); }}><Plus className="h-4 w-4" aria-hidden /> Nova conversa</Button>
-                    <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" />
+                    <Button className="gap-1.5" onClick={() => { setSel(null); setTrilhaDe(null); setProjetoNovo(''); }}><Plus className="h-4 w-4" aria-hidden /> Nova conversa</Button>
+                    <div className="grid grid-cols-2 gap-1.5">
+                        <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('projetos')}><FolderKanban className="h-4 w-4" aria-hidden /> Projetos</Button>
+                        <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('memoria')}><Brain className="h-4 w-4" aria-hidden /> Sua memória</Button>
+                    </div>
+                    <Input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Buscar no texto das conversas" aria-label="Buscar no texto das conversas" />
+                    {listaProjetos.length > 0 && (
+                        <select id="assistente-filtro-projeto" aria-label="Filtrar por projeto" className={`${SEL} py-1.5`} value={projetoFiltro} onChange={(ev) => setProjetoFiltro(ev.target.value)}>
+                            <option value="">Todas as conversas</option>
+                            <option value="-">Sem projeto</option>
+                            {listaProjetos.map((p) => <option key={p.id} value={p.id}>Projeto: {p.nome}</option>)}
+                        </select>
+                    )}
+                    {busca.isFetching && <p role="status" className="text-xs text-slate-500 dark:text-slate-400">Buscando no texto…</p>}
                     <ul className="min-h-0 max-h-60 flex-1 space-y-1 overflow-y-auto lg:max-h-none">
                         {lista.isLoading && <li role="status" className="text-sm text-slate-500">Carregando…</li>}
                         {lista.isError && <li><ErroQuery q={lista} /></li>}
                         {lista.isSuccess && !conversas.length && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa ainda.</li>}
+                        {lista.isSuccess && conversas.length > 0 && !visiveis.length && !busca.isFetching && <li className="text-sm text-slate-500 dark:text-slate-400">Nenhuma conversa com esse filtro.</li>}
                         {visiveis.map((c) => (
                             <li key={c.id} className={`group flex items-center gap-1 rounded-md ${c.id === sel ? 'bg-indigo-50 dark:bg-indigo-950' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
                                 <button type="button" className="min-w-0 flex-1 px-2 py-1.5 text-left" aria-current={c.id === sel ? 'true' : undefined} onClick={() => { setSel(c.id); setTrilhaDe(null); }}>
@@ -295,7 +332,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                         <span className="truncate">{c.titulo}</span>
                                         {ATIVOS.includes(c.status_turno) && <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Respondendo" />}
                                     </span>
-                                    <span className="block text-xs text-slate-500 dark:text-slate-400">{quando(c.atualizada_em)}</span>
+                                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{quando(c.atualizada_em)}{c.projeto && nomeProjeto(c.projeto) ? ` · ${nomeProjeto(c.projeto)}` : ''}</span>
                                 </button>
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Ações da conversa ${c.titulo}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
@@ -382,6 +419,14 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     {e.esforcos.map((x) => <option key={x.id} value={x.id}>{x.nome} (até {reais(x.teto_brl)})</option>)}
                                 </select>
                             </label>
+                            {listaProjetos.length > 0 && (
+                                <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Projeto
+                                    <select id="assistente-projeto" className={`${SEL} w-auto max-w-[12rem]`} disabled={ultimoAtivo} value={sel ? (atual?.projeto || '') : projetoDaNova} onChange={(ev) => mudarProjeto(ev.target.value)}>
+                                        <option value="">Nenhum</option>
+                                        {listaProjetos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                                    </select>
+                                </label>
+                            )}
                             {perfis.length > 1 && (
                                 <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Perfil
                                     <select id="assistente-perfil" className={`${SEL} w-auto`} value={perfilAtual} onChange={(ev) => { setPerfil(ev.target.value); setPipeline(''); }} title={perfis.find((f) => f.id === perfilAtual)?.descricao}>
@@ -425,6 +470,9 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <ProjetosDialog orgId={orgId} aberto={janela === 'projetos'} fechar={() => setJanela('')} />
+            <MemoriaDialog orgId={orgId} aberto={janela === 'memoria'} fechar={() => setJanela('')} />
 
             <AlertDialog open={!!apagar} onOpenChange={(o) => !o && setApagar(null)}>
                 <AlertDialogContent>

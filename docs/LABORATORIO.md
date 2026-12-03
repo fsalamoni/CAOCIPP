@@ -19,7 +19,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 9. Agentes, skills, pipelines e perfis do órgão; biblioteca da plataforma para copiar; pacote para outro órgão | **no ar** |
 | 10. Ferramentas de leitura nos módulos: o assistente consulta ao vivo Processo Eletrônico, Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, calendário, estrutura e modelos, com o mesmo acesso da pessoa | **no ar** |
 | 11. O assistente age nos módulos (D5): catálogo de ações, três chaves, modos Perguntar antes / Planejar / Automático, prévia em tabela e lote, desfazer por 24 horas, minutas, auditoria "pelo assistente" | **no ar** |
-| 12 em diante: projetos e memória, conectores, automações | ainda não existem |
+| 12. Projetos e memória: projetos com instruções, documentos e coleções do acervo, registros dos módulos e membros; memória do órgão e pessoal ("Lembre que…"), busca no texto das conversas e filtro por projeto | **no ar** |
+| 13 em diante: conectores e artefatos, automações, painel da plataforma | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -70,7 +71,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 ## 3. Telas
 
 - **Página do Laboratório** (aba do órgão): nome do módulo e selo *Piloto*. Com o Assistente
-  ligado, abre na aba *Assistente* (seção 6.10); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
+  ligado, abre na aba *Assistente* (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
+  e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
   *Implantação*. Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
@@ -81,6 +83,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
   - *Agentes e skills*: perfis, agentes, skills e pipelines do órgão, cópia da biblioteca da plataforma e pacote (seção 6.12), e *Ferramentas dos módulos* (sigilo restrito, seção 6.13).
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
+  - *Memória*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -101,7 +104,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
@@ -126,7 +129,10 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
 | `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
-| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual` | **a dona** (regra; membro ativo) |
+| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca) | **a dona** (regra; membro ativo) |
+| `labProjetos/{id}` | projeto: órgão, `dono`, nome, descrição, instruções, `docs` (acervo), `colecoes`, `registros` (módulo, referência, título, link), `membros` | só Functions |
+| `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data) | só Functions |
+| `labConfig/{orgId}.memoria` | `orgao` (itens da memória do órgão), `pessoal` (memória pessoal ligada), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.agente_tela` | formato, cor, tamanho, canto, animação, balão (texto, quando), páginas, imagens (WebP em data URL, até 256 px), quem salvou | só Functions (vai à tela pelo `estado`) |
 | `labConfig/{orgId}.acoes` | `itens` (por ação: `ligada`, `automatico`, `pessoas`, `unidades`), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.ferramentas` | `restrito` (as ferramentas dos módulos leem registros de sigilo restrito), quem salvou, quando | só Functions |
@@ -167,7 +173,9 @@ e2e `scripts/e2e-laboratorio-perso.mjs` (etapa 9). Ferramentas dos módulos: reg
 (`functions-v2/test/labFerramentas.test.js`), servidor em `functions-v2/src/laboratorio/ferramentas.ts`, e2e
 `scripts/e2e-laboratorio-ferramentas.mjs` (etapa 10). Ações: regras em `functions-v2/src/shared/labAcoes.ts` (`functions-v2/test/labAcoes.test.js`),
 servidor em `functions-v2/src/laboratorio/acoes.ts`, telas em `src/components/laboratorio/ConfigAcoes.jsx` e `Propostas.jsx`, e2e
-`scripts/e2e-laboratorio-acoes.mjs` (etapa 11).
+`scripts/e2e-laboratorio-acoes.mjs` (etapa 11). Projetos e memória: regras em `functions-v2/src/shared/labProjetos.ts`
+(`functions-v2/test/labProjetos.test.js`), servidor em `functions-v2/src/laboratorio/projetos.ts`, telas em
+`src/components/laboratorio/Projetos.jsx`, e2e `scripts/e2e-laboratorio-projetos.mjs` (etapa 12).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -635,6 +643,43 @@ assistente explica como fazer na tela.
 prazo ainda não estão no catálogo (só pela tela); a prévia dos quadros mostra o valor do momento em que foi preparada
 (se alguém mudar antes da aprovação, o desfazer volta ao valor da prévia); no Processo Eletrônico a versão do processo
 vai junto e a tela recusa se ele andou nesse meio-tempo; campos personalizados dos quadros não entram.
+
+### 6.15 Projetos e memória (etapa 12)
+
+**Projetos** (botão *Projetos* acima da lista de conversas). Um projeto agrupa conversas com:
+- **instruções** (até 4.000 caracteres), que valem em toda conversa do projeto, para todos os membros;
+- **documentos fixos do acervo** (até 20), que entram como fonte em toda resposta;
+- **coleções do acervo** (até 3), onde as buscas do assistente olham primeiro, antes do acervo todo;
+- **registros dos módulos** (até 10: processo do Processo Eletrônico ou PGEA de Consultas, Expedientes e Parcerias), lidos
+  ao vivo em cada resposta pela mesma função da tela (como as ferramentas da seção 6.13), sem cópia;
+- **membros** (pessoas do órgão), que podem abrir conversas no projeto.
+
+**O projeto não abre acesso a nada:** cada fonte é conferida com o acesso de quem pergunta, em cada resposta. Documento que a
+pessoa não vê fica de fora (a trilha diz quantos); registro que a tela recusa vira aviso. Ao salvar, quem cria só põe
+documentos que vê (o restrito é recusado) e registros que a tela abre para ela; documentos que ela deixou de ver continuam no
+projeto para quem os vê. Só quem criou altera e exclui; o membro pode sair. Cada conversa continua de quem a abriu: os
+membros não veem as conversas uns dos outros (compartilhar conversa fica para depois). Excluir o projeto ou sair dele tira o
+projeto das conversas, que continuam. Escolha do projeto: seletor *Projeto* ao lado do esforço (na conversa nova, ou para
+mudar a conversa aberta); a lista filtra por projeto. Criar, salvar e excluir são auditados (`LABORATORIO_PROJETO_SALVO`,
+`LABORATORIO_PROJETO_EXCLUIDO`).
+
+**Memória do órgão** (*Painel Administrativo › Laboratório › Memória*, só quem configura; até 50 itens de 500 caracteres):
+fatos e preferências que vão ao redator em toda resposta (ex.: "Nossas peças citam o STJ antes do STF"). Auditada
+(`LABORATORIO_MEMORIA_SALVA`). O texto vai ao provedor de IA: não guarde dado pessoal nem sigiloso.
+
+**Memória pessoal** (botão *Sua memória*; até 50 itens): preferências da pessoa, que vão ao redator só nas respostas dela.
+Nada fica oculto: a lista mostra tudo, e a pessoa corrige ou apaga quando quiser. O assistente só aprende quando a pessoa
+pede: um pedido que começa com "Lembre que…", "Lembre-se de que…", "Memorize…" ou "Anote:…" (e não termina com "?") é
+guardado como está, **sem chamar a IA**, e a resposta diz o que foi anotado. O órgão pode desligar a memória pessoal na
+mesma aba: desligada, nada pessoal vai à IA e nada se guarda.
+
+**Buscar nas conversas:** a caixa acima da lista procura no título e, a partir de 3 letras, no texto das perguntas e
+respostas (sem acento, todas as palavras). Conversas de antes da etapa 12 têm o texto montado na primeira busca (até 30
+por busca).
+
+**Limites conhecidos:** compartilhar conversa com colega e a lixeira de conversas ficam para depois (retenção na etapa 15);
+o projeto só guarda o número do registro do módulo, e o título mostrado é o do dia em que foi salvo; a busca no texto
+guarda os últimos 30 mil caracteres de cada conversa; até 300 conversas por pessoa na lista e na busca.
 
 ## 7. Piloto
 
