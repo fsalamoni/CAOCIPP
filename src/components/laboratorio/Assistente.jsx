@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
-    Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
+    BookMarked, Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
     Plus, Send, Share2, ShieldCheck, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
@@ -110,7 +110,49 @@ function BaixarResposta({ orgId, conversa, turno }) {
     );
 }
 
-function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo, responder }) {
+/** E6: guarda a resposta (revista pela pessoa) como tese no acervo, na coleção "Teses". */
+function TeseDialog({ orgId, turno, onClose }) {
+    const [titulo, setTitulo] = useState('');
+    const [texto, setTexto] = useState(turno.resposta || '');
+    const [salvando, setSalvando] = useState(false);
+    const qc = useQueryClient();
+    const guardar = async () => {
+        setSalvando(true);
+        try {
+            const fontes = [...new Set((turno.fontes || []).map((f) => f.doc_id).filter(Boolean))].slice(0, 30);
+            const r = await labAcervo(orgId, 'tese_guardar', { titulo, texto, fontes });
+            if (r.duplicados?.length) toast.info(`Esta tese já está no acervo: "${r.duplicados[0].existente.titulo}"${r.duplicados[0].existente.na_lixeira ? ' (na lixeira)' : ''}.`);
+            else toast.success(r.tese?.restrita ? 'Tese guardada com acesso restrito (você e quem cura o acervo), porque a resposta usou documento restrito. O acesso pode ser mudado no Acervo.' : 'Tese guardada no Acervo, coleção Teses.');
+            qc.invalidateQueries({ queryKey: ['lab-acervo'] });
+            onClose();
+        } catch (e) { toast.error(e?.message || 'Não foi possível guardar a tese'); } finally { setSalvando(false); }
+    };
+    return (
+        <Dialog open onOpenChange={(o) => !o && !salvando && onClose()}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Guardar como tese</DialogTitle>
+                    <DialogDescription>A tese vira um documento do Acervo, na coleção Teses. O assistente passa a encontrá-la e citá-la em pedidos parecidos, para quem tem acesso.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3">
+                    <label className="block text-sm font-medium text-slate-900 dark:text-white">Título
+                        <Input id="tese-titulo" className="mt-1" value={titulo} maxLength={200} placeholder="Ex.: Aditivo acima de 25% exige nova licitação" onChange={(e) => setTitulo(e.target.value)} />
+                    </label>
+                    <label className="block text-sm font-medium text-slate-900 dark:text-white">Texto da tese
+                        <Textarea id="tese-texto" className="mt-1" rows={12} value={texto} maxLength={12000} onChange={(e) => setTexto(e.target.value)} />
+                        <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">Deixe só o entendimento que vale para outros casos: enunciado, fundamento, quando se aplica e quando não. Tire nomes, números de processo e dados do caso. Confira o texto: resposta de IA pode errar. {texto.length.toLocaleString('pt-BR')} de 12.000 caracteres.</span>
+                    </label>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose} disabled={salvando}>Cancelar</Button>
+                    <Button id="tese-guardar" onClick={guardar} disabled={salvando || titulo.trim().length < 5 || texto.trim().length < 40}>{salvando && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}Guardar tese</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo, responder, guardarTese }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
     const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
@@ -182,6 +224,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                                 <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => navigator.clipboard.writeText(t.resposta || '').then(() => toast.success('Resposta copiada.'))}><Copy className="h-3.5 w-3.5" aria-hidden /> Copiar</Button>
                                 {!leitura && <>
                                     <BaixarResposta orgId={orgId} conversa={conversa} turno={t.id} />
+                                    {guardarTese && !t.esclarecimento && !t.fora_escopo && <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" data-guardar-tese onClick={() => guardarTese(t)}><BookMarked className="h-3.5 w-3.5" aria-hidden /> Guardar tese</Button>}
                                     <Button size="sm" variant={t.avaliacao?.util === true ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Útil" aria-pressed={t.avaliacao?.util === true} onClick={() => avaliar(t, true)}><ThumbsUp className="h-3.5 w-3.5" /></Button>
                                     <Button size="sm" variant={t.avaliacao?.util === false ? 'secondary' : 'ghost'} className="h-7 px-2" aria-label="Não útil" aria-pressed={t.avaliacao?.util === false} onClick={() => avaliar(t, false)}><ThumbsDown className="h-3.5 w-3.5" /></Button>
                                 </>}
@@ -287,6 +330,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-conversas', orgId] });
     // Etapa 12: projetos (seletor e filtro) e busca no texto das conversas (no servidor, a partir de 3 letras).
     const usa = !!estado.data?.disponivel && !!estado.data?.pode?.usar;
+    const [teseDe, setTeseDe] = useState(null);
     const projetos = useProjetos(orgId, usa);
     useEffect(() => { const t = setTimeout(() => setFiltroServidor(filtro.trim().length >= 3 ? filtro.trim() : ''), 400); return () => clearTimeout(t); }, [filtro]);
     const busca = useQuery({ queryKey: ['lab-conversas-busca', orgId, filtroServidor], queryFn: () => labConversa(orgId, 'conversas_buscar', { q: filtroServidor }), enabled: usa && !!filtroServidor, retry: false, staleTime: 30_000 });
@@ -486,7 +530,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t, k) => <Turno key={t.id} t={t} responder={!leitura && k === turnos.itens.length - 1 ? (o) => enviar(o) : undefined} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} responderDeNovo={(x) => enviar(x.pergunta, { sem_cache: true })} />)}
+                                {turnos.itens.map((t, k) => <Turno key={t.id} t={t} guardarTese={!leitura && !compacto && e.pode.guardar_tese ? setTeseDe : undefined} responder={!leitura && k === turnos.itens.length - 1 ? (o) => enviar(o) : undefined} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} responderDeNovo={(x) => enviar(x.pergunta, { sem_cache: true })} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}
@@ -603,6 +647,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
             {fonteAberta && acervo.isError && (
                 <Dialog open onOpenChange={() => setFonteAberta(null)}><DialogContent><DialogHeader><DialogTitle>Não foi possível abrir a fonte</DialogTitle><DialogDescription>{acervo.error?.message}</DialogDescription></DialogHeader></DialogContent></Dialog>
             )}
+            {teseDe && <TeseDialog orgId={orgId} turno={teseDe} onClose={() => setTeseDe(null)} />}
             {fonteAberta && acervo.data && (
                 <DocumentoDialog orgId={orgId} estado={acervo.data} id={fonteAberta.doc_id} lixeira={false} pagina={fonteAberta.pag_ini || 0}
                     fechar={() => setFonteAberta(null)} aoMudar={() => undefined} aoFila={() => undefined} />

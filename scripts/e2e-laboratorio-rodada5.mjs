@@ -1,4 +1,4 @@
-// E2E da rodada 5 do Laboratório (docs/LABORATORIO.md 6.37 a 6.41), nos emuladores e na tela.
+// E2E da rodada 5 do Laboratório (docs/LABORATORIO.md 6.37 a 6.41 e 6.43), nos emuladores e na tela.
 //   npx firebase emulators:exec --only auth,firestore,functions,storage --project demo-sigo "node scripts/e2e-laboratorio-rodada5.mjs"
 // (com o site no ar: sh scripts/vite-emulador.sh &)
 // Confere: E1 pergunta de esclarecimento (uma chamada, sem redator, nunca duas seguidas, desligável, botões na tela);
@@ -10,7 +10,7 @@ const req = createRequire(new URL('../functions-v2/package.json', import.meta.ur
 const raiz = createRequire(new URL('../package.json', import.meta.url));
 const admin = req('firebase-admin');
 const { initializeApp } = raiz('firebase/app');
-const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = raiz('firebase/auth');
+const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } = raiz('firebase/auth');
 const { getFunctions, connectFunctionsEmulator, httpsCallable } = raiz('firebase/functions');
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -117,6 +117,38 @@ assert.equal(r.t.status, 'concluido', r.t.erro);
 assert.match(r.t.resposta, /^Resposta revisada\./);
 assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Crítico: nota 6\/10 \(fidelidade 6, citações 7, completude 8, clareza 9\)/.test(x.texto)), JSON.stringify(r.ev.filter((x) => x.tipo === 'critica')));
 
+// E6) Banco de teses: a tese vira documento de texto do acervo, na coleção "Teses" (criada na primeira vez).
+const ac = (action, extra) => chamar('laboratorioAcervo')(action, { organizationId: 'org1', ...extra });
+const TESE = 'Aplica-se quando o aditivo contratual supera o limite legal de acréscimo. Fundamento: a alteração descaracteriza o objeto licitado.';
+assert.equal((await cv('estado')).pode.guardar_tese, true);
+let g = await ac('tese_guardar', { titulo: '  Aditivo acima do limite exige nova licitação ', texto: TESE });
+assert.equal(g.criados.length, 1);
+assert.equal(g.tese.restrita, false);
+const colTeses = (await db.collection('labColecoes').where('organization_id', '==', 'org1').get()).docs.filter((c) => c.data().banco_teses);
+assert.deepEqual(colTeses.map((c) => [c.id, c.data().nome]), [[g.tese.colecao, 'Teses']]);
+const docTese = (await db.doc(`labDocs/${g.criados[0].id}`).get()).data();
+assert.deepEqual([docTese.titulo, docTese.colecoes, docTese.etiquetas, docTese.arquivo.mime], ['Aditivo acima do limite exige nova licitação', [g.tese.colecao], ['tese'], 'text/markdown']);
+assert.match(docTese.inicio, /Aplica-se quando o aditivo/);
+// Igual de novo: avisa o repetido, sem criar; a coleção não se repete. Texto curto e título vazio são recusados.
+g = await ac('tese_guardar', { titulo: 'Aditivo acima do limite exige nova licitação', texto: TESE });
+assert.deepEqual([g.criados.length, g.duplicados.length], [0, 1]);
+await assert.rejects(ac('tese_guardar', { titulo: 'Tese', texto: TESE }), /título/);
+await assert.rejects(ac('tese_guardar', { titulo: 'Tese curta demais', texto: 'pouco' }), /curto demais/);
+// Resposta que usou documento restrito: a tese nasce restrita a quem guardou.
+await db.doc(`labDocs/${g.duplicados[0].existente.id}`).update({ acesso: { modo: 'restrito', uids: [] } });
+g = await ac('tese_guardar', { titulo: 'Tese derivada de documento restrito', texto: `${TESE} Segunda versão.`, fontes: [g.duplicados[0].existente.id] });
+assert.equal(g.tese.restrita, true);
+assert.deepEqual((await db.doc(`labDocs/${g.criados[0].id}`).get()).data().acesso, { modo: 'restrito', uids: [] });
+assert.equal((await db.collection('labColecoes').where('organization_id', '==', 'org1').get()).size, 1, 'uma coleção Teses só');
+// Quem só usa o assistente não guarda tese (não tem "Enviar ao acervo").
+const u2 = await admin.auth().createUser({ email: 'usa@teste.dev', password: 'segredo123' });
+await db.doc(`users/${u2.uid}`).set({ email: 'usa@teste.dev', full_name: 'Usa', ...termos });
+await db.doc(`userOrganizations/${u2.uid}_org1`).set({ id: `${u2.uid}_org1`, user_id: u2.uid, organization_id: 'org1', role: 'member', active: true, user_name: 'Usa', permissions: { laboratorio_usar: true }, joined_at: new Date().toISOString() });
+await signInWithEmailAndPassword(auth, 'usa@teste.dev', 'segredo123');
+assert.equal((await cv('estado')).pode.guardar_tese, false);
+await assert.rejects(ac('tese_guardar', { titulo: 'Tese de quem não envia', texto: TESE }), /Enviar ao acervo/);
+await signInWithEmailAndPassword(auth, 'admin@teste.dev', 'segredo123');
+
 // Telas
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -147,6 +179,16 @@ try {
     await page.getByText(/Não encontrei fontes no acervo|Segundo o acervo/).first().waitFor({ timeout: 60_000 });
     await page.locator('[data-esclarecimento]').waitFor({ state: 'detached' });
 
+    // E6: "Guardar tese" abre o texto da resposta para revisar; salvo, vai para o Acervo.
+    await page.locator('[data-guardar-tese]').last().click();
+    await page.locator('#tese-titulo').fill('Tese guardada pela tela');
+    assert.ok((await page.locator('#tese-texto').inputValue()).length > 40, 'o texto vem da resposta');
+    await page.screenshot({ path: `${SHOTS}/laboratorio-r5-tese.png` });
+    await semRolagem(page);
+    await page.locator('#tese-guardar').click();
+    await page.getByText('Tese guardada no Acervo, coleção Teses.').waitFor();
+    assert.equal((await db.collection('labDocs').where('titulo', '==', 'Tese guardada pela tela').get()).size, 1);
+
     // Configuração: a seção nova salva e volta; a temperatura aparece no editor de agente.
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
     await page.locator('#asst-fora-termos').waitFor();
@@ -171,7 +213,7 @@ try {
     await page.locator('#agente-temperatura').selectOption('0.1');
     await page.screenshot({ path: `${SHOTS}/laboratorio-r5-agente.png`, fullPage: true });
     await semRolagem(page);
-    console.log('E2E Laboratório (rodada 5, E1 a E5): ok');
+    console.log('E2E Laboratório (rodada 5): ok');
 } catch (err) {
     for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha-${i}.png`, fullPage: true }).catch(() => undefined);
     throw err;

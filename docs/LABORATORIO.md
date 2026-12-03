@@ -1597,6 +1597,31 @@ biblioteca inteira e ainda sobrar espaço para itens próprios. O catálogo que 
 usar" dos itens ligados e do perfil da pessoa; ligar tudo de uma vez aumenta o custo de cada pergunta, por isso o
 caminho recomendado continua sendo instalar o kit da área.
 
+### 6.43 Banco de teses (rodada 5, E6)
+
+Do banco de teses do Lexio, sem estrutura nova: **uma tese é um documento de texto do Acervo**, na coleção "Teses".
+Assim a busca (palavras e sentido), a citação [N] com link, o acesso, o histórico, a lixeira e a cota já são os do
+acervo, e o assistente encontra a tese em pedidos parecidos pelo `buscar_acervo` de sempre.
+
+- **Tela:** abaixo de uma resposta concluída, "Guardar tese" abre o texto para a pessoa rever (título e texto; a tela
+  pede para tirar nomes, números de processo e dados do caso) e salva. Não aparece em conversa compartilhada (leitura),
+  na janela compacta do Agente na tela, em pergunta de esclarecimento nem em resposta fora do escopo.
+- **Servidor:** `laboratorioAcervo`, ação `tese_guardar` `{titulo, texto, fontes?}`. `teseLimpa` (`shared/labAcervo.ts`)
+  exige título de 5 a 200 caracteres e texto de 40 a 12.000; o conteúdo vira `# título` + texto em Markdown e segue o
+  caminho do envio comum (cota, repetido por hash, histórico, fila automática da IA). O documento recebe a etiqueta
+  `tese` e a coleção marcada `banco_teses: true` em `labColecoes`, criada na primeira tese (com auditoria) e única por
+  órgão; o curador pode renomeá-la.
+- **Quem pode:** quem tem "Enviar ao acervo" ou "Curar o acervo", com o Acervo ligado (`estado.pode.guardar_tese`).
+  Quem só usa o assistente não vê o botão e o servidor recusa.
+- **Sigilo:** `fontes` são os documentos do acervo citados na resposta. Se algum tem acesso restrito, a tese nasce com
+  acesso **restrito** (quem guardou e quem cura o acervo) e a tela avisa; sem isso, vale o acesso padrão do órgão. A
+  pessoa já vê essas fontes e já pode enviar arquivos: a regra evita o vazamento por descuido, não substitui a revisão.
+- **Extração assistida:** o agente "Curador de teses" e a skill "Ficha de tese" (6.42) produzem a ficha no formato do
+  banco; a pessoa revisa e guarda. Nada é guardado sozinho (D6).
+
+**Ficou de fora:** tela própria de teses (a coleção "Teses" do Acervo já lista, busca, edita e exclui); aviso de tese
+parecida por sentido (só o texto idêntico é barrado); contagem de uso por tese.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

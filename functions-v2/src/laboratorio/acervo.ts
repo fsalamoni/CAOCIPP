@@ -9,8 +9,8 @@ import { vinculoBloqueado } from '../shared/vinculo';
 import { conteudoConfere } from '../shared/arquivo';
 import { labDoOrgao } from '../shared/laboratorio';
 import {
-    CONFIG_ACERVO_PADRAO, ConfigAcervo, InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, TextoEstruturado, acessoLimpo, categoria, configAcervo,
-    dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paraMarkdown, paraTexto, podeVer, termosDaBusca, trechoCom,
+    CONFIG_ACERVO_PADRAO, ConfigAcervo, ETIQUETA_TESE, InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, NOME_COLECAO_TESES, TextoEstruturado, acessoLimpo, categoria, configAcervo,
+    dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paraMarkdown, paraTexto, podeVer, termosDaBusca, teseLimpa, trechoCom,
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
 import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao } from './motor';
@@ -341,6 +341,31 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             };
         }
 
+        // E6: banco de teses. A tese entra como documento de texto na coleção "Teses" e segue o caminho do envio comum
+        // (cota, repetido, histórico, fila da IA). A coleção é criada na primeira tese. Se a resposta de origem usou
+        // documento de acesso restrito, a tese nasce com acesso restrito (quem a guardou e quem cura o acervo).
+        let tese: { colecao: string; restrita: boolean } | null = null;
+        if (p.action === 'tese_guardar') {
+            if (!eu.enviar && !eu.curador) throw new HttpsError('permission-denied', 'Sua conta não tem a atribuição "Enviar ao acervo".');
+            const t = teseLimpa((p as any).titulo, (p as any).texto);
+            const cols = db.collection(COL_COLECOES);
+            let colecao = (await cols.where('organization_id', '==', orgId).where('banco_teses', '==', true).limit(1).get()).docs[0]?.id;
+            if (!colecao) {
+                const ref = cols.doc();
+                await ref.set({ organization_id: orgId, nome: NOME_COLECAO_TESES, descricao: 'Banco de teses do órgão: entendimentos reutilizáveis guardados a partir do assistente.', banco_teses: true, criado_por: eu.nome, criado_em: FieldValue.serverTimestamp() });
+                await auditar('LABORATORIO_ACERVO_COLECAO_SALVA', { id: ref.id, nome: NOME_COLECAO_TESES, banco_teses: true });
+                colecao = ref.id;
+            }
+            const origem = idsLimpos((p as any).fontes, 30);
+            const restrita = origem.length > 0 && (await db.getAll(...origem.map((i) => docs.doc(i)))).some((s) => s.data()?.organization_id === orgId && s.data()?.acesso?.modo === 'restrito');
+            tese = { colecao, restrita };
+            Object.assign(p as any, {
+                action: 'enviar', mime: 'text/markdown', base64: Buffer.from(t.md, 'utf8').toString('base64'), envio: undefined, doc_id: undefined, forcar: false,
+                nome_arquivo: t.nome_arquivo, titulo: t.titulo, colecoes: [colecao], etiquetas: [ETIQUETA_TESE], descricao: 'Tese guardada a partir do assistente.',
+                data_documento: undefined, sem_ia: false, acesso: restrita ? { modo: 'restrito', uids: [] } : undefined,
+            });
+        }
+
         if (p.action === 'enviar') {
             const mime = String(p.mime || '');
             if (!MIMES_ACERVO.has(mime)) throw new InvalidoAcervo('Tipo de arquivo não aceito no acervo.');
@@ -408,7 +433,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 criados.push({ id, titulo });
             }
             const naFila = await filaAutomatica(criados.map((c) => ({ id: c.id, sem_ia: meta.sem_ia })));
-            return { criados, duplicados, recusados, na_fila: naFila };
+            return { criados, duplicados, recusados, na_fila: naFila, ...(tese ? { tese } : {}) };
         }
 
         if (p.action === 'listar' || p.action === 'lixeira') {
