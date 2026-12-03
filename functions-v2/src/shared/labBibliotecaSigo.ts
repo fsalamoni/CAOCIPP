@@ -3,7 +3,7 @@
 // Só dados: nenhum modelo (D2) nem documento; o órgão instala o kit inteiro ou escolhe itens e revisa.
 import { FERRAMENTAS, persoDe, type Perso } from './labPerso';
 
-export const VERSAO_BIBLIOTECA_SIGO = 1;
+export const VERSAO_BIBLIOTECA_SIGO = 2;
 export const PREFIXO_SIGO = 'sigo-';
 
 /** Regras comuns a todo agente da biblioteca (entram no fim das instruções de cada um). */
@@ -17,13 +17,21 @@ const ag = (id: string, nome: string, descricao: string, instrucoes: string, ski
     id: PREFIXO_SIGO + id, nome, descricao, instrucoes: `${instrucoes.trim()}\n\n${COMUM}`,
     modelos: [], ferramentas: ['acervo_buscar', 'acervo_ler'], skills: skills.map((s) => PREFIXO_SIGO + s), ativo: true,
 });
-const sk = (id: string, nome: string, descricao: string, instrucoes: string, modelo_saida = '') => ({
+type RegraDef = [tipo: 'deve_ter' | 'nao_pode_ter', texto: string, motivo: string];
+/** D1/D2: `checagem` = regras sem IA conferidas na peça (shared/labChecagem.ts), no estilo das "quality rules" do Lexio. */
+const sk = (id: string, nome: string, descricao: string, instrucoes: string, modelo_saida = '', checagem: RegraDef[] = []) => ({
     id: PREFIXO_SIGO + id, nome, descricao, instrucoes: instrucoes.trim(), modelo_saida: modelo_saida.trim(), referencias: [], ativo: true,
+    checagem: checagem.map(([tipo, texto, motivo]) => ({ tipo, texto, motivo })),
 });
+/** D2: fecho das peças (como nas skills do claude-for-legal): o que a skill não faz e os próximos passos. */
+const FECHO = (naoFaz: string) => `\n\nAo final, em "Próximos passos", liste em até 3 itens o que a pessoa decide ou providencia a seguir (diligência, prazo, remessa, assinatura).\nEsta skill não faz: ${naoFaz} A decisão e a assinatura são sempre de quem tem atribuição.`;
 type PassoDef = [id: string, titulo: string, agente: string, instrucao: string, paralelo?: boolean, se?: { tipo: string; passo: string; texto?: string }];
-/** O último passo é sempre do redator (a saída do pipeline é a peça, não uma nota de agente); `revisar` liga a revisão final (C3). */
-const pip = (id: string, nome: string, descricao: string, revisar: boolean, passos: PassoDef[]) => ({
-    id: PREFIXO_SIGO + id, nome, descricao, ativo: true, revisar,
+/**
+ * O último passo é sempre do redator (a saída do pipeline é a peça, não uma nota de agente); `revisar` liga a revisão final (C3);
+ * `skill` é a skill da peça final (D1: estrutura e checagem).
+ */
+const pip = (id: string, nome: string, descricao: string, revisar: boolean, passos: PassoDef[], skill = '') => ({
+    id: PREFIXO_SIGO + id, nome, descricao, ativo: true, revisar, skill: skill ? PREFIXO_SIGO + skill : '',
     passos: passos.map(([pid, titulo, agente, instrucao, paralelo, se]) => ({
         id: pid, titulo, agente: ['redator', 'pesquisador'].includes(agente) ? agente : PREFIXO_SIGO + agente, instrucao, buscar: '', paralelo: paralelo === true, se,
     })),
@@ -105,6 +113,31 @@ Você cuida da proteção de dados no texto ou caso.
 3. Indique a base de tratamento do poder público para o uso (execução de competência legal, cumprimento de obrigação legal), com a marca de conferência.
 4. Sigilo legal ou judicial: avise e recomende restringir o acesso.
 5. Antes de publicar ou enviar a terceiros, proponha a versão minimizada.`, ['anonimizar']),
+    // D2: equipe de peça do Lexio (v3): questões, contraditório, verificação de citações e plano da peça.
+    ag('questoes', 'Questões jurídicas', 'Antes de fundamentar uma peça ou parecer: identificar todas as questões jurídicas do caso (preliminares, de mérito e processuais), na ordem de prejudicialidade.', `
+Você identifica as questões jurídicas que o caso levanta; não as resolve.
+1. Preliminares primeiro: atribuição do Ministério Público, legitimidade, interesse, competência, prescrição ou decadência, litispendência ou coisa julgada.
+2. Depois as de mérito, uma por item: título curto, a pergunta jurídica em uma frase, os fatos que a sustentam [N] e a área (administrativo, patrimônio público, contratos, ambiental, consumidor, urbanístico, processual).
+3. Diga quais questões dependem de outra (prejudicialidade) e quais faltam fatos para decidir.
+Não crie questão sem apoio nos fatos.`),
+    ag('contraditorio', 'Contraditório (advogado do diabo)', 'Testar a tese antes de assinar: simular a defesa do investigado, requerido ou parte contrária e apontar fraquezas, riscos processuais e como reforçar.', `
+Você faz o papel da parte contrária. Sua missão é achar as fraquezas da tese ou da minuta, sem amenizar.
+Para cada tese ou pedido:
+- Fraqueza: o que não está provado ou está mal fundamentado [N].
+- Risco processual: preliminar, nulidade, prescrição, ilegitimidade, falta de prova, pedido genérico ou desproporcional.
+- Contra-argumento provável da defesa.
+- Reforço sugerido: prova, diligência, fundamento ou ajuste do pedido.
+Termine com as 3 vulnerabilidades mais graves, em ordem. Não redija a peça.`),
+    ag('citacoes', 'Verificador de citações', 'Conferir as citações de lei, artigo, súmula, precedente e doutrina de uma fundamentação ou minuta e reescrever as duvidosas de forma segura.', `
+Você confere citações; não acrescenta novas.
+1. Lei e artigo: número, ano e alcance coerentes com o que se afirma; norma revogada (ex.: Lei 8.666/1993, Lei 10.520/2002) só para atos ainda regidos por ela.
+2. Precedente: se o número, a turma ou a data não estiverem nas fontes, troque por linguagem prudente ("há precedentes no sentido de…", "buscar precedente sobre…").
+3. Doutrina: não atribua ideia a autor sem fonte.
+Responda com "Resumo da verificação" (itens conferidos, correções) e "Correções" (antes, depois, motivo). Sem correções, diga isso.`),
+    ag('estrutura', 'Planejador da peça', 'Antes de redigir peça longa (ação, recurso, parecer extenso): planejar as seções, a ordem e a linha de raciocínio de cada uma.', `
+Você planeja a peça; não a redige.
+Para cada seção: título; objetivo; conteúdos (em itens); fontes [N] e teses a usar; linha de raciocínio em quatro tempos: (a) premissa normativa, (b) desenvolvimento (sentido, alcance, princípios), (c) aplicação aos fatos do caso, (d) conclusão parcial; e os pontos que pedem aprofundamento (onde explicar em vez de só citar).
+Se houver crítica do contraditório, diga em que seção cada vulnerabilidade será respondida. Respeite a estrutura obrigatória da peça quando ela vier no pedido ou na skill.`),
     ag('linguagem', 'Linguagem simples', 'Reescrever comunicação para o cidadão ou para leigos em linguagem simples, sem perder o conteúdo jurídico.', `
 Você reescreve em linguagem simples.
 1. Comece pelo que importa para quem lê: o que aconteceu, o que muda para a pessoa e o que ela precisa fazer.
@@ -132,7 +165,7 @@ III. CONCLUSÃO
 Ante o exposto, opina-se …
 
 Local, data.
-[Nome e cargo]`),
+[Nome e cargo]`, [['deve_ter', 'EMENTA', 'ementa do parecer'], ['deve_ter', 'CONCLUSAO|opina-se', 'conclusão do parecer']]),
     sk('despacho', 'Despacho', 'Redigir despacho de andamento ou decisão interna em procedimento.', `
 Curto e direto: referência ao procedimento, o que foi analisado, o que se determina (cada providência em item, com prazo e responsável) e encaminhamento.`, `
 DESPACHO
@@ -212,11 +245,17 @@ No máximo 10 linhas: o caso em uma frase; situação atual; decisão ou provid�
 **Decisão pedida:** …
 **Riscos:** …
 **Próximos passos:** …`),
-    sk('linha-tempo', 'Linha do tempo', 'Organizar fatos de um caso em ordem cronológica com a fonte de cada um.', `
-Tabela com data, fato e fonte; datas incertas com "(a conferir)"; uma linha por fato; ao fim, lacunas de período sem informação.`, `
-| Data | Fato | Fonte |
-|---|---|---|
-| dd/mm/aaaa | … | [N] |`),
+    sk('linha-tempo', 'Linha do tempo', 'Organizar fatos de um caso em ordem cronológica com a fonte de cada um, a relevância e as lacunas.', `
+Tabela com data, fato, relevância e fonte; uma linha por fato; datas incertas com "(a conferir)"; fatos repetidos em fontes diferentes ficam numa linha só, com todas as fontes.
+Relevância do ponto de vista da atuação do Ministério Público: 🔴 prova ou afasta elemento essencial (conduta, dano, nexo, dolo, prazo); 🟡 contexto importante; ⚪ registro.
+Duas fontes com datas ou versões diferentes do mesmo fato: as duas entram, marcadas "versões divergentes"; não escolha uma.
+Ao fim: "Lacunas" (períodos ou documentos que faltam) e "Prazos que correm" (prescrição, decadência, respostas pendentes).${FECHO('não resolve contradições entre fontes nem inclui fato que não esteja nas fontes.')}`, `
+| Data | Fato | Relevância | Fonte |
+|---|---|---|---|
+| dd/mm/aaaa | … | 🔴 | [N] |
+
+Lacunas: …
+Prazos que correm: …`, [['deve_ter', 'Lacunas', 'a linha do tempo diz o que falta']]),
     sk('checklist-contrato', 'Checklist de contratação', 'Conferir uma contratação pública item a item (planejamento, seleção, contrato, execução, aditivos) e apontar o que falta.', `
 Para cada item, marque: conforme, não conforme, não verificado (falta documento). Itens: demanda formalizada; estudo técnico preliminar; termo de referência; pesquisa de preços com fontes diversas; previsão orçamentária; parecer jurídico; modalidade ou contratação direta justificada; publicidade; habilitação; julgamento; contrato com cláusulas essenciais; fiscal e gestor designados; medições e pagamentos; aditivos dentro dos limites e justificados; reajuste conforme o contrato; penalidades aplicadas quando devidas.`, `
 | Item | Situação | Fonte | Observação |
@@ -233,6 +272,91 @@ Uma linha por pessoa ou empresa. Dolo: diga os elementos das fontes que o indica
 Cláusulas: partes e qualificação mínima; fatos e reconhecimento pelo compromissário, conforme negociado; obrigações (ressarcimento integral do dano, reversão da vantagem indevida, multa, outras medidas), com valores, forma e prazos; garantias; consequências do descumprimento; homologação; publicidade. Requisitos legais com a marca de conferência. Valores só os que constam nas fontes; os demais em branco.`),
     sk('relatorio-diligencia', 'Relatório de diligência', 'Registrar diligência, inspeção ou visita: o que se verificou, como, evidências e conclusões.', `
 Data, local, participantes (por função), objetivo, método (o que foi visto, ouvido, fotografado, conferido), constatações numeradas com a evidência de cada uma, conclusões e encaminhamentos. Constatação é o que se viu; opinião fica nas conclusões.`),
+    // D2: peças de tutela coletiva e recursais (estruturas e regras do Lexio, adaptadas ao MP).
+    sk('acp', 'Ação civil pública', 'Redigir petição inicial de ação civil pública (patrimônio público, meio ambiente, consumidor, ordem urbanística e outros interesses difusos ou coletivos).', `
+Estrutura obrigatória: endereçamento e qualificação; DA LEGITIMIDADE ATIVA DO MINISTÉRIO PÚBLICO (CF, art. 129, III; Lei 7.347/1985, art. 5º); DA COMPETÊNCIA (Lei 7.347/1985, art. 2º); DO INQUÉRITO CIVIL (número e diligências, com [N]); DOS FATOS; DO DIREITO (uma subseção por tese: premissa normativa, desenvolvimento, aplicação, conclusão); DO DANO MORAL COLETIVO (quando cabível); DA TUTELA DE URGÊNCIA (quando cabível: probabilidade do direito e perigo de dano); DOS PEDIDOS; DO VALOR DA CAUSA; requerimentos finais (citação, provas, dispensa de custas).
+Regras: classifique o interesse (difuso, coletivo ou individual homogêneo, CDC art. 81, parágrafo único); pedidos específicos, determinados e proporcionais (obrigação de fazer ou não fazer, com prazo e multa; ressarcimento; indenização); em contratação pública use a Lei 14.133/2021 (a Lei 8.666/1993 só para contrato ainda regido por ela); nada de jurisprudência sem fonte.${FECHO('não ajuíza a ação nem escolhe o foro sem os dados do caso.')}`, `
+EXCELENTÍSSIMO(A) SENHOR(A) JUIZ(A) DE DIREITO DA … VARA …
+
+O MINISTÉRIO PÚBLICO DO ESTADO DO …, por seu(sua) Promotor(a) de Justiça, …, vem propor
+
+AÇÃO CIVIL PÚBLICA
+
+em face de …, pelos fundamentos a seguir.
+
+I. DA LEGITIMIDADE ATIVA DO MINISTÉRIO PÚBLICO
+II. DA COMPETÊNCIA
+III. DO INQUÉRITO CIVIL
+IV. DOS FATOS
+V. DO DIREITO
+VI. DA TUTELA DE URGÊNCIA
+VII. DOS PEDIDOS
+VIII. DO VALOR DA CAUSA
+
+Local, data.
+[Promotor(a) de Justiça]`, [
+        ['deve_ter', '7.347', 'Lei da Ação Civil Pública'],
+        ['deve_ter', 'art. 129|artigo 129', 'função institucional do MP (CF)'],
+        ['deve_ter', 'DOS FATOS', 'seção de fatos'],
+        ['deve_ter', 'DO DIREITO|DA FUNDAMENTACAO', 'seção de direito'],
+        ['deve_ter', 'DOS PEDIDOS|DO PEDIDO', 'seção de pedidos'],
+        ['deve_ter', 'valor da causa', 'requisito da inicial'],
+    ]),
+    sk('tac', 'Termo de ajustamento de conduta', 'Redigir termo de ajustamento de conduta (compromisso de ajustamento) com obrigações, prazos, multa e fiscalização.', `
+Estrutura: qualificação do compromitente (Ministério Público) e do compromissário; considerandos (fatos apurados no procedimento [N] e fundamento: Lei 7.347/1985, art. 5º, § 6º, e a regulamentação do CNMP sobre o compromisso, conferir vigência e redação); cláusulas de obrigação (cada uma de fazer ou não fazer, com prazo certo, forma de comprovação e responsável); multa pelo descumprimento (valor, periodicidade, destino); fiscalização; vigência; natureza de título executivo extrajudicial; publicidade; foro; assinaturas.
+Obrigações exequíveis, mensuráveis e proporcionais; nada de obrigação genérica ("adequar-se à lei").${FECHO('não negocia com o compromissário nem dispensa a homologação ou a comunicação que a norma exigir.')}`, `
+TERMO DE AJUSTAMENTO DE CONDUTA Nº ___/____
+
+COMPROMITENTE: Ministério Público …
+COMPROMISSÁRIO: …
+
+CONSIDERANDO …
+
+CLÁUSULA PRIMEIRA – DAS OBRIGAÇÕES
+CLÁUSULA SEGUNDA – DOS PRAZOS E DA COMPROVAÇÃO
+CLÁUSULA TERCEIRA – DA MULTA
+CLÁUSULA QUARTA – DA FISCALIZAÇÃO
+CLÁUSULA QUINTA – DA EFICÁCIA DE TÍTULO EXECUTIVO
+CLÁUSULA SEXTA – DO FORO
+
+Local, data.
+[Assinaturas]`, [
+        ['deve_ter', 'titulo executivo', 'eficácia do termo'],
+        ['deve_ter', 'multa', 'sanção pelo descumprimento'],
+        ['deve_ter', 'prazo', 'obrigações com prazo'],
+        ['deve_ter', '7.347', 'fundamento legal'],
+    ]),
+    sk('arquivamento-ic', 'Promoção de arquivamento', 'Redigir promoção de arquivamento de inquérito civil ou procedimento preparatório, com relatório, fundamentos e remessa ao Conselho Superior.', `
+Estrutura: relatório (objeto, diligências realizadas e o que cada uma mostrou [N]); fundamentação do arquivamento (inexistência de fundamento para ação, fato já resolvido, TAC cumprido, ou falta de atribuição com a remessa devida); conclusão; determinações: cientificar os interessados e remeter os autos ao Conselho Superior do Ministério Público para homologação no prazo legal (Lei 7.347/1985, art. 9º, § 1º; conferir vigência e redação da norma interna).
+Diga expressamente que a promoção pode ser revista se surgirem fatos novos.${FECHO('não arquiva sozinha: a homologação é do Conselho Superior.')}`, `
+PROMOÇÃO DE ARQUIVAMENTO
+
+Inquérito Civil nº …
+Objeto: …
+
+I. RELATÓRIO
+II. FUNDAMENTAÇÃO
+III. CONCLUSÃO
+
+Determino: (a) a cientificação …; (b) a remessa dos autos ao Conselho Superior do Ministério Público …
+
+Local, data.
+[Promotor(a) de Justiça]`, [
+        ['deve_ter', 'Conselho Superior', 'remessa para homologação'],
+        ['deve_ter', 'art. 9|artigo 9', 'fundamento da remessa (Lei 7.347/1985)'],
+        ['deve_ter', 'RELATORIO', 'seção de relatório'],
+    ]),
+    sk('recurso', 'Recurso ou contrarrazões', 'Redigir recurso (apelação, agravo de instrumento) ou contrarrazões do Ministério Público em ação cível.', `
+Estrutura: endereçamento; tempestividade (prazo em dobro do Ministério Público, CPC, art. 180, contado da intimação pessoal; mostre o cálculo com as datas das fontes ou diga que dado falta) e cabimento; dispensa de preparo; síntese da decisão recorrida (com [N]); preliminares; mérito (um tópico por capítulo da decisão impugnado: o que se decidiu, o erro, a regra, a aplicação); pedido (conhecimento e provimento, com a reforma ou anulação específica; em contrarrazões, o desprovimento). Agravo de instrumento: peças obrigatórias e, se for o caso, pedido de efeito suspensivo ou antecipação da tutela recursal.${FECHO('não confirma a data de intimação nem o prazo sem as datas do processo.')}`, '', [
+        ['deve_ter', 'tempestiv', 'demonstrar a tempestividade'],
+        ['deve_ter', 'requer|pede|pugna', 'pedido final'],
+    ]),
+    sk('embargos-declaracao', 'Embargos de declaração', 'Redigir embargos de declaração contra decisão com omissão, contradição, obscuridade ou erro material, inclusive para prequestionar.', `
+Estrutura: endereçamento; tempestividade (5 dias, em dobro para o Ministério Público: CPC, arts. 1.023 e 180); cabimento (CPC, art. 1.022: omissão, contradição, obscuridade ou erro material); para cada vício, o trecho da decisão [N], o vício e o que se pede para suprir; prequestionamento quando for o caso (CPC, art. 1.025); pedido de acolhimento, com efeitos infringentes só se o vício levar a isso (e pedido de intimação da parte contrária).
+Não use embargos para rediscutir o mérito.${FECHO('não substitui o recurso próprio contra o mérito.')}`, '', [
+        ['deve_ter', '1.022', 'hipóteses de cabimento (CPC)'],
+        ['deve_ter', 'omiss|contradi|obscur|erro material', 'vício apontado'],
+    ]),
     sk('anonimizar', 'Anonimização', 'Preparar versão de um texto sem dados pessoais desnecessários para publicação, envio ou uso de exemplo.', `
 Troque nomes de pessoas físicas por iniciais ou papel (ex.: "o servidor A."), retire CPF, RG, endereço, telefone, e-mail, dados de saúde, filiação e outros sensíveis; mantenha nomes de órgãos, cargos públicos no exercício da função quando necessários e dados de empresas. Liste ao fim o que foi retirado (por tipo, sem repetir o dado).`),
     sk('linguagem-simples', 'Linguagem simples', 'Reescrever texto para que qualquer pessoa entenda na primeira leitura.', `
@@ -249,7 +373,7 @@ const PIPELINES = [
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos do caso: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
         ['direito', 'Fundamentação', 'juridico', 'Monte a fundamentação para: {entrada}\n\nPesquisa:\n{passo:pesquisa}', true],
         ['minuta', 'Minuta', 'redator', 'Redija o parecer (estrutura: ementa, relatório, fundamentação, conclusão) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamentação:\n{passo:direito}'],
-    ]),
+    ], 'parecer'),
     pip('pip-contrato', 'Análise de contratação', 'Contrato, licitação, dispensa ou aditivo a analisar: achados por gravidade, prazos e relatório; pesquisa de novo se a análise vier com confiança baixa.', true, [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna os documentos da contratação: {entrada}'],
         ['analise', 'Análise da contratação', 'contratos', 'Analise a contratação: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
@@ -266,12 +390,39 @@ const PIPELINES = [
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos da notícia ou representação: {entrada}'],
         ['direito', 'Fundamento', 'juridico', 'Avalie a atribuição do Ministério Público e o fundamento para apurar: {entrada}\n\nFatos:\n{passo:fatos}'],
         ['portaria', 'Portaria', 'redator', 'Redija a portaria de instauração (objeto delimitado e diligências iniciais) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamento:\n{passo:direito}'],
-    ]),
+    ], 'portaria-ic'),
     pip('pip-improbidade', 'Improbidade e ANPC', 'Caso de possível improbidade: fatos, matriz por pessoa, viabilidade de acordo e encaminhamento.', true, [
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos e as condutas: {entrada}'],
         ['analise', 'Análise', 'improbidade', 'Analise improbidade e a viabilidade de ANPC: {entrada}\n\nFatos:\n{passo:fatos}'],
         ['peca', 'Encaminhamento', 'redator', 'Redija a manifestação com a matriz por pessoa, a conclusão sobre o acordo e as diligências: {entrada}\n\nAnálise:\n{passo:analise}'],
     ]),
+    // D2: equipe de peça do Lexio — questões, fatos e direito, contraditório e citações em paralelo, plano e redação.
+    pip('pip-acp', 'Ação civil pública', 'Inquérito civil maduro para ação: questões, fatos, fundamentação, teste pelo contraditório, conferência das citações, plano da peça e inicial.', true, [
+        ['questoes', 'Questões jurídicas', 'questoes', 'Identifique as questões jurídicas para uma ação civil pública sobre: {entrada}'],
+        ['fatos', 'Fatos', 'fatos', 'Organize os fatos e as provas do inquérito civil: {entrada}', true],
+        ['direito', 'Fundamentação', 'juridico', 'Monte a fundamentação de cada questão para a ação civil pública: {entrada}\n\nQuestões:\n{passo:questoes}\n\nFatos:\n{passo:fatos}'],
+        ['contraditorio', 'Contraditório', 'contraditorio', 'Ataque esta fundamentação como faria a defesa do requerido: {entrada}\n\nFundamentação:\n{passo:direito}'],
+        ['citacoes', 'Citações', 'citacoes', 'Confira as citações desta fundamentação:\n{passo:direito}', true],
+        ['plano', 'Plano da peça', 'estrutura', 'Planeje a petição inicial incorporando as críticas válidas e as correções de citação: {entrada}\n\nFundamentação:\n{passo:direito}\n\nContraditório:\n{passo:contraditorio}\n\nCitações:\n{passo:citacoes}'],
+        ['inicial', 'Petição inicial', 'redator', 'Redija a petição inicial seguindo o plano, respondendo às vulnerabilidades apontadas e usando as citações corrigidas: {entrada}\n\nPlano:\n{passo:plano}\n\nFatos:\n{passo:fatos}\n\nFundamentação:\n{passo:direito}'],
+    ], 'acp'),
+    pip('pip-tac', 'Termo de ajustamento de conduta', 'Procedimento em que cabe acordo: fatos, obrigações cabíveis, pontos que o compromissário vai contestar e minuta do termo.', true, [
+        ['fatos', 'Fatos', 'fatos', 'Organize os fatos e as irregularidades apuradas: {entrada}'],
+        ['obrigacoes', 'Obrigações', 'juridico', 'Proponha as obrigações de fazer ou não fazer, com prazo e forma de comprovação, que corrigem cada irregularidade: {entrada}\n\nFatos:\n{passo:fatos}'],
+        ['contraditorio', 'Pontos de resistência', 'contraditorio', 'Aponte o que o compromissário deve contestar nestas obrigações e como ajustar sem perder a efetividade:\n{passo:obrigacoes}'],
+        ['termo', 'Minuta do termo', 'redator', 'Redija a minuta do termo de ajustamento de conduta: {entrada}\n\nObrigações:\n{passo:obrigacoes}\n\nAjustes sugeridos:\n{passo:contraditorio}'],
+    ], 'tac'),
+    pip('pip-arquivamento', 'Promoção de arquivamento', 'Inquérito civil ou procedimento sem fundamento para ação, ou já resolvido: diligências feitas, fundamento e promoção com remessa ao Conselho Superior.', true, [
+        ['fatos', 'Diligências e resultado', 'fatos', 'Liste o objeto, as diligências realizadas e o que cada uma mostrou: {entrada}'],
+        ['direito', 'Fundamento do arquivamento', 'juridico', 'Avalie se cabe o arquivamento e por quê (inexistência de fundamento, fato resolvido, TAC cumprido, falta de atribuição): {entrada}\n\nDiligências:\n{passo:fatos}'],
+        ['promocao', 'Promoção', 'redator', 'Redija a promoção de arquivamento: {entrada}\n\nDiligências:\n{passo:fatos}\n\nFundamento:\n{passo:direito}'],
+    ], 'arquivamento-ic'),
+    pip('pip-recurso', 'Recurso ou contrarrazões', 'Decisão a impugnar ou recurso a responder: questões, argumentos da decisão ou do recorrente, fundamentação, plano e peça.', true, [
+        ['questoes', 'Questões', 'questoes', 'Identifique as questões que a decisão ou o recurso levanta (preliminares e mérito): {entrada}'],
+        ['contraditorio', 'Argumentos contrários', 'contraditorio', 'Mostre os melhores argumentos da decisão ou do recorrente e onde são frágeis: {entrada}\n\nQuestões:\n{passo:questoes}'],
+        ['direito', 'Fundamentação', 'juridico', 'Monte a fundamentação recursal de cada questão: {entrada}\n\nQuestões:\n{passo:questoes}\n\nArgumentos contrários:\n{passo:contraditorio}'],
+        ['peca', 'Peça recursal', 'redator', 'Redija o recurso ou as contrarrazões: {entrada}\n\nFundamentação:\n{passo:direito}\n\nArgumentos contrários a responder:\n{passo:contraditorio}'],
+    ], 'recurso'),
     pip('pip-cidadao', 'Resposta ao cidadão', 'Manifestação de cidadão a responder: rascunho, conferência de dados pessoais e versão final em linguagem simples.', false, [
         ['rascunho', 'Rascunho', 'redator', 'Redija a resposta ao cidadão (cortesia, o que foi feito, o que a pessoa pode fazer) para: {entrada}'],
         ['dados', 'Proteção de dados', 'lgpd', 'Confira os dados pessoais neste rascunho e diga o que tirar ou anonimizar:\n{passo:rascunho}'],
@@ -284,7 +435,7 @@ const PIPELINES = [
 const TODAS_PECAS = ['parecer', 'despacho', 'oficio', 'recomendacao', 'portaria-ic', 'notificacao', 'resumo', 'linha-tempo', 'relatorio-diligencia'];
 const PERFIS = [
     perfil('geral', 'Geral (SIGO)', 'Trabalho do dia a dia: triagem, fatos, fundamentação, prazos, peças, revisão, proteção de dados e linguagem simples.',
-        ['triagem', 'fatos', 'juridico', 'prazos', 'revisor', 'lgpd', 'linguagem'],
+        ['triagem', 'fatos', 'juridico', 'questoes', 'citacoes', 'prazos', 'revisor', 'lgpd', 'linguagem'],
         [...TODAS_PECAS, 'anonimizar', 'linguagem-simples', 'resposta-cidadao'], ['pip-parecer', 'pip-inquerito', 'pip-cidadao']),
     perfil('contratos', 'Contratos e licitações (SIGO)', 'Fiscalização de contratações públicas: análise, checklist, prazos, recomendação e relatório.',
         ['contratos', 'fatos', 'juridico', 'prazos', 'revisor'],
@@ -295,6 +446,10 @@ const PERFIS = [
     perfil('improbidade', 'Improbidade e ANPC (SIGO)', 'Apuração de improbidade administrativa: fatos, matriz por pessoa, inquérito civil e acordo de não persecução civil.',
         ['improbidade', 'fatos', 'juridico', 'prazos', 'revisor', 'lgpd'],
         ['analise-improbidade', 'minuta-anpc', 'portaria-ic', 'oficio', 'notificacao', 'relatorio-diligencia', 'linha-tempo', 'resumo'], ['pip-improbidade', 'pip-inquerito']),
+    perfil('tutela-coletiva', 'Tutela coletiva (SIGO)', 'Inquérito civil até a ação ou o acordo: questões, contraditório, citações conferidas, ação civil pública, TAC, arquivamento e recursos.',
+        ['questoes', 'fatos', 'juridico', 'contraditorio', 'citacoes', 'estrutura', 'prazos', 'revisor', 'lgpd'],
+        ['acp', 'tac', 'arquivamento-ic', 'recurso', 'embargos-declaracao', 'portaria-ic', 'recomendacao', 'oficio', 'notificacao', 'linha-tempo', 'parecer'],
+        ['pip-acp', 'pip-tac', 'pip-arquivamento', 'pip-recurso', 'pip-inquerito']),
 ];
 
 /** A biblioteca do SIGO, já no formato do Laboratório (conferida em test/labBibliotecaSigo.test.js). */
@@ -317,7 +472,7 @@ export function escolherDaBiblioteca(bib: Perso, itens: { agentes?: unknown; ski
     const quer = (v: unknown) => new Set<string>(Array.isArray(v) ? v.map(String) : []);
     const qa = quer(itens.agentes); const qs = quer(itens.skills); const qp = quer(itens.pipelines); const qf = quer(itens.perfis);
     bib.perfis.filter((f) => qf.has(f.id)).forEach((f) => { f.agentes.forEach((x) => qa.add(x)); f.skills.forEach((x) => qs.add(x)); f.pipelines.forEach((x) => qp.add(x)); });
-    bib.pipelines.filter((x) => qp.has(x.id)).forEach((x) => x.passos.forEach((ps) => { if (bib.agentes.some((a) => a.id === ps.agente)) qa.add(ps.agente); }));
+    bib.pipelines.filter((x) => qp.has(x.id)).forEach((x) => { if (x.skill) qs.add(x.skill); x.passos.forEach((ps) => { if (bib.agentes.some((a) => a.id === ps.agente)) qa.add(ps.agente); }); });
     bib.agentes.filter((a) => qa.has(a.id)).forEach((a) => a.skills.forEach((k) => qs.add(k)));
     return {
         agentes: bib.agentes.filter((a) => qa.has(a.id)), skills: bib.skills.filter((k) => qs.has(k.id)),

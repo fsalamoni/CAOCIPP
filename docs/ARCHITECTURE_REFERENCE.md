@@ -218,6 +218,9 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Checagem sem IA (D1): `shared/labChecagem.ts` (`regrasDe`, `checar`, `REVOGADAS`, `resumoChecagem`); `Skill.checagem` e
+`Pipeline.skill` em `shared/labPerso.ts`; `checarPeca` no fim do turno e do pipeline (`laboratorio/assistente.ts`); editor em
+`PersoEditor.jsx`. Biblioteca v2 (D2): `VERSAO_BIBLIOTECA_SIGO = 2`. Reserva (D3): nova chamada em `rodarAgente`.
 Perfis por lotação (C6): `Perfil.unidades`/`pessoas`, `perfilVisivel` e `resolverPerfil(p, id, quem)` (`shared/labPerso.ts`);
 filtro no `estado` e no turno (`laboratorio/assistente.ts`, com `unidadesDa`); "Quem vê" em `PersoEditor.jsx`.
 Matriz agêntica (C5): itens OWASP ASI01 a ASI10 em `matrizConformidade` (`shared/labGovernanca.ts`).

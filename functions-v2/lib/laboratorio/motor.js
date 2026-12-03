@@ -347,7 +347,8 @@ async function provedorSimulado(db) {
             const passo = (_g = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)) === null || _g === void 0 ? void 0 : _g[1];
             const nota = `${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`;
             // C2: com o contrato de saída, responde em ACHADOS / LACUNAS / CONFIANÇA (baixa quando não houve fonte).
-            if (!sistema.includes('FORMATO DA RESPOSTA'))
+            // D3: modelo "fora-do-formato" ignora o contrato, para o e2e conferir a nova tentativa no modelo reserva.
+            if (!sistema.includes('FORMATO DA RESPOSTA') || String(corpo.model || '').includes('fora-do-formato'))
                 return responder(nota);
             const comFonte = pedido.includes('[1] ');
             return responder(`ACHADOS:\n- ${nota}\nLACUNAS:\n- ${comFonte ? 'nenhuma' : 'não há fontes do acervo para esta tarefa'}\nCONFIANÇA: ${comFonte ? 'alta' : 'baixa'}, resposta simulada.`);
