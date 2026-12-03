@@ -31,6 +31,8 @@ export interface PedidoApoio {
     colecoes: string[];
     /** Marcação expressa (D4): a consulta tem restrição de acesso e mesmo assim vai ao assistente. */
     confirmo_restrita: boolean;
+    /** T6: entram também consultas e documentos restritos que quem pede vê (marcação expressa); a análise fica restrita. */
+    incluir_restritos: boolean;
     profundidade: 'padrao' | 'profunda';
 }
 
@@ -54,7 +56,7 @@ export function pedidoLimpo(v: any, c: ConfigApoio, consultaRestrita: boolean): 
     if (colecoes.length > 10) throw new InvalidoApoio('Até 10 coleções.');
     const confirmo_restrita = v.confirmo_restrita === true;
     if (consultaRestrita && !confirmo_restrita) throw new InvalidoApoio('Esta consulta tem restrição de acesso: confirme o envio ao assistente.');
-    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+    return { contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
 }
 
 export interface QuemVe {
@@ -140,6 +142,34 @@ export function lerEntendimento(t: string, p: PedidoApoio): Entendimento {
         normas: textos(o.normas, 20, 120),
         lacunas: textos(o.lacunas, 10, 300),
     };
+}
+
+const PALAVRAS_VAZIAS = new Set('de da do das dos para por com sem sobre que como uma um uns umas nos nas aos ao a o as os e ou em no na se ser sua seu suas seus pelo pela pelos pelas qual quais entre ate mais menos muito pode deve sao esta este essa esse isso isto'.split(' '));
+
+/** Palavras de uma frase, sem acento, sem as vazias, com 3 letras ou mais. */
+export function termosDe(t: string): string[] {
+    return [...new Set(String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter((w) => !PALAVRAS_VAZIAS.has(w));
+}
+
+/**
+ * Etapa 3, busca estruturada nos registros: nota de uma consulta anterior pela parte das palavras da consulta
+ * atual (matéria, palavras-chave, objeto) que aparecem no objeto dela; mesma categoria de matéria soma.
+ * ponytail: sobreposição de palavras; a busca por sentido do acervo cobre sinônimos.
+ */
+export function notaEstruturada(termos: string[], objeto: string, mesmaCategoria: boolean): number {
+    if (!termos.length) return 0;
+    const t = new Set(termosDe(objeto));
+    // Prefixo de 5 letras conta: "prorrogação" acha "prorrogar".
+    const acha = (w: string) => t.has(w) || [...t].some((x) => x.length >= 5 && w.length >= 5 && x.slice(0, 5) === w.slice(0, 5));
+    const parte = termos.filter(acha).length / termos.length;
+    return parte === 0 ? 0 : parte + (mesmaCategoria ? 0.25 : 0);
+}
+
+/** Funde listas ordenadas (ids) por RRF: a consulta que aparece cedo em mais listas vem antes. */
+export function fundirListas(listas: string[][], k = 10): Array<{ id: string; nota: number }> {
+    const nota = new Map<string, number>();
+    for (const l of listas) l.forEach((id, i) => nota.set(id, (nota.get(id) || 0) + 1 / (k + i)));
+    return [...nota].map(([id, n]) => ({ id, nota: n })).sort((a, b) => b.nota - a.nota);
 }
 
 /** A frase de busca das consultas semelhantes (até 500 caracteres, o limite da busca do acervo). */

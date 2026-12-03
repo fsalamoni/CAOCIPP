@@ -138,7 +138,7 @@ async function acoesDaAnalise(db, c) {
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
             const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000, questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
-            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)('consultas', d), base: pedido.base };
+            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)('consultas', d) || pedido.incluir_restritos, base: pedido.base };
         }
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
@@ -157,7 +157,7 @@ async function acoesDaAnalise(db, c) {
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: (0, labFontes_1.numeroDe)('consultas', d), versao, status: 'na_fila', passo: 0,
-                pedido, restrita: (0, labFontes_1.restrito)('consultas', d), por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                pedido, restrita: (0, labFontes_1.restrito)('consultas', d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: firestore_1.FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);

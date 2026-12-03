@@ -828,6 +828,12 @@
             "indexes": []
         },
         {
+            "collectionGroup": "labApoioCache",
+            "fieldPath": "expira_em",
+            "ttl": true,
+            "indexes": []
+        },
+        {
             "collectionGroup": "secLimites",
             "fieldPath": "expira_em",
             "ttl": true,

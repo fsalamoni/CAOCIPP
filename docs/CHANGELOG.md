@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 3 (consultas semelhantes)
+- As consultas semelhantes juntam a busca no acervo com uma busca nas próprias Consultas do órgão (acha a parecida
+  mesmo fora do acervo); só entra o que todo o grupo que vê a análise pode ver (restritas só com marcação expressa);
+  fichas reaproveitadas por 90 dias. Ver [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seção 6.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 2 (motor em passos, só servidor)
 - No órgão concedido, com a função ligada, o servidor recebe o pedido de análise de uma consulta e roda 10 passos
   (entendimento, consultas semelhantes, fichas com trecho exato, outros documentos, questão por questão, estilo,

@@ -14,7 +14,7 @@ Este documento descreve **o que existe hoje**.
 |---|---|
 | 1. Fundamentos: concessão do super-admin, configuração do órgão, diagnóstico de prontidão | **no ar** |
 | 2. Motor em passos (fila, retomada, tetos, estimativa), só no servidor | **no ar** (seção 6) |
-| 3. Consultas semelhantes (busca híbrida e estruturada, cache de resumos) | a fazer |
+| 3. Consultas semelhantes (busca híbrida e estruturada, cache das fichas, acesso do grupo) | **no ar** (seção 6) |
 | 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | a fazer |
 | 5. Tela do pedido (cadastro, ficha, aditivo) | a fazer |
 | 6. Tela do resultado (ficha, Painel, sino, versões, levar ao editor) | a fazer |
@@ -116,7 +116,8 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
   todos, restrita), cancelar, teto do mês com parada e retomada, profunda com verificador, concessão revogada no meio,
-  prazo vencido e a rotina.
+  prazo vencido e a rotina. Etapa 3: consulta fora do acervo achada pela busca estruturada (ficha pela capa), restrita
+  deixada de fora com aviso e incluída com a marcação, fichas reaproveitadas do cache.
 
 ## 6. O motor (etapa 2)
 
@@ -126,14 +127,15 @@ A análise é `labApoio/{id}` (coleção só das Functions; sem regra no Firesto
 |---|---|
 | `organization_id`, `modulo` (`processes`), `registro_id`, `numero`, `versao` | de qual consulta e qual versão (1, 2, 3…; uma em andamento por consulta) |
 | `status` | `na_fila`, `rodando`, `parada`, `concluida`, `concluida_aviso`, `erro`, `cancelada` |
-| `pedido` | contexto (30 a 8.000 caracteres), questões (até 10), base, coleções, `confirmo_restrita`, profundidade |
+| `pedido` | contexto (30 a 8.000 caracteres), questões (até 10), base, coleções, `confirmo_restrita`, `incluir_restritos`, profundidade |
 | `passo` | próximo passo a rodar (0 a 10); a saída de cada passo fica em `labApoio/{id}/saidas/{passo}` |
 | `por`, `por_nome` | quem pediu (as chamadas de IA saem em nome dela: orçamento do órgão e cota da pessoa) |
-| `restrita` | a consulta tem restrição de acesso: a análise só aparece para quem pediu, o responsável e quem configura |
+| `restrita` | a consulta tem restrição de acesso ou o pedido marcou `incluir_restritos`: a análise só aparece para quem pediu, o responsável e quem configura |
 | `custo_brl`, `teto_brl`, `parcial`, `avisos`, `motivo`, `erro`, `tentativas`, `proxima_em`, `parar`, `pulso` | andamento |
 
 No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para o selo (sem mexer em `updated_at`).
 `labApoioMes/{org}_{AAAA-MM}` soma o custo do mês da função (`custo_brl`, `analises`) para o teto do mês.
+`labApoioCache/{sha256}` guarda fichas por 90 dias (TTL em `expira_em`, em `firestore.indexes.json`).
 
 ### Os passos
 
@@ -141,9 +143,9 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 |---|---|---|
 | `preparo` | lê a capa da consulta (`capaDe`) e se ela é restrita | não |
 | `entendimento` | matéria, resumo, questões, palavras-chave, normas e lacunas (JSON) | orquestrador |
-| `semelhantes` | até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave) com o acesso de quem pediu; só itens da fonte interna de Consultas; tira a própria consulta, as restritas e as *Não enviar à IA*; respeita o período; agrupa por consulta; até `max_semelhantes` | não (a reordenação do acervo, se ligada, sim) |
-| `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres) e pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido | pesquisador (reserva: orquestrador) |
-| `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas | não |
+| `semelhantes` | junta, por RRF, até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave; palavras + sentido, com o acesso de quem pediu, só itens da fonte interna de Consultas) e a **busca estruturada** nas consultas do órgão (palavras da matéria, das palavras-chave e do objeto atual no objeto de cada consulta, com prefixo de 5 letras; mesma categoria de matéria soma; até 3.000 consultas lidas). Agrupa por consulta; tira a própria; respeita o período; restrita só com a marcação (senão avisa quantas ficaram de fora); até `max_semelhantes`. Cada item diz `no_acervo` | não (a reordenação do acervo, se ligada, sim) |
+| `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache` | pesquisador (reserva: orquestrador) |
+| `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas, com a mesma regra de acesso do grupo | não |
 | `questoes` | o que as fontes numeradas `[N]` dizem sobre cada questão, se convergem e as lacunas | orquestrador |
 | `estilo` | lê os documentos de estilo do órgão (até 3 mil caracteres cada) e o guia | não |
 | `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo | redator |
@@ -174,11 +176,17 @@ pediu. Histórico da consulta: pedida, concluída, cancelada. Auditoria: `ANALIS
 
 - **Pede** (e estima): quem está em `quem_pede`, com vínculo ativo e *Usar o assistente*, e com a política de uso
   aceita quando o órgão exige. Consulta com restrição de acesso exige a marcação `confirmo_restrita`.
+- **O que entra (T6)**: só o que todo o grupo que vê a análise pode ver: documentos do acervo abertos ao órgão e itens
+  de fonte interna de Consultas, Expedientes e Parcerias de registros sem restrição. Ficam de fora documentos
+  restritos ou para pessoas escolhidas, itens do Processo Eletrônico (dependem de lotação e sigilo) e consultas com
+  restrição de acesso, a não ser com a marcação `incluir_restritos`, que torna a análise `restrita`. *Não enviar à IA*
+  nunca entra.
 - **Vê**: quem pediu, o responsável pela consulta e quem configura o Laboratório, sempre; com `quem_ve: grupo`, também
   quem redige ou aprova os documentos da consulta (regra de Documentos das Consultas); com `todos`, todos os membros.
   Análise `restrita`: só os três primeiros. Quem não vê recebe a lista vazia ("não encontrada" para uma análise).
 - **Cancela e retoma**: quem pediu ou quem configura.
 
-**Limites da etapa 2:** sem anexos no pedido; sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
-conhecimento geral"); semelhantes só pelo acervo e com o acesso de quem pediu (a etapa 3 traz a busca estruturada nos
-registros, o cache das fichas e o acesso do grupo inteiro); ainda sem tela de pedido e de resultado (etapas 5 e 6).
+**Limites conhecidos:** sem anexos no pedido; sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
+conhecimento geral"); a busca estruturada é por sobreposição de palavras (sinônimos ficam com a busca por sentido do
+acervo, quando ligada) e lê até 3.000 consultas; Consultas não têm aditivos no SIGO, então o agrupamento é por
+consulta; ainda sem tela de pedido e de resultado (etapas 5 e 6).
