@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 4 (fidelidade e estilo)
+- A minuta segue o estilo do órgão: o parecer aprovado das 3 consultas mais semelhantes e até 5 documentos fixados
+  na configuração servem de modelo; *Gerar guia de estilo* lê pareceres do acervo e propõe um guia para revisar e
+  salvar. Conferência de transcrição: trecho entre aspas que não está palavra por palavra na fonte citada leva a uma
+  reescrita da minuta. Ver [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seções 3 e 6.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 3 (consultas semelhantes)
 - As consultas semelhantes juntam a busca no acervo com uma busca nas próprias Consultas do órgão (acha a parecida
   mesmo fora do acervo); só entra o que todo o grupo que vê a análise pode ver (restritas só com marcação expressa);

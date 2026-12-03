@@ -271,6 +271,14 @@ assert.equal(ficha.texto, undefined, 'o texto lido fica no servidor');
 assert.equal(r.saidas.questoes.questoes.length, 2);
 assert.match(r.saidas.minuta.texto, /^MINUTA/);
 assert.match(r.saidas.minuta.texto, /\[1\]/);
+// Etapa 4 (T9): o parecer aprovado da consulta semelhante vira modelo de estilo (o texto fica no servidor).
+assert.deepEqual(r.saidas.estilo.modelos.map((x) => x.origem), ['semelhante'], JSON.stringify(r.saidas.estilo));
+assert.equal(r.saidas.estilo.modelos[0].texto, undefined);
+assert.match(r.saidas.minuta.texto, /simulado: 1 modelo\(s\) de estilo/);
+// Etapa 4 (T10): a transcrição entre aspas confere com a fonte.
+assert.ok(r.saidas.conferencia.transcricao.transcricoes >= 1, JSON.stringify(r.saidas.conferencia.transcricao));
+assert.equal(r.saidas.conferencia.transcricao.problemas.length, 0);
+assert.equal(r.saidas.conferencia.corrigida, false);
 assert.equal(r.saidas.conferencia.modo, 'regras');
 assert.equal(r.saidas.conferencia.problemas.length, 0, JSON.stringify(r.saidas.conferencia.problemas));
 assert.equal(r.saidas.entrega.fontes[0].tipo, 'consulta');
@@ -347,3 +355,34 @@ await ap('cancelar', { id: a5 });
 await como('outro@teste.dev');
 assert.deepEqual((await ap('obter', { registroId: 'sigilosa' })).versoes, [], 'restrita some mesmo com "todos"');
 console.log('E2E análise preliminar etapas 2 e 3 (motor e semelhantes): ok');
+
+// ---------------------------------------------------------------- Etapa 4: estilo do órgão e conferência de transcrição
+// 1) Candidatos a documento de estilo: o parecer aprovado entra; a capa não.
+await como('admin@teste.dev');
+const co = await ap('config_obter');
+const parecerAntiga = (await db.collection('labDocs').where('fonte.registro_id', '==', 'antiga').get()).docs.find((x) => x.data().fonte.documento_id);
+assert.ok(co.estilo_candidatos.some((x) => x.id === parecerAntiga.id), 'parecer aprovado é candidato');
+assert.ok(!co.estilo_candidatos.some((x) => /capa/.test(x.origem)), 'capa não é candidata');
+// 2) Gerar guia: só quem configura; lê o documento fixado, não grava, audita e conta no mês.
+await como('membro@teste.dev');
+await recusa(ap('config_gerar_guia', {}), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+const g = await ap('config_gerar_guia', { docs: [parecerAntiga.id] });
+assert.match(g.guia, /Guia simulado a partir de 1 parecer/);
+assert.equal(g.lidos.length, 1);
+assert.equal((await ap('config_obter')).config.estilo.guia, co.config.estilo.guia, 'gerar não grava');
+assert.equal((await db.collection('auditLogs').where('action', '==', 'ANALISE_PRELIMINAR_GUIA').get()).size, 1);
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'analise_preliminar:guia').get()).size >= 1);
+await salvarCfg({ estilo: { docs: [parecerAntiga.id], guia: g.guia, skill: '' } });
+// 3) Citação inventada entre aspas: a conferência acha, a minuta é reescrita uma vez e a nova confere.
+await como('membro@teste.dev');
+const { id: a7 } = await ap('pedir', { registroId: 'nova', pedido: { ...PEDIDO, contexto: `${PEDIDO.contexto} ASPAS-FALSAS` } });
+await ap('rodar', { id: a7 });
+const r7 = (await ap('obter', { registroId: 'nova', id: a7 })).analise;
+assert.equal(r7.saidas.conferencia.transcricao_antes, 1, JSON.stringify(r7.saidas.conferencia));
+assert.equal(r7.saidas.conferencia.corrigida, true);
+assert.equal(r7.saidas.conferencia.transcricao.problemas.length, 0);
+assert.doesNotMatch(r7.saidas.minuta.texto, /inventado/);
+assert.equal(r7.saidas.estilo.modelos[0].origem, 'fixado', 'o fixado vem antes; a semelhante repetida não duplica');
+assert.equal(r7.saidas.estilo.modelos.length, 1);
+console.log('E2E análise preliminar etapa 4 (estilo e transcrição): ok');

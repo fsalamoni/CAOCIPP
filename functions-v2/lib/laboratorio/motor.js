@@ -369,7 +369,14 @@ async function provedorSimulado(db) {
         }
         if (sistema.includes('ANÁLISE PRELIMINAR · MINUTA')) {
             const trecho = (_j = /— "([^"]+)"/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1];
-            return responder(`MINUTA\n\nEMENTA: Contrato emergencial. Prorrogação.\n\nI. RELATÓRIO\nTrata-se de consulta sobre contrato emergencial.\n\nII. ANÁLISE\n${trecho ? `Como já assentado, "${trecho}" [1].` : 'Não há consulta anterior no acervo [COMPLETAR: fundamento].'}\n\nIII. CONCLUSÃO\nÉ o parecer preliminar.${sistema.includes('Senhor Prefeito') ? ' Senhor Prefeito.' : ''}`);
+            // Teste da conferência de transcrição: "ASPAS-FALSAS" no contexto põe uma citação inventada, que a correção tira.
+            const falsa = pedido.includes('ASPAS-FALSAS') && !pedido.includes('não são cópia exata') ? ' Ainda: "este trecho inventado não está em fonte nenhuma do acervo" [1].' : '';
+            const estilos = (pedido.match(/<documento n="estilo \d+"/g) || []).length;
+            return responder(`MINUTA\n\nEMENTA: Contrato emergencial. Prorrogação.\n\nI. RELATÓRIO\nTrata-se de consulta sobre contrato emergencial.\n\nII. ANÁLISE\n${trecho ? `Como já assentado, "${trecho}" [1].${falsa}` : 'Não há consulta anterior no acervo [COMPLETAR: fundamento].'}\n\nIII. CONCLUSÃO\nÉ o parecer preliminar.${sistema.includes('Senhor Prefeito') ? ' Senhor Prefeito.' : ''}${estilos ? ` (simulado: ${estilos} modelo(s) de estilo)` : ''}`);
+        }
+        if (sistema.includes('ANÁLISE PRELIMINAR · GUIA DE ESTILO')) {
+            const n = (pedido.match(/<documento n="parecer \d+"/g) || []).length;
+            return responder(`- Estrutura: EMENTA; I. RELATÓRIO; II. ANÁLISE; III. CONCLUSÃO.\n- Fecho: "É o parecer."\n- Guia simulado a partir de ${n} parecer(es).`);
         }
         // A4: reordenação — nota pela quantidade de palavras da consulta que aparecem em cada resultado.
         if (sistema.includes('Você ordena resultados')) {
