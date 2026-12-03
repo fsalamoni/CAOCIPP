@@ -41,7 +41,7 @@ B5, otimização automática das instruções com teto em reais, **no ar** (seç
 (seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
 **Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
-com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30).
+com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29); C3, pipelines com condição e revisão final, **no ar** (seção 6.30); C4, avaliação do roteamento, **no ar** (seção 6.31).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -1368,6 +1368,18 @@ Nota fora do formato (modelo fraco) continua valendo: vira achados, sem confian�
 - Na biblioteca do SIGO, os pipelines de parecer, contratação, parceria, inquérito civil e improbidade vêm com revisão
   final; o de contratação pesquisa de novo se a análise vier com confiança baixa; todos terminam num passo do redator
   (a saída é a peça, não uma nota de agente).
+
+### 6.31 Avaliação do roteamento (aprimoramento C4)
+
+- Todo turno guarda a **rota**: os ids dos agentes, skills e pipelines do órgão que ele usou (campo `rota` do turno,
+  só quando houve algum).
+- No conjunto de avaliação (aba **Avaliação**), cada caso pode marcar a **rota esperada**: até 5 agentes, skills ou
+  pipelines que o assistente deveria usar. Opcional; caso sem rota não entra na conta.
+- Na rodada, cada caso mostra **Rota seguida** (parte da rota esperada que o turno usou, de 0 a 100%; usar itens a mais
+  não tira ponto) e a lista de rodadas tem a coluna **Rota seguida** com a média. Medir não custa chamada à IA.
+- Serve para ajustar descrições de agentes, skills e pipelines (é delas que o orquestrador escolhe) e conferir, depois,
+  se a escolha melhorou. Limite: a otimização automática (seção 6.10, B5) mexe só nas instruções do assistente; ela não
+  reescreve agentes nem skills.
 
 ## 7. Piloto
 

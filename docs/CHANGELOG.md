@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento C4: avaliação do roteamento
+- O turno guarda quais agentes, skills e pipelines usou. O caso de avaliação pode marcar a rota esperada, e a rodada
+  mostra quanto dela o assistente seguiu (por caso e em média).
+
 ### 03/12/2026 — Laboratório, aprimoramento C3: pipelines com condição e revisão final
 - Passo de pipeline pode rodar só se a saída de um passo anterior tiver (ou não) um texto, ou vier com confiança baixa;
   a decisão não custa nada e a trilha mostra o passo pulado.

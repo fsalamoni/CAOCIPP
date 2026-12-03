@@ -146,8 +146,10 @@ async function executarTurno(db, convId, turnoId, ate) {
     };
     // Etapa 14: turno de uma ação automática (conversa em nome da pessoa responsável).
     const au = turno.automacao;
+    // C4: rota do turno (agentes, skills e pipelines usados), para a avaliação do roteamento.
+    const rota = new Set();
     const fechar = async (status, extra) => {
-        await tRef.update(Object.assign({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: firestore_1.FieldValue.serverTimestamp(), parcial: firestore_1.FieldValue.delete() }, extra));
+        await tRef.update(Object.assign(Object.assign({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: firestore_1.FieldValue.serverTimestamp(), parcial: firestore_1.FieldValue.delete() }, (rota.size ? { rota: [...rota] } : {})), extra));
         await cRef.update(Object.assign({ status_turno: null, atualizada_em: firestore_1.FieldValue.serverTimestamp(), custo_brl: firestore_1.FieldValue.increment(+custo.toFixed(6)) }, (status === 'concluido' ? { texto_busca: PJ.textoBuscaCom(conv.texto_busca || '', String(turno.pergunta || ''), String(extra.resposta || '')) } : {})));
         if (au) {
             const { fecharExecucao } = require('./automacoes');
@@ -468,6 +470,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         };
         /** Agente do órgão: busca própria (se a ferramenta dele e a do perfil estiverem ligadas) e uma chamada com as instruções e skills dele. */
         const rodarAgente = async (ag, tarefa, extra, buscarAntes = true) => {
+            rota.add(ag.id);
             await ev('agente', `Agente ${ag.nome}: ${tarefa.slice(0, 200)}`);
             if (buscarAntes && ag.ferramentas.includes('acervo_buscar'))
                 await buscar(tarefa.slice(0, 300), `Agente ${ag.nome}`);
@@ -483,6 +486,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         /** Skill: instruções vão ao redator; documentos de referência entram como fontes (com o acesso de quem pergunta). */
         const carregarSkill = async (sk) => {
             var _a, _b;
+            rota.add(sk.id);
             await ev('skill', `Skill em uso: ${sk.nome}.`);
             if (!leitor || !sk.referencias.length)
                 return;
@@ -501,6 +505,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         };
         /** Pipeline: grupos de passos em sequência; passos "junto com o anterior" em paralelo. Devolve a saída do último passo. */
         const rodarPipeline = async (pl, entrada) => {
+            rota.add(pl.id);
             await ev('pipeline', `Pipeline ${pl.nome}: ${pl.passos.length} passo(s).`);
             const saidas = {};
             let ultima = '';

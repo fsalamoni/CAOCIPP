@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.OTIM = exports.SISTEMA_OTIMIZADOR = exports.SISTEMA_JUIZ = exports.MAX_FONTES_CASO = exports.MAX_CASOS = exports.InvalidoAvaliacao = void 0;
+exports.OTIM = exports.SISTEMA_OTIMIZADOR = exports.SISTEMA_JUIZ = exports.MAX_ROTA_CASO = exports.MAX_FONTES_CASO = exports.MAX_CASOS = exports.InvalidoAvaliacao = void 0;
 exports.casosLimpos = casosLimpos;
 exports.varianteLimpa = varianteLimpa;
 exports.recallFontes = recallFontes;
+exports.acertoRota = acertoRota;
 exports.pedidoJuiz = pedidoJuiz;
 exports.pedidoOtimizador = pedidoOtimizador;
 exports.lerOtimizado = lerOtimizado;
@@ -16,6 +17,7 @@ class InvalidoAvaliacao extends Error {
 exports.InvalidoAvaliacao = InvalidoAvaliacao;
 exports.MAX_CASOS = 30;
 exports.MAX_FONTES_CASO = 5;
+exports.MAX_ROTA_CASO = 5;
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const idDoc = (v) => (/^[A-Za-z0-9_-]{1,128}$/.test(String(v !== null && v !== void 0 ? v : '')) ? String(v) : '');
 function casosLimpos(v) {
@@ -35,7 +37,8 @@ function casosLimpos(v) {
             id += '-b';
         vistos.add(id);
         const fontes = [...new Set((Array.isArray(c === null || c === void 0 ? void 0 : c.fontes) ? c.fontes : []).map(idDoc).filter(Boolean))].slice(0, exports.MAX_FONTES_CASO);
-        return { id, pergunta, esperado, fontes };
+        const rota = [...new Set((Array.isArray(c === null || c === void 0 ? void 0 : c.rota) ? c.rota : []).map(idDoc).filter(Boolean))].slice(0, exports.MAX_ROTA_CASO);
+        return { id, pergunta, esperado, fontes, rota };
     });
 }
 function varianteLimpa(v, catalogo) {
@@ -52,6 +55,13 @@ function recallFontes(esperadas, fontes) {
         return null;
     const achadas = new Set(fontes.map((f) => f.doc_id).filter(Boolean));
     return +(esperadas.filter((id) => achadas.has(id)).length / esperadas.length).toFixed(3);
+}
+/** C4: parte da rota esperada que o turno usou (0 a 1); null quando o caso não indica rota. Itens a mais não tiram nota. */
+function acertoRota(esperada, usada) {
+    if (!(esperada === null || esperada === void 0 ? void 0 : esperada.length))
+        return null;
+    const u = new Set(usada || []);
+    return +(esperada.filter((id) => u.has(id)).length / esperada.length).toFixed(3);
 }
 exports.SISTEMA_JUIZ = [
     'Você é o JUIZ DA AVALIAÇÃO do assistente de um órgão do Ministério Público. Compare a RESPOSTA com a RESPOSTA ESPERADA (gabarito escrito pelo órgão).',
@@ -99,6 +109,7 @@ function resumoRodada(casos) {
         total: casos.length,
         nota_media: media(feitos.map((c) => c.nota).filter((x) => typeof x === 'number')),
         recall_medio: media(feitos.map((c) => c.recall).filter((x) => typeof x === 'number')),
+        rota_media: media(feitos.map((c) => c.rota_acerto).filter((x) => typeof x === 'number')),
         custo_brl: +feitos.reduce((s, c) => s + (c.custo_brl || 0), 0).toFixed(6),
         ms: feitos.reduce((s, c) => s + (c.ms || 0), 0),
     };

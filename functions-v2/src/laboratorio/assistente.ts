@@ -148,8 +148,10 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     };
     // Etapa 14: turno de uma ação automática (conversa em nome da pessoa responsável).
     const au = turno.automacao as { id: string; exec: string; nome: string; modo: string; simular: boolean; teto_brl: number; max_itens: number } | undefined;
+    // C4: rota do turno (agentes, skills e pipelines usados), para a avaliação do roteamento.
+    const rota = new Set<string>();
     const fechar = async (status: string, extra: Record<string, unknown>) => {
-        await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), parcial: FieldValue.delete(), ...extra });
+        await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), parcial: FieldValue.delete(), ...(rota.size ? { rota: [...rota] } : {}), ...extra });
         await cRef.update({
             status_turno: null, atualizada_em: FieldValue.serverTimestamp(), custo_brl: FieldValue.increment(+custo.toFixed(6)),
             // Etapa 12: texto para "buscar nas conversas" (sem acento, minúsculo, até 30 mil caracteres).
@@ -450,6 +452,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         };
         /** Agente do órgão: busca própria (se a ferramenta dele e a do perfil estiverem ligadas) e uma chamada com as instruções e skills dele. */
         const rodarAgente = async (ag: P.Agente, tarefa: string, extra: string, buscarAntes = true) => {
+            rota.add(ag.id);
             await ev('agente', `Agente ${ag.nome}: ${tarefa.slice(0, 200)}`);
             if (buscarAntes && ag.ferramentas.includes('acervo_buscar')) await buscar(tarefa.slice(0, 300), `Agente ${ag.nome}`);
             const sks = perso.skills.filter((k) => k.ativo && ag.skills.includes(k.id));
@@ -463,6 +466,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         };
         /** Skill: instruções vão ao redator; documentos de referência entram como fontes (com o acesso de quem pergunta). */
         const carregarSkill = async (sk: P.Skill) => {
+            rota.add(sk.id);
             await ev('skill', `Skill em uso: ${sk.nome}.`);
             if (!leitor || !sk.referencias.length) return;
             const snaps = await Promise.all(sk.referencias.map((id) => db.collection(COL_DOCS).doc(id).get()));
@@ -478,6 +482,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         };
         /** Pipeline: grupos de passos em sequência; passos "junto com o anterior" em paralelo. Devolve a saída do último passo. */
         const rodarPipeline = async (pl: P.Pipeline, entrada: string) => {
+            rota.add(pl.id);
             await ev('pipeline', `Pipeline ${pl.nome}: ${pl.passos.length} passo(s).`);
             const saidas: Record<string, string> = {};
             let ultima = '';
