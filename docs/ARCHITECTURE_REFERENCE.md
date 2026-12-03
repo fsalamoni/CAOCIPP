@@ -230,6 +230,11 @@ Pipelines com condição (C3): `Condicao`, `passoRoda` e a validação em `perso
 caminho do pipeline direto e `conferirTexto` (`laboratorio/assistente.ts`); editor em `PersoEditor.jsx`.
 Contrato de saída (C2): `CONTRATO_SAIDA` e `anterioresNaoUsados` em `shared/labPerso.ts`; `lerNotaAgente` e `resumoNota` em
 `shared/labAssistente.ts`; uso em `rodarAgente` e `rodarPipeline` (`laboratorio/assistente.ts`).
+Rodada 5 do assistente: `pseudonimizar`/`restaurar`/`restaurarParcial` em `shared/labSeguranca.ts`; `foraDoEscopo`,
+ação `perguntar` em `lerAcao`, `lerNota`/`textoNota` (eixos) e `ConfigAssistente.esclarecer`/`fora_escopo`/
+`pseudonimizar` em `shared/labAssistente.ts`; `Agente.temperatura` em `shared/labPerso.ts`; `chamarCom` em
+`laboratorio/assistente.ts` aplica a troca e a volta em toda chamada do turno.
+
 Nota dos modelos: `shared/labNotasModelos.ts` (`notasEstimadas`, `notasLimpas`, `notasMedidas`, `custoBeneficio`);
 `Modelo.notas`/`recursos` em `shared/labProvedores.ts`; `obter`/`buscar_modelos` em `laboratorio/provedores.ts` e
 `platform/laboratorioIA.ts`; tela em `ListaModelos` (`ConfigIA.jsx`).

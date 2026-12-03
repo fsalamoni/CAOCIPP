@@ -3,9 +3,10 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NOME_CONFIANCA = exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
+exports.NOME_CONFIANCA = exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.NOME_EIXO = exports.EIXOS_CRITICO = exports.origemDe = exports.assinaturaAcao = exports.MAX_PARALELO = exports.respostaForaEscopo = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.MENSAGEM_FORA_ESCOPO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
 exports.configAssistente = configAssistente;
 exports.configAssistenteLimpa = configAssistenteLimpa;
+exports.foraDoEscopo = foraDoEscopo;
 exports.perguntaIdentidade = perguntaIdentidade;
 exports.respostaIdentidade = respostaIdentidade;
 exports.lerAcao = lerAcao;
@@ -13,6 +14,7 @@ exports.sistemaOrquestrador = sistemaOrquestrador;
 exports.estadoParaOrquestrador = estadoParaOrquestrador;
 exports.sistemaRedator = sistemaRedator;
 exports.lerNota = lerNota;
+exports.textoNota = textoNota;
 exports.pedidoCompactar = pedidoCompactar;
 exports.lerCompactacao = lerCompactacao;
 exports.blocoFontes = blocoFontes;
@@ -39,6 +41,7 @@ exports.NOME_PAPEL = {
 exports.ESFORCOS = ['rapido', 'medio', 'profundo', 'pesquisa'];
 exports.NOME_ESFORCO = { rapido: 'Rápido', medio: 'Médio', profundo: 'Profundo', pesquisa: 'Pesquisa profunda' };
 exports.TONS = ['formal', 'cordial', 'direto'];
+exports.MENSAGEM_FORA_ESCOPO = 'Este assunto está fora do que este assistente atende. Posso ajudar com os documentos do acervo e o trabalho do órgão.';
 exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     identidade: {
         nome: 'Assistente',
@@ -61,6 +64,9 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     cache_respostas: false,
     conferencia: 'regras',
     cache_semantico: { ligado: false, limiar: 0.95 },
+    esclarecer: true,
+    fora_escopo: { termos: [], mensagem: '' },
+    pseudonimizar: false,
 });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -75,7 +81,7 @@ const escolhas = (v) => (Array.isArray(v) ? v : [])
     .slice(0, 3);
 /** Junta o salvo com o padrão; nunca lança (lê o que estiver gravado). */
 function configAssistente(salvo) {
-    var _a, _b;
+    var _a, _b, _c, _d;
     const s = salvo || {};
     const P = exports.CONFIG_ASSISTENTE_PADRAO;
     const i = s.identidade || {};
@@ -107,6 +113,12 @@ function configAssistente(salvo) {
         cache_respostas: s.cache_respostas === true,
         conferencia: (0, labConferencia_1.modoConferencia)(s.conferencia),
         cache_semantico: { ligado: ((_a = s.cache_semantico) === null || _a === void 0 ? void 0 : _a.ligado) === true, limiar: +entre((_b = s.cache_semantico) === null || _b === void 0 ? void 0 : _b.limiar, exports.LIMIAR_SEMANTICO.min, exports.LIMIAR_SEMANTICO.max, P.cache_semantico.limiar).toFixed(2) },
+        esclarecer: s.esclarecer !== false,
+        fora_escopo: {
+            termos: [...new Set((Array.isArray((_c = s.fora_escopo) === null || _c === void 0 ? void 0 : _c.termos) ? s.fora_escopo.termos : []).map((x) => linha(x, 60)).filter((x) => semAcentoPalavras(x).length >= 3))].slice(0, 40),
+            mensagem: texto((_d = s.fora_escopo) === null || _d === void 0 ? void 0 : _d.mensagem, 600),
+        },
+        pseudonimizar: s.pseudonimizar === true,
     };
 }
 /** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
@@ -126,6 +138,15 @@ const pronto = (c) => c.modelos.orquestrador.length > 0 && c.modelos.redator.len
 exports.pronto = pronto;
 // ---------- Atalho "quem é você" (sem IA) ----------
 const semAcento = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function semAcentoPalavras(t) { return semAcento(String(t || '')).replace(/[^a-z0-9]+/g, ' ').trim(); }
+// ---------- E2: fora do escopo (sem IA), como o guardrail do Cofrito, com os termos que o órgão define ----------
+/** O termo (palavra ou expressão inteira) do órgão que aparece no pedido, ou null. */
+function foraDoEscopo(pergunta, termos) {
+    const p = ` ${semAcentoPalavras(pergunta)} `;
+    return termos.find((t) => { const s = semAcentoPalavras(t); return s.length >= 3 && p.includes(` ${s} `); }) || null;
+}
+const respostaForaEscopo = (c) => `${c.fora_escopo.mensagem || exports.MENSAGEM_FORA_ESCOPO}\n\n*(Resposta definida pelo órgão, sem uso de IA.)*`;
+exports.respostaForaEscopo = respostaForaEscopo;
 function perguntaIdentidade(t) {
     const s = semAcento(t).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
     return /^(ola |oi |bom dia |boa tarde |boa noite )?(quem (e|es) (voce|vc|tu)|qual (e )?(o )?seu nome|o que (voce|vc) (faz|e)|como (voce|vc) se chama|apresente se)$/.test(s);
@@ -213,6 +234,12 @@ function lerAcao(t) {
             const args = o.args && typeof o.args === 'object' && !Array.isArray(o.args) ? o.args : {};
             return /^[a-z_]{3,40}$/.test(ferramenta) ? Object.assign({ acao: o.acao, ferramenta, args }, passo) : null;
         }
+        case 'perguntar': {
+            // E1: pergunta de esclarecimento, com até 4 opções curtas.
+            const pergunta = linha(o.pergunta, 300);
+            const opcoes = [...new Set((Array.isArray(o.opcoes) ? o.opcoes : []).map((x) => linha(x, 80)).filter(Boolean))].slice(0, 4);
+            return pergunta ? { acao: 'perguntar', pergunta, opcoes } : null;
+        }
         case 'finalizar': return o.complexidade === 'simples' || o.complexidade === 'complexa' ? { acao: 'finalizar', complexidade: o.complexidade } : { acao: 'finalizar' };
         default: return null;
     }
@@ -236,6 +263,7 @@ function sistemaOrquestrador(a) {
         ((_d = a.pipelines) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         ((_e = a.ferramentas) === null || _e === void 0 ? void 0 : _e.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
         a.acoes || '',
+        a.esclarecer ? '{"acao":"perguntar","pergunta":"pergunta curta","opcoes":["opção 1","opção 2"]} — SÓ agora, antes de qualquer busca, e só quando o pedido é ambíguo a ponto de a resposta mudar conforme o que a pessoa quis (não diz qual peça, qual registro, qual período, ou serve a leituras opostas). De 2 a 4 opções. Se uma suposição razoável resolve, não pergunte: siga e deixe a suposição clara.' : '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         a.roteador
             ? '{"acao":"finalizar","complexidade":"simples"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta. "complexidade": "simples" para resposta curta e direta (definição, dado pontual, pedido de uma parte só); "complexa" quando exige análise, comparação de várias fontes ou texto elaborado. Na dúvida, "complexa".'
@@ -283,9 +311,17 @@ function sistemaRedator(i) {
         i.limites ? `LIMITES (recuse com educação o que estiver fora):\n${i.limites}` : '',
     ].filter(Boolean).join('\n\n');
 }
+// E5: crítico por eixos (rubrica do Lexio e do Cofrito). A nota final nunca passa do pior eixo crítico.
+exports.EIXOS_CRITICO = ['fidelidade', 'citacoes', 'completude', 'clareza'];
+exports.NOME_EIXO = { fidelidade: 'fidelidade', citacoes: 'citações', completude: 'completude', clareza: 'clareza' };
 exports.SISTEMA_CRITICO = [
-    'Você é o CRÍTICO. Confira a resposta contra as fontes: fidelidade (nada além do que as fontes dizem, salvo marcado "sem fonte"), citações [N] corretas, completude diante do pedido e tom.',
-    'Responda só com JSON: {"nota":0-10,"problemas":["..."]}. Nota 10 = sem problemas.',
+    'Você é o CRÍTICO. Confira a resposta contra as fontes e dê nota de 0 a 10 em quatro eixos:',
+    '- fidelidade: nada além do que as fontes dizem, salvo o que está marcado "(sem fonte)"; números, datas, nomes e normas iguais aos das fontes;',
+    '- citacoes: cada [N] aponta a fonte que de fato sustenta a frase;',
+    '- completude: responde a tudo o que o pedido pede, no formato pedido;',
+    '- clareza: organização, tom e linguagem adequados a quem vai ler.',
+    'A "nota" final reflete o pior eixo crítico: resposta com erro de fato ou de citação não tem nota alta, mesmo que esteja clara e completa.',
+    'Responda só com JSON: {"nota":0-10,"eixos":{"fidelidade":0-10,"citacoes":0-10,"completude":0-10,"clareza":0-10},"problemas":["eixo: o que corrigir"]}. Nota 10 = sem problemas.',
     labSeguranca_1.REGRA_DADOS,
 ].join('\n');
 function lerNota(t) {
@@ -294,14 +330,25 @@ function lerNota(t) {
         return null;
     try {
         const o = JSON.parse(m[0]);
-        const nota = Number(o.nota);
-        if (!Number.isFinite(nota))
+        const limite = (v) => Math.max(0, Math.min(10, Number(v)));
+        const eixos = Object.fromEntries(exports.EIXOS_CRITICO.filter((k) => { var _a, _b, _c; return Number.isFinite(Number((_a = o.eixos) === null || _a === void 0 ? void 0 : _a[k])) && ((_b = o.eixos) === null || _b === void 0 ? void 0 : _b[k]) !== null && ((_c = o.eixos) === null || _c === void 0 ? void 0 : _c[k]) !== ''; }).map((k) => [k, limite(o.eixos[k])]));
+        const criticos = [eixos.fidelidade, eixos.citacoes].filter((x) => typeof x === 'number');
+        // Sem "nota", vale a média dos eixos; com eixos, a nota não passa do menor entre fidelidade e citações.
+        const dos = Object.values(eixos);
+        const bruta = Number.isFinite(Number(o.nota)) && o.nota !== null && o.nota !== '' ? limite(o.nota) : dos.length ? dos.reduce((a, b) => a + b, 0) / dos.length : NaN;
+        if (!Number.isFinite(bruta))
             return null;
-        return { nota: Math.max(0, Math.min(10, nota)), problemas: (Array.isArray(o.problemas) ? o.problemas : []).map((x) => linha(x, 300)).filter(Boolean).slice(0, 8) };
+        const nota = +Math.min(bruta, ...criticos).toFixed(1);
+        return Object.assign({ nota, problemas: (Array.isArray(o.problemas) ? o.problemas : []).map((x) => linha(x, 300)).filter(Boolean).slice(0, 8) }, (dos.length ? { eixos } : {}));
     }
     catch (_a) {
         return null;
     }
+}
+/** Texto da nota para a trilha: "nota 6/10 (fidelidade 6, citações 8, completude 9, clareza 9)". */
+function textoNota(n) {
+    const e = n.eixos ? exports.EIXOS_CRITICO.filter((k) => typeof n.eixos[k] === 'number').map((k) => `${exports.NOME_EIXO[k]} ${n.eixos[k]}`).join(', ') : '';
+    return `nota ${n.nota}/10${e ? ` (${e})` : ''}`;
 }
 // ── A6: compactação de conversas longas ─────────────────────────────────────
 /** Turnos que vão inteiros ao redator depois da compactação, e o máximo antes de compactar de novo. */

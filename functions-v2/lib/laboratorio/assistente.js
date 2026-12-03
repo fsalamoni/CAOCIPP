@@ -119,7 +119,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -191,6 +191,12 @@ async function executarTurno(db, convId, turnoId, ate) {
             await ev('memoria', 'Pedido para guardar na sua memória: anotei sem chamar a IA.');
             return await fechar('concluido', { resposta: await (0, projetos_1.lembrar)(db, orgId, uid, lembrete), fontes: [] });
         }
+        // E2: termo fora do escopo do órgão: responde com a mensagem do órgão, sem IA (não vale em avaliação nem em ação automática).
+        const termoFora = !au && !va ? A.foraDoEscopo(pergunta, cfg.fora_escopo.termos) : null;
+        if (termoFora) {
+            await ev('entendimento', `Pedido fora do escopo definido pelo órgão (termo "${termoFora}"): respondi com a mensagem do órgão, sem IA.`);
+            return await fechar('concluido', { resposta: A.respostaForaEscopo(cfg), fontes: [], fora_escopo: termoFora });
+        }
         if (!A.pronto(cfg)) {
             const m = 'O assistente ainda não foi configurado: falta escolher os modelos do orquestrador e do redator (Painel Administrativo › Laboratório › Assistente).';
             await ev('erro', m);
@@ -217,15 +223,21 @@ async function executarTurno(db, convId, turnoId, ate) {
             }
             return fontes.some((f) => restritos.get(f.doc_id) === true);
         };
-        const chamarCom = async (lista, rotulo, finalidade, sistema, mensagens, max_tokens, json = false, aoVivo) => {
+        // E3: com a pseudonimização ligada, CPF, CNPJ, e-mail e telefone viram marcas em tudo o que vai ao provedor
+        // (instruções, histórico, fontes, anexos de texto) e voltam no que o modelo devolve. O mapa vive só neste turno.
+        const pseud = cfg.pseudonimizar ? SG.novosPseudonimos() : null;
+        const chamarCom = async (lista, rotulo, finalidade, sistemaBruto, mensagensBrutas, max_tokens, json = false, aoVivoBruto, temperatura) => {
+            const sistema = pseud ? SG.pseudonimizar(sistemaBruto, pseud) : sistemaBruto;
+            const mensagens = pseud ? mensagensBrutas.map((m) => (Object.assign(Object.assign({}, m), { content: typeof m.content === 'string' ? SG.pseudonimizar(m.content, pseud) : m.content.map((x) => (x.tipo === 'texto' ? Object.assign(Object.assign({}, x), { texto: SG.pseudonimizar(x.texto, pseud) }) : x)) }))) : mensagensBrutas;
+            const aoVivo = pseud && aoVivoBruto ? (parcial) => aoVivoBruto(SG.restaurarParcial(parcial, pseud)) : aoVivoBruto;
             const sens = await sensivel();
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo, sensivel: sens });
+                    const r = await (0, motor_1.executarIA)(db, Object.assign({ orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json, aoVivo, sensivel: sens }, (typeof temperatura === 'number' ? { temperatura } : {})));
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
-                    return r.texto;
+                    return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
                 }
                 catch (e) {
                     if (e instanceof ia_1.ErroIA && e.temporario && i < lista.length - 1) {
@@ -241,6 +253,8 @@ async function executarTurno(db, convId, turnoId, ate) {
             }
             throw new ia_1.ErroIA('Nenhum modelo configurado para esta tarefa.', false);
         };
+        const avisarPseud = async () => { if (pseud === null || pseud === void 0 ? void 0 : pseud.volta.size)
+            await ev('seguranca', `Proteção de dados: ${pseud.volta.size} dado(s) pessoal(is) (${[...pseud.tipos].join(', ')}) foram ao provedor de IA como marcas e voltaram ao lugar na resposta.`); };
         const modelosDe = (papel) => {
             const reserva = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
             return cfg.modelos[papel].length ? cfg.modelos[papel] : cfg.modelos[reserva];
@@ -483,12 +497,12 @@ async function executarTurno(db, convId, turnoId, ate) {
             // ele precisar de outro passo vem na tarefa); devolve no contrato de saída, e a trilha mostra a confiança.
             const lista = ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador;
             const msgs = [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos)}` }];
-            let texto = (await chamarCom(lista, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500)).trim().slice(0, 6000);
+            let texto = (await chamarCom(lista, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500, false, undefined, ag.temperatura)).trim().slice(0, 6000);
             let nota = A.lerNotaAgente(texto);
             // D3 (supervisor, como no Lexio): saída fora do contrato com reserva configurada → uma nova tentativa no modelo reserva.
             if (!nota.confianca && lista.length > 1 && !(await parou())) {
                 await ev('agente', `Agente ${ag.nome}: a resposta veio fora do formato; tentando de novo com o modelo reserva.`);
-                const outra = (await chamarCom(lista.slice(1), `Agente ${ag.nome} (reserva)`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500)).trim().slice(0, 6000);
+                const outra = (await chamarCom(lista.slice(1), `Agente ${ag.nome} (reserva)`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), msgs, 1500, false, undefined, ag.temperatura)).trim().slice(0, 6000);
                 const n2 = A.lerNotaAgente(outra);
                 if (outra && (n2.confianca || !texto)) {
                     texto = outra;
@@ -825,7 +839,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 if (!nota)
                     await ev('aviso', 'O crítico não deu uma nota legível; mantive a saída do pipeline.');
                 else
-                    await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
+                    await ev('critica', `Crítico: ${A.textoNota(nota)}${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
                 const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferenciaP)}`] : []), ...motivosChecagem(checagemP)];
                 if ((nota && nota.nota < cfg.nota_minima) || (conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) || (checagemP === null || checagemP === void 0 ? void 0 : checagemP.falhas.length)) {
                     const nova = (await chamar('redator', [A.sistemaRedator(cfg.identidade), blocoMem].filter(Boolean).join('\n\n'), [{ role: 'user', content: `${baseP}\n\nRASCUNHO DO PIPELINE:\n${resposta}\n\nREESCREVA mantendo a estrutura e corrigindo: ${motivos.join('; ') || 'fidelidade às fontes'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".` }], esf.max_tokens)).trim();
@@ -838,12 +852,16 @@ async function executarTurno(db, convId, turnoId, ate) {
                 }
             }
             const usadasP = new Set(A.citacoesUsadas(resposta, fontes.length));
+            await avisarPseud();
             await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadasP.size}.`);
             return await fechar('concluido', Object.assign({ resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadasP.has(f.n) }))), plano }, (conferenciaP ? { conferencia: conferenciaP } : {})));
         }
         // A7: o orquestrador classifica o pedido ao finalizar (só quando há redator de pedidos simples).
         const roteador = cfg.modelos.simples.length > 0;
         let complexidade = null;
+        // E1: pergunta de esclarecimento só no primeiro passo, fora de avaliação e de ação automática, e nunca duas vezes
+        // seguidas (se o turno anterior já foi uma pergunta do assistente, agora ele responde com o que tem).
+        const podeEsclarecer = cfg.esclarecer && !au && !va && !((_l = anteriores[anteriores.length - 1]) === null || _l === void 0 ? void 0 : _l.esclarecimento);
         for (let i = 1; i <= esf.iteracoes; i++) {
             if (await parou()) {
                 await ev('parado', 'Parado por você.');
@@ -860,7 +878,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador, esclarecer: podeEsclarecer && i === 1,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
@@ -878,6 +896,14 @@ async function executarTurno(db, convId, turnoId, ate) {
             if (acao.acao === 'finalizar') {
                 complexidade = acao.complexidade || null;
                 break;
+            }
+            if (acao.acao === 'perguntar') {
+                if (!podeEsclarecer || i > 1)
+                    continue;
+                await ev('esclarecimento', `Antes de pesquisar, perguntei: ${acao.pergunta}`);
+                await ev('fim', `Pergunta feita em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}.`);
+                const resposta = [acao.pergunta, ...(acao.opcoes.length ? ['', ...acao.opcoes.map((o) => `- ${o}`)] : []), '', '*(Pergunta do assistente para entender o pedido antes de pesquisar. Escolha uma opção ou responda com suas palavras.)*'].join('\n');
+                return await fechar('concluido', { resposta, fontes: [], plano: [], esclarecimento: { pergunta: acao.pergunta, opcoes: acao.opcoes } });
             }
             if (acao.acao === 'plano') {
                 if (plano.length)
@@ -1005,9 +1031,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
         const guardado = refCache ? (await refCache.get()).data() : undefined;
         let resposta = '';
-        if (guardado && guardado.uid === uid && (((_m = (_l = guardado.expira_em) === null || _l === void 0 ? void 0 : _l.toMillis) === null || _m === void 0 ? void 0 : _m.call(_l)) || 0) > Date.now() && guardado.resposta) {
+        if (guardado && guardado.uid === uid && (((_o = (_m = guardado.expira_em) === null || _m === void 0 ? void 0 : _m.toMillis) === null || _o === void 0 ? void 0 : _o.call(_m)) || 0) > Date.now() && guardado.resposta) {
             resposta = String(guardado.resposta);
-            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_p = (_o = guardado.criado_em) === null || _o === void 0 ? void 0 : _o.toMillis) === null || _p === void 0 ? void 0 : _p.call(_o)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_q = (_p = guardado.criado_em) === null || _p === void 0 ? void 0 : _p.toMillis) === null || _q === void 0 ? void 0 : _q.call(_p)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
         }
         else {
             // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.
@@ -1029,7 +1055,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             if (!nota)
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else
-                await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
+                await ev('critica', `Crítico: ${A.textoNota(nota)}${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
             const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : []), ...motivosChecagem(checagem)];
             if ((nota && nota.nota < cfg.nota_minima) || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) || (checagem === null || checagem === void 0 ? void 0 : checagem.falhas.length)) {
                 const nova = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(`${conteudo}\n\nRASCUNHO ANTERIOR:\n${resposta}\n\nREESCREVA corrigindo: ${motivos.join('; ') || 'fidelidade às fontes e completude'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".`)], esf.max_tokens)).trim();
@@ -1046,6 +1072,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 .catch((e) => console.error('laboratorio: cache de respostas', e));
         }
         const usadas = new Set(A.citacoesUsadas(resposta, fontes.length));
+        await avisarPseud();
         if (semantico) {
             await semantico.ref.set(Object.assign(Object.assign({ organization_id: orgId, uid, chave: semantico.chave, pergunta: pergunta.slice(0, 2000), vetor: semantico.vetor, resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))) }, (conferencia ? { conferencia } : {})), { criado_em: firestore_1.FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + A.CACHE_SEMANTICO_MS) })).catch((e) => console.error('laboratorio: cache por sentido', e));
         }

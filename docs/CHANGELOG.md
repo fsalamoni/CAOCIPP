@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, rodada 5 (parte 1): economia e proteção do assistente
+- O assistente pode perguntar antes de pesquisar um pedido ambíguo, com opções em botões (uma chamada pequena em vez de
+  uma resposta inteira errada); o órgão pode desligar.
+- Termos fora do escopo: o órgão lista expressões e a mensagem; o pedido que as tiver é respondido sem gastar IA.
+- Pseudonimização reversível (opcional): CPF, CNPJ, e-mail e telefone vão ao provedor como marcas e voltam na resposta.
+- Temperatura por agente e crítico por eixos (fidelidade, citações, completude, clareza), com a nota limitada pela
+  fidelidade e pelas citações. Detalhes em LABORATORIO.md, 6.37 a 6.41.
+
 ### 03/12/2026 — Laboratório: ordenar os modelos, nota e custo-benefício
 - Na tabela de Modelos, ordenar por qualquer coluna; nota de 1 a 10 por uso (estimada, medida na Avaliação ou ajustada
   pelo órgão) e custo-benefício de 0 a 10, com "Comparar para" (geral, extração, síntese, raciocínio, redação).
