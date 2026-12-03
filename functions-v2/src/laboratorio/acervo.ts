@@ -13,11 +13,11 @@ import {
     dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paraMarkdown, paraTexto, podeVer, termosDaBusca, trechoCom,
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
-import { Recusa, bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
+import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
 import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
 import { fontesVisiveis } from './fontes';
-import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, modeloParaVetorizar, trocarModelo } from '../shared/labTrechos';
+import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, termosDoDoc, textoGuardado } from './acervoDados';
@@ -201,14 +201,35 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
                 aviso = `A busca por sentido falhou agora (${e.message}). Resultados só por palavras.`;
             }
         }
-        const fundidos = fundir([{ ids: palavras.map((x) => x.id), peso: cfgV.peso_palavras }, { ids: sentido, peso: cfgV.peso_sentido }]);
+        let fundidos = fundir([{ ids: palavras.map((x) => x.id), peso: cfgV.peso_palavras }, { ids: sentido, peso: cfgV.peso_sentido }]);
+        // A4: um modelo de texto do órgão reordena os primeiros resultados pela relevância (se configurado).
+        let reordenado = false;
+        if (cfgV.reordenar && fundidos.length > 1) {
+            const topo = fundidos.slice(0, REORDENAR_QUANTOS);
+            try {
+                const r = await executarIA(db, {
+                    orgId, uid: eu.uid, nome: eu.nome, finalidade: 'acervo_reordenar', ...cfgV.reordenar, json: true, max_tokens: 800,
+                    sistema: SISTEMA_REORDENAR,
+                    mensagens: [{ role: 'user', content: pedidoReordenar(consulta, topo.map(({ id }) => {
+                        const d = dados.get(id)!;
+                        return { titulo: String(d.titulo || ''), assunto: String(d.ementa?.assunto || ''), trecho: trechoDe.get(id)?.texto || String(d.descricao || '') };
+                    })) }],
+                });
+                const ordem = lerReordenacao(r.texto, topo.length);
+                if (ordem) { fundidos = [...ordem.map((i) => topo[i]), ...fundidos.slice(topo.length)]; reordenado = true; }
+                else aviso = aviso || 'A reordenação não respondeu no formato esperado: resultados na ordem da busca.';
+            } catch (e) {
+                if (!(e instanceof Recusa || e instanceof ErroIA)) throw e;
+                aviso = aviso || `A reordenação falhou agora (${e.message}). Resultados na ordem da busca.`;
+            }
+        }
         const porPalavra = new Set(palavras.map((x) => x.id));
         const porSentido = new Set(sentido);
         const itens = fundidos.slice(0, 50).map(({ id }) => ({
             ...resumo(id, dados.get(id)!, termos),
             achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null },
         }));
-        return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso };
+        return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso, reordenado };
     };
     return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
 }
@@ -311,7 +332,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 config: cfg,
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
-                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, faltam_troca: faltamTroca },
+                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, faltam_troca: faltamTroca },
                 ...(eu.configurar ? { modelos: await modelosDoOrgao(db, orgId) } : {}),
                 eu: uid,
                 colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
@@ -586,9 +607,13 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
             if (!eu.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a busca por sentido.');
-            const pedido = configVetoresLimpa({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido });
+            const pedido = configVetoresLimpa({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar });
             const novo = pedido.ativo;
             const modelos = await modelosDoOrgao(db, orgId);
+            if (pedido.reordenar) {
+                const mr = modelos.find((x) => x.provedor === pedido.reordenar!.provedor && x.id === pedido.reordenar!.modelo);
+                if (!mr || !(mr.capacidades || ['texto']).includes('texto')) throw new InvalidoAcervo('Para reordenar, escolha um modelo de texto do catálogo do órgão (aba Modelos).');
+            }
             const m = novo ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
             if (novo && !m) throw new InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
             if (novo && !['openai', 'ollama'].includes(PROVEDORES[novo.provedor]?.formato || '')) throw new InvalidoAcervo(`${PROVEDORES[novo.provedor]?.nome || 'Este provedor'} não gera vetores de busca.`);
@@ -607,7 +632,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const saem = antes.filter((k) => ![config.ativo, config.alvo].filter(Boolean).map((e) => chaveModelo(e!)).includes(k));
             await db.collection('labConfig').doc(orgId).set({
                 vetores: {
-                    ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido,
+                    ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar,
                     ...(saem.length ? { limpar: FieldValue.arrayUnion(...saem), limpar_pendente: true } : {}),
                 },
             }, { merge: true });
@@ -621,7 +646,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 }
             }
             if (pendentes.length) await IA.enfileirar(db, pendentes.map((x) => x.id), eu, { soVetores: true });
-            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido });
+            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar });
             return { success: true, troca, na_fila: pendentes.length };
         }
 

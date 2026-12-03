@@ -120,6 +120,23 @@ assert.deepEqual([vcfg.limpar, vcfg.limpar_pendente], [['openai::text-embedding-
 assert.ok(achou((await ac('buscar', { q: 'licitações escolares' })).itens, idParecer), 'busca no modelo novo');
 assert.ok((await db.doc(`labDocs/${idParecer}`).get()).data().ia.passos.analise === undefined, 'só vetores: a análise não foi pedida');
 
+// 5b) A4: reordenação por um modelo de texto do catálogo; modelo fora do catálogo é recusado.
+await ia('salvar_catalogo', { provedor: 'openai', modelos: [
+    { id: 'text-embedding-3-small', nome: 'Embedding pequeno', entrada: 0.02, capacidades: ['embedding'] },
+    { id: 'text-embedding-3-large', nome: 'Embedding grande', entrada: 0.13, capacidades: ['embedding'] },
+    { id: 'gpt-4.1-mini', nome: 'Mini', entrada: 0.4, saida: 1.6, capacidades: ['texto'] },
+] });
+const RE = { provedor: 'openai', modelo: 'gpt-4.1-mini' };
+await recusa(ac('vetores_salvar', { modelo: M2, peso_palavras: 1, peso_sentido: 2, reordenar: { provedor: 'openai', modelo: 'nao-existe' } }), /reordenar/);
+await ac('vetores_salvar', { modelo: M2, peso_palavras: 1, peso_sentido: 2, reordenar: RE });
+assert.deepEqual((await ac('estado')).vetores.reordenar, RE);
+const br = await ac('buscar', { q: 'licitações escolares' });
+assert.equal(br.reordenado, true, 'resultados reordenados');
+assert.ok(achou(br.itens, idParecer));
+assert.ok((await db.collection('labUso').where('finalidade', '==', 'acervo_reordenar').get()).size >= 1, 'reordenação no registro de uso');
+await ac('vetores_salvar', { modelo: M2, peso_palavras: 1, peso_sentido: 2, reordenar: null });
+assert.equal((await ac('buscar', { q: 'licitações escolares' })).reordenado, false);
+
 // 6) Nova versão, "Não enviar à IA" e apagar de vez tiram os trechos.
 await ac('enviar', { base64: b64('Ofício novo sobre vacinas.'), mime: 'text/plain', nome_arquivo: 'oficio-v2.txt', doc_id: idOficio });
 assert.equal((await trechos(idOficio)).length, 0);

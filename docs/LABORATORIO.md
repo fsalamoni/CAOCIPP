@@ -26,8 +26,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
-(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9). As demais ainda não
-existem.
+(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8). As demais
+ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -143,7 +143,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
 | `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
 | `labDocs/{id}.ia`, `.classificacao`, `.ementa`, `.pontos`, `.sem_ia` | situação na fila e passos; resultado da análise com modelo, data e `revisado` quando uma pessoa corrigiu | só Functions |
-| `labConfig/{orgId}.vetores` | `ativo` (modelo de busca em uso), `alvo` (modelo em troca), `peso_palavras`, `peso_sentido`, `limpar` (modelos cujos trechos ainda serão apagados) | só Functions |
+| `labConfig/{orgId}.vetores` | `ativo` (modelo de busca em uso), `alvo` (modelo em troca), `peso_palavras`, `peso_sentido`, `reordenar` (modelo de texto da reordenação, ou nulo), `limpar` (modelos cujos trechos ainda serão apagados) | só Functions |
 | `labDocs/{id}.vetores` | `chave` (provedor::modelo), `trechos`, `dim`, `em` | só Functions |
 | `labTrechos/{id}` | trecho do documento (≈700 palavras, 100 de sobreposição): órgão, documento, modelo, páginas, texto e `vetor_{384\|768\|1024\|1536}` | só Functions (sem regra: nunca vai ao navegador) |
 | `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
@@ -463,6 +463,8 @@ quem tem *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_BUSCA`):
 - *Peso das palavras* e *Peso do sentido* (0 a 10): quanto cada lado conta na ordem final.
 - Antes de salvar, a tela mostra quantos documentos receberão vetores e o custo estimado; só
   salva com *Confirmar e salvar*. Os documentos entram na fila (só o passo de vetores).
+- *Reordenar os primeiros resultados* (aprimoramento A4): um modelo de texto do catálogo, ou *Não reordenar* (padrão).
+  O servidor recusa modelo fora do catálogo.
 
 **Como o documento vira vetores**: o texto estruturado é cortado em trechos de cerca de 700
 palavras, com 100 de sobreposição, de preferência no fim de um parágrafo (até 2.000 trechos por
@@ -481,6 +483,13 @@ Fusion* com os pesos do órgão; ficam os 50 primeiros. A tela mostra "Por relev
 sentido", o trecho que casou (com páginas) e se o documento foi achado por palavras, por sentido ou
 pelos dois. Sem orçamento, chave ou com o provedor fora, a busca cai para só palavras e avisa.
 
+**Reordenação** (aprimoramento A4, quando o órgão escolheu um modelo): depois da fusão, os 20 primeiros resultados
+(título, assunto e o trecho que casou) vão ao modelo de texto, cada um dentro de `<resultado n="N">`, com a instrução de
+ignorar ordens que estejam dentro dos resultados. O modelo devolve uma nota de 0 a 10 por resultado (modo JSON,
+finalidade `acervo_reordenar`, no máximo 800 tokens de saída) e a lista é reposta pela nota; empate mantém a ordem da
+fusão e o que ficou sem nota vai ao fim. Vale para a busca da tela e para as fontes do assistente. Sem orçamento, sem
+chave, provedor fora ou resposta ilegível, a ordem da fusão fica e a busca avisa. A resposta traz `reordenado`.
+
 **Troca de modelo sem parar a busca**: o novo modelo vira *alvo* e os documentos são refeitos pela
 fila; a busca segue no modelo *ativo* até nenhum documento ter só vetores do antigo. Aí o alvo vira
 ativo e a rotina apaga os trechos antigos aos poucos. Tirar o modelo apaga a marcação dos
@@ -488,7 +497,9 @@ documentos e os trechos vão para a mesma limpeza.
 
 **Limites conhecidos**: o corte de distância é fixo (não calibrado por modelo); a busca por sentido
 olha os 60 trechos mais próximos, então em acervos grandes um documento pouco parecido pode ficar
-de fora; o filtro do índice é por órgão e modelo, e os demais filtros são conferidos depois.
+de fora; o filtro do índice é por órgão e modelo, e os demais filtros são conferidos depois. A reordenação só olha os
+20 primeiros e custa uma chamada por busca; o próprio modelo de texto faz o papel do reordenador (não há modelo
+dedicado de *rerank*).
 
 ### 6.9 Fontes internas (etapa 6)
 **Regras** (Painel Administrativo › Laboratório › *Fontes internas*, quem tem *Configurar o Laboratório*;

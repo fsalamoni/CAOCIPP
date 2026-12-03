@@ -293,6 +293,12 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const passo = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)?.[1];
             return responder(`${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`);
         }
+        // A4: reordenação — nota pela quantidade de palavras da consulta que aparecem em cada resultado.
+        if (sistema.includes('Você ordena resultados')) {
+            const palavrasConsulta = (/CONSULTA: (.*)/.exec(pedido)?.[1] || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+            const blocos = [...pedido.matchAll(/<resultado n="(\d+)">([\s\S]*?)<\/resultado>/g)];
+            return responder(JSON.stringify({ notas: blocos.map((b) => ({ n: Number(b[1]), nota: Math.min(10, palavrasConsulta.filter((w) => b[2].toLowerCase().includes(w)).length * 3) })) }));
+        }
         if (sistema.includes('ORQUESTRADOR')) {
             const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];
             const ag = item('AGENTES DISPONÍVEIS'); const sk = item('SKILLS DISPONÍVEIS'); const pl = item('PIPELINES DISPONÍVEIS');

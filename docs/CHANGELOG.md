@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A4: reordenação dos resultados da busca
+- Em *Busca por sentido*, o órgão pode escolher um modelo de texto que lê os 20 primeiros resultados e os põe em ordem
+  de relevância. Vale para a busca do acervo e para as fontes do assistente; se a IA falhar, fica a ordem anterior.
+- Docs: `LABORATORIO.md` 6.8. Testes: `labTrechos.test.js` e `e2e-laboratorio-busca.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A3: resposta ao vivo
 - O redator do assistente transmite a resposta: o texto aparece na conversa e no Agente na tela enquanto é escrito
   (*Escrevendo…*), e a resposta final o substitui. Funciona com Anthropic, OpenAI e compatíveis; quem não transmite
