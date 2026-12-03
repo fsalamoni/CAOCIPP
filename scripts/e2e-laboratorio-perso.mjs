@@ -95,7 +95,7 @@ await recusa(cv('perso_salvar', { perso: { ...perso, agentes: [{ ...perso.agente
 await cv('perso_salvar', { perso });
 let ob = await cv('perso_obter');
 assert.equal(ob.nomes_docs[idModelo], 'modelo-ementa');
-assert.equal(ob.biblioteca.pipelines[0].id, 'oficio-revisado');
+assert.ok(ob.biblioteca.pipelines.some((x) => x.id === 'oficio-revisado'), 'biblioteca da plataforma depois da do SIGO');
 assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_PERSONALIZACAO_SALVA').get()).size, 1);
 await como('usa@teste.dev');
 let e = await cv('estado');
@@ -171,10 +171,27 @@ assert.equal(ob.perso.skills.at(-1).instrucoes, ob.perso.skills.find((s) => s.id
 assert.ok((await db.collection('auditLogs').where('details.formato', '==', 'SKILL.md').get()).size === 1);
 // 7) Biblioteca: copiar um pipeline traz o agente e a skill de que ele depende.
 imp = await cv('biblioteca_copiar', { itens: { pipelines: ['oficio-revisado'] } });
-assert.deepEqual(imp.relatorio, { agentes: 1, skills: 1, pipelines: 1, perfis: 0 });
+assert.deepEqual(imp.relatorio, { agentes: 1, skills: 1, pipelines: 1, perfis: 0, ligado: false });
 ob = await cv('perso_obter');
 assert.ok(ob.perso.agentes.some((a) => a.id === 'revisor-de-oficios' && a.ativo === false && a.skills[0] === 'oficio-padrao'));
 await recusa(cv('biblioteca_copiar', { itens: {} }), /ao menos um item/);
+// 7a) C1: biblioteca do SIGO ao lado da da plataforma; o kit de um perfil vem inteiro e, se pedido, ligado.
+assert.ok(ob.biblioteca.perfis.some((f) => f.id === 'sigo-contratos'), 'kits do SIGO aparecem');
+assert.ok(ob.biblioteca.agentes.some((a) => a.id === 'revisor-de-oficios'), 'itens da plataforma continuam');
+assert.equal(ob.biblioteca_sigo_versao, 1);
+imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] }, ligar: true });
+assert.equal(imp.relatorio.ligado, true);
+assert.equal(imp.relatorio.perfis, 1);
+ob = await cv('perso_obter');
+const kitAg = ob.perso.agentes.find((a) => a.id === 'sigo-contratos');
+assert.ok(kitAg && kitAg.ativo && kitAg.skills.includes('sigo-checklist-contrato'));
+assert.ok(ob.perso.pipelines.find((x) => x.id === 'sigo-pip-contrato').ativo);
+assert.ok(ob.perso.perfis.some((f) => f.id === 'sigo-contratos' && f.agentes.includes('sigo-contratos')));
+await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] } }), /já está no órgão/);
+assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_BIBLIOTECA_COPIADA').where('details.ligado', '==', true).get()).size === 1);
+await como('usa@teste.dev');
+await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-geral'] } }), /Configurar o Laboratório/);
+await como('admin@teste.dev');
 
 // 7b) A8: gerador de instruções — só quem configura; exige "quando usar"; devolve para revisão (nada é salvo).
 const antesGer = JSON.stringify((await cv('perso_obter')).perso);
@@ -210,6 +227,13 @@ try {
     await page.getByRole('tab', { name: /^Agentes \(/ }).waitFor();
     await page.getByText('Analista de Contratos', { exact: true }).first().waitFor();
     await foto(page, 'agentes');
+    // C1: kits prontos do SIGO — o de contratos já instalado; instala o de parcerias pela tela.
+    await page.locator('[data-kit="sigo-contratos"]').getByText('Instalado').waitFor();
+    await page.locator('#kit-ligar-sigo-parcerias').click();
+    await page.locator('[data-kit="sigo-parcerias"]').getByText('Instalado').waitFor();
+    await page.getByRole('heading', { name: 'Kits prontos do SIGO' }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${SHOTS}/laboratorio-perso-kits.png` });
     // Nova skill pela tela, com documento de referência buscado no acervo.
     await page.getByRole('tab', { name: /^Skills \(/ }).click();
     await page.getByRole('button', { name: /^Baixar SKILL.md de / }).first().waitFor();

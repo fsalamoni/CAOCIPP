@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, Library, Loader2, Upload } from 'lucide-react';
+import { Download, Library, Loader2, Package, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,8 +12,10 @@ import PersoEditor from './PersoEditor';
 
 /**
  * Painel Administrativo › Laboratório › Agentes e skills (etapa 9): perfis, agentes,
- * skills e pipelines do órgão; cópia da biblioteca da plataforma; pacote para outro órgão.
+ * skills e pipelines do órgão; kits prontos do SIGO (C1) e cópia da biblioteca; pacote para outro órgão.
  */
+const NOME_GRUPO = { perfis: 'Perfis (kits completos)', agentes: 'Agentes', skills: 'Skills', pipelines: 'Pipelines' };
+const doSigo = (id) => id.startsWith('sigo-');
 export function ConfigPerso({ organization }) {
     const orgId = organization.id;
     const qc = useQueryClient();
@@ -72,7 +74,11 @@ export function ConfigPerso({ organization }) {
             return { ...r.gerado, modelo: r.modelo };
         } catch (err) { toast.error(err?.message || 'Não foi possível gerar.'); return null; }
     };
-    const bibVazia = !d.biblioteca.agentes.length && !d.biblioteca.skills.length && !d.biblioteca.pipelines.length;
+    const bibVazia = !d.biblioteca.agentes.length && !d.biblioteca.skills.length && !d.biblioteca.pipelines.length && !d.biblioteca.perfis.length;
+    const ja = (k, id) => d.perso[k].some((x) => x.id === id);
+    const copiar = (itens, ligar) => executar('copiar', () => labConversa(orgId, 'biblioteca_copiar', { itens, ligar }),
+        (r) => `Instalado${r.relatorio.ligado ? ' e ligado' : ' (desligado, para revisão)'}: ${r.relatorio.agentes} agente(s), ${r.relatorio.skills} skill(s), ${r.relatorio.pipelines} pipeline(s), ${r.relatorio.perfis} perfil(is).`);
+    const kits = d.biblioteca.perfis.filter((f) => doSigo(f.id));
 
     return (
         <div className="space-y-4">
@@ -80,11 +86,35 @@ export function ConfigPerso({ organization }) {
                 <Button id="perso-salvar" onClick={salvar} disabled={!!salvando || !mudou} className="gap-1.5">{salvando === 'salvar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
                 {mudou && <span className="text-sm text-amber-700 dark:text-amber-300" role="status">Há mudanças não salvas.</span>}
                 <span className="flex-1" />
-                <Button variant="outline" className="gap-1.5" disabled={bibVazia || mudou} title={mudou ? 'Salve antes' : bibVazia ? 'A biblioteca da plataforma está vazia' : undefined} onClick={() => setBib({ agentes: [], skills: [], pipelines: [] })}><Library className="h-4 w-4" aria-hidden /> Copiar da biblioteca</Button>
+                <Button id="biblioteca-abrir" variant="outline" className="gap-1.5" disabled={bibVazia || mudou} title={mudou ? 'Salve antes' : bibVazia ? 'A biblioteca está vazia' : undefined} onClick={() => setBib({ agentes: [], skills: [], pipelines: [], perfis: [], ligar: false })}><Library className="h-4 w-4" aria-hidden /> Copiar da biblioteca</Button>
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={exportar}><Download className="h-4 w-4" aria-hidden /> Exportar pacote</Button>
                 <input ref={arquivo} type="file" accept="application/json,.json,text/markdown,.md" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => importar(e.target.files?.[0])} />
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={() => arquivo.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Importar pacote ou SKILL.md</Button>
             </div>
+            {kits.length > 0 && (
+                <section aria-labelledby="kits-sigo" className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                    <h3 id="kits-sigo" className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><Package className="h-4 w-4" aria-hidden /> Kits prontos do SIGO</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">Cada kit é um perfil com agentes especialistas, skills de peças e pipelines para o trabalho do Ministério Público. Vem sem modelo (usa os do orquestrador ou os que você escolher) e pode ser alterado à vontade depois de instalado.</p>
+                    <ul className="grid gap-2 lg:grid-cols-2">
+                        {kits.map((f) => {
+                            const instalado = ja('perfis', f.id);
+                            return (
+                                <li key={f.id} data-kit={f.id} className="space-y-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+                                    <p className="font-medium text-slate-900 dark:text-white">{f.nome} {instalado && <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">Instalado</span>}</p>
+                                    <p className="text-sm text-slate-600 dark:text-slate-300">{f.descricao}</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">{f.agentes.length} agentes, {f.skills.length} skills, {f.pipelines.length} pipelines</p>
+                                    {!instalado && (
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button size="sm" id={`kit-ligar-${f.id}`} disabled={!!salvando || mudou} title={mudou ? 'Salve antes' : undefined} onClick={() => copiar({ perfis: [f.id] }, true)}>Instalar e ligar</Button>
+                                            <Button size="sm" variant="outline" id={`kit-instalar-${f.id}`} disabled={!!salvando || mudou} title={mudou ? 'Salve antes' : undefined} onClick={() => copiar({ perfis: [f.id] }, false)}>Instalar desligado</Button>
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+            )}
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
             <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} baixarSkill={baixarSkill} />
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -101,24 +131,30 @@ export function ConfigPerso({ organization }) {
             <Dialog open={!!bib} onOpenChange={(o) => !o && setBib(null)}>
                 <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Copiar da biblioteca da plataforma</DialogTitle>
-                        <DialogDescription>A cópia é do órgão: entra desligada, com o que cada item usa (agentes de um pipeline, skills de um agente), e pode ser alterada à vontade.</DialogDescription>
+                        <DialogTitle>Copiar da biblioteca</DialogTitle>
+                        <DialogDescription>Itens do SIGO e da biblioteca da plataforma. A cópia é do órgão, leva o que cada item usa (o kit de um perfil, os agentes de um pipeline, as skills de um agente) e pode ser alterada à vontade.</DialogDescription>
                     </DialogHeader>
-                    {bib && ['agentes', 'skills', 'pipelines'].map((k) => d.biblioteca[k].length > 0 && (
+                    {bib && ['perfis', 'agentes', 'skills', 'pipelines'].map((k) => d.biblioteca[k].length > 0 && (
                         <fieldset key={k} className="space-y-1">
-                            <legend className="font-semibold text-slate-900 dark:text-white">{{ agentes: 'Agentes', skills: 'Skills', pipelines: 'Pipelines' }[k]}</legend>
+                            <legend className="font-semibold text-slate-900 dark:text-white">{NOME_GRUPO[k]}</legend>
                             <ul className="space-y-1">{d.biblioteca[k].map((x) => (
                                 <li key={x.id}><label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
-                                    <Checkbox className="mt-0.5" checked={bib[k].includes(x.id)} onCheckedChange={(v) => setBib({ ...bib, [k]: v === true ? [...bib[k], x.id] : bib[k].filter((y) => y !== x.id) })} />
-                                    <span><span className="font-medium">{x.nome}</span> <span className="text-slate-500 dark:text-slate-400">{x.descricao}</span></span>
+                                    <Checkbox className="mt-0.5" disabled={ja(k, x.id)} checked={ja(k, x.id) || bib[k].includes(x.id)} onCheckedChange={(v) => setBib({ ...bib, [k]: v === true ? [...bib[k], x.id] : bib[k].filter((y) => y !== x.id) })} />
+                                    <span><span className="font-medium">{x.nome}</span>{doSigo(x.id) && <span className="ml-1 text-xs text-indigo-700 dark:text-indigo-300">SIGO</span>}{ja(k, x.id) && <span className="ml-1 text-xs text-emerald-700 dark:text-emerald-300">já no órgão</span>} <span className="text-slate-500 dark:text-slate-400">{x.descricao}</span></span>
                                 </label></li>
                             ))}</ul>
                         </fieldset>
                     ))}
+                    {bib && (
+                        <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
+                            <Checkbox id="biblioteca-ligar" className="mt-0.5" checked={bib.ligar} onCheckedChange={(v) => setBib({ ...bib, ligar: v === true })} />
+                            <span>Instalar já ligado <span className="block text-xs text-slate-500 dark:text-slate-400">Desmarcado, entra desligado para você revisar e ligar.</span></span>
+                        </label>
+                    )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setBib(null)}>Cancelar</Button>
-                        <Button id="biblioteca-copiar" disabled={!!salvando || !bib || !(bib.agentes.length + bib.skills.length + bib.pipelines.length)}
-                            onClick={async () => { if (await executar('copiar', () => labConversa(orgId, 'biblioteca_copiar', { itens: bib }), (r) => `Copiado: ${r.relatorio.agentes} agente(s), ${r.relatorio.skills} skill(s), ${r.relatorio.pipelines} pipeline(s).`)) setBib(null); }}>Copiar para o órgão</Button>
+                        <Button id="biblioteca-copiar" disabled={!!salvando || !bib || !(bib.agentes.length + bib.skills.length + bib.pipelines.length + bib.perfis.length)}
+                            onClick={async () => { if (await copiar({ agentes: bib.agentes, skills: bib.skills, pipelines: bib.pipelines, perfis: bib.perfis }, bib.ligar)) setBib(null); }}>Copiar para o órgão</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

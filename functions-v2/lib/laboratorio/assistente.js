@@ -26,6 +26,7 @@ const extrair_1 = require("./extrair");
 const labAgente_1 = require("../shared/labAgente");
 const labFontes_1 = require("../shared/labFontes");
 const P = require("../shared/labPerso");
+const BS = require("../shared/labBibliotecaSigo");
 const F = require("../shared/labFerramentas");
 const ferramentas_1 = require("./ferramentas");
 const L = require("../shared/labAcoes");
@@ -1012,7 +1013,7 @@ async function retomarTurnos(db, ate) {
 }
 // ---------------------------------------------------------------- a função
 exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -1110,6 +1111,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             }, p);
         }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
+            const lerBiblioteca = async () => { var _a; return BS.bibliotecaCompleta(P.persoDe((_a = (await db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA).get()).data()) === null || _a === void 0 ? void 0 : _a.biblioteca)); };
             if (!configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
@@ -1120,15 +1122,15 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             };
             const contagem = (x) => ({ agentes: x.agentes.length, skills: x.skills.length, pipelines: x.pipelines.length, perfis: x.perfis.length });
             if (p.action === 'perso_obter') {
-                const bib = P.persoDe((_a = (await db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA).get()).data()) === null || _a === void 0 ? void 0 : _a.biblioteca);
+                const bib = await lerBiblioteca();
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
                 const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
                 const ativos = await (0, ferramentas_1.gruposAtivos)(db, org);
                 return {
-                    perso, nomes_docs, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId), biblioteca: bib, limites: P.LIMITES,
+                    perso, nomes_docs, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => (Object.assign({ id, nome: P.NOME_FERRAMENTA[id] }, (F.GRUPOS.includes(id) && !ativos[id] ? { desligado: true } : {})))),
-                    ferramentas_restrito: ((_c = (_b = (await labRef.get()).data()) === null || _b === void 0 ? void 0 : _b.ferramentas) === null || _c === void 0 ? void 0 : _c.restrito) === true,
+                    ferramentas_restrito: ((_b = (_a = (await labRef.get()).data()) === null || _a === void 0 ? void 0 : _a.ferramentas) === null || _b === void 0 ? void 0 : _b.restrito) === true,
                 };
             }
             if (p.action === 'ferramentas_salvar') {
@@ -1186,23 +1188,23 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 await gravar(novo, 'LABORATORIO_PACOTE_IMPORTADO', Object.assign(Object.assign({}, relatorio), (typeof p.skill_md === 'string' ? { formato: 'SKILL.md' } : {})));
                 return { success: true, relatorio };
             }
-            // biblioteca_copiar: itens escolhidos da biblioteca da plataforma, com o que eles usam.
-            const bib = P.persoDe((_d = (await db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA).get()).data()) === null || _d === void 0 ? void 0 : _d.biblioteca);
-            const quer = (k) => { var _a; return new Set(Array.isArray((_a = p.itens) === null || _a === void 0 ? void 0 : _a[k]) ? p.itens[k].map(String) : []); };
-            const qa = quer('agentes');
-            const qs = quer('skills');
-            const qp = quer('pipelines');
-            bib.pipelines.filter((x) => qp.has(x.id)).forEach((x) => x.passos.forEach((ps) => { if (bib.agentes.some((a) => a.id === ps.agente))
-                qa.add(ps.agente); }));
-            bib.agentes.filter((a) => qa.has(a.id)).forEach((a) => a.skills.forEach((k) => qs.add(k)));
-            const escolhido = {
-                agentes: bib.agentes.filter((a) => qa.has(a.id)), skills: bib.skills.filter((k) => qs.has(k.id)), pipelines: bib.pipelines.filter((x) => qp.has(x.id)), perfis: [],
+            // biblioteca_copiar: itens escolhidos da biblioteca (do SIGO e da plataforma), com o que eles usam. C1: um perfil
+            // leva o kit inteiro; `ligar` instala já ligado (escolha de quem configura). Item já instalado (mesmo id) não duplica.
+            const bib = await lerBiblioteca();
+            const escolhido = BS.escolherDaBiblioteca(bib, p.itens || {});
+            const ja = { agentes: new Set(perso.agentes.map((x) => x.id)), skills: new Set(perso.skills.map((x) => x.id)), pipelines: new Set(perso.pipelines.map((x) => x.id)), perfis: new Set(perso.perfis.map((x) => x.id)) };
+            const faltam = {
+                agentes: escolhido.agentes.filter((x) => !ja.agentes.has(x.id)), skills: escolhido.skills.filter((x) => !ja.skills.has(x.id)),
+                pipelines: escolhido.pipelines.filter((x) => !ja.pipelines.has(x.id)), perfis: escolhido.perfis.filter((x) => !ja.perfis.has(x.id)),
             };
-            if (!escolhido.agentes.length && !escolhido.skills.length && !escolhido.pipelines.length)
+            if (!escolhido.agentes.length && !escolhido.skills.length && !escolhido.pipelines.length && !escolhido.perfis.length)
                 throw new P.InvalidoPerso('Escolha ao menos um item da biblioteca.');
-            const { perso: novo, relatorio } = P.juntarPacote(perso, P.pacoteDe(escolhido, 'Biblioteca da plataforma'));
-            await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', relatorio);
-            return { success: true, relatorio };
+            if (!faltam.agentes.length && !faltam.skills.length && !faltam.pipelines.length && !faltam.perfis.length)
+                throw new P.InvalidoPerso('Tudo o que você escolheu já está no órgão.');
+            const ligar = p.ligar === true;
+            const { perso: novo, relatorio } = P.juntarPacote(perso, P.pacoteDe(faltam, 'Biblioteca'), { ligar });
+            await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', Object.assign(Object.assign({}, relatorio), { ligado: ligar, ja_tinha: escolhido.agentes.length + escolhido.skills.length + escolhido.pipelines.length + escolhido.perfis.length - (relatorio.agentes + relatorio.skills + relatorio.pipelines + relatorio.perfis) }));
+            return { success: true, relatorio: Object.assign(Object.assign({}, relatorio), { ligado: ligar }) };
         }
         // ---- Etapa 13: conectores (quem configura).
         if (['conectores_obter', 'conectores_salvar', 'conector_chave', 'conector_testar', 'mcp_ferramentas'].includes(p.action)) {
@@ -1370,10 +1372,10 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             }
             // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
             const [cfgA, uns, ativos, labCfg] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org), db.collection('labConfig').doc(orgId).get()]);
-            const ctxA = { db, orgId, uid, nome, org, restrito: ((_f = (_e = labCfg.data()) === null || _e === void 0 ? void 0 : _e.ferramentas) === null || _f === void 0 ? void 0 : _f.restrito) === true };
+            const ctxA = { db, orgId, uid, nome, org, restrito: ((_d = (_c = labCfg.data()) === null || _c === void 0 ? void 0 : _c.ferramentas) === null || _d === void 0 ? void 0 : _d.restrito) === true };
             const bloqueio = (x) => L.podeComandar(cfgA, x.acao, uid, uns) || (!ativos[x.modulo] ? `${L.NOME_MODULO[x.modulo]} foi desligado no órgão.` : null);
             if (p.action === 'acao_desfazer') {
-                const lista = (((_g = (await tRef.get()).data()) === null || _g === void 0 ? void 0 : _g.propostas) || []);
+                const lista = (((_e = (await tRef.get()).data()) === null || _e === void 0 ? void 0 : _e.propostas) || []);
                 const x = lista.find((y) => quer.has(y.id));
                 if (!x)
                     throw new https_1.HttpsError('not-found', 'Proposta não encontrada.');

@@ -19,6 +19,7 @@ import { extrairTexto } from './extrair';
 import { contextoLimpo } from '../shared/labAgente';
 import { NOME_FONTE } from '../shared/labFontes';
 import * as P from '../shared/labPerso';
+import * as BS from '../shared/labBibliotecaSigo';
 import * as F from '../shared/labFerramentas';
 import { ABRIR_DO_MODULO, AvisoFerramenta, CtxFerramentas, consultarModulo, gruposAtivos } from './ferramentas';
 import * as L from '../shared/labAcoes';
@@ -1007,6 +1008,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             }, p);
         }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
+            const lerBiblioteca = async () => BS.bibliotecaCompleta(P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca));
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
             const catalogo = async () => new Set((await modelosDoOrgao(db, orgId)).map((m) => `${m.provedor}::${m.id}`));
@@ -1016,12 +1018,12 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             };
             const contagem = (x: P.Perso) => ({ agentes: x.agentes.length, skills: x.skills.length, pipelines: x.pipelines.length, perfis: x.perfis.length });
             if (p.action === 'perso_obter') {
-                const bib = P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca);
+                const bib = await lerBiblioteca();
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
                 const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
                 const ativos = await gruposAtivos(db, org);
                 return {
-                    perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, limites: P.LIMITES,
+                    perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id], ...((F.GRUPOS as readonly string[]).includes(id) && !ativos[id as F.Grupo] ? { desligado: true } : {}) })),
                     ferramentas_restrito: (await labRef.get()).data()?.ferramentas?.restrito === true,
@@ -1075,19 +1077,21 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 await gravar(novo, 'LABORATORIO_PACOTE_IMPORTADO', { ...relatorio, ...(typeof (p as any).skill_md === 'string' ? { formato: 'SKILL.md' } : {}) });
                 return { success: true, relatorio };
             }
-            // biblioteca_copiar: itens escolhidos da biblioteca da plataforma, com o que eles usam.
-            const bib = P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca);
-            const quer = (k: string) => new Set<string>(Array.isArray(p.itens?.[k]) ? p.itens[k].map(String) : []);
-            const qa = quer('agentes'); const qs = quer('skills'); const qp = quer('pipelines');
-            bib.pipelines.filter((x) => qp.has(x.id)).forEach((x) => x.passos.forEach((ps) => { if (bib.agentes.some((a) => a.id === ps.agente)) qa.add(ps.agente); }));
-            bib.agentes.filter((a) => qa.has(a.id)).forEach((a) => a.skills.forEach((k) => qs.add(k)));
-            const escolhido = {
-                agentes: bib.agentes.filter((a) => qa.has(a.id)), skills: bib.skills.filter((k) => qs.has(k.id)), pipelines: bib.pipelines.filter((x) => qp.has(x.id)), perfis: [],
+            // biblioteca_copiar: itens escolhidos da biblioteca (do SIGO e da plataforma), com o que eles usam. C1: um perfil
+            // leva o kit inteiro; `ligar` instala já ligado (escolha de quem configura). Item já instalado (mesmo id) não duplica.
+            const bib = await lerBiblioteca();
+            const escolhido = BS.escolherDaBiblioteca(bib, p.itens || {});
+            const ja = { agentes: new Set(perso.agentes.map((x) => x.id)), skills: new Set(perso.skills.map((x) => x.id)), pipelines: new Set(perso.pipelines.map((x) => x.id)), perfis: new Set(perso.perfis.map((x) => x.id)) };
+            const faltam = {
+                agentes: escolhido.agentes.filter((x) => !ja.agentes.has(x.id)), skills: escolhido.skills.filter((x) => !ja.skills.has(x.id)),
+                pipelines: escolhido.pipelines.filter((x) => !ja.pipelines.has(x.id)), perfis: escolhido.perfis.filter((x) => !ja.perfis.has(x.id)),
             };
-            if (!escolhido.agentes.length && !escolhido.skills.length && !escolhido.pipelines.length) throw new P.InvalidoPerso('Escolha ao menos um item da biblioteca.');
-            const { perso: novo, relatorio } = P.juntarPacote(perso, P.pacoteDe(escolhido, 'Biblioteca da plataforma'));
-            await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', relatorio);
-            return { success: true, relatorio };
+            if (!escolhido.agentes.length && !escolhido.skills.length && !escolhido.pipelines.length && !escolhido.perfis.length) throw new P.InvalidoPerso('Escolha ao menos um item da biblioteca.');
+            if (!faltam.agentes.length && !faltam.skills.length && !faltam.pipelines.length && !faltam.perfis.length) throw new P.InvalidoPerso('Tudo o que você escolheu já está no órgão.');
+            const ligar = (p as any).ligar === true;
+            const { perso: novo, relatorio } = P.juntarPacote(perso, P.pacoteDe(faltam, 'Biblioteca'), { ligar });
+            await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', { ...relatorio, ligado: ligar, ja_tinha: escolhido.agentes.length + escolhido.skills.length + escolhido.pipelines.length + escolhido.perfis.length - (relatorio.agentes + relatorio.skills + relatorio.pipelines + relatorio.perfis) });
+            return { success: true, relatorio: { ...relatorio, ligado: ligar } };
         }
 
         // ---- Etapa 13: conectores (quem configura).
