@@ -19,6 +19,8 @@ import { extrairTexto } from './extrair';
 import { contextoLimpo } from '../shared/labAgente';
 import { NOME_FONTE } from '../shared/labFontes';
 import * as P from '../shared/labPerso';
+import * as F from '../shared/labFerramentas';
+import { ABRIR_DO_MODULO, AvisoFerramenta, CtxFerramentas, consultarModulo, gruposAtivos } from './ferramentas';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -232,7 +234,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             }
             await ev('contexto', doRegistro.length
                 ? `Tela aberta: ${ctx.rotulo}. ${doRegistro.length} documento(s) dele no acervo entraram como fonte: ${fontes.map((f) => `[${f.n}] ${f.titulo}`).join('; ')}.`
-                : `Tela aberta: ${ctx.rotulo}. O registro não está no acervo (ou você não o vê por lá): respondi sem o conteúdo dele.`);
+                : `Tela aberta: ${ctx.rotulo}. O registro não está no acervo (ou você não o vê por lá); só as ferramentas dos módulos, se ligadas no perfil, o leem ao vivo.`);
         }
         await ev('entendimento', `Pedido recebido. Esforço: ${A.NOME_ESFORCO[esforcoId]} (até ${esf.iteracoes} passos e ${brl(esf.teto_brl)} na pesquisa).`);
 
@@ -321,6 +323,35 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             await tRef.update({ plano });
         };
 
+        // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
+        const ativosMod = await gruposAtivos(db, org);
+        const ops = F.operacoesDe(R.ferramentas, ativosMod);
+        const ctxF: CtxFerramentas = { db, orgId, uid, nome, org, restrito: (await db.collection('labConfig').doc(orgId).get()).data()?.ferramentas?.restrito === true };
+        /** Uma consulta a um módulo: o resultado vira fonte numerada com o link da tela; falta de acesso vira aviso. */
+        const consultar = async (op: string, bruto: unknown, quem: string) => {
+            const a = F.argsLimpos(bruto);
+            const desc = Object.entries(a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
+            await ev('ferramenta', `${quem}: ${op}${desc ? ` (${desc})` : ''}.`);
+            try {
+                const r = await consultarModulo(ctxF, op, a, R.ferramentas, ativosMod);
+                const n = fontes.length + 1;
+                fontes.push({ n, doc_id: '', titulo: r.titulo, pag_ini: 0, pag_fim: 0, trecho: r.texto.slice(0, 2000), rotulo: null, link: r.link });
+                leituras[String(n)] = r.texto;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 1 });
+                await ev('fonte', `[${n}] ${r.titulo}`);
+                return 1;
+            } catch (e) {
+                if (!(e instanceof AvisoFerramenta)) throw e;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 0 });
+                await ev('aviso', e.message);
+                return 0;
+            }
+        };
+        // Contexto da tela: com a ferramenta do módulo ligada, o registro é lido ao vivo (o acervo só tem o que a fonte interna pôs).
+        if (ctx && F.OPERACAO.get(ABRIR_DO_MODULO[ctx.modulo] || '') && ops.some((o) => o.id === ABRIR_DO_MODULO[ctx.modulo])) {
+            await consultar(ABRIR_DO_MODULO[ctx.modulo], { registro: ctx.id }, 'Tela aberta');
+        }
+
         const comPerso = R.agentes.length + R.skills.length + R.pipelines.length > 0;
         if (R.perfil) await ev('entendimento', `Perfil: ${R.perfil.nome}.`);
 
@@ -347,7 +378,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             });
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: ops,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
             if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600));
@@ -380,6 +411,10 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 if (!skillsEmUso.includes(sk)) { skillsEmUso.push(sk); await carregarSkill(sk); }
                 continue;
             }
+            if (acao.acao === 'consultar') {
+                await consultar(acao.ferramenta, acao.args, 'Consulta ao módulo');
+                continue;
+            }
             if (acao.acao === 'rodar_pipeline') {
                 const pl = R.pipelines.find((x) => x.id === acao.pipeline);
                 if (!pl) { await ev('aviso', `O pipeline "${acao.pipeline}" não está disponível neste perfil.`); continue; }
@@ -388,7 +423,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             }
             if (acao.acao === 'ler') {
                 const f = fontes.find((x) => x.n === acao.fonte);
-                if (!f || !leitor || !podeLer || leituras[String(f.n)]) continue;
+                if (!f || !f.doc_id || !leitor || !podeLer || leituras[String(f.n)]) continue;
                 const s = await db.collection(COL_DOCS).doc(f.doc_id).get();
                 const d = s.data();
                 if (d && d.organization_id === orgId) await leitor.conferirFontes([{ id: s.id, d }]);
@@ -507,7 +542,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         }
 
         // ---- Etapa 9: agentes, skills, pipelines, perfis, biblioteca e pacote (quem configura).
-        if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_importar', 'biblioteca_copiar'].includes(p.action)) {
+        if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
             const catalogo = async () => new Set((await modelosDoOrgao(db, orgId)).map((m) => `${m.provedor}::${m.id}`));
@@ -528,7 +563,20 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     await leitor.conferirFontes(vivos);
                     vivos.filter((x) => leitor.ve(x.id, x.d)).forEach((x) => { nomes_docs[x.id] = String(x.d.titulo || 'Documento'); });
                 }
-                return { perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id] })), limites: P.LIMITES };
+                const ativos = await gruposAtivos(db, org);
+                return {
+                    perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, limites: P.LIMITES,
+                    // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
+                    ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id], ...((F.GRUPOS as readonly string[]).includes(id) && !ativos[id as F.Grupo] ? { desligado: true } : {}) })),
+                    ferramentas_restrito: (await labRef.get()).data()?.ferramentas?.restrito === true,
+                };
+            }
+            if (p.action === 'ferramentas_salvar') {
+                // D4: registros com sigilo ou acesso restrito só vão à IA pelas ferramentas com esta marcação do órgão.
+                const restrito = (p as any).restrito === true;
+                await labRef.set({ ferramentas: { restrito, por: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
+                await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_FERRAMENTAS_SALVAS', details: { restrito }, timestamp: FieldValue.serverTimestamp() });
+                return { success: true, restrito };
             }
             if (p.action === 'perso_salvar') {
                 const novo = P.persoLimpa(p.perso, await catalogo());

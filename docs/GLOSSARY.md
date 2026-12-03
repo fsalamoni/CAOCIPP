@@ -409,6 +409,9 @@ Instruções de como fazer um tipo de trabalho (por exemplo, um parecer), com mo
 ### Pipeline (Laboratório)
 Sequência de até 8 passos, cada um feito por um agente, em que a saída de um passo alimenta os seguintes. Roda pelo orquestrador ou direto, por escolha da pessoa.
 
+### Ferramenta de módulo (Laboratório)
+Consulta só de leitura que o assistente faz ao vivo num módulo do órgão (Processo Eletrônico, Consultas, calendário…), com o mesmo acesso que a pessoa tem na tela. É ligada no perfil; o resultado vira fonte que abre a tela.
+
 ### Perfil (Laboratório)
 Conjunto de agentes, skills e pipelines que o assistente pode usar numa conversa. O órgão define um padrão; com mais de um, a pessoa escolhe.
 

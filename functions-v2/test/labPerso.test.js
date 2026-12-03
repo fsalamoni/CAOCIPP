@@ -40,7 +40,7 @@ test('resolverPerfil, preencher e prompts', () => {
     let r = P.resolverPerfil(p, 'contratos');
     assert.deepEqual([r.agentes.length, r.skills.length, r.pipelines.length, r.ferramentas], [1, 0, 1, ['acervo_buscar']]);
     r = P.resolverPerfil({ ...p, perfis: [] }, null);
-    assert.deepEqual([r.perfil, r.skills.length, r.ferramentas.length], [null, 1, 2]);
+    assert.deepEqual([r.perfil, r.skills.length, r.ferramentas.length], [null, 1, P.FERRAMENTAS.length]);
     p.agentes[0].ativo = false;
     assert.equal(P.resolverPerfil(p, 'contratos').agentes.length, 0, 'desligado não vale');
     assert.equal(P.preencher('a {entrada} b {passo:x} {passo:y}', 'E', { x: 'X' }), 'a E b X ');

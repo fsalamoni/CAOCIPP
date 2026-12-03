@@ -62,7 +62,7 @@ async function documentosDe(ref: admin.firestore.DocumentReference, modulo: Modu
 }
 
 /** Texto estruturado de um documento do módulo (editor ou arquivo enviado). */
-async function textoDoDocumento(d: Dados): Promise<TextoEstruturado | null> {
+export async function textoDoDocumento(d: Dados): Promise<TextoEstruturado | null> {
     if (d.origem === 'editor') return { versao: 2, paginas: [{ n: 1, blocos: blocosDoDoc(await conteudoDoDocumento(d)) }] };
     if (d.storage_path && d.mime) return extrairTexto(await lerOriginal(d), String(d.mime));
     return null;

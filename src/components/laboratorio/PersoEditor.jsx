@@ -27,7 +27,7 @@ const Marcar = ({ itens, valor, mudar, rotulo }) => (
         <ul className="grid gap-1 sm:grid-cols-2">
             {itens.map((x) => (
                 <li key={x.id}><label className="flex items-center gap-2 text-sm text-slate-800 dark:text-slate-100">
-                    <Checkbox checked={valor.includes(x.id)} onCheckedChange={(v) => mudar(v === true ? [...valor, x.id] : valor.filter((y) => y !== x.id))} /> {x.nome}
+                    <Checkbox checked={valor.includes(x.id)} onCheckedChange={(v) => mudar(v === true ? [...valor, x.id] : valor.filter((y) => y !== x.id))} /> {x.nome}{x.desligado && <span className="text-xs text-amber-700 dark:text-amber-300">(módulo desligado no órgão)</span>}
                 </label></li>
             ))}
         </ul>
@@ -77,7 +77,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                         {tipo === 'skills' && 'Instruções prontas que o orquestrador carrega quando o pedido combina com a descrição (ex.: ementa no padrão do órgão, ofício de requisição).'}
                         {tipo === 'pipelines' && 'Receitas fixas de passos para tarefas repetidas. A pessoa roda direto ("Responder com") e o orquestrador também pode chamar.'}
                     </p>
-                    <Button size="sm" className="gap-1.5" onClick={() => setAberto({ tipo, i: -1, v: T.novo() })} id={`perso-novo-${tipo}`}><Plus className="h-4 w-4" aria-hidden /> {T.nome === 'Skill' ? 'Nova skill' : `Novo ${T.nome.toLowerCase()}`}</Button>
+                    <Button size="sm" className="gap-1.5" onClick={() => setAberto({ tipo, i: -1, v: tipo === 'perfis' ? { ...T.novo(), ferramentas: ferramentas.map((f) => f.id) } : T.novo() })} id={`perso-novo-${tipo}`}><Plus className="h-4 w-4" aria-hidden /> {T.nome === 'Skill' ? 'Nova skill' : `Novo ${T.nome.toLowerCase()}`}</Button>
                 </div>
                 {!perso[tipo].length ? <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400">Nenhum {T.nome.toLowerCase()} ainda.</p> : (
                     <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
@@ -169,7 +169,7 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                         ))}</div>
                                     </fieldset>
                                 )}
-                                <Marcar rotulo="Ferramentas do agente" itens={ferramentas} valor={v.ferramentas} mudar={(x) => set('ferramentas', x)} />
+                                <Marcar rotulo="Ferramentas do agente" itens={ferramentas.filter((f) => f.id.startsWith('acervo_'))} valor={v.ferramentas} mudar={(x) => set('ferramentas', x)} />
                                 <Marcar rotulo="Skills sempre carregadas neste agente" itens={perso.skills.filter((s) => s.id)} valor={v.skills} mudar={(x) => set('skills', x)} />
                             </>)}
                             {aberto.tipo === 'pipelines' && (

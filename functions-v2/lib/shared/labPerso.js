@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FORMATO_PACOTE = exports.blocoSkill = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.InvalidoPerso = void 0;
+exports.FORMATO_PACOTE = exports.blocoSkill = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.resolverPerfil = resolverPerfil;
@@ -9,12 +9,14 @@ exports.preencher = preencher;
 exports.sistemaAgente = sistemaAgente;
 exports.pacoteDe = pacoteDe;
 exports.juntarPacote = juntarPacote;
+const labFerramentas_1 = require("./labFerramentas");
 class InvalidoPerso extends Error {
 }
 exports.InvalidoPerso = InvalidoPerso;
-/** Ferramentas ligáveis por perfil e por agente (as de leitura dos módulos chegam na etapa 10). */
-exports.FERRAMENTAS = ['acervo_buscar', 'acervo_ler'];
-exports.NOME_FERRAMENTA = { acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' };
+/** Ferramentas do acervo (perfil e agente) e de leitura dos módulos (etapa 10, só no perfil: o orquestrador as usa). */
+exports.FERRAMENTAS_ACERVO = ['acervo_buscar', 'acervo_ler'];
+exports.FERRAMENTAS = [...exports.FERRAMENTAS_ACERVO, ...labFerramentas_1.GRUPOS];
+exports.NOME_FERRAMENTA = Object.assign({ acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' }, labFerramentas_1.NOME_GRUPO);
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 exports.AGENTES_BASE = ['redator', 'pesquisador'];
 exports.LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
@@ -29,6 +31,7 @@ const escolhas = (v) => (Array.isArray(v) ? v : [])
     .map((e) => ({ provedor: linha(e === null || e === void 0 ? void 0 : e.provedor, 40), modelo: linha(e === null || e === void 0 ? void 0 : e.modelo, 200) }))
     .filter((e) => e.provedor && e.modelo).slice(0, 3);
 const ferramentas = (v) => exports.FERRAMENTAS.filter((f) => Array.isArray(v) && v.includes(f));
+const ferramentasAgente = (v) => exports.FERRAMENTAS_ACERVO.filter((f) => Array.isArray(v) && v.includes(f));
 /** Id estável: o enviado (se válido) ou um tirado do nome, sem repetir na lista. */
 function idDe(v, nome, usados) {
     let id = ID_RE.test(String(v || '')) ? String(v) : (0, exports.slug)(nome);
@@ -46,7 +49,7 @@ function persoDe(s) {
     const u = { a: new Set(), s: new Set(), p: new Set(), f: new Set() };
     const agentes = (Array.isArray(s === null || s === void 0 ? void 0 : s.agentes) ? s.agentes : []).slice(0, exports.LIMITES.agentes).map((a) => ({
         id: idDe(a === null || a === void 0 ? void 0 : a.id, linha(a === null || a === void 0 ? void 0 : a.nome, 60), u.a), nome: linha(a === null || a === void 0 ? void 0 : a.nome, 60), descricao: linha(a === null || a === void 0 ? void 0 : a.descricao, 300), instrucoes: texto(a === null || a === void 0 ? void 0 : a.instrucoes, 6000),
-        modelos: escolhas(a === null || a === void 0 ? void 0 : a.modelos), ferramentas: ferramentas(a === null || a === void 0 ? void 0 : a.ferramentas), skills: ids(a === null || a === void 0 ? void 0 : a.skills), ativo: (a === null || a === void 0 ? void 0 : a.ativo) !== false,
+        modelos: escolhas(a === null || a === void 0 ? void 0 : a.modelos), ferramentas: ferramentasAgente(a === null || a === void 0 ? void 0 : a.ferramentas), skills: ids(a === null || a === void 0 ? void 0 : a.skills), ativo: (a === null || a === void 0 ? void 0 : a.ativo) !== false,
     }));
     const skills = (Array.isArray(s === null || s === void 0 ? void 0 : s.skills) ? s.skills : []).slice(0, exports.LIMITES.skills).map((k) => ({
         id: idDe(k === null || k === void 0 ? void 0 : k.id, linha(k === null || k === void 0 ? void 0 : k.nome, 60), u.s), nome: linha(k === null || k === void 0 ? void 0 : k.nome, 60), descricao: linha(k === null || k === void 0 ? void 0 : k.descricao, 300), instrucoes: texto(k === null || k === void 0 ? void 0 : k.instrucoes, 8000),

@@ -2,13 +2,15 @@
 // Configuração como DADOS (nunca código): o órgão cria sem programar; ferramentas novas
 // só entram por PR. Regras puras, testadas em test/labPerso.test.js.
 import type { Escolha } from './labAssistente';
+import { GRUPOS, NOME_GRUPO } from './labFerramentas';
 
 export class InvalidoPerso extends Error {}
 
-/** Ferramentas ligáveis por perfil e por agente (as de leitura dos módulos chegam na etapa 10). */
-export const FERRAMENTAS = ['acervo_buscar', 'acervo_ler'] as const;
+/** Ferramentas do acervo (perfil e agente) e de leitura dos módulos (etapa 10, só no perfil: o orquestrador as usa). */
+export const FERRAMENTAS_ACERVO = ['acervo_buscar', 'acervo_ler'] as const;
+export const FERRAMENTAS = [...FERRAMENTAS_ACERVO, ...GRUPOS] as const;
 export type Ferramenta = typeof FERRAMENTAS[number];
-export const NOME_FERRAMENTA: Record<Ferramenta, string> = { acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' };
+export const NOME_FERRAMENTA: Record<Ferramenta, string> = { acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo', ...NOME_GRUPO };
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
 
@@ -32,6 +34,7 @@ const escolhas = (v: unknown): Escolha[] => (Array.isArray(v) ? v : [])
     .map((e: any) => ({ provedor: linha(e?.provedor, 40), modelo: linha(e?.modelo, 200) }))
     .filter((e) => e.provedor && e.modelo).slice(0, 3);
 const ferramentas = (v: unknown) => FERRAMENTAS.filter((f) => Array.isArray(v) && v.includes(f));
+const ferramentasAgente = (v: unknown) => FERRAMENTAS_ACERVO.filter((f) => Array.isArray(v) && v.includes(f)) as Ferramenta[];
 
 /** Id estável: o enviado (se válido) ou um tirado do nome, sem repetir na lista. */
 function idDe(v: unknown, nome: string, usados: Set<string>): string {
@@ -46,7 +49,7 @@ export function persoDe(s: any): Perso {
     const u = { a: new Set<string>(), s: new Set<string>(), p: new Set<string>(), f: new Set<string>() };
     const agentes = (Array.isArray(s?.agentes) ? s.agentes : []).slice(0, LIMITES.agentes).map((a: any): Agente => ({
         id: idDe(a?.id, linha(a?.nome, 60), u.a), nome: linha(a?.nome, 60), descricao: linha(a?.descricao, 300), instrucoes: texto(a?.instrucoes, 6000),
-        modelos: escolhas(a?.modelos), ferramentas: ferramentas(a?.ferramentas), skills: ids(a?.skills), ativo: a?.ativo !== false,
+        modelos: escolhas(a?.modelos), ferramentas: ferramentasAgente(a?.ferramentas), skills: ids(a?.skills), ativo: a?.ativo !== false,
     }));
     const skills = (Array.isArray(s?.skills) ? s.skills : []).slice(0, LIMITES.skills).map((k: any): Skill => ({
         id: idDe(k?.id, linha(k?.nome, 60), u.s), nome: linha(k?.nome, 60), descricao: linha(k?.descricao, 300), instrucoes: texto(k?.instrucoes, 8000),

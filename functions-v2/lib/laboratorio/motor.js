@@ -217,7 +217,7 @@ async function provedorSimulado(db) {
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
     return async (url, init) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
         const corpo = JSON.parse(String(init.body || '{}'));
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
@@ -254,13 +254,16 @@ async function provedorSimulado(db) {
             const ag = item('AGENTES DISPONÍVEIS');
             const sk = item('SKILLS DISPONÍVEIS');
             const pl = item('PIPELINES DISPONÍVEIS');
+            // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
+            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
             const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
                 : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_h = /PEDIDO: (.*)/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1]) || '').slice(0, 120), passo: 1 }
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
-                        : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
-                            : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
-                                : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
-                                    : { acao: 'finalizar' };
+                        : ferr && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_j = /texto (\S+)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '', registro: ((_k = /registro (\S+)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '', documento: ((_l = /documento (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '' } }
+                            : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
+                                : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
+                                    : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
+                                        : { acao: 'finalizar' };
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO'))
@@ -274,7 +277,7 @@ async function provedorSimulado(db) {
             return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
         }
         let texto;
-        if (Array.isArray(ultima) || ((_j = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _j === void 0 ? void 0 : _j.type))
+        if (Array.isArray(ultima) || ((_m = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _m === void 0 ? void 0 : _m.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };

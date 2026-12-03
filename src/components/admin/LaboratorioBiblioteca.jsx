@@ -8,8 +8,6 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { platformLaboratorio } from '@/services/laboratorioService';
 import PersoEditor from '@/components/laboratorio/PersoEditor';
 
-const FERRAMENTAS = [{ id: 'acervo_buscar', nome: 'Buscar no acervo' }, { id: 'acervo_ler', nome: 'Ler documento do acervo' }];
-
 /**
  * Administração da plataforma › Laboratório › Biblioteca (etapa 9): agentes, skills e
  * pipelines que os órgãos copiam e adaptam. Sem modelos nem documentos (são de cada órgão).
@@ -34,7 +32,7 @@ export default function LaboratorioBiblioteca() {
                 {q.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>}
                 {q.isError && <ErroQuery q={q} />}
                 {bib && (<>
-                    <PersoEditor perso={bib} mudar={(p) => { setBib(p); setMudou(true); }} modelos={null} ferramentas={FERRAMENTAS} />
+                    <PersoEditor perso={bib} mudar={(p) => { setBib(p); setMudou(true); }} modelos={null} ferramentas={q.data?.ferramentas || []} />
                     <div className="flex items-center gap-2">
                         <Button id="biblioteca-salvar" onClick={salvar} disabled={salvando || !mudou} className="gap-1.5">{salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar biblioteca</Button>
                         {mudou && <span role="status" className="text-sm text-amber-700 dark:text-amber-300">Há mudanças não salvas.</span>}
