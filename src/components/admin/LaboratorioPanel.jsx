@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import LaboratorioIAPlataforma from './LaboratorioIAPlataforma';
 import LaboratorioBiblioteca from './LaboratorioBiblioteca';
 import LaboratorioOperacao from './LaboratorioOperacao';
+import LaboratorioReservadas from './LaboratorioReservadas';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -147,6 +148,7 @@ export default function LaboratorioPanel() {
             </Card>
 
             <LaboratorioIAPlataforma orgs={q.data.orgs} />
+            <LaboratorioReservadas orgs={q.data.orgs} ocupado={ocupado} executar={executar} />
             <LaboratorioOperacao />
             <LaboratorioBiblioteca />
 

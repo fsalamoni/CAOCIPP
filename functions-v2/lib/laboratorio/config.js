@@ -12,8 +12,9 @@ const labProvedores_1 = require("../shared/labProvedores");
 const motor_1 = require("./motor");
 const labAssistente_1 = require("../shared/labAssistente");
 const labAgente_1 = require("../shared/labAgente");
+const labApoio_1 = require("../shared/labApoio");
 exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -48,29 +49,19 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
         const [cfgIA, platIA, labDoc] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), db.collection('labConfig').doc(orgId).get()]);
         const aut = (_c = platIA.autorizacoes) === null || _c === void 0 ? void 0 : _c[orgId];
         const provedoresIA = new Set([...Object.keys(cfgIA.provedores), ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).filter((id) => platIA.provedores[id])]);
-        return {
-            ia: {
+        return Object.assign(Object.assign({ ia: {
                 provedores: provedoresIA.size,
                 modelos: Object.entries(cfgIA.catalogo).filter(([id]) => provedoresIA.has(id)).reduce((t, [, l]) => t + l.length, 0),
                 orcamento: Number((_d = cfgIA.orcamento) === null || _d === void 0 ? void 0 : _d.mensal_brl) > 0 || Number(aut === null || aut === void 0 ? void 0 : aut.orcamento_brl) > 0,
                 plataforma_autorizou: !!aut,
                 assistente_pronto: (0, labAssistente_1.pronto)((0, labAssistente_1.configAssistente)((_e = labDoc.data()) === null || _e === void 0 ? void 0 : _e.assistente)),
-            },
-            laboratorio: atual,
-            disponivel: !bloqueio,
-            motivo: bloqueio,
-            situacao: plataforma.situacao,
-            pode_configurar: podeConfigurar,
+            }, laboratorio: atual, disponivel: !bloqueio, motivo: bloqueio, situacao: plataforma.situacao, pode_configurar: podeConfigurar, 
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
-            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_f = labDoc.data()) === null || _f === void 0 ? void 0 : _f.agente_tela) : null,
-            nome_assistente: (0, labAssistente_1.configAssistente)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.assistente).identidade.nome,
-            termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO },
-            aceite: ((_h = org.laboratorio) === null || _h === void 0 ? void 0 : _h.aceite) ? {
+            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_f = labDoc.data()) === null || _f === void 0 ? void 0 : _f.agente_tela) : null, nome_assistente: (0, labAssistente_1.configAssistente)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.assistente).identidade.nome }, ((0, labApoio_1.apoioConcedido)((_h = platSnap.data()) === null || _h === void 0 ? void 0 : _h.reservadas, orgId) ? { apoio: { modulos: (0, labApoio_1.configApoio)((_j = labDoc.data()) === null || _j === void 0 ? void 0 : _j.apoio).modulos } } : {})), { termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO }, aceite: ((_k = org.laboratorio) === null || _k === void 0 ? void 0 : _k.aceite) ? {
                 versao: org.laboratorio.aceite.versao,
                 por: org.laboratorio.aceite.por,
-                em: ((_l = (_k = (_j = org.laboratorio.aceite.em) === null || _j === void 0 ? void 0 : _j.toDate) === null || _k === void 0 ? void 0 : _k.call(_j)) === null || _l === void 0 ? void 0 : _l.toISOString()) || null,
-            } : null,
-        };
+                em: ((_o = (_m = (_l = org.laboratorio.aceite.em) === null || _l === void 0 ? void 0 : _l.toDate) === null || _m === void 0 ? void 0 : _m.call(_l)) === null || _o === void 0 ? void 0 : _o.toISOString()) || null,
+            } : null });
     }
     if (!podeConfigurar)
         throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o módulo.');
@@ -125,7 +116,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
             throw e;
         }
         const labRef = db.collection('labConfig').doc(orgId);
-        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_m = (await labRef.get()).data()) === null || _m === void 0 ? void 0 : _m.agente_tela).imagens);
+        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_p = (await labRef.get()).data()) === null || _p === void 0 ? void 0 : _p.agente_tela).imagens);
         for (const k of limpo.tirar)
             delete imagens[k];
         if (Object.keys(limpo.novas).length) {
@@ -136,7 +127,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                     saida = await sharp(buf, { limitInputPixels: 4096 * 4096 }).rotate()
                         .resize(256, 256, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
                 }
-                catch (_o) {
+                catch (_q) {
                     throw new https_1.HttpsError('invalid-argument', 'Não foi possível ler a imagem. Envie outro arquivo PNG, JPEG ou WebP.');
                 }
                 imagens[k] = `data:image/webp;base64,${saida.toString('base64')}`;

@@ -5,6 +5,7 @@ import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, nomeSimples } from '../shared/laboratorio';
 import { FERRAMENTAS, InvalidoPerso, NOME_FERRAMENTA, persoDe, persoLimpa } from '../shared/labPerso';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
+import { RESERVADA_APOIO, apoioConcedido } from '../shared/labApoio';
 
 /**
  * platformLaboratorio — controles do super-admin sobre o Laboratório (docs/LABORATORIO.md).
@@ -19,13 +20,17 @@ import { DONO_PLATAFORMA } from '../shared/labProvedores';
  * - biblioteca_obter / biblioteca_salvar: biblioteca de agentes, skills e pipelines (e perfis)
  *               que os órgãos copiam (etapa 9). Sem modelos nem documentos: são de cada órgão.
  * - operacao, saude, ripd, excluir_dados: operação da plataforma (etapa 15, laboratorioOperacao.ts).
+ * - reservada:  concede ou revoga, por órgão, uma função reservada (hoje só a análise preliminar,
+ *               docs/ANALISE_PRELIMINAR.md). Revogar esconde as telas e recusa pedidos; não apaga nada.
  *
  * platformConfig/laboratorio fica fechado ao navegador; o nome do módulo vai em
  * platformConfig/branding.modulos.laboratorio (público, lido pelo BrandingContext).
  */
 
 interface Pedido {
-    action?: 'obter' | 'salvar' | 'emergencia' | 'agir' | 'biblioteca_obter' | 'biblioteca_salvar' | 'operacao' | 'saude' | 'ripd' | 'excluir_dados';
+    action?: 'obter' | 'salvar' | 'emergencia' | 'agir' | 'biblioteca_obter' | 'biblioteca_salvar' | 'operacao' | 'saude' | 'ripd' | 'excluir_dados' | 'reservada';
+    funcao?: string;
+    conceder?: boolean;
     mes?: string;
     dias?: number;
     orgId?: string;
@@ -57,7 +62,9 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION, timeoutSecon
             db.collection('organizations').select('name', 'laboratorio', 'platform_suspension').limit(1000).get(),
         ]);
         const plataforma = mesclarPlataforma(cfg.data());
+        const reservadas = cfg.data()?.reservadas;
         return {
+            reservadas: { [RESERVADA_APOIO]: { orgaos: (reservadas?.[RESERVADA_APOIO]?.orgaos || []).filter((x: unknown) => typeof x === 'string') } },
             disponivel: flags.data()?.flags?.[FLAG_LABORATORIO] === true,
             ...plataforma,
             nome: brand.data()?.modulos?.laboratorio?.nome || '',
@@ -72,6 +79,7 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION, timeoutSecon
                     acervo: lab.acervo.ativo,
                     assistente: lab.assistente.ativo,
                     suspenso: d.data().platform_suspension?.ativa === true,
+                    apoio: apoioConcedido(reservadas, d.id),
                 };
             }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         };
@@ -130,6 +138,30 @@ export const platformLaboratorio = onCall<Pedido>({ region: REGION, timeoutSecon
         await ref.set({ biblioteca: bib }, { merge: true });
         await writePlatformAudit(ator.uid, ator.name, 'PLATFORM_LABORATORIO_BIBLIOTECA', { agentes: bib.agentes.length, skills: bib.skills.length, pipelines: bib.pipelines.length, perfis: bib.perfis.length });
         return { success: true, biblioteca: bib };
+    }
+
+    // Função reservada (docs/ANALISE_PRELIMINAR.md): só o super-admin concede, órgão a órgão.
+    if (p.action === 'reservada') {
+        if (p.funcao !== RESERVADA_APOIO) throw new HttpsError('invalid-argument', 'Função reservada desconhecida.');
+        const orgId = String(p.orgId || '');
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(orgId)) throw new HttpsError('invalid-argument', 'Órgão inválido.');
+        const org = await db.collection('organizations').doc(orgId).get();
+        if (!org.exists) throw new HttpsError('not-found', 'Órgão não encontrado.');
+        const conceder = p.conceder === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        await cfgRef.set({
+            reservadas: {
+                [RESERVADA_APOIO]: {
+                    orgaos: conceder ? FieldValue.arrayUnion(orgId) : FieldValue.arrayRemove(orgId),
+                    em: FieldValue.serverTimestamp(),
+                    por: ator.name,
+                },
+            },
+        }, { merge: true });
+        await writePlatformAudit(ator.uid, ator.name, conceder ? 'PLATFORM_RESERVADA_CONCEDIDA' : 'PLATFORM_RESERVADA_REVOGADA', {
+            funcao: RESERVADA_APOIO, orgId, orgNome: String(org.data()?.name || orgId), motivo,
+        });
+        return { success: true };
     }
 
     // Etapa 15: operação (uso e custo por órgão, saúde dos modelos, RIPD, exclusão dos dados de um órgão).

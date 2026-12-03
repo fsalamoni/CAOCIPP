@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 1 (função reservada)
+- O super-admin concede ou revoga, por órgão, a função reservada de análise preliminar (Administração da plataforma ›
+  Laboratório › Funções reservadas), com auditoria. Órgão sem concessão não vê nada dela.
+- No órgão concedido, a aba *Análise preliminar* na configuração do Laboratório: onde fica ligada, quem pede, quem vê,
+  bases, coleções, estilo, profundidade e tetos, com o diagnóstico do que falta. Ver
+  [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md).
+
 ### 03/12/2026 — Laboratório, rodada 5 (parte 1): economia e proteção do assistente
 - O assistente pode perguntar antes de pesquisar um pedido ambíguo, com opções em botões (uma chamada pequena em vez de
   uma resposta inteira errada); o órgão pode desligar.

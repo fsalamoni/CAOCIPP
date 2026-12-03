@@ -127,7 +127,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   (chaves, modelos liberados, órgãos que usam a chave da plataforma) e pausa de
   emergência, **Ações automáticas e scripts** (parar tudo em todos os órgãos com motivo, e liberar ou não ações irreversíveis no modo automático; seção 6.17)
   , a **Operação** (uso e custo por órgão e mês, saúde dos modelos, resumo do RIPD e apagar dados; seção 6.18)
-  e a **Biblioteca de agentes, skills e pipelines** (seção 6.12). O super-admin não vê acervo nem conversas, só a situação, os volumes e o gasto de cada órgão.
+  , a **Biblioteca de agentes, skills e pipelines** (seção 6.12) e as **Funções reservadas**, concedidas órgão a órgão
+  ([ANALISE_PRELIMINAR.md](ANALISE_PRELIMINAR.md); a aba *Análise preliminar* da configuração só existe no órgão concedido). O super-admin não vê acervo nem conversas, só a situação, os volumes e o gasto de cada órgão.
 - **Assistente**: botão *Lixeira* e, no menu de cada conversa, *Compartilhar…*; a lista *Compartilhadas comigo* aparece quando um colega compartilha uma conversa (seção 6.18).
 
 ## 4. Servidor e dados

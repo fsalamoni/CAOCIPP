@@ -30,6 +30,9 @@ import { ConfigConectores } from './ConfigConectores';
 import { ConfigAutomacao } from './ConfigAutomacao';
 import GuiaLaboratorio from './GuiaLaboratorio';
 
+// Função reservada: carregada sob demanda, só no órgão concedido (docs/ANALISE_PRELIMINAR.md).
+const ConfigApoio = React.lazy(() => import('./ConfigApoio'));
+
 /** Abas na ordem da implantação (docs/GUIA_LABORATORIO.md). */
 export const ABAS_CONFIG = [
     ['modulo', 'Módulo'], ['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'],
@@ -225,7 +228,9 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
     const recarregar = () => ia.refetch();
     // A aba fica no endereço (?aba=): voltar, recarregar ou mandar o link abre a mesma aba.
     const [params, setParams] = useSearchParams();
-    const aba = ABAS_CONFIG.some(([v]) => v === params.get('aba')) ? params.get('aba') : 'modulo';
+    // Função reservada: a aba só existe no órgão a que o super-admin concedeu (o `estado` só traz `apoio` aí).
+    const abas = q.data?.apoio ? [...ABAS_CONFIG.slice(0, -1), ['analise', 'Análise preliminar'], ABAS_CONFIG[ABAS_CONFIG.length - 1]] : ABAS_CONFIG;
+    const aba = abas.some(([v]) => v === params.get('aba')) ? params.get('aba') : 'modulo';
     const mudarAba = (v) => {
         const next = new URLSearchParams(params);
         next.set('aba', v);
@@ -250,7 +255,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         </div>
         <Tabs value={aba} onValueChange={mudarAba}>
             <TabsList className="flex h-auto flex-wrap justify-start">
-                {ABAS_CONFIG.map(([v, rotulo]) => <TabsTrigger key={v} value={v}>{rotulo}</TabsTrigger>)}
+                {abas.map(([v, rotulo]) => <TabsTrigger key={v} value={v}>{rotulo}</TabsTrigger>)}
             </TabsList>
             <TabsContent value="modulo"><ModuloLaboratorio organization={organization} onOpenSection={onOpenSection} /></TabsContent>
             <TabsContent value="acervo">{acervoLigado ? <ConfigAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar o acervo.</p>}</TabsContent>
@@ -270,6 +275,13 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="modelos">{conteudoIA((d) => <CatalogoIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="orcamento">{conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />)}</TabsContent>
             <TabsContent value="uso">{conteudoIA(() => <UsoIA chamar={chamar} />)}</TabsContent>
+            {q.data?.apoio && (
+                <TabsContent value="analise">
+                    <React.Suspense fallback={<div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>}>
+                        <ConfigApoio organization={organization} onIr={mudarAba} />
+                    </React.Suspense>
+                </TabsContent>
+            )}
         </Tabs>
         </div>
     );

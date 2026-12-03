@@ -20,6 +20,10 @@ export const labIA = (organizationId, action, extra = {}) =>
 export const labAcervo = (organizationId, action, extra = {}) =>
     call('laboratorioAcervo', { organizationId, action, ...extra });
 
+/** Análise preliminar nos registros: função reservada (docs/ANALISE_PRELIMINAR.md). */
+export const labApoio = (organizationId, action, extra = {}) =>
+    call('laboratorioApoio', { organizationId, action, ...extra });
+
 /** Fontes internas do acervo (docs/LABORATORIO.md, seção 6.9). */
 export const labFontes = (organizationId, action, extra = {}) =>
     call('laboratorioFontes', { organizationId, action, ...extra });
