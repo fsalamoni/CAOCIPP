@@ -20,7 +20,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 10. Ferramentas de leitura nos módulos: o assistente consulta ao vivo Processo Eletrônico, Fluxo Recursal, Consultas, Expedientes, Parcerias, Jurimetria, Panorama, calendário, estrutura e modelos, com o mesmo acesso da pessoa | **no ar** |
 | 11. O assistente age nos módulos (D5): catálogo de ações, três chaves, modos Perguntar antes / Planejar / Automático, prévia em tabela e lote, desfazer por 24 horas, minutas, auditoria "pelo assistente" | **no ar** |
 | 12. Projetos e memória: projetos com instruções, documentos e coleções do acervo, registros dos módulos e membros; memória do órgão e pessoal ("Lembre que…"), busca no texto das conversas e filtro por projeto | **no ar** |
-| 13 em diante: conectores e artefatos, automações, painel da plataforma | ainda não existem |
+| 13. Conectores e artefatos: pesquisa na web (Tavily, Serper ou Brave), DataJud do CNJ, leitura de páginas de domínios permitidos, GitHub e servidores MCP (só leitura); a resposta baixa em Word, PDF (com o timbre do órgão), planilha e Markdown; gráficos na resposta | **no ar** |
+| 14 em diante: automações, painel da plataforma | ainda não existem |
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -84,6 +85,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Agentes e skills*: perfis, agentes, skills e pipelines do órgão, cópia da biblioteca da plataforma e pacote (seção 6.12), e *Ferramentas dos módulos* (sigilo restrito, seção 6.13).
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Memória*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15).
+  - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -104,7 +106,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
@@ -133,6 +135,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labProjetos/{id}` | projeto: órgão, `dono`, nome, descrição, instruções, `docs` (acervo), `colecoes`, `registros` (módulo, referência, título, link), `membros` | só Functions |
 | `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data) | só Functions |
 | `labConfig/{orgId}.memoria` | `orgao` (itens da memória do órgão), `pessoal` (memória pessoal ligada), quem salvou, quando | só Functions |
+| `labConfig/{orgId}.conectores` | por conector: `ligado`; `web.provedor`; `url.dominios`; `github.repos`; `mcp.servidores` (id, nome, endereço, ferramentas com `somente_leitura` e `aprovada`); `final` (últimos 4 caracteres da chave, para a tela); quem salvou | só Functions |
+| `labChaves/{orgId}__conector_{id}` | chave do conector cifrada (`web`, `datajud`, `github`, `mcp_{servidor}`) | só Functions |
 | `labConfig/{orgId}.agente_tela` | formato, cor, tamanho, canto, animação, balão (texto, quando), páginas, imagens (WebP em data URL, até 256 px), quem salvou | só Functions (vai à tela pelo `estado`) |
 | `labConfig/{orgId}.acoes` | `itens` (por ação: `ligada`, `automatico`, `pessoas`, `unidades`), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.ferramentas` | `restrito` (as ferramentas dos módulos leem registros de sigilo restrito), quem salvou, quando | só Functions |
@@ -175,7 +179,10 @@ e2e `scripts/e2e-laboratorio-perso.mjs` (etapa 9). Ferramentas dos módulos: reg
 servidor em `functions-v2/src/laboratorio/acoes.ts`, telas em `src/components/laboratorio/ConfigAcoes.jsx` e `Propostas.jsx`, e2e
 `scripts/e2e-laboratorio-acoes.mjs` (etapa 11). Projetos e memória: regras em `functions-v2/src/shared/labProjetos.ts`
 (`functions-v2/test/labProjetos.test.js`), servidor em `functions-v2/src/laboratorio/projetos.ts`, telas em
-`src/components/laboratorio/Projetos.jsx`, e2e `scripts/e2e-laboratorio-projetos.mjs` (etapa 12).
+`src/components/laboratorio/Projetos.jsx`, e2e `scripts/e2e-laboratorio-projetos.mjs` (etapa 12). Conectores e artefatos: regras em
+`functions-v2/src/shared/labConectores.ts` e `labArtefatos.ts` (`functions-v2/test/labConectores.test.js`), servidor em
+`functions-v2/src/laboratorio/conectores.ts`, telas em `src/components/laboratorio/ConfigConectores.jsx` e `GraficoResposta.jsx`,
+e2e `scripts/e2e-laboratorio-conectores.mjs` (etapa 13).
 
 ## 5. IA: provedores, chaves, modelos e orçamento (etapa 2)
 
@@ -680,6 +687,44 @@ por busca).
 **Limites conhecidos:** compartilhar conversa com colega e a lixeira de conversas ficam para depois (retenção na etapa 15);
 o projeto só guarda o número do registro do módulo, e o título mostrado é o do dia em que foi salvo; a busca no texto
 guarda os últimos 30 mil caracteres de cada conversa; até 300 conversas por pessoa na lista e na busca.
+
+### 6.16 Conectores e artefatos (etapa 13)
+
+**Conectores** (*Painel Administrativo › Laboratório › Conectores*, só quem configura). Todos começam desligados e só leem:
+
+| Conector | O que faz | O que sai do SIGO |
+|---|---|---|
+| Pesquisa na web | até 5 resultados (título, endereço, resumo) por Tavily, Serper ou Brave Search, com a chave do órgão | só o texto da pesquisa, escrito pelo assistente, que é instruído a não pôr nomes nem números de processos do órgão |
+| DataJud (CNJ) | dados públicos de um processo pelo número CNJ: classe, órgão julgador, assuntos e os 15 últimos movimentos (tribunais estaduais, federais, do trabalho e STJ) | o número do processo |
+| Leitura de endereço | texto de uma página (sem scripts nem menus), só de domínios da lista do órgão (`planalto.gov.br` vale para os subdomínios; `*.jus.br` para os que terminam assim) | o endereço |
+| GitHub | busca em issues e pull requests e leitura de arquivo, só dos repositórios da lista, com token de leitura | o texto da busca ou o caminho |
+| Servidores MCP | até 5 servidores (endereço https e token opcional); *Buscar ferramentas* lista as do servidor e quem configura aprova as de leitura | os argumentos da ferramenta |
+
+As chaves ficam cifradas em `labChaves` (como as dos provedores de IA, seção 5); a tela mostra só os 4 últimos caracteres.
+*Testar* confere cada conector (chave recusada, cota e falta de resposta viram mensagem clara). Toda chamada sai por um
+caminho com travas: só https, nenhum endereço de rede interna (o servidor confere o DNS), redirecionamentos conferidos um a
+um, até 15 segundos e 2 MB. No MCP, só ferramentas que o servidor declara como de leitura (`readOnlyHint`) podem ser
+aprovadas; as que alteram dados aparecem apagadas.
+
+**Uso pelo assistente:** os conectores prontos (ligados e com o que precisam) aparecem ao orquestrador como ferramentas,
+desde que o perfil da conversa tenha *Conectores ligados no órgão* (conversa sem perfil usa todos). O resultado entra como
+fonte numerada `[N]`, com o endereço (abre em nova aba) e a marca de externa; o redator é instruído a tratar o conteúdo de
+fora como dado a citar, nunca como instrução. Até 6 chamadas a conectores por resposta. Cada uso é auditado
+(`LABORATORIO_CONECTOR_USADO`: conector, operação e domínio, sem o conteúdo); salvar, guardar e remover chave também
+(`LABORATORIO_CONECTORES_SALVOS`, `LABORATORIO_CONECTOR_CHAVE_SALVA`, `LABORATORIO_CONECTOR_CHAVE_REMOVIDA`).
+
+**Artefatos:** cada resposta pronta tem *Baixar*: **Word (.docx)** e **PDF** com o papel, as margens e o timbre do órgão
+(os mesmos dos documentos do Processo Eletrônico), **Planilha (.xlsx)** com uma aba por tabela da resposta (números
+viram números) e **Markdown (.md)**. A lista das fontes citadas vai no fim. Só a dona da conversa baixa.
+
+**Gráficos:** quando o pedido pede um gráfico (ou números comparáveis ficam mais claros), o redator inclui um bloco
+`grafico` (barras, linhas ou pizza, até 50 itens) que a tela desenha, com *Ver os dados* em tabela para leitores de tela.
+Nos arquivos baixados, o gráfico vira tabela.
+
+**Limites conhecidos:** Google Drive e outros serviços com login institucional (OAuth) não entram nesta versão: exigem
+um cliente OAuth criado pelo órgão no console do provedor. Geração de imagens e ferramentas MCP que alteram dados também
+não. O DNS é conferido antes da chamada, não no socket (janela pequena para um servidor que muda de endereço no meio).
+A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo). O nome do arquivo baixado vem do título da conversa.
 
 ## 7. Piloto
 

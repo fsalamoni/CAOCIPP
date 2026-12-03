@@ -255,7 +255,14 @@ async function provedorSimulado(db) {
             const sk = item('SKILLS DISPONÍVEIS');
             const pl = item('PIPELINES DISPONÍVEIS');
             // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
-            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
+            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos|mcp) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
+            // Etapa 13: conector com argumentos em JSON logo após o nome ("use web_buscar {"consulta":"x"}").
+            const argsCon = (() => { var _a; try {
+                return ferr ? JSON.parse(((_a = new RegExp(`PEDIDO: .*?\\b${ferr} (\\{.*\\})`).exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || 'null') : null;
+            }
+            catch (_b) {
+                return null;
+            } })();
             // Etapa 11: "propor <ação> {json}" no PEDIDO vira a proposta, uma vez (a nota "Ações nos módulos" volta no estado).
             const prop = /PEDIDO: .*?propor ([a-z_]+) (\{.*\})/.exec(pedido);
             const propArgs = (() => { try {
@@ -268,11 +275,12 @@ async function provedorSimulado(db) {
                 : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
                     : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_h = /PEDIDO: (.*)/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1]) || '').slice(0, 120), passo: 1 }
                         : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
-                            : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_j = /texto (\S+)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '', registro: ((_k = /registro (\S+)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '', documento: ((_l = /documento (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '' } }
-                                : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
-                                    : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
-                                        : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
-                                            : { acao: 'finalizar' };
+                            : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
+                                : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_j = /texto (\S+)/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '', registro: ((_k = /registro (\S+)/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '', documento: ((_l = /documento (\S+)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '' } }
+                                    : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
+                                        : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
+                                            : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
+                                                : { acao: 'finalizar' };
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO'))
@@ -284,7 +292,9 @@ async function provedorSimulado(db) {
             const imagem = Array.isArray(ultima) && ultima.some((x) => x.type === 'image_url');
             const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`
                 + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
-            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
+            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
+                // Etapa 13: pedido com "gráfico" devolve tabela e bloco de gráfico (tela, .docx, .pdf e .xlsx).
+                + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }
         let texto;
         if (Array.isArray(ultima) || ((_m = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _m === void 0 ? void 0 : _m.type))

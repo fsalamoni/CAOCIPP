@@ -412,6 +412,12 @@ Sequência de até 8 passos, cada um feito por um agente, em que a saída de um 
 ### Ferramenta de módulo (Laboratório)
 Consulta só de leitura que o assistente faz ao vivo num módulo do órgão (Processo Eletrônico, Consultas, calendário…), com o mesmo acesso que a pessoa tem na tela. É ligada no perfil; o resultado vira fonte que abre a tela.
 
+### Conector (Laboratório)
+Ligação só de leitura do assistente com um serviço de fora do SIGO (pesquisa na web, DataJud, páginas de domínios permitidos, GitHub, servidor MCP), ligada pelo órgão com chave própria. O resultado vira fonte externa citável.
+
+### MCP (Laboratório)
+Model Context Protocol: padrão aberto para servidores que oferecem ferramentas a assistentes de IA. O órgão cadastra o endereço e aprova as ferramentas de leitura.
+
 ### Projeto (Laboratório)
 Grupo de conversas do assistente com instruções, documentos e coleções do acervo, registros dos módulos e membros. Não abre acesso: cada fonte vale só para quem já a vê.
 

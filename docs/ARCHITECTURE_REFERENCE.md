@@ -201,6 +201,10 @@ as propostas ficam em `labConversas/{c}/turnos/{t}.propostas`, decididas pelas a
 Projetos e memória: regras puras em `shared/labProjetos.ts`; `laboratorio/projetos.ts` atende as ações de projetos, memória e
 busca de `laboratorioConversa` e dá ao turno a memória (bloco do redator) e o projeto (instruções, documentos fixos,
 leitores do acervo por coleção, registros lidos pela tela).
+Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (configuração, domínios, número CNJ, IPs proibidos,
+HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as
+chamadas externas por `buscarSeguro` e atende a configuração; o turno lista os conectores prontos ao orquestrador junto com as
+ferramentas dos módulos. `artefato` reaproveita `docParaDocx` e `renderizarDocumento` (timbre de `lerConfigDocumento`) e o `xlsx`.
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

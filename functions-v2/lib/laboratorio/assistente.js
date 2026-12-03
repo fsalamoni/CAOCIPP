@@ -32,6 +32,13 @@ const L = require("../shared/labAcoes");
 const acoes_1 = require("./acoes");
 const PJ = require("../shared/labProjetos");
 const projetos_1 = require("./projetos");
+const K = require("../shared/labConectores");
+const AR = require("../shared/labArtefatos");
+const conectores_1 = require("./conectores");
+const autos_1 = require("../secretaria/autos");
+const pdfDocumento_1 = require("../secretaria/pdfDocumento");
+const docxExportar_1 = require("../secretaria/docxExportar");
+const XLSX = require("xlsx");
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
  *
@@ -416,8 +423,37 @@ async function executarTurno(db, convId, turnoId, ate) {
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
         const ctxF = { db, orgId, uid, nome, org, restrito: ((_g = (_f = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _f === void 0 ? void 0 : _f.ferramentas) === null || _g === void 0 ? void 0 : _g.restrito) === true };
+        // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
+        const cfgCon = R.ferramentas.includes('conectores') ? await (0, conectores_1.lerConectores)(db, orgId) : null;
+        const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
+        let usosCon = 0;
+        const conectar = async (op, bruto, quem) => {
+            const a = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto : {};
+            const desc = Object.entries(a).filter(([k]) => k !== 'args').map(([k, v]) => `${k}=${String(v).slice(0, 80)}`).join(', ');
+            await ev('ferramenta', `${quem === 'Consulta ao módulo' ? 'Conector externo' : quem}: ${op}${desc ? ` (${desc})` : ''}.`);
+            try {
+                if (!cfgCon || !opsCon.some((o) => o.id === op))
+                    throw new ferramentas_1.AvisoFerramenta('Este conector não está disponível neste perfil ou no órgão.');
+                if (++usosCon > 6)
+                    throw new ferramentas_1.AvisoFerramenta('Até 6 chamadas a conectores por resposta.');
+                const r = await (0, conectores_1.usarConector)({ db, orgId, uid, nome }, cfgCon, op, a);
+                const n = fontes.length + 1;
+                fontes.push({ n, doc_id: '', titulo: r.titulo, pag_ini: 0, pag_fim: 0, trecho: r.texto.slice(0, 2000), rotulo: null, link: r.link, externa: true });
+                leituras[String(n)] = r.texto;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 1 });
+                await ev('fonte', `[${n}] ${r.titulo}`);
+            }
+            catch (e) {
+                if (!(e instanceof ferramentas_1.AvisoFerramenta))
+                    throw e;
+                buscas.push({ consulta: `${op} ${desc}`.trim(), achou: 0 });
+                await ev('aviso', e.message);
+            }
+        };
         /** Uma consulta a um módulo: o resultado vira fonte numerada com o link da tela; falta de acesso vira aviso. */
         const consultar = async (op, bruto, quem) => {
+            if (K.OPS_CONECTORES.has(op))
+                return conectar(op, bruto, quem);
             const a = F.argsLimpos(bruto);
             const desc = Object.entries(a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
             await ev('ferramenta', `${quem}: ${op}${desc ? ` (${desc})` : ''}.`);
@@ -535,7 +571,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
             const sistema = A.sistemaOrquestrador({
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: ops, acoes: blocoAcoes,
+                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
             });
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
             if (!acao)
@@ -836,6 +872,12 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             await gravar(novo, 'LABORATORIO_BIBLIOTECA_COPIADA', relatorio);
             return { success: true, relatorio };
         }
+        // ---- Etapa 13: conectores (quem configura).
+        if (['conectores_obter', 'conectores_salvar', 'conector_chave', 'conector_testar', 'mcp_ferramentas'].includes(p.action)) {
+            if (!configurar)
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura os conectores.');
+            return await (0, conectores_1.acoesConectores)({ db, orgId, uid, nome }, p);
+        }
         if (p.action === 'config_salvar') {
             if (!configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura o assistente.');
@@ -1127,10 +1169,38 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             }), eventos);
             return { nome: `${(0, labAcervo_1.nomeSeguro)(c.d.titulo || 'conversa').slice(0, 80)}.md`, markdown };
         }
+        // ---- Etapa 13: a resposta como arquivo (.docx e .pdf com o timbre do órgão, .xlsx com as tabelas, .md).
+        if (p.action === 'artefato') {
+            const c = await conversa(p.conversa);
+            const t = (await c.ref.collection('turnos').doc(idValido(p.turno) || '-').get()).data();
+            if (!t || t.status !== 'concluido' || !t.resposta)
+                throw new A.InvalidoAssistente('Só uma resposta pronta pode ser baixada.');
+            const formato = AR.FORMATOS.includes(p.formato) ? p.formato : null;
+            if (!formato)
+                throw new A.InvalidoAssistente('Formato não aceito.');
+            const titulo = String(c.d.titulo || 'Resposta do assistente');
+            const usadas = (t.fontes || []).filter((f) => f.usada);
+            const md = `${String(t.resposta).trim()}${usadas.length ? `\n\n## Fontes\n\n${usadas.map((f) => `- [${f.n}] ${f.titulo}${f.pag_ini ? `, p. ${f.pag_ini}` : ''}${f.link && /^https:\/\//.test(f.link) ? ` (${f.link})` : ''}`).join('\n')}` : ''}\n`;
+            // Nome do arquivo: só letras, números, espaço, ponto, hífen e sublinhado (navegadores descartam nomes estranhos).
+            const base = titulo.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || 'resposta';
+            const sai = (ext, mime, buf) => ({ nome: `${base}.${ext}`, mime, base64: buf.toString('base64') });
+            if (formato === 'md')
+                return sai('md', 'text/markdown', Buffer.from(`# ${titulo}\n\n${md}`, 'utf8'));
+            if (formato === 'xlsx') {
+                const wb = XLSX.utils.book_new();
+                AR.tabelasDoMarkdown(String(t.resposta)).forEach((x) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(x.linhas), x.nome));
+                return sai('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+            }
+            const doc = AR.markdownParaDoc(md, titulo);
+            const cfgDoc = await (0, autos_1.lerConfigDocumento)(db, orgId);
+            if (formato === 'docx')
+                return sai('docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', await (0, docxExportar_1.docParaDocx)(doc, cfgDoc, { titulo }));
+            return sai('pdf', 'application/pdf', (await (0, pdfDocumento_1.renderizarDocumento)(doc, cfgDoc, {})).buffer);
+        }
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto)
+        if (e instanceof A.InvalidoAssistente || e instanceof labAcervo_1.InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector)
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof motor_1.Recusa)
             throw new https_1.HttpsError('failed-precondition', e.message);
