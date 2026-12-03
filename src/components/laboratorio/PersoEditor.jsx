@@ -222,6 +222,19 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                         ))}</div>
                                     </fieldset>
                                 )}
+                                <label className="block max-w-xs space-y-1"><span className={ROT}>Temperatura (opcional)</span>
+                                    <select id="agente-temperatura" className={SEL} value={v.temperatura ?? ''} onChange={(e) => set('temperatura', e.target.value === '' ? null : Number(e.target.value))}>
+                                        <option value="">Padrão do assistente (0,3)</option>
+                                        <option value="0">0 · sempre a mesma resposta</option>
+                                        <option value="0.1">0,1 · extrair, classificar, conferir</option>
+                                        <option value="0.2">0,2</option>
+                                        <option value="0.3">0,3</option>
+                                        <option value="0.5">0,5 · redigir</option>
+                                        <option value="0.7">0,7 · ideias e alternativas</option>
+                                        <option value="1">1 · mais variação</option>
+                                    </select>
+                                    <span className={`block ${AJUDA}`}>Quanto menor, mais estável e literal. Alguns modelos de raciocínio ignoram este ajuste.</span>
+                                </label>
                                 <Marcar rotulo="Ferramentas do agente" itens={ferramentas.filter((f) => f.id.startsWith('acervo_'))} valor={v.ferramentas} mudar={(x) => set('ferramentas', x)} />
                                 <Marcar rotulo="Skills sempre carregadas neste agente" itens={perso.skills.filter((s) => s.id)} valor={v.skills} mudar={(x) => set('skills', x)} />
                             </>)}

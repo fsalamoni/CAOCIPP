@@ -17,7 +17,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 | 5 | Acervo | Acervo | Tamanho máximo por arquivo, quem vê por padrão e dias na lixeira. |
 | 6 | IA do acervo | IA do acervo | Modelos que leem imagens, classificam e resumem, a taxonomia do órgão, a análise automática (ou só sob pedido) e a busca por sentido. |
 | 7 | Fontes internas (opcional) | Fontes internas | Regras que põem no acervo processos e registros dos módulos, por vínculo: nada é copiado, e cada pessoa só vê o que já vê no módulo. Sigilo restrito só entra com marcação expressa. |
-| 8 | Assistente | Assistente | Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. Conferência das citações: deixe em Só regras (sem custo) ou ligue Regras e IA. |
+| 8 | Assistente | Assistente | Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. Conferência das citações: deixe em Só regras (sem custo) ou ligue Regras e IA. Em "Economia e proteção": deixe ligado "Perguntar antes quando o pedido for ambíguo"; se o órgão trata dados pessoais, ligue a troca de CPF, CNPJ, e-mail e telefone por marcas; e liste termos fora do escopo para responder sem gastar IA. |
 | 9 | Agentes e skills (opcional) | Agentes e skills | Instale um kit pronto do SIGO (Geral; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Tutela coletiva), com agentes especialistas, skills de peças (com regras de checagem conferidas sem IA) e pipelines, ou copie itens da biblioteca e ajuste. "Escrever com IA" propõe as instruções para você revisar. Skills entram e saem no padrão aberto SKILL.md. Um perfil pode valer só para algumas unidades ou pessoas ("Quem vê este perfil"); o padrão é sempre para todos. |
 | 9c | Cache por sentido (opcional) | Assistente | Ligue "Reaproveitar a resposta de uma pergunta parecida" para economizar em perguntas repetidas com outras palavras. Só vale para a mesma pessoa, na primeira pergunta da conversa, e as fontes são conferidas de novo. Precisa do modelo de vetores (IA do acervo). |
 | 10 | Avaliação (recomendado) | Avaliação | Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros; nada muda sem Aplicar. Em "Otimizar automaticamente", defina um teto em reais e o número de ciclos: o sistema escreve e testa versões novas e mostra a melhor para você revisar. Em cada caso, marque a "Rota esperada" (agentes, skills, pipelines) para medir se o assistente escolheu o caminho certo. |
@@ -42,6 +42,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 
 - Abra Laboratório, Assistente. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).
 - Cada afirmação vem com citação [N]: clique para abrir o documento na página citada. O que não veio de fonte aparece como "(sem fonte)". Confira antes de usar.
+- Se o pedido puder ser entendido de mais de um jeito, o assistente pergunta antes de pesquisar: clique em uma opção ou responda com suas palavras.
 - A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.
 - Abaixo da resposta, a caixa **Conferência das citações** diz se os números, datas, artigos e normas de cada frase estão na fonte citada. Amarela: confira a frase listada na fonte antes de usar.
 - Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.
@@ -67,6 +68,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Nada usa IA sem provedor, chave, modelo e orçamento configurados. Se não está configurado, não existe.
 - Toda ação tem autoria: o histórico diz "Nome (pelo assistente)" ou "Nome (ação automática)".
 - O assistente só vê o que a pessoa que pergunta já vê. Sigilo restrito só vai à IA com marcação expressa.
+- Com a troca de dados pessoais ligada, CPF, CNPJ, e-mail e telefone vão ao provedor como marcas ([CPF_1]) e voltam na resposta. Nomes de pessoas e imagens não são trocados.
 - Fontes internas são vínculos ao vivo: se o registro muda ou a pessoa perde o acesso, o acervo acompanha.
 - Parar tudo (no órgão ou na plataforma) suspende automações, scripts e o modo automático, sem apagar nada.
 

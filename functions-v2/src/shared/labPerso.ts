@@ -22,7 +22,13 @@ export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
 
 export const LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
 
-export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean }
+/** E4: `temperatura` (0 a 1) é opcional; null usa a do motor (0,3). Baixa para extrair e conferir; mais alta para redigir. */
+export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean; temperatura: number | null }
+export const temperaturaDe = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 10) / 10 : null;
+};
 /** D1: `checagem` = regras sem IA conferidas na peça quando a skill está em uso (shared/labChecagem.ts). */
 export interface Skill { id: string; nome: string; descricao: string; instrucoes: string; modelo_saida: string; referencias: string[]; ativo: boolean; checagem: Regra[] }
 /** C3: condição do passo — roda sempre, ou conforme a saída de um passo anterior (sem custo: nada vai à IA para decidir). */
@@ -66,7 +72,7 @@ export function persoDe(s: any): Perso {
     const u = { a: new Set<string>(), s: new Set<string>(), p: new Set<string>(), f: new Set<string>() };
     const agentes = (Array.isArray(s?.agentes) ? s.agentes : []).slice(0, LIMITES.agentes).map((a: any): Agente => ({
         id: idDe(a?.id, linha(a?.nome, 60), u.a), nome: linha(a?.nome, 60), descricao: linha(a?.descricao, 300), instrucoes: texto(a?.instrucoes, 6000),
-        modelos: escolhas(a?.modelos), ferramentas: ferramentasAgente(a?.ferramentas), skills: ids(a?.skills), ativo: a?.ativo !== false,
+        modelos: escolhas(a?.modelos), ferramentas: ferramentasAgente(a?.ferramentas), skills: ids(a?.skills), ativo: a?.ativo !== false, temperatura: temperaturaDe(a?.temperatura),
     }));
     const skills = (Array.isArray(s?.skills) ? s.skills : []).slice(0, LIMITES.skills).map((k: any): Skill => ({
         id: idDe(k?.id, linha(k?.nome, 60), u.s), nome: linha(k?.nome, 60), descricao: linha(k?.descricao, 300), instrucoes: texto(k?.instrucoes, 8000),

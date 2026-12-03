@@ -1509,6 +1509,57 @@ Ideia do supervisor do Lexio, sem chamada extra para decidir: quando um agente r
 formato; tentando de novo com o modelo reserva") e chama o reserva uma vez. Fica a resposta do reserva se ela vier no
 formato; senão, a primeira. Custa uma chamada a mais só nesse caso; agente com um modelo só segue como antes.
 
+### 6.37 Pergunta de esclarecimento (rodada 5, E1)
+
+Do classificador de intenção do Lexio e do Cofrito, sem chamada própria: no **primeiro passo** do turno, o orquestrador
+conhece a ação `{"acao":"perguntar","pergunta","opcoes"}` e pode devolver uma pergunta curta, com até 4 opções, em vez
+de pesquisar um pedido ambíguo. O turno termina `concluido` com a pergunta como resposta e o campo
+`esclarecimento: {pergunta, opcoes}`; o redator não é chamado (uma chamada de IA no turno). Na conversa, as opções viram
+botões no último turno (`[data-esclarecimento]`); clicar envia a opção como novo pedido. A pessoa também pode responder
+com as próprias palavras.
+
+Travas, no servidor: só no passo 1; nunca duas perguntas seguidas (se o turno anterior foi um esclarecimento, a ação nem
+é oferecida); não vale em pipeline, avaliação, automação nem em turno com ação automática. O órgão desliga em
+Assistente, "Economia e proteção" (`config.esclarecer`, padrão ligado). Trilha: evento `esclarecimento`.
+
+### 6.38 Fora do escopo, sem IA (rodada 5, E2)
+
+Dos guardrails do Cofrito. Em Assistente, "Economia e proteção", o órgão lista até 40 termos (3 a 60 caracteres) e uma
+mensagem (até 600). O pedido que tiver um termo, como **palavra ou expressão inteira** (acento e maiúscula não importam;
+pedaço de palavra não casa), recebe a mensagem na hora, com a marca "(Resposta definida pelo órgão, sem uso de IA.)", sem
+nenhuma chamada. O turno guarda `fora_escopo: <termo>`. Lista vazia (padrão): nada é barrado aqui. Não vale em
+avaliação nem automação. É um filtro de economia, não de segurança: os limites de escopo das instruções e a matriz de
+governança continuam valendo para o que passar.
+
+### 6.39 Pseudonimização reversível (rodada 5, E3)
+
+Do anonimizador do Cofrito, com volta. Com `config.pseudonimizar` ligado (padrão desligado), toda chamada de IA do turno
+(orquestrador, compactador, pesquisador, agentes, redator e crítico) passa por `pseudonimizar` (`shared/labSeguranca.ts`):
+CPF, CNPJ, e-mail e telefone viram `[CPF_1]`, `[CNPJ_2]`, `[EMAIL_3]`, `[TEL_4]` no sistema e nas mensagens; a resposta
+(inclusive o texto ao vivo) passa por `restaurar`. O mesmo dado recebe a mesma marca no turno inteiro; o mapa vive só na
+memória do servidor durante o turno e não é gravado. Marca que a IA inventar fica como veio; marca que já estava no
+texto da pessoa é reescrita ("(CPF 1)") para não virar dado de outra pessoa. A trilha registra quantos dados e de que
+tipos foram trocados (evento `seguranca`), nunca os valores.
+
+Limites, ditos na tela: **nomes de pessoas não são trocados** (não há reconhecimento confiável sem IA), nem imagens e
+anexos lidos como imagem; a busca por sentido envia o texto da busca ao modelo de embedding sem troca; a análise do
+acervo (resumo, extração) não usa este recurso. Dado pseudonimizado continua sendo dado pessoal para a LGPD: o recurso
+reduz a exposição ao provedor, não dispensa o RIPD nem a regra do sigilo restrito (D4).
+
+### 6.40 Temperatura por agente (rodada 5, E4)
+
+Do Lexio, que fixa temperatura por agente (extrair e conferir em 0,1; redigir mais alto). `Agente.temperatura` (0 a 1,
+uma casa; vazio = padrão do assistente, 0,3) é escolhida no editor do agente e enviada ao provedor só nas chamadas desse
+agente. Modelos de raciocínio que ignoram temperatura seguem ignorando.
+
+### 6.41 Crítico por eixos (rodada 5, E5)
+
+Do avaliador de qualidade do Lexio. O crítico devolve
+`{"nota","eixos":{"fidelidade","citacoes","completude","clareza"},"problemas"}`. A nota que vale é limitada pelo pior dos
+dois eixos críticos (**fidelidade** às fontes e **citações**): resposta bem escrita mas infiel não passa. Sem `nota`,
+vale a média dos eixos, com o mesmo limite. O formato antigo (só nota) continua aceito. A trilha mostra
+"nota 6/10 (fidelidade 6, citações 7, completude 8, clareza 9)". Nenhuma chamada a mais.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

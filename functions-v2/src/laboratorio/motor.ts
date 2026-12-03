@@ -145,6 +145,8 @@ export interface Pedido extends PedidoBase {
     json?: boolean;
     /** A3: recebe o texto acumulado enquanto o provedor responde (resposta ao vivo). */
     aoVivo?: (parcial: string) => void;
+    /** E4: temperatura do agente (0 a 1); sem ela, a do motor. */
+    temperatura?: number;
 }
 
 /**
@@ -154,7 +156,7 @@ export interface Pedido extends PedidoBase {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
-    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo }, b), buscar);
+    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo, ...(typeof p.temperatura === 'number' ? { temperatura: p.temperatura } : {}) }, b), buscar);
 }
 
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
@@ -369,7 +371,7 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         if (sistema.includes('Você é o AGENTE «')) {
             const nomeAg = /AGENTE «([^»]+)»/.exec(sistema)?.[1] || '';
             const passo = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)?.[1];
-            const nota = `${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`;
+            const nota = `${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}${corpo.temperature !== 0.3 ? ` Temperatura ${corpo.temperature}.` : ''}`;
             // C2: com o contrato de saída, responde em ACHADOS / LACUNAS / CONFIANÇA (baixa quando não houve fonte).
             // D3: modelo "fora-do-formato" ignora o contrato, para o e2e conferir a nova tentativa no modelo reserva.
             if (!sistema.includes('FORMATO DA RESPOSTA') || String(corpo.model || '').includes('fora-do-formato')) return responder(nota);
@@ -409,7 +411,9 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             // Etapa 11: "propor <ação> {json}" no PEDIDO vira a proposta, uma vez (a nota "Ações nos módulos" volta no estado).
             const prop = /PEDIDO: .*?propor ([a-z_]+) (\{.*\})/.exec(pedido);
             const propArgs = (() => { try { return prop ? JSON.parse(prop[2]) : null; } catch { return null; } })();
-            const acao = prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
+            // E1: pedido com a palavra "ambíguo" vira pergunta de esclarecimento, quando o orquestrador conhece a ação.
+            const acao = sistema.includes('"acao":"perguntar"') && /PEDIDO: .*ambíguo/i.test(pedido) ? { acao: 'perguntar', pergunta: 'Qual peça você quer?', opcoes: ['Parecer', 'Ofício'] }
+                : prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
                 : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
                 : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (/PEDIDO: (.*)/.exec(pedido)?.[1] || '').slice(0, 120), passo: 1 }
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
@@ -425,7 +429,7 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
                                     : { acao: 'finalizar', ...(sistema.includes('"complexidade"') ? { complexidade: /PEDIDO: o que é/i.test(pedido) ? 'simples' : 'complexa' } : {}) };
             return responder(JSON.stringify(acao));
         }
-        if (sistema.includes('CRÍTICO')) return responder(JSON.stringify(pedido.includes('REESCREVA') ? { nota: 9, problemas: [] } : { nota: 6, problemas: ['Faltou citar a página.'] }));
+        if (sistema.includes('CRÍTICO')) return responder(JSON.stringify(pedido.includes('REESCREVA') ? { nota: 9, problemas: [] } : { nota: 8, eixos: { fidelidade: 6, citacoes: 7, completude: 8, clareza: 9 }, problemas: ['Faltou citar a página.'] }));
         if (sistema.includes('PESQUISADOR')) return responder('Trecho relevante simulado [p. 1].');
         if (sistema.includes('REDATOR')) {
             const temFonte = pedido.includes('[1] ');
@@ -433,6 +437,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`
                 + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
             return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${sistema.includes('Responda só o que o gabarito pede.') ? '(versão otimizada) ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${/PEDIDO: .*prazo/.test(pedido) && temFonte ? ' O prazo é de 45 dias [1].' : ''}${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
+                // E3: devolve a marca recebida (o servidor restaura) e denuncia CPF que chegou em claro.
+                + `${/Temperatura [\d.]+\./.exec(pedido)?.[0] ? ` Agente com ${/Temperatura [\d.]+\./.exec(pedido)![0].toLowerCase()}` : ''}${pedido.includes('[CPF_1]') ? ' O CPF informado é [CPF_1].' : ''}${/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(pedido) ? ' (CPF em claro chegou ao provedor.)' : ''}`
                 // Etapa 13: pedido com "gráfico" devolve tabela e bloco de gráfico (tela, .docx, .pdf e .xlsx).
                 + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }

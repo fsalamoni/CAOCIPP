@@ -110,7 +110,7 @@ function BaixarResposta({ orgId, conversa, turno }) {
     );
 }
 
-function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo }) {
+function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo, responder }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
     const ordenadas = [...fontes].sort((a, b) => Number(!!b.usada) - Number(!!a.usada) || a.n - b.n);
@@ -128,6 +128,12 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                 {/* A3: o texto do redator aparece enquanto é escrito; a resposta final o substitui. */}
                 {ativo && t.parcial && <div className="mt-2 text-slate-800 dark:text-slate-100" aria-busy="true"><Resposta texto={t.parcial} fontes={fontes} abrir={abrir} /></div>}
                 {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
+                {/* E1: pergunta de esclarecimento do assistente; as opções valem só no último turno da conversa. */}
+                {t.status === 'concluido' && t.esclarecimento?.opcoes?.length > 0 && responder && (
+                    <div data-esclarecimento className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Opções de resposta">
+                        {t.esclarecimento.opcoes.map((o) => <Button key={o} size="sm" variant="outline" className="h-auto whitespace-normal py-1.5 text-left" onClick={() => responder(o)}>{o}</Button>)}
+                    </div>
+                )}
                 {/* B1: conferência das citações frase a frase. */}
                 {t.status === 'concluido' && t.conferencia?.frases > 0 && (
                     <div id={`conferencia-${t.id}`} className={`mt-2 rounded border px-2 py-1.5 text-xs ${t.conferencia.problemas?.length ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100'}`}>
@@ -480,7 +486,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         ) : (
                             <ol className="space-y-5">
                                 {turnos.erro && <li><Alert variant="destructive"><AlertDescription>Não foi possível abrir a conversa agora.</AlertDescription></Alert></li>}
-                                {turnos.itens.map((t) => <Turno key={t.id} t={t} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} responderDeNovo={(x) => enviar(x.pergunta, { sem_cache: true })} />)}
+                                {turnos.itens.map((t, k) => <Turno key={t.id} t={t} responder={!leitura && k === turnos.itens.length - 1 ? (o) => enviar(o) : undefined} abrir={abrirFonte} verTrilha={compacto ? (abrirCheia ? () => abrirCheia(sel) : undefined) : (id) => { setTrilhaDe(id); setTrilhaAberta(true); }} selecionado={!compacto && turnoTrilha?.id === t.id && trilhaAberta} avaliar={avaliar} parar={parar} orgId={orgId} conversa={sel} leitura={leitura} responderDeNovo={(x) => enviar(x.pergunta, { sem_cache: true })} />)}
                                 <li ref={fimConversa} aria-hidden />
                             </ol>
                         )}

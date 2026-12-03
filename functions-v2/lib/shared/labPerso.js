@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.temperaturaDe = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.perfilVisivel = perfilVisivel;
@@ -34,6 +34,13 @@ exports.NOME_FERRAMENTA = Object.assign(Object.assign({ acervo_buscar: 'Buscar n
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 exports.AGENTES_BASE = ['redator', 'pesquisador'];
 exports.LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
+const temperaturaDe = (v) => {
+    if (v === null || v === undefined || v === '')
+        return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 10) / 10 : null;
+};
+exports.temperaturaDe = temperaturaDe;
 /** C3: condição do passo — roda sempre, ou conforme a saída de um passo anterior (sem custo: nada vai à IA para decidir). */
 exports.TIPOS_CONDICAO = ['sempre', 'contem', 'nao_contem', 'confianca_baixa'];
 exports.NOME_CONDICAO = {
@@ -69,7 +76,7 @@ function persoDe(s) {
     const u = { a: new Set(), s: new Set(), p: new Set(), f: new Set() };
     const agentes = (Array.isArray(s === null || s === void 0 ? void 0 : s.agentes) ? s.agentes : []).slice(0, exports.LIMITES.agentes).map((a) => ({
         id: idDe(a === null || a === void 0 ? void 0 : a.id, linha(a === null || a === void 0 ? void 0 : a.nome, 60), u.a), nome: linha(a === null || a === void 0 ? void 0 : a.nome, 60), descricao: linha(a === null || a === void 0 ? void 0 : a.descricao, 300), instrucoes: texto(a === null || a === void 0 ? void 0 : a.instrucoes, 6000),
-        modelos: escolhas(a === null || a === void 0 ? void 0 : a.modelos), ferramentas: ferramentasAgente(a === null || a === void 0 ? void 0 : a.ferramentas), skills: ids(a === null || a === void 0 ? void 0 : a.skills), ativo: (a === null || a === void 0 ? void 0 : a.ativo) !== false,
+        modelos: escolhas(a === null || a === void 0 ? void 0 : a.modelos), ferramentas: ferramentasAgente(a === null || a === void 0 ? void 0 : a.ferramentas), skills: ids(a === null || a === void 0 ? void 0 : a.skills), ativo: (a === null || a === void 0 ? void 0 : a.ativo) !== false, temperatura: (0, exports.temperaturaDe)(a === null || a === void 0 ? void 0 : a.temperatura),
     }));
     const skills = (Array.isArray(s === null || s === void 0 ? void 0 : s.skills) ? s.skills : []).slice(0, exports.LIMITES.skills).map((k) => ({
         id: idDe(k === null || k === void 0 ? void 0 : k.id, linha(k === null || k === void 0 ? void 0 : k.nome, 60), u.s), nome: linha(k === null || k === void 0 ? void 0 : k.nome, 60), descricao: linha(k === null || k === void 0 ? void 0 : k.descricao, 300), instrucoes: texto(k === null || k === void 0 ? void 0 : k.instrucoes, 8000),

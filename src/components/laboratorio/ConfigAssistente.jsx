@@ -40,6 +40,7 @@ export function ConfigAssistente({ organization }) {
         sugestoes: cfg.identidade.sugestoes.join('\n'),
         modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave((cfg.modelos[p.id] || [])[i]))])),
         esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas, conferencia: cfg.conferencia || 'regras', cache_semantico: cfg.cache_semantico || { ligado: false, limiar: 0.95 },
+        esclarecer: cfg.esclarecer !== false, pseudonimizar: !!cfg.pseudonimizar, fora_termos: (cfg.fora_escopo?.termos || []).join('\n'), fora_mensagem: cfg.fora_escopo?.mensagem || '',
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
     const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
@@ -53,6 +54,7 @@ export function ConfigAssistente({ organization }) {
                     modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
                     esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
                     esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas, conferencia: v.conferencia, cache_semantico: { ligado: !!v.cache_semantico?.ligado, limiar: Number(v.cache_semantico?.limiar) },
+                    esclarecer: !!v.esclarecer, pseudonimizar: !!v.pseudonimizar, fora_escopo: { termos: v.fora_termos.split('\n'), mensagem: v.fora_mensagem },
                 },
             });
             setForm(null);
@@ -158,6 +160,25 @@ export function ConfigAssistente({ organization }) {
                         <option value="ia">Regras e IA (usa os modelos do crítico)</option>
                     </select>
                     <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">Cada frase que cita [N] é conferida: números, datas, artigos, normas e número de processo precisam estar na fonte citada. Com IA, um verificador também diz se a fonte sustenta a frase. Com o crítico ligado, o que não for confirmado leva a uma reescrita; o que restar aparece marcado abaixo da resposta.</span>
+                </label>
+            </section>
+
+            <section className={CAIXA} aria-labelledby="asst-economia">
+                <h4 id="asst-economia" className="font-semibold text-slate-900 dark:text-white">Economia e proteção</h4>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Checkbox id="asst-esclarecer" className="mt-0.5" checked={!!v.esclarecer} onCheckedChange={(x) => set('esclarecer', !!x)} />
+                    <span>Perguntar antes quando o pedido for ambíguo<span className="block text-xs text-slate-500 dark:text-slate-400">No primeiro passo, o orquestrador pode devolver uma pergunta curta com opções em vez de pesquisar no escuro. Custa uma chamada pequena e evita uma resposta inteira errada. Nunca pergunta duas vezes seguidas, nem em pipeline, avaliação ou ação automática.</span></span>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Checkbox id="asst-pseudonimizar" className="mt-0.5" checked={!!v.pseudonimizar} onCheckedChange={(x) => set('pseudonimizar', !!x)} />
+                    <span>Trocar dados pessoais por marcas antes de enviar à IA<span className="block text-xs text-slate-500 dark:text-slate-400">CPF, CNPJ, e-mail e telefone vão ao provedor como [CPF_1], [EMAIL_2]… e voltam ao lugar na resposta; a lista de trocas fica só no servidor, durante a resposta. Nomes de pessoas e imagens não são trocados. Vale para o assistente (orquestrador, agentes, redator e crítico), não para a análise do acervo.</span></span>
+                </label>
+                <label className={ROTULO}>Termos fora do escopo (um por linha, até 40)
+                    <Textarea id="asst-fora-termos" className="mt-1" rows={3} value={v.fora_termos} placeholder={'Ex.:\nprevisão do tempo\nreceita de bolo'} onChange={(e) => set('fora_termos', e.target.value)} />
+                    <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">Pedido que tiver um destes termos (a palavra ou a expressão inteira; acento e maiúscula não importam) recebe a mensagem abaixo na hora, sem gastar IA. Prefira expressões específicas: uma palavra comum pode barrar pedidos legítimos. Vazio, nada é barrado aqui.</span>
+                </label>
+                <label className={ROTULO}>Mensagem para o que está fora do escopo
+                    <Textarea id="asst-fora-mensagem" className="mt-1" rows={2} maxLength={600} value={v.fora_mensagem} placeholder="Este assunto está fora do que este assistente atende. Posso ajudar com os documentos do acervo e o trabalho do órgão." onChange={(e) => set('fora_mensagem', e.target.value)} />
                 </label>
             </section>
 
