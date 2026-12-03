@@ -20,6 +20,38 @@ const num = (v, casas = 1) => (typeof v === 'number' ? v.toFixed(casas).replace(
 const pct = (v) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '—');
 const SITUACAO = { rodando: 'Em andamento', concluida: 'Concluída', parada: 'Parada' };
 
+/** B5: andamento e resultado da otimização automática: cada ciclo com a nota e o custo, o gasto diante do teto. */
+function PainelOtimizacao({ o, rodando, parar, revisar }) {
+    const comNota = o.candidatas.filter((c) => typeof c.nota_media === 'number');
+    const melhor = comNota.reduce((m, c) => (!m || c.nota_media > m.nota_media || (c.nota_media === m.nota_media && (c.recall_medio ?? -1) > (m.recall_medio ?? -1)) ? c : m), null);
+    const base = o.candidatas[0];
+    const achou = melhor && melhor.rodada !== base.rodada;
+    return (
+        <div className="space-y-2" data-otimizacao={o.status}>
+            <p className="text-sm text-slate-800 dark:text-slate-100">Gasto: <strong>{brl(o.gasto_brl)}</strong> de {brl(o.teto_brl)} · até {o.ciclos} ciclo(s)</p>
+            <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                    <thead className="text-slate-600 dark:text-slate-300"><tr><th className="p-2">Versão das instruções</th><th className="p-2">Nota média</th><th className="p-2">Custo</th><th className="p-2">O que mudou</th></tr></thead>
+                    <tbody>{o.candidatas.map((c, i) => (
+                        <tr key={c.rodada} className="border-t border-slate-200 align-top text-slate-800 dark:border-slate-700 dark:text-slate-100">
+                            <td className="p-2">{i === 0 ? 'Atuais (base)' : `Ciclo ${i}`}{melhor?.rodada === c.rodada && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">melhor</span>}</td>
+                            <td className="p-2 font-semibold">{o.atual === c.rodada ? 'testando…' : num(c.nota_media)}</td>
+                            <td className="whitespace-nowrap p-2">{brl((c.custo_brl || 0) + (c.custo_otimizador || 0))}</td>
+                            <td className="p-2 text-xs">{c.mudancas?.length ? c.mudancas.join(' ') : '—'}</td>
+                        </tr>
+                    ))}</tbody>
+                </table>
+            </div>
+            {rodando && <p role="status" className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{o.atual === 'gerando' || !o.atual ? 'Escrevendo uma versão nova das instruções a partir dos erros…' : 'Testando a versão nova com todos os casos… (pode levar alguns minutos)'}</p>}
+            {o.status !== 'rodando' && <p className="text-sm text-slate-800 dark:text-slate-100" role="status">Terminou: {o.motivo}. {achou ? `A melhor versão (nota ${num(melhor.nota_media)}) superou as atuais (nota ${num(base.nota_media)}).` : 'Nenhuma versão superou as instruções atuais.'}</p>}
+            <div className="flex flex-wrap gap-2">
+                {o.status === 'rodando' && <Button type="button" variant="outline" onClick={parar}>Parar a otimização</Button>}
+                {o.status !== 'rodando' && achou && <Button id="otim-revisar" type="button" onClick={() => revisar(melhor, base)}>Revisar e aplicar a melhor versão</Button>}
+            </div>
+        </div>
+    );
+}
+
 /** Fontes esperadas de um caso: busca no acervo (só o que quem configura vê) e chips para remover. */
 function FontesCaso({ orgId, fontes, nomes, mudar }) {
     const [q, setQ] = useState('');
@@ -102,6 +134,8 @@ export function ConfigAvaliacao({ organization }) {
     const [form, setForm] = useState({ esforco: 'medio', redator: '', nome: '' });
     const [aberta, setAberta] = useState(null); // rodada com casos
     const [proposta, setProposta] = useState(null);
+    const [otim, setOtim] = useState(null); // B5: { base, o } da otimização aberta
+    const [otimForm, setOtimForm] = useState({ teto: '5', ciclos: '3' });
     const parar = useRef(false);
     const nomes = useRef({}).current;
     useEffect(() => { if (q.data) { setCasos(q.data.casos); Object.assign(nomes, q.data.nomes_docs); setMudou(false); } }, [q.data, nomes]);
@@ -157,6 +191,33 @@ export function ConfigAvaliacao({ organization }) {
         } catch (err) { toast.error(err?.message || 'Não foi possível aplicar.'); } finally { setOcupado(''); }
     };
     const emCurso = q.data.rodadas.find((r) => r.status === 'rodando');
+    const otimEmCurso = q.data.rodadas.find((r) => r.otimizacao?.status === 'rodando');
+    // B5: um passo por chamada (um caso ou a escrita de uma versão nova), até terminar ou a pessoa parar.
+    const otimizar = async (base) => {
+        parar.current = false;
+        setOcupado('otimizar');
+        try {
+            let r;
+            do {
+                r = await labConversa(orgId, 'aval_otimizar_passo', { rodada: base });
+                setOtim({ base, o: r.otimizacao });
+            } while (r.otimizacao?.status === 'rodando' && !parar.current);
+            if (!parar.current) toast.success('Otimização concluída.');
+        } catch (err) { toast.error(err?.message || 'A otimização parou com erro. Você pode continuar depois.'); } finally { setOcupado(''); recarregar(); }
+    };
+    const iniciarOtim = async () => {
+        try {
+            const r = await labConversa(orgId, 'aval_otimizar_iniciar', { rodada: otim.base, teto_brl: Number(String(otimForm.teto).replace(',', '.')), ciclos: Number(otimForm.ciclos) });
+            setOtim({ base: otim.base, o: r.otimizacao });
+            await otimizar(otim.base);
+        } catch (err) { toast.error(err?.message || 'Não foi possível iniciar.'); }
+    };
+    const pararOtim = async () => {
+        parar.current = true;
+        try { const r = await labConversa(orgId, 'aval_otimizar_parar', { rodada: otim.base }); setOtim({ base: otim.base, o: r.otimizacao }); toast.success('Otimização parada.'); } catch (err) { toast.error(err?.message || 'Não foi possível parar.'); }
+        recarregar();
+    };
+    const revisar = (melhor, base) => setProposta({ instrucoes: melhor.instrucoes, atuais: base.instrucoes, mudancas: melhor.mudancas || [], rodada: melhor.rodada, casos: null, nota: melhor.nota_media });
 
     return (
         <div className="space-y-4">
@@ -242,6 +303,8 @@ export function ConfigAvaliacao({ organization }) {
                                         <td className="p-2">
                                             <div className="flex flex-wrap gap-1">
                                                 <Button type="button" size="sm" variant="outline" onClick={() => ver(r.id)}>Ver casos</Button>
+                                                {r.otimizacao && <Button type="button" size="sm" variant="outline" onClick={() => setOtim({ base: r.id, o: r.otimizacao })}>Ver otimização</Button>}
+                                                {r.status !== 'rodando' && r.resumo.feitos > 0 && !r.de_otimizacao && !r.otimizacao && <Button type="button" size="sm" variant="outline" disabled={!!ocupado || !!emCurso || !!otimEmCurso} onClick={() => setOtim({ base: r.id, o: null })}>Otimizar automaticamente</Button>}
                                                 {r.status !== 'rodando' && r.resumo.feitos > 0 && <Button type="button" size="sm" variant="outline" disabled={!!ocupado} onClick={() => sugerir(r.id)}>{ocupado === 'sugerir' && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}Sugerir instruções melhores</Button>}
                                             </div>
                                         </td>
@@ -259,9 +322,41 @@ export function ConfigAvaliacao({ organization }) {
                 )}
             </section>
 
+            {otim && (
+                <section className={`${CAIXA} border-indigo-200 dark:border-indigo-800`} role="region" aria-label="Otimização automática">
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-slate-900 dark:text-white">Otimização automática das instruções</h3>
+                        {ocupado !== 'otimizar' && <Button type="button" size="sm" variant="ghost" onClick={() => setOtim(null)}>Fechar</Button>}
+                    </div>
+                    <p className={AJUDA}>A cada ciclo, um modelo lê os casos que ficaram abaixo da nota mínima e escreve uma versão nova das instruções; a versão roda todos os casos e recebe nota. Fica a melhor. Para no teto em reais, no número de ciclos ou quando todos os casos passam. Nada muda no assistente até você aplicar.</p>
+                    {!otim.o ? (
+                        <div className="flex flex-wrap items-end gap-3">
+                            <label className="block space-y-1"><span className={ROT}>Teto de gasto (R$)</span>
+                                <Input id="otim-teto" inputMode="decimal" className="w-32" value={otimForm.teto} onChange={(e) => setOtimForm({ ...otimForm, teto: e.target.value })} />
+                            </label>
+                            <label className="block space-y-1"><span className={ROT}>Ciclos (até 5)</span>
+                                <select id="otim-ciclos" className={`${SEL} w-28`} value={otimForm.ciclos} onChange={(e) => setOtimForm({ ...otimForm, ciclos: e.target.value })}>
+                                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                                </select>
+                            </label>
+                            <Button id="otim-iniciar" type="button" disabled={!!ocupado || !!emCurso || !!otimEmCurso} onClick={iniciarOtim}>Iniciar a otimização</Button>
+                            <p className={`${AJUDA} w-full`}>Cada ciclo custa cerca de uma rodada inteira mais a escrita das instruções. O teto vale além do orçamento mensal do órgão, que continua valendo.</p>
+                        </div>
+                    ) : (
+                        <>
+                            <PainelOtimizacao o={otim.o} rodando={ocupado === 'otimizar'} parar={pararOtim} revisar={revisar} />
+                            {otim.o.status === 'rodando' && ocupado !== 'otimizar' && <Button type="button" variant="outline" onClick={() => otimizar(otim.base)}>Continuar a otimização</Button>}
+                        </>
+                    )}
+                </section>
+            )}
+            {!otim && otimEmCurso && ocupado !== 'otimizar' && (
+                <Alert><AlertDescription className="flex flex-wrap items-center gap-2">Há uma otimização em andamento. <Button type="button" size="sm" variant="outline" onClick={() => setOtim({ base: otimEmCurso.id, o: otimEmCurso.otimizacao })}>Ver e continuar</Button></AlertDescription></Alert>
+            )}
+
             {proposta && (
                 <section className={`${CAIXA} border-indigo-200 dark:border-indigo-800`} role="region" aria-label="Instruções propostas">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">Instruções propostas a partir de {proposta.casos} caso(s) abaixo da nota mínima</h3>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">{proposta.casos === null ? `Melhor versão da otimização (nota ${num(proposta.nota)})` : `Instruções propostas a partir de ${proposta.casos} caso(s) abaixo da nota mínima`}</h3>
                     {proposta.mudancas.length > 0 && <ul className="list-disc pl-5 text-sm text-slate-800 dark:text-slate-100">{proposta.mudancas.map((m, i) => <li key={i}>{m}</li>)}</ul>}
                     <div className="grid gap-3 md:grid-cols-2">
                         <div><p className={ROT}>Atuais</p><pre className="max-h-64 overflow-y-auto whitespace-pre-wrap font-sans rounded-md bg-slate-50 p-2 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-100">{proposta.atuais || '(nenhuma)'}</pre></div>

@@ -11,7 +11,7 @@ const ia_1 = require("./ia");
 exports.COL_RODADAS = 'labAvalRodadas';
 const COL_CONVERSAS = 'labConversas';
 const iso = (t) => ((t === null || t === void 0 ? void 0 : t.toDate) ? t.toDate().toISOString() : null);
-const resumoDe = (d) => ({ id: d.id, nome: d.nome, criada_em: iso(d.criada_em), status: d.status, variante: d.variante, resumo: AV.resumoRodada(d.casos || []) });
+const resumoDe = (d) => ({ id: d.id, nome: d.nome, criada_em: iso(d.criada_em), status: d.status, variante: d.variante, resumo: AV.resumoRodada(d.casos || []), otimizacao: d.otimizacao || null, de_otimizacao: d.de_otimizacao || null });
 /** Chama os modelos em ordem (reserva) e devolve o texto; erro de IA vira mensagem para a tela. */
 async function chamarLista(ctx, lista, finalidade, sistema, pedido, max_tokens) {
     for (let i = 0; i < lista.length; i++) {
@@ -27,7 +27,7 @@ async function chamarLista(ctx, lista, finalidade, sistema, pedido, max_tokens) 
     throw new ia_1.ErroIA('Nenhum modelo configurado para esta tarefa.', false);
 }
 async function acoesAvaliacao(ctx, p) {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     const { db, orgId, uid, nome } = ctx;
     const cfgRef = db.collection('labConfig').doc(orgId);
     const rodadas = db.collection(exports.COL_RODADAS);
@@ -67,11 +67,11 @@ async function acoesAvaliacao(ctx, p) {
         const rotulo = String(p.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80)
             || (variante.redator || variante.instrucoes !== null ? `Variante${variante.redator ? ` (${variante.redator.modelo})` : ''}${variante.instrucoes !== null ? ' com instruções novas' : ''}` : 'Configuração atual');
         await ref.set({
-            organization_id: orgId, uid, nome: rotulo, variante, status: 'rodando', esforco: A.ESFORCOS.includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
+            organization_id: orgId, uid, nome: rotulo, variante, instrucoes_base: (_c = variante.instrucoes) !== null && _c !== void 0 ? _c : cfg.identidade.instrucoes, status: 'rodando', esforco: A.ESFORCOS.includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
             casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
             criada_em: firestore_1.FieldValue.serverTimestamp(),
         });
-        await auditar('LABORATORIO_AVALIACAO_INICIADA', { rodada: ref.id, casos: casos.length, redator: ((_c = variante.redator) === null || _c === void 0 ? void 0 : _c.modelo) || null, instrucoes_novas: variante.instrucoes !== null });
+        await auditar('LABORATORIO_AVALIACAO_INICIADA', { rodada: ref.id, casos: casos.length, redator: ((_d = variante.redator) === null || _d === void 0 ? void 0 : _d.modelo) || null, instrucoes_novas: variante.instrucoes !== null });
         return { rodada: ref.id, total: casos.length };
     }
     if (p.action === 'aval_rodar') {
@@ -108,7 +108,7 @@ async function acoesAvaliacao(ctx, p) {
                     const juiz = cfg.modelos.critico.length ? cfg.modelos.critico : cfg.modelos.orquestrador;
                     const r = await chamarLista(ctx, juiz, 'laboratorio:avaliacao', AV.SISTEMA_JUIZ, AV.pedidoJuiz({ pergunta: caso.pergunta, esperado: caso.esperado, resposta: String(t.resposta || '') }), 600);
                     const nota = A.lerNota(r.texto);
-                    resultado = Object.assign(Object.assign({}, resultado), { custo_brl: resultado.custo_brl + r.custo_brl, nota: (_d = nota === null || nota === void 0 ? void 0 : nota.nota) !== null && _d !== void 0 ? _d : null, problemas: nota ? nota.problemas : ['O juiz não deu uma nota legível.'] });
+                    resultado = Object.assign(Object.assign({}, resultado), { custo_brl: resultado.custo_brl + r.custo_brl, nota: (_e = nota === null || nota === void 0 ? void 0 : nota.nota) !== null && _e !== void 0 ? _e : null, problemas: nota ? nota.problemas : ['O juiz não deu uma nota legível.'] });
                 }
                 else
                     resultado = Object.assign(Object.assign({}, resultado), { nota: 0, problemas: [resultado.erro] });
@@ -152,15 +152,129 @@ async function acoesAvaliacao(ctx, p) {
         const falhas = s.data().casos.filter((c) => { var _a; return c.status !== 'pendente' && ((_a = c.nota) !== null && _a !== void 0 ? _a : 0) < cfg.nota_minima; });
         if (!falhas.length)
             throw new AV.InvalidoAvaliacao(`Nenhum caso ficou abaixo da nota mínima (${cfg.nota_minima}): não há o que corrigir.`);
-        const base = typeof ((_e = s.data().variante) === null || _e === void 0 ? void 0 : _e.instrucoes) === 'string' ? s.data().variante.instrucoes : cfg.identidade.instrucoes;
+        const base = typeof ((_f = s.data().variante) === null || _f === void 0 ? void 0 : _f.instrucoes) === 'string' ? s.data().variante.instrucoes : cfg.identidade.instrucoes;
         const r = await chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(base, falhas), 3000);
         const o = AV.lerOtimizado(r.texto);
         if (!o)
             throw new AV.InvalidoAvaliacao('O modelo não devolveu as instruções no formato pedido. Tente de novo.');
         return Object.assign(Object.assign({}, o), { atuais: base, custo_brl: r.custo_brl, casos: falhas.length });
     }
+    // B5: otimização iterativa a partir de uma rodada concluída. Cada ciclo: o otimizador reflete sobre os erros da melhor
+    // candidata (com as tentativas anteriores), a candidata nova roda o conjunto inteiro e o juiz dá a nota. Para no teto
+    // em reais, no número de ciclos ou quando todos os casos passam. Nada muda no assistente sem "Aplicar".
+    if (p.action === 'aval_otimizar_iniciar') {
+        const s = await rodadaDo(p.rodada);
+        const d = s.data();
+        if (d.de_otimizacao)
+            throw new AV.InvalidoAvaliacao('Comece a otimização a partir de uma rodada normal, não de um ciclo de otimização.');
+        if (d.status === 'rodando' || !AV.resumoRodada(d.casos).feitos)
+            throw new AV.InvalidoAvaliacao('Espere a rodada terminar antes de otimizar.');
+        const [emCurso, otimEmCurso, cfg] = await Promise.all([
+            rodadas.where('organization_id', '==', orgId).where('status', '==', 'rodando').limit(1).get(),
+            rodadas.where('organization_id', '==', orgId).where('otimizacao.status', '==', 'rodando').limit(1).get(),
+            ctx.lerConfig(),
+        ]);
+        if (!emCurso.empty || !otimEmCurso.empty)
+            throw new AV.InvalidoAvaliacao('Já há uma rodada ou otimização em andamento.');
+        const { teto_brl, ciclos } = AV.otimLimpa(p);
+        const r = AV.resumoRodada(d.casos);
+        const instrucoes = typeof d.instrucoes_base === 'string' ? d.instrucoes_base : typeof ((_g = d.variante) === null || _g === void 0 ? void 0 : _g.instrucoes) === 'string' ? d.variante.instrucoes : cfg.identidade.instrucoes;
+        const otimizacao = {
+            status: 'rodando', teto_brl, ciclos, gasto_brl: 0, motivo: null, atual: null, por: uid, nota_minima: cfg.nota_minima,
+            candidatas: [{ rodada: s.id, instrucoes, mudancas: [], nota_media: r.nota_media, recall_medio: r.recall_medio, custo_brl: r.custo_brl, custo_otimizador: 0 }],
+        };
+        await s.ref.update({ otimizacao });
+        await auditar('LABORATORIO_OTIMIZACAO_INICIADA', { rodada: s.id, teto_brl, ciclos });
+        return { otimizacao };
+    }
+    if (p.action === 'aval_otimizar_passo') {
+        const s = await rodadaDo(p.rodada);
+        const fim = async (motivo, extra = {}) => {
+            var _a;
+            const o = Object.assign(Object.assign(Object.assign({}, (await s.ref.get()).data().otimizacao), extra), { status: 'concluida', motivo, atual: null });
+            await s.ref.update({ otimizacao: o });
+            const melhor = AV.melhorCandidata(o.candidatas);
+            await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl, nota_base: o.candidatas[0].nota_media, nota_melhor: (_a = melhor === null || melhor === void 0 ? void 0 : melhor.nota_media) !== null && _a !== void 0 ? _a : null });
+            return { otimizacao: o };
+        };
+        let o = s.data().otimizacao;
+        if (!o || o.status !== 'rodando' || o.atual === 'gerando')
+            return { otimizacao: o || null };
+        // 1) Um caso da candidata em teste; terminada, entra a nota e o custo dela no gasto.
+        if (o.atual) {
+            const r = await acoesAvaliacao(ctx, { action: 'aval_rodar', rodada: o.atual });
+            const k = o.candidatas.findIndex((c) => c.rodada === o.atual);
+            const custoAgora = r.rodada.resumo.custo_brl;
+            if (r.restantes > 0) {
+                if (o.gasto_brl + custoAgora <= o.teto_brl)
+                    return { otimizacao: o, ciclo: r.rodada };
+                await db.collection(exports.COL_RODADAS).doc(o.atual).update({ status: 'parada', concluida_em: firestore_1.FieldValue.serverTimestamp() });
+            }
+            const candidatas = [...o.candidatas];
+            candidatas[k] = Object.assign(Object.assign({}, candidatas[k]), { nota_media: r.rodada.status === 'concluida' && r.restantes === 0 ? r.rodada.resumo.nota_media : null, recall_medio: r.rodada.resumo.recall_medio, custo_brl: custoAgora });
+            o = Object.assign(Object.assign({}, o), { candidatas, atual: null, gasto_brl: +(o.gasto_brl + custoAgora).toFixed(6) });
+            await s.ref.update({ otimizacao: o });
+            if (o.gasto_brl >= o.teto_brl)
+                return fim(`chegou ao teto de R$ ${o.teto_brl.toFixed(2)}`);
+            if (r.rodada.status === 'parada')
+                return fim('o ciclo em teste foi parado');
+        }
+        // 2) Segue ou para; seguindo, reserva a geração (duas abas não geram duas candidatas).
+        const melhor = AV.melhorCandidata(o.candidatas);
+        if (!melhor)
+            return fim('nenhuma rodada teve nota');
+        const rodMelhor = (await db.collection(exports.COL_RODADAS).doc(melhor.rodada).get()).data();
+        const falhas = rodMelhor.casos.filter((c) => { var _a; return c.status !== 'pendente' && ((_a = c.nota) !== null && _a !== void 0 ? _a : 0) < o.nota_minima; });
+        const ultima = o.candidatas[o.candidatas.length - 1];
+        const estimativa = Math.max(...o.candidatas.map((c) => c.custo_brl || 0)) + (ultima.custo_otimizador || 0);
+        const motivo = AV.motivoFimOtim({ ciclos_feitos: o.candidatas.length - 1, ciclos: o.ciclos, gasto_brl: o.gasto_brl, teto_brl: o.teto_brl, estimativa_brl: estimativa, falhas_da_melhor: falhas.length });
+        if (motivo)
+            return fim(motivo);
+        const reservou = await db.runTransaction(async (tx) => {
+            const atual = (await tx.get(s.ref)).data().otimizacao;
+            if (atual.status !== 'rodando' || atual.atual)
+                return false;
+            tx.update(s.ref, { 'otimizacao.atual': 'gerando' });
+            return true;
+        });
+        if (!reservou)
+            return { otimizacao: (await s.ref.get()).data().otimizacao };
+        try {
+            const cfg = await ctx.lerConfig();
+            const tentativas = o.candidatas.filter((c) => c.rodada !== melhor.rodada).map((c) => ({ instrucoes: c.instrucoes, nota: c.nota_media }));
+            const r = await chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(melhor.instrucoes, falhas, tentativas), 3000);
+            o = Object.assign(Object.assign({}, o), { gasto_brl: +(o.gasto_brl + r.custo_brl).toFixed(6), atual: null });
+            const nova = AV.lerOtimizado(r.texto);
+            if (!nova)
+                return fim('o modelo não devolveu instruções no formato pedido', { gasto_brl: o.gasto_brl });
+            const base = s.data();
+            const ini = await acoesAvaliacao(ctx, { action: 'aval_iniciar', esforco: base.esforco, nome: `Otimização de "${base.nome}": ciclo ${o.candidatas.length}`, variante: { instrucoes: nova.instrucoes, redator: ((_h = base.variante) === null || _h === void 0 ? void 0 : _h.redator) || null } });
+            await db.collection(exports.COL_RODADAS).doc(ini.rodada).update({ de_otimizacao: s.id });
+            o = Object.assign(Object.assign({}, o), { atual: ini.rodada, candidatas: [...o.candidatas, { rodada: ini.rodada, instrucoes: nova.instrucoes, mudancas: nova.mudancas, nota_media: null, recall_medio: null, custo_brl: 0, custo_otimizador: r.custo_brl }] });
+            await s.ref.update({ otimizacao: o });
+            return { otimizacao: o };
+        }
+        catch (e) {
+            await s.ref.update({ 'otimizacao.atual': null });
+            if (e instanceof ia_1.ErroIA || e instanceof motor_1.Recusa || e instanceof AV.InvalidoAvaliacao)
+                return fim(`parou com erro: ${e.message}`);
+            throw e;
+        }
+    }
+    if (p.action === 'aval_otimizar_parar') {
+        const s = await rodadaDo(p.rodada);
+        const o = s.data().otimizacao;
+        if (!o || o.status !== 'rodando')
+            return { otimizacao: o || null };
+        if (o.atual && o.atual !== 'gerando')
+            await db.collection(exports.COL_RODADAS).doc(o.atual).update({ status: 'parada', concluida_em: firestore_1.FieldValue.serverTimestamp() });
+        const otimizacao = Object.assign(Object.assign({}, o), { status: 'parada', motivo: 'parada por quem configura', atual: null });
+        await s.ref.update({ otimizacao });
+        await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo: otimizacao.motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl });
+        return { otimizacao };
+    }
     if (p.action === 'aval_aplicar') {
-        const instrucoes = String((_f = p.instrucoes) !== null && _f !== void 0 ? _f : '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
+        const instrucoes = String((_j = p.instrucoes) !== null && _j !== void 0 ? _j : '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
         if (instrucoes.length < 20)
             throw new AV.InvalidoAvaliacao('Instruções curtas demais.');
         const antes = (await ctx.lerConfig()).identidade.instrucoes;
@@ -170,5 +284,5 @@ async function acoesAvaliacao(ctx, p) {
     }
     return undefined;
 }
-exports.ACOES_AVALIACAO = ['aval_obter', 'aval_casos_salvar', 'aval_iniciar', 'aval_rodar', 'aval_ver', 'aval_parar', 'aval_sugerir', 'aval_aplicar'];
+exports.ACOES_AVALIACAO = ['aval_obter', 'aval_casos_salvar', 'aval_iniciar', 'aval_rodar', 'aval_ver', 'aval_parar', 'aval_sugerir', 'aval_aplicar', 'aval_otimizar_iniciar', 'aval_otimizar_passo', 'aval_otimizar_parar'];
 //# sourceMappingURL=avaliacao.js.map

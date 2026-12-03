@@ -44,3 +44,22 @@ test('pedidos do juiz e do otimizador não deixam fechar as marcas; leitura do o
     assert.deepEqual(AV.lerOtimizado('{"instrucoes":"Busque no acervo e cite sempre.","mudancas":["a"]}'), { instrucoes: 'Busque no acervo e cite sempre.', mudancas: ['a'] });
     assert.equal(AV.lerOtimizado('{"instrucoes":"curto"}'), null);
 });
+
+test('B5: otimização iterativa (limites, melhor candidata, quando parar, tentativas no pedido)', () => {
+    assert.deepEqual(AV.otimLimpa({}), { teto_brl: 5, ciclos: 3 });
+    assert.deepEqual(AV.otimLimpa({ teto_brl: 999, ciclos: 9 }), { teto_brl: 50, ciclos: 5 });
+    assert.deepEqual(AV.otimLimpa({ teto_brl: 0, ciclos: 0 }), { teto_brl: 0.01, ciclos: 3 });
+    const c = (rodada, nota_media, recall_medio = null) => ({ rodada, instrucoes: rodada, nota_media, recall_medio });
+    assert.equal(AV.melhorCandidata([c('base', 6), c('c1', 7.5), c('c2', null)]).rodada, 'c1');
+    assert.equal(AV.melhorCandidata([c('base', 7, 0.5), c('c1', 7, 0.8)]).rodada, 'c1', 'empate: mais fontes');
+    assert.equal(AV.melhorCandidata([c('base', 7), c('c1', 7)]).rodada, 'base', 'empate total: a base fica');
+    assert.equal(AV.melhorCandidata([c('base', null)]), null);
+    const s = { ciclos_feitos: 1, ciclos: 3, gasto_brl: 1, teto_brl: 5, estimativa_brl: 1, falhas_da_melhor: 2 };
+    assert.equal(AV.motivoFimOtim(s), null);
+    assert.match(AV.motivoFimOtim({ ...s, falhas_da_melhor: 0 }), /todos os casos/);
+    assert.match(AV.motivoFimOtim({ ...s, ciclos_feitos: 3 }), /3 ciclo/);
+    assert.match(AV.motivoFimOtim({ ...s, gasto_brl: 4.5 }), /passaria do teto de R\$ 5\.00/);
+    const ped = AV.pedidoOtimizador('Atuais.', [{ pergunta: 'p', esperado: 'e', resposta: 'r', nota: 3, problemas: [] }], [{ instrucoes: 'Tentei X.', nota: 4 }]);
+    assert.match(ped, /TENTATIVAS ANTERIORES[\s\S]*nota média 4[\s\S]*Tentei X\./);
+    assert.doesNotMatch(AV.pedidoOtimizador('A.', []), /TENTATIVAS/);
+});

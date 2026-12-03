@@ -36,7 +36,8 @@ mensal (seção 6.20), **no ar**.
 
 **Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
 (seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22); B3, onde os dados são tratados, provedor Maritaca e regra de tratamento no
-Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no ar** (seção 6.24).
+Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no ar** (seção 6.24);
+B5, otimização automática das instruções com teto em reais, **no ar** (seção 6.25).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -149,7 +150,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
-| `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo | só Functions |
+| `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo; `instrucoes_base` (B5: instruções com que rodou); `otimizacao` (B5: teto, ciclos, gasto, candidatas com instruções, nota e custo, motivo do fim); `de_otimizacao` (B5: ciclo de qual rodada) | só Functions |
 | `labConfig/{orgId}.governanca` | A11: `politica` (`texto`, `versao`), `relatorio_mensal`, quem e quando | só Functions |
 | `labAceites/{orgId}_{uid}` | A11: aceite da política: pessoa, versão aceita, quando | só Functions |
 | `labConfig/{orgId}.residencia` | B3: `modo` (`livre`, `sensivel`, `tudo`), quem e quando | só Functions |
@@ -1219,6 +1220,29 @@ A memória (pessoal e do órgão) passa a ter início e fim:
 
 **Limites conhecidos:** "Lembre que…" (sem IA) não detecta contradição: só o compactador sugere trocas; a pessoa pode
 trocar o item à mão. Itens guardados antes do B4 não têm histórico anterior.
+
+### 6.25 Otimização automática das instruções (aprimoramento B5)
+
+Ciclo de melhoria no estilo do GEPA (otimização reflexiva de prompts), sobre o conjunto de avaliação da seção 6.10:
+
+- Em Avaliação › Rodadas, numa rodada normal concluída, **Otimizar automaticamente**: quem configura escolhe o **teto em
+  reais** (R$ 0,01 a R$ 50; padrão R$ 5) e os **ciclos** (1 a 5; padrão 3). Auditado em `LABORATORIO_OTIMIZACAO_INICIADA`.
+- Cada ciclo (`aval_otimizar_passo`, um passo por chamada, guiado pela tela): o otimizador lê os casos abaixo da nota
+  mínima da **melhor versão até agora** e as **tentativas anteriores com a nota** (para não repetir o que não melhorou)
+  e escreve uma versão nova; a versão roda todos os casos como uma rodada (`de_otimizacao`) e o juiz dá a nota.
+- **Fica a melhor:** maior nota média; no empate, mais fontes esperadas encontradas; no empate total, a versão mais
+  antiga (a base). Simplificação: média, não a fronteira de Pareto por caso do GEPA.
+- **Para** quando todos os casos da melhor versão passam, quando faz os ciclos pedidos, quando o próximo ciclo (estimado
+  pelo maior custo de rodada já visto mais a escrita das instruções) passaria do teto, ou quando o gasto chega ao teto
+  no meio de um ciclo (a rodada em teste é parada; pode passar do teto no máximo o custo de um caso). O orçamento
+  mensal do órgão continua valendo. Fim auditado em `LABORATORIO_OTIMIZACAO_CONCLUIDA` (motivo, ciclos, gasto, nota
+  da base e da melhor).
+- **Nada é aplicado sozinho (D6):** no fim, "Revisar e aplicar a melhor versão" abre a proposta, que a pessoa pode editar,
+  testar numa rodada A/B e aplicar (`aval_aplicar`, auditado). Uma otimização por vez no órgão; dá para parar e
+  continuar depois.
+
+**Limites conhecidos:** otimiza só as instruções do assistente (não as de agentes e skills); a nota vem do juiz de IA,
+que pode errar; com poucos casos, a versão pode se ajustar demais a eles: mantenha casos variados.
 
 ## 7. Piloto
 
