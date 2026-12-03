@@ -222,3 +222,49 @@ test('cofre: AES-256-GCM com a chave-mestra da variável', async () => {
     await assert.rejects(cofre.decifrar(null, { ...c, tag: Buffer.alloc(16).toString('base64') }));
     delete process.env.LAB_CHAVE_MESTRA;
 });
+
+test('A5: lote na Anthropic e na OpenAI (envio, consulta e resultados); outros provedores não aceitam', async () => {
+    const an = { prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE };
+    const op = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    assert.equal(ia.aceitaLote(an), true);
+    assert.equal(ia.aceitaLote(op), true);
+    assert.equal(ia.aceitaLote({ prov: L.PROVEDORES.groq, base_url: L.PROVEDORES.groq.base_url, chave: CHAVE }), false);
+    assert.equal(ia.aceitaLote({ ...op, base_url: 'https://outro.exemplo/v1' }), false, 'endereço personalizado não');
+    const itens = [{ id: 'd1', sistema: 'S', max_tokens: 50, json: true, mensagens: [{ role: 'user', content: 'a' }] }, { id: 'd2', mensagens: [{ role: 'user', content: 'b' }] }];
+
+    // Anthropic: um POST com os pedidos; consulta; resultados em JSONL.
+    let f = falso([{ corpo: { id: 'msgbatch_1' } }]);
+    assert.equal(await ia.enviarLote(an, 'claude-x', itens, f.buscar), 'msgbatch_1');
+    const corpoA = JSON.parse(f.pedidos[0].init.body);
+    assert.equal(f.pedidos[0].url, 'https://api.anthropic.com/v1/messages/batches');
+    assert.deepEqual([corpoA.requests[0].custom_id, corpoA.requests[0].params.model, corpoA.requests[0].params.system[0].cache_control.type], ['d1', 'claude-x', 'ephemeral']);
+    f = falso([{ corpo: { processing_status: 'in_progress' } }]);
+    assert.equal((await ia.lerLote(an, 'msgbatch_1', f.buscar)).situacao, 'andando');
+    f = falso([{ corpo: { processing_status: 'ended', results_url: 'https://x' } }, { corpo: [
+        JSON.stringify({ custom_id: 'd1', result: { type: 'succeeded', message: { content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 10, output_tokens: 2 } } } }),
+        JSON.stringify({ custom_id: 'd2', result: { type: 'expired' } }),
+    ].join('\n') }]);
+    let est = await ia.lerLote(an, 'msgbatch_1', f.buscar);
+    assert.equal(f.pedidos[1].url, 'https://api.anthropic.com/v1/messages/batches/msgbatch_1/results', 'resultados pelo endereço oficial, não pelo informado');
+    assert.deepEqual([est.situacao, est.resultados.d1.texto, est.resultados.d1.tokens_entrada], ['pronto', '{}', 10]);
+    assert.match(est.resultados.d2.erro, /venceu/);
+
+    // OpenAI: arquivo JSONL (multipart, sem Content-Type JSON) e o lote; saída e erros em arquivos.
+    f = falso([{ corpo: { id: 'file-1' } }, { corpo: { id: 'batch_1' } }]);
+    assert.equal(await ia.enviarLote(op, 'gpt-x', itens, f.buscar), 'batch_1');
+    assert.ok(f.pedidos[0].init.body instanceof FormData);
+    assert.equal(f.pedidos[0].init.headers['Content-Type'], undefined);
+    const linhas = (await f.pedidos[0].init.body.get('file').text()).split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual([linhas[0].custom_id, linhas[0].url, linhas[0].body.response_format.type, linhas[1].body.response_format], ['d1', '/v1/chat/completions', 'json_object', undefined]);
+    assert.deepEqual(JSON.parse(f.pedidos[1].init.body), { input_file_id: 'file-1', endpoint: '/v1/chat/completions', completion_window: '24h' });
+    f = falso([{ corpo: { status: 'completed', output_file_id: 'out', error_file_id: 'err' } },
+        { corpo: JSON.stringify({ custom_id: 'd1', response: { status_code: 200, body: { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 8, completion_tokens: 1 } } } }) },
+        { corpo: JSON.stringify({ custom_id: 'd2', error: { message: 'limite' } }) }]);
+    est = await ia.lerLote(op, 'batch_1', f.buscar);
+    assert.deepEqual([est.situacao, est.resultados.d1.texto, est.resultados.d1.tokens_entrada], ['pronto', 'ok', 8]);
+    assert.match(est.resultados.d2.erro, /limite/);
+    f = falso([{ corpo: { status: 'failed', errors: { data: [{ message: 'arquivo inválido' }] } } }]);
+    est = await ia.lerLote(op, 'batch_1', f.buscar);
+    assert.deepEqual([est.situacao, est.motivo], ['falhou', 'arquivo inválido']);
+    await assert.rejects(ia.enviarLote({ prov: L.PROVEDORES.groq, base_url: L.PROVEDORES.groq.base_url, chave: CHAVE }, 'm', itens, f.buscar), /lote/);
+});

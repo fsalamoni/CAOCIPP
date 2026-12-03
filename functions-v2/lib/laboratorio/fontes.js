@@ -229,7 +229,7 @@ async function sincronizarRegra(db, regraId, ate) {
         if (!desejados.has(id))
             await apagarItem(db, orgId, id);
     if (querIA && novos.length)
-        await (0, analise_1.enfileirar)(db, novos, quem, { soVetores: !regra.analisar });
+        await (0, analise_1.enfileirar)(db, novos, quem, { soVetores: !regra.analisar, lote: true });
     return fim({ registros, documentos: desejados.size - registros, erro }, terminou);
 }
 /** Regras com sincronização vencida (rotina do acervo). */

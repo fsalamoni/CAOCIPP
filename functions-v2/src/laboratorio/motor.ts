@@ -10,7 +10,7 @@ import {
     avisosCruzados, custoUsd, diaDe, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
-import { Buscar, Destino, ErroIA, Mensagem, Resposta, chamarEmbedding, chamarTexto } from './ia';
+import { Buscar, Destino, EstadoLote, ErroIA, ItemLote, Mensagem, Resposta, aceitaLote, chamarEmbedding, chamarTexto, enviarLote, lerLote } from './ia';
 
 /**
  * Motor de IA do Laboratório: chaves, catálogo e a única porta de chamada
@@ -155,7 +155,8 @@ export async function executarEmbedding(db: admin.firestore.Firestore, p: Pedido
     return porta(db, p, (dest, b) => chamarEmbedding(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
 
-async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: PedidoBase, chamar: (d: Destino, b?: Buscar) => Promise<R>, buscar?: Buscar): Promise<R & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
+/** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
+async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOrcamento = true) {
     const prov = provedorOuErro(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
     if (motivo) throw new Recusa(motivo);
@@ -165,10 +166,16 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
     const refMes = db.collection(COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, DONO_PLATAFORMA), refMes.get(), dolar(db)]);
     const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
-    const semOrc = motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
+    const semOrc = conferirOrcamento && motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
     if (semOrc) throw new Recusa(semOrc);
-
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
+    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest };
+}
+type Preparo = Awaited<ReturnType<typeof preparar>>;
+
+async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: PedidoBase, chamar: (d: Destino, b?: Buscar) => Promise<R>, buscar?: Buscar): Promise<R & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
+    const pr = await preparar(db, p);
+    const { prov, mes, fonte, dest } = pr;
     let r: R;
     try {
         r = await chamar(dest, buscar ?? await provedorSimulado(db));
@@ -186,15 +193,27 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
         });
         throw e;
     }
+    return { ...r, custo_brl: await contabilizar(db, p, pr, r), fonte };
+}
+
+/** A5: lote sai pela metade do preço nas duas APIs aceitas (Anthropic e OpenAI). */
+export const FATOR_LOTE = 0.5;
+
+/** Registro de uso, total do mês e avisos de orçamento de uma resposta. Devolve o custo em R$. */
+async function contabilizar(db: admin.firestore.Firestore, p: PedidoBase, pr: Preparo, r: Resposta, lote = false): Promise<number> {
+    const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
+    const fator = lote ? FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida, cache);
+    const usd = custoUsd(modelo, r.tokens_entrada, r.tokens_saida, cache) * fator;
     const brl = +(usd * cotacao).toFixed(6);
-    // A1: quanto a mesma chamada custaria sem o cache (toda a entrada a preço cheio).
-    const semCacheBrl = +(custoUsd(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
+    // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
+    const cheioBrl = +(custoUsd(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida) * cotacao).toFixed(6);
     await db.collection(COL.uso).add({
         organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
         tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms,
-        ...(cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita, economia_brl: +(semCacheBrl - brl).toFixed(6) } : {}),
+        ...(cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {}),
+        ...(cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {}),
+        ...(lote ? { lote: true } : {}),
         sem_preco: !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
     });
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });
@@ -207,7 +226,31 @@ async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: Pedid
             detalhe: `Órgão ${p.orgId}. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`,
         });
     }
-    return { ...r, custo_brl: brl, fonte };
+    return brl;
+}
+
+/** A5: o provedor e o modelo aceitam lote com a chave que o órgão usaria agora? (sem conferir orçamento) */
+export async function aceitaLoteIA(db: admin.firestore.Firestore, p: PedidoBase): Promise<boolean> {
+    try { return aceitaLote((await preparar(db, p, false)).dest); } catch { return false; }
+}
+
+/**
+ * A5: envia um lote pela porta (módulo, catálogo e orçamento conferidos no envio). O uso é registrado ao colher.
+ * ponytail: o orçamento é conferido no envio; o custo entra até 24 h depois e pode passar do limite pelo valor do lote.
+ */
+export async function enviarLoteIA(db: admin.firestore.Firestore, p: PedidoBase, itens: ItemLote[], buscar?: Buscar): Promise<string> {
+    const { dest } = await preparar(db, p);
+    return enviarLote(dest, p.modelo, itens, buscar ?? await provedorSimulado(db));
+}
+
+export async function lerLoteIA(db: admin.firestore.Firestore, p: PedidoBase, id: string, buscar?: Buscar): Promise<EstadoLote> {
+    const { dest } = await preparar(db, p, false);
+    return lerLote(dest, id, buscar ?? await provedorSimulado(db));
+}
+
+/** A5: registra o uso de uma resposta do lote (metade do preço) em nome de quem pediu. */
+export async function registrarUsoLote(db: admin.firestore.Firestore, p: PedidoBase, r: Resposta): Promise<number> {
+    return contabilizar(db, p, await preparar(db, p, false), r, true);
 }
 
 async function registrarNoMes(db: admin.firestore.Firestore, ref: admin.firestore.DocumentReference, a: { fonte: 'orgao' | 'plataforma'; uid: string; dia: string; brl: number; limite: number }): Promise<number[]> {
@@ -258,7 +301,26 @@ async function avisarAdmins(db: admin.firestore.Firestore, orgId: string, fonte:
 async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
     if (process.env.FUNCTIONS_EMULATOR !== 'true') return undefined;
     if (!(await db.collection('labTeste').doc('ia_simulada').get()).data()?.ligada) return undefined;
-    return async (url, init) => {
+    const simular: Buscar = async (url, init) => {
+        if (init.body instanceof FormData) {
+            const id = `arq-${simLote.size + 1}`;
+            simLote.set(id, await (init.body.get('file') as Blob).text());
+            return new Response(JSON.stringify({ id }), { status: 200 });
+        }
+        const lote = /\/batches(?:\/([^/]+))?$/.exec(url);
+        if (lote && lote[1]) return new Response(JSON.stringify({ id: lote[1], status: 'completed', output_file_id: `saida-${lote[1]}` }), { status: 200 });
+        const arquivo = /\/files\/([^/]+)\/content$/.exec(url);
+        if (arquivo) return new Response(simLote.get(decodeURIComponent(arquivo[1])) || '', { status: 200 });
+        if (lote) {
+            const id = `lote-${simLote.size + 1}`;
+            const saida = await Promise.all(String(simLote.get(JSON.parse(String(init.body)).input_file_id) || '').split('\n').filter(Boolean).map(async (l) => {
+                const j = JSON.parse(l);
+                const r = await simular(url.replace(/\/batches$/, '/chat/completions'), { method: 'POST', body: JSON.stringify(j.body) });
+                return JSON.stringify({ custom_id: j.custom_id, response: { status_code: 200, body: await r.json() } });
+            }));
+            simLote.set(`saida-${id}`, saida.join('\n'));
+            return new Response(JSON.stringify({ id, status: 'validating' }), { status: 200 });
+        }
         const corpo = JSON.parse(String(init.body || '{}'));
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
@@ -344,6 +406,9 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         }
         return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
     };
+    return simular;
 }
+/** Arquivos e saídas dos lotes do simulador (só emulador). */
+const simLote = new Map<string, string>();
 
 export { ErroIA };

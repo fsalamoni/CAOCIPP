@@ -12,7 +12,7 @@ test('taxonomia: padrão quando ausente; limpa e sem repetir', () => {
 });
 
 test('configuração: sem modelo escolhido, o passo não existe', () => {
-    assert.deepEqual(A.configIALimpa({}), { leitura: null, analise: null, pontos: false, automatico: false });
+    assert.deepEqual(A.configIALimpa({}), { leitura: null, analise: null, pontos: false, automatico: false, lote: false });
     assert.deepEqual(A.configIALimpa({ analise: { provedor: 'openai', modelo: 'gpt-4o' }, pontos: true }).analise, { provedor: 'openai', modelo: 'gpt-4o' });
     assert.equal(A.configIALimpa({ analise: { provedor: 'Open AI!', modelo: 'x' } }).analise, null);
 });

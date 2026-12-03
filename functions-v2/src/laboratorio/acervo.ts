@@ -297,7 +297,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         const [{ ia }, v] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
         const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
         if (!ia.automatico || (!ia.leitura && !ia.analise && !modeloParaVetorizar(v)) || !ids.length) return 0;
-        return IA.enfileirar(db, ids, eu);
+        return IA.enfileirar(db, ids, eu, { lote: true });
     };
 
     /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
@@ -312,7 +312,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         if (p.escopo === 'colecao') q = q.where('colecoes', 'array-contains', idsLimpos([p.colecao])[0] || '-');
         const snap = await q.select('arquivo', 'caracteres', 'inicio', 'ia', 'sem_ia', 'acesso', 'enviado_por_uid').limit(5000).get();
         return snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => !d.sem_ia && (p.escopo !== 'pendentes' || d.ia?.situacao !== 'concluido') && !['na_fila', 'processando'].includes(d.ia?.situacao));
+            .filter(({ d }) => !d.sem_ia && (p.escopo !== 'pendentes' || d.ia?.situacao !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes(d.ia?.situacao));
     };
 
     try {
@@ -554,7 +554,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (!ia.leitura && !ia.analise && !vet) throw new InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
             if (p.action === 'enfileirar') {
                 if (!lista.length) return { na_fila: 0 };
-                await IA.enfileirar(db, lista.map((x) => x.id), eu);
+                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' });
                 return { na_fila: lista.length };
             }
             const modelos = await modelosDoOrgao(db, orgId);
@@ -573,7 +573,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
         if (p.action === 'processar_fila') {
             if (!eu.enviar && !eu.curador && !eu.configurar) throw new HttpsError('permission-denied', 'Sem atribuição para processar a fila.');
-            return IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60_000 });
+            const r = await IA.processarFila(db, { orgId, ate: Date.now() + 6 * 60_000 });
+            await IA.rodarLotes(db, { orgId, ate: Date.now() + 60_000 });
+            return r;
         }
 
         if (p.action === 'revisar') {
@@ -601,7 +603,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const taxonomia = taxonomiaLimpa(p.taxonomia);
             if (CAMPOS_TAXONOMIA.some((k) => !taxonomia[k].length)) throw new InvalidoAcervo('Cada lista da taxonomia precisa de ao menos um item.');
             await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
-            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico });
+            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
             return { success: true };
         }
 

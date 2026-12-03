@@ -227,7 +227,7 @@ export async function sincronizarRegra(db: Db, regraId: string, ate: number): Pr
         }
     }
     for (const id of existentes.keys()) if (!desejados.has(id)) await apagarItem(db, orgId, id);
-    if (querIA && novos.length) await enfileirar(db, novos, quem, { soVetores: !regra.analisar });
+    if (querIA && novos.length) await enfileirar(db, novos, quem, { soVetores: !regra.analisar, lote: true });
     return fim({ registros, documentos: desejados.size - registros, erro }, terminou);
 }
 

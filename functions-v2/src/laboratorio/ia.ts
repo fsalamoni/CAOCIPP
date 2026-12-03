@@ -56,8 +56,9 @@ async function conferirHost(url: string): Promise<void> {
     if (ips.some((i) => ipPrivado(i.address))) throw new ErroIA('Endereço interno não é permitido.', false);
 }
 
-function cabecalhos(d: Destino): Record<string, string> {
-    const h: Record<string, string> = { 'Content-Type': 'application/json' };
+function cabecalhos(d: Destino, formulario = false): Record<string, string> {
+    // A5: o envio de arquivo (lote da OpenAI) é multipart; o fetch põe o Content-Type com a fronteira.
+    const h: Record<string, string> = formulario ? {} : { 'Content-Type': 'application/json' };
     if (d.chave) h[d.prov.auth_cabecalho] = `${d.prov.auth_prefixo}${d.chave}`;
     if (d.prov.formato === 'anthropic') h['anthropic-version'] = '2023-06-01';
     return h;
@@ -113,11 +114,11 @@ async function lerEventos(res: Response, formato: string, aoVivo: (parcial: stri
         : { choices: [{ message: { content: texto } }], usage };
 }
 
-async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar, ms: number, aoVivo?: (parcial: string) => void): Promise<any> {
+async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar, ms: number, aoVivo?: (parcial: string) => void, bruto = false): Promise<any> {
     if (personalizado(d)) await conferirHost(url);
     let res: Response;
     try {
-        res = await buscar(url, { ...init, headers: cabecalhos(d), redirect: 'error', signal: AbortSignal.timeout(ms) });
+        res = await buscar(url, { ...init, headers: cabecalhos(d, init.body instanceof FormData), redirect: 'error', signal: AbortSignal.timeout(ms) });
     } catch (e: any) {
         const tempo = e?.name === 'TimeoutError' || e?.name === 'AbortError';
         throw new ErroIA(tempo ? 'O provedor demorou demais para responder.' : 'Não foi possível falar com o provedor.', true);
@@ -135,6 +136,7 @@ async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar,
         const det = semChave(corpo, d.chave).replace(/\s+/g, ' ').trim().slice(0, 160);
         throw new ErroIA(det ? `${m.msg} Detalhe: ${det}` : m.msg, m.temporario, res.status);
     }
+    if (bruto) return corpo;
     try { return JSON.parse(corpo); } catch { throw new ErroIA('Resposta do provedor em formato inesperado.', false); }
 }
 
@@ -205,14 +207,7 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
             // Abaixo do mínimo do modelo (cerca de 1.024 tokens) o provedor só ignora a marca.
             body: JSON.stringify({ model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, ...(a.aoVivo ? { stream: true } : {}), ...(a.sistema ? { system: sistemaComCache(a.sistema) } : {}), messages: mensagensPara('anthropic', a.mensagens) }),
         }, buscar, 120_000, a.aoVivo);
-        return {
-            texto: (r.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
-            tokens_entrada: Number(r.usage?.input_tokens) || 0,
-            tokens_saida: Number(r.usage?.output_tokens) || 0,
-            tokens_cache_leitura: Number(r.usage?.cache_read_input_tokens) || 0,
-            tokens_cache_escrita: Number(r.usage?.cache_creation_input_tokens) || 0,
-            ms: Date.now() - t,
-        };
+        return respostaAnthropic(r, Date.now() - t);
     }
     const chave = `${d.base_url}|${a.modelo}`;
     const extras = !simples.has(chave) && (!!a.json || !!a.aoVivo);
@@ -230,16 +225,102 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
         simples.add(chave);
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120_000);
     }
-    // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.
-    const entrada = Number(r.usage?.prompt_tokens) || 0;
-    const lidos = Math.min(entrada, Number(r.usage?.prompt_tokens_details?.cached_tokens) || 0);
-    return {
-        texto: String(r.choices?.[0]?.message?.content ?? ''),
-        tokens_entrada: entrada - lidos,
-        tokens_saida: Number(r.usage?.completion_tokens) || 0,
-        tokens_cache_leitura: lidos,
-        ms: Date.now() - t,
-    };
+    return respostaOpenAI(r, Date.now() - t);
+}
+
+const respostaAnthropic = (r: any, ms: number): Resposta => ({
+    texto: (r?.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''),
+    tokens_entrada: Number(r?.usage?.input_tokens) || 0,
+    tokens_saida: Number(r?.usage?.output_tokens) || 0,
+    tokens_cache_leitura: Number(r?.usage?.cache_read_input_tokens) || 0,
+    tokens_cache_escrita: Number(r?.usage?.cache_creation_input_tokens) || 0,
+    ms,
+});
+
+/** A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache. */
+function respostaOpenAI(r: any, ms: number): Resposta {
+    const entrada = Number(r?.usage?.prompt_tokens) || 0;
+    const lidos = Math.min(entrada, Number(r?.usage?.prompt_tokens_details?.cached_tokens) || 0);
+    return { texto: String(r?.choices?.[0]?.message?.content ?? ''), tokens_entrada: entrada - lidos, tokens_saida: Number(r?.usage?.completion_tokens) || 0, tokens_cache_leitura: lidos, ms };
+}
+
+// ── A5: lote (Message Batches da Anthropic e Batch API da OpenAI) ───────────
+
+/** Um pedido do lote; `id` volta junto com a resposta. */
+export interface ItemLote { id: string; sistema?: string; max_tokens?: number; mensagens: Mensagem[]; json?: boolean }
+export type ResultadoLote = Resposta | { erro: string };
+export interface EstadoLote { situacao: 'andando' | 'pronto' | 'falhou'; resultados: Record<string, ResultadoLote>; motivo?: string }
+
+/** Só as APIs oficiais da Anthropic e da OpenAI (endereço do cadastro): as demais seguem pela chamada comum. */
+export const aceitaLote = (d: Destino) => !personalizado(d) && (d.prov.id === 'anthropic' || d.prov.id === 'openai');
+
+/** Envia o lote e devolve o identificador no provedor. Até 24 h para ficar pronto, pela metade do preço. */
+export async function enviarLote(d: Destino, modelo: string, itens: ItemLote[], buscar: Buscar = fetch): Promise<string> {
+    if (!aceitaLote(d)) throw new ErroIA(`${d.prov.nome} não recebe pedidos em lote aqui.`, false);
+    if (d.prov.formato === 'anthropic') {
+        const r = await pedir(d, `${d.base_url}/messages/batches`, {
+            method: 'POST',
+            body: JSON.stringify({
+                requests: itens.map((i) => ({
+                    custom_id: i.id,
+                    params: { model: modelo, max_tokens: i.max_tokens ?? 2000, temperature: 0.3, ...(i.sistema ? { system: sistemaComCache(i.sistema) } : {}), messages: mensagensPara('anthropic', i.mensagens) },
+                })),
+            }),
+        }, buscar, 120_000);
+        if (!r?.id) throw new ErroIA('O provedor não devolveu o número do lote.', true);
+        return String(r.id);
+    }
+    const linhas = itens.map((i) => JSON.stringify({
+        custom_id: i.id, method: 'POST', url: '/v1/chat/completions',
+        body: {
+            model: modelo, max_tokens: i.max_tokens ?? 2000, temperature: 0.3, ...(i.json ? { response_format: { type: 'json_object' } } : {}),
+            messages: [...(i.sistema ? [{ role: 'system', content: i.sistema }] : []), ...mensagensPara('openai', i.mensagens)],
+        },
+    })).join('\n');
+    const form = new FormData();
+    form.append('purpose', 'batch');
+    form.append('file', new Blob([linhas], { type: 'application/jsonl' }), 'lote.jsonl');
+    const arq = await pedir(d, `${d.base_url}/files`, { method: 'POST', body: form }, buscar, 120_000);
+    if (!arq?.id) throw new ErroIA('O provedor não recebeu o arquivo do lote.', true);
+    const r = await pedir(d, `${d.base_url}/batches`, { method: 'POST', body: JSON.stringify({ input_file_id: arq.id, endpoint: '/v1/chat/completions', completion_window: '24h' }) }, buscar, 60_000);
+    if (!r?.id) throw new ErroIA('O provedor não devolveu o número do lote.', true);
+    return String(r.id);
+}
+
+const jsonl = (t: string): any[] => String(t || '').split('\n').map((l) => { try { return l.trim() ? JSON.parse(l) : null; } catch { return null; } }).filter(Boolean);
+
+/** Consulta o lote; quando terminou, traz a resposta (ou o erro) de cada pedido. */
+export async function lerLote(d: Destino, id: string, buscar: Buscar = fetch): Promise<EstadoLote> {
+    const seguro = encodeURIComponent(id);
+    if (d.prov.formato === 'anthropic') {
+        const r = await pedir(d, `${d.base_url}/messages/batches/${seguro}`, { method: 'GET' }, buscar, 30_000);
+        if (r?.processing_status !== 'ended') return { situacao: 'andando', resultados: {} };
+        if (!r.results_url) return { situacao: 'falhou', resultados: {}, motivo: 'O lote terminou sem resultados.' };
+        const resultados: Record<string, ResultadoLote> = {};
+        for (const l of jsonl(await pedir(d, `${d.base_url}/messages/batches/${seguro}/results`, { method: 'GET' }, buscar, 120_000, undefined, true))) {
+            const res = l.result || {};
+            resultados[String(l.custom_id)] = res.type === 'succeeded' ? respostaAnthropic(res.message, 0)
+                : { erro: res.type === 'expired' ? 'O lote venceu antes deste pedido.' : `O provedor não respondeu este pedido (${String(res.error?.error?.message || res.type || 'erro').slice(0, 160)}).` };
+        }
+        return { situacao: 'pronto', resultados };
+    }
+    const r = await pedir(d, `${d.base_url}/batches/${seguro}`, { method: 'GET' }, buscar, 30_000);
+    if (['validating', 'in_progress', 'finalizing', 'cancelling'].includes(r?.status)) return { situacao: 'andando', resultados: {} };
+    if (r?.status === 'failed') return { situacao: 'falhou', resultados: {}, motivo: String(r.errors?.data?.[0]?.message || 'O provedor recusou o lote.').slice(0, 300) };
+    // completed, expired ou cancelled: o que ficou pronto está no arquivo de saída; o resto, no de erros.
+    const resultados: Record<string, ResultadoLote> = {};
+    if (r?.output_file_id) {
+        for (const l of jsonl(await pedir(d, `${d.base_url}/files/${encodeURIComponent(r.output_file_id)}/content`, { method: 'GET' }, buscar, 120_000, undefined, true))) {
+            const ok = l.response && Number(l.response.status_code) < 300;
+            resultados[String(l.custom_id)] = ok ? respostaOpenAI(l.response.body, 0) : { erro: `O provedor não respondeu este pedido (${String(l.error?.message || l.response?.body?.error?.message || l.response?.status_code || 'erro').slice(0, 160)}).` };
+        }
+    }
+    if (r?.error_file_id) {
+        for (const l of jsonl(await pedir(d, `${d.base_url}/files/${encodeURIComponent(r.error_file_id)}/content`, { method: 'GET' }, buscar, 120_000, undefined, true))) {
+            resultados[String(l.custom_id)] ??= { erro: `O provedor não respondeu este pedido (${String(l.error?.message || l.response?.body?.error?.message || 'erro').slice(0, 160)}).` };
+        }
+    }
+    return { situacao: 'pronto', resultados };
 }
 
 /** Instruções em bloco com a marca de cache da Anthropic. */

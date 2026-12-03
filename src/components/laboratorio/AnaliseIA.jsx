@@ -284,7 +284,7 @@ export function ConfigIAAcervo({ organization }) {
     const v = form || {
         leitura: ia.leitura ? `${ia.leitura.provedor}::${ia.leitura.modelo}` : '',
         analise: ia.analise ? `${ia.analise.provedor}::${ia.analise.modelo}` : '',
-        pontos: ia.pontos, automatico: ia.automatico,
+        pontos: ia.pontos, automatico: ia.automatico, lote: !!ia.lote,
         ...Object.fromEntries(Object.entries(ia.taxonomia).map(([k, l]) => [k, l.join('\n')])),
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
@@ -294,7 +294,7 @@ export function ConfigIAAcervo({ organization }) {
         setSalvando(true);
         try {
             await labAcervo(organization.id, 'ia_salvar', {
-                ia: { leitura: escolha(v.leitura), analise: escolha(v.analise), pontos: v.pontos, automatico: v.automatico },
+                ia: { leitura: escolha(v.leitura), analise: escolha(v.analise), pontos: v.pontos, automatico: v.automatico, lote: !!v.lote },
                 taxonomia: Object.fromEntries(['tipos', 'areas', 'assuntos', 'naturezas'].map((k) => [k, v[k].split('\n')])),
             });
             setForm(null);
@@ -332,6 +332,10 @@ export function ConfigIAAcervo({ organization }) {
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Switch checked={v.automatico} onCheckedChange={(x) => set('automatico', x)} aria-label="Analisar ao enviar" />
                     <span>Analisar sozinho o que for enviado<span className="block text-xs text-slate-500 dark:text-slate-400">O custo sai do orçamento, em nome de quem enviou. Desligado, a análise é pedida na tela.</span></span>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Switch checked={!!v.lote} onCheckedChange={(x) => set('lote', x)} aria-label="Análise em lote" />
+                    <span>Análise em lote: metade do preço, pronta em até 24 horas<span className="block text-xs text-slate-500 dark:text-slate-400">Vale para a análise automática, as fontes e a análise por coleção, pendentes ou todos, com analista da Anthropic ou da OpenAI. O botão Analisar de um documento segue na hora. Leitura de imagens e busca por sentido não esperam o lote.</span></span>
                 </label>
             </section>
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">

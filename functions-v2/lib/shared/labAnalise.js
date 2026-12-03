@@ -43,14 +43,14 @@ function taxonomiaLimpa(v) {
         return Object.assign({}, exports.TAXONOMIA_PADRAO);
     return { tipos: lista(v.tipos), areas: lista(v.areas), assuntos: lista(v.assuntos), naturezas: lista(v.naturezas) };
 }
-exports.CONFIG_IA_PADRAO = { leitura: null, analise: null, pontos: false, automatico: false };
+exports.CONFIG_IA_PADRAO = { leitura: null, analise: null, pontos: false, automatico: false, lote: false };
 const escolha = (v) => {
     const provedor = String((v === null || v === void 0 ? void 0 : v.provedor) || '').trim();
     const modelo = String((v === null || v === void 0 ? void 0 : v.modelo) || '').trim();
     return provedor && modelo && /^[a-z0-9_-]{1,40}$/.test(provedor) && modelo.length <= 200 ? { provedor, modelo } : null;
 };
 function configIALimpa(v) {
-    return { leitura: escolha(v === null || v === void 0 ? void 0 : v.leitura), analise: escolha(v === null || v === void 0 ? void 0 : v.analise), pontos: (v === null || v === void 0 ? void 0 : v.pontos) === true, automatico: (v === null || v === void 0 ? void 0 : v.automatico) === true };
+    return { leitura: escolha(v === null || v === void 0 ? void 0 : v.leitura), analise: escolha(v === null || v === void 0 ? void 0 : v.analise), pontos: (v === null || v === void 0 ? void 0 : v.pontos) === true, automatico: (v === null || v === void 0 ? void 0 : v.automatico) === true, lote: (v === null || v === void 0 ? void 0 : v.lote) === true };
 }
 /** Quantos caracteres do texto cabem no pedido, pelo contexto do modelo (padrão 32 mil tokens). */
 function limiteCaracteres(contexto) {
@@ -169,6 +169,6 @@ function textoDaAnalise(c, e) {
     return [c === null || c === void 0 ? void 0 : c.tipo, c === null || c === void 0 ? void 0 : c.area, c === null || c === void 0 ? void 0 : c.assunto, c === null || c === void 0 ? void 0 : c.natureza, e === null || e === void 0 ? void 0 : e.numero, e === null || e === void 0 ? void 0 : e.autor, e === null || e === void 0 ? void 0 : e.assunto, e === null || e === void 0 ? void 0 : e.sintese, ...((e === null || e === void 0 ? void 0 : e.palavras_chave) || [])].filter(Boolean).join(' ');
 }
 exports.SITUACOES_IA = {
-    na_fila: 'Na fila da IA', processando: 'Em análise', concluido: 'Analisado', erro: 'Erro na análise', nao_configurado: 'Não analisado', sem_ia: 'Fora da IA',
+    na_fila: 'Na fila da IA', processando: 'Em análise', em_lote: 'Na análise em lote (até 24 h)', concluido: 'Analisado', erro: 'Erro na análise', nao_configurado: 'Não analisado', sem_ia: 'Fora da IA',
 };
 //# sourceMappingURL=labAnalise.js.map

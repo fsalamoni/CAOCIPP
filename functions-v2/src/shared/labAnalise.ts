@@ -50,8 +50,10 @@ export interface ConfigAcervoIA {
     pontos: boolean;
     /** Analisar sozinho o que for enviado. */
     automatico: boolean;
+    /** A5: análises em massa (automática, de fontes e por coleção/pendentes/todos) vão em lote: metade do preço, até 24 h. */
+    lote: boolean;
 }
-export const CONFIG_IA_PADRAO: ConfigAcervoIA = { leitura: null, analise: null, pontos: false, automatico: false };
+export const CONFIG_IA_PADRAO: ConfigAcervoIA = { leitura: null, analise: null, pontos: false, automatico: false, lote: false };
 
 const escolha = (v: any): Escolha | null => {
     const provedor = String(v?.provedor || '').trim();
@@ -60,7 +62,7 @@ const escolha = (v: any): Escolha | null => {
 };
 
 export function configIALimpa(v: any): ConfigAcervoIA {
-    return { leitura: escolha(v?.leitura), analise: escolha(v?.analise), pontos: v?.pontos === true, automatico: v?.automatico === true };
+    return { leitura: escolha(v?.leitura), analise: escolha(v?.analise), pontos: v?.pontos === true, automatico: v?.automatico === true, lote: v?.lote === true };
 }
 
 // ── Pedido e resposta da análise ────────────────────────────────────────────
@@ -194,7 +196,7 @@ export function textoDaAnalise(c: Partial<Classificacao> | null | undefined, e: 
     return [c?.tipo, c?.area, c?.assunto, c?.natureza, e?.numero, e?.autor, e?.assunto, e?.sintese, ...(e?.palavras_chave || [])].filter(Boolean).join(' ');
 }
 
-export type SituacaoIA = 'na_fila' | 'processando' | 'concluido' | 'erro' | 'nao_configurado' | 'sem_ia';
+export type SituacaoIA = 'na_fila' | 'processando' | 'em_lote' | 'concluido' | 'erro' | 'nao_configurado' | 'sem_ia';
 export const SITUACOES_IA: Record<SituacaoIA, string> = {
-    na_fila: 'Na fila da IA', processando: 'Em análise', concluido: 'Analisado', erro: 'Erro na análise', nao_configurado: 'Não analisado', sem_ia: 'Fora da IA',
+    na_fila: 'Na fila da IA', processando: 'Em análise', em_lote: 'Na análise em lote (até 24 h)', concluido: 'Analisado', erro: 'Erro na análise', nao_configurado: 'Não analisado', sem_ia: 'Fora da IA',
 };

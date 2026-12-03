@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioRetencao = exports.laboratorioFilaAcervo = void 0;
+exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.COL_LOTES = void 0;
 exports.imagensDoArquivo = imagensDoArquivo;
 exports.processarDoc = processarDoc;
+exports.rodarLotes = rodarLotes;
 exports.enfileirar = enfileirar;
 exports.processarFila = processarFila;
 const admin = require("firebase-admin");
@@ -16,6 +17,7 @@ const arquivos_1 = require("../secretaria/arquivos");
 const acervoDados_1 = require("./acervoDados");
 const ia_1 = require("./ia");
 const motor_1 = require("./motor");
+const labAnalise_2 = require("../shared/labAnalise");
 const labTrechos_1 = require("../shared/labTrechos");
 const vetores_1 = require("./vetores");
 /**
@@ -154,28 +156,27 @@ async function processarDoc(db, id) {
                 passos.leitura = Object.assign(Object.assign({ situacao: 'feito' }, cfg.leitura), { paginas: paginas.length, em: new Date() });
             }
         }
-        // 2. Análise.
+        // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
         let classificacao = d.classificacao || null;
         let ementa = d.ementa || null;
+        let emLote = false;
         if (soVetores) { /* só os vetores */ }
         else if (!cfg.analise)
             passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
         else if (!plano.trim())
             passos.analise = { situacao: 'sem_texto', motivo: 'O documento não tem texto para analisar.' };
+        else if (d.ia.lote === true && cfg.lote && await (0, motor_1.aceitaLoteIA)(db, Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise))) {
+            emLote = true;
+            passos.analise = Object.assign(Object.assign({ situacao: 'em_lote' }, cfg.analise), { em: new Date() });
+        }
         else {
-            const modelo = await doCatalogo(db, orgId, cfg.analise);
-            const { conteudo, cortado } = (0, labAnalise_1.pedidoAnalise)({ titulo: d.titulo, texto: plano, taxonomia, pontos: cfg.pontos, limite: (0, labAnalise_1.limiteCaracteres)(modelo === null || modelo === void 0 ? void 0 : modelo.contexto) });
-            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), { json: true, sistema: labAnalise_1.SISTEMA_ANALISE, max_tokens: cfg.pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] }));
+            const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, cfg.analise);
+            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), pedido.item));
             custo += r.custo_brl;
-            const lido = (0, labAnalise_1.lerAnalise)(r.texto, taxonomia, cfg.pontos);
-            const meta = Object.assign(Object.assign({}, cfg.analise), { em: new Date(), cortado });
-            classificacao = (0, labAnalise_1.manterRevisado)(d.classificacao, Object.assign(Object.assign({}, lido.classificacao), meta));
-            ementa = (0, labAnalise_1.manterRevisado)(d.ementa, Object.assign(Object.assign({}, lido.ementa), meta));
-            campos.classificacao = classificacao;
-            campos.ementa = ementa;
-            if (lido.pontos)
-                campos.pontos = (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta));
-            passos.analise = Object.assign(Object.assign({ situacao: 'feito' }, cfg.analise), { em: new Date(), cortado });
+            Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, Object.assign(Object.assign({}, cfg.analise), { em: new Date(), cortado: pedido.cortado })));
+            classificacao = campos.classificacao;
+            ementa = campos.ementa;
+            passos.analise = Object.assign(Object.assign({ situacao: 'feito' }, cfg.analise), { em: new Date(), cortado: pedido.cortado });
         }
         // 3. Vetores da busca por sentido.
         if (!vet)
@@ -193,6 +194,10 @@ async function processarDoc(db, id) {
         campos.termos = (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: arq.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(classificacao, ementa)}`);
         const feito = Object.values(passos).some((p) => p.situacao === 'feito');
         const passosFinais = soVetores ? Object.assign(Object.assign({}, (d.ia.passos || {})), { vetores: passos.vetores }) : passos;
+        if (emLote) {
+            await fim('em_lote', Object.assign(Object.assign({}, campos), { 'ia.lote_id': null, 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': null }));
+            return true;
+        }
         await fim(feito ? 'concluido' : 'nao_configurado', Object.assign(Object.assign({}, campos), { 'ia.so_vetores': firestore_1.FieldValue.delete(), 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' }));
     }
     catch (e) {
@@ -204,6 +209,190 @@ async function processarDoc(db, id) {
     }
     return true;
 }
+/** Pedido da análise de um documento (o mesmo na chamada direta e no lote). */
+async function pedidoDoDoc(db, orgId, d, plano, taxonomia, pontos, escolha) {
+    const modelo = await doCatalogo(db, orgId, escolha);
+    const { conteudo, cortado } = (0, labAnalise_1.pedidoAnalise)({ titulo: d.titulo, texto: plano, taxonomia, pontos, limite: (0, labAnalise_1.limiteCaracteres)(modelo === null || modelo === void 0 ? void 0 : modelo.contexto) });
+    const item = { json: true, sistema: labAnalise_1.SISTEMA_ANALISE, max_tokens: pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] };
+    return { item, cortado };
+}
+/** Campos do documento a partir da resposta do analista; o que uma pessoa revisou fica. */
+function camposDaAnalise(d, texto, taxonomia, pontos, meta) {
+    const lido = (0, labAnalise_1.lerAnalise)(texto, taxonomia, pontos);
+    return Object.assign({ classificacao: (0, labAnalise_1.manterRevisado)(d.classificacao, Object.assign(Object.assign({}, lido.classificacao), meta)), ementa: (0, labAnalise_1.manterRevisado)(d.ementa, Object.assign(Object.assign({}, lido.ementa), meta)) }, (lido.pontos ? { pontos: (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta)) } : {}));
+}
+// ── A5: análise em lote ─────────────────────────────────────────────────────
+// labDocs.ia: em_lote (lote_id null) → em_lote (lote_id = labLotes/{id}) → concluido | erro.
+// labLotes/{id}: preparando → enviado → colhendo → concluido | falhou. Só as Functions leem e gravam.
+exports.COL_LOTES = 'labLotes';
+/** ponytail: até 100 documentos por lote mantêm a saída (até ~4 mil tokens cada) bem abaixo do teto de leitura de 5 MB. */
+const LOTE_MAX = 100;
+const PRAZO_LOTE_MS = 30 * 3600000;
+const PRAZO_TRAVA_MS = 15 * 60000;
+/** Volta documentos de um lote para a fila comum (sem lote): o lote falhou, venceu ou o provedor recusou. */
+async function devolverDocs(db, loteRef, motivo) {
+    const docs = await db.collection(acervoDados_1.COL_DOCS).where('ia.lote_id', '==', loteRef).select().get();
+    for (let i = 0; i < docs.size; i += 400) {
+        const b = db.batch();
+        for (const x of docs.docs.slice(i, i + 400))
+            b.update(x.ref, { 'ia.situacao': 'na_fila', 'ia.lote': firestore_1.FieldValue.delete(), 'ia.lote_id': firestore_1.FieldValue.delete(), 'ia.tentativas': 0, 'ia.motivo': motivo });
+        await b.commit();
+    }
+}
+/** Envia um grupo (mesmo órgão, pessoa e modelo). Os documentos são travados numa transação para ninguém mandar duas vezes. */
+async function enviarGrupo(db, ids) {
+    var _a, _b, _c, _d;
+    const loteRef = db.collection(exports.COL_LOTES).doc();
+    const meus = await db.runTransaction(async (tx) => {
+        const snaps = await tx.getAll(...ids.map((id) => db.collection(acervoDados_1.COL_DOCS).doc(id)));
+        const ok = snaps.filter((s) => { var _a, _b, _c, _d, _e; return ((_b = (_a = s.data()) === null || _a === void 0 ? void 0 : _a.ia) === null || _b === void 0 ? void 0 : _b.situacao) === 'em_lote' && ((_d = (_c = s.data()) === null || _c === void 0 ? void 0 : _c.ia) === null || _d === void 0 ? void 0 : _d.lote_id) === null && !((_e = s.data()) === null || _e === void 0 ? void 0 : _e.excluido); });
+        if (!ok.length)
+            return [];
+        for (const s of ok)
+            tx.update(s.ref, { 'ia.lote_id': loteRef.id });
+        tx.set(loteRef, { situacao: 'preparando', organization_id: ok[0].data().organization_id, desde: firestore_1.FieldValue.serverTimestamp() });
+        return ok.map((s) => ({ id: s.id, d: s.data() }));
+    });
+    if (!meus.length)
+        return;
+    const orgId = String(meus[0].d.organization_id);
+    const quem = { uid: String(meus[0].d.ia.pedido_por_uid || meus[0].d.enviado_por_uid), nome: String(meus[0].d.ia.pedido_por || meus[0].d.enviado_por || 'Laboratório') };
+    const { ia: cfg, taxonomia } = await (0, acervoDados_1.lerIAdoAcervo)(db, orgId);
+    const escolha = { provedor: String((_b = (_a = meus[0].d.ia.passos) === null || _a === void 0 ? void 0 : _a.analise) === null || _b === void 0 ? void 0 : _b.provedor), modelo: String((_d = (_c = meus[0].d.ia.passos) === null || _c === void 0 ? void 0 : _c.analise) === null || _d === void 0 ? void 0 : _d.modelo) };
+    if (!cfg.analise || cfg.analise.provedor !== escolha.provedor || cfg.analise.modelo !== escolha.modelo) {
+        await devolverDocs(db, loteRef.id, 'O analista mudou: o documento volta à fila.');
+        await loteRef.delete();
+        return;
+    }
+    const itens = [];
+    const cortados = {};
+    for (const { id, d } of meus) {
+        const plano = (0, labAcervo_1.paraTexto)((await (0, acervoDados_1.textoGuardado)(d.arquivo || {})) || { versao: 2, paginas: [] });
+        const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, escolha);
+        itens.push(Object.assign({ id }, pedido.item));
+        cortados[id] = pedido.cortado;
+    }
+    try {
+        const loteId = await (0, motor_1.enviarLoteIA)(db, Object.assign(Object.assign(Object.assign({ orgId }, quem), { finalidade: 'acervo_analise' }), escolha), itens);
+        await loteRef.set(Object.assign(Object.assign({ situacao: 'enviado', organization_id: orgId, uid: quem.uid, nome: quem.nome }, escolha), { lote_id: loteId, pontos: cfg.pontos, docs: cortados, total: itens.length, enviado_em: firestore_1.FieldValue.serverTimestamp(), desde: firestore_1.FieldValue.delete() }), { merge: true });
+    }
+    catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!(e instanceof motor_1.Recusa) && !(e instanceof ia_1.ErroIA))
+            console.error('laboratorio: envio do lote', e);
+        // Sem orçamento (ou erro passageiro): os documentos esperam a próxima rodada. Outro erro: seguem pela fila comum.
+        if (e instanceof motor_1.Recusa || (e instanceof ia_1.ErroIA && e.temporario)) {
+            const b = db.batch();
+            for (const { id } of meus)
+                b.update(db.collection(acervoDados_1.COL_DOCS).doc(id), { 'ia.lote_id': null, 'ia.motivo': msg.slice(0, 300) });
+            await b.commit();
+        }
+        else
+            await devolverDocs(db, loteRef.id, `O lote não foi aceito (${msg.slice(0, 200)}); análise pela fila comum.`);
+        await loteRef.delete();
+    }
+}
+/** Consulta um lote enviado e, se terminou, aplica as análises e registra o uso (metade do preço). */
+async function colherLote(db, ref) {
+    var _a, _b, _c, _d, _e;
+    const L = (await ref.get()).data();
+    if (!L || L.situacao !== 'enviado')
+        return;
+    const p = { orgId: String(L.organization_id), uid: String(L.uid), nome: String(L.nome), finalidade: 'acervo_analise', provedor: String(L.provedor), modelo: String(L.modelo) };
+    let est;
+    try {
+        est = await (0, motor_1.lerLoteIA)(db, p, String(L.lote_id));
+    }
+    catch (e) {
+        if (e instanceof motor_1.Recusa || (e instanceof ia_1.ErroIA && e.temporario))
+            return;
+        est = { situacao: 'falhou', resultados: {}, motivo: e instanceof Error ? e.message : String(e) };
+    }
+    if (est.situacao === 'andando') {
+        if (Date.now() - (((_b = (_a = L.enviado_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || Date.now()) < PRAZO_LOTE_MS) {
+            await ref.update({ consultado_em: firestore_1.FieldValue.serverTimestamp() });
+            return;
+        }
+        est = { situacao: 'falhou', resultados: {}, motivo: 'O lote passou de 30 horas sem terminar.' };
+    }
+    const meu = await db.runTransaction(async (tx) => {
+        var _a;
+        const s = await tx.get(ref);
+        if (((_a = s.data()) === null || _a === void 0 ? void 0 : _a.situacao) !== 'enviado')
+            return false;
+        tx.update(ref, Object.assign({ situacao: est.situacao === 'falhou' ? 'falhou' : 'colhendo', desde: firestore_1.FieldValue.serverTimestamp() }, (est.motivo ? { motivo: String(est.motivo).slice(0, 300) } : {})));
+        return true;
+    });
+    if (!meu)
+        return;
+    if (est.situacao === 'falhou') {
+        await devolverDocs(db, ref.id, `${est.motivo || 'O lote falhou'}; análise pela fila comum.`);
+        return;
+    }
+    const { taxonomia } = await (0, acervoDados_1.lerIAdoAcervo)(db, p.orgId);
+    let custoTotal = 0;
+    for (const id of Object.keys(L.docs || {})) {
+        const res = est.resultados[id] || { erro: 'O provedor não devolveu este pedido no lote.' };
+        const custo = 'erro' in res ? 0 : await (0, motor_1.registrarUsoLote)(db, p, res);
+        custoTotal += custo;
+        const docRef = db.collection(acervoDados_1.COL_DOCS).doc(id);
+        const d = (await docRef.get()).data();
+        if (!d || ((_c = d.ia) === null || _c === void 0 ? void 0 : _c.lote_id) !== ref.id || ((_d = d.ia) === null || _d === void 0 ? void 0 : _d.situacao) !== 'em_lote')
+            continue; // nova versão, fora da IA ou apagado
+        const meta = { provedor: p.provedor, modelo: p.modelo, em: new Date(), cortado: L.docs[id] === true };
+        const limpar = { 'ia.lote': firestore_1.FieldValue.delete(), 'ia.lote_id': firestore_1.FieldValue.delete(), 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'ia.custo_brl': firestore_1.FieldValue.increment(custo) };
+        try {
+            if ('erro' in res)
+                throw new labAnalise_2.InvalidoAnalise(res.erro);
+            const campos = camposDaAnalise(d, res.texto, taxonomia, L.pontos === true, meta);
+            const plano = (0, labAcervo_1.paraTexto)((await (0, acervoDados_1.textoGuardado)(d.arquivo || {})) || { versao: 2, paginas: [] });
+            await docRef.update(Object.assign(Object.assign(Object.assign({}, campos), limpar), { termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(campos.classificacao, campos.ementa)}`), 'ia.situacao': 'concluido', 'ia.passos.analise': Object.assign(Object.assign({ situacao: 'feito' }, meta), { lote: true }), 'ia.erro': null, 'ia.motivo': null }));
+        }
+        catch (e) {
+            await docRef.update(Object.assign(Object.assign({}, limpar), { 'ia.situacao': 'erro', 'ia.passos.analise': Object.assign(Object.assign({ situacao: 'erro' }, meta), { lote: true }), 'ia.erro': (e instanceof Error ? e.message : String(e)).slice(0, 500) }));
+        }
+    }
+    await ref.update({ situacao: 'concluido', colhido_em: firestore_1.FieldValue.serverTimestamp(), custo_brl: custoTotal, desde: firestore_1.FieldValue.delete() });
+}
+/**
+ * A5: colhe os lotes prontos e envia o que espera (do órgão ou de todos). Roda na rotina de 5 em 5 minutos e
+ * quando a tela processa a fila do órgão.
+ */
+async function rodarLotes(db, a) {
+    var _a, _b, _c, _d, _e, _f;
+    const doOrgao = (q) => (a.orgId ? q.where('organization_id', '==', a.orgId) : q);
+    // Travas largadas (function interrompida): preparando volta os documentos; colhendo volta a enviado.
+    // ponytail: um lote largado no meio da colheita pode registrar de novo o uso de parte dos documentos.
+    for (const s of (await doOrgao(db.collection(exports.COL_LOTES).where('situacao', 'in', ['preparando', 'colhendo'])).limit(20).get()).docs) {
+        if (Date.now() - (((_b = (_a = s.data().desde) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0) < PRAZO_TRAVA_MS)
+            continue;
+        if (s.data().situacao === 'colhendo')
+            await s.ref.update({ situacao: 'enviado' });
+        else {
+            await devolverDocs(db, s.id, 'O envio do lote foi interrompido; análise pela fila comum.');
+            await s.ref.delete();
+        }
+    }
+    for (const s of (await doOrgao(db.collection(exports.COL_LOTES).where('situacao', '==', 'enviado')).limit(20).get()).docs) {
+        if (Date.now() >= a.ate)
+            return;
+        await colherLote(db, s.ref).catch((e) => console.error('laboratorio: colheita do lote', s.id, e));
+    }
+    const pend = await doOrgao(db.collection(acervoDados_1.COL_DOCS).where('ia.situacao', '==', 'em_lote').where('ia.lote_id', '==', null)).limit(300).get();
+    const grupos = new Map();
+    for (const x of pend.docs) {
+        const ia = x.data().ia || {};
+        const k = [x.data().organization_id, ia.pedido_por_uid || x.data().enviado_por_uid, (_d = (_c = ia.passos) === null || _c === void 0 ? void 0 : _c.analise) === null || _d === void 0 ? void 0 : _d.provedor, (_f = (_e = ia.passos) === null || _e === void 0 ? void 0 : _e.analise) === null || _f === void 0 ? void 0 : _f.modelo].join('|');
+        grupos.set(k, [...(grupos.get(k) || []), x.id]);
+    }
+    for (const ids of grupos.values()) {
+        for (let i = 0; i < ids.length; i += LOTE_MAX) {
+            if (Date.now() >= a.ate)
+                return;
+            await enviarGrupo(db, ids.slice(i, i + LOTE_MAX)).catch((e) => console.error('laboratorio: envio do lote', e));
+        }
+    }
+}
 /** Põe documentos na fila, em nome de quem pediu (é quem paga, pelo orçamento). */
 async function enfileirar(db, ids, quem, opcoes = {}) {
     for (let i = 0; i < ids.length; i += 400) {
@@ -212,6 +401,7 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
             lote.update(db.collection(acervoDados_1.COL_DOCS).doc(id), {
                 'ia.situacao': 'na_fila', 'ia.pedido_por_uid': quem.uid, 'ia.pedido_por': quem.nome, 'ia.pedido_em': firestore_1.FieldValue.serverTimestamp(), 'ia.tentativas': 0, 'ia.erro': null,
                 'ia.so_vetores': opcoes.soVetores ? true : firestore_1.FieldValue.delete(),
+                'ia.lote': opcoes.lote ? true : firestore_1.FieldValue.delete(), 'ia.lote_id': firestore_1.FieldValue.delete(),
             });
         }
         await lote.commit();
@@ -267,6 +457,7 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
             await x.ref.update({ 'ia.situacao': 'na_fila' });
     }
     await processarFila(db, { ate: Date.now() + 6 * 60000 });
+    await rodarLotes(db, { ate: Date.now() + 60000 }).catch((e) => console.error('laboratorio: lotes', e));
     const trocas = await db.collection('labConfig').where('vetores.alvo.modelo', '>', '').select().limit(50).get();
     for (const c of trocas.docs)
         await (0, vetores_1.concluirTroca)(db, c.id);

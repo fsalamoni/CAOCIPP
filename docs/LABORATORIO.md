@@ -26,8 +26,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
-(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8). As demais
-ainda não existem.
+(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10).
+As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -139,7 +139,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labChaves/{dono}__{provedor}` | a chave cifrada (AES-256-GCM) | só Functions |
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
-| `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro | só Functions |
+| `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
+| `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
 | `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
 | `labDocs/{id}.ia`, `.classificacao`, `.ementa`, `.pontos`, `.sem_ia` | situação na fila e passos; resultado da análise com modelo, data e `revisado` quando uma pessoa corrigiu | só Functions |
@@ -353,9 +354,34 @@ O texto do redator aparece na conversa (e no Agente na tela) enquanto o modelo e
 - **Quem não transmite:** provedor que devolve a resposta inteira funciona como antes, sem o texto ao vivo. Compatível
   que recusa com 400 recebe o pedido de novo sem eventos e sem modo JSON, e o modelo fica lembrado.
 
-**Limites conhecidos:** só o redator transmite (orquestrador, crítico e agentes esperam a resposta inteira); se o crítico
+**Limites conhecidos (A3):** só o redator transmite (orquestrador, crítico e agentes esperam a resposta inteira); se o crítico
 pedir reescrita, a segunda versão aparece inteira no fim; um modelo reserva recomeça o texto do zero; o simulador do
 emulador transmite em pedaços para os testes.
+
+### 5.10 Análise em lote (aprimoramento A5)
+
+As APIs de lote da Anthropic (Message Batches) e da OpenAI (Batch API) respondem em até 24 horas pela metade do preço.
+Com *Análise em lote* ligada em *IA do acervo* (`acervo_ia.lote`, auditado em `LABORATORIO_ACERVO_IA`):
+
+- **O que vai em lote:** só o passo de **análise** (classificação, ementa e pontos) dos documentos postos na fila em massa:
+  análise automática ao enviar, fontes internas e *Analisar* por coleção, pendentes ou todos. O botão *Analisar* de um
+  documento segue na hora. Leitura de imagens e vetores da busca por sentido não esperam o lote.
+- **Quem aceita:** analista da Anthropic ou da OpenAI no endereço do cadastro (`aceitaLote`). Outro provedor, ou endereço
+  personalizado, segue pela chamada comum, sem aviso.
+- **Caminho:** o documento fica *Na análise em lote (até 24 h)* (`ia.situacao = em_lote`). A cada rodada da rotina de 5
+  minutos (e quando a tela processa a fila do órgão), `rodarLotes` (`laboratorio/analise.ts`) agrupa os que esperam por
+  órgão, pessoa e modelo, até 100 por lote, trava-os numa transação e envia (`enviarLoteIA`, que confere módulo,
+  catálogo e orçamento). Depois consulta os lotes enviados; quando o provedor termina, aplica cada análise (o revisado por
+  pessoa fica), registra o uso com `lote: true`, custo pela metade e a economia em `economia_brl`, e marca o documento
+  como analisado.
+- **Falhas:** sem orçamento ou erro passageiro no envio, os documentos esperam a próxima rodada (o motivo aparece no
+  selo). Lote recusado, falho ou com mais de 30 horas: os documentos voltam à fila comum. Pedido do lote sem resposta:
+  o documento fica com erro. Analista trocado antes do envio: o documento volta à fila.
+
+**Limites conhecidos (A5):** o orçamento é conferido no envio e o custo entra quando o lote é colhido (pode passar do
+limite pelo valor do lote); um lote interrompido no meio da colheita volta a *enviado* e pode registrar de novo o uso de
+parte dos documentos; documento que volta à fila comum refaz a leitura de imagem; automações, assistente e reindexação
+da busca por sentido não usam lote; Google e os demais compatíveis ainda não.
 
 ## 6. Acervo (etapas 3 e 4)
 
