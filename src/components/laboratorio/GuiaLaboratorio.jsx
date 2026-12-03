@@ -3,6 +3,7 @@ import { Compass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useBranding } from '@/lib/BrandingContext';
+import { useApoio } from './apoioLazy';
 
 // Guia do Laboratório: implantação, uso por papel e o que fazer quando algo não
 // funciona. Texto igual ao de docs/GUIA_LABORATORIO.md.
@@ -80,6 +81,14 @@ export const PROBLEMAS_LABORATORIO = [
     ['O personagem sumiu', 'Você o escondeu: em Laboratório, Assistente, use Mostrar o agente. Alt+L abre o painel mesmo escondido.'],
 ];
 
+/** Função reservada (docs/ANALISE_PRELIMINAR.md): só aparece no órgão a que a plataforma concedeu. */
+const ANALISE_PRELIMINAR = [
+    'Quem configura: na aba "Análise preliminar", siga o diagnóstico do alto (os itens obrigatórios primeiro), escolha onde a função fica ligada (Consultas, Expedientes, Parcerias), quem pede, quem vê, a base padrão, os tetos de custo e o estilo do órgão (documentos de estilo e guia). Use o ensaio com consultas já respondidas para medir a qualidade antes de abrir a todos.',
+    'Quem pede: no cadastro da consulta (seção "Pedir análise preliminar ao assistente") ou na ficha de uma consulta, expediente ou parceria. Escreva o contexto, as questões (opcional) e escolha os anexos e a base. A estimativa de custo aparece antes de pedir. Leva em geral de 2 a 8 minutos; o aviso chega no sino.',
+    'Quem continua: na ficha, "Ver a análise" mostra a minuta com as fontes [N] ao lado, os registros semelhantes (marque Pertinente ou Não pertinente), os outros documentos, a análise por questão e a conferência. "Levar ao editor" cria a minuta nos Documentos do registro; aprovar sem alterar exige marcar "Revisei esta minuta".',
+    'É sempre preliminar: confira as fontes antes de usar. Registro restrito só vai ao assistente com a confirmação de quem pede, e a análise fica restrita.',
+];
+
 function Parte({ titulo, children, aberta = false }) {
     return (
         <details open={aberta} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -90,8 +99,9 @@ function Parte({ titulo, children, aberta = false }) {
 }
 
 /** Botão que abre o guia. Com `onIr`, cada passo da implantação tem "Abrir", que leva à aba. */
-export default function GuiaLaboratorio({ onIr, className = '', variante = 'outline' }) {
+export default function GuiaLaboratorio({ orgId, onIr, className = '', variante = 'outline' }) {
     const [aberto, setAberto] = useState(false);
+    const { concedido } = useApoio(orgId);
     const { nome } = useBranding().modulos.laboratorio;
     const ir = (aba) => { setAberto(false); onIr?.(aba); };
     return (
@@ -125,6 +135,12 @@ export default function GuiaLaboratorio({ onIr, className = '', variante = 'outl
                                 <ul className="list-disc space-y-1.5 pl-5">{itens.map((t) => <li key={t}>{t}</li>)}</ul>
                             </Parte>
                         ))}
+                        {concedido && (
+                            <Parte titulo="Análise preliminar do assistente">
+                                <ul className="list-disc space-y-1.5 pl-5">{ANALISE_PRELIMINAR.map((t) => <li key={t}>{t}</li>)}</ul>
+                                {onIr && <Button type="button" variant="ghost" size="sm" onClick={() => ir('analise')}>Abrir a configuração da análise preliminar</Button>}
+                            </Parte>
+                        )}
                         <Parte titulo="Quando algo não funciona">
                             <dl className="space-y-2">
                                 {PROBLEMAS_LABORATORIO.map(([p, r]) => (

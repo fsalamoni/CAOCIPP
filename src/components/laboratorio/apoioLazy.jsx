@@ -1,5 +1,8 @@
 import React, { Suspense } from 'react';
 import { Bot } from 'lucide-react';
+import { useQueries } from '@tanstack/react-query';
+import { labConfig } from '@/services/laboratorioService';
+import { useOrganizations } from '@/hooks/useFirestore';
 import { useLabEstado } from './comum';
 
 // Função reservada: o código do pedido só é baixado no órgão concedido com a função ligada no módulo
@@ -32,6 +35,18 @@ export function SecaoPedidoLazy(props) {
     const ligado = useApoioLigado(props.orgId, props.modulo);
     if (!ligado) return null;
     return <Suspense fallback={null}><Cadastro {...props} /></Suspense>;
+}
+
+/**
+ * Central de Ajuda: a parte da análise preliminar só é desenhada se algum órgão da pessoa tem a concessão.
+ * ponytail: lê o `estado` dos primeiros 10 órgãos (mesma chave de cache das outras telas).
+ */
+export function SeAlgumOrgaoConcedido({ children }) {
+    const { organizations } = useOrganizations();
+    const qs = useQueries({
+        queries: organizations.slice(0, 10).map((o) => ({ queryKey: ['lab-estado', o.id], queryFn: () => labConfig(o.id, 'estado'), retry: false, staleTime: 30_000 })),
+    });
+    return qs.some((q) => q.data?.apoio) ? children : null;
 }
 
 const SELO = { na_fila: 'na fila', rodando: 'em andamento', parada: 'parada', concluida: 'pronta', concluida_aviso: 'pronta', erro: 'com erro', cancelada: 'cancelada' };

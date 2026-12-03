@@ -698,3 +698,96 @@ try {
 } finally {
     await browser8.close();
 }
+
+// ── Etapa 9: acabamento (RIPD, Guia e Ajuda ocultos, passeio por papel) ──
+await como('admin@teste.dev');
+const ripd9 = (await plat('ripd')).markdown;
+assert.match(ripd9, /Análise preliminar do assistente \(função reservada\)/);
+assert.match(ripd9, /\| Órgão Concedido \| Consultas, Expedientes, Parcerias \| \d+ \|/);
+assert.ok(!/\| Órgão Sem Concessão \|[^\n]*Consultas/.test(ripd9.split('função reservada)')[1] || ''), 'só o concedido na tabela da função');
+const sem9u = await admin.auth().createUser({ email: 'semconcessao@teste.dev', password: 'segredo123' });
+await db.doc(`users/${sem9u.uid}`).set({ email: 'semconcessao@teste.dev', full_name: 'Sem Concessão', ...termos });
+await db.doc(`userOrganizations/${sem9u.uid}_org2`).set({ id: `${sem9u.uid}_org2`, user_id: sem9u.uid, organization_id: 'org2', active: true, role: 'member', user_name: 'Sem Concessão', permissions: { laboratorio_usar: true }, joined_at: new Date().toISOString() });
+// "Quem pede" volta a ser só o membro: "outro" vê a ficha sem o botão de pedir.
+await salvarCfg({ quem_pede: { modo: 'lista', pessoas: [membro.uid], unidades: [] } });
+// O org2 ganhou a concessão pela tela na etapa 1: volta a ser órgão sem concessão para o passeio.
+await como('admin@teste.dev');
+await plat('reservada', { funcao: 'analise_preliminar', orgId: 'org2', conceder: false });
+assert.equal((await cfg('org2', 'estado')).apoio, undefined);
+// O tema escuro só existe com a opção "Alternância de tema" ligada (padrão desligada): liga para o passeio no escuro.
+await db.doc('platformConfig/featureFlags').set({ flags: { theme_switcher: true } }, { merge: true });
+console.log('E2E análise preliminar etapa 9 (servidor): ok');
+
+const browser9 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const ctx = async (scheme = 'light', vp = { width: 1440, height: 900 }) => {
+        const pg = await browser9.newPage({ viewport: vp, colorScheme: scheme, deviceScaleFactor: 2 });
+        pg.on('pageerror', (e) => erros.push(e.message));
+        // O padrão do site é claro (não segue o sistema): escolhe o escuro como a pessoa faria no seletor de tema.
+        if (scheme === 'dark') await pg.addInitScript(() => localStorage.setItem('theme', 'dark'));
+        return pg;
+    };
+    const guia = async (pg) => {
+        await pg.getByRole('button', { name: 'Guia do Laboratório' }).first().click();
+        return pg.getByRole('dialog', { name: 'Guia do Laboratório' });
+    };
+    // Quem configura, órgão concedido: o Guia tem a parte da análise preliminar, com o atalho para a configuração.
+    let pg = await ctx();
+    await entrar(pg, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    let g = await guia(pg);
+    await g.getByText('Análise preliminar do assistente').click();
+    await g.getByRole('button', { name: 'Abrir a configuração da análise preliminar' }).waitFor({ timeout: 30_000 });
+    await foto(pg, 'passeio-guia-configura');
+    await g.getByRole('button', { name: 'Abrir a configuração da análise preliminar' }).click();
+    await pg.getByText('Onde fica ligada').waitFor({ timeout: 30_000 });
+    // Mesma pessoa, órgão sem concessão: o Guia não tem a parte.
+    await entrar(pg, 'admin@teste.dev', '/Organization?id=org2&tab=admin&secao=laboratorio');
+    g = await guia(pg);
+    await g.getByText('Quando algo não funciona').waitFor({ timeout: 30_000 });
+    assert.equal(await g.getByText('Análise preliminar do assistente').count(), 0, 'sem a parte no órgão sem concessão');
+    // Central de Ajuda: aparece para quem está num órgão concedido.
+    await entrar(pg, 'admin@teste.dev', '/Help');
+    await pg.getByText('Análise preliminar do assistente').first().waitFor({ timeout: 30_000 });
+    await pg.getByText('Análise preliminar do assistente').first().scrollIntoViewIfNeeded();
+    await pg.waitForTimeout(500);
+    await pg.screenshot({ path: `${SHOTS}/apoio-passeio-ajuda.png` });
+    await pg.close();
+    // Pessoa só do órgão sem concessão: nada na Ajuda.
+    pg = await ctx();
+    await entrar(pg, 'semconcessao@teste.dev', '/Help');
+    await pg.getByText('Central de Ajuda').waitFor({ timeout: 30_000 });
+    await pg.waitForTimeout(3000);
+    assert.equal(await pg.getByText('Análise preliminar do assistente').count(), 0, 'Ajuda sem a função para quem não tem concessão');
+    await pg.close();
+    // Quem não está em "quem pede": vê o bloco (a consulta tem análise), sem o botão de pedir.
+    pg = await ctx();
+    await entrar(pg, 'outro@teste.dev', '/Organization?id=org1&tab=processes&abrir=nova');
+    const bloco = pg.getByRole('region', { name: 'Análise preliminar do assistente' });
+    await bloco.getByRole('button', { name: 'Ver a análise' }).waitFor({ timeout: 60_000 });
+    assert.equal(await bloco.getByRole('button', { name: /Pedir/ }).count(), 0, 'sem botão de pedir');
+    await foto(pg, 'passeio-nao-pede');
+    await pg.close();
+    // Quem pede, no escuro e no celular: ficha do expediente.
+    pg = await ctx('dark');
+    await entrar(pg, 'membro@teste.dev', '/Organization?id=org1&tab=expedientes&abrir=ex-novo');
+    await pg.getByRole('region', { name: 'Análise preliminar do assistente' }).getByRole('button', { name: 'Pedir nova versão' }).waitFor({ timeout: 60_000 });
+    await foto(pg, 'passeio-pede-escuro');
+    await pg.close();
+    pg = await ctx('light', { width: 390, height: 844 });
+    await entrar(pg, 'membro@teste.dev', '/Organization?id=org1&tab=expedientes&abrir=ex-novo');
+    const blocoC = pg.getByRole('region', { name: 'Análise preliminar do assistente' });
+    await blocoC.getByRole('button', { name: 'Ver a análise' }).click();
+    const resC = pg.getByRole('dialog', { name: 'Análise preliminar do assistente' });
+    await resC.getByText(/Minuta preliminar de resposta/).first().waitFor({ timeout: 60_000 });
+    const larg = await pg.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(larg <= 400, `sem rolagem lateral no celular (${larg}px)`);
+    await pg.screenshot({ path: `${SHOTS}/apoio-passeio-celular.png` });
+    await pg.close();
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar etapa 9 (passeio): ok');
+} catch (err) {
+    for (const [i, p] of browser9.contexts().flatMap((cx) => cx.pages()).entries()) await p.screenshot({ path: `${SHOTS}/falha9-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser9.close();
+}

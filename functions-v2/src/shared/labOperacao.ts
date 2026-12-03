@@ -114,6 +114,8 @@ export interface DadosRipd {
     gerado_em: string; situacao: string; inicio_piloto: string | null; disponivel: boolean;
     orgaos: Array<{ nome: string; ligado: boolean; partes: string[]; provedores: Array<{ nome: string; fonte: string; pais?: string }>; residencia?: string; conformidade?: string; conectores: string[]; pc: boolean; automacoes: number; retencao_dias: number; restrito: boolean; docs: number; conversas: number }>;
     plataforma: { provedores: string[]; irreversiveis: boolean };
+    /** Análise preliminar (função reservada): órgãos concedidos, módulos ligados e análises no mês. */
+    apoio?: Array<{ nome: string; modulos: string[]; analises_mes: number }>;
 }
 export function ripdMarkdown(d: DadosRipd): string {
     const l: string[] = [];
@@ -154,7 +156,15 @@ export function ripdMarkdown(d: DadosRipd): string {
         'Auditoria de configuração, envio, ações, scripts, compartilhamento e exclusão.',
         'Matriz de conformidade por órgão (OWASP Top 10 para LLM 2025, LGPD, supervisão humana), montada da configuração em vigor, em Governança e no relatório mensal.',
     ]) l.push(`- ${c}`);
-    l.push('', '## 6. Pontos a completar pelo encarregado de dados', '');
+    if (d.apoio?.length) {
+        l.push('', '## 6. Análise preliminar do assistente (função reservada)', '');
+        l.push('- **Finalidade:** preparar, a pedido de um membro, um trabalho inicial sobre um registro (consulta, expediente ou parceria): registros anteriores semelhantes, documentos do acervo e uma minuta preliminar para revisão humana. Nada é aprovado pela IA.');
+        l.push('- **Dados tratados:** a capa do registro, o contexto e as questões escritas por quem pede, os anexos escolhidos do próprio registro e o que do acervo o grupo que vê a análise pode ver. Registro restrito só com a confirmação expressa de quem pede (a análise fica restrita); "Não enviar à IA" nunca entra. Pseudonimização e tratamento no Brasil seguem a configuração do assistente do órgão.');
+        l.push('- **Guarda:** as versões da análise (pedido, pesquisa, minuta, conferência, custo) ficam no servidor, fechadas ao navegador, enquanto não forem apagadas; quem vê é o grupo do registro (ou todos os membros, se o órgão escolher). Cada pedido, conclusão, cancelamento e marcação fica na auditoria e no histórico do registro.');
+        l.push('', '| Órgão | Módulos ligados | Análises no mês |', '|---|---|---|');
+        for (const a of d.apoio) l.push(`| ${a.nome.replace(/\|/g, '/')} | ${a.modulos.join(', ') || 'nenhum'} | ${a.analises_mes} |`);
+    }
+    l.push('', `## ${d.apoio?.length ? 7 : 6}. Pontos a completar pelo encarregado de dados`, '');
     l.push('- País de processamento e política de retenção de cada provedor contratado (conferir no contrato ou na página do provedor).');
     l.push('- Base legal e finalidade por órgão; avaliação de necessidade e proporcionalidade; riscos residuais e medidas adicionais.');
     return l.join('\n');

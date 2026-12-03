@@ -21,7 +21,7 @@ Este documento descreve **o que existe hoje**.
 | 6. Tela do resultado (ficha, selo e filtro, versões, levar ao editor, refazer a minuta) | **no ar** (seção 8) |
 | 7. Ensaio com consultas já respondidas, pertinente/não pertinente, linha de uso | **no ar** (seção 9) |
 | 8. Expedientes e Parcerias (pedido e resultado na ficha, motor por módulo) | **no ar** (seção 10) |
-| 9. Acabamento (passeio de usabilidade, Guia e Ajuda ocultos, RIPD) | a fazer |
+| 9. Acabamento (passeio de usabilidade, Guia e Ajuda ocultos, RIPD) | **no ar** (seção 11) |
 
 ---
 
@@ -31,7 +31,7 @@ Este documento descreve **o que existe hoje**.
 Super-admin (Administração da plataforma › Laboratório › Funções reservadas)
  └─ Análise preliminar do assistente: Conceder / Revogar por órgão, com motivo opcional
       Admin do órgão com "Configurar o Laboratório" (Painel Administrativo › Laboratório › Análise preliminar)
-       └─ liga nas Consultas e configura (seção 3)
+       └─ liga nas Consultas, nos Expedientes e nas Parcerias e configura (seções 3 e 10)
 ```
 
 - A concessão fica em `platformConfig/laboratorio.reservadas.analise_preliminar.orgaos` (documento fechado ao
@@ -335,3 +335,27 @@ A mesma análise, com o mesmo motor, nos Expedientes e nas Parcerias. Cada módu
 **Limites conhecidos:** a nota do módulo é um ajuste dos textos de Consultas, não um jogo de textos próprio de cada
 módulo (separar se a qualidade pedir); nos Expedientes, a "categoria" da busca estruturada é a origem; não há pedido
 no cadastro dos dois módulos nem selo no Painel deles; o ensaio pela tela é só de Consultas.
+
+## 11. Acabamento (etapa 9)
+
+- **Guia do Laboratório** (`GuiaLaboratorio.jsx`, que recebe `orgId`): no órgão concedido, ganha a parte *Análise
+  preliminar do assistente* (quem configura, quem pede, quem continua, cuidados) com o atalho *Abrir a configuração
+  da análise preliminar* para quem configura. Sem concessão, a parte não é desenhada. O texto fica só no código e
+  neste documento, não em `docs/GUIA_LABORATORIO.md`.
+- **Central de Ajuda** (`pages/Help.jsx`): o cartão *Análise preliminar do assistente* no bloco do Laboratório só é
+  desenhado se algum órgão da pessoa (os 10 primeiros da lista) tem a concessão (`SeAlgumOrgaoConcedido` em
+  `apoioLazy.jsx`, que lê o `estado` de cada órgão com a mesma chave de cache das outras telas).
+- **RIPD** (Administração da plataforma › Laboratório › Operação, *Resumo para o RIPD*): com órgão concedido, ganha a
+  seção *Análise preliminar do assistente (função reservada)*: finalidade, dados tratados, guarda e a tabela de
+  órgãos concedidos com os módulos ligados e as análises do mês (`ripdMarkdown`, campo `apoio`). Sem concessão, a
+  seção não aparece.
+- **Passeio de usabilidade** (e2e, etapa 9, capturas `apoio-passeio-*.png`): quem configura no órgão concedido (Guia
+  com a parte e o atalho que abre a aba) e no órgão sem concessão (Guia sem a parte); Central de Ajuda com o cartão
+  para quem tem órgão concedido e sem ele para quem só tem órgão sem concessão; quem não está em "quem pede" (bloco
+  na ficha sem o botão de pedir); quem pede no tema escuro e no celular (ficha do expediente e resultado sem rolagem
+  lateral). Relatório: `/mnt/project-files/laboratorio/analise-preliminar-passeio.md` (pasta do projeto).
+
+**Limites conhecidos:** as análises de um registro excluído ficam em `labApoio` (fechadas ao navegador e sem tela que
+as mostre); não há limpeza automática nem a opção de apagá-las ao anonimizar a consulta, previstas no plano. Quem não
+está no grupo que vê a análise vê o selo e o botão *Ver a análise* na ficha, e a janela diz que não há análise que
+ele possa ver.

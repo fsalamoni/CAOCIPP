@@ -113,12 +113,25 @@ async function ripd(db) {
         };
     }));
     const aceites = orgaos.map((o) => o.aceite).filter(Boolean).sort();
+    // Análise preliminar: só os órgãos concedidos (o RIPD é do super-admin, que concede).
+    const concedidos = lista.filter((o) => { var _a; return (0, labApoio_1.apoioConcedido)((_a = platCfg.data()) === null || _a === void 0 ? void 0 : _a.reservadas, o.id); });
+    const meses = concedidos.length ? await db.getAll(...concedidos.map((o) => db.collection('labApoioMes').doc(`${o.id}_${mesAtual()}`))) : [];
+    const apoio = concedidos.map((o, i) => {
+        var _a;
+        const c = (0, labApoio_1.configApoio)(o.cfg.apoio);
+        return {
+            nome: o.org ? String(o.org.name || o.id) : `Órgão excluído (${o.id})`,
+            modulos: labApoio_1.MODULOS_APOIO.filter((m) => c.modulos[m].ligado).map((m) => labApoio_1.NOME_MODULO_APOIO[m]),
+            analises_mes: (0, labApoio_1.resumoApoioMes)((_a = meses[i]) === null || _a === void 0 ? void 0 : _a.data()).analises,
+        };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     const dados = {
         gerado_em: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), situacao: p.situacao,
         inicio_piloto: aceites[0] ? new Date(aceites[0]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null,
         disponivel: ((_b = (_a = flags.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true,
         orgaos: orgaos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => { var _a; return ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id; }), irreversiveis: p.agir.irreversiveis_automaticas },
+        apoio,
     };
     return { markdown: O.ripdMarkdown(dados), orgaos: dados.orgaos.length };
 }
