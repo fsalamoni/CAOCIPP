@@ -733,6 +733,12 @@ experiência em vez de falhar visivelmente.
   (`vetores_estimar`/`vetores_salvar`, só modelos do catálogo do órgão, auditado como
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
+- **Etapa 9 (agentes, skills, pipelines e perfis):** configurar exige `configure_laboratorio` (`perso_salvar`,
+  `perso_importar`, `biblioteca_copiar`, auditados); a biblioteca só o super-admin (`biblioteca_salvar`, auditado). É só
+  dado validado no servidor (tamanhos, ids seguros, catálogo de ferramentas fechado, modelos só do catálogo do órgão,
+  pipeline só com agentes existentes); nenhum código de terceiros roda. Documentos de referência das skills entram no
+  turno só depois da mesma conferência de acesso da busca, e os títulos na tela de configuração também. Pacote e
+  biblioteca não levam modelos nem documentos; o que entra por eles fica desligado. `labConfig` continua sem regra.
 - **Etapa 8 (agente na tela):** salvar a aparência exige `configure_laboratorio` (`agente_salvar`, auditado
   `LABORATORIO_AGENTE_SALVO`); a aparência vai à tela só pelo `estado` (membro ativo), `labConfig` continua sem regra.
   Imagens: só PNG, JPEG ou WebP (SVG recusado, pode levar script), até 220 KB, relidas pelo `sharp` com limite de pixels e

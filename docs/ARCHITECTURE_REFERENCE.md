@@ -189,6 +189,9 @@ com `onSnapshot`; a busca reaproveita `leitorDoAcervo` de `laboratorio/acervo.ts
 Agente na tela: `components/laboratorio/AgenteNaTela.jsx` montado no `Layout.jsx` (aparência pelo `estado` de
 `laboratorioConfig`, regras puras em `shared/labAgente.ts`), reaproveita `Assistente.jsx` no modo `compacto`; o contexto
 da tela é um store em `src/lib/contextoTela.js` marcado por `ProcessoView`, `ProcessTable`, `ExpedienteTable` e `ParceriaControl`.
+Agentes, skills, pipelines e perfis: regras puras em `shared/labPerso.ts` (validação, resolução do perfil, pacote);
+o turno do assistente executa delegação, skills e pipelines; edição em `components/laboratorio/PersoEditor.jsx`
+(reaproveitado pela biblioteca da plataforma em `components/admin/LaboratorioBiblioteca.jsx`).
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Toda chamada de IA passa por

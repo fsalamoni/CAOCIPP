@@ -5,6 +5,17 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, etapa 9: agentes, skills, pipelines e perfis
+- Painel Administrativo › Laboratório › Agentes e skills: agentes (instruções, modelo, ferramentas do acervo, skills),
+  skills (instruções, modelo de saída, documentos de referência do acervo), pipelines (até 8 passos, em sequência ou
+  juntos) e perfis (um padrão). Só dados: nenhum código de fora roda.
+- No assistente: o orquestrador delega a agentes, usa skills e roda pipelines; a pessoa escolhe o perfil e pode
+  responder direto com um pipeline (*Responder com*). Cada chamada conta no orçamento e no teto do esforço.
+- Biblioteca da plataforma (Administração da plataforma › Laboratório) para os órgãos copiarem; pacote JSON para levar a
+  outro órgão. Cópias e importações entram desligadas, sem modelos nem documentos.
+- Banco: `labConfig.perso`, `labConfig/_plataforma.biblioteca`, `perfil` e `pipeline` no turno. Nenhuma regra nova,
+  nenhuma migração.
+
 ### 03/12/2026 — Laboratório, etapa 8: agente na tela
 - Personagem flutuante nas páginas do órgão e do Processo Eletrônico que abre o assistente num painel arrastável e
   redimensionável (Alt+L abre e fecha, Esc fecha), com a lista de conversas e *Abrir em tela cheia*.

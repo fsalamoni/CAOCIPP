@@ -1,0 +1,201 @@
+// Agentes, skills, pipelines e perfis do assistente (docs/LABORATORIO.md, etapa 9).
+// Configuração como DADOS (nunca código): o órgão cria sem programar; ferramentas novas
+// só entram por PR. Regras puras, testadas em test/labPerso.test.js.
+import type { Escolha } from './labAssistente';
+
+export class InvalidoPerso extends Error {}
+
+/** Ferramentas ligáveis por perfil e por agente (as de leitura dos módulos chegam na etapa 10). */
+export const FERRAMENTAS = ['acervo_buscar', 'acervo_ler'] as const;
+export type Ferramenta = typeof FERRAMENTAS[number];
+export const NOME_FERRAMENTA: Record<Ferramenta, string> = { acervo_buscar: 'Buscar no acervo', acervo_ler: 'Ler documento do acervo' };
+/** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
+export const AGENTES_BASE = ['redator', 'pesquisador'] as const;
+
+export const LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
+
+export interface Agente { id: string; nome: string; descricao: string; instrucoes: string; modelos: Escolha[]; ferramentas: Ferramenta[]; skills: string[]; ativo: boolean }
+export interface Skill { id: string; nome: string; descricao: string; instrucoes: string; modelo_saida: string; referencias: string[]; ativo: boolean }
+export interface Passo { id: string; titulo: string; agente: string; instrucao: string; buscar: string; paralelo: boolean }
+export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean }
+export interface Perfil { id: string; nome: string; descricao: string; agentes: string[]; skills: string[]; pipelines: string[]; ferramentas: Ferramenta[]; padrao: boolean }
+export interface Perso { agentes: Agente[]; skills: Skill[]; pipelines: Pipeline[]; perfis: Perfil[] }
+
+export const PERSO_VAZIA: Perso = Object.freeze({ agentes: [], skills: [], pipelines: [], perfis: [] }) as Perso;
+
+const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
+const linha = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+export const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item';
+const ids = (v: unknown, max = 40) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x)).filter((x) => ID_RE.test(x)))].slice(0, max);
+const escolhas = (v: unknown): Escolha[] => (Array.isArray(v) ? v : [])
+    .map((e: any) => ({ provedor: linha(e?.provedor, 40), modelo: linha(e?.modelo, 200) }))
+    .filter((e) => e.provedor && e.modelo).slice(0, 3);
+const ferramentas = (v: unknown) => FERRAMENTAS.filter((f) => Array.isArray(v) && v.includes(f));
+
+/** Id estável: o enviado (se válido) ou um tirado do nome, sem repetir na lista. */
+function idDe(v: unknown, nome: string, usados: Set<string>): string {
+    let id = ID_RE.test(String(v || '')) ? String(v) : slug(nome);
+    if (usados.has(id)) { let n = 2; while (usados.has(`${id}-${n}`)) n++; id = `${id}-${n}`; }
+    usados.add(id);
+    return id;
+}
+
+/** O que está gravado, sem validar referências. Nunca lança. */
+export function persoDe(s: any): Perso {
+    const u = { a: new Set<string>(), s: new Set<string>(), p: new Set<string>(), f: new Set<string>() };
+    const agentes = (Array.isArray(s?.agentes) ? s.agentes : []).slice(0, LIMITES.agentes).map((a: any): Agente => ({
+        id: idDe(a?.id, linha(a?.nome, 60), u.a), nome: linha(a?.nome, 60), descricao: linha(a?.descricao, 300), instrucoes: texto(a?.instrucoes, 6000),
+        modelos: escolhas(a?.modelos), ferramentas: ferramentas(a?.ferramentas), skills: ids(a?.skills), ativo: a?.ativo !== false,
+    }));
+    const skills = (Array.isArray(s?.skills) ? s.skills : []).slice(0, LIMITES.skills).map((k: any): Skill => ({
+        id: idDe(k?.id, linha(k?.nome, 60), u.s), nome: linha(k?.nome, 60), descricao: linha(k?.descricao, 300), instrucoes: texto(k?.instrucoes, 8000),
+        modelo_saida: texto(k?.modelo_saida, 4000),
+        referencias: [...new Set((Array.isArray(k?.referencias) ? k.referencias : []).map(String).filter((x: string) => /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, LIMITES.referencias) as string[],
+        ativo: k?.ativo !== false,
+    }));
+    const pipelines = (Array.isArray(s?.pipelines) ? s.pipelines : []).slice(0, LIMITES.pipelines).map((p: any): Pipeline => {
+        const up = new Set<string>();
+        return {
+            id: idDe(p?.id, linha(p?.nome, 60), u.p), nome: linha(p?.nome, 60), descricao: linha(p?.descricao, 300), ativo: p?.ativo !== false,
+            passos: (Array.isArray(p?.passos) ? p.passos : []).slice(0, LIMITES.passos).map((x: any, i: number): Passo => ({
+                id: idDe(x?.id, `passo-${i + 1}`, up), titulo: linha(x?.titulo, 80) || `Passo ${i + 1}`, agente: String(x?.agente || 'redator'),
+                instrucao: texto(x?.instrucao, 3000), buscar: linha(x?.buscar, 300), paralelo: i > 0 && x?.paralelo === true,
+            })),
+        };
+    });
+    const perfis = (Array.isArray(s?.perfis) ? s.perfis : []).slice(0, LIMITES.perfis).map((f: any): Perfil => ({
+        id: idDe(f?.id, linha(f?.nome, 60), u.f), nome: linha(f?.nome, 60), descricao: linha(f?.descricao, 300),
+        agentes: ids(f?.agentes), skills: ids(f?.skills), pipelines: ids(f?.pipelines), ferramentas: ferramentas(f?.ferramentas), padrao: f?.padrao === true,
+    }));
+    return { agentes, skills, pipelines, perfis };
+}
+
+const nomeOk = (tipo: string, nome: string) => {
+    if (!nome) throw new InvalidoPerso(`${tipo}: dê um nome.`);
+    if (/[<>{}]/.test(nome)) throw new InvalidoPerso(`${tipo} "${nome}": use só texto no nome, sem os sinais < > { }.`);
+};
+
+/**
+ * Valida o que o administrador salva: nomes, instruções, referências entre itens e modelos
+ * do catálogo (`modelos`: chaves provedor::modelo; null = sem conferência, como na biblioteca da
+ * plataforma, que não guarda modelos).
+ */
+export function persoLimpa(pedido: any, modelos: Set<string> | null): Perso {
+    const brutos = { a: pedido?.agentes?.length || 0, s: pedido?.skills?.length || 0, p: pedido?.pipelines?.length || 0, f: pedido?.perfis?.length || 0 };
+    if (brutos.a > LIMITES.agentes || brutos.s > LIMITES.skills || brutos.p > LIMITES.pipelines || brutos.f > LIMITES.perfis) {
+        throw new InvalidoPerso(`Limite: ${LIMITES.agentes} agentes, ${LIMITES.skills} skills, ${LIMITES.pipelines} pipelines e ${LIMITES.perfis} perfis.`);
+    }
+    const p = persoDe(pedido);
+    const agentes = new Set(p.agentes.map((a) => a.id));
+    const skills = new Set(p.skills.map((s) => s.id));
+    const pipes = new Set(p.pipelines.map((x) => x.id));
+    for (const a of p.agentes) {
+        nomeOk('Agente', a.nome);
+        if (!a.descricao) throw new InvalidoPerso(`Agente "${a.nome}": diga quando usar (o orquestrador escolhe por isso).`);
+        if (!a.instrucoes) throw new InvalidoPerso(`Agente "${a.nome}": escreva as instruções.`);
+        if (modelos === null) a.modelos = [];
+        for (const m of a.modelos) if (!modelos!.has(`${m.provedor}::${m.modelo}`)) throw new InvalidoPerso(`Agente "${a.nome}": o modelo ${m.modelo} não está no catálogo do órgão.`);
+        a.skills = a.skills.filter((s) => skills.has(s));
+    }
+    for (const s of p.skills) {
+        nomeOk('Skill', s.nome);
+        if (!s.descricao) throw new InvalidoPerso(`Skill "${s.nome}": diga quando usar.`);
+        if (!s.instrucoes) throw new InvalidoPerso(`Skill "${s.nome}": escreva as instruções.`);
+        if (modelos === null) s.referencias = [];
+    }
+    for (const x of p.pipelines) {
+        nomeOk('Pipeline', x.nome);
+        if (!x.passos.length) throw new InvalidoPerso(`Pipeline "${x.nome}": inclua ao menos um passo.`);
+        for (const passo of x.passos) {
+            if (!(AGENTES_BASE as readonly string[]).includes(passo.agente) && !agentes.has(passo.agente)) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escolha um agente que exista.`);
+            if (!passo.instrucao) throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escreva a instrução do passo.`);
+        }
+    }
+    for (const f of p.perfis) {
+        nomeOk('Perfil', f.nome);
+        f.agentes = f.agentes.filter((a) => agentes.has(a));
+        f.skills = f.skills.filter((s) => skills.has(s));
+        f.pipelines = f.pipelines.filter((x) => pipes.has(x));
+    }
+    if (p.perfis.filter((f) => f.padrao).length > 1) throw new InvalidoPerso('Só um perfil pode ser o padrão.');
+    if (p.perfis.length && !p.perfis.some((f) => f.padrao)) p.perfis[0].padrao = true;
+    return p;
+}
+
+/** O que vale num turno: o perfil escolhido (ou o padrão) com os itens ativos. Sem perfis, tudo o que está ativo. */
+export function resolverPerfil(p: Perso, perfilId?: string | null) {
+    const f = p.perfis.find((x) => x.id === perfilId) || p.perfis.find((x) => x.padrao) || null;
+    const ativos = <T extends { id: string; ativo: boolean }>(l: T[], so?: string[]) => l.filter((x) => x.ativo && (!so || so.includes(x.id)));
+    return {
+        perfil: f,
+        agentes: ativos(p.agentes, f?.agentes),
+        skills: ativos(p.skills, f?.skills),
+        pipelines: ativos(p.pipelines, f?.pipelines),
+        ferramentas: f ? f.ferramentas : [...FERRAMENTAS],
+    };
+}
+
+/** Grupos de passos: um passo marcado "junto com o anterior" roda em paralelo com ele. */
+export function gruposDePassos(passos: Passo[]): Passo[][] {
+    const g: Passo[][] = [];
+    for (const p of passos) { if (p.paralelo && g.length) g[g.length - 1].push(p); else g.push([p]); }
+    return g;
+}
+
+/** Instrução do passo com {entrada} e {passo:ID} trocados pelos valores. */
+export function preencher(t: string, entrada: string, saidas: Record<string, string>): string {
+    return t.replace(/\{entrada\}/g, entrada).replace(/\{passo:([a-z0-9_-]+)\}/g, (_m, id) => saidas[id] ?? '');
+}
+
+export function sistemaAgente(a: { nome: string; instrucoes: string }, skills: Skill[]): string {
+    return [
+        `Você é o AGENTE «${a.nome}», chamado pelo orquestrador do assistente do órgão. Faça só a tarefa pedida, em português do Brasil.`,
+        'Use as FONTES numeradas quando houver e cite [N]. Não invente fontes.',
+        `INSTRUÇÕES DO AGENTE:\n${a.instrucoes}`,
+        ...skills.map(blocoSkill),
+    ].join('\n\n');
+}
+
+export const blocoSkill = (s: Skill) => [`SKILL «${s.nome}»:\n${s.instrucoes}`, s.modelo_saida ? `MODELO DE SAÍDA da skill «${s.nome}»:\n${s.modelo_saida}` : ''].filter(Boolean).join('\n\n');
+
+// ---------- Pacote entre órgãos ----------
+
+export const FORMATO_PACOTE = 'sigo-laboratorio-pacote';
+
+/** Pacote exportável: agentes, skills, pipelines e perfis, sem modelos nem documentos (são do órgão). */
+export function pacoteDe(p: Perso, origem: string) {
+    return {
+        formato: FORMATO_PACOTE, versao: 1, origem: linha(origem, 120), gerado_em: new Date().toISOString(),
+        agentes: p.agentes.map((a) => ({ ...a, modelos: [] })), skills: p.skills.map((s) => ({ ...s, referencias: [] })), pipelines: p.pipelines, perfis: p.perfis.map((f) => ({ ...f, padrao: false })),
+    };
+}
+
+/**
+ * Junta um pacote (ou itens da biblioteca) ao que o órgão já tem. Itens com o mesmo id ganham
+ * id novo, e as referências internas do pacote acompanham a troca. Tudo entra desligado
+ * (agentes, skills e pipelines) para o administrador revisar e ligar.
+ */
+export function juntarPacote(atual: Perso, pacote: any): { perso: Perso; relatorio: { agentes: number; skills: number; pipelines: number; perfis: number } } {
+    if (pacote?.formato !== FORMATO_PACOTE || pacote?.versao !== 1) throw new InvalidoPerso('Arquivo não é um pacote do Laboratório do SIGO (versão 1).');
+    const novo = persoDe({ agentes: pacote.agentes, skills: pacote.skills, pipelines: pacote.pipelines, perfis: pacote.perfis });
+    const troca = (lista: Array<{ id: string }>, usados: string[]) => {
+        const set = new Set(usados); const mapa: Record<string, string> = {};
+        for (const x of lista) { const id = idDe(set.has(x.id) ? `${x.id}-importado` : x.id, x.id, set); mapa[x.id] = id; x.id = id; }
+        return mapa;
+    };
+    const ma = troca(novo.agentes, atual.agentes.map((x) => x.id));
+    const ms = troca(novo.skills, atual.skills.map((x) => x.id));
+    const mp = troca(novo.pipelines, atual.pipelines.map((x) => x.id));
+    troca(novo.perfis, atual.perfis.map((x) => x.id));
+    novo.agentes.forEach((a) => { a.skills = a.skills.map((s) => ms[s] || s); a.modelos = []; a.ativo = false; });
+    novo.skills.forEach((s) => { s.referencias = []; s.ativo = false; });
+    novo.pipelines.forEach((x) => { x.ativo = false; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
+    novo.perfis.forEach((f) => { f.padrao = false; f.agentes = f.agentes.map((a) => ma[a] || a); f.skills = f.skills.map((s) => ms[s] || s); f.pipelines = f.pipelines.map((x) => mp[x] || x); });
+    const perso = {
+        agentes: [...atual.agentes, ...novo.agentes], skills: [...atual.skills, ...novo.skills],
+        pipelines: [...atual.pipelines, ...novo.pipelines], perfis: [...atual.perfis, ...novo.perfis],
+    };
+    persoLimpa(perso, null); // só confere limites e referências (não muda `perso`)
+    return { perso, relatorio: { agentes: novo.agentes.length, skills: novo.skills.length, pipelines: novo.pipelines.length, perfis: novo.perfis.length } };
+}

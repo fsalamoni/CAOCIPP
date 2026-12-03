@@ -259,11 +259,22 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         // Modelo "fora do ar" de propósito, para o e2e conferir a troca pelo modelo reserva.
         if (String(corpo.model || '').includes('fora-do-ar')) return new Response('indisponível', { status: 503 });
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
+        // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
+        if (sistema.includes('Você é o AGENTE «')) {
+            const nomeAg = /AGENTE «([^»]+)»/.exec(sistema)?.[1] || '';
+            const passo = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)?.[1];
+            return responder(`${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`);
+        }
         if (sistema.includes('ORQUESTRADOR')) {
+            const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];
+            const ag = item('AGENTES DISPONÍVEIS'); const sk = item('SKILLS DISPONÍVEIS'); const pl = item('PIPELINES DISPONÍVEIS');
             const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
                 : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (/PEDIDO: (.*)/.exec(pedido)?.[1] || '').slice(0, 120), passo: 1 }
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
-                        : { acao: 'finalizar' };
+                        : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
+                            : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
+                                : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
+                                    : { acao: 'finalizar' };
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO')) return responder(JSON.stringify(pedido.includes('REESCREVA') ? { nota: 9, problemas: [] } : { nota: 6, problemas: ['Faltou citar a página.'] }));
@@ -271,7 +282,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         if (sistema.includes('REDATOR')) {
             const temFonte = pedido.includes('[1] ');
             const imagem = Array.isArray(ultima) && ultima.some((x: any) => x.type === 'image_url');
-            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
+            const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`;
+            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
         }
         let texto: string;
         if (Array.isArray(ultima) || ultima?.[0]?.type) texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';

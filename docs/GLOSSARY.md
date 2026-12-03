@@ -403,6 +403,15 @@ Uma pergunta e a resposta do assistente. Roda no servidor (na fila, rodando, con
 ### Agente na tela (Laboratório)
 Personagem flutuante que abre o assistente num painel sobre a página, com o registro aberto como contexto. A aparência e as páginas são do órgão; posição e "esconder" são de cada pessoa, no navegador.
 
+### Skill (Laboratório)
+Instruções de como fazer um tipo de trabalho (por exemplo, um parecer), com modelo de saída e documentos de referência do acervo. O assistente ou um agente a usa quando o pedido combina com o "quando usar".
+
+### Pipeline (Laboratório)
+Sequência de até 8 passos, cada um feito por um agente, em que a saída de um passo alimenta os seguintes. Roda pelo orquestrador ou direto, por escolha da pessoa.
+
+### Perfil (Laboratório)
+Conjunto de agentes, skills e pipelines que o assistente pode usar numa conversa. O órgão define um padrão; com mais de um, a pessoa escolhe.
+
 ### Esforço (Laboratório)
 Nível escolhido a cada pergunta ao assistente (Rápido, Médio, Profundo, Pesquisa profunda): quantos passos ele dá, quanto pode gastar na pesquisa, quantas fontes traz e se o crítico confere a resposta.
 

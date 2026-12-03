@@ -217,7 +217,7 @@ async function provedorSimulado(db) {
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
     return async (url, init) => {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
         const corpo = JSON.parse(String(init.body || '{}'));
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
@@ -243,11 +243,24 @@ async function provedorSimulado(db) {
         if (String(corpo.model || '').includes('fora-do-ar'))
             return new Response('indisponível', { status: 503 });
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
+        // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
+        if (sistema.includes('Você é o AGENTE «')) {
+            const nomeAg = ((_f = /AGENTE «([^»]+)»/.exec(sistema)) === null || _f === void 0 ? void 0 : _f[1]) || '';
+            const passo = (_g = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)) === null || _g === void 0 ? void 0 : _g[1];
+            return responder(`${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`);
+        }
         if (sistema.includes('ORQUESTRADOR')) {
+            const item = (rotulo) => { var _a; return (_a = new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)) === null || _a === void 0 ? void 0 : _a[1]; };
+            const ag = item('AGENTES DISPONÍVEIS');
+            const sk = item('SKILLS DISPONÍVEIS');
+            const pl = item('PIPELINES DISPONÍVEIS');
             const acao = pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
-                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_f = /PEDIDO: (.*)/.exec(pedido)) === null || _f === void 0 ? void 0 : _f[1]) || '').slice(0, 120), passo: 1 }
+                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_h = /PEDIDO: (.*)/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1]) || '').slice(0, 120), passo: 1 }
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
-                        : { acao: 'finalizar' };
+                        : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
+                            : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
+                                : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
+                                    : { acao: 'finalizar' };
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO'))
@@ -257,10 +270,11 @@ async function provedorSimulado(db) {
         if (sistema.includes('REDATOR')) {
             const temFonte = pedido.includes('[1] ');
             const imagem = Array.isArray(ultima) && ultima.some((x) => x.type === 'image_url');
-            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
+            const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`;
+            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`);
         }
         let texto;
-        if (Array.isArray(ultima) || ((_g = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _g === void 0 ? void 0 : _g.type))
+        if (Array.isArray(ultima) || ((_j = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _j === void 0 ? void 0 : _j.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };
