@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.resolverPerfil = resolverPerfil;
+exports.passoRoda = passoRoda;
 exports.gruposDePassos = gruposDePassos;
 exports.preencher = preencher;
 exports.sistemaAgente = sistemaAgente;
@@ -14,6 +15,10 @@ exports.skillParaMd = skillParaMd;
 exports.pacoteDeSkillMd = pacoteDeSkillMd;
 exports.pacoteDe = pacoteDe;
 exports.juntarPacote = juntarPacote;
+// Agentes, skills, pipelines e perfis do assistente (docs/LABORATORIO.md, etapa 9).
+// Configuração como DADOS (nunca código): o órgão cria sem programar; ferramentas novas
+// só entram por PR. Regras puras, testadas em test/labPerso.test.js.
+const labAssistente_1 = require("./labAssistente");
 const labFerramentas_1 = require("./labFerramentas");
 const labSeguranca_1 = require("./labSeguranca");
 class InvalidoPerso extends Error {
@@ -27,6 +32,11 @@ exports.NOME_FERRAMENTA = Object.assign(Object.assign({ acervo_buscar: 'Buscar n
 /** Agentes padrão que um passo de pipeline pode usar além dos criados pelo órgão. */
 exports.AGENTES_BASE = ['redator', 'pesquisador'];
 exports.LIMITES = { agentes: 20, skills: 40, pipelines: 20, perfis: 10, passos: 8, referencias: 3 };
+/** C3: condição do passo — roda sempre, ou conforme a saída de um passo anterior (sem custo: nada vai à IA para decidir). */
+exports.TIPOS_CONDICAO = ['sempre', 'contem', 'nao_contem', 'confianca_baixa'];
+exports.NOME_CONDICAO = {
+    sempre: 'Sempre', contem: 'Só se a saída do passo tiver o texto', nao_contem: 'Só se a saída do passo não tiver o texto', confianca_baixa: 'Só se o passo vier com confiança baixa',
+};
 exports.PERSO_VAZIA = Object.freeze({ agentes: [], skills: [], pipelines: [], perfis: [] });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -67,10 +77,11 @@ function persoDe(s) {
     const pipelines = (Array.isArray(s === null || s === void 0 ? void 0 : s.pipelines) ? s.pipelines : []).slice(0, exports.LIMITES.pipelines).map((p) => {
         const up = new Set();
         return {
-            id: idDe(p === null || p === void 0 ? void 0 : p.id, linha(p === null || p === void 0 ? void 0 : p.nome, 60), u.p), nome: linha(p === null || p === void 0 ? void 0 : p.nome, 60), descricao: linha(p === null || p === void 0 ? void 0 : p.descricao, 300), ativo: (p === null || p === void 0 ? void 0 : p.ativo) !== false,
+            id: idDe(p === null || p === void 0 ? void 0 : p.id, linha(p === null || p === void 0 ? void 0 : p.nome, 60), u.p), nome: linha(p === null || p === void 0 ? void 0 : p.nome, 60), descricao: linha(p === null || p === void 0 ? void 0 : p.descricao, 300), ativo: (p === null || p === void 0 ? void 0 : p.ativo) !== false, revisar: (p === null || p === void 0 ? void 0 : p.revisar) === true,
             passos: (Array.isArray(p === null || p === void 0 ? void 0 : p.passos) ? p.passos : []).slice(0, exports.LIMITES.passos).map((x, i) => ({
                 id: idDe(x === null || x === void 0 ? void 0 : x.id, `passo-${i + 1}`, up), titulo: linha(x === null || x === void 0 ? void 0 : x.titulo, 80) || `Passo ${i + 1}`, agente: String((x === null || x === void 0 ? void 0 : x.agente) || 'redator'),
                 instrucao: texto(x === null || x === void 0 ? void 0 : x.instrucao, 3000), buscar: linha(x === null || x === void 0 ? void 0 : x.buscar, 300), paralelo: i > 0 && (x === null || x === void 0 ? void 0 : x.paralelo) === true,
+                se: condicaoDe(x === null || x === void 0 ? void 0 : x.se, i),
             })),
         };
     });
@@ -133,6 +144,17 @@ function persoLimpa(pedido, modelos) {
             if (!passo.instrucao)
                 throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: escreva a instrução do passo.`);
         }
+        // C3: a condição só pode olhar um passo que já terminou (antes, e fora do grupo que roda junto).
+        const grupos = gruposDePassos(x.passos);
+        grupos.forEach((g, gi) => g.forEach((passo) => {
+            if (passo.se.tipo === 'sempre')
+                return;
+            const antes = grupos.slice(0, gi).flat().map((y) => y.id);
+            if (!antes.includes(passo.se.passo))
+                throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: a condição tem de olhar um passo anterior (que não rode junto com este).`);
+            if ((passo.se.tipo === 'contem' || passo.se.tipo === 'nao_contem') && !passo.se.texto)
+                throw new InvalidoPerso(`Pipeline "${x.nome}", ${passo.titulo}: diga o texto da condição.`);
+        }));
     }
     for (const f of p.perfis) {
         nomeOk('Perfil', f.nome);
@@ -157,6 +179,24 @@ function resolverPerfil(p, perfilId) {
         pipelines: ativos(p.pipelines, f === null || f === void 0 ? void 0 : f.pipelines),
         ferramentas: f ? f.ferramentas : [...exports.FERRAMENTAS],
     };
+}
+function condicaoDe(v, i) {
+    const tipo = i > 0 && exports.TIPOS_CONDICAO.includes(v === null || v === void 0 ? void 0 : v.tipo) ? v.tipo : 'sempre';
+    return tipo === 'sempre' ? { tipo, passo: '', texto: '' } : { tipo, passo: String((v === null || v === void 0 ? void 0 : v.passo) || '').slice(0, 48), texto: tipo === 'confianca_baixa' ? '' : linha(v === null || v === void 0 ? void 0 : v.texto, 100) };
+}
+const normal = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** C3: se o passo roda, conforme a saída do passo que a condição olha (passo pulado conta como saída vazia). */
+function passoRoda(ps, saidas) {
+    const se = ps.se || { tipo: 'sempre' };
+    if (se.tipo === 'sempre')
+        return { roda: true, motivo: '' };
+    const saida = saidas[se.passo] || '';
+    if (se.tipo === 'confianca_baixa') {
+        const c = (0, labAssistente_1.lerNotaAgente)(saida).confianca;
+        return { roda: c === 'baixa', motivo: `o passo ${se.passo} veio com confiança ${c === 'baixa' ? 'baixa' : c === 'media' ? 'média' : c || 'não informada'}` };
+    }
+    const tem = normal(saida).includes(normal(se.texto));
+    return { roda: se.tipo === 'contem' ? tem : !tem, motivo: `a saída do passo ${se.passo} ${tem ? 'tem' : 'não tem'} "${se.texto}"` };
 }
 /** Grupos de passos: um passo marcado "junto com o anterior" roda em paralelo com ele. */
 function gruposDePassos(passos) {

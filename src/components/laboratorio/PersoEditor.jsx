@@ -17,7 +17,7 @@ const TIPOS = {
     perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false }) },
     agentes: { nome: 'Agente', plural: 'Agentes', icone: Bot, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelos: [], ferramentas: [], skills: [], ativo: true }) },
     skills: { nome: 'Skill', plural: 'Skills', icone: BookOpenCheck, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelo_saida: '', referencias: [], ativo: true }) },
-    pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },
+    pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', revisar: false, passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },
 };
 
 const Marcar = ({ itens, valor, mudar, rotulo }) => (
@@ -40,6 +40,9 @@ const Marcar = ({ itens, valor, mudar, rotulo }) => (
  * da plataforma (sem modelos nem documentos, que são de cada órgão). Edita em memória: quem
  * usa salva tudo de uma vez.
  */
+/** C3: condições de passo (mesmas de NOME_CONDICAO no servidor). */
+const CONDICOES = { sempre: 'Sempre roda', contem: 'Só se a saída do passo tiver o texto', nao_contem: 'Só se a saída do passo não tiver o texto', confianca_baixa: 'Só se o passo vier com confiança baixa' };
+
 export default function PersoEditor({ perso, mudar, modelos = null, ferramentas = [], buscarDocs = null, nomesDocs = {}, gerar = null, baixarSkill = null }) {
     const [aberto, setAberto] = useState(null); // { tipo, i (índice ou -1), v }
     // A8: proposta do gerador de instruções, mostrada para revisão antes de entrar no formulário.
@@ -208,7 +211,11 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                             {aberto.tipo === 'pipelines' && (
                                 <fieldset className="space-y-3">
                                     <legend className={ROT}>Passos (até 8)</legend>
-                                    <p className={AJUDA}>Use {'{entrada}'} para o pedido da pessoa e {'{passo:ID}'} para a saída de um passo anterior. "Junto com o anterior" roda os dois ao mesmo tempo.</p>
+                                    <p className={AJUDA}>Use {'{entrada}'} para o pedido da pessoa e {'{passo:ID}'} para a saída de um passo anterior. "Junto com o anterior" roda os dois ao mesmo tempo. A condição faz o passo rodar só conforme a saída de um passo anterior (sem custo para decidir).</p>
+                                    <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
+                                        <Checkbox id="pipeline-revisar" className="mt-0.5" checked={v.revisar === true} onCheckedChange={(x) => set('revisar', x === true)} />
+                                        <span>Revisão final quando rodado direto <span className={`block ${AJUDA}`}>Confere as citações e passa pelo crítico; abaixo da nota mínima, o redator reescreve uma vez. Custa mais chamadas.</span></span>
+                                    </label>
                                     <ol className="space-y-3">{v.passos.map((p, i) => (
                                         <li key={i} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                                             <div className="flex flex-wrap items-center gap-2">
@@ -226,6 +233,26 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                                 <Input className="h-8 flex-1" aria-label={`Busca no acervo do passo ${i + 1}`} value={p.buscar} maxLength={300} placeholder="Busca no acervo antes do passo (opcional), ex.: {entrada}" onChange={(e) => passo(i, 'buscar', e.target.value)} />
                                                 {i > 0 && <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200"><Checkbox checked={p.paralelo} onCheckedChange={(x) => passo(i, 'paralelo', x === true)} /> Junto com o anterior</label>}
                                             </div>
+                                            {i > 0 && (() => {
+                                                const se = p.se || { tipo: 'sempre', passo: '', texto: '' };
+                                                const anteriores = v.passos.slice(0, i).map((x, n) => ({ id: x.id || `passo-${n + 1}`, titulo: x.titulo }));
+                                                return (
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <select aria-label={`Condição do passo ${i + 1}`} className={`${SEL} h-8`} value={se.tipo}
+                                                            onChange={(e) => passo(i, 'se', { tipo: e.target.value, passo: se.passo || anteriores.at(-1).id, texto: se.texto || '' })}>
+                                                            {Object.entries(CONDICOES).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+                                                        </select>
+                                                        {se.tipo !== 'sempre' && (
+                                                            <select aria-label={`Passo que a condição do passo ${i + 1} olha`} className={`${SEL} h-8 w-48`} value={se.passo} onChange={(e) => passo(i, 'se', { ...se, passo: e.target.value })}>
+                                                                {anteriores.map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
+                                                            </select>
+                                                        )}
+                                                        {(se.tipo === 'contem' || se.tipo === 'nao_contem') && (
+                                                            <Input className="h-8 w-56" aria-label={`Texto da condição do passo ${i + 1}`} value={se.texto} maxLength={100} placeholder="ex.: contrato" onChange={(e) => passo(i, 'se', { ...se, texto: e.target.value })} />
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                         </li>
                                     ))}</ol>
                                     {v.passos.length < 8 && <Button size="sm" variant="outline" className="gap-1" onClick={() => set('passos', [...v.passos, { titulo: `Passo ${v.passos.length + 1}`, agente: 'redator', instrucao: '', buscar: '', paralelo: false }])}><Plus className="h-4 w-4" aria-hidden /> Passo</Button>}

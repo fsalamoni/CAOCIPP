@@ -25,6 +25,8 @@ test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgã
         }
     }
     assert.ok(b.skills.every((s) => s.referencias.length === 0));
+    for (const x of b.pipelines) assert.equal(x.passos.at(-1).agente, 'redator', `${x.nome}: a saída é a peça do redator`);
+    assert.equal(b.pipelines.find((x) => x.id === 'sigo-pip-contrato').passos.find((p) => p.id === 'complemento').se.tipo, 'confianca_baixa');
 });
 
 test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órgão já tinha', () => {
@@ -39,7 +41,7 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     assert.ok(kit.skills.some((s) => s.id === 'sigo-checklist-contrato'), 'skill do agente vem junto');
     assert.ok(kit.pipelines.some((x) => x.id === 'sigo-pip-contrato'));
     const doPipe = BS.escolherDaBiblioteca(bib, { pipelines: ['sigo-pip-cidadao'] });
-    assert.deepEqual(doPipe.agentes.map((a) => a.id).sort(), ['sigo-lgpd', 'sigo-linguagem'], 'agentes do pipeline (redator é padrão)');
+    assert.deepEqual(doPipe.agentes.map((a) => a.id).sort(), ['sigo-lgpd'], 'agentes do pipeline (redator é padrão)');
     assert.ok(doPipe.skills.some((s) => s.id === 'sigo-anonimizar'));
 
     // Órgão com item próprio e sem perfis: o perfil "Tudo do órgão" entra como padrão e mantém o que já valia.
@@ -76,4 +78,25 @@ test('C2: nota no contrato, resumo para o orquestrador e passos sem repetição'
     const saidas = { pesquisa: 'P', fatos: 'F', direito: 'D' };
     assert.equal(P.anterioresNaoUsados('Use {passo:fatos} e {passo:direito}', saidas), 'SAÍDA DO PASSO pesquisa:\nP');
     assert.equal(P.anterioresNaoUsados('Revise', { a: '1' }), 'SAÍDA DO PASSO a:\n1', 'sem {passo:} anexa tudo, como antes');
+});
+
+test('C3: condição do passo e revisão final na validação', () => {
+    const passo = (id, extra = {}) => ({ id, titulo: id, agente: 'redator', instrucao: 'faça', ...extra });
+    const pl = (passos, revisar) => ({ pipelines: [{ nome: 'P', descricao: 'd', revisar, passos }] });
+    const ok = P.persoLimpa(pl([passo('a'), passo('b', { se: { tipo: 'contem', passo: 'a', texto: 'Contrato' } })], true), null);
+    assert.equal(ok.pipelines[0].revisar, true);
+    assert.deepEqual(ok.pipelines[0].passos[1].se, { tipo: 'contem', passo: 'a', texto: 'Contrato' });
+    assert.deepEqual(ok.pipelines[0].passos[0].se, { tipo: 'sempre', passo: '', texto: '' });
+    assert.equal(P.persoDe(pl([passo('a', { se: { tipo: 'contem', passo: 'x', texto: 'y' } })])).pipelines[0].passos[0].se.tipo, 'sempre', 'o 1º passo sempre roda');
+    assert.throws(() => P.persoLimpa(pl([passo('a'), passo('b', { paralelo: true, se: { tipo: 'contem', passo: 'a', texto: 'x' } })]), null), /passo anterior/);
+    assert.throws(() => P.persoLimpa(pl([passo('a'), passo('b', { se: { tipo: 'contem', passo: 'a' } })]), null), /texto da condição/);
+    assert.throws(() => P.persoLimpa(pl([passo('a'), passo('b', { se: { tipo: 'confianca_baixa', passo: 'c' } })]), null), /passo anterior/);
+    const b = ok.pipelines[0].passos[1];
+    assert.equal(P.passoRoda(b, { a: 'O CONTRATO nº 5' }).roda, true, 'sem diferença de maiúsculas');
+    assert.equal(P.passoRoda(b, { a: 'nada' }).roda, false);
+    assert.equal(P.passoRoda({ ...b, se: { tipo: 'nao_contem', passo: 'a', texto: 'contrato' } }, { a: '' }).roda, true, 'passo pulado conta como vazio');
+    const cb = { ...b, se: { tipo: 'confianca_baixa', passo: 'a', texto: '' } };
+    assert.equal(P.passoRoda(cb, { a: 'ACHADOS:\n- x\nCONFIANÇA: baixa' }).roda, true);
+    assert.equal(P.passoRoda(cb, { a: 'CONFIANÇA: alta' }).roda, false);
+    assert.match(P.passoRoda(cb, { a: 'CONFIANÇA: média' }).motivo, /confiança média/);
 });

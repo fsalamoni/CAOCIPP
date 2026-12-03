@@ -515,10 +515,24 @@ async function executarTurno(db, convId, turnoId, ate) {
                     await ev('aviso', 'O tempo do turno está acabando: parei o pipeline nos passos feitos.');
                     break;
                 }
-                for (const ps of grupo)
+                // C3: passo com condição pula sem custo quando a saída do passo anterior não a atende.
+                const rodam = [];
+                for (const ps of grupo) {
+                    const c = P.passoRoda(ps, saidas);
+                    if (c.roda) {
+                        rodam.push(ps);
+                        if (c.motivo)
+                            await ev('pipeline', `Passo «${ps.titulo}»: roda, porque ${c.motivo}.`);
+                    }
+                    else {
+                        saidas[ps.id] = '';
+                        await ev('pipeline', `Passo «${ps.titulo}» pulado: ${c.motivo}.`);
+                    }
+                }
+                for (const ps of rodam)
                     if (ps.buscar)
                         await buscar(P.preencher(ps.buscar, entrada, saidas).slice(0, 300), `Pipeline ${pl.nome}, ${ps.titulo}`);
-                const feitos = await Promise.all(grupo.map(async (ps) => {
+                const feitos = await Promise.all(rodam.map(async (ps) => {
                     const anteriores = P.anterioresNaoUsados(ps.instrucao, saidas);
                     const instr = `PASSO DO PIPELINE «${ps.titulo}»: ${P.preencher(ps.instrucao, entrada, saidas)}${anteriores ? `\n\n${anteriores}` : ''}`;
                     const ag = perso.agentes.find((x) => x.id === ps.agente);
@@ -533,7 +547,8 @@ async function executarTurno(db, convId, turnoId, ate) {
                 }));
                 for (const [id, t] of feitos) {
                     saidas[id] = t;
-                    ultima = t;
+                    if (t)
+                        ultima = t;
                 }
             }
             return ultima;
@@ -730,7 +745,24 @@ async function executarTurno(db, convId, turnoId, ate) {
         const comPerso = R.agentes.length + R.skills.length + R.pipelines.length > 0;
         if (R.perfil)
             await ev('entendimento', `Perfil: ${R.perfil.nome}.`);
-        // Pipeline escolhido pela pessoa: roda a receita direto, sem orquestrador nem redator.
+        // ---- B1: conferência das citações frase a frase (regras sem custo; verificador de IA se o órgão ligou e `comIA`).
+        const conferirTexto = async (r, comIA) => {
+            if (cfg.conferencia === 'desligada')
+                return null;
+            const textosFontes = Object.fromEntries(fontes.map((f) => [f.n, leituras[String(f.n)] || f.trecho]));
+            const afs = CF.afirmacoes(r);
+            const regras = CF.conferirRegras(afs, textosFontes, fontes.length);
+            let ia = null;
+            if (cfg.conferencia === 'ia' && afs.length && comIA) {
+                ia = CF.lerVerificador(await chamar('critico', CF.SISTEMA_VERIFICADOR, [{ role: 'user', content: CF.pedidoVerificador(afs, A.blocoFontes(fontes, leituras, [])) }], 1200, true), afs);
+                if (!ia)
+                    await ev('aviso', 'O verificador de citações não respondeu de forma legível; ficou só a conferência por regras.');
+            }
+            const c = CF.juntar(cfg.conferencia, afs.length, regras, ia);
+            await ev('conferencia', CF.resumoConferencia(c));
+            return c;
+        };
+        // Pipeline escolhido pela pessoa: roda a receita direto, sem orquestrador nem redator (C3: com revisão final, se ligada).
         if (turno.pipeline) {
             const pl = R.pipelines.find((x) => x.id === turno.pipeline);
             if (!pl) {
@@ -738,16 +770,38 @@ async function executarTurno(db, convId, turnoId, ate) {
                 await ev('erro', m);
                 return await fechar('erro', { erro: m });
             }
-            const resposta = await rodarPipeline(pl, perguntaComTela);
+            let resposta = await rodarPipeline(pl, perguntaComTela);
             if (await parou()) {
                 await ev('parado', 'Parado por você.');
                 return await fechar('parado', { fontes });
             }
             if (!resposta)
                 throw new ia_1.ErroIA('O pipeline não produziu saída.', false);
+            // C3: revisão final do pipeline rodado direto — conferência das citações (como o órgão configurou) e crítico;
+            // abaixo da nota mínima ou com citação a conferir, o redator reescreve uma vez.
+            let conferenciaP = null;
+            if (pl.revisar && !(await parou())) {
+                await ev('critica', `Revisão final do pipeline ${pl.nome}.`);
+                conferenciaP = await conferirTexto(resposta, true);
+                const baseP = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos)}`;
+                const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${baseP}\n\nRESPOSTA:\n${resposta}` }], 600, true));
+                if (!nota)
+                    await ev('aviso', 'O crítico não deu uma nota legível; mantive a saída do pipeline.');
+                else
+                    await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
+                const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferenciaP)}`] : [])];
+                if ((nota && nota.nota < cfg.nota_minima) || (conferenciaP === null || conferenciaP === void 0 ? void 0 : conferenciaP.problemas.length)) {
+                    const nova = (await chamar('redator', [A.sistemaRedator(cfg.identidade), blocoMem].filter(Boolean).join('\n\n'), [{ role: 'user', content: `${baseP}\n\nRASCUNHO DO PIPELINE:\n${resposta}\n\nREESCREVA mantendo a estrutura e corrigindo: ${motivos.join('; ') || 'fidelidade às fontes'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".` }], esf.max_tokens)).trim();
+                    if (nova) {
+                        resposta = nova;
+                        await ev('critica', 'Saída do pipeline reescrita com as observações da revisão.');
+                        conferenciaP = await conferirTexto(resposta, true);
+                    }
+                }
+            }
             const usadasP = new Set(A.citacoesUsadas(resposta, fontes.length));
             await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadasP.size}.`);
-            return await fechar('concluido', { resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadasP.has(f.n) }))), plano });
+            return await fechar('concluido', Object.assign({ resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadasP.has(f.n) }))), plano }, (conferenciaP ? { conferencia: conferenciaP } : {})));
         }
         // A7: o orquestrador classifica o pedido ao finalizar (só quando há redator de pedidos simples).
         const roteador = cfg.modelos.simples.length > 0;
@@ -927,23 +981,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         await gravando;
         if (!resposta)
             throw new ia_1.ErroIA('O modelo devolveu uma resposta vazia.', false);
-        // ---- B1: conferência das citações frase a frase (regras sem custo; verificador de IA se o órgão ligou).
-        const textosFontes = Object.fromEntries(fontes.map((f) => [f.n, leituras[String(f.n)] || f.trecho]));
-        const conferir = async (r) => {
-            if (cfg.conferencia === 'desligada')
-                return null;
-            const afs = CF.afirmacoes(r);
-            const regras = CF.conferirRegras(afs, textosFontes, fontes.length);
-            let ia = null;
-            if (cfg.conferencia === 'ia' && afs.length && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta)) {
-                ia = CF.lerVerificador(await chamar('critico', CF.SISTEMA_VERIFICADOR, [{ role: 'user', content: CF.pedidoVerificador(afs, A.blocoFontes(fontes, leituras, [])) }], 1200, true), afs);
-                if (!ia)
-                    await ev('aviso', 'O verificador de citações não respondeu de forma legível; ficou só a conferência por regras.');
-            }
-            const c = CF.juntar(cfg.conferencia, afs.length, regras, ia);
-            await ev('conferencia', CF.resumoConferencia(c));
-            return c;
-        };
+        // ---- B1: conferência das citações (o verificador de IA não roda de novo sobre resposta vinda do cache).
+        const conferir = (r) => conferirTexto(r, !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta));
         let conferencia = await conferir(resposta);
         // ---- Crítico (B1: com crítico ligado, frases não confirmadas também levam à reescrita)
         if (esf.critico && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta) && !(await parou())) {

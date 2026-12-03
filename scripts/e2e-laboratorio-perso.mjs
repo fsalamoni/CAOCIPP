@@ -81,10 +81,12 @@ assert.deepEqual([r0.biblioteca.agentes[0].modelos, r0.biblioteca.skills[0].refe
 const perso = {
     agentes: [{ id: 'analista', nome: 'Analista de Contratos', descricao: 'Contratos e licitações', instrucoes: 'Aponte riscos nos contratos.', modelos: [M], ferramentas: ['acervo_buscar'], skills: [] }],
     skills: [{ id: 'ementa', nome: 'Ementa CAO', descricao: 'Ao ementar', instrucoes: 'Escreva a ementa no padrão.', modelo_saida: 'EMENTA: ...', referencias: [idModelo] }],
-    pipelines: [{ id: 'resumo', nome: 'Resumo de contrato', descricao: 'Linha do tempo, riscos e resumo', passos: [
+    pipelines: [{ id: 'resumo', nome: 'Resumo de contrato', descricao: 'Linha do tempo, riscos e resumo', revisar: true, passos: [
         { titulo: 'Fatos', agente: 'pesquisador', instrucao: 'Liste os fatos de {entrada}', buscar: '{entrada}' },
         { titulo: 'Riscos', agente: 'analista', instrucao: 'Riscos de {entrada}', paralelo: true },
         { titulo: 'Resumo', agente: 'redator', instrucao: 'Resuma com {passo:passo-1} e {passo:passo-2}' },
+        // C3: passo que só roda se a saída dos fatos tiver um texto que não aparece: pula, sem custo.
+        { titulo: 'Extra', agente: 'redator', instrucao: 'Complete {passo:passo-3}', se: { tipo: 'contem', passo: 'passo-1', texto: 'texto-que-nao-aparece' } },
     ] }],
     perfis: [
         { id: 'completo', nome: 'Completo', agentes: ['analista'], skills: ['ementa'], pipelines: ['resumo'], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: true },
@@ -122,6 +124,13 @@ assert.match(r.t.resposta, /Segundo o acervo/);
 assert.ok(!r.ev.some((x) => x.tipo === 'chamada' && /Orquestrador/.test(x.texto)), 'sem orquestrador');
 assert.ok(r.ev.some((x) => x.tipo === 'agente' && /Agente Analista de Contratos/.test(x.texto)));
 assert.ok(r.ev.some((x) => x.tipo === 'busca' && /Pipeline Resumo de contrato, Fatos/.test(x.texto)));
+// C3: passo com condição não atendida é pulado; a revisão final confere e passa pelo crítico.
+assert.ok(r.ev.some((x) => x.tipo === 'pipeline' && /Passo «Extra» pulado: a saída do passo passo-1 não tem "texto-que-nao-aparece"/.test(x.texto)));
+assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Revisão final do pipeline Resumo de contrato/.test(x.texto)));
+assert.ok(r.ev.some((x) => x.tipo === 'critica' && /Crítico: nota/.test(x.texto)));
+await como('admin@teste.dev');
+await recusa(cv('perso_salvar', { perso: { ...perso, pipelines: [{ ...perso.pipelines[0], passos: [perso.pipelines[0].passos[0], { ...perso.pipelines[0].passos[1], se: { tipo: 'contem', passo: 'passo-1', texto: 'x' } }] }] } }), /passo anterior/);
+await como('usa@teste.dev');
 
 // 5) Perfil sem ferramentas: nenhuma busca; pipeline de outro perfil recusado.
 r = await perguntar('qualquer coisa', { perfil: 'enxuto', esforco: 'pesquisa' });
@@ -262,6 +271,11 @@ try {
     await page.getByRole('tab', { name: /^Pipelines \(/ }).click();
     await page.getByRole('button', { name: 'Editar Resumo de contrato', exact: true }).first().click();
     await page.getByLabel('Agente do passo 2').waitFor();
+    // C3: condição do passo e revisão final aparecem no editor.
+    assert.equal(await page.getByLabel('Condição do passo 4', { exact: true }).inputValue(), 'contem');
+    assert.equal(await page.getByLabel('Texto da condição do passo 4').inputValue(), 'texto-que-nao-aparece');
+    assert.equal(await page.locator('#pipeline-revisar').getAttribute('data-state'), 'checked');
+    await page.getByLabel('Condição do passo 4', { exact: true }).scrollIntoViewIfNeeded();
     await foto(page, 'pipeline');
     await page.keyboard.press('Escape');
 

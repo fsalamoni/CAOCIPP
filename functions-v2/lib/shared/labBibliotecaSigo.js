@@ -22,10 +22,11 @@ const ag = (id, nome, descricao, instrucoes, skills = []) => ({
 const sk = (id, nome, descricao, instrucoes, modelo_saida = '') => ({
     id: exports.PREFIXO_SIGO + id, nome, descricao, instrucoes: instrucoes.trim(), modelo_saida: modelo_saida.trim(), referencias: [], ativo: true,
 });
-const pip = (id, nome, descricao, passos) => ({
-    id: exports.PREFIXO_SIGO + id, nome, descricao, ativo: true,
-    passos: passos.map(([pid, titulo, agente, instrucao, paralelo]) => ({
-        id: pid, titulo, agente: ['redator', 'pesquisador'].includes(agente) ? agente : exports.PREFIXO_SIGO + agente, instrucao, buscar: '', paralelo: paralelo === true,
+/** O último passo é sempre do redator (a saída do pipeline é a peça, não uma nota de agente); `revisar` liga a revisão final (C3). */
+const pip = (id, nome, descricao, revisar, passos) => ({
+    id: exports.PREFIXO_SIGO + id, nome, descricao, ativo: true, revisar,
+    passos: passos.map(([pid, titulo, agente, instrucao, paralelo, se]) => ({
+        id: pid, titulo, agente: ['redator', 'pesquisador'].includes(agente) ? agente : exports.PREFIXO_SIGO + agente, instrucao, buscar: '', paralelo: paralelo === true, se,
     })),
 });
 const perfil = (id, nome, descricao, agentes, skills, pipelines) => ({
@@ -238,38 +239,38 @@ Agradeça o contato; diga o que foi feito com a manifestação (registrada, enca
 ];
 // ---------------------------------------------------------------- pipelines
 const PIPELINES = [
-    pip('pip-parecer', 'Parecer completo', 'Caso que pede parecer fundamentado: pesquisa, fatos e direito em paralelo, minuta e revisão.', [
+    pip('pip-parecer', 'Parecer completo', 'Caso que pede parecer fundamentado: pesquisa, fatos e direito em paralelo, minuta e revisão final.', true, [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna as fontes do acervo sobre: {entrada}'],
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos do caso: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
         ['direito', 'Fundamentação', 'juridico', 'Monte a fundamentação para: {entrada}\n\nPesquisa:\n{passo:pesquisa}', true],
         ['minuta', 'Minuta', 'redator', 'Redija o parecer (estrutura: ementa, relatório, fundamentação, conclusão) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamentação:\n{passo:direito}'],
-        ['revisao', 'Revisão', 'revisor', 'Revise a minuta e devolva a lista de correções:\n{passo:minuta}'],
     ]),
-    pip('pip-contrato', 'Análise de contratação', 'Contrato, licitação, dispensa ou aditivo a analisar: achados por gravidade, prazos e relatório.', [
+    pip('pip-contrato', 'Análise de contratação', 'Contrato, licitação, dispensa ou aditivo a analisar: achados por gravidade, prazos e relatório; pesquisa de novo se a análise vier com confiança baixa.', true, [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna os documentos da contratação: {entrada}'],
         ['analise', 'Análise da contratação', 'contratos', 'Analise a contratação: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
         ['prazos', 'Prazos', 'prazos', 'Levante prazos contratuais, de vigência e de resposta: {entrada}\n\nPesquisa:\n{passo:pesquisa}', true],
-        ['relatorio', 'Relatório', 'redator', 'Redija relatório de análise com resumo executivo, achados por gravidade, prazos e providências para: {entrada}\n\nAnálise:\n{passo:analise}\n\nPrazos:\n{passo:prazos}'],
+        ['complemento', 'Pesquisa complementar', 'pesquisador', 'Procure no acervo o que a análise apontou como lacuna:\n{passo:analise}', false, { tipo: 'confianca_baixa', passo: 'analise' }],
+        ['relatorio', 'Relatório', 'redator', 'Redija relatório de análise com resumo executivo, achados por gravidade, prazos e providências para: {entrada}\n\nAnálise:\n{passo:analise}\n\nPrazos:\n{passo:prazos}\n\nPesquisa complementar (se houver):\n{passo:complemento}'],
     ]),
-    pip('pip-parceria', 'Análise de parceria ou convênio', 'Parceria ou convênio a analisar: checklist, achados e providências.', [
+    pip('pip-parceria', 'Análise de parceria ou convênio', 'Parceria ou convênio a analisar: checklist, achados e providências.', true, [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna os documentos da parceria ou convênio: {entrada}'],
         ['analise', 'Análise', 'parcerias', 'Analise: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
         ['relatorio', 'Relatório', 'redator', 'Redija relatório com resumo, achados e providências para: {entrada}\n\nAnálise:\n{passo:analise}'],
     ]),
-    pip('pip-inquerito', 'Instauração de inquérito civil', 'Notícia ou representação que pode justificar inquérito civil: fatos, fundamento e portaria.', [
+    pip('pip-inquerito', 'Instauração de inquérito civil', 'Notícia ou representação que pode justificar inquérito civil: fatos, fundamento e portaria.', true, [
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos da notícia ou representação: {entrada}'],
         ['direito', 'Fundamento', 'juridico', 'Avalie a atribuição do Ministério Público e o fundamento para apurar: {entrada}\n\nFatos:\n{passo:fatos}'],
         ['portaria', 'Portaria', 'redator', 'Redija a portaria de instauração (objeto delimitado e diligências iniciais) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamento:\n{passo:direito}'],
     ]),
-    pip('pip-improbidade', 'Improbidade e ANPC', 'Caso de possível improbidade: fatos, matriz por pessoa, viabilidade de acordo e encaminhamento.', [
+    pip('pip-improbidade', 'Improbidade e ANPC', 'Caso de possível improbidade: fatos, matriz por pessoa, viabilidade de acordo e encaminhamento.', true, [
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos e as condutas: {entrada}'],
         ['analise', 'Análise', 'improbidade', 'Analise improbidade e a viabilidade de ANPC: {entrada}\n\nFatos:\n{passo:fatos}'],
         ['peca', 'Encaminhamento', 'redator', 'Redija a manifestação com a matriz por pessoa, a conclusão sobre o acordo e as diligências: {entrada}\n\nAnálise:\n{passo:analise}'],
     ]),
-    pip('pip-cidadao', 'Resposta ao cidadão', 'Manifestação de cidadão a responder: resposta clara, revisão de dados pessoais e linguagem simples.', [
-        ['resposta', 'Resposta', 'redator', 'Redija a resposta ao cidadão (cortesia, o que foi feito, o que a pessoa pode fazer) para: {entrada}'],
-        ['dados', 'Proteção de dados', 'lgpd', 'Confira os dados pessoais na resposta e proponha a versão minimizada:\n{passo:resposta}'],
-        ['simples', 'Linguagem simples', 'linguagem', 'Reescreva em linguagem simples a versão minimizada:\n{passo:dados}'],
+    pip('pip-cidadao', 'Resposta ao cidadão', 'Manifestação de cidadão a responder: rascunho, conferência de dados pessoais e versão final em linguagem simples.', false, [
+        ['rascunho', 'Rascunho', 'redator', 'Redija a resposta ao cidadão (cortesia, o que foi feito, o que a pessoa pode fazer) para: {entrada}'],
+        ['dados', 'Proteção de dados', 'lgpd', 'Confira os dados pessoais neste rascunho e diga o que tirar ou anonimizar:\n{passo:rascunho}'],
+        ['final', 'Versão final', 'redator', 'Reescreva o rascunho em linguagem simples (frases curtas, voz ativa, sem jargão), aplicando o que a conferência de dados pediu.\n\nRascunho:\n{passo:rascunho}\n\nConferência de dados:\n{passo:dados}'],
     ]),
 ];
 // ---------------------------------------------------------------- perfis (cada um é um kit)
