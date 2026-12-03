@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento A7: roteador de modelos e cache de respostas
+- Novo papel *Redator de pedidos simples*: escolhido, o orquestrador classifica cada pedido e os simples vão a esse modelo
+  (mais barato), com o redator principal de reserva e na reescrita do crítico.
+- *Reaproveitar a resposta de um pedido repetido* (desligado por padrão): a mesma pessoa, com o mesmo pedido e as mesmas
+  fontes, recebe a resposta guardada por até 24 horas, sem chamar o redator. Nunca entre pessoas.
+- Os dados do Laboratório apagados com o órgão passam a incluir lotes (A5) e respostas guardadas.
+- Docs: `LABORATORIO.md` 6.10 e tabela de dados. Testes: `labAssistente.test.js` e `e2e-laboratorio-assistente.mjs`.
+
 ### 03/12/2026 — Laboratório, aprimoramento A6: conversas longas e memória com sugestões
 - Conversas com mais de 10 turnos: os mais antigos viram um resumo (feito pelo modelo do orquestrador) e só os 6 últimos
   vão inteiros à IA. Conversas longas custam menos e não perdem o fio.

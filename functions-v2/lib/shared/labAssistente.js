@@ -21,11 +21,13 @@ exports.conversaEmMarkdown = conversaEmMarkdown;
 class InvalidoAssistente extends Error {
 }
 exports.InvalidoAssistente = InvalidoAssistente;
-exports.PAPEIS = ['orquestrador', 'pesquisador', 'redator', 'critico'];
+/** A7: `simples` é o redator dos pedidos que o orquestrador marca como simples (roteador); vazio, o roteador fica desligado. */
+exports.PAPEIS = ['orquestrador', 'pesquisador', 'redator', 'simples', 'critico'];
 exports.NOME_PAPEL = {
     orquestrador: 'Orquestrador',
     pesquisador: 'Pesquisador do acervo',
     redator: 'Redator',
+    simples: 'Redator de pedidos simples',
     critico: 'Crítico',
 };
 exports.ESFORCOS = ['rapido', 'medio', 'profundo', 'pesquisa'];
@@ -41,7 +43,7 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
         instrucoes: '',
         limites: '',
     },
-    modelos: { orquestrador: [], pesquisador: [], redator: [], critico: [] },
+    modelos: { orquestrador: [], pesquisador: [], redator: [], simples: [], critico: [] },
     esforcos: {
         rapido: { iteracoes: 2, teto_brl: 0.5, critico: false, fontes: 5, max_tokens: 1500 },
         medio: { iteracoes: 4, teto_brl: 1.5, critico: false, fontes: 6, max_tokens: 2500 },
@@ -50,6 +52,7 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     },
     esforco_padrao: 'medio',
     nota_minima: 7,
+    cache_respostas: false,
 });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -92,6 +95,7 @@ function configAssistente(salvo) {
         })),
         esforco_padrao: exports.ESFORCOS.includes(s.esforco_padrao) ? s.esforco_padrao : P.esforco_padrao,
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
+        cache_respostas: s.cache_respostas === true,
     };
 }
 /** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
@@ -188,7 +192,7 @@ function lerAcao(t) {
             const args = o.args && typeof o.args === 'object' && !Array.isArray(o.args) ? o.args : {};
             return /^[a-z_]{3,40}$/.test(ferramenta) ? Object.assign({ acao: o.acao, ferramenta, args }, passo) : null;
         }
-        case 'finalizar': return { acao: 'finalizar' };
+        case 'finalizar': return o.complexidade === 'simples' || o.complexidade === 'complexa' ? { acao: 'finalizar', complexidade: o.complexidade } : { acao: 'finalizar' };
         default: return null;
     }
 }
@@ -211,7 +215,9 @@ function sistemaOrquestrador(a) {
         ((_d = a.ferramentas) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
         a.acoes || '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
-        '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
+        a.roteador
+            ? '{"acao":"finalizar","complexidade":"simples"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta. "complexidade": "simples" para resposta curta e direta (definição, dado pontual, pedido de uma parte só); "complexa" quando exige análise, comparação de várias fontes ou texto elaborado. Na dúvida, "complexa".'
+            : '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
         'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',
     ].filter(Boolean).join('\n');
 }

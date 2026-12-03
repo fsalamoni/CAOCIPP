@@ -4,12 +4,14 @@
 
 export class InvalidoAssistente extends Error {}
 
-export const PAPEIS = ['orquestrador', 'pesquisador', 'redator', 'critico'] as const;
+/** A7: `simples` é o redator dos pedidos que o orquestrador marca como simples (roteador); vazio, o roteador fica desligado. */
+export const PAPEIS = ['orquestrador', 'pesquisador', 'redator', 'simples', 'critico'] as const;
 export type Papel = typeof PAPEIS[number];
 export const NOME_PAPEL: Record<Papel, string> = {
     orquestrador: 'Orquestrador',
     pesquisador: 'Pesquisador do acervo',
     redator: 'Redator',
+    simples: 'Redator de pedidos simples',
     critico: 'Crítico',
 };
 
@@ -42,6 +44,8 @@ export interface ConfigAssistente {
     esforco_padrao: EsforcoId;
     /** Nota de 0 a 10 abaixo da qual o crítico manda reescrever. */
     nota_minima: number;
+    /** A7: a mesma pessoa, com o mesmo pedido e as mesmas fontes, recebe a resposta anterior (até 24 h) sem chamar o redator. */
+    cache_respostas: boolean;
 }
 
 export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
@@ -54,7 +58,7 @@ export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
         instrucoes: '',
         limites: '',
     },
-    modelos: { orquestrador: [], pesquisador: [], redator: [], critico: [] },
+    modelos: { orquestrador: [], pesquisador: [], redator: [], simples: [], critico: [] },
     esforcos: {
         rapido: { iteracoes: 2, teto_brl: 0.5, critico: false, fontes: 5, max_tokens: 1500 },
         medio: { iteracoes: 4, teto_brl: 1.5, critico: false, fontes: 6, max_tokens: 2500 },
@@ -63,6 +67,7 @@ export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
     },
     esforco_padrao: 'medio' as EsforcoId,
     nota_minima: 7,
+    cache_respostas: false,
 }) as ConfigAssistente;
 
 const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
@@ -106,6 +111,7 @@ export function configAssistente(salvo: any): ConfigAssistente {
         })) as Record<EsforcoId, Esforco>,
         esforco_padrao: (ESFORCOS as readonly string[]).includes(s.esforco_padrao) ? s.esforco_padrao : P.esforco_padrao,
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
+        cache_respostas: s.cache_respostas === true,
     };
 }
 
@@ -146,7 +152,7 @@ export type AcaoOrq =
     | { acao: 'rodar_pipeline'; pipeline: string; entrada: string; passo?: number }
     | { acao: 'consultar'; ferramenta: string; args: Record<string, unknown>; passo?: number }
     | { acao: 'propor'; ferramenta: string; args: Record<string, unknown>; passo?: number }
-    | { acao: 'finalizar' };
+    | { acao: 'finalizar'; complexidade?: 'simples' | 'complexa' };
 
 /** Primeiro objeto JSON do texto (com ou sem cerca ```), validado; null se não houver ação reconhecível. */
 export function lerAcao(t: string): AcaoOrq | null {
@@ -189,7 +195,7 @@ export function lerAcao(t: string): AcaoOrq | null {
             const args = o.args && typeof o.args === 'object' && !Array.isArray(o.args) ? o.args : {};
             return /^[a-z_]{3,40}$/.test(ferramenta) ? { acao: o.acao, ferramenta, args, ...passo } : null;
         }
-        case 'finalizar': return { acao: 'finalizar' };
+        case 'finalizar': return o.complexidade === 'simples' || o.complexidade === 'complexa' ? { acao: 'finalizar', complexidade: o.complexidade } : { acao: 'finalizar' };
         default: return null;
     }
 }
@@ -207,6 +213,8 @@ export function sistemaOrquestrador(a: {
     ferramentas?: Array<{ id: string; args: string; descricao: string }>;
     /** Etapa 11: bloco das ações que a pessoa pode comandar (labAcoes.blocoAcoes). */
     acoes?: string;
+    /** A7: há redator de pedidos simples; o orquestrador classifica o pedido ao finalizar. */
+    roteador?: boolean;
 }): string {
     const lista = (l: ItemOrq[]) => l.map((x) => `- ${x.id}: ${x.nome} — ${x.descricao}`).join('\n');
     const ler = a.acervo && a.ler !== false;
@@ -222,7 +230,9 @@ export function sistemaOrquestrador(a: {
         a.ferramentas?.length ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
         a.acoes || '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
-        '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
+        a.roteador
+            ? '{"acao":"finalizar","complexidade":"simples"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta. "complexidade": "simples" para resposta curta e direta (definição, dado pontual, pedido de uma parte só); "complexa" quando exige análise, comparação de várias fontes ou texto elaborado. Na dúvida, "complexa".'
+            : '{"acao":"finalizar"} — quando já há o suficiente (ou nada mais a buscar). O redator escreve a resposta.',
         'Não repita a mesma busca. Prefira poucas buscas bem formuladas. "passo" marca o passo do plano em andamento.',
     ].filter(Boolean).join('\n');
 }

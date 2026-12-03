@@ -375,7 +375,8 @@ async function provedorSimulado(db) {
                                     : ag && pedido.includes('NOTAS: (nenhuma)') ? { acao: 'delegar', agente: ag, tarefa: 'Analise as fontes encontradas.' }
                                         : sk && pedido.includes('SKILLS EM USO: (nenhuma)') ? { acao: 'usar_skill', skill: sk }
                                             : pl && !pedido.includes('Pipeline ') ? { acao: 'rodar_pipeline', pipeline: pl, entrada: 'entrada simulada' }
-                                                : { acao: 'finalizar' };
+                                                // A7: com roteador, "o que é…" é simples; o resto, complexo.
+                                                : Object.assign({ acao: 'finalizar' }, (sistema.includes('"complexidade"') ? { complexidade: /PEDIDO: o que é/i.test(pedido) ? 'simples' : 'complexa' } : {}));
             return responder(JSON.stringify(acao));
         }
         if (sistema.includes('CRÍTICO'))

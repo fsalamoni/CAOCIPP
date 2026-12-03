@@ -73,3 +73,14 @@ test('crítico, citações, fontes e exportação', () => {
     assert.match(md, /Sem resposta: sem orçamento/);
     assert.match(md, /R\$ 0,12/);
 });
+
+test('A7: roteador (complexidade ao finalizar, só com redator de pedidos simples) e cache de respostas na configuração', () => {
+    assert.deepEqual(A.lerAcao('{"acao":"finalizar","complexidade":"simples"}'), { acao: 'finalizar', complexidade: 'simples' });
+    assert.deepEqual(A.lerAcao('{"acao":"finalizar","complexidade":"talvez"}'), { acao: 'finalizar' });
+    assert.match(A.sistemaOrquestrador({ nome: 'Lia', acervo: true, anexos: 0, roteador: true }), /"complexidade"/);
+    assert.doesNotMatch(A.sistemaOrquestrador({ nome: 'Lia', acervo: true, anexos: 0 }), /complexidade/);
+    const c = A.configAssistente({ modelos: { simples: [{ provedor: 'openai', modelo: 'mini' }] }, cache_respostas: true });
+    assert.deepEqual([c.modelos.simples.length, c.cache_respostas], [1, true]);
+    assert.deepEqual([A.configAssistente({}).modelos.simples, A.configAssistente({}).cache_respostas], [[], false]);
+    assert.equal(A.NOME_PAPEL.simples, 'Redator de pedidos simples');
+});
