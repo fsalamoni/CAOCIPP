@@ -112,7 +112,7 @@ export function totais(linhas: LinhaOrgao[]) {
 /** Resumo para o RIPD: texto em Markdown montado a partir da situação real (sem conteúdo de acervo ou conversa). */
 export interface DadosRipd {
     gerado_em: string; situacao: string; inicio_piloto: string | null; disponivel: boolean;
-    orgaos: Array<{ nome: string; ligado: boolean; partes: string[]; provedores: Array<{ nome: string; fonte: string; pais?: string }>; residencia?: string; conectores: string[]; pc: boolean; automacoes: number; retencao_dias: number; restrito: boolean; docs: number; conversas: number }>;
+    orgaos: Array<{ nome: string; ligado: boolean; partes: string[]; provedores: Array<{ nome: string; fonte: string; pais?: string }>; residencia?: string; conformidade?: string; conectores: string[]; pc: boolean; automacoes: number; retencao_dias: number; restrito: boolean; docs: number; conversas: number }>;
     plataforma: { provedores: string[]; irreversiveis: boolean };
 }
 export function ripdMarkdown(d: DadosRipd): string {
@@ -132,10 +132,10 @@ export function ripdMarkdown(d: DadosRipd): string {
     l.push('- **Memória:** fatos do órgão e preferências da pessoa, visíveis e editáveis.');
     l.push('- **Nunca enviados à IA:** e-mails, senhas e chaves, valores do cofre de credenciais, documentos "Não enviar à IA" e registros de sigilo restrito sem a marcação do órgão.', '');
     l.push('## 3. Transferências (provedores e serviços externos) por órgão', '');
-    l.push('| Órgão | Ligado | Partes | Provedores de IA (chave) | Conectores externos | Conector de PC | Ações automáticas | Sigilo restrito à IA | Tratamento no Brasil | Retenção das conversas | Documentos | Conversas |');
-    l.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+    l.push('| Órgão | Ligado | Partes | Provedores de IA (chave) | Conectores externos | Conector de PC | Ações automáticas | Sigilo restrito à IA | Tratamento no Brasil | Conformidade (matriz) | Retenção das conversas | Documentos | Conversas |');
+    l.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const o of d.orgaos) {
-        l.push(`| ${o.nome.replace(/\|/g, '/')} | ${sim(o.ligado)} | ${o.partes.join(', ') || '-'} | ${o.provedores.map((p) => `${p.nome} (${p.fonte}${p.pais ? `; ${p.pais}` : ''})`).join(', ') || '-'} | ${o.conectores.join(', ') || '-'} | ${sim(o.pc)} | ${o.automacoes} | ${sim(o.restrito)} | ${o.residencia || '-'} | ${o.retencao_dias} dias | ${o.docs} | ${o.conversas} |`);
+        l.push(`| ${o.nome.replace(/\|/g, '/')} | ${sim(o.ligado)} | ${o.partes.join(', ') || '-'} | ${o.provedores.map((p) => `${p.nome} (${p.fonte}${p.pais ? `; ${p.pais}` : ''})`).join(', ') || '-'} | ${o.conectores.join(', ') || '-'} | ${sim(o.pc)} | ${o.automacoes} | ${sim(o.restrito)} | ${o.residencia || '-'} | ${o.conformidade || '-'} | ${o.retencao_dias} dias | ${o.docs} | ${o.conversas} |`);
     }
     l.push('');
     l.push('## 4. Retenção', '');
@@ -152,6 +152,7 @@ export function ripdMarkdown(d: DadosRipd): string {
         'Conectores externos só de leitura, desligados por padrão, com travas de rede; Conector de PC só nas pastas autorizadas, com aprovação e desfazer.',
         'Super-admin vê números e situação, nunca o conteúdo do acervo ou das conversas.',
         'Auditoria de configuração, envio, ações, scripts, compartilhamento e exclusão.',
+        'Matriz de conformidade por órgão (OWASP Top 10 para LLM 2025, LGPD, supervisão humana), montada da configuração em vigor, em Governança e no relatório mensal.',
     ]) l.push(`- ${c}`);
     l.push('', '## 6. Pontos a completar pelo encarregado de dados', '');
     l.push('- País de processamento e política de retenção de cada provedor contratado (conferir no contrato ou na página do provedor).');

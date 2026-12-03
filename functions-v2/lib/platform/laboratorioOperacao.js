@@ -11,6 +11,8 @@ const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const labConectores_1 = require("../shared/labConectores");
 const O = require("../shared/labOperacao");
+const G = require("../shared/labGovernanca");
+const governanca_1 = require("../laboratorio/governanca");
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
 /** B3: país de tratamento para o RIPD (sede, declaração do modelo ou do servidor do órgão). */
 const paisDe = (id, noBr) => { var _a; return ((0, labProvedores_1.servidorDoOrgao)(id) ? (noBr ? 'servidor declarado no Brasil' : 'servidor do órgão, país não declarado') : (labProvedores_1.NOME_PAIS[(_a = labProvedores_1.TRATAMENTO[id]) === null || _a === void 0 ? void 0 : _a.pais] || 'depende do modelo')); };
@@ -98,6 +100,8 @@ async function ripd(db) {
                 ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).map((id) => { var _a, _b, _c; return ({ nome: ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id, fonte: 'da plataforma', pais: paisDe(id, (_c = (_b = pc.provedores) === null || _b === void 0 ? void 0 : _b[id]) === null || _c === void 0 ? void 0 : _c.no_brasil) }); }),
             ],
             residencia: labProvedores_1.NOME_RESIDENCIA[(0, labProvedores_1.residenciaDe)((_b = o.cfg.residencia) === null || _b === void 0 ? void 0 : _b.modo)],
+            // B7: resumo da matriz de conformidade do órgão (só dos que têm o módulo ligado).
+            conformidade: lab.ativo ? await (async () => { const r = G.resumoMatriz(G.matrizConformidade(await (0, governanca_1.dadosConformidade)(db, o.id))); return `${r.atende} atende, ${r.parcial} em parte, ${r.nao_atende} não atende`; })() : undefined,
             conectores: labConectores_1.CONECTORES.filter((c) => { var _a, _b; return ((_b = (_a = o.cfg.conectores) === null || _a === void 0 ? void 0 : _a[c]) === null || _b === void 0 ? void 0 : _b.ligado) === true; }).map((c) => labConectores_1.NOME_CONECTOR[c]),
             pc: ((_c = o.cfg.automacao) === null || _c === void 0 ? void 0 : _c.pc_ligado) === true, automacoes: v.automacoes, retencao_dias: O.diasDeConversa(o.cfg.retencao),
             restrito: ((_d = o.cfg.ferramentas) === null || _d === void 0 ? void 0 : _d.restrito) === true, docs: v.docs, conversas: v.conversas,

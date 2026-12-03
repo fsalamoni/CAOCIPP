@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioRelatorioMensal = exports.ACOES_GOV = exports.lerPolitica = exports.COL_RELATORIOS = exports.COL_ACEITES = void 0;
 exports.faltaAceite = faltaAceite;
+exports.dadosConformidade = dadosConformidade;
 exports.gerarRelatorio = gerarRelatorio;
 exports.acoesGovernanca = acoesGovernanca;
 exports.relatoriosDoMes = relatoriosDoMes;
@@ -75,6 +76,37 @@ async function dadosFicha(c) {
         },
     };
 }
+/** B7: dados da matriz de conformidade, lidos da configuração em vigor do órgão. */
+async function dadosConformidade(db, orgId) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    const [labCfg, orgCfg, autos, rodada, pol] = await Promise.all([
+        db.collection('labConfig').doc(orgId).get().then((s) => s.data() || {}), (0, motor_1.lerConfig)(db, orgId),
+        db.collection('labAutomacoes').where('organization_id', '==', orgId).where('ativa', '==', true).select().get(),
+        db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(10).get(),
+        (0, exports.lerPolitica)(db, orgId),
+    ]);
+    const cfg = A.configAssistente(labCfg.assistente);
+    const acoes = L.configAcoesLimpa((_a = labCfg.acoes) === null || _a === void 0 ? void 0 : _a.itens);
+    const AV = require('../shared/labAvaliacao');
+    const QA = require('../shared/labQualidade');
+    const ultima = rodada.docs.map((d) => d.data()).find((d) => d.status === 'concluida' && !d.de_otimizacao);
+    const emUso = [...new Map(A.PAPEIS.flatMap((p) => cfg.modelos[p]).map((m) => [`${m.provedor}/${m.modelo}`, m])).values()];
+    return {
+        conferencia: cfg.conferencia, critico: A.ESFORCOS.some((id) => cfg.esforcos[id].critico) && cfg.modelos.critico.length > 0,
+        orcamento_mensal_brl: ((_b = orgCfg.orcamento) === null || _b === void 0 ? void 0 : _b.mensal_brl) ? Number(orgCfg.orcamento.mensal_brl) : null,
+        residencia: PV.residenciaDe(orgCfg.residencia),
+        fora_do_brasil: emUso.filter((m) => { var _a; return !PV.noBrasil(m.provedor, PV.modeloDoCadastro(m.provedor, m.modelo), (_a = orgCfg.provedores[m.provedor]) === null || _a === void 0 ? void 0 : _a.no_brasil); }).map((m) => { var _a; return `${((_a = PV.PROVEDORES[m.provedor]) === null || _a === void 0 ? void 0 : _a.nome) || m.provedor} / ${m.modelo}`; }),
+        acoes_ligadas: L.ACOES.filter((a) => { var _a; return (_a = acoes[a.id]) === null || _a === void 0 ? void 0 : _a.ligada; }).length,
+        acoes_automaticas: L.ACOES.filter((a) => { var _a; return ((_a = acoes[a.id]) === null || _a === void 0 ? void 0 : _a.ligada) && acoes[a.id].automatico && !a.irreversivel; }).length,
+        automacoes_ativas: autos.size,
+        conectores: K.conectoresProntos(K.configConectores(labCfg.conectores)).length,
+        restrito_ia: ((_c = labCfg.ferramentas) === null || _c === void 0 ? void 0 : _c.restrito) === true,
+        politica_versao: (_d = pol === null || pol === void 0 ? void 0 : pol.versao) !== null && _d !== void 0 ? _d : null,
+        retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
+        avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, dias: Math.floor((Date.now() - (((_f = (_e = ultima.criada_em) === null || _e === void 0 ? void 0 : _e.toMillis) === null || _f === void 0 ? void 0 : _f.call(_e)) || 0)) / 86400000) } : null,
+        qualidade_ligada: QA.configQualidade(labCfg.qualidade).ligada, relatorio_mensal: ((_g = labCfg.governanca) === null || _g === void 0 ? void 0 : _g.relatorio_mensal) === true,
+    };
+}
 /** Monta, guarda e audita o relatório de um mês. */
 async function gerarRelatorio(db, orgId, orgNome, mes, por) {
     var _a, _b, _c, _d, _e;
@@ -127,13 +159,14 @@ async function gerarRelatorio(db, orgId, orgNome, mes, por) {
         acoes, conectores, aceites: aceites.docs.filter((d) => pol && d.data().versao === pol.versao).length, politica_versao: (_e = pol === null || pol === void 0 ? void 0 : pol.versao) !== null && _e !== void 0 ? _e : null,
         avaliacoes: rodadas.docs.map((d) => d.data()).filter((d) => { var _a, _b, _c, _d; return d.status === 'concluida' && ((_b = (_a = d.criada_em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) >= ini && ((_d = (_c = d.criada_em) === null || _c === void 0 ? void 0 : _c.toDate) === null || _d === void 0 ? void 0 : _d.call(_c)) < fim; })
             .map((d) => ({ nome: String(d.nome), nota_media: AV.resumoRodada(d.casos || []).nota_media })),
+        matriz: G.matrizConformidade(await dadosConformidade(db, orgId)),
     };
     const markdown = G.relatorioMarkdown(dados);
     await db.collection(exports.COL_RELATORIOS).doc(`${orgId}_${mes}`).set({ organization_id: orgId, mes, markdown, resumo: { turnos: dados.turnos, pessoas: dados.pessoas, custo_brl: +custo.toFixed(6), erros, uteis: dados.uteis, nao_uteis: dados.nao_uteis }, por: por.nome, em: firestore_1.FieldValue.serverTimestamp() });
     await db.collection('auditLogs').add({ organization_id: orgId, user_id: por.uid, user_name: por.nome, action: 'LABORATORIO_RELATORIO_GERADO', details: { mes }, timestamp: firestore_1.FieldValue.serverTimestamp() });
     return { mes, markdown };
 }
-exports.ACOES_GOV = ['gov_obter', 'gov_salvar', 'gov_ficha', 'gov_relatorio', 'gov_relatorio_ver', 'politica_aceitar'];
+exports.ACOES_GOV = ['gov_obter', 'gov_salvar', 'gov_ficha', 'gov_relatorio', 'gov_relatorio_ver', 'politica_aceitar', 'gov_matriz'];
 async function acoesGovernanca(c, p) {
     const { db, orgId, uid, nome } = c;
     const ref = db.collection('labConfig').doc(orgId);
@@ -184,6 +217,10 @@ async function acoesGovernanca(c, p) {
         if (!mes)
             throw new G.InvalidoGovernanca('Mês inválido (use AAAA-MM).');
         return gerarRelatorio(db, orgId, String(c.org.name || 'Órgão'), mes, { uid, nome });
+    }
+    if (p.action === 'gov_matriz') {
+        const itens = G.matrizConformidade(await dadosConformidade(db, orgId));
+        return { itens, resumo: G.resumoMatriz(itens), markdown: G.matrizMarkdown(String(c.org.name || 'Órgão'), new Date().toISOString(), itens) };
     }
     if (p.action === 'gov_relatorio_ver') {
         const s = await db.collection(exports.COL_RELATORIOS).doc(`${orgId}_${G.mesValido(p.mes) || '-'}`).get();

@@ -82,6 +82,8 @@ export interface DadosRelatorio {
     acoes: Record<string, number>; conectores: Record<string, number>;
     aceites: number; politica_versao: number | null;
     avaliacoes: Array<{ nome: string; nota_media: number | null }>;
+    /** B7: matriz de conformidade do momento em que o relatório foi gerado. */
+    matriz?: ItemConformidade[];
 }
 
 /** Relatório do mês (para o encarregado de dados e o RIPD): uso, custo, qualidade, ações e conectores. Sem conteúdo de conversas. */
@@ -100,5 +102,92 @@ export function relatorioMarkdown(d: DadosRelatorio): string {
         `## Ações nos módulos\n\n${lista(Object.entries(nomesAcao).map(([k, n]) => `${n[0].toUpperCase()}${n.slice(1)}: ${d.acoes[k] || 0}`))}`,
         `## Conectores (fontes de fora)\n\n${lista(Object.entries(d.conectores).map(([k, n]) => `${md(k)}: ${n} uso(s)`), 'nenhum uso')}`,
         `## Política de uso\n\n${d.politica_versao ? `Versão ${d.politica_versao}: ${d.aceites} aceite(s) registrados.` : 'Sem política publicada.'}`,
+        ...(d.matriz ? [`## Conformidade (na data do relatório)\n\n${(() => { const r = resumoMatriz(d.matriz); return `Atende: ${r.atende}; em parte: ${r.parcial}; não atende: ${r.nao_atende}.`; })()}\n\n${lista(d.matriz.filter((x) => x.situacao !== 'atende').map((x) => `${md(x.ref)} (${NOME_SITUACAO_CONF[x.situacao].toLowerCase()}): ${md(x.acao || x.evidencia)}`), 'todos os itens atendidos')}`] : []),
+    ].join('\n\n') + '\n';
+}
+
+// ── B7: matriz de conformidade (montada ao vivo a partir da configuração do órgão) ─────────────────
+
+export type SituacaoConformidade = 'atende' | 'parcial' | 'nao_atende';
+export const NOME_SITUACAO_CONF: Record<SituacaoConformidade, string> = { atende: 'Atende', parcial: 'Atende em parte', nao_atende: 'Não atende' };
+
+export interface DadosConformidade {
+    conferencia: 'desligada' | 'regras' | 'ia';
+    critico: boolean;
+    orcamento_mensal_brl: number | null;
+    residencia: 'livre' | 'sensivel' | 'tudo';
+    fora_do_brasil: string[];
+    acoes_ligadas: number; acoes_automaticas: number; automacoes_ativas: number;
+    conectores: number; restrito_ia: boolean;
+    politica_versao: number | null;
+    retencao_dias: number; memoria_pessoal: boolean;
+    avaliacao: { nome: string; nota_media: number | null; dias: number } | null;
+    qualidade_ligada: boolean; relatorio_mensal: boolean;
+}
+
+export interface ItemConformidade { ref: string; requisito: string; situacao: SituacaoConformidade; evidencia: string; acao: string }
+
+/**
+ * Cada linha liga um requisito de referência (OWASP Top 10 para aplicações com LLM, 2025; LGPD; supervisão humana) ao
+ * que o SIGO faz e ao que o órgão configurou. Controles embutidos (sem opção de desligar) contam como "Atende".
+ * O que depende de ato fora do sistema (aprovar o RIPD, base legal) fica "Atende em parte", com a ação a tomar.
+ */
+export function matrizConformidade(d: DadosConformidade): ItemConformidade[] {
+    const it = (ref: string, requisito: string, situacao: SituacaoConformidade, evidencia: string, acao = ''): ItemConformidade => ({ ref, requisito, situacao, evidencia, acao });
+    const avalVelha = !d.avaliacao || d.avaliacao.dias > 90;
+    return [
+        it('OWASP LLM01', 'Injeção de instruções (prompt injection)', 'atende',
+            'Conteúdo lido (acervo, anexos, conectores) vai ao modelo marcado como dado; texto com cara de ordem gera aviso; com ele, ou com conteúdo de fora, nenhuma ação roda sozinha.'),
+        it('OWASP LLM02', 'Divulgação de informação sensível', d.restrito_ia && d.residencia === 'livre' ? 'parcial' : 'atende',
+            `Sigilo restrito à IA: ${d.restrito_ia ? 'liberado pelo órgão' : 'bloqueado'}. CPF, CNPJ, e-mail e telefone não vão a serviços de fora. O assistente só vê o que a pessoa vê.`,
+            d.restrito_ia && d.residencia === 'livre' ? 'Com sigilo restrito liberado, considere a regra "Documentos restritos e registros com sigilo só no Brasil" (Provedores e chaves).' : ''),
+        it('OWASP LLM06', 'Agência excessiva', d.acoes_automaticas > 0 || d.automacoes_ativas > 0 ? 'parcial' : 'atende',
+            `Ações ligadas: ${d.acoes_ligadas}; sem confirmação: ${d.acoes_automaticas}. Ações automáticas ativas: ${d.automacoes_ativas}. Cada ação exige a atribuição da pessoa e fica no histórico; irreversíveis nunca rodam sozinhas.`,
+            d.acoes_automaticas > 0 || d.automacoes_ativas > 0 ? 'Revise periodicamente as ações sem confirmação e as ações automáticas (responsável, teto e simulação).' : ''),
+        it('OWASP LLM08', 'Fragilidades em vetores e busca', 'atende',
+            'A busca por sentido roda no servidor e confere o acesso de cada documento antes de usá-lo; trechos nunca vão ao navegador.'),
+        it('OWASP LLM09', 'Desinformação (respostas sem apoio nas fontes)', d.conferencia === 'ia' ? 'atende' : d.conferencia === 'regras' ? 'parcial' : 'nao_atende',
+            `Conferência das citações: ${d.conferencia === 'ia' ? 'regras e IA' : d.conferencia === 'regras' ? 'só regras' : 'desligada'}. Crítico em algum nível de esforço: ${d.critico ? 'sim' : 'não'}. Respostas marcam "(sem fonte)".`,
+            d.conferencia === 'ia' ? '' : 'Ligue a conferência das citações com IA (Assistente).'),
+        it('OWASP LLM10', 'Consumo sem limite', d.orcamento_mensal_brl ? 'atende' : 'nao_atende',
+            `Orçamento mensal: ${d.orcamento_mensal_brl ? `R$ ${d.orcamento_mensal_brl.toFixed(2).replace('.', ',')}` : 'não definido'}; teto por resposta em cada nível de esforço; avisos em 50, 80 e 100%.`,
+            d.orcamento_mensal_brl ? '' : 'Defina o orçamento mensal (Orçamento); sem ele não há chamada à IA.'),
+        it('LGPD art. 33', 'Transferência internacional de dados', d.residencia === 'tudo' || !d.fora_do_brasil.length ? 'atende' : d.residencia === 'sensivel' ? 'parcial' : 'nao_atende',
+            `Regra: ${d.residencia === 'tudo' ? 'tudo só no Brasil' : d.residencia === 'sensivel' ? 'restritos e sigilo só no Brasil' : 'sem exigência'}. Modelos em uso fora do Brasil: ${d.fora_do_brasil.join(', ') || 'nenhum'}.`,
+            d.residencia === 'tudo' || !d.fora_do_brasil.length ? '' : 'Registre no RIPD a base para a transferência (art. 33) ou restrinja a regra de tratamento no Brasil.'),
+        it('LGPD art. 6º, III', 'Necessidade (guardar só o necessário)', 'atende',
+            `Conversas guardadas por ${d.retencao_dias} dias; memória pessoal ${d.memoria_pessoal ? 'ligada, só com o que a pessoa aprova, com histórico apagável' : 'desligada'}.`),
+        it('LGPD art. 6º, VI', 'Transparência com quem usa', d.politica_versao ? 'atende' : 'nao_atende',
+            `Política de uso: ${d.politica_versao ? `versão ${d.politica_versao}, com aceite` : 'não publicada'}. Cada resposta mostra as fontes e a trilha.`,
+            d.politica_versao ? '' : 'Publique a política de uso (Governança).'),
+        it('LGPD art. 37', 'Registro das operações', 'atende',
+            'Cada chamada à IA fica registrada (pessoa, finalidade, provedor, modelo, custo), sem o conteúdo; configuração, ações e exclusões ficam na auditoria.'),
+        it('LGPD art. 38', 'Relatório de impacto (RIPD)', 'parcial',
+            'O resumo para o RIPD é gerado pela plataforma a partir da configuração em vigor.',
+            'Aprovar o RIPD com o encarregado de dados e registrar a base legal e a finalidade (fora do sistema).'),
+        it('Supervisão humana', 'Pessoa decide; nada roda sozinho sem configuração', d.automacoes_ativas > 0 ? 'parcial' : 'atende',
+            `Propostas de ação aguardam confirmação; ${d.automacoes_ativas} ação(ões) automática(s) ativa(s), cada uma com pessoa responsável.`,
+            d.automacoes_ativas > 0 ? 'Confira os responsáveis e as execuções das ações automáticas.' : ''),
+        it('Avaliação e monitoramento', 'Medir a qualidade antes e durante o uso', !avalVelha && d.qualidade_ligada ? 'atende' : !avalVelha || d.qualidade_ligada ? 'parcial' : 'nao_atende',
+            `Última avaliação: ${d.avaliacao ? `"${d.avaliacao.nome}", nota ${d.avaliacao.nota_media === null ? '—' : String(d.avaliacao.nota_media).replace('.', ',')}, há ${d.avaliacao.dias} dia(s)` : 'nenhuma'}. Qualidade contínua: ${d.qualidade_ligada ? 'ligada' : 'desligada'}.`,
+            [avalVelha ? 'Rode a avaliação (Avaliação) ao menos a cada 90 dias.' : '', d.qualidade_ligada ? '' : 'Ligue a qualidade contínua (Qualidade).'].filter(Boolean).join(' ')),
+        it('Prestação de contas', 'Relatório periódico de uso', d.relatorio_mensal ? 'atende' : 'parcial',
+            `Relatório mensal automático: ${d.relatorio_mensal ? 'ligado' : 'desligado (gerado sob demanda)'}. Conectores externos ligados: ${d.conectores}.`,
+            d.relatorio_mensal ? '' : 'Ligue o relatório mensal (Governança).'),
+    ];
+}
+
+export function resumoMatriz(itens: ItemConformidade[]) {
+    return { atende: itens.filter((x) => x.situacao === 'atende').length, parcial: itens.filter((x) => x.situacao === 'parcial').length, nao_atende: itens.filter((x) => x.situacao === 'nao_atende').length };
+}
+
+export function matrizMarkdown(orgao: string, gerado_em: string, itens: ItemConformidade[]): string {
+    const r = resumoMatriz(itens);
+    const c = md;
+    return [
+        `# Matriz de conformidade do Laboratório: ${md(orgao)}`,
+        `Gerada em ${gerado_em.slice(0, 10).split('-').reverse().join('/')} a partir da configuração em vigor. Atende: ${r.atende}; em parte: ${r.parcial}; não atende: ${r.nao_atende}.`,
+        'Referências: OWASP Top 10 para aplicações com LLM (2025), LGPD (Lei 13.709/2018) e supervisão humana. É apoio à gestão, não parecer jurídico.',
+        `| Referência | Requisito | Situação | Evidência | O que fazer |\n| --- | --- | --- | --- | --- |\n${itens.map((x) => `| ${c(x.ref)} | ${c(x.requisito)} | ${NOME_SITUACAO_CONF[x.situacao]} | ${c(x.evidencia)} | ${c(x.acao) || '—'} |`).join('\n')}`,
     ].join('\n\n') + '\n';
 }

@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B7: matriz de conformidade
+- Em Governança, matriz ao vivo com 14 requisitos (OWASP Top 10 para aplicações com LLM 2025, LGPD, supervisão humana,
+  avaliação e prestação de contas): situação, o que o sistema mostra e o que fazer. Baixa em Markdown.
+- O relatório mensal ganha a seção de conformidade; o RIPD da plataforma, a coluna com o resumo de cada órgão.
+
 ### 03/12/2026 — Laboratório, aprimoramento B6: cache por sentido
 - Opção (desligada por padrão) para reaproveitar a resposta de uma pergunta parecida da mesma pessoa, até 7 dias,
   com semelhança mínima configurável (85% a 99%).

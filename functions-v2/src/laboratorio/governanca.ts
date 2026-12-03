@@ -76,6 +76,37 @@ async function dadosFicha(c: CtxGov): Promise<G.DadosFicha> {
     };
 }
 
+/** B7: dados da matriz de conformidade, lidos da configuração em vigor do órgão. */
+export async function dadosConformidade(db: Db, orgId: string): Promise<G.DadosConformidade> {
+    const [labCfg, orgCfg, autos, rodada, pol] = await Promise.all([
+        db.collection('labConfig').doc(orgId).get().then((s) => s.data() || {}), lerConfig(db, orgId),
+        db.collection('labAutomacoes').where('organization_id', '==', orgId).where('ativa', '==', true).select().get(),
+        db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(10).get(),
+        lerPolitica(db, orgId),
+    ]);
+    const cfg = A.configAssistente(labCfg.assistente);
+    const acoes = L.configAcoesLimpa(labCfg.acoes?.itens);
+    const AV = require('../shared/labAvaliacao') as typeof import('../shared/labAvaliacao');
+    const QA = require('../shared/labQualidade') as typeof import('../shared/labQualidade');
+    const ultima = rodada.docs.map((d) => d.data()).find((d) => d.status === 'concluida' && !d.de_otimizacao);
+    const emUso = [...new Map(A.PAPEIS.flatMap((p) => cfg.modelos[p]).map((m) => [`${m.provedor}/${m.modelo}`, m])).values()];
+    return {
+        conferencia: cfg.conferencia, critico: A.ESFORCOS.some((id) => cfg.esforcos[id].critico) && cfg.modelos.critico.length > 0,
+        orcamento_mensal_brl: orgCfg.orcamento?.mensal_brl ? Number(orgCfg.orcamento.mensal_brl) : null,
+        residencia: PV.residenciaDe(orgCfg.residencia),
+        fora_do_brasil: emUso.filter((m) => !PV.noBrasil(m.provedor, PV.modeloDoCadastro(m.provedor, m.modelo), orgCfg.provedores[m.provedor]?.no_brasil)).map((m) => `${PV.PROVEDORES[m.provedor]?.nome || m.provedor} / ${m.modelo}`),
+        acoes_ligadas: L.ACOES.filter((a) => acoes[a.id]?.ligada).length,
+        acoes_automaticas: L.ACOES.filter((a) => acoes[a.id]?.ligada && acoes[a.id].automatico && !a.irreversivel).length,
+        automacoes_ativas: autos.size,
+        conectores: K.conectoresProntos(K.configConectores(labCfg.conectores)).length,
+        restrito_ia: labCfg.ferramentas?.restrito === true,
+        politica_versao: pol?.versao ?? null,
+        retencao_dias: O.diasDeConversa(labCfg.retencao), memoria_pessoal: PJ.configMemoria(labCfg.memoria).pessoal,
+        avaliacao: ultima ? { nome: String(ultima.nome), nota_media: AV.resumoRodada(ultima.casos || []).nota_media, dias: Math.floor((Date.now() - (ultima.criada_em?.toMillis?.() || 0)) / 86_400_000) } : null,
+        qualidade_ligada: QA.configQualidade(labCfg.qualidade).ligada, relatorio_mensal: labCfg.governanca?.relatorio_mensal === true,
+    };
+}
+
 /** Monta, guarda e audita o relatório de um mês. */
 export async function gerarRelatorio(db: Db, orgId: string, orgNome: string, mes: string, por: { uid: string; nome: string }) {
     const [a, m] = mes.split('-').map(Number);
@@ -114,6 +145,7 @@ export async function gerarRelatorio(db: Db, orgId: string, orgNome: string, mes
         acoes, conectores, aceites: aceites.docs.filter((d) => pol && d.data().versao === pol.versao).length, politica_versao: pol?.versao ?? null,
         avaliacoes: rodadas.docs.map((d) => d.data()).filter((d) => d.status === 'concluida' && d.criada_em?.toDate?.() >= ini && d.criada_em?.toDate?.() < fim)
             .map((d) => ({ nome: String(d.nome), nota_media: AV.resumoRodada(d.casos || []).nota_media })),
+        matriz: G.matrizConformidade(await dadosConformidade(db, orgId)),
     };
     const markdown = G.relatorioMarkdown(dados);
     await db.collection(COL_RELATORIOS).doc(`${orgId}_${mes}`).set({ organization_id: orgId, mes, markdown, resumo: { turnos: dados.turnos, pessoas: dados.pessoas, custo_brl: +custo.toFixed(6), erros, uteis: dados.uteis, nao_uteis: dados.nao_uteis }, por: por.nome, em: FieldValue.serverTimestamp() });
@@ -121,7 +153,7 @@ export async function gerarRelatorio(db: Db, orgId: string, orgNome: string, mes
     return { mes, markdown };
 }
 
-export const ACOES_GOV = ['gov_obter', 'gov_salvar', 'gov_ficha', 'gov_relatorio', 'gov_relatorio_ver', 'politica_aceitar'];
+export const ACOES_GOV = ['gov_obter', 'gov_salvar', 'gov_ficha', 'gov_relatorio', 'gov_relatorio_ver', 'politica_aceitar', 'gov_matriz'];
 
 export async function acoesGovernanca(c: CtxGov, p: Record<string, any>): Promise<unknown> {
     const { db, orgId, uid, nome } = c;
@@ -168,6 +200,10 @@ export async function acoesGovernanca(c: CtxGov, p: Record<string, any>): Promis
         const mes = G.mesValido(p.mes);
         if (!mes) throw new G.InvalidoGovernanca('Mês inválido (use AAAA-MM).');
         return gerarRelatorio(db, orgId, String(c.org.name || 'Órgão'), mes, { uid, nome });
+    }
+    if (p.action === 'gov_matriz') {
+        const itens = G.matrizConformidade(await dadosConformidade(db, orgId));
+        return { itens, resumo: G.resumoMatriz(itens), markdown: G.matrizMarkdown(String(c.org.name || 'Órgão'), new Date().toISOString(), itens) };
     }
     if (p.action === 'gov_relatorio_ver') {
         const s = await db.collection(COL_RELATORIOS).doc(`${orgId}_${G.mesValido(p.mes) || '-'}`).get();
