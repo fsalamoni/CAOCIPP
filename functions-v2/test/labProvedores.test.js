@@ -146,6 +146,24 @@ test('A1: cache de prompt — tokens lidos e gravados vêm à parte e o custo us
     assert.equal(L.custoUsd(m, 1_000_000, 1_000_000), 30);
 });
 
+test('A2: modo JSON pedido a quem aceita; recusa 400 repete sem ele e lembra', async () => {
+    const ok = { choices: [{ message: { content: '{"acao":"finalizar"}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const a = falso([{ corpo: ok }]);
+    await ia.chamarTexto(d, { modelo: 'aceita', mensagens: [{ role: 'user', content: 'JSON' }], json: true }, a.buscar);
+    assert.deepEqual(JSON.parse(a.pedidos[0].init.body).response_format, { type: 'json_object' });
+    const b = falso([{ status: 400, corpo: 'response_format not supported' }, { corpo: ok }, { corpo: ok }]);
+    const r = await ia.chamarTexto(d, { modelo: 'recusa', mensagens: [{ role: 'user', content: 'JSON' }], json: true }, b.buscar);
+    assert.equal(r.texto, '{"acao":"finalizar"}');
+    assert.equal(JSON.parse(b.pedidos[1].init.body).response_format, undefined);
+    await ia.chamarTexto(d, { modelo: 'recusa', mensagens: [{ role: 'user', content: 'JSON' }], json: true }, b.buscar);
+    assert.equal(b.pedidos.length, 3, 'na segunda vez vai direto sem o modo JSON');
+    // Sem json, nada muda no corpo.
+    const c = falso([{ corpo: ok }]);
+    await ia.chamarTexto(d, { modelo: 'x', mensagens: [{ role: 'user', content: 'oi' }] }, c.buscar);
+    assert.equal(JSON.parse(c.pedidos[0].init.body).response_format, undefined);
+});
+
 test('erro do provedor: mensagem clara, temporário ou não, sem a chave', async () => {
     const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
     const e401 = await ia.chamarTexto(d, { modelo: 'm', mensagens: [] }, falso([{ status: 401, corpo: `Incorrect API key provided: ${CHAVE}` }]).buscar).catch((e) => e);

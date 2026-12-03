@@ -194,11 +194,11 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         ]);
 
         const capacidades = new Map((await modelosDoOrgao(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
-        const chamarCom = async (lista: A.Escolha[], rotulo: string, finalidade: string, sistema: string, mensagens: Mensagem[], max_tokens: number): Promise<string> => {
+        const chamarCom = async (lista: A.Escolha[], rotulo: string, finalidade: string, sistema: string, mensagens: Mensagem[], max_tokens: number, json = false): Promise<string> => {
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens });
+                    const r = await executarIA(db, { orgId, uid, nome, finalidade, provedor: m.provedor, modelo: m.modelo, mensagens, sistema, max_tokens, json });
                     custo += r.custo_brl;
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return r.texto;
@@ -216,7 +216,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             const reserva: A.Papel = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
             return cfg.modelos[papel].length ? cfg.modelos[papel] : cfg.modelos[reserva];
         };
-        const chamar = (papel: A.Papel, sistema: string, mensagens: Mensagem[], max_tokens: number) => chamarCom(modelosDe(papel), A.NOME_PAPEL[papel], `assistente:${papel}`, sistema, mensagens, max_tokens);
+        const chamar = (papel: A.Papel, sistema: string, mensagens: Mensagem[], max_tokens: number, json = false) => chamarCom(modelosDe(papel), A.NOME_PAPEL[papel], `assistente:${papel}`, sistema, mensagens, max_tokens, json);
 
         // Anexos: texto inteiro (cortado) e imagens, que vão ao redator.
         const anexos: Array<{ n: number; nome: string; texto: string }> = [];
@@ -552,8 +552,8 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
                 agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes,
             });
-            let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600));
-            if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600));
+            let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
+            if (!acao) acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
             if (!acao) { await ev('aviso', 'O orquestrador não indicou um passo válido: segui para a resposta.'); break; }
             const ass = A.assinaturaAcao(acao);
             if (feitas.has(ass)) { await ev('aviso', 'O mesmo passo se repetiu: segui para a resposta.'); break; }
@@ -631,7 +631,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
 
         // ---- Crítico
         if (esf.critico && !(await parou())) {
-            const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600));
+            const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
             if (!nota) await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else {
                 await ev('critica', `Crítico: nota ${nota.nota}/10${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);

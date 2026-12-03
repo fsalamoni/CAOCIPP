@@ -140,7 +140,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         else {
             const modelo = await doCatalogo(db, orgId, cfg.analise);
             const { conteudo, cortado } = pedidoAnalise({ titulo: d.titulo, texto: plano, taxonomia, pontos: cfg.pontos, limite: limiteCaracteres(modelo?.contexto) });
-            const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, sistema: SISTEMA_ANALISE, max_tokens: cfg.pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] });
+            const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, json: true, sistema: SISTEMA_ANALISE, max_tokens: cfg.pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] });
             custo += r.custo_brl;
             const lido = lerAnalise(r.texto, taxonomia, cfg.pontos);
             const meta = { ...cfg.analise, em: new Date(), cortado };

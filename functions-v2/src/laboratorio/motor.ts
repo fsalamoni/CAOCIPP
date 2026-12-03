@@ -134,6 +134,8 @@ export interface Pedido extends PedidoBase {
     mensagens: Mensagem[];
     sistema?: string;
     max_tokens?: number;
+    /** A2: a resposta é um objeto JSON (orquestrador, análise do acervo): pede o modo JSON a quem aceita. */
+    json?: boolean;
 }
 
 /**
@@ -143,7 +145,7 @@ export interface Pedido extends PedidoBase {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
-    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens }, b), buscar);
+    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json }, b), buscar);
 }
 
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */

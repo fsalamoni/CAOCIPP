@@ -43,7 +43,7 @@ export interface Resposta { texto: string; tokens_entrada: number; tokens_saida:
 
 export class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
-    constructor(message: string, readonly temporario: boolean) { super(message); }
+    constructor(message: string, readonly temporario: boolean, readonly status?: number) { super(message); }
 }
 
 const personalizado = (d: Destino) => d.base_url !== d.prov.base_url;
@@ -85,7 +85,7 @@ async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar,
     if (!res.ok) {
         const m = motivoHttp(res.status);
         const det = semChave(corpo, d.chave).replace(/\s+/g, ' ').trim().slice(0, 160);
-        throw new ErroIA(det ? `${m.msg} Detalhe: ${det}` : m.msg, m.temporario);
+        throw new ErroIA(det ? `${m.msg} Detalhe: ${det}` : m.msg, m.temporario, res.status);
     }
     try { return JSON.parse(corpo); } catch { throw new ErroIA('Resposta do provedor em formato inesperado.', false); }
 }
@@ -132,7 +132,17 @@ export async function chamarEmbedding(d: Destino, a: { modelo: string; textos: s
 }
 
 /** Chamada de texto (chat). */
-export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number }, buscar: Buscar = fetch): Promise<Resposta> {
+/**
+ * A2: modelos (endereço + id) que recusaram o modo JSON nesta instância; nas próximas chamadas vão sem ele.
+ * ponytail: memória do processo, some ao reiniciar; o custo é uma recusa a mais por modelo.
+ */
+const semModoJson = new Set<string>();
+
+/**
+ * Chamada de texto (chat). `json`: pede saída JSON garantida (A2) a quem aceita `response_format` (OpenAI e
+ * compatíveis); se o servidor recusar com 400, repete sem e lembra. A Anthropic segue só pelas instruções.
+ */
+export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number; json?: boolean }, buscar: Buscar = fetch): Promise<Resposta> {
     if (d.prov.formato === 'voz' || d.prov.formato === 'video') throw new ErroIA('Este provedor não gera texto.', false);
     if (!d.base_url) throw new ErroIA('Falta o endereço do servidor deste provedor.', false);
     const t = Date.now();
@@ -153,13 +163,21 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
             ms: Date.now() - t,
         };
     }
-    const r = await pedir(d, `${d.base_url}/chat/completions`, {
-        method: 'POST',
-        body: JSON.stringify({
-            model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, stream: false,
-            messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
-        }),
-    }, buscar, 120_000);
+    const chaveJson = `${d.base_url}|${a.modelo}`;
+    const corpo = (json: boolean) => JSON.stringify({
+        model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3, stream: false,
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+        messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
+    });
+    const comJson = !!a.json && !semModoJson.has(chaveJson);
+    let r: any;
+    try {
+        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(comJson) }, buscar, 120_000);
+    } catch (e) {
+        if (!comJson || !(e instanceof ErroIA) || e.status !== 400) throw e;
+        semModoJson.add(chaveJson);
+        r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120_000);
+    }
     // A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache.
     const entrada = Number(r.usage?.prompt_tokens) || 0;
     const lidos = Math.min(entrada, Number(r.usage?.prompt_tokens_details?.cached_tokens) || 0);
