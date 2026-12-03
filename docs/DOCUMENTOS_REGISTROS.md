@@ -53,13 +53,13 @@ anexos, como no Processo Eletrônico. A fase é a calculada pelo Kanban
 | Ação | Quem | O que acontece |
 |---|---|---|
 | `listar` | qualquer membro | Documentos com o rótulo, a fase, a regra e o que a pessoa pode fazer |
-| `criarMinuta` | quem redige | Minuta no editor (JSON do editor, saneado; no banco até 700 KB, acima disso compactado no Storage) |
+| `criarMinuta` | quem redige | Minuta no editor (JSON do editor, saneado; no banco até 700 KB, acima disso compactado no Storage). Em Consultas, com `assistente: <id da análise preliminar>` (função reservada), o texto vem da própria análise e a minuta leva o selo `assistente` (ANALISE_PRELIMINAR.md, seção 8) |
 | `upload` | quem redige | Arquivo até 50 MB como **minuta** ou **anexo**. O original fica intacto (SHA-256 do original; gzip sem perda quando economiza 5%) e ganha uma versão de leitura em PDF |
 | `converter`, `paraEditor` | quem redige | Traz um arquivo, ou a minuta enviada, para o editor, sem gravar |
 | `editarMinuta` | quem redige | Salva o texto. Arquivo aberto no editor vira texto e o original fica como versão anterior; texto de outra pessoa também fica guardado. Se a minuta estava devolvida, a devolução vai para `correcao_anterior` |
 | `ordenarAnexos` | quem redige | Nova ordem, com todos os anexos uma vez cada |
 | `excluir` | quem inseriu, quem aprova ou quem configura | Só o que não foi aprovado. Os anexos que ficam voltam a 1, 2, 3 |
-| `aprovar` | quem aprova | A minuta vira **documento aprovado** e não muda mais. Com assinatura (regra do órgão), grava a assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): conta, data, SHA-256 do conteúdo e um código |
+| `aprovar` | quem aprova | A minuta vira **documento aprovado** e não muda mais. Com assinatura (regra do órgão), grava a assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): conta, data, SHA-256 do conteúdo e um código. Minuta do assistente ainda sem alteração exige `revisei: true` |
 | `devolver` | quem aprova | Pede correção com o motivo; a minuta segue editável |
 | `baixar` | qualquer membro | `original` (arquivo enviado, byte a byte), `pdf`, `docx`, `md`, `json`, `txt` |
 

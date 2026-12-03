@@ -48,6 +48,7 @@ export default function DocumentosDoRegistro({ orgId, modulo, registroId, aditiv
     const [pdf, setPdf] = useState(null);
     const [aprovar, setAprovar] = useState(null);
     const [assinar, setAssinar] = useState(true);
+    const [revisei, setRevisei] = useState(false);
     const [devolver, setDevolver] = useState(null);
     const [motivo, setMotivo] = useState('');
     const [excluir, setExcluir] = useState(null);
@@ -182,7 +183,7 @@ export default function DocumentosDoRegistro({ orgId, modulo, registroId, aditiv
                                         )}
                                         {minutaAberta && pode.aprova && (
                                             <>
-                                                <Button type="button" size="sm" className="gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" disabled={!!ocupado} onClick={() => { setAssinar(cfg.assinatura !== 'nao'); setAprovar(d); }}><CheckCircle2 className="w-4 h-4" aria-hidden /> Aprovar</Button>
+                                                <Button type="button" size="sm" className="gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" disabled={!!ocupado} onClick={() => { setAssinar(cfg.assinatura !== 'nao'); setRevisei(false); setAprovar(d); }}><CheckCircle2 className="w-4 h-4" aria-hidden /> Aprovar</Button>
                                                 <Button type="button" size="sm" variant="outline" className="gap-1" disabled={!!ocupado} onClick={() => { setMotivo(''); setDevolver(d); }}><Undo2 className="w-4 h-4" aria-hidden /> Devolver</Button>
                                             </>
                                         )}
@@ -192,7 +193,7 @@ export default function DocumentosDoRegistro({ orgId, modulo, registroId, aditiv
                                     </div>
                                 </div>
                                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                                    {d.origem === 'upload' ? `Arquivo ${d.nome_arquivo || ''}${d.tamanho ? ` (${kb(d.tamanho)})` : ''}` : 'Redigido no editor'}
+                                    {d.origem === 'upload' ? `Arquivo ${d.nome_arquivo || ''}${d.tamanho ? ` (${kb(d.tamanho)})` : ''}` : d.assistente ? `Da análise preliminar do assistente (versão ${d.assistente.versao})${d.assistente.sem_edicao ? ', ainda sem revisão' : ', já editada'}` : 'Redigido no editor'}
                                     {d.autor_nome ? ` · inserido por ${d.autor_nome} em ${quando(d.criado_em)}` : ''}
                                     {d.editado_por_nome ? ` · editado por ${d.editado_por_nome} em ${quando(d.editado_em)}` : ''}
                                     {d.versoes_qtd ? ` · ${d.versoes_qtd} ${d.versoes_qtd > 1 ? 'versões anteriores guardadas' : 'versão anterior guardada'}` : ''}
@@ -248,10 +249,16 @@ export default function DocumentosDoRegistro({ orgId, modulo, registroId, aditiv
                     )}
                     {cfg.assinatura === 'obrigatoria' && <p className="text-sm text-slate-700 dark:text-slate-300">A regra do órgão pede a assinatura eletrônica da plataforma: ao aprovar, o documento sai assinado por você.</p>}
                     {cfg.assinatura === 'nao' && <p className="text-sm text-slate-700 dark:text-slate-300">A regra do órgão aprova sem a assinatura da plataforma.</p>}
+                    {aprovar?.assistente?.sem_edicao && (
+                        <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                            <Checkbox checked={revisei} onCheckedChange={(v) => setRevisei(v === true)} className="mt-0.5" />
+                            <span>Revisei esta minuta. Ela veio da análise preliminar do assistente e ainda não foi alterada por ninguém.</span>
+                        </label>
+                    )}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setAprovar(null)}>Cancelar</Button>
-                        <Button type="button" className="gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" disabled={!!ocupado}
-                            onClick={async () => { const d = aprovar; if (await rodar('aprovar', () => regDocumento(orgId, alvo, 'aprovar', { docId: d.id, assinar }), 'Minuta aprovada')) setAprovar(null); }}>
+                        <Button type="button" className="gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" disabled={!!ocupado || (aprovar?.assistente?.sem_edicao && !revisei)}
+                            onClick={async () => { const d = aprovar; if (await rodar('aprovar', () => regDocumento(orgId, alvo, 'aprovar', { docId: d.id, assinar, ...(revisei ? { revisei: true } : {}) }), 'Minuta aprovada')) setAprovar(null); }}>
                             {ocupado === 'aprovar' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />} Aprovar{(cfg.assinatura === 'obrigatoria' || (cfg.assinatura === 'opcional' && assinar)) ? ' e assinar' : ''}
                         </Button>
                     </DialogFooter>

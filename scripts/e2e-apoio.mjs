@@ -483,3 +483,86 @@ try {
 } finally {
     await browser5.close();
 }
+
+// ── Etapa 6: resultado na consulta, levar ao editor, refazer só a minuta ──
+await como('admin@teste.dev');
+const rd = (action, extra) => chamar('registroDocumento')(action, { organizationId: 'org1', modulo: 'processes', registroId: 'outra', ...extra });
+await rd('salvarConfig', { config: { enabled: true, fases_elaboracao: ['Em revisão'], fases_aprovacao: ['Em revisão'], assinatura: 'nao' } });
+await db.doc('processes/outra').update({ review_submission_date: '2026-12-01' });
+// 1) Levar ao editor: o texto vem da análise (o conteúdo mandado é ignorado), com o selo e a trilha.
+const minuta8 = r8.saidas.minuta.texto;
+assert.ok(minuta8.length > 20, 'a análise da etapa 5 tem minuta');
+await recusa(rd('criarMinuta', { titulo: 'X', assistente: a8 + 'x' }), /não está pronta/);
+const { id: dm } = await rd('criarMinuta', { titulo: 'Minuta preliminar do assistente (versão 1)', tipo: 'Parecer', assistente: a8, conteudo: doc('IGNORADO') });
+const gravado = (await db.doc(`processes/outra/documentos/${dm}`).get()).data();
+assert.equal(gravado.assistente.analise_id, a8);
+assert.ok(!JSON.stringify(gravado).includes('IGNORADO'), 'conteúdo da tela ignorado');
+const item6 = (await rd('listar')).documentos.find((d) => d.id === dm);
+assert.deepEqual(item6.assistente, { versao: r8.versao, sem_edicao: true });
+assert.ok((await db.collection('auditLogs').where('action', '==', 'ANALISE_PRELIMINAR_LEVADA_AO_EDITOR').get()).size >= 1);
+// 2) Aprovar sem editar pede "Revisei".
+await recusa(rd('aprovar', { docId: dm, assinar: false }), /Revisei esta minuta/);
+// 3) Refazer só a minuta: nova versão, mesma pesquisa copiada, roda a partir da minuta.
+await recusa(ap('refazer_minuta', { id: a8 + 'x' }), /não encontrada|Não encontrad/i);
+const { id: a9, versao: v9 } = await ap('refazer_minuta', { id: a8 });
+assert.equal(v9, r8.versao + 1);
+const n9 = (await db.doc(`labApoio/${a9}`).get()).data();
+assert.equal(n9.passo, 7, 'começa na minuta');
+assert.equal(n9.refeita_de.id, a8);
+assert.ok((await db.doc(`labApoio/${a9}/saidas/fichas`).get()).exists, 'fichas copiadas');
+assert.ok(!(await db.doc(`labApoio/${a9}/saidas/minuta`).get()).exists, 'minuta não copiada');
+await recusa(ap('refazer_minuta', { id: a8 }), /em andamento/);
+await ap('rodar', { id: a9 });
+const r9 = (await ap('obter', { registroId: 'outra', id: a9 })).analise;
+assert.ok(['concluida', 'concluida_aviso'].includes(r9.status), r9.status);
+assert.ok(r9.saidas.minuta.texto.length > 20);
+assert.ok((await db.collection('auditLogs').where('action', '==', 'ANALISE_PRELIMINAR_REPROCESSADA').get()).docs.some((x) => x.data().details.so_minuta));
+// 4) Quem não pede não refaz.
+await salvarCfg({ quem_pede: { modo: 'lista', pessoas: [uid], unidades: [] } });
+await como('outro@teste.dev');
+await recusa(ap('refazer_minuta', { id: a8 }), /Não encontrado|não está entre/);
+await como('admin@teste.dev');
+console.log('E2E análise preliminar etapa 6 (servidor): ok');
+
+// 5) Telas: selo na tabela, resultado com fontes ao lado, levar ao editor, revisei.
+const browser6 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser6.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => erros.push(e.message));
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=processes&abrir=outra');
+    const ficha = page.getByRole('dialog').filter({ hasText: 'Análise preliminar do assistente' }).first();
+    await ficha.getByRole('button', { name: 'Ver a análise' }).click();
+    const res = page.getByRole('dialog', { name: 'Análise preliminar do assistente' });
+    await res.getByRole('tab', { name: 'Minuta' }).waitFor({ timeout: 60_000 });
+    const cita = res.getByRole('button', { name: /^Fonte \d+$/ }).first();
+    await cita.hover();
+    const n = (await cita.getAttribute('aria-label')).replace('Fonte ', '');
+    await res.locator(`#apoio-fonte-${n}.border-indigo-500`).waitFor();
+    await foto(page, 'resultado-pc');
+    await res.getByRole('tab', { name: /Consultas semelhantes/ }).click();
+    await res.getByText('Pontos pertinentes para esta consulta').first().waitFor();
+    await res.getByRole('tab', { name: 'Conferência' }).click();
+    await res.getByText(/afirmações com fonte/).waitFor();
+    await res.getByRole('tab', { name: 'Minuta' }).click();
+    await res.getByRole('button', { name: 'Levar ao editor' }).click();
+    await page.getByText(/Minuta criada nos documentos da consulta/).first().waitFor({ timeout: 60_000 });
+    const docs6 = (await db.collection('processes/outra/documentos').where('papel', '==', 'minuta').get()).docs.filter((x) => x.data().assistente);
+    assert.ok(docs6.length >= 2, 'segunda minuta do assistente criada pela tela');
+    // Celular: o resultado cabe sem rolagem lateral.
+    const cel = await browser6.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    cel.on('pageerror', (e) => erros.push(e.message));
+    await entrar(cel, 'admin@teste.dev', '/Organization?id=org1&tab=processes&abrir=outra');
+    await cel.getByRole('button', { name: 'Ver a análise' }).click();
+    await cel.getByRole('dialog', { name: 'Análise preliminar do assistente' }).getByRole('tab', { name: 'Minuta' }).waitFor({ timeout: 60_000 });
+    const larg = await cel.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(larg <= 400, `sem rolagem lateral no celular (${larg}px)`);
+    await cel.waitForTimeout(500);
+    await cel.screenshot({ path: `${SHOTS}/apoio-resultado-celular.png` });
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar etapa 6 (telas): ok');
+} catch (err) {
+    for (const [i, pg] of browser6.contexts().flatMap((cx) => cx.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha6-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser6.close();
+}

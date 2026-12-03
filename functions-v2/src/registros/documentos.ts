@@ -9,6 +9,7 @@ import { TIPOS_ARQUIVO_PERMITIDOS, jsonCanonico, lotacoesDe, sha256, texto, unid
 import { docParaTexto, sanitizeDoc } from '../shared/documento';
 import type { No } from '../shared/documento';
 import { docParaMarkdown } from '../shared/markdown';
+import { markdownParaDoc } from '../shared/labArtefatos';
 import {
     FORMATOS, MODULOS, NOME_MODULO, PERMISSAO_MODULO, anexosEmOrdem, nomeParaBaixar, novaOrdem, permissoesNaFase, resumoDocumentos, rotulo, sanitizeConfig,
 } from '../shared/registroDocumentos';
@@ -56,6 +57,10 @@ interface Pedido {
     envio?: string;
     ids?: unknown;
     assinar?: boolean;
+    /** Análise preliminar (função reservada): a minuta nasce da análise `assistente` (id em labApoio). */
+    assistente?: string;
+    /** Aprovar minuta do assistente que ninguém alterou exige "Revisei esta minuta". */
+    revisei?: boolean;
     motivo?: string;
     formato?: string;
     config?: unknown;
@@ -166,6 +171,7 @@ export const registroDocumento = onCall<Pedido>(
                 tamanho: d.tamanho, sha256: d.sha256, ordem: d.ordem, autor_nome: d.autor_nome, autor_uid: d.autor_uid, criado_em: d.criado_em,
                 editado_em: d.editado_em, editado_por_nome: d.editado_por_nome, aprovado_em: d.aprovado_em, aprovado_por_nome: d.aprovado_por_nome,
                 assinatura: d.assinatura || null, correcao: d.correcao || null, versoes_qtd: d.versoes_qtd || 0, rotulo: rotulo(d, docs),
+                assistente: (d as Record<string, any>).assistente ? { versao: (d as Record<string, any>).assistente.versao, sem_edicao: (d as Record<string, any>).assistente.sha256 === d.sha256 } : null,
             })).sort((a, b) => ordem(a) - ordem(b) || (a.papel === 'anexo'
                 ? anexosEmOrdem(docs).findIndex((x) => x.id === a.id) - anexosEmOrdem(docs).findIndex((x) => x.id === b.id)
                 : String(a.criado_em).localeCompare(String(b.criado_em))));
@@ -260,11 +266,31 @@ export const registroDocumento = onCall<Pedido>(
             };
             const path = `${base}/${ref.id}`;
             if (p.action === 'criarMinuta') {
+                // Minuta que nasce da análise preliminar: a análise tem de ser deste registro e estar pronta; o texto
+                // vem da própria análise (o `conteudo` mandado pela tela é ignorado), para o selo "sem edição" valer.
+                let a: admin.firestore.DocumentData | undefined;
+                if (p.assistente) {
+                    const refA = db.collection('labApoio').doc(texto(p.assistente, 128));
+                    a = m === 'processes' ? (await refA.get()).data() : undefined;
+                    if (!a || a.organization_id !== orgId || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                        throw new HttpsError('failed-precondition', 'A análise preliminar não está pronta nesta consulta');
+                    }
+                    const minuta = String((await refA.collection('saidas').doc('minuta').get()).data()?.texto || '').trim();
+                    if (!minuta) throw new HttpsError('failed-precondition', 'Esta análise não tem minuta');
+                    p.conteudo = markdownParaDoc(minuta);
+                }
                 let conteudo: No;
                 try { conteudo = sanitizeDoc(p.conteudo); } catch (e) { throw new HttpsError('invalid-argument', e instanceof Error ? e.message : 'Documento inválido'); }
                 const hash = sha256(jsonCanonico(conteudo));
-                await ref.set({ ...comum, origem: 'editor', ...semApagar(await camposDoConteudo(path, conteudo, hash)), sha256: hash, fontes: FONTES_ATUAIS });
-                await registrar(`Minuta redigida: ${titulo}`);
+                const assistente = a ? { analise_id: texto(p.assistente, 128), versao: Number(a.versao) || 1, em: agoraIso, sha256: hash, por: uid } : null;
+                await ref.set({ ...comum, origem: 'editor', ...semApagar(await camposDoConteudo(path, conteudo, hash)), sha256: hash, fontes: FONTES_ATUAIS, ...(assistente ? { assistente } : {}) });
+                await registrar(assistente ? `Minuta da análise preliminar do assistente (versão ${assistente.versao}) levada ao editor: ${titulo}` : `Minuta redigida: ${titulo}`);
+                if (assistente) {
+                    await db.collection('auditLogs').add({
+                        organization_id: orgId, user_id: uid, user_name: userName, action: 'ANALISE_PRELIMINAR_LEVADA_AO_EDITOR',
+                        details: { analise: assistente.analise_id, registro: regId, versao: assistente.versao, documento: ref.id }, timestamp: FieldValue.serverTimestamp(),
+                    });
+                }
                 await avisarMinutaNaAprovacao(titulo);
                 return { success: true, id: ref.id };
             }
@@ -367,6 +393,10 @@ export const registroDocumento = onCall<Pedido>(
                 const { ref, doc } = await lerDoc(tx);
                 if (doc.papel !== 'minuta') throw new HttpsError('failed-precondition', 'Só a minuta se aprova; os anexos acompanham');
                 if (doc.situacao === 'aprovado') throw new HttpsError('failed-precondition', 'Esta minuta já foi aprovada');
+                // Revisão humana: minuta do assistente que ninguém alterou só se aprova com a marcação expressa.
+                if (doc.assistente && doc.assistente.sha256 === doc.sha256 && p.revisei !== true) {
+                    throw new HttpsError('failed-precondition', 'Esta minuta veio do assistente e não foi alterada: marque "Revisei esta minuta" para aprovar');
+                }
                 // Assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): a conta autenticada, amarrada ao hash do conteúdo.
                 const assinatura = assinar ? { uid, nome: userName, em: agoraIso, sha256: doc.sha256, nivel: 'simples', codigo: novoCodigo() } : null;
                 // Conferência pública pelo código (mesma página e coleção do Processo Eletrônico).

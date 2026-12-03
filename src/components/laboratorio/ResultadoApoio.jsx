@@ -1,0 +1,336 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { AlertTriangle, Check, Copy, Download, ExternalLink, FilePlus2, Loader2, RotateCcw, Square } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { labApoio } from '@/services/laboratorioService';
+import { regDocumento } from '@/services/registroDocumentosService';
+
+/**
+ * Resultado da análise preliminar (etapa 6; docs/ANALISE_PRELIMINAR.md, seção 8). Só leitura do que o servidor
+ * entrega em `obter` (que já confere quem vê); as ações (cancelar, retomar, refazer a minuta, levar ao editor)
+ * são conferidas de novo no servidor.
+ */
+
+export const NOME_STATUS = {
+    na_fila: 'na fila', rodando: 'em andamento', parada: 'parada', concluida: 'concluída',
+    concluida_aviso: 'concluída com avisos', erro: 'com erro', cancelada: 'cancelada',
+};
+const ATIVOS = ['na_fila', 'rodando'];
+const PRONTAS = ['concluida', 'concluida_aviso'];
+const SEMELHANCA = { alta: 'Muito semelhante', media: 'Semelhante', baixa: 'Pouco semelhante' };
+const CONVERGEM = { sim: 'As fontes convergem', nao: 'As fontes divergem', parcial: 'Convergência parcial', sem_fontes: 'Sem fontes no acervo' };
+const BASE = { acervo: 'Só o acervo do órgão', acervo_geral: 'Acervo e conhecimento geral do modelo', acervo_web: 'Acervo e pesquisa externa' };
+
+const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const linkConsulta = (orgId, id) => `/Organization?id=${encodeURIComponent(orgId)}&tab=processes&abrir=${encodeURIComponent(id)}`;
+
+/** Fontes na mesma numeração que o motor usa na minuta: as fichas das semelhantes, depois os outros documentos. */
+export function fontesDaAnalise(saidas) {
+    const fichas = saidas?.fichas?.fichas || [];
+    const outros = saidas?.outros?.itens || [];
+    return [
+        ...fichas.map((f, i) => ({ n: i + 1, tipo: 'consulta', titulo: `Consulta ${f.numero || ''} ${f.titulo || ''}`.trim(), ficha: f })),
+        ...outros.map((o, i) => ({ n: fichas.length + i + 1, tipo: 'documento', titulo: o.titulo || 'Documento', trecho: o.trecho, pagina: o.pagina })),
+    ];
+}
+
+/** Texto com [N] virando botões que acendem a fonte N. */
+function ComCitacoes({ texto, onFonte, total }) {
+    const partes = String(texto || '').split(/(\[\d{1,3}\])/g);
+    return partes.map((p, i) => {
+        const m = /^\[(\d{1,3})\]$/.exec(p);
+        const n = m ? Number(m[1]) : 0;
+        if (!m || n < 1 || n > total) return <React.Fragment key={i}>{p}</React.Fragment>;
+        return (
+            <button key={i} type="button" className="mx-0.5 rounded bg-indigo-100 px-1 font-mono text-xs text-indigo-900 hover:bg-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-indigo-900/60 dark:text-indigo-100"
+                aria-label={`Fonte ${n}`} onMouseEnter={() => onFonte(n)} onFocus={() => onFonte(n)} onClick={() => onFonte(n, true)}>[{n}]</button>
+        );
+    });
+}
+
+function Ficha({ f, n, orgId, ativa }) {
+    return (
+        <article id={`apoio-fonte-${n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+            <header className="flex flex-wrap items-baseline justify-between gap-2">
+                <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{n}] Consulta {f.numero || ''} <span className="font-normal">{f.titulo}</span></h4>
+                <span className="text-xs text-slate-600 dark:text-slate-400">{SEMELHANCA[f.semelhanca] || ''}</span>
+            </header>
+            {f.porque && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Por que é semelhante:</span> {f.porque}</p>}
+            {f.resumo && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Resumo:</span> {f.resumo}</p>}
+            {f.conclusao && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Conclusão:</span> {f.conclusao}</p>}
+            {!!f.pontos?.length && (
+                <div className="mt-2">
+                    <p className="font-medium text-slate-800 dark:text-slate-200">Pontos pertinentes para esta consulta</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700 dark:text-slate-300">
+                        {f.pontos.map((p, i) => (
+                            <li key={i}>
+                                {p.texto}
+                                {p.trecho && (
+                                    <blockquote className="mt-1 border-l-2 border-slate-300 pl-2 italic dark:border-slate-600">
+                                        “{p.trecho}”{p.pagina ? ` (p. ${p.pagina})` : ''}
+                                        <span className={`ml-1 not-italic text-xs ${p.literal ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                                            {p.literal ? '· confere com o texto' : '· não achado palavra por palavra'}
+                                        </span>
+                                    </blockquote>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            <a className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" href={linkConsulta(orgId, f.registro_id)} target="_blank" rel="noreferrer">
+                Abrir esta consulta <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+        </article>
+    );
+}
+
+function Outro({ o, ativa }) {
+    return (
+        <article id={`apoio-fonte-${o.n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+            <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{o.n}] {o.titulo}</h4>
+            {o.trecho && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300">{o.trecho}{o.pagina ? ` (p. ${o.pagina})` : ''}</p>}
+        </article>
+    );
+}
+
+function Progresso({ analise }) {
+    const passo = Number(analise.passo) || 0;
+    return (
+        <ol className="grid gap-1 text-sm sm:grid-cols-2" aria-label="Passos da análise">
+            {analise.passos.map((p, i) => (
+                <li key={p.id} className="flex items-center gap-2">
+                    {i < passo ? <Check className="h-4 w-4 text-emerald-600" aria-hidden />
+                        : i === passo && ATIVOS.includes(analise.status) ? <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden />
+                            : <span className="h-4 w-4 rounded-full border border-slate-300 dark:border-slate-600" aria-hidden />}
+                    <span className={i < passo ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}>{p.nome}</span>
+                    <span className="sr-only">{i < passo ? '(feito)' : i === passo ? '(agora)' : '(falta)'}</span>
+                </li>
+            ))}
+        </ol>
+    );
+}
+
+export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
+    const qc = useQueryClient();
+    const [versaoId, setVersaoId] = useState(null);
+    const [ativa, setAtiva] = useState(0);
+    const [aba, setAba] = useState('minuta');
+    const [ocupado, setOcupado] = useState('');
+    const lista = useRef(null);
+    const chave = ['lab-apoio-obter', orgId, registro?.id, versaoId || ''];
+    const q = useQuery({
+        queryKey: chave,
+        queryFn: () => labApoio(orgId, 'obter', { registroId: registro.id, ...(versaoId ? { id: versaoId } : {}) }),
+        enabled: open && !!orgId && !!registro?.id,
+        retry: false,
+        refetchInterval: (query) => (ATIVOS.includes(query.state.data?.analise?.status) ? 4000 : false),
+    });
+    const a = q.data?.analise;
+    const saidas = a?.saidas || {};
+    const fontes = useMemo(() => fontesDaAnalise(saidas), [saidas]);
+    const minuta = String(saidas.minuta?.texto || '');
+    const pronta = a && PRONTAS.includes(a.status);
+
+    const atualizar = () => {
+        qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
+        qc.invalidateQueries({ queryKey: ['processes'] });
+    };
+    const acender = (n, rolar) => {
+        setAtiva(n);
+        if (rolar) lista.current?.querySelector(`#apoio-fonte-${n}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    const agir = async (nome, fn) => {
+        setOcupado(nome);
+        try { await fn(); } catch (e) { toast.error(e?.message || 'Não foi possível concluir.'); } finally { setOcupado(''); }
+    };
+    const cancelar = () => agir('cancelar', async () => {
+        const r = await labApoio(orgId, 'cancelar', { id: a.id });
+        toast.success(r?.status === 'cancelada' ? 'Análise cancelada.' : 'A análise para antes do próximo passo.');
+        atualizar();
+    });
+    const retomar = () => agir('retomar', async () => {
+        await labApoio(orgId, 'retomar', { id: a.id });
+        labApoio(orgId, 'rodar', { id: a.id }).catch(() => undefined);
+        toast.success('Análise retomada.');
+        atualizar();
+    });
+    const refazer = () => agir('refazer', async () => {
+        const r = await labApoio(orgId, 'refazer_minuta', { id: a.id });
+        labApoio(orgId, 'rodar', { id: r.id }).catch(() => undefined);
+        toast.success(`Versão ${r.versao}: a minuta está sendo refeita com a mesma pesquisa.`);
+        setVersaoId(r.id);
+        atualizar();
+    });
+    const copiar = () => agir('copiar', async () => {
+        await navigator.clipboard.writeText(minuta);
+        toast.success('Minuta copiada.');
+    });
+    const baixar = () => {
+        const fontesMd = fontes.map((f) => `[${f.n}] ${f.titulo}`).join('\n');
+        const blob = new Blob([`${minuta}\n\n---\nFontes\n${fontesMd}\n`], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const el = document.createElement('a');
+        el.href = url;
+        el.download = `minuta-preliminar-${registro?.process_number || registro?.id}-v${a.versao}.md`.replace(/[^\w.-]+/g, '-');
+        el.click();
+        URL.revokeObjectURL(url);
+    };
+    const levar = () => agir('levar', async () => {
+        await regDocumento(orgId, { modulo: 'processes', registroId: registro.id }, 'criarMinuta', {
+            titulo: `Minuta preliminar do assistente (versão ${a.versao})`, tipo: 'Parecer', assistente: a.id,
+        });
+        qc.invalidateQueries({ queryKey: ['reg-docs', orgId, 'processes', registro.id] });
+        toast.success('Minuta criada nos documentos da consulta. Abra a consulta em Editar › Documentos para revisar.');
+    });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-6xl flex-col overflow-hidden sm:w-full">
+                <DialogHeader>
+                    <DialogTitle>Análise preliminar do assistente</DialogTitle>
+                    <DialogDescription>
+                        Trabalho inicial para quem vai responder a consulta: confira as fontes antes de usar. Nada aqui foi aprovado.
+                    </DialogDescription>
+                </DialogHeader>
+
+                {q.isLoading && <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</p>}
+                {q.isError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{q.error?.message || 'Não foi possível abrir a análise.'}</p>}
+                {q.data && !a && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma análise que você possa ver nesta consulta.</p>}
+
+                {a && (
+                    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <label htmlFor="apoio-versao" className="font-medium text-slate-800 dark:text-slate-200">Versão</label>
+                            <select id="apoio-versao" className="w-full max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm sm:w-auto dark:border-slate-600 dark:bg-slate-900"
+                                value={a.id} onChange={(e) => setVersaoId(e.target.value)}>
+                                {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
+                            </select>
+                            <span className="text-slate-600 dark:text-slate-400">
+                                Pedida por {a.por_nome} em {quando(a.criado_em)} · {NOME_STATUS[a.status] || a.status} · custo {brl(a.custo_brl)} de {brl(a.teto_brl)}
+                            </span>
+                        </div>
+
+                        {(a.motivo || a.erro) && <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">{a.motivo || a.erro}</p>}
+                        {!!a.avisos?.length && (
+                            <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50/70 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                                {a.avisos.map((x, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{x}</li>)}
+                            </ul>
+                        )}
+
+                        {!pronta && <Progresso analise={a} />}
+
+                        <div className="flex flex-wrap gap-2">
+                            {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a análise</Button>}
+                            {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
+                            {pronta && minuta && <Button size="sm" disabled={!!ocupado} onClick={levar}>{ocupado === 'levar' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar ao editor</Button>}
+                            {minuta && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={copiar}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar a minuta</Button>}
+                            {minuta && <Button size="sm" variant="outline" onClick={baixar}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>}
+                            {pronta && q.data.pode_pedir && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={refazer}>{ocupado === 'refazer' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <RotateCcw className="mr-1 h-4 w-4" aria-hidden />}Refazer só a minuta</Button>}
+                        </div>
+
+                        <Tabs value={aba} onValueChange={setAba}>
+                            <TabsList className="h-auto flex-wrap justify-start">
+                                <TabsTrigger value="minuta">Minuta</TabsTrigger>
+                                <TabsTrigger value="semelhantes">Consultas semelhantes ({saidas.fichas?.fichas?.length || 0})</TabsTrigger>
+                                <TabsTrigger value="outros">Outros documentos ({saidas.outros?.itens?.length || 0})</TabsTrigger>
+                                <TabsTrigger value="questoes">Questões</TabsTrigger>
+                                <TabsTrigger value="conferencia">Conferência</TabsTrigger>
+                                <TabsTrigger value="pedido">Pedido</TabsTrigger>
+                            </TabsList>
+
+                            <TabsContent value="minuta">
+                                {!minuta ? <p className="text-sm text-slate-600 dark:text-slate-400">{ATIVOS.includes(a.status) ? 'A minuta aparece aqui quando o assistente chegar a esse passo.' : 'Esta versão não tem minuta.'}</p> : (
+                                    <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                                        <section aria-label="Fontes citadas" ref={lista} className="order-2 max-h-[60vh] space-y-2 overflow-y-auto lg:order-1">
+                                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Fontes ({fontes.length})</h3>
+                                            {!fontes.length && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma fonte do acervo.</p>}
+                                            {fontes.map((f) => (f.ficha ? <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={ativa === f.n} /> : <Outro key={f.n} o={f} ativa={ativa === f.n} />))}
+                                        </section>
+                                        <section aria-label="Minuta" className="order-1 lg:order-2">
+                                            <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta de parecer preliminar{saidas.minuta?.corrigida ? ' (corrigida na conferência)' : ''}</h3>
+                                            <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                                                <ComCitacoes texto={minuta} total={fontes.length} onFonte={acender} />
+                                            </div>
+                                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Passe o mouse (ou o foco) num [N] para ver a fonte ao lado; clique para ir até ela.</p>
+                                        </section>
+                                    </div>
+                                )}
+                            </TabsContent>
+
+                            <TabsContent value="semelhantes" className="space-y-2">
+                                {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma consulta semelhante encontrada{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
+                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={false} />)}
+                            </TabsContent>
+
+                            <TabsContent value="outros" className="space-y-2">
+                                {!(saidas.outros?.itens?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum outro documento do acervo.</p>}
+                                {fontes.filter((f) => !f.ficha).map((f) => <Outro key={f.n} o={f} ativa={false} />)}
+                            </TabsContent>
+
+                            <TabsContent value="questoes" className="space-y-2">
+                                {!(saidas.questoes?.questoes?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Sem análise por questão nesta versão.</p>}
+                                {(saidas.questoes?.questoes || []).map((x, i) => (
+                                    <article key={i} className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+                                        <h4 className="font-semibold text-slate-900 dark:text-slate-100">{i + 1}. {x.questao}</h4>
+                                        <p className="text-xs text-slate-600 dark:text-slate-400">{CONVERGEM[x.convergem] || ''}</p>
+                                        {x.fontes_dizem && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"><ComCitacoes texto={x.fontes_dizem} total={fontes.length} onFonte={(n) => { setAba('minuta'); acender(n, true); }} /></p>}
+                                        {x.lacunas && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Lacunas:</span> {x.lacunas}</p>}
+                                    </article>
+                                ))}
+                            </TabsContent>
+
+                            <TabsContent value="conferencia" className="space-y-3 text-sm">
+                                {!saidas.conferencia ? <p className="text-slate-600 dark:text-slate-400">A conferência ainda não rodou.</p> : (
+                                    <>
+                                        <p className="text-slate-700 dark:text-slate-300">
+                                            {saidas.conferencia.modo === 'ia' ? 'Conferida por regras e por IA' : 'Conferida por regras'}: {saidas.conferencia.conferidas} de {saidas.conferencia.frases} afirmações com fonte.
+                                            {saidas.conferencia.corrigida ? ' A minuta foi corrigida uma vez na conferência.' : ''}
+                                        </p>
+                                        {saidas.conferencia.problemas?.length ? (
+                                            <ul className="space-y-2">
+                                                {saidas.conferencia.problemas.map((p, i) => (
+                                                    <li key={i} className="rounded-md border border-amber-200 p-2 dark:border-amber-800">
+                                                        <p className="italic text-slate-800 dark:text-slate-200">“{p.frase}”</p>
+                                                        <p className="text-slate-700 dark:text-slate-300">{p.motivo}{p.fontes?.length ? ` (fontes ${p.fontes.map((n) => `[${n}]`).join(' ')})` : ''}</p>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ) : <p className="text-emerald-800 dark:text-emerald-300">Nenhum ponto a revisar.</p>}
+                                        {saidas.conferencia.transcricao && (
+                                            <div>
+                                                <h4 className="font-semibold text-slate-900 dark:text-slate-100">Transcrições entre aspas</h4>
+                                                <p className="text-slate-700 dark:text-slate-300">
+                                                    {saidas.conferencia.transcricao.transcricoes} trecho(s) entre aspas com fonte
+                                                    {saidas.conferencia.transcricao_antes ? `; ${saidas.conferencia.transcricao_antes} não conferiam antes da correção` : ''}.
+                                                </p>
+                                                {(saidas.conferencia.transcricao.problemas || []).map((p, i) => (
+                                                    <p key={i} className="mt-1 rounded-md border border-amber-200 p-2 dark:border-amber-800">“{p.trecho}”: {p.motivo}</p>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </TabsContent>
+
+                            <TabsContent value="pedido" className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                                <p className="whitespace-pre-wrap"><span className="font-medium">Contexto:</span> {a.pedido?.contexto}</p>
+                                {!!a.pedido?.questoes?.length && (
+                                    <div><span className="font-medium">Questões:</span><ol className="list-decimal pl-5">{a.pedido.questoes.map((x, i) => <li key={i}>{x}</li>)}</ol></div>
+                                )}
+                                <p><span className="font-medium">Base:</span> {BASE[a.pedido?.base] || a.pedido?.base} · <span className="font-medium">Profundidade:</span> {a.pedido?.profundidade}</p>
+                                {!!saidas.preparo?.anexos?.length && <p><span className="font-medium">Anexos lidos:</span> {saidas.preparo.anexos.map((x) => x.titulo).join('; ')}</p>}
+                                {!!saidas.estilo?.modelos?.length && <p><span className="font-medium">Modelos de estilo:</span> {saidas.estilo.modelos.map((x) => x.titulo).join('; ')}</p>}
+                                {a.restrita && <p>Consulta restrita: a análise só aparece para quem vê a consulta.</p>}
+                            </TabsContent>
+                        </Tabs>
+                    </div>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}

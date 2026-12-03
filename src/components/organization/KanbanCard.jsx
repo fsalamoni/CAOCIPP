@@ -1,5 +1,6 @@
 import SeloVinculo from './SeloVinculo';
 import { ResumoDocumentos } from '@/components/organization/DocumentosDoRegistro';
+import { SeloApoio } from '@/components/laboratorio/apoioLazy';
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -195,6 +196,7 @@ export default function KanbanCard({ process, columnId, overlay = false, onViewD
             )}
 
             {process?.documentos_resumo && <div className="mb-2"><ResumoDocumentos resumo={process.documentos_resumo} /></div>}
+            {process?.ia_analise && <div className="mb-2"><SeloApoio orgId={process.organization_id} registro={process} /></div>}
 
             {/* Footer: Responsible + Eye Icon */}
             <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-600">
