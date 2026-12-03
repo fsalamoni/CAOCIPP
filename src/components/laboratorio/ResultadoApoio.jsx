@@ -52,7 +52,23 @@ function ComCitacoes({ texto, onFonte, total }) {
     });
 }
 
-function Ficha({ f, n, orgId, ativa }) {
+/** Pertinente / não pertinente (etapa 7): vale para todos que veem a análise; clicar de novo desmarca. */
+function Marcacao({ marca, onMarcar }) {
+    if (!onMarcar) return null;
+    const botao = (valor, rotulo) => (
+        <Button type="button" size="sm" variant={marca?.valor === valor ? 'default' : 'outline'} className="h-7 px-2 text-xs"
+            aria-pressed={marca?.valor === valor} onClick={() => onMarcar(marca?.valor === valor ? null : valor)}>{rotulo}</Button>
+    );
+    return (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+            {botao('sim', 'Pertinente')}
+            {botao('nao', 'Não pertinente')}
+            {marca && <span className="text-xs text-slate-600 dark:text-slate-400">marcado por {marca.por_nome} em {quando(marca.em)}</span>}
+        </div>
+    );
+}
+
+function Ficha({ f, n, orgId, ativa, marca, onMarcar }) {
     return (
         <article id={`apoio-fonte-${n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <header className="flex flex-wrap items-baseline justify-between gap-2">
@@ -85,6 +101,7 @@ function Ficha({ f, n, orgId, ativa }) {
             <a className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" href={linkConsulta(orgId, f.registro_id)} target="_blank" rel="noreferrer">
                 Abrir esta consulta <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
+            <Marcacao marca={marca} onMarcar={onMarcar} />
         </article>
     );
 }
@@ -165,6 +182,10 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
         toast.success(`Versão ${r.versao}: a minuta está sendo refeita com a mesma pesquisa.`);
         setVersaoId(r.id);
         atualizar();
+    });
+    const marcar = (registroId, valor) => agir('marcar', async () => {
+        await labApoio(orgId, 'marcar', { id: a.id, registroId, valor });
+        await q.refetch();
     });
     const copiar = () => agir('copiar', async () => {
         await navigator.clipboard.writeText(minuta);
@@ -264,7 +285,9 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, registro }) {
 
                             <TabsContent value="semelhantes" className="space-y-2">
                                 {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma consulta semelhante encontrada{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
-                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={false} />)}
+                                {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada consulta serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
+                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} ativa={false}
+                                    marca={a.marcas?.[f.ficha.registro_id]} onMarcar={pronta ? (v) => marcar(f.ficha.registro_id, v) : null} />)}
                             </TabsContent>
 
                             <TabsContent value="outros" className="space-y-2">

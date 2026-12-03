@@ -13,6 +13,7 @@ import * as A from '../shared/labAssistente';
 import * as AP from '../shared/labApoio';
 import * as M from '../shared/labApoioMotor';
 import * as CF from '../shared/labConferencia';
+import * as AV from '../shared/labAvaliacao';
 import * as SG from '../shared/labSeguranca';
 import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA } from './motor';
 import { ErroIA, Mensagem } from './ia';
@@ -57,6 +58,7 @@ class Parada extends Error {}
 
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
 export async function seloNoRegistro(db: Db, a: Dados, id: string, status: string, passo: number) {
+    if (a.ensaio) return; // ensaio (etapa 7): não aparece na consulta
     await db.collection(a.modulo).doc(a.registro_id).update({
         ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: FieldValue.serverTimestamp() },
     }).catch(() => undefined);
@@ -64,6 +66,7 @@ export async function seloNoRegistro(db: Db, a: Dados, id: string, status: strin
 
 /** Linha no histórico do registro (activity_log e subcoleção history), como os outros eventos. */
 export async function historicoDoRegistro(db: Db, a: Dados, uid: string, nome: string, acao: string) {
+    if (a.ensaio) return;
     const agora = new Date();
     const iso = agora.toISOString();
     const entrada = { date: iso.slice(0, 10), time: agora.toTimeString().split(' ')[0], user_id: uid, user_name: nome, action: acao, timestamp: iso };
@@ -95,6 +98,8 @@ async function auditar(db: Db, a: Dados, id: string, action: string, details: Da
 /** Fecha a análise: status final, selo, histórico, sino e auditoria. */
 async function fechar(db: Db, ref: admin.firestore.DocumentReference, a: Dados, status: M.StatusApoio, extra: Dados, passo: number) {
     await ref.update({ status, pulso: FieldValue.delete(), concluido_em: FieldValue.serverTimestamp(), ...extra });
+    // Ensaio: sem selo, histórico nem sino na consulta; só a auditoria.
+    if (a.ensaio) return auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_ENSAIO', { status, custo_brl: extra.custo_brl ?? a.custo_brl, nota: (await ref.get()).data()?.ensaio_resultado?.nota ?? null });
     await seloNoRegistro(db, a, ref.id, status, passo);
     const num = a.numero ? ` ${a.numero}` : '';
     const resp = String((await db.collection(a.modulo).doc(a.registro_id).get()).data()?.responsible_user_id || '');
@@ -354,7 +359,8 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             estilo: async () => {
                 // T9: os documentos fixados pelo órgão e o parecer aprovado das 3 consultas mais semelhantes.
                 const { fichas = [] } = await lerSaida('fichas');
-                const escolha = M.modelosDeEstilo(cfg.estilo.docs, fichas as Array<{ modelo_id?: string | null }>);
+                const proprios = a.ensaio ? new Set((await daPropria()).map((d) => d.id)) : new Set<string>();
+                const escolha = M.modelosDeEstilo(cfg.estilo.docs.filter((d) => !proprios.has(d)), fichas as Array<{ modelo_id?: string | null }>);
                 const lidos = await Promise.all(escolha.map(async (x) => {
                     const l = await lerDoc(x.id, MAX_ESTILO);
                     return l && { ...l, doc_id: x.id, origem: x.origem };
@@ -428,9 +434,40 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 if (corrigida) await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
                 return { ...conferencia, transcricao, transcricao_antes: t10.problemas.length, corrigida };
             },
-            entrega: async () => ({ fontes: (await fontesNumeradas()).map(({ texto: _t, ...f }) => f) }),
+            entrega: async () => {
+                const fontes = (await fontesNumeradas()).map(({ texto: _t, ...f }) => f);
+                if (!a.ensaio) return { fontes };
+                // Ensaio (etapa 7): o juiz compara a minuta com o parecer aprovado da própria consulta, que a análise
+                // não viu (fora das semelhantes, dos outros documentos e dos modelos de estilo).
+                const real = await parecerProprio();
+                let ensaio: Dados = { nota: null, problemas: ['A consulta não tem parecer aprovado legível no acervo.'], parecer_id: real?.id ?? null };
+                if (real) {
+                    const { texto = '' } = await lerSaida('minuta');
+                    try {
+                        const n = A.lerNota(await chamar('critico', 'entrega', AV.SISTEMA_JUIZ,
+                            AV.pedidoJuiz({ pergunta: [pedido.contexto, ...pedido.questoes].join('\n'), esperado: real.texto, resposta: String(texto) }), 600, true, false));
+                        ensaio = { nota: n?.nota ?? null, problemas: n ? n.problemas : ['O juiz não deu uma nota legível.'], parecer_id: real.id };
+                    } catch (x) {
+                        if (!(x instanceof Teto) || x.doMes) throw x;
+                        ensaio = { ...ensaio, problemas: [`${x.message} O juiz ficou de fora.`] };
+                    }
+                }
+                await ref.update({ ensaio_resultado: ensaio });
+                return { fontes, ensaio };
+            },
         };
 
+        /** Documentos do acervo que vieram desta própria consulta (o ensaio não pode vê-los). */
+        async function daPropria() {
+            return (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', a.registro_id).select('fonte', 'excluido', 'sem_ia').get())
+                .docs.filter((d) => d.data().fonte?.modulo === 'consultas' && !d.data().excluido);
+        }
+        /** O parecer aprovado da própria consulta (o gabarito do ensaio). */
+        async function parecerProprio(): Promise<{ id: string; texto: string } | null> {
+            const d = (await daPropria()).find((x) => !x.data().sem_ia && M.ehModeloDeEstilo(x.data().fonte));
+            const l = d ? await lerDoc(d.id, 12_000) : null;
+            return d && l ? { id: d.id, texto: l.texto } : null;
+        }
         /** Fontes numeradas [N]: as fichas das semelhantes e depois os outros documentos. */
         type Fonte = { n: number; tipo: 'consulta' | 'documento'; titulo: string; registro_id?: string; numero?: string; doc_id?: string; texto: string; ficha?: Dados };
         let cacheFontes: Fonte[] | null = null;
@@ -485,7 +522,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             await seloNoRegistro(db, a, id, 'rodando', passo);
         }
         const status: M.StatusApoio = parcial || avisos.length ? 'concluida_aviso' : 'concluida';
-        await refMes.set({ analises: FieldValue.increment(1) }, { merge: true });
+        await refMes.set({ [a.ensaio ? 'ensaios' : 'analises']: FieldValue.increment(1) }, { merge: true });
         await fechar(db, ref, a, status, { custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial }, passo);
         return status;
     } catch (e) {

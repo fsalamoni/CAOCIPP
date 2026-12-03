@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labApoio } from '@/services/laboratorioService';
+import EnsaioApoio from './EnsaioApoio';
 
 /**
  * Painel Administrativo › Laboratório › Análise preliminar (docs/ANALISE_PRELIMINAR.md).
@@ -292,6 +293,8 @@ export default function ConfigApoio({ organization, onIr }) {
             <div className="flex justify-end">
                 <Button onClick={salvar} disabled={salvando}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Salvar</Button>
             </div>
+
+            <EnsaioApoio orgId={orgId} ligado={!!q.data.config.modulos?.processes?.ligado} />
         </div>
     );
 }

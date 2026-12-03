@@ -137,3 +137,13 @@ test('etapa 4 (T9): modelos de estilo e guia', () => {
     assert.match(M.pedidoGuia([{ titulo: 'Parecer 1', texto: 'É o parecer.' }]), /<documento n="parecer 1"/);
     assert.match(M.SISTEMA_GUIA, /GUIA DE ESTILO/);
 });
+
+test('etapa 7: contexto do ensaio só da capa e linha de uso do mês', () => {
+    const t = M.contextoDoEnsaio({ process_number: '00042/2026', consultant: 'Prefeitura A', matter_object: 'Prorrogação de contrato emergencial', conclusao: 'NÃO ENTRA' });
+    assert.match(t, /00042\/2026/);
+    assert.match(t, /Prefeitura A/);
+    assert.ok(!t.includes('NÃO ENTRA'));
+    assert.ok(M.pedidoLimpo({ contexto: M.contextoDoEnsaio({}), questoes: [] }, cfg(), false).contexto.length >= 30, 'capa vazia ainda passa no mínimo');
+    assert.deepEqual(A.resumoApoioMes({ analises: 3, ensaios: 1, custo_brl: 2 }), { analises: 3, ensaios: 1, custo_brl: 2, custo_medio_brl: 0.5 });
+    assert.deepEqual(A.resumoApoioMes(undefined), { analises: 0, ensaios: 0, custo_brl: 0, custo_medio_brl: 0 });
+});

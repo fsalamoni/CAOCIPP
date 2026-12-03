@@ -128,6 +128,14 @@ export function apoioConcedido(reservadas: any, orgId: string): boolean {
     return Array.isArray(l) && l.includes(orgId);
 }
 
+/** Linha "Análise preliminar" do uso do mês (labApoioMes): análises concluídas, ensaios, custo total e médio. */
+export function resumoApoioMes(m: any) {
+    const analises = Number(m?.analises) || 0;
+    const ensaios = Number(m?.ensaios) || 0;
+    const custo_brl = +(Number(m?.custo_brl) || 0).toFixed(2);
+    return { analises, ensaios, custo_brl, custo_medio_brl: analises + ensaios ? +(custo_brl / (analises + ensaios)).toFixed(2) : 0 };
+}
+
 /** A pessoa pode pedir? (`unidades`: ids das unidades em que ela está lotada.) */
 export function podePedir(c: ConfigApoio, uid: string, unidades: string[]): boolean {
     if (c.quem_pede.modo === 'todos') return true;

@@ -566,3 +566,68 @@ try {
 } finally {
     await browser6.close();
 }
+
+// ── Etapa 7: ensaio, pertinente/não pertinente, linha de uso ──
+await como('admin@teste.dev');
+await salvarCfg({ quem_pede: { modo: 'todos', pessoas: [], unidades: [] } });
+await como('membro@teste.dev');
+await recusa(ap('ensaio_listar'), /Só quem configura/);
+await como('admin@teste.dev');
+const cand = (await ap('ensaio_candidatos')).itens.map((x) => x.id);
+assert.ok(cand.includes('antiga'), `antiga é candidata: ${cand}`);
+await recusa(ap('ensaio_iniciar', { registros: ['outra'] }), /parecer aprovado/);
+await recusa(ap('ensaio_iniciar', { registros: [] }), /de 1 a 5/);
+const seloAntes = (await db.doc('processes/antiga').get()).data().ia_analise || null;
+const { ids: [en1] } = await ap('ensaio_iniciar', { registros: ['antiga'] });
+await ap('rodar', { id: en1 });
+const en = (await ap('ensaio_listar')).itens.find((x) => x.id === en1);
+assert.ok(['concluida', 'concluida_aviso'].includes(en.status), JSON.stringify(en));
+assert.equal(en.resultado.nota, 8, JSON.stringify(en.resultado));
+assert.ok(en.resultado.parecer_id, 'achou o parecer real');
+const fEn = (await db.doc(`labApoio/${en1}/saidas/fichas`).get()).data().fichas.map((f) => f.registro_id);
+assert.ok(!fEn.includes('antiga'), 'o ensaio não vê a própria consulta');
+assert.deepEqual((await db.doc('processes/antiga').get()).data().ia_analise || null, seloAntes, 'sem selo na consulta');
+assert.ok(!(await ap('obter', { registroId: 'antiga' })).versoes.some((v) => v.id === en1), 'fora das versões da consulta');
+assert.ok((await db.collection('auditLogs').where('action', '==', 'ANALISE_PRELIMINAR_ENSAIO').get()).size >= 1);
+// Pertinente / não pertinente.
+const sem9 = r9.saidas.fichas.fichas[0].registro_id;
+await recusa(ap('marcar', { id: a9, registroId: 'nova-x', valor: 'sim' }), /não está entre as semelhantes/);
+await recusa(ap('marcar', { id: en1, registroId: 'nova', valor: 'sim' }), /não encontrada/i);
+await ap('marcar', { id: a9, registroId: sem9, valor: 'nao' });
+assert.equal((await ap('obter', { registroId: 'outra', id: a9 })).analise.marcas[sem9].valor, 'nao');
+await ap('marcar', { id: a9, registroId: sem9, valor: null });
+assert.deepEqual((await ap('obter', { registroId: 'outra', id: a9 })).analise.marcas, {});
+// Linha de uso do mês (órgão e plataforma).
+const uso = await ia('uso');
+assert.ok(uso.apoio.analises >= 1 && uso.apoio.ensaios === 1, JSON.stringify(uso.apoio));
+const op = await plat('operacao');
+assert.ok(op.orgaos.find((o) => o.id === 'org1').apoio, 'linha na Operação');
+console.log('E2E análise preliminar etapa 7 (servidor): ok');
+
+const browser7 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browser7.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => erros.push(e.message));
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=analise');
+    const sec = page.getByRole('region', { name: /Ensaio com consultas já respondidas/ });
+    await sec.getByText(/Nota média/).waitFor({ timeout: 60_000 });
+    await sec.getByRole('button', { name: 'Escolher consultas para o ensaio' }).click();
+    await sec.getByText('00010/2025').waitFor({ timeout: 30_000 });
+    await sec.scrollIntoViewIfNeeded();
+    await foto(page, 'ensaio-pc');
+    // Marcação na ficha.
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=processes&abrir=outra');
+    await page.getByRole('button', { name: 'Ver a análise' }).click();
+    const res = page.getByRole('dialog', { name: 'Análise preliminar do assistente' });
+    await res.getByRole('tab', { name: /Consultas semelhantes/ }).click();
+    await res.getByRole('button', { name: 'Pertinente', exact: true }).first().click();
+    await res.getByText(/marcado por Admin/).first().waitFor({ timeout: 30_000 });
+    assert.equal(await res.getByRole('button', { name: 'Pertinente', exact: true }).first().getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar etapa 7 (telas): ok');
+} catch (err) {
+    for (const [i, pg] of browser7.contexts().flatMap((cx) => cx.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha7-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser7.close();
+}

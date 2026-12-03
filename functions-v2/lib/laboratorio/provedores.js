@@ -14,6 +14,7 @@ const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("./ia");
 const NM = require("../shared/labNotasModelos");
 const labAvaliacao_1 = require("../shared/labAvaliacao");
+const labApoio_1 = require("../shared/labApoio");
 const motor_1 = require("./motor");
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 /** O que a tela vê da configuração de um dono: nunca a chave, só o final. */
@@ -30,25 +31,22 @@ function catalogoDoPedido(v) {
     return v.map((m) => (0, labProvedores_1.limparModelo)(m)).filter((m) => !vistos.has(m.id) && vistos.add(m.id));
 }
 async function usoDoMes(db, orgId, mes) {
-    const [mensal, linhas] = await Promise.all([
+    var _a;
+    const [mensal, linhas, plat, apoioMes] = await Promise.all([
         db.collection(motor_1.COL.mensal).doc(`${orgId}_${mes}`).get(),
         db.collection(motor_1.COL.uso).where('organization_id', '==', orgId).where('mes', '==', mes).limit(5000).get(),
+        db.collection('platformConfig').doc('laboratorio').get(),
+        db.collection('labApoioMes').doc(`${orgId}_${mes}`).get(), // COL_APOIO_MES (apoioMotor.ts)
     ]);
     const m = mensal.data() || {};
-    return {
-        mes,
-        orgao_brl: Number(m.orgao_brl) || 0,
-        plataforma_brl: Number(m.plataforma_brl) || 0,
-        chamadas: Number(m.chamadas) || 0,
-        linhas: linhas.docs.map((d) => {
+    return Object.assign(Object.assign({ mes }, ((0, labApoio_1.apoioConcedido)((_a = plat.data()) === null || _a === void 0 ? void 0 : _a.reservadas, orgId) ? { apoio: (0, labApoio_1.resumoApoioMes)(apoioMes.data()) } : {})), { orgao_brl: Number(m.orgao_brl) || 0, plataforma_brl: Number(m.plataforma_brl) || 0, chamadas: Number(m.chamadas) || 0, linhas: linhas.docs.map((d) => {
             const x = d.data();
             return {
                 em: iso(x.em), nome: x.nome, finalidade: x.finalidade, provedor: x.provedor, modelo: x.modelo, fonte: x.fonte,
                 tokens_entrada: x.tokens_entrada, tokens_saida: x.tokens_saida, custo_brl: x.custo_brl, ms: x.ms, erro: x.erro || null, sem_preco: !!x.sem_preco,
                 tokens_cache_leitura: Number(x.tokens_cache_leitura) || 0, tokens_cache_escrita: Number(x.tokens_cache_escrita) || 0, economia_brl: Number(x.economia_brl) || 0,
             };
-        }).sort((a, b) => String(b.em).localeCompare(String(a.em))),
-    };
+        }).sort((a, b) => String(b.em).localeCompare(String(a.em))) });
 }
 exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 180 }, async (request) => {
     var _a, _b, _c, _d, _e;

@@ -7,6 +7,7 @@ import { DONO_PLATAFORMA, NOME_PAIS, NOME_RESIDENCIA, PROVEDORES, TRATAMENTO, re
 import { CONECTORES, NOME_CONECTOR } from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
 import * as G from '../shared/labGovernanca';
+import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
 import { dadosConformidade } from '../laboratorio/governanca';
 
 /**
@@ -64,6 +65,9 @@ async function operacao(db: Db, mesPedido: unknown) {
     const autorizacoes = (plat.data()?.autorizacoes || {}) as Dados;
     const p = mesclarPlataforma(platCfg.data());
     const mensais = lista.length ? await db.getAll(...lista.map((o) => db.collection('labUsoMensal').doc(`${o.id}_${mes}`))) : [];
+    // Análise preliminar (função reservada): linha própria só nos órgãos concedidos.
+    const concedidos = lista.filter((o) => apoioConcedido(platCfg.data()?.reservadas, o.id));
+    const apoioMes = new Map(concedidos.length ? (await db.getAll(...concedidos.map((o) => db.collection('labApoioMes').doc(`${o.id}_${mes}`)))).map((s, i) => [concedidos[i].id, resumoApoioMes(s.data())]) : []);
     const linhas = await Promise.all(lista.map(async (o, i) => {
         const m = mensais[i].data() || {};
         const lab = labDoOrgao(o.org);
@@ -79,6 +83,7 @@ async function operacao(db: Db, mesPedido: unknown) {
             chamadas: Number(m.chamadas) || 0,
             pessoas: Object.keys(m.pessoas || {}).length,
             retencao_dias: O.diasDeConversa(o.cfg.retencao),
+            ...(apoioMes.has(o.id) ? { apoio: apoioMes.get(o.id) } : {}),
             ...(await volumes(db, o.id)),
         };
     }));

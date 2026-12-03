@@ -18,7 +18,7 @@ Este documento descreve **o que existe hoje**.
 | 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | **no ar** (seções 3 e 6) |
 | 5. Tela do pedido (cadastro, ficha) | **no ar** (seção 7) |
 | 6. Tela do resultado (ficha, selo e filtro, versões, levar ao editor, refazer a minuta) | **no ar** (seção 8) |
-| 7. Ensaio com consultas já respondidas e qualidade | a fazer |
+| 7. Ensaio com consultas já respondidas, pertinente/não pertinente, linha de uso | **no ar** (seção 9) |
 | 8. Expedientes e Parcerias | a fazer |
 | 9. Acabamento (passeio de usabilidade, Guia e Ajuda ocultos, RIPD) | a fazer |
 
@@ -105,7 +105,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`, `refazer_minuta` (seção 8). Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`, `refazer_minuta` (seção 8), `marcar`, `ensaio_candidatos`, `ensaio_iniciar` e `ensaio_listar` (seção 9). Sem vínculo ou sem concessão, tudo responde "não encontrado" |
 | `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
@@ -120,7 +120,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   estilo; `ASPAS-FALSAS` no contexto faz a minuta simulada trazer uma citação inventada, para testar a T10.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
   (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional),
-  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha, selo; seção 7), `ResultadoApoio.jsx` (resultado; seção 8).
+  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha, selo; seção 7), `ResultadoApoio.jsx` (resultado; seção 8), `EnsaioApoio.jsx` (ensaio; seção 9).
 - E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
   validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
@@ -135,7 +135,10 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   ao editor* (análise de outra consulta recusada, conteúdo da tela ignorado, selo, `sem_edicao`, auditoria), aprovar
   sem *Revisei* recusado, *Refazer só a minuta* (versão seguinte, pesquisa copiada, começa na minuta, outra em
   andamento recusada, quem não pede recusado); telas: resultado com a fonte acesa pela citação, abas, *Levar ao
-  editor*, celular sem rolagem lateral.
+  editor*, celular sem rolagem lateral. Etapa 7: ensaio (só quem configura, candidata com parecer aprovado, nota do
+  juiz, a própria consulta fora das fichas, sem selo nem versão na consulta, auditoria), marcar e desmarcar
+  pertinente, marcação fora das semelhantes recusada, linha de uso no órgão e na Operação; telas: ensaio na
+  configuração e marcação na ficha.
 
 ## 6. O motor (etapa 2)
 
@@ -269,3 +272,27 @@ Código em `src/components/laboratorio/ResultadoApoio.jsx` (no mesmo pacote sob 
 **Limites conhecidos:** *Levar ao editor* cria a minuta nos Documentos da consulta, que se abre em *Editar* ›
 *Documentos* (a janela do resultado não abre o editor); a conversão da minuta ao editor segue o Markdown do redator
 (títulos, listas, negrito e tabelas); *Refazer só a minuta* não relê as fontes (se o acervo mudou, peça nova versão).
+
+## 9. Ensaio e qualidade (etapa 7)
+
+- **Pertinente / não pertinente** (`marcar`): em cada ficha de consulta semelhante de uma análise pronta, quem vê a
+  análise marca *Pertinente* ou *Não pertinente* (clicar de novo desmarca). Fica em `labApoio/{id}.marcas.{registro}`
+  (`valor`, quem, quando), vale para todos que veem e gera a auditoria `ANALISE_PRELIMINAR_MARCADA`. Só aceita
+  consultas que estão nas fichas daquela análise.
+- **Ensaio com consultas já respondidas** (aba *Análise preliminar* da configuração, `EnsaioApoio.jsx`; só quem
+  configura e com a função ligada nas Consultas): `ensaio_candidatos` lista as consultas sem restrição que têm parecer
+  aprovado no acervo (fonte interna); `ensaio_iniciar` aceita de 1 a 5 e cria uma análise por consulta com
+  `ensaio: true`, versão 0, contexto montado só da capa (número, consulente, matéria, objeto) e base só o acervo. O
+  motor tira da análise tudo o que veio da própria consulta (ela já não entra nas semelhantes; o estilo ignora
+  documento fixado dela) e, na entrega, o juiz da avaliação (`SISTEMA_JUIZ`, papel crítico) compara a minuta com o
+  parecer aprovado: `ensaio_resultado = { nota 0 a 10, problemas, parecer_id }`. O ensaio não põe selo, histórico nem
+  sino na consulta, não aparece nas versões dela nem bloqueia um pedido de verdade; conta no teto do mês
+  (`labApoioMes.ensaios`) e gera a auditoria `ANALISE_PRELIMINAR_ENSAIO_INICIADO` e `ANALISE_PRELIMINAR_ENSAIO`.
+  `ensaio_listar` mostra os 50 mais recentes com situação, nota, custo e o que faltou; a tela mostra a nota média.
+- **Linha de uso**: no órgão concedido, a aba *Uso* do Laboratório mostra "Análise preliminar: N análise(s)
+  concluída(s) e M de ensaio, custo no mês (média por análise)", de `labApoioMes` (`resumoApoioMes`). A *Operação* do
+  super-admin mostra a mesma linha sob o nome de cada órgão concedido.
+
+**Limites conhecidos:** o ensaio mostra nota e problemas, não a minuta do ensaio (para ler a minuta, peça uma análise
+de verdade); a capa da consulta pode conter pistas da resposta (ex.: observações), que o ensaio não filtra; a marcação
+pertinente ainda não muda a busca (é registro para quem continua e para medir).

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.paraComparar = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
+exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.paraComparar = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.MAX_ENSAIO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
+exports.contextoDoEnsaio = contextoDoEnsaio;
 exports.pedidoLimpo = pedidoLimpo;
 exports.podeVerAnalise = podeVerAnalise;
 exports.estimarApoioBrl = estimarApoioBrl;
@@ -35,6 +36,19 @@ exports.NOME_STATUS = {
     na_fila: 'Na fila', rodando: 'Em andamento', parada: 'Parada', concluida: 'Concluída', concluida_aviso: 'Concluída com avisos',
     erro: 'Erro', cancelada: 'Cancelada',
 };
+/** Ensaio (etapa 7): consultas por rodada. */
+exports.MAX_ENSAIO = 5;
+/** Contexto do ensaio: só a capa (objeto, consulente, matéria), nunca o parecer. */
+function contextoDoEnsaio(d) {
+    const s = (v) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim();
+    const partes = [
+        `Prepare o parecer preliminar da consulta ${s(d.process_number)}`.trim(),
+        s(d.consultant) && `Consulente: ${s(d.consultant)}.`,
+        s(d.matter_category) && `Matéria: ${s(d.matter_category)}.`,
+        `Objeto: ${s(d.matter_object) || '(sem objeto informado)'}.`,
+    ].filter(Boolean);
+    return partes.join(' ').slice(0, exports.LIMITES_PEDIDO.contexto);
+}
 exports.LIMITES_PEDIDO = Object.freeze({ contexto_min: 30, contexto: 8000, questoes: 10, questao: 1000, anexos: 5 });
 /** Tentativas por passo quando o provedor falha de forma temporária (depois, erro). */
 exports.MAX_TENTATIVAS = 3;

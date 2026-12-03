@@ -31,6 +31,7 @@ const A = require("../shared/labAssistente");
 const AP = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
 const CF = require("../shared/labConferencia");
+const AV = require("../shared/labAvaliacao");
 const SG = require("../shared/labSeguranca");
 const motor_1 = require("./motor");
 const ia_1 = require("./ia");
@@ -61,12 +62,16 @@ class Parada extends Error {
 }
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
 async function seloNoRegistro(db, a, id, status, passo) {
+    if (a.ensaio)
+        return; // ensaio (etapa 7): não aparece na consulta
     await db.collection(a.modulo).doc(a.registro_id).update({
         ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: firestore_1.FieldValue.serverTimestamp() },
     }).catch(() => undefined);
 }
 /** Linha no histórico do registro (activity_log e subcoleção history), como os outros eventos. */
 async function historicoDoRegistro(db, a, uid, nome, acao) {
+    if (a.ensaio)
+        return;
     const agora = new Date();
     const iso = agora.toISOString();
     const entrada = { date: iso.slice(0, 10), time: agora.toTimeString().split(' ')[0], user_id: uid, user_name: nome, action: acao, timestamp: iso };
@@ -97,15 +102,18 @@ async function auditar(db, a, id, action, details = {}) {
 }
 /** Fecha a análise: status final, selo, histórico, sino e auditoria. */
 async function fechar(db, ref, a, status, extra, passo) {
-    var _a, _b;
+    var _a, _b, _c, _d, _e, _f;
     await ref.update(Object.assign({ status, pulso: firestore_1.FieldValue.delete(), concluido_em: firestore_1.FieldValue.serverTimestamp() }, extra));
+    // Ensaio: sem selo, histórico nem sino na consulta; só a auditoria.
+    if (a.ensaio)
+        return auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_ENSAIO', { status, custo_brl: (_a = extra.custo_brl) !== null && _a !== void 0 ? _a : a.custo_brl, nota: (_d = (_c = (_b = (await ref.get()).data()) === null || _b === void 0 ? void 0 : _b.ensaio_resultado) === null || _c === void 0 ? void 0 : _c.nota) !== null && _d !== void 0 ? _d : null });
     await seloNoRegistro(db, a, ref.id, status, passo);
     const num = a.numero ? ` ${a.numero}` : '';
-    const resp = String(((_a = (await db.collection(a.modulo).doc(a.registro_id).get()).data()) === null || _a === void 0 ? void 0 : _a.responsible_user_id) || '');
+    const resp = String(((_e = (await db.collection(a.modulo).doc(a.registro_id).get()).data()) === null || _e === void 0 ? void 0 : _e.responsible_user_id) || '');
     if (status === 'concluida' || status === 'concluida_aviso') {
         await historicoDoRegistro(db, a, a.por, a.por_nome, `Análise preliminar do assistente concluída (versão ${a.versao})`);
         await avisar(db, a, [a.por, resp], 'Análise preliminar pronta', `A análise preliminar da consulta${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
-        await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CONCLUIDA', { status, custo_brl: (_b = extra.custo_brl) !== null && _b !== void 0 ? _b : a.custo_brl });
+        await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CONCLUIDA', { status, custo_brl: (_f = extra.custo_brl) !== null && _f !== void 0 ? _f : a.custo_brl });
     }
     else if (status === 'parada' || status === 'erro') {
         await avisar(db, a, [a.por], status === 'erro' ? 'Análise preliminar com erro' : 'Análise preliminar parada', `Consulta${num}: ${String(extra.erro || extra.motivo || '').slice(0, 300)}`);
@@ -407,7 +415,8 @@ async function rodarApoio(db, id, ate) {
             estilo: async () => {
                 // T9: os documentos fixados pelo órgão e o parecer aprovado das 3 consultas mais semelhantes.
                 const { fichas = [] } = await lerSaida('fichas');
-                const escolha = M.modelosDeEstilo(cfg.estilo.docs, fichas);
+                const proprios = a.ensaio ? new Set((await daPropria()).map((d) => d.id)) : new Set();
+                const escolha = M.modelosDeEstilo(cfg.estilo.docs.filter((d) => !proprios.has(d)), fichas);
                 const lidos = await Promise.all(escolha.map(async (x) => {
                     const l = await lerDoc(x.id, MAX_ESTILO);
                     return l && Object.assign(Object.assign({}, l), { doc_id: x.id, origem: x.origem });
@@ -491,11 +500,45 @@ async function rodarApoio(db, id, ate) {
                     await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
                 return Object.assign(Object.assign({}, conferencia), { transcricao, transcricao_antes: t10.problemas.length, corrigida });
             },
-            entrega: async () => ({ fontes: (await fontesNumeradas()).map((_a) => {
+            entrega: async () => {
+                var _a, _b;
+                const fontes = (await fontesNumeradas()).map((_a) => {
                     var { texto: _t } = _a, f = __rest(_a, ["texto"]);
                     return f;
-                }) }),
+                });
+                if (!a.ensaio)
+                    return { fontes };
+                // Ensaio (etapa 7): o juiz compara a minuta com o parecer aprovado da própria consulta, que a análise
+                // não viu (fora das semelhantes, dos outros documentos e dos modelos de estilo).
+                const real = await parecerProprio();
+                let ensaio = { nota: null, problemas: ['A consulta não tem parecer aprovado legível no acervo.'], parecer_id: (_a = real === null || real === void 0 ? void 0 : real.id) !== null && _a !== void 0 ? _a : null };
+                if (real) {
+                    const { texto = '' } = await lerSaida('minuta');
+                    try {
+                        const n = A.lerNota(await chamar('critico', 'entrega', AV.SISTEMA_JUIZ, AV.pedidoJuiz({ pergunta: [pedido.contexto, ...pedido.questoes].join('\n'), esperado: real.texto, resposta: String(texto) }), 600, true, false));
+                        ensaio = { nota: (_b = n === null || n === void 0 ? void 0 : n.nota) !== null && _b !== void 0 ? _b : null, problemas: n ? n.problemas : ['O juiz não deu uma nota legível.'], parecer_id: real.id };
+                    }
+                    catch (x) {
+                        if (!(x instanceof Teto) || x.doMes)
+                            throw x;
+                        ensaio = Object.assign(Object.assign({}, ensaio), { problemas: [`${x.message} O juiz ficou de fora.`] });
+                    }
+                }
+                await ref.update({ ensaio_resultado: ensaio });
+                return { fontes, ensaio };
+            },
         };
+        /** Documentos do acervo que vieram desta própria consulta (o ensaio não pode vê-los). */
+        async function daPropria() {
+            return (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', a.registro_id).select('fonte', 'excluido', 'sem_ia').get())
+                .docs.filter((d) => { var _a; return ((_a = d.data().fonte) === null || _a === void 0 ? void 0 : _a.modulo) === 'consultas' && !d.data().excluido; });
+        }
+        /** O parecer aprovado da própria consulta (o gabarito do ensaio). */
+        async function parecerProprio() {
+            const d = (await daPropria()).find((x) => !x.data().sem_ia && M.ehModeloDeEstilo(x.data().fonte));
+            const l = d ? await lerDoc(d.id, 12000) : null;
+            return d && l ? { id: d.id, texto: l.texto } : null;
+        }
         let cacheFontes = null;
         async function fontesNumeradas() {
             var _a, _b;
@@ -555,7 +598,7 @@ async function rodarApoio(db, id, ate) {
             await seloNoRegistro(db, a, id, 'rodando', passo);
         }
         const status = parcial || avisos.length ? 'concluida_aviso' : 'concluida';
-        await refMes.set({ analises: firestore_1.FieldValue.increment(1) }, { merge: true });
+        await refMes.set({ [a.ensaio ? 'ensaios' : 'analises']: firestore_1.FieldValue.increment(1) }, { merge: true });
         await fechar(db, ref, a, status, { custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial }, passo);
         return status;
     }

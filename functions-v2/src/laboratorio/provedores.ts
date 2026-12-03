@@ -11,6 +11,7 @@ import {
 import { ErroIA, listarModelos, testarPelaLista } from './ia';
 import * as NM from '../shared/labNotasModelos';
 import { resumoRodada } from '../shared/labAvaliacao';
+import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
 import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, provedorOuErro, removerChave, salvarChave } from './motor';
 
 /**
@@ -59,13 +60,17 @@ export function catalogoDoPedido(v: unknown): Modelo[] {
 }
 
 export async function usoDoMes(db: admin.firestore.Firestore, orgId: string, mes: string) {
-    const [mensal, linhas] = await Promise.all([
+    const [mensal, linhas, plat, apoioMes] = await Promise.all([
         db.collection(COL.mensal).doc(`${orgId}_${mes}`).get(),
         db.collection(COL.uso).where('organization_id', '==', orgId).where('mes', '==', mes).limit(5000).get(),
+        db.collection('platformConfig').doc('laboratorio').get(),
+        db.collection('labApoioMes').doc(`${orgId}_${mes}`).get(), // COL_APOIO_MES (apoioMotor.ts)
     ]);
     const m = mensal.data() || {};
     return {
         mes,
+        // Linha da análise preliminar (função reservada): só no órgão concedido.
+        ...(apoioConcedido(plat.data()?.reservadas, orgId) ? { apoio: resumoApoioMes(apoioMes.data()) } : {}),
         orgao_brl: Number(m.orgao_brl) || 0,
         plataforma_brl: Number(m.plataforma_brl) || 0,
         chamadas: Number(m.chamadas) || 0,
