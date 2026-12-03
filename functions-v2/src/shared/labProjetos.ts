@@ -20,25 +20,49 @@ export interface ItemMemoria { id: string; texto: string; origem: 'pessoa' | 'as
 /** A6: fato (sobre a pessoa ou o trabalho) ou procedimento (como ela faz). O terceiro tipo, o episódio, é o resumo da conversa. */
 export type TipoMemoria = 'fato' | 'procedimento';
 /** A6: sugestão do assistente, só entra na memória se a pessoa aprovar. */
-export interface SugestaoMemoria { id: string; texto: string; tipo: TipoMemoria; conversa: string; em: string }
+export interface SugestaoMemoria { id: string; texto: string; tipo: TipoMemoria; conversa: string; em: string; substitui?: { id: string; texto: string } }
 export const MAX_SUGESTOES = 20;
+/** B4: item que deixou de valer (apagado ou trocado), com a data de fim. Não vai ao assistente. */
+export interface ItemHistorico extends ItemMemoria { ate: string; motivo: 'substituido' | 'encerrado'; substituido_por?: string }
+export const MAX_HISTORICO = 50;
+
+export const historicoDe = (v: unknown): ItemHistorico[] => (Array.isArray(v) ? v : [])
+    .filter((x: any) => typeof x?.texto === 'string' && x.texto.trim() && x.ate)
+    .map((x: any) => ({
+        ...memoriaDe([x])[0], ate: String(x.ate), motivo: (x.motivo === 'substituido' ? 'substituido' : 'encerrado') as ItemHistorico['motivo'],
+        ...(typeof x.substituido_por === 'string' ? { substituido_por: x.substituido_por.slice(0, LIMITES.texto_memoria) } : {}),
+    }))
+    .slice(-MAX_HISTORICO);
+
+/** B4: o que saiu da memória (encerrado) ou mudou de texto (substituído) vai ao histórico, com a data de fim; guarda os 50 mais recentes. */
+export function comHistorico(historico: ItemHistorico[], antes: ItemMemoria[], depois: ItemMemoria[], agora: string): ItemHistorico[] {
+    const novos: ItemHistorico[] = [];
+    for (const a of antes) {
+        const d = depois.find((x) => x.id === a.id);
+        if (!d) novos.push({ ...a, ate: agora, motivo: 'encerrado' });
+        else if (d.texto !== a.texto) novos.push({ ...a, ate: agora, motivo: 'substituido', substituido_por: d.texto });
+    }
+    return [...historico, ...novos].slice(-MAX_HISTORICO);
+}
 
 /** Sugestões novas: sem repetir a memória nem as que já esperam; as mais recentes ficam quando passa do limite. */
-export function juntarSugestoes(memoria: ItemMemoria[], atuais: SugestaoMemoria[], novas: Array<{ texto: string; tipo: TipoMemoria }>, conversa: string, agora: string): SugestaoMemoria[] {
+export function juntarSugestoes(memoria: ItemMemoria[], atuais: SugestaoMemoria[], novas: Array<{ texto: string; tipo: TipoMemoria; substitui?: string }>, conversa: string, agora: string): SugestaoMemoria[] {
     const vistos = new Set([...memoria, ...atuais].map((x) => x.texto.toLowerCase()));
     const out = [...atuais];
     for (const n of novas) {
         const texto = n.texto.slice(0, LIMITES.texto_memoria);
         if (vistos.has(texto.toLowerCase())) continue;
         vistos.add(texto.toLowerCase());
-        out.push({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora });
+        // B4: o fato novo que contradiz um da memória aponta qual troca (só se o item ainda vale).
+        const velho = n.substitui ? memoria.find((m) => m.id === n.substitui) : undefined;
+        out.push({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora, ...(velho ? { substitui: { id: velho.id, texto: velho.texto } } : {}) });
     }
     return out.slice(-MAX_SUGESTOES);
 }
 
 export const sugestoesDe = (v: unknown): SugestaoMemoria[] => (Array.isArray(v) ? v : [])
     .filter((x: any) => typeof x?.texto === 'string' && x.texto.trim() && x.id)
-    .map((x: any) => ({ id: String(x.id), texto: String(x.texto).slice(0, LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato') as TipoMemoria, conversa: String(x.conversa || ''), em: String(x.em || '') }))
+    .map((x: any) => ({ id: String(x.id), texto: String(x.texto).slice(0, LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato') as TipoMemoria, conversa: String(x.conversa || ''), em: String(x.em || ''), ...(x.substitui?.id ? { substitui: { id: String(x.substitui.id), texto: String(x.substitui.texto || '').slice(0, LIMITES.texto_memoria) } } : {}) }))
     .slice(-MAX_SUGESTOES);
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -79,7 +103,8 @@ export function memoriaLimpa(v: unknown, antes: ItemMemoria[], agora: string, or
     for (const x of lista) {
         const texto = linha(x?.texto, LIMITES.texto_memoria);
         if (!texto || out.some((o) => o.texto.toLowerCase() === texto.toLowerCase())) continue;
-        const velho = antes.find((a) => a.id === x?.id);
+        // B4: sem id, o mesmo texto é o mesmo item (não vai ao histórico só por ter sido reenviado).
+        const velho = antes.find((a) => a.id === x?.id) || (x?.id ? undefined : antes.find((a) => a.texto.toLowerCase() === texto.toLowerCase() && !out.some((o) => o.id === a.id)));
         out.push(velho
             ? { ...velho, texto, ...(velho.texto !== texto ? { em: agora } : {}) }
             : { id: `m${Date.now().toString(36)}${out.length}`, texto, origem: origemNova, em: agora });
@@ -97,7 +122,7 @@ export const memoriaDe = (v: unknown): ItemMemoria[] => (Array.isArray(v) ? v : 
     .slice(0, LIMITES.memoria);
 
 /** Configuração de memória do órgão: itens do órgão e se a memória pessoal está ligada (padrão: ligada). */
-export const configMemoria = (v: any) => ({ orgao: memoriaDe(v?.orgao), pessoal: v?.pessoal !== false });
+export const configMemoria = (v: any) => ({ orgao: memoriaDe(v?.orgao), pessoal: v?.pessoal !== false, historico: historicoDe(v?.historico) });
 
 /**
  * "Lembre que…", "lembre-se de que…", "memorize…", "anote que…" no começo do pedido (sem "?" no fim):

@@ -390,7 +390,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;
             const fato = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)?.[1];
-            return responder(JSON.stringify({ resumo: `Resumo simulado de ${turnos} turnos antigos.`, fatos: fato ? [fato] : [], procedimentos: pedido.includes('cite a lei antes') ? ['Citar a lei antes da jurisprudência.'] : [] }));
+            const antigo = fato ? /\nM(\d+)\. Trabalho na /.exec(pedido)?.[1] : undefined;
+            return responder(JSON.stringify({ resumo: `Resumo simulado de ${turnos} turnos antigos.`, fatos: fato ? [antigo ? { texto: fato, substitui: `M${antigo}` } : fato] : [], procedimentos: pedido.includes('cite a lei antes') ? ['Citar a lei antes da jurisprudência.'] : [] }));
         }
         if (sistema.includes('ORQUESTRADOR')) {
             const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];

@@ -36,7 +36,7 @@ mensal (seção 6.20), **no ar**.
 
 **Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
 (seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22); B3, onde os dados são tratados, provedor Maritaca e regra de tratamento no
-Brasil, **no ar** (seção 6.23).
+Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no ar** (seção 6.24).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -169,7 +169,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
 | `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca), `resumo` (A6: texto, `ate_ms`, `turnos`), `lixeira_em`, `leitores` e `compartilhada_com` (seção 6.18), `anexo_mais_antigo` | **a dona** e quem está em `leitores` (regra; membro ativo) |
 | `labProjetos/{id}` | projeto: órgão, `dono`, nome, descrição, instruções, `docs` (acervo), `colecoes`, `registros` (módulo, referência, título, link), `membros` | só Functions |
-| `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data, `tipo` `fato` ou `procedimento` quando veio de sugestão); `sugestoes` (A6: até 20, esperando aprovação) | só Functions |
+| `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data, `tipo` `fato` ou `procedimento` quando veio de sugestão); `sugestoes` (A6: até 20, esperando aprovação; B4: `substitui` com o item que trocaria); `historico` (B4: até 50 itens que deixaram de valer, com `ate`, `motivo` `encerrado` ou `substituido` e `substituido_por`) | só Functions |
 | `labConfig/{orgId}.memoria` | `orgao` (itens da memória do órgão), `pessoal` (memória pessoal ligada), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.conectores` | por conector: `ligado`; `web.provedor`; `url.dominios`; `github.repos`; `mcp.servidores` (id, nome, endereço, ferramentas com `somente_leitura` e `aprovada`); `final` (últimos 4 caracteres da chave, para a tela); quem salvou | só Functions |
 | `labChaves/{orgId}__conector_{id}` | chave do conector cifrada (`web`, `datajud`, `github`, `mcp_{servidor}`) | só Functions |
@@ -1198,6 +1198,27 @@ Para cumprir a LGPD (art. 33, transferência internacional) com escolha informad
 **Limites conhecidos:** a pergunta e os anexos da pessoa não contam como sensíveis na regra intermediária (só fontes);
 o país é o declarado pelo provedor, sem verificação técnica; a avaliação (A8) e a qualidade contínua (B2) seguem a
 mesma regra, porque passam pela mesma porta.
+
+### 6.24 Memória com vigência (aprimoramento B4)
+
+A memória (pessoal e do órgão) passa a ter início e fim:
+
+- **Vigentes:** a lista `itens` (pessoal) e `memoria.orgao` (órgão). Só eles vão ao assistente (`blocoMemoria`), como antes;
+  a data de início é `em` (criação ou última mudança do texto).
+- **Histórico:** o item tirado da lista ou com texto mudado, ao salvar, vai a `historico` (`comHistorico` em
+  `shared/labProjetos.ts`) com `ate`, o motivo (`encerrado` ou `substituido`) e o texto novo. Guarda os 50 mais recentes.
+  Reenviar o mesmo texto sem `id` conta como o mesmo item (não gera histórico). A pessoa (e quem configura, no do órgão)
+  pode **apagar o histórico de vez** (`apagar_historico: true` em `memoria_salvar` e `memoria_orgao_salvar`); a
+  auditoria `LABORATORIO_MEMORIA_SALVA` registra quantos itens foram encerrados e se o histórico foi apagado.
+- **Fato que contradiz um antigo:** ao resumir uma conversa longa (A6), o compactador recebe a memória vigente numerada
+  (M1, M2…) e pode devolver `{"texto": "...", "substitui": "M2"}`. A sugestão mostra "Substitui: …"; nada muda sem a
+  aprovação da pessoa. Aprovada, o item antigo vai ao histórico (`substituido`) e o novo entra no lugar, sem contar no
+  limite de 50.
+- **Tela:** "Sua memória" e Painel Administrativo › Laboratório › Memória e retenção mostram o histórico recolhido, com o
+  período em que cada item valeu, e o botão "Apagar o histórico de vez".
+
+**Limites conhecidos:** "Lembre que…" (sem IA) não detecta contradição: só o compactador sugere trocas; a pessoa pode
+trocar o item à mão. Itens guardados antes do B4 não têm histórico anterior.
 
 ## 7. Piloto
 

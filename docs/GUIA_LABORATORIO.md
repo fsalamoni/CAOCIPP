@@ -23,7 +23,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 | 3b | Onde os dados são tratados (recomendado) | Provedores e chaves | Veja o país de cada provedor e escolha a regra: sem exigência, restritos só no Brasil ou tudo no Brasil. Conta como Brasil o modelo com declaração (Maritaca terminados em -br-sp) ou o servidor do órgão que vocês declararem no Brasil. |
 | 10b | Qualidade (recomendado) | Qualidade | Ligue para que uma amostra pequena das respostas reais seja julgada toda noite. Veja a nota por semana e receba aviso quando cair. Comece com 5% e no máximo 10 por noite. |
 | 11 | Ações do assistente (opcional) | Ações do assistente | Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático. |
-| 12 | Memória e retenção | Memória e retenção | O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas. |
+| 12 | Memória e retenção | Memória e retenção | O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas. O item que vocês tirarem ou mudarem vai ao histórico, com a data; só os vigentes vão ao assistente. |
 | 13 | Conectores (opcional) | Conectores | Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura. |
 | 14 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes. |
 | 15 | Agente na tela (opcional) | Agente na tela | Aparência do personagem, balão e em que páginas ele aparece. |
@@ -44,6 +44,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.
 - Abaixo da resposta, a caixa **Conferência das citações** diz se os números, datas, artigos e normas de cada frase estão na fonte citada. Amarela: confira a frase listada na fonte antes de usar.
 - Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.
+- Em "Sua memória", só os itens da lista valem. Se o assistente notar que algo mudou (ex.: você mudou de Promotoria), ele sugere a troca e mostra o que substitui; aprovada, o antigo vai ao histórico, que você pode apagar de vez.
 - Para o assistente agir (atribuir, preencher campos, redigir minuta), a ação precisa estar ligada e você precisa estar na lista dela. Em Perguntar antes, nada acontece sem a sua aprovação; o que é reversível tem Desfazer por 24 horas.
 - Suas conversas são só suas. Compartilhar dá a um colega leitura, desde que ele possa ver todas as fontes citadas. Apagar manda à lixeira.
 - O personagem do Agente na tela abre o assistente em qualquer página escolhida pelo órgão (Alt+L). Com um registro aberto, ele usa esse registro como contexto.

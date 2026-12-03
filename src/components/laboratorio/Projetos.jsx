@@ -208,6 +208,28 @@ export function ProjetosDialog({ orgId, aberto, fechar }) {
     );
 }
 
+const dia = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
+
+/** B4: itens que deixaram de valer (tirados ou trocados), com o período em que valeram. Não vão ao assistente. */
+function HistoricoMemoria({ itens, apagar, apagando }) {
+    if (!itens?.length) return null;
+    return (
+        <details id="memoria-historico" className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <summary className="cursor-pointer text-sm font-medium text-slate-800 dark:text-slate-100">Histórico ({itens.length}): o que deixou de valer</summary>
+            <p className={`${AJUDA} mt-2`}>Não vai ao assistente. Fica para você saber o que valia e até quando (guarda os 50 mais recentes).</p>
+            <ul className="mt-2 space-y-1.5">{[...itens].reverse().map((x) => (
+                <li key={`${x.id}-${x.ate}`} className="text-sm text-slate-700 dark:text-slate-200">
+                    <span className="line-through decoration-slate-400">{x.texto}</span>
+                    <span className="block text-xs text-slate-600 dark:text-slate-300">
+                        Valeu {x.em ? `de ${dia(x.em)} ` : ''}até {dia(x.ate)} · {x.motivo === 'substituido' ? `trocado por: "${x.substituido_por}"` : 'tirado da memória'}
+                    </span>
+                </li>
+            ))}</ul>
+            {apagar && <Button type="button" size="sm" variant="outline" className="mt-3 gap-1.5" disabled={apagando} onClick={apagar}>{apagando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Apagar o histórico de vez</Button>}
+        </details>
+    );
+}
+
 /** Lista editável de memória (pessoal ou do órgão). */
 function ListaMemoria({ itens, mudar, max, placeholder }) {
     const [novo, setNovo] = useState('');
@@ -215,11 +237,12 @@ function ListaMemoria({ itens, mudar, max, placeholder }) {
     return (
         <div className="space-y-2">
             {!itens.length && <p className={AJUDA}>Nada guardado.</p>}
+            {itens.length > 0 && <p className={AJUDA}>Só estes itens valem e vão ao assistente. O que você tirar ou mudar vai ao histórico, com a data, ao salvar.</p>}
             <ul className="space-y-1.5">{itens.map((x, i) => (
                 <li key={x.id || `n${i}`} className="flex items-center gap-2">
                     <Input value={x.texto} maxLength={500} aria-label={`Item ${i + 1} da memória`} onChange={(e) => mudar(itens.map((y, k) => (k === i ? { ...y, texto: e.target.value } : y)))} />
                     {x.origem === 'assistente' && <Badge variant="outline" className="shrink-0 font-normal" title="Guardado quando você pediu ao assistente">pedido seu</Badge>}
-                    <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Apagar: ${x.texto}`} onClick={() => mudar(itens.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" title="Deixa de valer (vai ao histórico)" aria-label={`Tirar da memória: ${x.texto}`} onClick={() => mudar(itens.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></Button>
                 </li>
             ))}</ul>
             {itens.length < max && (
@@ -249,12 +272,19 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
         try {
             const r = await labConversa(orgId, 'memoria_sugestao', { id: s.id, aceitar });
             const novo = aceitar ? r.itens.find((x) => x.texto === s.texto) : null;
-            if (novo && !itens.some((x) => x.texto === s.texto)) setItens([...itens, novo]);
-            toast.success(aceitar ? 'Sugestão aprovada: já está na sua memória.' : 'Sugestão descartada.');
+            // B4: aprovada a troca, o item antigo sai da tela (o servidor já o levou ao histórico).
+            const resto = aceitar && s.substitui ? itens.filter((x) => x.id !== s.substitui.id) : itens;
+            setItens(novo && !resto.some((x) => x.texto === s.texto) ? [...resto, novo] : resto);
+            toast.success(aceitar ? (s.substitui ? 'Troca aprovada: o item antigo foi para o histórico.' : 'Sugestão aprovada: já está na sua memória.') : 'Sugestão descartada.');
             await q.refetch();
         } catch (err) { toast.error(err?.message || 'Não foi possível concluir.'); } finally { setDecidindo(''); }
     };
     const sugestoes = q.data?.sugestoes || [];
+    const [apagando, setApagando] = useState(false);
+    const apagarHistorico = async () => {
+        setApagando(true);
+        try { await labConversa(orgId, 'memoria_salvar', { itens: q.data.pessoal, apagar_historico: true }); toast.success('Histórico apagado.'); await q.refetch(); } catch (err) { toast.error(err?.message || 'Não foi possível apagar.'); } finally { setApagando(false); }
+    };
     return (
         <Dialog open={aberto} onOpenChange={(o) => !o && fechar()}>
             <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
@@ -273,7 +303,9 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
                                 <ul className="space-y-2">
                                     {sugestoes.map((s) => (
                                         <li key={s.id} className="flex flex-col gap-2 rounded-md bg-white p-2 text-sm text-slate-800 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-900 dark:text-slate-100">
-                                            <span><span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{s.tipo === 'procedimento' ? 'Como você faz' : 'Fato'}</span>{s.texto}</span>
+                                            <span><span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{s.tipo === 'procedimento' ? 'Como você faz' : 'Fato'}</span>{s.texto}
+                                                {s.substitui && <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300" data-substitui>Substitui: "{s.substitui.texto}" (vai ao histórico se você aprovar)</span>}
+                                            </span>
                                             <span className="flex shrink-0 gap-2">
                                                 <Button size="sm" variant="outline" disabled={!!decidindo} onClick={() => decidir(s, false)} aria-label={`Descartar: ${s.texto}`}>Descartar</Button>
                                                 <Button size="sm" disabled={!!decidindo} onClick={() => decidir(s, true)} aria-label={`Aprovar: ${s.texto}`} className="gap-1.5">{decidindo === s.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Aprovar</Button>
@@ -286,6 +318,7 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
                         {q.data.pessoal_ligada
                             ? <ListaMemoria itens={itens} mudar={setItens} max={q.data.limites.memoria} placeholder="Ex.: Trabalho na 2ª Promotoria de Canoas." />
                             : <Alert><AlertDescription>A memória pessoal está desligada neste órgão.</AlertDescription></Alert>}
+                        {q.data.pessoal_ligada && <HistoricoMemoria itens={q.data.historico} apagar={apagarHistorico} apagando={apagando} />}
                         {q.data.orgao.length > 0 && (
                             <div className="space-y-1">
                                 <p className={ROT}>Memória do órgão (definida por quem configura o Laboratório)</p>
@@ -310,12 +343,17 @@ export function ConfigMemoria({ organization }) {
     const [v, setV] = useState(null);
     const [mudou, setMudou] = useState(false);
     const [salvando, setSalvando] = useState(false);
+    const [apagando, setApagando] = useState(false);
     useEffect(() => { if (q.data) { setV({ orgao: q.data.orgao, pessoal: q.data.pessoal }); setMudou(false); } }, [q.data]);
     if (q.isLoading || (!v && !q.isError)) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
     if (q.isError) return <ErroQuery q={q} />;
     const salvar = async () => {
         setSalvando(true);
         try { await labConversa(orgId, 'memoria_orgao_salvar', { itens: v.orgao, pessoal: v.pessoal }); toast.success('Memória do órgão salva.'); await q.refetch(); } catch (err) { toast.error(err?.message || 'Não foi possível salvar.'); } finally { setSalvando(false); }
+    };
+    const apagarHistorico = async () => {
+        setApagando(true);
+        try { await labConversa(orgId, 'memoria_orgao_salvar', { itens: q.data.orgao, pessoal: q.data.pessoal, apagar_historico: true }); toast.success('Histórico apagado.'); await q.refetch(); } catch (err) { toast.error(err?.message || 'Não foi possível apagar.'); } finally { setApagando(false); }
     };
     return (
         <div className="space-y-4">
@@ -330,6 +368,7 @@ export function ConfigMemoria({ organization }) {
                 <h4 className={ROT}>Memória do órgão (até {q.data.limites.memoria} itens)</h4>
                 <ListaMemoria itens={v.orgao} mudar={(orgao) => { setV({ ...v, orgao }); setMudou(true); }} max={q.data.limites.memoria} placeholder='Ex.: Nossas peças citam o STJ antes do STF.' />
             </section>
+            <HistoricoMemoria itens={q.data.historico} apagar={mudou ? null : apagarHistorico} apagando={apagando} />
             <label className="flex items-center gap-3 text-sm text-slate-800 dark:text-slate-100">
                 <Switch id="memoria-pessoal" checked={v.pessoal} onCheckedChange={(x) => { setV({ ...v, pessoal: x }); setMudou(true); }} />
                 Memória pessoal ligada (cada pessoa guarda e vê as próprias preferências; desligada, nada pessoal vai à IA)

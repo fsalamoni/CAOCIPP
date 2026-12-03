@@ -194,9 +194,16 @@ mem = await cv('memoria_obter');
 assert.deepEqual(mem.sugestoes.map((x) => [x.texto, x.tipo, x.conversa]), [['Trabalho na Promotoria de Esteio.', 'fato', convLonga], ['Citar a lei antes da jurisprudência.', 'procedimento', convLonga]]);
 assert.equal(mem.pessoal.length, 2, 'nada entra sem aprovação');
 await recusa(cv('memoria_sugestao', { id: 'nao-existe', aceitar: true }), /não existe/);
-await cv('memoria_sugestao', { id: mem.sugestoes[0].id, aceitar: false });
+// B4: o fato novo contradiz o item "Trabalho na … Canoas" da memória; a sugestão aponta a troca.
+assert.deepEqual(mem.sugestoes[0].substitui?.texto, 'Trabalho na Promotoria Regional de Canoas.');
+assert.equal(mem.sugestoes[1].substitui, undefined);
+assert.deepEqual(mem.historico, []);
+// Descartar: some sem mexer na memória (outra sugestão do mesmo texto, criada à mão no documento).
+const refMem = db.doc(`labMemoria/org1_${usa}`);
+await refMem.update({ sugestoes: [...(await refMem.get()).data().sugestoes, { id: 'sx', texto: 'Uso PDF.', tipo: 'fato', conversa: convLonga, em: 'x' }] });
+await cv('memoria_sugestao', { id: 'sx', aceitar: false });
 mem = await cv('memoria_obter');
-assert.deepEqual([mem.sugestoes.length, mem.pessoal.length], [1, 2]);
+assert.deepEqual([mem.sugestoes.length, mem.pessoal.length], [2, 2]);
 
 // 9) Telas.
 const entrar = async (page, email, url) => {
@@ -244,16 +251,37 @@ try {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Sua memória' }).click();
     await page.getByRole('dialog').getByText('Nossas peças citam o STJ antes do STF.').waitFor();
-    await page.getByRole('dialog').getByText('Sugestões do assistente (1)').waitFor();
+    await page.getByRole('dialog').getByText('Sugestões do assistente (2)').waitFor();
+    await page.locator('[data-substitui]').getByText('Substitui: "Trabalho na Promotoria Regional de Canoas."', { exact: false }).waitFor();
     await foto(page, 'memoria');
+    // B4: aprovar a troca leva o item antigo ao histórico; só os vigentes ficam na lista.
+    await page.getByRole('button', { name: 'Aprovar: Trabalho na Promotoria de Esteio.' }).click();
+    await page.getByText('Troca aprovada: o item antigo foi para o histórico.').waitFor();
+    assert.equal(await page.getByRole('dialog').locator('input[value="Trabalho na Promotoria Regional de Canoas."]').count(), 0);
     await page.getByRole('button', { name: 'Aprovar: Citar a lei antes da jurisprudência.' }).click();
     await page.getByText('Sugestão aprovada: já está na sua memória.').waitFor();
-    await page.getByRole('button', { name: 'Apagar: Prefiro respostas em tópicos.' }).click();
+    await page.getByRole('button', { name: 'Tirar da memória: Prefiro respostas em tópicos.' }).click();
     await page.locator('#memoria-salvar').click();
     await page.getByText('Memória salva.').waitFor();
     mem = await cv('memoria_obter');
-    assert.deepEqual(mem.pessoal.map((x) => [x.texto, x.tipo || null]), [['Trabalho na Promotoria Regional de Canoas.', null], ['Citar a lei antes da jurisprudência.', 'procedimento']]);
+    assert.deepEqual(mem.pessoal.map((x) => [x.texto, x.tipo || null]), [['Trabalho na Promotoria de Esteio.', 'fato'], ['Citar a lei antes da jurisprudência.', 'procedimento']]);
     assert.equal(mem.sugestoes.length, 0);
+    assert.deepEqual(mem.historico.map((x) => [x.texto, x.motivo, x.substituido_por || null, !!x.ate]), [
+        ['Trabalho na Promotoria Regional de Canoas.', 'substituido', 'Trabalho na Promotoria de Esteio.', true],
+        ['Prefiro respostas em tópicos.', 'encerrado', null, true],
+    ]);
+    // Só os vigentes vão ao assistente.
+    r = await perguntar('Pergunta sobre nepotismo, depois da troca');
+    assert.match(r.trilha, /Memória considerada: 1 item\(ns\) do órgão e 2 seu\(s\)/);
+    // O histórico aparece na tela e pode ser apagado de vez.
+    await page.getByRole('button', { name: 'Sua memória' }).click();
+    await page.locator('#memoria-historico summary').getByText('Histórico (2)', { exact: false }).click();
+    await page.locator('#memoria-historico').getByText('trocado por: "Trabalho na Promotoria de Esteio."', { exact: false }).waitFor();
+    await foto(page, 'memoria-historico');
+    await page.getByRole('button', { name: 'Apagar o histórico de vez' }).click();
+    await page.getByText('Histórico apagado.').waitFor();
+    assert.deepEqual((await cv('memoria_obter')).historico, []);
+    await page.keyboard.press('Escape');
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await entrar(p2, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
@@ -264,6 +292,14 @@ try {
     await p2.locator('#memoria-orgao-salvar').click();
     await p2.getByText('Memória do órgão salva.').waitFor();
     assert.equal((await db.doc('labConfig/org1').get()).data().memoria.orgao.length, 2);
+    // B4: tirar um item do órgão o leva ao histórico (auditado com a contagem).
+    await p2.getByRole('button', { name: 'Tirar da memória: Use o timbrado institucional.' }).click();
+    await p2.locator('#memoria-orgao-salvar').click();
+    await p2.getByText('Memória do órgão salva.').waitFor();
+    await p2.locator('#memoria-historico summary').getByText('Histórico (1)', { exact: false }).waitFor();
+    const memOrg = (await db.doc('labConfig/org1').get()).data().memoria;
+    assert.deepEqual([memOrg.orgao.length, memOrg.historico.map((x) => [x.texto, x.motivo])], [1, [['Use o timbrado institucional.', 'encerrado']]]);
+    assert.ok((await auditoria('LABORATORIO_MEMORIA_SALVA')).some((a) => a.details.encerrados === 1));
     await p2.screenshot({ path: `${SHOTS}/laboratorio-projetos-memoria-orgao-escuro.png`, fullPage: true });
 } catch (err) {
     for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha-${i}.png`, fullPage: true }).catch(() => undefined);
