@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento C1: kits prontos do SIGO
+- Biblioteca do SIGO com 10 agentes especialistas, 16 skills de peças, 6 pipelines e 4 perfis (Geral; Contratos e
+  licitações; Parcerias e convênios; Improbidade e ANPC), prontos para o orquestrador.
+- Em Agentes e skills, "Kits prontos do SIGO" instala um kit inteiro, ligado ou desligado; "Copiar da biblioteca" aceita
+  perfis e a opção de instalar ligado, sem duplicar o que o órgão já tem.
+
 ### 03/12/2026 — Laboratório, aprimoramento B7: matriz de conformidade
 - Em Governança, matriz ao vivo com 14 requisitos (OWASP Top 10 para aplicações com LLM 2025, LGPD, supervisão humana,
   avaliação e prestação de contas): situação, o que o sistema mostra e o que fazer. Baixa em Markdown.

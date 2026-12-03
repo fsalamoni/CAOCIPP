@@ -40,6 +40,9 @@ Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no 
 B5, otimização automática das instruções com teto em reais, **no ar** (seção 6.25); B6, cache por sentido, **no ar**
 (seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
+**Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
+com kits prontos, **no ar** (seção 6.28).
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -1298,6 +1301,37 @@ para cada um, a situação (**Atende**, **Atende em parte**, **Não atende**), o
 (base legal, aprovação do RIPD, contratos com provedores) não são verificados. Itens do OWASP sem relação direta com o
 módulo (LLM03 cadeia de suprimentos, LLM04 envenenamento de dados, LLM05 saída sem tratamento, LLM07 vazamento das
 instruções) não entram na matriz.
+
+### 6.28 Biblioteca do SIGO: kits prontos (aprimoramento C1)
+
+O SIGO traz, no código (`shared/labBibliotecaSigo.ts`, versão 1), agentes, skills, pipelines e perfis prontos para o
+trabalho do Ministério Público. Aparecem para todo órgão em *Agentes e skills*, antes dos itens da biblioteca da
+plataforma; os ids começam por `sigo-` e têm prioridade sobre um item da plataforma com o mesmo id.
+
+| Tipo | Itens |
+|---|---|
+| Agentes (10) | Triagem e plano; Analista de fatos; Fundamentação jurídica; Prazos e providências; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Revisor; Proteção de dados; Linguagem simples |
+| Skills (16) | Parecer; Despacho; Ofício; Recomendação; Portaria de inquérito civil; Notificação; Resumo executivo; Linha do tempo; Checklist de contratação; Checklist de parceria; Matriz de improbidade; Minuta de ANPC; Relatório de diligência; Anonimização; Linguagem simples; Resposta ao cidadão |
+| Pipelines (6) | Parecer completo (pesquisa, fatos e fundamentação em paralelo, minuta, revisão); Análise de contratação; Análise de parceria ou convênio; Instauração de inquérito civil; Improbidade e ANPC; Resposta ao cidadão |
+| Perfis (kits, 4) | Geral; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC |
+
+- **Regras comuns dos agentes:** só o que está nas fontes, com [N]; norma fora das fontes só com "(conferir vigência e
+  redação)"; nunca inventar número, data, valor, nome ou jurisprudência; separar fato de alegação; devolver síntese
+  (ACHADOS, LACUNAS, CONFIANÇA), não o raciocínio. Improbidade é só a esfera civil e administrativa, nunca a penal.
+- **Sem modelo e sem documento:** os agentes usam os modelos do orquestrador até o órgão escolher outros (D2); as
+  skills não trazem documentos de referência.
+- **Instalar:** em *Kits prontos do SIGO*, *Instalar e ligar* ou *Instalar desligado*; ou em *Copiar da biblioteca*,
+  escolhendo perfis (o kit inteiro), agentes, skills ou pipelines, com a opção *Instalar já ligado*. A cópia leva o que
+  cada item usa. Item que o órgão já tem (mesmo id) não duplica; se tudo já está, o servidor avisa. Auditado
+  `LABORATORIO_BIBLIOTECA_COPIADA` com `ligado`.
+- **Perfil "Tudo do órgão":** se o órgão ainda não tinha perfis, a primeira instalação de um perfil cria antes o perfil
+  padrão "Tudo do órgão" com todos os itens, para nada do que já valia deixar de valer. A pessoa escolhe o kit no
+  assistente (*Perfil*).
+- A cópia é do órgão: mudar a biblioteca numa versão nova do SIGO não muda o que já foi instalado.
+
+**Limites conhecidos:** os textos citam leis pela matéria e pedem conferência; não substituem a revisão de quem assina.
+Um item do kit apagado pelo órgão pode ser instalado de novo. Com o kit inteiro e muitos itens próprios, os limites
+do órgão (20 agentes, 40 skills, 20 pipelines, 10 perfis) podem barrar a instalação, com a mensagem do limite.
 
 ## 7. Piloto
 

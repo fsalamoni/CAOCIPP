@@ -1,0 +1,62 @@
+// Laboratório, C1: biblioteca do SIGO (agentes, skills, pipelines e perfis prontos) e instalação de kits.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../lib/shared/labPerso');
+const BS = require('../lib/shared/labBibliotecaSigo');
+
+test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgão', () => {
+    const b = BS.BIBLIOTECA_SIGO;
+    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [10, 16, 6, 4]);
+    const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
+    assert.deepEqual(limpa.perfis.map((f) => f.agentes.length), b.perfis.map((f) => f.agentes.length), 'perfis só citam agentes que existem');
+    assert.deepEqual(limpa.agentes.map((a) => a.skills), b.agentes.map((a) => a.skills), 'agentes só citam skills que existem');
+    for (const x of [...b.agentes, ...b.skills, ...b.pipelines, ...b.perfis]) assert.ok(x.id.startsWith('sigo-'), x.id);
+    for (const a of b.agentes) {
+        assert.ok(a.descricao.length >= 40, `"quando usar" claro: ${a.nome}`);
+        assert.match(a.instrucoes, /ACHADOS[\s\S]*LACUNAS[\s\S]*CONFIANÇA/, 'devolve síntese');
+        assert.match(a.instrucoes, /Nunca invente/);
+        assert.deepEqual(a.modelos, [], 'sem modelo (D2)');
+    }
+    for (const x of b.pipelines) for (const ps of x.passos) {
+        for (const m of ps.instrucao.matchAll(/\{passo:([a-z0-9_-]+)\}/g)) {
+            const i = x.passos.findIndex((y) => y.id === m[1]);
+            assert.ok(i >= 0 && i < x.passos.indexOf(ps), `${x.nome}/${ps.id} usa passo anterior ${m[1]}`);
+            assert.ok(!(ps.paralelo && i === x.passos.indexOf(ps) - 1), `${x.nome}/${ps.id} não usa o passo com que roda junto`);
+        }
+    }
+    assert.ok(b.skills.every((s) => s.referencias.length === 0));
+});
+
+test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órgão já tinha', () => {
+    const bib = BS.bibliotecaCompleta(P.persoDe({ skills: [{ id: 'da-plataforma', nome: 'Da plataforma', descricao: 'x', instrucoes: 'y' }, { id: 'sigo-parecer', nome: 'Imitação', descricao: 'x', instrucoes: 'y' }] }));
+    assert.equal(bib.skills.filter((s) => s.id === 'sigo-parecer').length, 1, 'o SIGO tem prioridade no mesmo id');
+    assert.equal(bib.skills.find((s) => s.id === 'sigo-parecer').nome, 'Parecer');
+    assert.ok(bib.skills.some((s) => s.id === 'da-plataforma'));
+
+    const kit = BS.escolherDaBiblioteca(bib, { perfis: ['sigo-contratos'] });
+    assert.deepEqual(kit.perfis.map((f) => f.id), ['sigo-contratos']);
+    assert.ok(kit.agentes.some((a) => a.id === 'sigo-contratos'));
+    assert.ok(kit.skills.some((s) => s.id === 'sigo-checklist-contrato'), 'skill do agente vem junto');
+    assert.ok(kit.pipelines.some((x) => x.id === 'sigo-pip-contrato'));
+    const doPipe = BS.escolherDaBiblioteca(bib, { pipelines: ['sigo-pip-cidadao'] });
+    assert.deepEqual(doPipe.agentes.map((a) => a.id).sort(), ['sigo-lgpd', 'sigo-linguagem'], 'agentes do pipeline (redator é padrão)');
+    assert.ok(doPipe.skills.some((s) => s.id === 'sigo-anonimizar'));
+
+    // Órgão com item próprio e sem perfis: o perfil "Tudo do órgão" entra como padrão e mantém o que já valia.
+    const atual = P.persoDe({ agentes: [{ id: 'meu', nome: 'Meu agente', descricao: 'quando usar', instrucoes: 'faça' }] });
+    const { perso, relatorio } = P.juntarPacote(atual, P.pacoteDe(kit, 'Biblioteca'), { ligar: true });
+    assert.equal(relatorio.perfis, 1);
+    const tudo = perso.perfis.find((f) => f.id === P.PERFIL_TUDO);
+    assert.ok(tudo.padrao && tudo.agentes.includes('meu') && tudo.agentes.includes('sigo-contratos'));
+    assert.ok(perso.agentes.find((a) => a.id === 'sigo-contratos').ativo, 'instalado já ligado');
+    assert.equal(P.resolverPerfil(perso).perfil.id, P.PERFIL_TUDO);
+    assert.equal(P.resolverPerfil(perso, 'sigo-contratos').agentes.length, kit.agentes.length);
+    P.persoLimpa(JSON.parse(JSON.stringify(perso)), null);
+
+    const { perso: desl } = P.juntarPacote(P.persoDe({}), P.pacoteDe(kit, 'Biblioteca'));
+    assert.ok(desl.agentes.every((a) => !a.ativo), 'sem ligar, entra desligado');
+    // O kit inteiro cabe num órgão vazio.
+    const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
+    const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
+    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [10, 16, 6, 5]);
+});

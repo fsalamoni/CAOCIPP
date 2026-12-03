@@ -218,6 +218,8 @@ Conferência das citações (B1): regras puras e leitura do verificador em `shar
 por `laboratorio/assistente.ts` (antes e depois da reescrita do crítico).
 Qualidade contínua (B2): `laboratorio/qualidade.ts` (ações `qual_*` de `laboratorioConversa`, rotina
 `laboratorioQualidadeNoturna`), regras puras em `shared/labQualidade.ts`; avisos por `notificarConfiguradores` (motor).
+Biblioteca do SIGO (C1): dados em `shared/labBibliotecaSigo.ts` (`BIBLIOTECA_SIGO`, `bibliotecaCompleta`, `escolherDaBiblioteca`);
+instalação por `biblioteca_copiar` (`laboratorio/assistente.ts`) e `juntarPacote(..., { ligar })` em `shared/labPerso.ts`; tela em `ConfigPerso.jsx`.
 Matriz de conformidade (B7): `matrizConformidade`, `resumoMatriz` e `matrizMarkdown` em `shared/labGovernanca.ts`; dados lidos
 por `dadosConformidade` (`laboratorio/governanca.ts`, ação `gov_matriz`), usados também no relatório mensal e no RIPD (`platform/laboratorioOperacao.ts`).
 Cache por sentido (B6): `cosseno`, `maisParecida` e `CACHE_SEMANTICO_MS` em `shared/labAssistente.ts`; consulta e gravação em

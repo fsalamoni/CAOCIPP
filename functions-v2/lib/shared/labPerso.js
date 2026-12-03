@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.resolverPerfil = resolverPerfil;
@@ -283,9 +283,12 @@ function pacoteDe(p, origem) {
 /**
  * Junta um pacote (ou itens da biblioteca) ao que o órgão já tem. Itens com o mesmo id ganham
  * id novo, e as referências internas do pacote acompanham a troca. Tudo entra desligado
- * (agentes, skills e pipelines) para o administrador revisar e ligar.
+ * (agentes, skills e pipelines) para o administrador revisar e ligar, salvo `ligar` (C1: instalar um kit da
+ * biblioteca já ligado, por escolha de quem configura). Se o órgão ainda não tinha perfis e o pacote traz algum, entra
+ * antes o perfil padrão "Tudo do órgão" com todos os itens, para nada do que já valia deixar de valer.
  */
-function juntarPacote(atual, pacote) {
+exports.PERFIL_TUDO = 'tudo-do-orgao';
+function juntarPacote(atual, pacote, opcoes = {}) {
     if ((pacote === null || pacote === void 0 ? void 0 : pacote.formato) !== exports.FORMATO_PACOTE || (pacote === null || pacote === void 0 ? void 0 : pacote.versao) !== 1)
         throw new InvalidoPerso('Arquivo não é um pacote do Laboratório do SIGO (versão 1).');
     const novo = persoDe({ agentes: pacote.agentes, skills: pacote.skills, pipelines: pacote.pipelines, perfis: pacote.perfis });
@@ -303,14 +306,21 @@ function juntarPacote(atual, pacote) {
     const ms = troca(novo.skills, atual.skills.map((x) => x.id));
     const mp = troca(novo.pipelines, atual.pipelines.map((x) => x.id));
     troca(novo.perfis, atual.perfis.map((x) => x.id));
-    novo.agentes.forEach((a) => { a.skills = a.skills.map((s) => ms[s] || s); a.modelos = []; a.ativo = false; });
-    novo.skills.forEach((s) => { s.referencias = []; s.ativo = false; });
-    novo.pipelines.forEach((x) => { x.ativo = false; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
+    const ativo = opcoes.ligar === true;
+    novo.agentes.forEach((a) => { a.skills = a.skills.map((s) => ms[s] || s); a.modelos = []; a.ativo = ativo; });
+    novo.skills.forEach((s) => { s.referencias = []; s.ativo = ativo; });
+    novo.pipelines.forEach((x) => { x.ativo = ativo; x.passos.forEach((ps) => { ps.agente = ma[ps.agente] || ps.agente; }); });
     novo.perfis.forEach((f) => { f.padrao = false; f.agentes = f.agentes.map((a) => ma[a] || a); f.skills = f.skills.map((s) => ms[s] || s); f.pipelines = f.pipelines.map((x) => mp[x] || x); });
     const perso = {
         agentes: [...atual.agentes, ...novo.agentes], skills: [...atual.skills, ...novo.skills],
         pipelines: [...atual.pipelines, ...novo.pipelines], perfis: [...atual.perfis, ...novo.perfis],
     };
+    if (!atual.perfis.length && novo.perfis.length && !perso.perfis.some((f) => f.id === exports.PERFIL_TUDO)) {
+        perso.perfis.unshift({
+            id: exports.PERFIL_TUDO, nome: 'Tudo do órgão', descricao: 'Todos os agentes, skills e pipelines do órgão (criado ao instalar o primeiro perfil, para nada deixar de valer).',
+            agentes: perso.agentes.map((x) => x.id), skills: perso.skills.map((x) => x.id), pipelines: perso.pipelines.map((x) => x.id), ferramentas: [...exports.FERRAMENTAS], padrao: true,
+        });
+    }
     persoLimpa(perso, null); // só confere limites e referências (não muda `perso`)
     return { perso, relatorio: { agentes: novo.agentes.length, skills: novo.skills.length, pipelines: novo.pipelines.length, perfis: novo.perfis.length } };
 }
