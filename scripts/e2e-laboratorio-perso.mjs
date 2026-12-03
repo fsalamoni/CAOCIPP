@@ -227,7 +227,7 @@ await recusa(cv('biblioteca_copiar', { itens: {} }), /ao menos um item/);
 // 7a) C1: biblioteca do SIGO ao lado da da plataforma; o kit de um perfil vem inteiro e, se pedido, ligado.
 assert.ok(ob.biblioteca.perfis.some((f) => f.id === 'sigo-contratos'), 'kits do SIGO aparecem');
 assert.ok(ob.biblioteca.agentes.some((a) => a.id === 'revisor-de-oficios'), 'itens da plataforma continuam');
-assert.equal(ob.biblioteca_sigo_versao, 2);
+assert.equal(ob.biblioteca_sigo_versao, 3);
 imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] }, ligar: true });
 assert.equal(imp.relatorio.ligado, true);
 assert.equal(imp.relatorio.perfis, 1);
@@ -241,6 +241,13 @@ assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_B
 await como('usa@teste.dev');
 await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-geral'] } }), /Configurar o Laboratório/);
 await como('admin@teste.dev');
+// 7a') E7: biblioteca v3 — o kit de investigação traz os agentes novos, com a temperatura do papel, e o pipeline com a skill da peça.
+imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-investigacao'] }, ligar: true });
+ob = await cv('perso_obter');
+assert.deepEqual(['sigo-dados', 'sigo-provas', 'sigo-auditor'].map((i) => ob.perso.agentes.find((a) => a.id === i)?.temperatura), [0, 0.1, 0]);
+assert.equal(ob.perso.pipelines.find((x) => x.id === 'sigo-pip-provas').skill, 'sigo-matriz-provas');
+assert.ok(ob.perso.skills.some((k) => k.id === 'sigo-roteiro-oitiva'));
+assert.deepEqual([ob.limites.agentes, ob.limites.skills], [30, 50]);
 
 // 7b) A8: gerador de instruções — só quem configura; exige "quando usar"; devolve para revisão (nada é salvo).
 const antesGer = JSON.stringify((await cv('perso_obter')).perso);
