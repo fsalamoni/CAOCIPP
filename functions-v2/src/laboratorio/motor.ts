@@ -369,7 +369,11 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         if (sistema.includes('Você é o AGENTE «')) {
             const nomeAg = /AGENTE «([^»]+)»/.exec(sistema)?.[1] || '';
             const passo = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)?.[1];
-            return responder(`${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`);
+            const nota = `${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}`;
+            // C2: com o contrato de saída, responde em ACHADOS / LACUNAS / CONFIANÇA (baixa quando não houve fonte).
+            if (!sistema.includes('FORMATO DA RESPOSTA')) return responder(nota);
+            const comFonte = pedido.includes('[1] ');
+            return responder(`ACHADOS:\n- ${nota}\nLACUNAS:\n- ${comFonte ? 'nenhuma' : 'não há fontes do acervo para esta tarefa'}\nCONFIANÇA: ${comFonte ? 'alta' : 'baixa'}, resposta simulada.`);
         }
         // A4: reordenação — nota pela quantidade de palavras da consulta que aparecem em cada resultado.
         if (sistema.includes('Você ordena resultados')) {

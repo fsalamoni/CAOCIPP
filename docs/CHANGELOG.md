@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento C2: contrato de saída dos agentes
+- Todo agente devolve achados, lacunas e confiança; a trilha mostra a confiança, e o orquestrador decide com ela.
+- Agentes trabalham com contexto isolado (sem as notas dos outros), e os pipelines não mandam a mesma saída duas vezes
+  ao modelo: menos tokens por chamada.
+
 ### 03/12/2026 — Laboratório, aprimoramento C1: kits prontos do SIGO
 - Biblioteca do SIGO com 10 agentes especialistas, 16 skills de peças, 6 pipelines e 4 perfis (Geral; Contratos e
   licitações; Parcerias e convênios; Improbidade e ANPC), prontos para o orquestrador.

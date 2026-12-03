@@ -280,7 +280,7 @@ export function estadoParaOrquestrador(a: {
         `FONTES:${a.fontes.length ? `\n${a.fontes.map((f) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}:\n${emDocumento(f.n, origemDe(f), f.trecho.slice(0, f.link ? 2000 : 240))}`).join('\n')}` : ' (nenhuma)'}`,
         `LEITURAS: ${a.lidas.length ? a.lidas.join(', ') : '(nenhuma)'}`,
         a.anexos.length ? `ANEXOS: ${a.anexos.map((x) => `${x.n}. ${x.nome}`).join('; ')}` : '',
-        a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${x.texto.slice(0, 300)}`).join(' | ') : '(nenhuma)'}` : '',
+        a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${resumoNota(x.texto)}`).join(' | ') : '(nenhuma)'}` : '',
         a.skills ? `SKILLS EM USO: ${a.skills.length ? a.skills.join(', ') : '(nenhuma)'}` : '',
         `PASSO ${a.passo} de ${a.total}. Responda com um único JSON.`,
     ].filter(Boolean).join('\n\n');
@@ -434,4 +434,35 @@ export function maisParecida<T extends { vetor: number[]; expira_ms: number }>(v
         if (s >= limiar && (!melhor || s > melhor.similaridade)) melhor = { ...g, similaridade: +s.toFixed(4) };
     }
     return melhor;
+}
+
+// ---------- C2: contrato de saída dos agentes ----------
+
+export type Confianca = 'alta' | 'media' | 'baixa';
+export interface NotaAgente { achados: string; lacunas: string[]; confianca: Confianca | null }
+
+/** Lê a nota no formato do contrato (ACHADOS / LACUNAS / CONFIANÇA). Fora do formato, tudo vira achados. */
+export function lerNotaAgente(t: string): NotaAgente {
+    const s = String(t || '');
+    const c = /CONFIAN[ÇC]A\s*:\s*\**\s*(alta|m[ée]dia|baixa)/i.exec(s);
+    const confianca = c ? (c[1].toLowerCase().startsWith('m') ? 'media' : c[1].toLowerCase() as Confianca) : null;
+    const iA = s.search(/ACHADOS\s*:/i);
+    const iL = s.search(/LACUNAS\s*:/i);
+    const iC = c ? c.index : -1;
+    const fim = (de: number) => Math.min(...[iL, iC, s.length].filter((x) => x > de));
+    const achados = (iA >= 0 ? s.slice(iA, fim(iA)).replace(/^ACHADOS\s*:/i, '') : s.slice(0, iL >= 0 ? iL : iC >= 0 ? iC : s.length)).trim();
+    const lacunas = iL >= 0
+        ? s.slice(iL, Math.min(...[iC, s.length].filter((x) => x > iL))).replace(/^LACUNAS\s*:/i, '').split('\n').map((x) => x.replace(/^\s*[-*•\d.)]+\s*/, '').trim())
+            .filter((x) => x && !/^nenhuma\.?$/i.test(x)).slice(0, 8)
+        : [];
+    return { achados, lacunas, confianca };
+}
+
+export const NOME_CONFIANCA: Record<Confianca, string> = { alta: 'alta', media: 'média', baixa: 'baixa' };
+
+/** O que o orquestrador vê de cada nota: confiança e lacunas primeiro (é o que decide o próximo passo), depois o começo dos achados. */
+export function resumoNota(t: string): string {
+    const n = lerNotaAgente(t);
+    if (!n.confianca && !n.lacunas.length) return String(t || '').slice(0, 300);
+    return [n.confianca ? `[confiança ${NOME_CONFIANCA[n.confianca]}]` : '', n.achados.replace(/\s+/g, ' ').slice(0, 220), n.lacunas.length ? `lacunas: ${n.lacunas.join('; ').slice(0, 200)}` : ''].filter(Boolean).join(' ');
 }

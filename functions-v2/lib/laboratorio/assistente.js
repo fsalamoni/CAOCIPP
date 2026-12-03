@@ -472,8 +472,13 @@ async function executarTurno(db, convId, turnoId, ate) {
             if (buscarAntes && ag.ferramentas.includes('acervo_buscar'))
                 await buscar(tarefa.slice(0, 300), `Agente ${ag.nome}`);
             const sks = perso.skills.filter((k) => k.ativo && ag.skills.includes(k.id));
-            const texto = await chamarCom(ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}` }], 1500);
-            return texto.trim().slice(0, 6000);
+            // C2: contexto isolado — o agente recebe a tarefa, o pedido e as fontes, sem as notas dos outros agentes (o que
+            // ele precisar de outro passo vem na tarefa); devolve no contrato de saída, e a trilha mostra a confiança.
+            const texto = (await chamarCom(ag.modelos.length ? ag.modelos : cfg.modelos.orquestrador, `Agente ${ag.nome}`, `assistente:agente:${ag.id}`, P.sistemaAgente(ag, sks), [{ role: 'user', content: `TAREFA: ${tarefa}\n\nPEDIDO DA PESSOA: ${perguntaComTela}${extra ? `\n\n${extra}` : ''}\n\n${A.blocoFontes(fontes, leituras, anexos)}` }], 1500)).trim().slice(0, 6000);
+            const nota = A.lerNotaAgente(texto);
+            if (nota.confianca)
+                await ev('agente', `Agente ${ag.nome}: confiança ${A.NOME_CONFIANCA[nota.confianca]}${nota.lacunas.length ? `; lacunas: ${nota.lacunas.join('; ').slice(0, 200)}` : ''}.`);
+            return texto;
         };
         /** Skill: instruções vão ao redator; documentos de referência entram como fontes (com o acesso de quem pergunta). */
         const carregarSkill = async (sk) => {
@@ -514,7 +519,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                     if (ps.buscar)
                         await buscar(P.preencher(ps.buscar, entrada, saidas).slice(0, 300), `Pipeline ${pl.nome}, ${ps.titulo}`);
                 const feitos = await Promise.all(grupo.map(async (ps) => {
-                    const anteriores = Object.entries(saidas).map(([id, t]) => `SAÍDA DO PASSO ${id}:\n${t}`).join('\n\n');
+                    const anteriores = P.anterioresNaoUsados(ps.instrucao, saidas);
                     const instr = `PASSO DO PIPELINE «${ps.titulo}»: ${P.preencher(ps.instrucao, entrada, saidas)}${anteriores ? `\n\n${anteriores}` : ''}`;
                     const ag = perso.agentes.find((x) => x.id === ps.agente);
                     if (ag)

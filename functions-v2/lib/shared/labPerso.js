@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.resolverPerfil = resolverPerfil;
 exports.gruposDePassos = gruposDePassos;
 exports.preencher = preencher;
 exports.sistemaAgente = sistemaAgente;
+exports.anterioresNaoUsados = anterioresNaoUsados;
 exports.pedidoGerador = pedidoGerador;
 exports.lerGerado = lerGerado;
 exports.skillParaMd = skillParaMd;
@@ -172,6 +173,14 @@ function gruposDePassos(passos) {
 function preencher(t, entrada, saidas) {
     return t.replace(/\{entrada\}/g, entrada).replace(/\{passo:([a-z0-9_-]+)\}/g, (_m, id) => { var _a; return (_a = saidas[id]) !== null && _a !== void 0 ? _a : ''; });
 }
+/** C2: formato de retorno de todo agente (síntese, não transcrição; o orquestrador decide pela confiança e pelas lacunas). */
+exports.CONTRATO_SAIDA = [
+    'FORMATO DA RESPOSTA (o orquestrador e o redator dependem dele):',
+    'ACHADOS:\n- itens curtos, cada um com [N] quando vier de uma fonte (se a tarefa pedir um texto, como minuta, tabela ou lista de correções, ponha o texto inteiro aqui)',
+    'LACUNAS:\n- o que falta ou precisa ser conferido (ou "nenhuma")',
+    'CONFIANÇA: alta, média ou baixa, com o motivo em uma frase',
+    'Sem raciocínio passo a passo, sem repetir o pedido.',
+].join('\n');
 function sistemaAgente(a, skills) {
     return [
         `Você é o AGENTE «${a.nome}», chamado pelo orquestrador do assistente do órgão. Faça só a tarefa pedida, em português do Brasil.`,
@@ -179,7 +188,16 @@ function sistemaAgente(a, skills) {
         labSeguranca_1.REGRA_DADOS,
         `INSTRUÇÕES DO AGENTE:\n${a.instrucoes}`,
         ...skills.map(exports.blocoSkill),
+        exports.CONTRATO_SAIDA,
     ].join('\n\n');
+}
+/**
+ * C2: saídas de passos anteriores que a instrução ainda não traz por {passo:ID}. Antes, todas eram anexadas mesmo
+ * quando a instrução já as citava (o mesmo texto ia duas vezes ao modelo).
+ */
+function anterioresNaoUsados(instrucao, saidas) {
+    const usados = new Set([...String(instrucao || '').matchAll(/\{passo:([a-z0-9_-]+)\}/g)].map((m) => m[1]));
+    return Object.entries(saidas).filter(([id]) => !usados.has(id)).map(([id, t]) => `SAÍDA DO PASSO ${id}:\n${t}`).join('\n\n');
 }
 const blocoSkill = (s) => [`SKILL «${s.nome}»:\n${s.instrucoes}`, s.modelo_saida ? `MODELO DE SAÍDA da skill «${s.nome}»:\n${s.modelo_saida}` : ''].filter(Boolean).join('\n\n');
 exports.blocoSkill = blocoSkill;

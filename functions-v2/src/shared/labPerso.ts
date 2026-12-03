@@ -156,6 +156,15 @@ export function preencher(t: string, entrada: string, saidas: Record<string, str
     return t.replace(/\{entrada\}/g, entrada).replace(/\{passo:([a-z0-9_-]+)\}/g, (_m, id) => saidas[id] ?? '');
 }
 
+/** C2: formato de retorno de todo agente (síntese, não transcrição; o orquestrador decide pela confiança e pelas lacunas). */
+export const CONTRATO_SAIDA = [
+    'FORMATO DA RESPOSTA (o orquestrador e o redator dependem dele):',
+    'ACHADOS:\n- itens curtos, cada um com [N] quando vier de uma fonte (se a tarefa pedir um texto, como minuta, tabela ou lista de correções, ponha o texto inteiro aqui)',
+    'LACUNAS:\n- o que falta ou precisa ser conferido (ou "nenhuma")',
+    'CONFIANÇA: alta, média ou baixa, com o motivo em uma frase',
+    'Sem raciocínio passo a passo, sem repetir o pedido.',
+].join('\n');
+
 export function sistemaAgente(a: { nome: string; instrucoes: string }, skills: Skill[]): string {
     return [
         `Você é o AGENTE «${a.nome}», chamado pelo orquestrador do assistente do órgão. Faça só a tarefa pedida, em português do Brasil.`,
@@ -163,7 +172,17 @@ export function sistemaAgente(a: { nome: string; instrucoes: string }, skills: S
         REGRA_DADOS,
         `INSTRUÇÕES DO AGENTE:\n${a.instrucoes}`,
         ...skills.map(blocoSkill),
+        CONTRATO_SAIDA,
     ].join('\n\n');
+}
+
+/**
+ * C2: saídas de passos anteriores que a instrução ainda não traz por {passo:ID}. Antes, todas eram anexadas mesmo
+ * quando a instrução já as citava (o mesmo texto ia duas vezes ao modelo).
+ */
+export function anterioresNaoUsados(instrucao: string, saidas: Record<string, string>): string {
+    const usados = new Set([...String(instrucao || '').matchAll(/\{passo:([a-z0-9_-]+)\}/g)].map((m) => m[1]));
+    return Object.entries(saidas).filter(([id]) => !usados.has(id)).map(([id, t]) => `SAÍDA DO PASSO ${id}:\n${t}`).join('\n\n');
 }
 
 export const blocoSkill = (s: Skill) => [`SKILL «${s.nome}»:\n${s.instrucoes}`, s.modelo_saida ? `MODELO DE SAÍDA da skill «${s.nome}»:\n${s.modelo_saida}` : ''].filter(Boolean).join('\n\n');

@@ -111,6 +111,7 @@ for (const t of ['agente', 'skill', 'pipeline']) assert.ok(tipos.includes(t), t)
 assert.match(r.ev.find((x) => x.tipo === 'entendimento' && /Perfil/.test(x.texto)).texto, /Completo/);
 assert.match(r.t.resposta, /As notas dos agentes foram consideradas\. Skill aplicada\./);
 assert.ok(r.t.fontes.some((f) => f.doc_id === idModelo), 'referência da skill virou fonte');
+assert.ok(r.ev.some((x) => x.tipo === 'agente' && /Agente Analista de Contratos: confiança (alta|baixa)/.test(x.texto)), 'C2: a trilha mostra a confiança do agente');
 const finalidades = new Set((await db.collection('labUso').get()).docs.map((x) => x.data().finalidade));
 assert.ok(finalidades.has('assistente:agente:analista'));
 

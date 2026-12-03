@@ -13,7 +13,7 @@ test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgã
     for (const x of [...b.agentes, ...b.skills, ...b.pipelines, ...b.perfis]) assert.ok(x.id.startsWith('sigo-'), x.id);
     for (const a of b.agentes) {
         assert.ok(a.descricao.length >= 40, `"quando usar" claro: ${a.nome}`);
-        assert.match(a.instrucoes, /ACHADOS[\s\S]*LACUNAS[\s\S]*CONFIANÇA/, 'devolve síntese');
+        assert.match(P.sistemaAgente(a, []), /ACHADOS:[\s\S]*LACUNAS:[\s\S]*CONFIANÇA:/, 'C2: devolve síntese no contrato');
         assert.match(a.instrucoes, /Nunca invente/);
         assert.deepEqual(a.modelos, [], 'sem modelo (D2)');
     }
@@ -59,4 +59,21 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
     const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
     assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [10, 16, 6, 5]);
+});
+
+test('C2: nota no contrato, resumo para o orquestrador e passos sem repetição', () => {
+    const A = require('../lib/shared/labAssistente');
+    const n = A.lerNotaAgente('ACHADOS:\n- O contrato venceu em 2025 [2].\n- Houve 3 aditivos [3].\nLACUNAS:\n- data da publicação\n- parecer jurídico\nCONFIANÇA: **Média**, faltam documentos.');
+    assert.equal(n.confianca, 'media');
+    assert.deepEqual(n.lacunas, ['data da publicação', 'parecer jurídico']);
+    assert.match(n.achados, /^- O contrato venceu em 2025 \[2\]\.\n- Houve 3 aditivos \[3\]\.$/);
+    assert.deepEqual(A.lerNotaAgente('LACUNAS:\n- nenhuma\nCONFIANÇA: alta').lacunas, []);
+    const solto = A.lerNotaAgente('Texto livre sem formato.');
+    assert.deepEqual([solto.confianca, solto.lacunas, solto.achados], [null, [], 'Texto livre sem formato.']);
+    const r = A.resumoNota('ACHADOS:\n- x [1]\nLACUNAS:\n- y\nCONFIANÇA: baixa');
+    assert.match(r, /^\[confiança baixa\] - x \[1\] lacunas: y$/);
+    assert.equal(A.resumoNota('a'.repeat(500)).length, 300, 'fora do formato, como antes');
+    const saidas = { pesquisa: 'P', fatos: 'F', direito: 'D' };
+    assert.equal(P.anterioresNaoUsados('Use {passo:fatos} e {passo:direito}', saidas), 'SAÍDA DO PASSO pesquisa:\nP');
+    assert.equal(P.anterioresNaoUsados('Revise', { a: '1' }), 'SAÍDA DO PASSO a:\n1', 'sem {passo:} anexa tudo, como antes');
 });

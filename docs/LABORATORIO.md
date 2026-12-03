@@ -41,7 +41,7 @@ B5, otimização automática das instruções com teto em reais, **no ar** (seç
 (seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
 **Aprimoramentos, rodada 3** (plano de 03/12/2026, C1 a C6, agentes e skills do orquestrador): C1, biblioteca do SIGO
-com kits prontos, **no ar** (seção 6.28).
+com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e contexto isolado, **no ar** (seção 6.29).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -1332,6 +1332,27 @@ plataforma; os ids começam por `sigo-` e têm prioridade sobre um item da plata
 **Limites conhecidos:** os textos citam leis pela matéria e pedem conferência; não substituem a revisão de quem assina.
 Um item do kit apagado pelo órgão pode ser instalado de novo. Com o kit inteiro e muitos itens próprios, os limites
 do órgão (20 agentes, 40 skills, 20 pipelines, 10 perfis) podem barrar a instalação, com a mensagem do limite.
+
+### 6.29 Contrato de saída dos agentes e contexto isolado (aprimoramento C2)
+
+Todo agente (do órgão, da biblioteca ou de um passo de pipeline) devolve a resposta no mesmo formato, acrescentado às
+instruções dele pelo sistema (`CONTRATO_SAIDA`):
+
+- **ACHADOS:** itens curtos com [N]; quando a tarefa pede um texto (minuta, tabela, lista de correções), o texto inteiro.
+- **LACUNAS:** o que falta ou precisa ser conferido.
+- **CONFIANÇA:** alta, média ou baixa, com o motivo.
+
+Efeitos:
+
+- **Trilha:** "Agente X: confiança média; lacunas: …" depois de cada agente.
+- **Orquestrador:** de cada nota vê primeiro a confiança e as lacunas e só o começo dos achados (`resumoNota`), o que
+  ajuda a decidir se busca mais, delega de novo ou finaliza. O redator continua recebendo a nota inteira.
+- **Contexto isolado:** o agente recebe a tarefa, o pedido e as fontes, **sem as notas dos outros agentes** (o que ele
+  precisar vem na tarefa ou no passo do pipeline). Menos texto por chamada e menos contaminação entre agentes.
+- **Pipelines sem repetição:** a saída de um passo anterior já citada por `{passo:ID}` na instrução não é anexada de
+  novo ao fim (antes ia duas vezes ao modelo); as não citadas continuam anexadas.
+
+Nota fora do formato (modelo fraco) continua valendo: vira achados, sem confiança na trilha.
 
 ## 7. Piloto
 

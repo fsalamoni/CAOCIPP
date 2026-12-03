@@ -14,7 +14,6 @@ const COMUM = [
     'Regras: use só o que está nas FONTES e no pedido; cite [N] em cada afirmação tirada de uma fonte.',
     'Lei ou norma que não esteja nas fontes pode ser mencionada só com a marca "(conferir vigência e redação)". Nunca invente número de processo, data, valor, nome, ementa ou jurisprudência.',
     'Separe fato comprovado de alegação. Se faltar informação para concluir, diga o que falta em vez de supor.',
-    'Devolva ao orquestrador uma síntese, não o raciocínio: ACHADOS (itens curtos com [N]), LACUNAS (o que falta conferir) e CONFIANÇA (alta, média ou baixa, com o motivo).',
 ].join('\n');
 const ag = (id, nome, descricao, instrucoes, skills = []) => ({
     id: exports.PREFIXO_SIGO + id, nome, descricao, instrucoes: `${instrucoes.trim()}\n\n${COMUM}`,
