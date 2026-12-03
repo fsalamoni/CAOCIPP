@@ -178,14 +178,6 @@ async function executarTurno(db, convId, turnoId, ate) {
             await ev('erro', m);
             return await fechar('erro', { erro: m });
         }
-        // Turnos anteriores (contexto).
-        const anteriores = (await cRef.collection('turnos').orderBy('criado_em', 'desc').limit(7).get()).docs
-            .filter((x) => x.id !== turnoId && x.data().status === 'concluido').slice(0, 6).reverse().map((x) => x.data());
-        const historico = anteriores.map((t) => `Pessoa: ${String(t.pergunta).slice(0, 400)}\nAssistente: ${String(t.resposta || '').slice(0, 800)}`).join('\n\n');
-        const historicoMsgs = anteriores.flatMap((t) => [
-            { role: 'user', content: String(t.pergunta).slice(0, 3000) },
-            { role: 'assistant', content: String(t.resposta || '').slice(0, 3000) },
-        ]);
         const capacidades = new Map((await (0, motor_1.modelosDoOrgao)(db, orgId)).map((m) => [`${m.provedor}::${m.id}`, m.capacidades || []]));
         const chamarCom = async (lista, rotulo, finalidade, sistema, mensagens, max_tokens, json = false, aoVivo) => {
             for (let i = 0; i < lista.length; i++) {
@@ -211,6 +203,42 @@ async function executarTurno(db, convId, turnoId, ate) {
             return cfg.modelos[papel].length ? cfg.modelos[papel] : cfg.modelos[reserva];
         };
         const chamar = (papel, sistema, mensagens, max_tokens, json = false) => chamarCom(modelosDe(papel), A.NOME_PAPEL[papel], `assistente:${papel}`, sistema, mensagens, max_tokens, json);
+        // Turnos anteriores (contexto). A6: os que vieram depois do resumo; passando de 10, os mais antigos viram resumo
+        // (pelo modelo do orquestrador) e só os 6 últimos seguem inteiros. O compactador também sugere memória (para aprovar).
+        // ponytail: a primeira compactação de uma conversa antiga parte dos 11 turnos mais recentes; os de antes ficam fora.
+        const resumoAntes = A.resumoDe(conv.resumo);
+        const depoisDoResumo = (await cRef.collection('turnos').orderBy('criado_em', 'desc').limit(A.JANELA_MAX + 2).get()).docs
+            .filter((x) => { var _a, _b; return x.id !== turnoId && x.data().status === 'concluido' && (((_b = (_a = x.data().criado_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0) > resumoAntes.ate_ms; })
+            .slice(0, A.JANELA_MAX + 1).reverse().map((x) => x.data());
+        let resumoConversa = resumoAntes.texto;
+        let anteriores = depoisDoResumo.slice(-A.JANELA_MAX);
+        if (depoisDoResumo.length > A.JANELA_MAX && !au) {
+            const velhos = depoisDoResumo.slice(0, depoisDoResumo.length - A.JANELA);
+            try {
+                const lido = A.lerCompactacao(await chamarCom(modelosDe('orquestrador'), 'Compactador', 'assistente:compactar', A.SISTEMA_COMPACTAR, [{ role: 'user', content: A.pedidoCompactar(resumoConversa, velhos) }], 1500, true));
+                if (!lido)
+                    throw new ia_1.ErroIA('O compactador não devolveu o resumo no formato pedido.', false);
+                resumoConversa = lido.resumo;
+                anteriores = depoisDoResumo.slice(-A.JANELA);
+                await cRef.update({ resumo: { texto: lido.resumo, ate_ms: velhos[velhos.length - 1].criado_em.toMillis(), turnos: resumoAntes.turnos + velhos.length, em: firestore_1.FieldValue.serverTimestamp() } });
+                const sugeridas = await (0, projetos_1.sugerirMemoria)(db, orgId, uid, convId, [...lido.fatos.map((texto) => ({ texto, tipo: 'fato' })), ...lido.procedimentos.map((texto) => ({ texto, tipo: 'procedimento' }))]);
+                await ev('memoria', `Conversa longa: resumi ${velhos.length} turno(s) antigo(s); os ${A.JANELA} últimos seguem inteiros.${sugeridas ? ` Sugeri ${sugeridas} item(ns) para a sua memória: aprove ou descarte em "Sua memória".` : ''}`);
+            }
+            catch (e) {
+                if (!(e instanceof ia_1.ErroIA) && !(e instanceof motor_1.Recusa))
+                    throw e;
+                await ev('aviso', `Não consegui resumir a conversa agora (${e.message}); segui com os últimos ${A.JANELA_MAX} turnos.`);
+            }
+        }
+        const blocoResumo = resumoConversa ? `RESUMO DA CONVERSA ANTERIOR (turnos mais antigos):\n${resumoConversa}` : '';
+        const historico = [blocoResumo, ...anteriores.map((t) => `Pessoa: ${String(t.pergunta).slice(0, 400)}\nAssistente: ${String(t.resposta || '').slice(0, 800)}`)].filter(Boolean).join('\n\n');
+        const historicoMsgs = [
+            ...(blocoResumo ? [{ role: 'user', content: blocoResumo }, { role: 'assistant', content: 'Entendido: vou considerar o resumo.' }] : []),
+            ...anteriores.flatMap((t) => [
+                { role: 'user', content: String(t.pergunta).slice(0, 3000) },
+                { role: 'assistant', content: String(t.resposta || '').slice(0, 3000) },
+            ]),
+        ];
         // Anexos: texto inteiro (cortado) e imagens, que vão ao redator.
         const anexos = [];
         const imagens = [];

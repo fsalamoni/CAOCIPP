@@ -26,8 +26,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 | 16. Passeio de usabilidade com várias contas e papéis, correções e o [Guia do Laboratório](GUIA_LABORATORIO.md) | **no ar** |
 
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
-(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10).
-As demais ainda não existem.
+(seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10); A6, compactação de conversas
+longas e memória com sugestões para aprovar, **no ar** (seção 6.15). As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -123,7 +123,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
@@ -150,9 +150,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labFontes/{id}` | regra de fonte interna: módulo, filtros, documentos, `incluir_restrito`, `analisar`, `ativa`, `versao`, quem salvou, `situacao` (registros, documentos, última sincronização, erro), `proxima_em` | só Functions |
 | `labDocs/{id}.fonte` | item de fonte interna: regra, módulo, registro, aditivo, documento, número, rótulo, assinaturas; `arquivo.original_path` aponta o arquivo do módulo (nunca uma cópia) | só Functions |
 | `labConfig/{orgId}.assistente` | identidade, modelos por papel (principal e até 2 reservas), esforços, esforço padrão, nota mínima do crítico | só Functions |
-| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca), `lixeira_em`, `leitores` e `compartilhada_com` (seção 6.18), `anexo_mais_antigo` | **a dona** e quem está em `leitores` (regra; membro ativo) |
+| `labConversas/{id}` | conversa: órgão, dona (`uid`), título, fixada, anexos (nome, tipo, caminhos), turnos, custo, `status_turno`, `turno_atual`, `projeto`, `texto_busca` (perguntas e respostas sem acento, até 30 mil caracteres, para a busca), `resumo` (A6: texto, `ate_ms`, `turnos`), `lixeira_em`, `leitores` e `compartilhada_com` (seção 6.18), `anexo_mais_antigo` | **a dona** e quem está em `leitores` (regra; membro ativo) |
 | `labProjetos/{id}` | projeto: órgão, `dono`, nome, descrição, instruções, `docs` (acervo), `colecoes`, `registros` (módulo, referência, título, link), `membros` | só Functions |
-| `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data) | só Functions |
+| `labMemoria/{orgId}_{uid}` | memória pessoal: itens (texto, origem `pessoa` ou `assistente`, data, `tipo` `fato` ou `procedimento` quando veio de sugestão); `sugestoes` (A6: até 20, esperando aprovação) | só Functions |
 | `labConfig/{orgId}.memoria` | `orgao` (itens da memória do órgão), `pessoal` (memória pessoal ligada), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.conectores` | por conector: `ligado`; `web.provedor`; `url.dominios`; `github.repos`; `mcp.servidores` (id, nome, endereço, ferramentas com `somente_leitura` e `aprovada`); `final` (últimos 4 caracteres da chave, para a tela); quem salvou | só Functions |
 | `labChaves/{orgId}__conector_{id}` | chave do conector cifrada (`web`, `datajud`, `github`, `mcp_{servidor}`) | só Functions |
@@ -804,13 +804,28 @@ pede: um pedido que começa com "Lembre que…", "Lembre-se de que…", "Memoriz
 guardado como está, **sem chamar a IA**, e a resposta diz o que foi anotado. O órgão pode desligar a memória pessoal na
 mesma aba: desligada, nada pessoal vai à IA e nada se guarda.
 
+**Conversas longas e memória em três tipos (aprimoramento A6):**
+- **Compactação:** o redator recebe os turnos depois do último resumo. Passando de 10, o modelo do orquestrador
+  (finalidade `assistente:compactar`, modo JSON) junta o resumo anterior e os turnos mais antigos num resumo de até 1.200
+  caracteres (`labConversas.resumo`); só os 6 últimos seguem inteiros. O resumo vai ao redator e ao orquestrador
+  como *Resumo da conversa anterior*. A trilha mostra *Conversa longa: resumi N turno(s)…*. Falhando, segue com os
+  10 últimos e avisa. Ações automáticas não compactam. Os turnos continuam guardados e visíveis; só o que vai à IA encolhe.
+- **Três tipos:** *fatos* (sobre a pessoa ou o trabalho dela), *procedimentos* (como ela faz cada peça, que vão ao redator
+  num bloco próprio, *Como a pessoa faz*) e *episódios* (o resumo de cada conversa).
+- **Sugestões para aprovar (D6):** ao resumir, o compactador pode sugerir até 3 fatos e 2 procedimentos que a pessoa disse
+  de forma expressa. Ficam em *Sua memória › Sugestões do assistente* (até 20); só entram com *Aprovar* e saem com
+  *Descartar*. Com a memória pessoal desligada, nada é sugerido.
+
 **Buscar nas conversas:** a caixa acima da lista procura no título e, a partir de 3 letras, no texto das perguntas e
 respostas (sem acento, todas as palavras). Conversas de antes da etapa 12 têm o texto montado na primeira busca (até 30
 por busca).
 
 **Limites conhecidos:** compartilhar conversa com colega e a lixeira de conversas ficam para depois (retenção na etapa 15);
 o projeto só guarda o número do registro do módulo, e o título mostrado é o do dia em que foi salvo; a busca no texto
-guarda os últimos 30 mil caracteres de cada conversa; até 300 conversas por pessoa na lista e na busca.
+guarda os últimos 30 mil caracteres de cada conversa; até 300 conversas por pessoa na lista e na busca. A6: a primeira
+compactação de uma conversa antiga parte dos 11 turnos mais recentes (os anteriores não entram no resumo); os episódios
+não são buscados entre conversas; o texto dos turnos vai ao compactador delimitado e com a ordem de ignorar instruções
+dentro dele.
 
 ### 6.16 Conectores e artefatos (etapa 13)
 

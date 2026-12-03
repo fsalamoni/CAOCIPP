@@ -5,7 +5,8 @@
 // busca no texto das conversas. O servidor (laboratorio/projetos.ts) grava.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.casaBusca = exports.termosBusca = exports.normalBusca = exports.configMemoria = exports.memoriaDe = exports.participa = exports.NOME_MODULO_REGISTRO = exports.MODULOS_REGISTRO = exports.LIMITES = exports.InvalidoProjeto = void 0;
+exports.casaBusca = exports.termosBusca = exports.normalBusca = exports.configMemoria = exports.memoriaDe = exports.participa = exports.sugestoesDe = exports.MAX_SUGESTOES = exports.NOME_MODULO_REGISTRO = exports.MODULOS_REGISTRO = exports.LIMITES = exports.InvalidoProjeto = void 0;
+exports.juntarSugestoes = juntarSugestoes;
 exports.projetoLimpo = projetoLimpo;
 exports.memoriaLimpa = memoriaLimpa;
 exports.pedidoDeLembrar = pedidoDeLembrar;
@@ -17,6 +18,25 @@ exports.InvalidoProjeto = InvalidoProjeto;
 exports.LIMITES = { docs: 20, colecoes: 3, registros: 10, membros: 100, instrucoes: 4000, memoria: 50, texto_memoria: 500, texto_busca: 30000 };
 exports.MODULOS_REGISTRO = ['pe', 'consultas', 'expedientes', 'parcerias'];
 exports.NOME_MODULO_REGISTRO = { pe: 'Processo Eletrônico', consultas: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias' };
+exports.MAX_SUGESTOES = 20;
+/** Sugestões novas: sem repetir a memória nem as que já esperam; as mais recentes ficam quando passa do limite. */
+function juntarSugestoes(memoria, atuais, novas, conversa, agora) {
+    const vistos = new Set([...memoria, ...atuais].map((x) => x.texto.toLowerCase()));
+    const out = [...atuais];
+    for (const n of novas) {
+        const texto = n.texto.slice(0, exports.LIMITES.texto_memoria);
+        if (vistos.has(texto.toLowerCase()))
+            continue;
+        vistos.add(texto.toLowerCase());
+        out.push({ id: `s${Date.now().toString(36)}${out.length}`, texto, tipo: n.tipo, conversa, em: agora });
+    }
+    return out.slice(-exports.MAX_SUGESTOES);
+}
+const sugestoesDe = (v) => (Array.isArray(v) ? v : [])
+    .filter((x) => typeof (x === null || x === void 0 ? void 0 : x.texto) === 'string' && x.texto.trim() && x.id)
+    .map((x) => ({ id: String(x.id), texto: String(x.texto).slice(0, exports.LIMITES.texto_memoria), tipo: (x.tipo === 'procedimento' ? 'procedimento' : 'fato'), conversa: String(x.conversa || ''), em: String(x.em || '') }))
+    .slice(-exports.MAX_SUGESTOES);
+exports.sugestoesDe = sugestoesDe;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const linha = (v, max) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max);
 const ids = (v, max) => [...new Set((Array.isArray(v) ? v : []).map(String).filter((x) => ID.test(x)))].slice(0, max);
@@ -70,7 +90,7 @@ function memoriaLimpa(v, antes, agora, origemNova) {
 /** Memória guardada (lida do banco), tolerante a dado velho. */
 const memoriaDe = (v) => (Array.isArray(v) ? v : [])
     .filter((x) => typeof (x === null || x === void 0 ? void 0 : x.texto) === 'string' && x.texto.trim())
-    .map((x) => ({ id: String(x.id || ''), texto: String(x.texto).slice(0, exports.LIMITES.texto_memoria), origem: (['pessoa', 'assistente', 'orgao'].includes(x.origem) ? x.origem : 'pessoa'), em: String(x.em || '') }))
+    .map((x) => (Object.assign({ id: String(x.id || ''), texto: String(x.texto).slice(0, exports.LIMITES.texto_memoria), origem: (['pessoa', 'assistente', 'orgao'].includes(x.origem) ? x.origem : 'pessoa'), em: String(x.em || '') }, (x.tipo === 'fato' || x.tipo === 'procedimento' ? { tipo: x.tipo } : {}))))
     .slice(0, exports.LIMITES.memoria);
 exports.memoriaDe = memoriaDe;
 /** Configuração de memória do órgão: itens do órgão e se a memória pessoal está ligada (padrão: ligada). */
@@ -95,8 +115,12 @@ function blocoMemoria(orgao, pessoal) {
     const partes = [];
     if (orgao.length)
         partes.push(`MEMÓRIA DO ÓRGÃO (siga, salvo pedido contrário da pessoa):\n${orgao.map((x) => `- ${x.texto}`).join('\n')}`);
-    if (pessoal.length)
-        partes.push(`PREFERÊNCIAS DA PESSOA (ela mesma registrou; siga quando couber):\n${pessoal.map((x) => `- ${x.texto}`).join('\n')}`);
+    const procs = pessoal.filter((x) => x.tipo === 'procedimento');
+    const prefs = pessoal.filter((x) => x.tipo !== 'procedimento');
+    if (prefs.length)
+        partes.push(`PREFERÊNCIAS DA PESSOA (ela mesma registrou ou aprovou; siga quando couber):\n${prefs.map((x) => `- ${x.texto}`).join('\n')}`);
+    if (procs.length)
+        partes.push(`COMO A PESSOA FAZ (procedimentos que ela aprovou; siga quando o pedido for desse tipo):\n${procs.map((x) => `- ${x.texto}`).join('\n')}`);
     return partes.join('\n\n');
 }
 // ---- busca no texto das conversas

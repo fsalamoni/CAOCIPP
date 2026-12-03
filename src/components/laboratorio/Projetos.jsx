@@ -242,6 +242,19 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
         setSalvando(true);
         try { await labConversa(orgId, 'memoria_salvar', { itens }); toast.success('Memória salva.'); await q.refetch(); fechar(); } catch (err) { toast.error(err?.message || 'Não foi possível salvar.'); } finally { setSalvando(false); }
     };
+    // A6: sugestão do assistente só entra com a aprovação da pessoa; os itens em edição na tela ficam.
+    const [decidindo, setDecidindo] = useState('');
+    const decidir = async (s, aceitar) => {
+        setDecidindo(s.id);
+        try {
+            const r = await labConversa(orgId, 'memoria_sugestao', { id: s.id, aceitar });
+            const novo = aceitar ? r.itens.find((x) => x.texto === s.texto) : null;
+            if (novo && !itens.some((x) => x.texto === s.texto)) setItens([...itens, novo]);
+            toast.success(aceitar ? 'Sugestão aprovada: já está na sua memória.' : 'Sugestão descartada.');
+            await q.refetch();
+        } catch (err) { toast.error(err?.message || 'Não foi possível concluir.'); } finally { setDecidindo(''); }
+    };
+    const sugestoes = q.data?.sugestoes || [];
     return (
         <Dialog open={aberto} onOpenChange={(o) => !o && fechar()}>
             <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
@@ -253,6 +266,23 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
                 {q.isError && <ErroQuery q={q} />}
                 {q.data && itens && (
                     <div className="space-y-4">
+                        {sugestoes.length > 0 && (
+                            <section aria-labelledby="sugestoes-memoria" className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-800 dark:bg-indigo-950/40">
+                                <h3 id="sugestoes-memoria" className={ROT}>Sugestões do assistente ({sugestoes.length})</h3>
+                                <p className="text-xs text-slate-600 dark:text-slate-300">Tiradas de conversas longas, ao resumir os turnos antigos. Nada entra na memória sem a sua aprovação.</p>
+                                <ul className="space-y-2">
+                                    {sugestoes.map((s) => (
+                                        <li key={s.id} className="flex flex-col gap-2 rounded-md bg-white p-2 text-sm text-slate-800 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-900 dark:text-slate-100">
+                                            <span><span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{s.tipo === 'procedimento' ? 'Como você faz' : 'Fato'}</span>{s.texto}</span>
+                                            <span className="flex shrink-0 gap-2">
+                                                <Button size="sm" variant="outline" disabled={!!decidindo} onClick={() => decidir(s, false)} aria-label={`Descartar: ${s.texto}`}>Descartar</Button>
+                                                <Button size="sm" disabled={!!decidindo} onClick={() => decidir(s, true)} aria-label={`Aprovar: ${s.texto}`} className="gap-1.5">{decidindo === s.id && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Aprovar</Button>
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
                         {q.data.pessoal_ligada
                             ? <ListaMemoria itens={itens} mudar={setItens} max={q.data.limites.memoria} placeholder="Ex.: Trabalho na 2ª Promotoria de Canoas." />
                             : <Alert><AlertDescription>A memória pessoal está desligada neste órgão.</AlertDescription></Alert>}
