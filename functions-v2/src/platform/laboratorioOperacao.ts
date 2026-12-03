@@ -22,7 +22,7 @@ type Dados = Record<string, any>;
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
 export const LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
-    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas',
+    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas',
 ] as const;
 
 const mesAtual = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);

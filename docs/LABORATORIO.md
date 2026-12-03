@@ -28,8 +28,8 @@ O módulo é entregue em etapas. Este documento descreve **o que existe hoje**.
 **Aprimoramentos depois das 16 etapas** (plano de 03/12/2026, A1 a A11): A1, cache de prompt dos provedores, **no ar**
 (seção 5.7); A2, modo JSON garantido, **no ar** (seção 5.8); A3, resposta ao vivo, **no ar** (seção 5.9); A4, reordenação dos resultados da busca, **no ar** (seção 6.8); A5, análise em lote, **no ar** (seção 5.10); A6, compactação de conversas
 longas e memória com sugestões para aprovar, **no ar** (seção 6.15); A7, roteador de modelos e cache de respostas,
-**no ar** (seção 6.10); A8, primeira parte, gerador de instruções de agentes e skills, **no ar** (seção 6.12). As
-demais ainda não existem.
+**no ar** (seção 6.10); A8, gerador de instruções de agentes e skills (seção 6.12) e avaliação do assistente com
+comparação A/B e instruções propostas a partir dos erros (seção 6.10), **no ar**. As demais ainda não existem.
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -142,6 +142,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
 | `labUsoMensal/{orgId}_{AAAA-MM}` | gasto do mês em R$ (órgão, plataforma, por pessoa e dia), avisos dados, `turnos[DD][uid]` (perguntas por pessoa por dia, para a cota) | só Functions |
 | `labUso/{id}` | uma linha por chamada: pessoa, finalidade, provedor, modelo, fonte, tokens, custo, tempo, erro; `lote: true` na resposta de um lote (A5) | só Functions |
+| `labAvalRodadas/{id}` | A8: rodada de avaliação: órgão, quem rodou, variante (redator, instruções), esforço, situação e, por caso, resposta, fontes, nota, problemas, fontes esperadas encontradas, custo e tempo | só Functions |
 | `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
@@ -616,6 +617,27 @@ SHA-256 de órgão, pessoa, instruções do redator com memória e skills, hist�
 esforço, modelos e nota mínima). A mesma pessoa, com tudo igual, recebe a resposta guardada: a pesquisa roda de novo
 (com o acesso de agora), o redator e o crítico não. A trilha avisa e diz como obter outra versão (mudar o pedido ou o
 esforço). Nunca entre pessoas; imagens anexadas e ações automáticas ficam fora. O TTL do Firestore apaga o vencido.
+
+**Avaliação do assistente (aprimoramento A8):** Painel Administrativo › Laboratório › *Avaliação* (exige *Configurar o
+Laboratório*; o servidor confere).
+
+- **Casos:** até 30 perguntas com a resposta esperada (gabarito) e até 5 fontes esperadas do acervo (escolhidas pela
+  busca; a tela só mostra o título do que quem configura vê). Ficam em `labConfig/{org}.avaliacao` (auditado
+  `LABORATORIO_AVALIACAO_CASOS_SALVOS`).
+- **Rodada:** escolhe o esforço e, para comparar, outro redator do catálogo. Cada caso roda como um turno de verdade
+  (orquestrador, busca com o acesso de quem roda, redator, crítico) numa conversa oculta de quem roda, que é apagada
+  logo depois; o resultado fica em `labAvalRodadas`. Sem cache de respostas nem roteador. O **juiz** (modelos do
+  crítico; sem eles, do orquestrador; finalidade `laboratorio:avaliacao`) compara com o gabarito e dá nota de 0 a 10 com
+  os problemas. Também se mede a parte das fontes esperadas encontradas, o custo e o tempo. A tela roda um caso por
+  chamada e mostra o andamento; uma rodada por vez no órgão; *Parar* encerra. Auditado `LABORATORIO_AVALIACAO_INICIADA`
+  e `_CONCLUIDA`.
+- **Instruções propostas (otimização reflexiva):** numa rodada terminada, *Sugerir instruções melhores* manda ao redator
+  (finalidade `laboratorio:otimizador`) as instruções usadas e os casos abaixo da nota mínima; volta um texto novo com o
+  que mudou. Nada muda: dá para editar, *Testar numa rodada (A/B)* (rodada com essas instruções, para comparar a nota)
+  e só então *Aplicar ao assistente*, que grava as instruções da identidade (auditado
+  `LABORATORIO_AVALIACAO_INSTRUCOES_APLICADAS`, com o antes e o depois).
+- Tudo conta no orçamento como conversas normais. Limites: a memória pessoal de quem roda entra no redator; o juiz é
+  um modelo e pode errar (confira os casos); o A/B compara redator e instruções, não outros papéis.
 
 **Reserva de modelo (fallback):** erro temporário do provedor (fora do ar, limite de requisições, demora) troca para o
 próximo modelo do papel e a trilha diz qual; recusa por orçamento, bloqueio ou chave nunca troca. Toda chamada passa

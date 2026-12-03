@@ -14,7 +14,7 @@ const O = require("../shared/labOperacao");
 /** Coleções do Laboratório com `organization_id` (as subcoleções vão junto). */
 exports.LAB_COLECOES_ORGAO = [
     'labDocs', 'labColecoes', 'labFontes', 'labTrechos', 'labConversas', 'labProjetos', 'labMemoria', 'labUso',
-    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas',
+    'labAutomacoes', 'labScripts', 'labDispositivos', 'labPareamentos', 'labLotes', 'labCacheRespostas', 'labAvalRodadas',
 ];
 const mesAtual = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
 const conta = async (q) => (await q.count().get()).data().count;

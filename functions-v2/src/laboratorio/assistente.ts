@@ -34,6 +34,8 @@ import { lerConfigDocumento } from '../secretaria/autos';
 import { renderizarDocumento } from '../secretaria/pdfDocumento';
 import { docParaDocx } from '../secretaria/docxExportar';
 import * as XLSX from 'xlsx';
+import * as AV from '../shared/labAvaliacao';
+import { ACOES_AVALIACAO, acoesAvaliacao } from './avaliacao';
 
 /**
  * laboratorioConversa — o Assistente do Laboratório (docs/LABORATORIO.md, etapa 7).
@@ -152,11 +154,18 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     const parou = async () => (await tRef.get()).data()?.parar === true;
 
     try {
-        const [vinculoSnap, { motivo, org }, cfg] = await Promise.all([
+        const [vinculoSnap, { motivo, org }, cfgSalva] = await Promise.all([
             db.collection('userOrganizations').doc(`${uid}_${orgId}`).get(),
             bloqueioDoOrgao(db, orgId),
             lerConfigAssistente(db, orgId),
         ]);
+        // A8: turno de avaliação — a variante (A/B) troca o redator e/ou as instruções; sem cache e sem roteador.
+        const va = turno.avaliacao as { variante?: AV.Variante } | undefined;
+        const cfg: A.ConfigAssistente = !va ? cfgSalva : {
+            ...cfgSalva, cache_respostas: false,
+            identidade: { ...cfgSalva.identidade, ...(typeof va.variante?.instrucoes === 'string' ? { instrucoes: va.variante.instrucoes } : {}) },
+            modelos: { ...cfgSalva.modelos, ...(va.variante?.redator ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {}) },
+        };
         const perso = await lerPerso(db, orgId);
         const vinculo = vinculoSnap.data();
         const impedimento = motivo || motivoUso(org, vinculo);
@@ -816,6 +825,22 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             };
         }
 
+        /** Títulos de documentos do acervo, só os que esta pessoa vê (skills e casos de avaliação). */
+        const nomesDocs = async (refs: string[]) => {
+            const nomes: Record<string, string> = {};
+            if (!refs.length) return nomes;
+            const leitor = leitorDoAcervo(db, orgId, vinculo!, pessoaDe(uid, vinculo!, nome), {});
+            const vivos = (await Promise.all(refs.map((id) => db.collection(COL_DOCS).doc(id).get())))
+                .filter((x) => x.exists && x.data()!.organization_id === orgId && !x.data()!.excluido).map((x) => ({ id: x.id, d: x.data()! }));
+            await leitor.conferirFontes(vivos);
+            vivos.filter((x) => leitor.ve(x.id, x.d)).forEach((x) => { nomes[x.id] = String(x.d.titulo || 'Documento'); });
+            return nomes;
+        };
+        // ---- A8: conjunto de avaliação, A/B e otimização reflexiva (quem configura).
+        if (ACOES_AVALIACAO.includes(p.action)) {
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
+            return await acoesAvaliacao({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
+        }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
@@ -828,15 +853,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
             if (p.action === 'perso_obter') {
                 const bib = P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca);
                 // Títulos dos documentos de referência das skills, só os que esta pessoa vê no acervo.
-                const refs = [...new Set(perso.skills.flatMap((k) => k.referencias))];
-                const nomes_docs: Record<string, string> = {};
-                if (refs.length) {
-                    const leitor = leitorDoAcervo(db, orgId, vinculo!, pessoaDe(uid, vinculo!, nome), {});
-                    const vivos = (await Promise.all(refs.map((id) => db.collection(COL_DOCS).doc(id).get())))
-                        .filter((x) => x.exists && x.data()!.organization_id === orgId && !x.data()!.excluido).map((x) => ({ id: x.id, d: x.data()! }));
-                    await leitor.conferirFontes(vivos);
-                    vivos.filter((x) => leitor.ve(x.id, x.d)).forEach((x) => { nomes_docs[x.id] = String(x.d.titulo || 'Documento'); });
-                }
+                const nomes_docs = await nomesDocs([...new Set(perso.skills.flatMap((k) => k.referencias))]);
                 const ativos = await gruposAtivos(db, org);
                 return {
                     perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, limites: P.LIMITES,
@@ -964,10 +981,10 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         if (p.action === 'listar') {
             const snap = await convs.where('organization_id', '==', orgId).where('uid', '==', uid)
-                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto', 'lixeira_em', 'compartilhada_com').limit(300).get();
+                .select('titulo', 'fixada', 'turnos', 'status_turno', 'atualizada_em', 'anexos', 'projeto', 'lixeira_em', 'compartilhada_com', 'avaliacao').limit(300).get();
             // ponytail: até 300 conversas por pessoa, ordenadas aqui; paginação quando alguém passar disso.
             return {
-                conversas: snap.docs.filter((c) => !c.data().lixeira_em).map((c) => ({
+                conversas: snap.docs.filter((c) => !c.data().lixeira_em && !c.data().avaliacao).map((c) => ({
                     id: c.id, titulo: c.data().titulo, fixada: !!c.data().fixada, turnos: c.data().turnos || 0,
                     compartilhada_com: (c.data().compartilhada_com || []).map((x: any) => x.nome),
                     status_turno: c.data().status_turno || null, atualizada_em: iso(c.data().atualizada_em), projeto: c.data().projeto || null,
@@ -1216,7 +1233,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
-        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector) throw new HttpsError('invalid-argument', e.message);
+        if (e instanceof A.InvalidoAssistente || e instanceof InvalidoAcervo || e instanceof P.InvalidoPerso || e instanceof L.InvalidoAcao || e instanceof PJ.InvalidoProjeto || e instanceof K.InvalidoConector || e instanceof AV.InvalidoAvaliacao) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof Recusa) throw new HttpsError('failed-precondition', e.message);
         throw e;
     }
