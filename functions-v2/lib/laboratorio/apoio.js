@@ -76,7 +76,7 @@ const invalido = (e) => {
 };
 /** Etapa 2: pedir, estimar, rodar, ver, cancelar e retomar a análise de um registro. */
 async function acoesDaAnalise(db, c) {
-    var _a, _b;
+    var _a, _b, _c;
     const { p, orgId, uid, nome, cfg } = c;
     const modulo = 'processes';
     if (!cfg.modulos[modulo].ligado)
@@ -236,6 +236,53 @@ async function acoesDaAnalise(db, c) {
             versoes: visiveis.map(resumo),
             analise: escolhida ? Object.assign(Object.assign({}, resumo(escolhida)), { pedido: x.pedido, passo: x.passo, passos: M.PASSOS.map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x.avisos || [], parcial: !!x.parcial, restrita: !!x.restrita, motivo: x.motivo || null, erro: x.erro || null, teto_brl: x.teto_brl, proxima_em: iso(x.proxima_em), pode_cancelar: M.ATIVOS.includes(x.status) && (x.por === uid || c.configura), pode_retomar: ['parada', 'erro'].includes(x.status) && (x.por === uid || c.configura), saidas }) : null,
         };
+    }
+    // Etapa 6: refazer só a minuta (e a conferência): nova versão que reaproveita a pesquisa de uma análise pronta.
+    if (p.action === 'refazer_minuta') {
+        if (!(await podePedirAqui()))
+            throw new https_1.HttpsError('permission-denied', 'Você não está entre as pessoas que podem pedir a análise preliminar.');
+        const s = await analise(p.id);
+        const a = s.data();
+        const reg = await registro(a.registro_id);
+        if (!M.podeVerAnalise(cfg, a, await quemVe(reg.data() || {})))
+            throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
+        if (!['concluida', 'concluida_aviso'].includes(a.status))
+            throw new https_1.HttpsError('failed-precondition', 'Só se refaz a minuta de uma análise pronta.');
+        if (c.bloqueio)
+            throw new https_1.HttpsError('failed-precondition', c.bloqueio);
+        const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
+        if (impedimento)
+            throw new https_1.HttpsError('failed-precondition', impedimento);
+        await modelosAs();
+        const mes = Number((_c = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _c === void 0 ? void 0 : _c.custo_brl) || 0;
+        if (mes >= cfg.teto_mes_brl)
+            throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
+        const passoMinuta = M.PASSOS.indexOf('minuta');
+        const pesquisa = (await s.ref.collection('saidas').get()).docs.filter((x) => M.PASSOS.indexOf(x.id) < passoMinuta);
+        const ref = col.doc();
+        const novo = await db.runTransaction(async (tx) => {
+            const anteriores = (await tx.get(col.where('organization_id', '==', orgId).where('registro_id', '==', reg.id))).docs.map((x) => x.data());
+            if (anteriores.some((x) => M.ATIVOS.includes(x.status)))
+                throw new https_1.HttpsError('failed-precondition', 'Já há uma análise em andamento nesta consulta.');
+            const versao = anteriores.reduce((mx, x) => Math.max(mx, Number(x.versao) || 0), 0) + 1;
+            const n = {
+                organization_id: orgId, modulo, registro_id: reg.id, numero: a.numero, versao, status: 'na_fila', passo: passoMinuta,
+                pedido: a.pedido, restrita: !!a.restrita, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                avisos: (a.avisos || []).filter((x) => !/conferência|aspas|ponto\(s\) para revisar/i.test(x)), parcial: !!a.parcial, parar: false, tentativas: 0,
+                refeita_de: { id: s.id, versao: a.versao }, criado_em: firestore_1.FieldValue.serverTimestamp(),
+            };
+            tx.set(ref, n);
+            for (const x of pesquisa)
+                tx.set(ref.collection('saidas').doc(x.id), x.data());
+            return n;
+        });
+        await (0, apoioMotor_1.seloNoRegistro)(db, novo, ref.id, 'na_fila', passoMinuta);
+        await (0, apoioMotor_1.historicoDoRegistro)(db, novo, uid, nome, `Minuta da análise preliminar refeita por ${nome} (versão ${novo.versao}, a partir da versão ${a.versao})`);
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_REPROCESSADA',
+            details: { analise: ref.id, de: s.id, registro: reg.id, versao: novo.versao, so_minuta: true }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+        return { id: ref.id, versao: novo.versao };
     }
     if (p.action === 'rodar' || p.action === 'cancelar' || p.action === 'retomar') {
         const s = await analise(p.id);

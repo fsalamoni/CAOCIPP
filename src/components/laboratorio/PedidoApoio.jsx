@@ -12,6 +12,7 @@ import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
 import { prepararEnvio, TIPOS_ENVIO } from '@/services/secretariaService';
 import { useLabEstado } from './comum';
+import { ResultadoApoioDialog } from './ResultadoApoio';
 
 /**
  * Pedido da análise preliminar do assistente (função reservada; docs/ANALISE_PRELIMINAR.md, seção 7).
@@ -22,7 +23,7 @@ import { useLabEstado } from './comum';
 /** O formulário do órgão, ou null quando a função não existe para esta pessoa. */
 export function useApoioFormulario(orgId) {
     const estado = useLabEstado(orgId);
-    const ligada = !!estado.data?.apoio?.modulos?.processes;
+    const ligada = !!estado.data?.apoio?.modulos?.processes?.ligado;
     const q = useQuery({
         queryKey: ['lab-apoio-formulario', orgId],
         queryFn: () => labApoio(orgId, 'formulario'),
@@ -310,12 +311,13 @@ const NOME_STATUS = {
     erro: 'Erro', cancelada: 'Cancelada',
 };
 
-/** Bloco da ficha: situação da última análise e o botão de pedir (o resultado completo fica na etapa 6). */
+/** Bloco da ficha: situação da última análise, o resultado e o botão de pedir. */
 export function ApoioNaFicha({ organization, registro }) {
     const orgId = organization?.id;
     const form = useApoioFormulario(orgId);
     const qc = useQueryClient();
     const [aberto, setAberto] = useState(false);
+    const [vendo, setVendo] = useState(false);
     const selo = registro?.ia_analise;
     if (!form && !selo) return null;
     const ativa = selo && ['na_fila', 'rodando'].includes(selo.status);
@@ -325,9 +327,13 @@ export function ApoioNaFicha({ organization, registro }) {
             <p className="text-sm text-slate-700 dark:text-slate-300">
                 {selo ? `Versão ${selo.versao}: ${NOME_STATUS[selo.status] || selo.status}${ativa ? ` (passo ${Number(selo.passo || 0) + 1} de 10)` : ''}.` : 'Nenhuma análise pedida.'}
             </p>
-            {form && !ativa && (
-                <Button size="sm" variant="outline" onClick={() => setAberto(true)}>{selo ? 'Pedir nova versão' : 'Pedir análise preliminar'}</Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+                {selo && <Button size="sm" onClick={() => setVendo(true)}>{ativa ? 'Acompanhar a análise' : 'Ver a análise'}</Button>}
+                {form && !ativa && (
+                    <Button size="sm" variant="outline" onClick={() => setAberto(true)}>{selo ? 'Pedir nova versão' : 'Pedir análise preliminar'}</Button>
+                )}
+            </div>
+            {selo && <ResultadoApoioDialog open={vendo} onOpenChange={setVendo} orgId={orgId} registro={registro} />}
             {form && <PedirApoioDialog open={aberto} onOpenChange={setAberto} orgId={orgId} form={form} registro={registro}
                 onPedido={() => qc.invalidateQueries({ queryKey: ['processes'] })} />}
         </section>

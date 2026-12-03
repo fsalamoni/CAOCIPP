@@ -17,7 +17,7 @@ Este documento descreve **o que existe hoje**.
 | 3. Consultas semelhantes (busca híbrida e estruturada, cache das fichas, acesso do grupo) | **no ar** (seção 6) |
 | 4. Fidelidade e estilo (pareceres de estilo, guia, conferência de transcrição) | **no ar** (seções 3 e 6) |
 | 5. Tela do pedido (cadastro, ficha) | **no ar** (seção 7) |
-| 6. Tela do resultado (ficha, Painel, sino, versões, levar ao editor) | a fazer |
+| 6. Tela do resultado (ficha, selo e filtro, versões, levar ao editor, refazer a minuta) | **no ar** (seção 8) |
 | 7. Ensaio com consultas já respondidas e qualidade | a fazer |
 | 8. Expedientes e Parcerias | a fazer |
 | 9. Acabamento (passeio de usabilidade, Guia e Ajuda ocultos, RIPD) | a fazer |
@@ -105,7 +105,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
 | Function | Ações |
 |---|---|
 | `platformLaboratorio` | `reservada` (`funcao: analise_preliminar`, `orgId`, `conceder`, `motivo`); `obter` passa a trazer `reservadas` e `apoio` por órgão |
-| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`. Sem vínculo ou sem concessão, tudo responde "não encontrado" |
+| `laboratorioApoio` | configuração: `config_obter` (configuração, diagnóstico, membros sem e-mail, unidades, coleções, candidatos a documento de estilo, limites), `config_salvar` e `config_gerar_guia`, com *Configurar o Laboratório*. Análise (função ligada nas Consultas; seções 6 e 7): `formulario` (o que a tela do pedido precisa; quem não está em "quem pede" recebe só `pode: false`), `estimar` (com ou sem consulta: no cadastro, `restrita` e `anexos_qtd` vêm da tela), `pedir`, `obter`, `rodar`, `cancelar`, `retomar`, `refazer_minuta` (seção 8). Sem vínculo ou sem concessão, tudo responde "não encontrado" |
 | `laboratorioFilaApoio` | rotina de 5 em 5 minutos: continua as análises na fila (prazo vencido, tela fechada, nova tentativa) e devolve à fila as que ficaram rodando sem pulso |
 | `laboratorioConfig` | `estado` traz `apoio: { modulos }` só no órgão concedido |
 
@@ -120,7 +120,7 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   estilo; `ASPAS-FALSAS` no contexto faz a minuta simulada trazer uma citação inventada, para testar a T10.
 - Telas: `src/components/laboratorio/ConfigApoio.jsx` (aba do órgão), `src/components/admin/LaboratorioReservadas.jsx`
   (cartão da plataforma), `src/components/laboratorio/ConfigLaboratorio.jsx` (aba condicional),
-  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha; seção 7).
+  `src/components/laboratorio/PedidoApoio.jsx` e `apoioLazy.jsx` (pedido no cadastro e na ficha, selo; seção 7), `ResultadoApoio.jsx` (resultado; seção 8).
 - E2E: `scripts/e2e-apoio.mjs`. Etapa 1: sem concessão nada existe, conceder e revogar com auditoria, permissões,
   validações, revogar não apaga, telas no PC claro e escuro e no celular. Etapa 2: quem pede, estimativa, os 10 passos
   com o modelo reserva, consulta semelhante achada e trecho literal, histórico, sino, uso e auditoria, quem vê (grupo,
@@ -131,7 +131,11 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   uso), documento fixado antes da semelhante, citação inventada entre aspas achada e corrigida numa reescrita.
   Etapa 5: `formulario` (quem não pede recebe só `pode: false`), estimativa no cadastro (anexos pesam), anexo que não é
   da consulta recusado, texto do anexo na análise; telas: *Nova Consulta* com o pedido (contexto do objeto,
-  estimativa, *Cadastrar e pedir análise*), pedido pela ficha, escuro e celular sem rolagem lateral.
+  estimativa, *Cadastrar e pedir análise*), pedido pela ficha, escuro e celular sem rolagem lateral. Etapa 6: *Levar
+  ao editor* (análise de outra consulta recusada, conteúdo da tela ignorado, selo, `sem_edicao`, auditoria), aprovar
+  sem *Revisei* recusado, *Refazer só a minuta* (versão seguinte, pesquisa copiada, começa na minuta, outra em
+  andamento recusada, quem não pede recusado); telas: resultado com a fonte acesa pela citação, abas, *Levar ao
+  editor*, celular sem rolagem lateral.
 
 ## 6. O motor (etapa 2)
 
@@ -217,12 +221,51 @@ não está em "quem pede" (`formulario` devolve `pode: false`).
   última versão (`ia_analise`) e *Pedir análise preliminar* / *Pedir nova versão* (fora de andamento), que abre o
   mesmo formulário; ali os anexos são escolhidos entre os anexos já na consulta. Consulta com restrição de acesso
   pede a marcação "Confirmo enviá-la ao assistente".
-- Depois de pedir, a tela já chama `rodar` (sem esperar); se a tela fechar, a rotina continua. O resultado completo
-  na consulta chega na etapa 6.
+- Depois de pedir, a tela já chama `rodar` (sem esperar); se a tela fechar, a rotina continua. O resultado fica na
+  ficha (seção 8).
 
 **Limites conhecidos:** a Nova Consulta não tem o campo de restrição de acesso (vem na edição), então a marcação de
 restrita só aparece na ficha; anexo enviado no cadastro depende da regra de Documentos das Consultas (sem ela, a
 análise segue sem o arquivo e avisa); sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
 conhecimento geral"); a busca estruturada é por sobreposição de palavras (sinônimos ficam com a busca por sentido do
 acervo, quando ligada) e lê até 3.000 consultas; Consultas não têm aditivos no SIGO, então o agrupamento é por
-consulta; o resultado completo na consulta chega na etapa 6.
+consulta.
+
+## 8. O resultado na consulta (etapa 6)
+
+Código em `src/components/laboratorio/ResultadoApoio.jsx` (no mesmo pacote sob demanda do pedido).
+
+- **Ficha**: o bloco da seção 7 ganha *Ver a análise* (ou *Acompanhar a análise* em andamento). Abre uma janela
+  larga, só com o que `obter` devolve a quem vê (seção 6): seletor de versões; quem pediu, situação e custo; avisos;
+  os 10 passos com o atual girando (a tela relê a cada 4 s enquanto a análise anda); e as abas:
+  - *Minuta*: fontes à esquerda e minuta à direita no PC (empilhadas no celular). Cada `[N]` da minuta é um botão:
+    passar o mouse ou o foco acende a fonte N; clicar rola até ela. A numeração é a do motor (as fichas das
+    semelhantes, depois os outros documentos).
+  - *Consultas semelhantes*: a ficha de cada uma (por que é semelhante, resumo, conclusão, pontos pertinentes com o
+    trecho e a marca "confere com o texto" ou "não achado palavra por palavra") e *Abrir esta consulta*.
+  - *Outros documentos*, *Questões* (o que as fontes dizem, convergência, lacunas), *Conferência* (afirmações com
+    fonte, pontos a revisar, transcrições entre aspas e se houve correção) e *Pedido* (contexto, questões, base,
+    anexos lidos, modelos de estilo).
+- **Ações**: *Cancelar a análise* e *Retomar* (quem pediu ou quem configura); *Copiar a minuta*; *Baixar (.md)*
+  (minuta e lista das fontes); *Levar ao editor*; *Refazer só a minuta* (quem pode pedir).
+- **Levar ao editor**: `registroDocumento` `criarMinuta` com `assistente: <id da análise>`. O servidor confere que a
+  análise é desta consulta e está pronta e monta o documento **a partir da própria minuta da análise** (o conteúdo
+  mandado pela tela é ignorado). A minuta vale as regras de Documentos das Consultas (fase de elaboração e
+  atribuição de redigir). Grava `assistente: { analise_id, versao, em, sha256, por }`, o histórico "Minuta da
+  análise preliminar do assistente (versão N) levada ao editor" e a auditoria `ANALISE_PRELIMINAR_LEVADA_AO_EDITOR`.
+- **Revisei**: `listar` diz se a minuta veio do assistente e se ainda está igual (`assistente.sem_edicao`, pelo
+  hash). Na lista aparece "Da análise preliminar do assistente (versão N), ainda sem revisão" ou "já editada".
+  Aprovar a minuta ainda igual exige marcar *Revisei esta minuta* (`aprovar` com `revisei: true`; o servidor recusa
+  sem a marcação).
+- **Refazer só a minuta** (`refazer_minuta`): numa análise pronta, cria a versão seguinte copiando as saídas da
+  pesquisa (do preparo ao estilo) e roda só minuta, conferência e entrega, com as mesmas conferências do `pedir`
+  (quem pede, vínculo, política de uso, assistente pronto, teto do mês, nenhuma outra em andamento). Grava
+  `refeita_de`, histórico e a auditoria `ANALISE_PRELIMINAR_REPROCESSADA` (`so_minuta: true`). Útil depois de mudar
+  o estilo ou o guia.
+- **Selo e filtro**: no órgão concedido, o cartão do quadro e a coluna do número na tabela mostram "Análise pronta",
+  "em andamento" etc. (`ia_analise`); a tabela ganha o filtro *Análise preliminar* (com ou sem), guardado nas
+  visões salvas. Retirada a concessão, selo e filtro somem (o `estado` deixa de trazer `apoio`).
+
+**Limites conhecidos:** *Levar ao editor* cria a minuta nos Documentos da consulta, que se abre em *Editar* ›
+*Documentos* (a janela do resultado não abre o editor); a conversão da minuta ao editor segue o Markdown do redator
+(títulos, listas, negrito e tabelas); *Refazer só a minuta* não relê as fontes (se o acervo mudou, peça nova versão).

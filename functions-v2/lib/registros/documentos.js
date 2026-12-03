@@ -11,6 +11,7 @@ const history_1 = require("../shared/history");
 const secretaria_1 = require("../shared/secretaria");
 const documento_1 = require("../shared/documento");
 const markdown_1 = require("../shared/markdown");
+const labArtefatos_1 = require("../shared/labArtefatos");
 const registroDocumentos_1 = require("../shared/registroDocumentos");
 const arquivos_1 = require("../secretaria/arquivos");
 const autos_1 = require("../secretaria/autos");
@@ -37,7 +38,7 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 exports.registroDocumento = (0, https_1.onCall)(
 // Arquivos de até 50 MB (conversão e PDF pedem memória e tempo), como no Processo Eletrônico.
 { region: REGION, memory: '1GiB', timeoutSeconds: 300 }, async (request) => {
-    var _a, _b;
+    var _a, _b, _c;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre para continuar');
     const uid = request.auth.uid;
@@ -152,6 +153,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             tamanho: d.tamanho, sha256: d.sha256, ordem: d.ordem, autor_nome: d.autor_nome, autor_uid: d.autor_uid, criado_em: d.criado_em,
             editado_em: d.editado_em, editado_por_nome: d.editado_por_nome, aprovado_em: d.aprovado_em, aprovado_por_nome: d.aprovado_por_nome,
             assinatura: d.assinatura || null, correcao: d.correcao || null, versoes_qtd: d.versoes_qtd || 0, rotulo: (0, registroDocumentos_1.rotulo)(d, docs),
+            assistente: d.assistente ? { versao: d.assistente.versao, sem_edicao: d.assistente.sha256 === d.sha256 } : null,
         })).sort((a, b) => ordem(a) - ordem(b) || (a.papel === 'anexo'
             ? (0, registroDocumentos_1.anexosEmOrdem)(docs).findIndex((x) => x.id === a.id) - (0, registroDocumentos_1.anexosEmOrdem)(docs).findIndex((x) => x.id === b.id)
             : String(a.criado_em).localeCompare(String(b.criado_em))));
@@ -258,6 +260,20 @@ exports.registroDocumento = (0, https_1.onCall)(
         const comum = Object.assign(Object.assign(Object.assign({ papel }, (papel === 'minuta' ? { situacao: 'minuta' } : {})), (ordem ? { ordem } : {})), { titulo, tipo: (0, secretaria_1.texto)(p.tipo, 60) || (papel === 'anexo' ? 'Anexo' : 'Minuta'), autor_uid: uid, autor_nome: userName, criado_em: agoraIso, fase_ao_criar: fase });
         const path = `${base}/${ref.id}`;
         if (p.action === 'criarMinuta') {
+            // Minuta que nasce da análise preliminar: a análise tem de ser deste registro e estar pronta; o texto
+            // vem da própria análise (o `conteudo` mandado pela tela é ignorado), para o selo "sem edição" valer.
+            let a;
+            if (p.assistente) {
+                const refA = db.collection('labApoio').doc((0, secretaria_1.texto)(p.assistente, 128));
+                a = m === 'processes' ? (await refA.get()).data() : undefined;
+                if (!a || a.organization_id !== orgId || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                    throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está pronta nesta consulta');
+                }
+                const minuta = String(((_c = (await refA.collection('saidas').doc('minuta').get()).data()) === null || _c === void 0 ? void 0 : _c.texto) || '').trim();
+                if (!minuta)
+                    throw new https_1.HttpsError('failed-precondition', 'Esta análise não tem minuta');
+                p.conteudo = (0, labArtefatos_1.markdownParaDoc)(minuta);
+            }
             let conteudo;
             try {
                 conteudo = (0, documento_1.sanitizeDoc)(p.conteudo);
@@ -266,8 +282,15 @@ exports.registroDocumento = (0, https_1.onCall)(
                 throw new https_1.HttpsError('invalid-argument', e instanceof Error ? e.message : 'Documento inválido');
             }
             const hash = (0, secretaria_1.sha256)((0, secretaria_1.jsonCanonico)(conteudo));
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'editor' }), (0, arquivos_1.semApagar)(await (0, arquivos_1.camposDoConteudo)(path, conteudo, hash))), { sha256: hash, fontes: autos_1.FONTES_ATUAIS }));
-            await registrar(`Minuta redigida: ${titulo}`);
+            const assistente = a ? { analise_id: (0, secretaria_1.texto)(p.assistente, 128), versao: Number(a.versao) || 1, em: agoraIso, sha256: hash, por: uid } : null;
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'editor' }), (0, arquivos_1.semApagar)(await (0, arquivos_1.camposDoConteudo)(path, conteudo, hash))), { sha256: hash, fontes: autos_1.FONTES_ATUAIS }), (assistente ? { assistente } : {})));
+            await registrar(assistente ? `Minuta da análise preliminar do assistente (versão ${assistente.versao}) levada ao editor: ${titulo}` : `Minuta redigida: ${titulo}`);
+            if (assistente) {
+                await db.collection('auditLogs').add({
+                    organization_id: orgId, user_id: uid, user_name: userName, action: 'ANALISE_PRELIMINAR_LEVADA_AO_EDITOR',
+                    details: { analise: assistente.analise_id, registro: regId, versao: assistente.versao, documento: ref.id }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+                });
+            }
             await avisarMinutaNaAprovacao(titulo);
             return { success: true, id: ref.id };
         }
@@ -375,6 +398,10 @@ exports.registroDocumento = (0, https_1.onCall)(
                 throw new https_1.HttpsError('failed-precondition', 'Só a minuta se aprova; os anexos acompanham');
             if (doc.situacao === 'aprovado')
                 throw new https_1.HttpsError('failed-precondition', 'Esta minuta já foi aprovada');
+            // Revisão humana: minuta do assistente que ninguém alterou só se aprova com a marcação expressa.
+            if (doc.assistente && doc.assistente.sha256 === doc.sha256 && p.revisei !== true) {
+                throw new https_1.HttpsError('failed-precondition', 'Esta minuta veio do assistente e não foi alterada: marque "Revisei esta minuta" para aprovar');
+            }
             // Assinatura eletrônica simples (Lei 14.063/2020, art. 4º, I): a conta autenticada, amarrada ao hash do conteúdo.
             const assinatura = assinar ? { uid, nome: userName, em: agoraIso, sha256: doc.sha256, nivel: 'simples', codigo: (0, autos_1.novoCodigo)() } : null;
             // Conferência pública pelo código (mesma página e coleção do Processo Eletrônico).

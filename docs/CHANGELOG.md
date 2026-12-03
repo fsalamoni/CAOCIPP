@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Análise preliminar do assistente, etapa 6 (o resultado na consulta)
+- Na ficha da consulta, *Ver a análise* abre o resultado: minuta com as fontes ao lado (cada [N] acende a fonte),
+  fichas das consultas semelhantes, outros documentos, questões, conferência, pedido e versões, com o andamento ao
+  vivo. *Levar ao editor* cria a minuta nos Documentos da consulta a partir da própria análise; aprovar essa minuta
+  sem nenhuma alteração exige marcar *Revisei esta minuta*. *Refazer só a minuta* reaproveita a pesquisa. Selo no
+  quadro e na tabela e filtro *Análise preliminar*. Ver [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md), seção 8.
+- Corrige a checagem "função ligada nas Consultas" na tela (antes bastava a concessão).
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 5 (o pedido na tela)
 - No órgão concedido, quem pode pedir vê, no fim da *Nova Consulta*, a seção *Pedir análise preliminar ao assistente*
   (contexto, questões, arquivos, base, opções e estimativa ao vivo; botão *Cadastrar e pedir análise*), e na ficha da

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/tooltip";
 import { SearchX, FileX2 } from 'lucide-react';
 import { useMarcarContextoTela } from '@/lib/contextoTela';
+import { SeloApoio, useApoio } from '@/components/laboratorio/apoioLazy';
 
 export default function ProcessTable({
   processes,
@@ -96,6 +97,10 @@ export default function ProcessTable({
   const [urgencyFilter, setUrgencyFilter] = useState("all");
   const pe = useComPE(organization, 'consultas');
   const [peFilter, setPeFilter] = useState('all');
+  // Análise preliminar do assistente (função reservada): o filtro só existe no órgão concedido.
+  const apoioConcedido = useApoio(organization?.id).concedido;
+  const [iaFilter, setIaFilter] = useState('all');
+  const iaAtivo = apoioConcedido && iaFilter !== 'all';
   const [dateFilters, setDateFilters] = useState({
     entry: { start: '', end: '' },
     distribution: { start: '', end: '' },
@@ -170,6 +175,7 @@ export default function ProcessTable({
     setLocationFilter("all");
     setUrgencyFilter("all");
     setPeFilter('all');
+    setIaFilter('all');
     setIsAniversarianteFilter(false);
     setTextFilters({ matter_object: '', network_folder_path: '' });
     setDateFilters({
@@ -190,6 +196,7 @@ export default function ProcessTable({
     if (locationFilter !== "all") count++;
     if (urgencyFilter !== "all") count++;
     if (peAtivo(pe, peFilter)) count++;
+    if (iaAtivo) count++;
     if (isAniversarianteFilter) count++;
     if (textFilters.matter_object) count++;
     if (textFilters.network_folder_path) count++;
@@ -197,7 +204,7 @@ export default function ProcessTable({
       if (d.start || d.end) count++;
     });
     return count;
-  }, [statusFilter, responsibleFilter, locationFilter, urgencyFilter, textFilters, dateFilters, isAniversarianteFilter, pe, peFilter]);
+  }, [statusFilter, responsibleFilter, locationFilter, urgencyFilter, textFilters, dateFilters, isAniversarianteFilter, pe, peFilter, iaAtivo]);
 
   // ═══════════════════════════════════════════════════════════════════
   // COLUMN DEFINITIONS — Data-driven table architecture
@@ -224,6 +231,7 @@ export default function ProcessTable({
             <span className="font-semibold text-slate-800 dark:text-slate-100">{getProcessField(process, 'process_number')}</span>
             <SeloVinculo registro={process} />
             {pe?.ids.has(process.id) && <SeloPE />}
+            {apoioConcedido && process.ia_analise && <SeloApoio orgId={organization?.id} registro={process} />}
           </div>
         );
       }
@@ -485,7 +493,7 @@ export default function ProcessTable({
   useEffect(() => {
     if (isInitialized) setCurrentPage(1);
     setSelectedIds(new Set());
-  }, [search, statusFilter, responsibleFilter, locationFilter, urgencyFilter, dateFilters, textFilters, peFilter]);
+  }, [search, statusFilter, responsibleFilter, locationFilter, urgencyFilter, dateFilters, textFilters, peFilter, iaFilter]);
 
   const filteredAndSortedProcesses = useMemo(() => {
     let result = [...processes];
@@ -543,6 +551,7 @@ export default function ProcessTable({
     }
 
     result = filtrarPE(result, pe, peFilter);
+    if (iaAtivo) result = result.filter((p) => !!p.ia_analise === (iaFilter === 'com'));
 
     Object.keys(dateFilters).forEach(key => {
       const { start, end } = dateFilters[key];
@@ -607,7 +616,7 @@ export default function ProcessTable({
     });
 
     return result;
-  }, [processes, search, statusFilter, responsibleFilter, locationFilter, urgencyFilter, dateFilters, textFilters, sortConfig, isAniversarianteFilter, pe, peFilter]);
+  }, [processes, search, statusFilter, responsibleFilter, locationFilter, urgencyFilter, dateFilters, textFilters, sortConfig, isAniversarianteFilter, pe, peFilter, iaAtivo, iaFilter]);
 
   const paginatedProcesses = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -668,7 +677,7 @@ export default function ProcessTable({
   // ═══════════════════════════════════════════════════════════════════
   const currentFilterSnapshot = () => ({
     search, statusFilter, responsibleFilter, locationFilter, urgencyFilter, peFilter,
-    dateFilters, textFilters, isAniversarianteFilter,
+    dateFilters, textFilters, isAniversarianteFilter, ...(iaAtivo ? { iaFilter } : {}),
   });
 
   const saveCurrentView = () => {
@@ -688,6 +697,7 @@ export default function ProcessTable({
     setLocationFilter(f.locationFilter || 'all');
     setUrgencyFilter(f.urgencyFilter || 'all');
     setPeFilter(f.peFilter || 'all');
+    setIaFilter(f.iaFilter || 'all');
     setDateFilters(f.dateFilters || {
       entry: { start: '', end: '' }, distribution: { start: '', end: '' }, analysis: { start: '', end: '' },
       review_submission: { start: '', end: '' }, reviewed: { start: '', end: '' }, review_return: { start: '', end: '' }, archived: { start: '', end: '' }
@@ -891,6 +901,20 @@ export default function ProcessTable({
                     </div>
 
                     <FiltroPE pe={pe} value={peFilter} onChange={setPeFilter} />
+
+                    {apoioConcedido && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Análise preliminar</p>
+                        <Select value={iaFilter} onValueChange={setIaFilter}>
+                          <SelectTrigger aria-label="Análise preliminar do assistente" className="h-9"><SelectValue placeholder="Qualquer" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Qualquer</SelectItem>
+                            <SelectItem value="com">Com análise preliminar</SelectItem>
+                            <SelectItem value="sem">Sem análise preliminar</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
 
                     <div className="space-y-1.5">
                       <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Longa Data</label>
