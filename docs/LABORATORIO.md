@@ -38,7 +38,7 @@ mensal (seção 6.20), **no ar**.
 (seção 6.21); B2, qualidade contínua, **no ar** (seção 6.22); B3, onde os dados são tratados, provedor Maritaca e regra de tratamento no
 Brasil, **no ar** (seção 6.23); B4, memória com vigência e histórico, **no ar** (seção 6.24);
 B5, otimização automática das instruções com teto em reais, **no ar** (seção 6.25); B6, cache por sentido, **no ar**
-(seção 6.26).
+(seção 6.26); B7, matriz de conformidade, **no ar** (seção 6.27).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -134,7 +134,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
-| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver` (exigem `configure_laboratorio`; seção 6.20) |
+| `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
@@ -1266,6 +1266,38 @@ Reaproveita a resposta de uma pergunta **parecida** (não só igual, como o cach
 
 **Limites conhecidos:** perguntas parecidas com sentido diferente (ex.: só muda o ano) podem passar de um limiar baixo;
 por isso o mínimo é 85% e o padrão 95%. Respostas sem fonte são reaproveitadas sem conferência de documento.
+
+### 6.27 Matriz de conformidade (aprimoramento B7)
+
+Em **Governança**, a seção **Matriz de conformidade** confere a configuração em vigor do órgão com 14 requisitos e diz,
+para cada um, a situação (**Atende**, **Atende em parte**, **Não atende**), o que o sistema mostra e o que fazer.
+
+| Referência | O que confere |
+|---|---|
+| OWASP LLM01 (injeção de instruções) | controle embutido: conteúdo lido vai marcado como dado; com aviso ou conteúdo de fora, nada roda sozinho |
+| OWASP LLM02 (informação sensível) | sigilo restrito liberado à IA sem a regra de tratamento no Brasil fica "em parte" |
+| OWASP LLM06 (agência excessiva) | ações sem confirmação ou ações automáticas ativas ficam "em parte", com revisão periódica |
+| OWASP LLM08 (vetores e busca) | controle embutido: acesso conferido no servidor antes de usar cada documento |
+| OWASP LLM09 (desinformação) | conferência das citações com IA: atende; só regras: em parte; desligada: não atende |
+| OWASP LLM10 (consumo sem limite) | orçamento mensal definido |
+| LGPD art. 33 (transferência internacional) | regra "tudo no Brasil" ou nenhum modelo em uso fora do Brasil; só restritos no Brasil: em parte |
+| LGPD art. 6º, III (necessidade) | retenção das conversas e memória pessoal aprovada pela pessoa |
+| LGPD art. 6º, VI (transparência) | política de uso publicada, com aceite |
+| LGPD art. 37 (registro das operações) | controle embutido: cada chamada à IA registrada sem conteúdo |
+| LGPD art. 38 (RIPD) | sempre "em parte": aprovar o RIPD e registrar a base legal é ato fora do sistema |
+| Supervisão humana | ações automáticas ativas ficam "em parte" |
+| Avaliação e monitoramento | avaliação concluída nos últimos 90 dias e qualidade contínua ligada (uma das duas: em parte) |
+| Prestação de contas | relatório mensal automático ligado |
+
+- **Ao vivo:** a matriz é montada a cada abertura (ação `gov_matriz`, só para quem configura), sem gravar nada. Baixa em
+  Markdown. As rodadas criadas pela otimização automática não contam como avaliação.
+- **No relatório mensal:** seção "Conformidade (na data do relatório)" com o resumo e os itens pendentes.
+- **No RIPD da plataforma:** coluna "Conformidade (matriz)" com o resumo de cada órgão que tem o módulo ligado.
+
+**Limites conhecidos:** é apoio à gestão, não parecer jurídico. Confere só o que o SIGO configura; atos fora do sistema
+(base legal, aprovação do RIPD, contratos com provedores) não são verificados. Itens do OWASP sem relação direta com o
+módulo (LLM03 cadeia de suprimentos, LLM04 envenenamento de dados, LLM05 saída sem tratamento, LLM07 vazamento das
+instruções) não entram na matriz.
 
 ## 7. Piloto
 

@@ -82,6 +82,56 @@ export function FichaDialog({ orgId, aberto, fechar }) {
 }
 
 /** Aba Governança (quem configura): política, relatório mensal, ficha. */
+const COR_SIT = {
+    atende: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100',
+    parcial: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100',
+    nao_atende: 'bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100',
+};
+const NOME_SIT = { atende: 'Atende', parcial: 'Atende em parte', nao_atende: 'Não atende' };
+
+/** B7: matriz de conformidade montada ao vivo da configuração do órgão (OWASP LLM 2025, LGPD, supervisão humana). */
+function MatrizConformidade({ orgId }) {
+    const q = useQuery({ queryKey: ['lab-gov-matriz', orgId], queryFn: () => labConversa(orgId, 'gov_matriz'), retry: false });
+    return (
+        <section aria-labelledby="gov-conf" className={CAIXA}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h3 id="gov-conf" className="text-base font-semibold text-slate-900 dark:text-white">Matriz de conformidade</h3>
+                    <p className={AJUDA}>Confere a configuração em vigor com o OWASP Top 10 para aplicações com LLM (2025), a LGPD e a supervisão humana. É apoio à gestão, não parecer jurídico.</p>
+                </div>
+                {q.data && (
+                    <div className="flex gap-2">
+                        <Button variant="outline" size="sm" className="gap-1" onClick={() => q.refetch()} disabled={q.isFetching}>{q.isFetching && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Conferir de novo</Button>
+                        <Button variant="outline" size="sm" className="gap-1" onClick={() => baixarMd(q.data.markdown, 'matriz-de-conformidade.md')}><Download className="h-4 w-4" aria-hidden /> Baixar (.md)</Button>
+                    </div>
+                )}
+            </div>
+            {q.isLoading ? <div role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Conferindo…</div>
+                : q.isError ? <ErroQuery q={q} />
+                    : (
+                        <>
+                            <p data-matriz-resumo className="text-sm text-slate-900 dark:text-white">Atende: <strong>{q.data.resumo.atende}</strong>; em parte: <strong>{q.data.resumo.parcial}</strong>; não atende: <strong>{q.data.resumo.nao_atende}</strong>.</p>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead><tr className="text-left text-slate-600 dark:text-slate-300"><th className="p-1">Referência</th><th className="p-1">Situação</th><th className="p-1">O que o sistema mostra</th><th className="p-1">O que fazer</th></tr></thead>
+                                    <tbody>
+                                        {q.data.itens.map((x) => (
+                                            <tr key={x.ref} data-matriz-item={x.ref} className="border-t border-slate-200 align-top text-slate-900 dark:border-slate-700 dark:text-slate-100">
+                                                <td className="p-1"><span className="font-medium">{x.ref}</span><span className={`block ${AJUDA}`}>{x.requisito}</span></td>
+                                                <td className="p-1"><span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${COR_SIT[x.situacao]}`}>{NOME_SIT[x.situacao]}</span></td>
+                                                <td className="p-1">{x.evidencia}</td>
+                                                <td className="p-1">{x.acao || '—'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
+        </section>
+    );
+}
+
 export function ConfigGovernanca({ organization }) {
     const orgId = organization.id;
     const qc = useQueryClient();
@@ -168,6 +218,8 @@ export function ConfigGovernanca({ organization }) {
                     </div>
                 ) : <p className={AJUDA}>Nenhum relatório gerado ainda.</p>}
             </section>
+
+            <MatrizConformidade orgId={orgId} />
 
             <Dialog open={!!aberto} onOpenChange={(o) => !o && setAberto(null)}>
                 <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">

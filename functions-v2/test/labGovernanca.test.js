@@ -78,3 +78,32 @@ test('relatório: uso, custo, qualidade, ações, conectores e aceites, sem conv
     assert.match(m, /Versão 2: 5 aceite/);
     assert.match(m, /Avaliação "Base": nota média 8/);
 });
+
+test('B7: matriz de conformidade montada da configuração', () => {
+    const base = {
+        conferencia: 'ia', critico: true, orcamento_mensal_brl: 100, residencia: 'tudo', fora_do_brasil: [],
+        acoes_ligadas: 2, acoes_automaticas: 0, automacoes_ativas: 0, conectores: 0, restrito_ia: false, politica_versao: 1,
+        retencao_dias: 90, memoria_pessoal: true, avaliacao: { nome: 'Base', nota_media: 8, dias: 10 }, qualidade_ligada: true, relatorio_mensal: true,
+    };
+    const m = G.matrizConformidade(base);
+    const sit = (itens, ref) => itens.find((x) => x.ref === ref).situacao;
+    assert.equal(m.length, 14);
+    assert.deepEqual(G.resumoMatriz(m), { atende: 13, parcial: 1, nao_atende: 0 }, 'só o RIPD depende de ato fora do sistema');
+    assert.equal(sit(m, 'LGPD art. 38'), 'parcial');
+    const ruim = G.matrizConformidade({ ...base, conferencia: 'desligada', orcamento_mensal_brl: null, residencia: 'livre', fora_do_brasil: ['OpenAI / gpt-4o-mini'], politica_versao: null, avaliacao: null, qualidade_ligada: false, relatorio_mensal: false, automacoes_ativas: 1, restrito_ia: true });
+    assert.equal(sit(ruim, 'OWASP LLM09'), 'nao_atende');
+    assert.equal(sit(ruim, 'OWASP LLM10'), 'nao_atende');
+    assert.equal(sit(ruim, 'LGPD art. 33'), 'nao_atende');
+    assert.equal(sit(ruim, 'LGPD art. 6º, VI'), 'nao_atende');
+    assert.equal(sit(ruim, 'OWASP LLM02'), 'parcial');
+    assert.equal(sit(ruim, 'Supervisão humana'), 'parcial');
+    assert.equal(sit(ruim, 'Avaliação e monitoramento'), 'nao_atende');
+    assert.equal(sit(G.matrizConformidade({ ...base, conferencia: 'regras', residencia: 'sensivel', fora_do_brasil: ['x'], avaliacao: { nome: 'v', nota_media: 7, dias: 200 } }), 'Avaliação e monitoramento'), 'parcial');
+    assert.ok(ruim.filter((x) => x.situacao !== 'atende').every((x) => x.acao), 'todo item pendente diz o que fazer');
+    const md = G.matrizMarkdown('Órgão | X', '2026-12-03T10:00:00Z', ruim);
+    assert.match(md, /^# Matriz de conformidade do Laboratório: Órgão \\\| X/);
+    assert.match(md, /03\/12\/2026/);
+    assert.match(md, /\| OWASP LLM10 \| Consumo sem limite \| Não atende \|/);
+    const rel = G.relatorioMarkdown({ orgao: 'O', mes: '2026-11', gerado_em: '2026-12-01T00:00:00Z', turnos: 0, pessoas: 0, custo_brl: 0, economia_brl: 0, chamadas: 0, erros: 0, por_finalidade: [], uteis: 0, nao_uteis: 0, acoes: {}, conectores: {}, aceites: 0, politica_versao: null, avaliacoes: [], matriz: ruim });
+    assert.match(rel, /## Conformidade \(na data do relatório\)[\s\S]*OWASP LLM10 \(não atende\): Defina o orçamento mensal/);
+});

@@ -126,6 +126,27 @@ await db.doc('organizations/org2').set({ name: 'Outro' });
 assert.equal(await relatoriosDoMes(db, new Date(Date.UTC(2027, 0, 1, 7))), 1);
 assert.ok((await db.doc('labRelatorios/org1_2026-12').get()).exists);
 assert.ok(!(await db.doc('labRelatorios/org2_2026-12').get()).exists);
+assert.match(rel.markdown, /## Conformidade \(na data do relatório\)/, 'B7: matriz no relatório');
+
+// 3b) B7: matriz de conformidade, só para quem configura, montada da configuração em vigor.
+await como('usa@teste.dev');
+await recusa(cv('gov_matriz'), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+let mz = await cv('gov_matriz');
+const sit = (r) => mz.itens.find((x) => x.ref === r).situacao;
+assert.equal(mz.itens.length, 14);
+assert.equal(sit('OWASP LLM10'), 'atende', 'orçamento definido');
+assert.equal(sit('LGPD art. 6º, VI'), 'atende', 'política publicada');
+assert.equal(sit('Prestação de contas'), 'atende', 'relatório mensal ligado');
+assert.equal(sit('LGPD art. 38'), 'parcial');
+assert.match(mz.markdown, /^# Matriz de conformidade do Laboratório: /);
+assert.equal(Object.values(mz.resumo).reduce((a, b) => a + b, 0), 14);
+const polAtual = (await cv('gov_obter')).politica.texto;
+await cv('gov_salvar', { politica: polAtual, relatorio_mensal: false });
+mz = await cv('gov_matriz');
+assert.equal(sit('Prestação de contas'), 'parcial', 'a matriz acompanha a configuração ao vivo');
+assert.match(mz.itens.find((x) => x.ref === 'Prestação de contas').acao, /relatório mensal/);
+await cv('gov_salvar', { politica: polAtual, relatorio_mensal: true });
 
 // 4) Telas.
 const entrar = async (page, email, url) => {
@@ -171,6 +192,12 @@ try {
     await p2.getByRole('dialog').getByText(/Perguntas ao assistente: 2/).waitFor();
     await foto(p2, 'relatorio');
     await p2.keyboard.press('Escape');
+    await p2.getByRole('heading', { name: 'Matriz de conformidade' }).waitFor();
+    await p2.locator('[data-matriz-item="OWASP LLM10"]').getByText('Atende', { exact: true }).waitFor();
+    await p2.locator('[data-matriz-item="LGPD art. 38"]').getByText('Atende em parte').waitFor();
+    await p2.locator('[data-matriz-item="OWASP LLM10"]').scrollIntoViewIfNeeded();
+    await p2.waitForTimeout(500);
+    await p2.screenshot({ path: `${SHOTS}/laboratorio-governanca-matriz.png` });
     await foto(p2, 'aba');
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 2 });

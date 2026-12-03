@@ -164,6 +164,7 @@ assert.equal(sd.modelos.find((m) => m.modelo === 'gpt-4o-mini').situacao, 'ok');
 const ripd = await plat('ripd');
 assert.match(ripd.markdown, /RIPD/);
 assert.match(ripd.markdown, /Órgão de Teste/);
+assert.match(ripd.markdown, /\| Conformidade \(matriz\) \|/, 'B7: coluna da matriz');
 assert.ok(!ripd.markdown.includes('Nota reservada'), 'sem conteúdo do acervo');
 await recusa(plat('excluir_dados', { orgId: 'org1', confirmacao: 'Órgão de Teste' }), /desligado|excluído/);
 // A colega não chega ao painel da plataforma.

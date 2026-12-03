@@ -6,6 +6,8 @@ import { labDoOrgao, mesclarPlataforma, FLAG_LABORATORIO } from '../shared/labor
 import { DONO_PLATAFORMA, NOME_PAIS, NOME_RESIDENCIA, PROVEDORES, TRATAMENTO, residenciaDe, servidorDoOrgao } from '../shared/labProvedores';
 import { CONECTORES, NOME_CONECTOR } from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
+import * as G from '../shared/labGovernanca';
+import { dadosConformidade } from '../laboratorio/governanca';
 
 /**
  * Laboratório, etapa 15 (docs/LABORATORIO.md, seção 6.18): operação da plataforma, chamada por
@@ -120,6 +122,8 @@ async function ripd(db: Db) {
                 ...((aut?.provedores || []) as string[]).map((id) => ({ nome: PROVEDORES[id]?.nome || id, fonte: 'da plataforma', pais: paisDe(id, pc.provedores?.[id]?.no_brasil) })),
             ],
             residencia: NOME_RESIDENCIA[residenciaDe(o.cfg.residencia?.modo)],
+            // B7: resumo da matriz de conformidade do órgão (só dos que têm o módulo ligado).
+            conformidade: lab.ativo ? await (async () => { const r = G.resumoMatriz(G.matrizConformidade(await dadosConformidade(db, o.id))); return `${r.atende} atende, ${r.parcial} em parte, ${r.nao_atende} não atende`; })() : undefined,
             conectores: CONECTORES.filter((c) => o.cfg.conectores?.[c]?.ligado === true).map((c) => NOME_CONECTOR[c]),
             pc: o.cfg.automacao?.pc_ligado === true, automacoes: v.automacoes, retencao_dias: O.diasDeConversa(o.cfg.retencao),
             restrito: o.cfg.ferramentas?.restrito === true, docs: v.docs, conversas: v.conversas,
