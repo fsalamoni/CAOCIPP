@@ -344,6 +344,8 @@ async function provedorSimulado(db) {
             return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '' }));
         }
         // A8: juiz da avaliação (nota 8; 3 no caso de teste sobre Napoleão) e otimizador de instruções.
+        if (sistema.includes('VERIFICADOR de citações'))
+            return responder(JSON.stringify({ frases: [...pedido.matchAll(/^(\d+)\. \(cita.*$/gm)].map((m) => (m[0].includes('45 dias') ? { i: Number(m[1]), apoio: 'parcial', motivo: 'a fonte não fala em prazo' } : { i: Number(m[1]), apoio: 'sim' })) }));
         if (sistema.includes('JUIZ DA AVALIAÇÃO'))
             return responder(JSON.stringify(pedido.includes('napoleão') ? { nota: 3, problemas: ['Não usou o acervo.'] } : { nota: 8, problemas: [] }));
         if (sistema.includes('OTIMIZADOR DE INSTRUÇÕES'))
@@ -401,7 +403,7 @@ async function provedorSimulado(db) {
             const imagem = Array.isArray(ultima) && ultima.some((x) => x.type === 'image_url');
             const extras9 = `${pedido.includes('NOTAS DOS AGENTES') ? ' As notas dos agentes foram consideradas.' : ''}${sistema.includes('SKILL «') ? ' Skill aplicada.' : ''}`
                 + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
-            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
+            return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${/PEDIDO: .*prazo/.test(pedido) && temFonte ? ' O prazo é de 45 dias [1].' : ''}${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
                 // Etapa 13: pedido com "gráfico" devolve tabela e bloco de gráfico (tela, .docx, .pdf e .xlsx).
                 + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }

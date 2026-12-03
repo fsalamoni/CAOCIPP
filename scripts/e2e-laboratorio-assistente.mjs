@@ -127,6 +127,10 @@ const ev = await eventos(conv, r.turno);
 const tipos = new Set(ev.map((x) => x.tipo));
 for (const t of ['entendimento', 'plano', 'busca', 'fonte', 'leitura', 'fallback', 'chamada', 'redacao', 'critica', 'fim']) assert.ok(tipos.has(t), `evento ${t}`);
 assert.match(ev.find((x) => x.tipo === 'fallback').texto, /gpt-fora-do-ar não respondeu agora; continuei com gpt-4o-mini/);
+// B1: conferência por regras (padrão) registrada no turno e na trilha.
+assert.deepEqual([r.t.conferencia?.modo, r.t.conferencia?.problemas.length], ['regras', 0]);
+assert.ok(r.t.conferencia.frases >= 1);
+assert.ok(ev.some((x) => x.tipo === 'conferencia' && /nenhuma divergência/.test(x.texto)));
 assert.ok(ev.filter((x) => x.tipo === 'chamada').every((x) => /tokens/.test(x.tecnico)), 'detalhe técnico nas chamadas');
 const finalidades = new Set((await db.collection('labUso').get()).docs.slice(0).map((x) => x.data().finalidade));
 for (const f of ['assistente:orquestrador', 'assistente:redator', 'assistente:critico', 'assistente:pesquisador']) assert.ok(finalidades.has(f), f);
@@ -224,6 +228,31 @@ await como('admin@teste.dev');
 rr = await perguntar('Compare os pareceres sobre transporte escolar', { esforco: 'medio' });
 assert.ok((await eventos(rr.conversa, rr.turno)).some((x) => x.tipo === 'roteador' && /Pedido complexo/.test(x.texto)));
 
+// 9b2) B1: conferência com IA. A frase "45 dias [1]" não está na fonte (regra) e o verificador diz "parcial":
+// com o crítico ligado, a resposta é reescrita; o que restar fica marcado no turno, sem repetir a frase.
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 5, conferencia: 'ia',
+} });
+assert.equal((await cv('estado')).config.conferencia, 'ia');
+await enviar('prazo-transporte.txt', `O prazo do transporte escolar é definido pelo município. ${'O município fixa o prazo do transporte escolar. '.repeat(40)}`);
+await ac('processar_fila');
+rr = await perguntar('prazo do transporte escolar', { esforco: 'profundo' });
+assert.equal(rr.t.status, 'concluido', rr.t.erro);
+assert.match(rr.t.resposta, /^Resposta revisada\..*45 dias \[1\]/s, 'reescrita pela conferência (a nota do crítico já passava)');
+assert.equal(rr.t.conferencia.modo, 'ia');
+assert.deepEqual(rr.t.conferencia.problemas.map((x) => [x.tipo, x.motivo]), [['regra', 'não localizei na fonte [1]: 45']]);
+evr = await eventos(rr.conversa, rr.turno);
+assert.equal(evr.filter((x) => x.tipo === 'conferencia').length, 2, 'conferida antes e depois da reescrita');
+assert.ok(evr.some((x) => x.tipo === 'critica' && /conferência das citações/.test(x.texto)));
+// Volta à configuração da 9b (a tela confere abaixo), mantendo a conferência com IA.
+await cv('config_salvar', { config: {
+    identidade: { nome: 'Lia', descricao: 'Assistente do CAO.', saudacao: 'Olá! Eu pesquiso o acervo do órgão.', sugestoes: ['Resuma o parecer sobre transporte escolar'], tom: 'formal' },
+    modelos: { orquestrador: [M('gpt-fora-do-ar'), M('gpt-4o-mini')], redator: [M('gpt-4o-mini')], simples: [M('gpt-4o-mini')], pesquisador: [M('gpt-4o-mini')], critico: [M('gpt-4o-mini')] },
+    nota_minima: 7, cache_respostas: true, conferencia: 'ia',
+} });
+
 // 9c) A8: conjunto de avaliação — casos, rodada (cada caso num turno oculto, apagado no fim), juiz, recall,
 // otimização reflexiva (só propõe), comparação A/B e aplicar (auditado). Só quem configura.
 await como('usa@teste.dev');
@@ -301,6 +330,7 @@ try {
     await page.getByText('Qual a conclusão do parecer de transporte escolar?').first().waitFor();
     await page.getByText(/Pronto em/).last().waitFor({ timeout: 60_000 });
     await page.getByText(/Segundo o acervo/).last().waitFor();
+    await page.locator('[id^="conferencia-"]').getByText(/Conferência das citações/).last().waitFor(); // B1
     // A citação abre o documento.
     await page.getByRole('button', { name: '[1]', exact: true }).last().click();
     await page.getByRole('dialog').getByText(/parecer-transporte|nota-transporte-reservada/).first().waitFor();
@@ -314,6 +344,7 @@ try {
     assert.equal(await page.locator('#asst-orquestrador-1').inputValue(), 'openai::gpt-4o-mini');
     assert.equal(await page.locator('#asst-simples-0').inputValue(), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
     assert.equal(await page.locator('#asst-cache').getAttribute('data-state'), 'checked');
+    assert.equal(await page.locator('#asst-conferencia').inputValue(), 'ia', 'B1: modo da conferência');
     await foto(page, 'config');
     // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
     await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();

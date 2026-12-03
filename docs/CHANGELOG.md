@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 03/12/2026 — Laboratório, aprimoramento B1: conferência das citações frase a frase
+- Cada frase da resposta que cita [N] é conferida: números, datas, artigos, normas e número de processo precisam estar
+  na fonte citada (regras, sem custo, ligadas por padrão); opcionalmente um verificador de IA diz se a fonte sustenta a
+  frase. Com o crítico ligado, frase não confirmada leva a reescrita; o que restar aparece marcado abaixo da resposta.
+- Nova opção "Conferência das citações" na aba Assistente; campo `conferencia` no turno.
+
 ### 03/12/2026 — Laboratório, aprimoramento A11: governança
 - Nova aba Governança: política de uso com versão e aceite obrigatório antes da primeira pergunta (conferido no
   servidor), ficha do assistente (botão Sobre) e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou

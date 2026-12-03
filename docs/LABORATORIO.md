@@ -34,6 +34,9 @@ subagentes em paralelo (seção 6.12) e MCP com OAuth (seção 6.16), **no ar**;
 vazamento (seção 6.19), **no ar**; A11, governança com política de uso e aceite, ficha do assistente e relatório
 mensal (seção 6.20), **no ar**.
 
+**Aprimoramentos, rodada 2** (plano de 03/12/2026, B1 a B7): B1, conferência das citações frase a frase, **no ar**
+(seção 6.21).
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -171,7 +174,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labConfig/{orgId}.ferramentas` | `restrito` (as ferramentas dos módulos leem registros de sigilo restrito), quem salvou, quando | só Functions |
 | `labConfig/{orgId}.perso` | agentes, skills, pipelines e perfis do órgão (só dados: texto e escolhas; nenhum código) | só Functions |
 | `labConfig/_plataforma.biblioteca` | agentes, skills e pipelines da biblioteca (sem modelos nem documentos) | só Functions |
-| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, custo, tempo, avaliação, `parar`, `pulso` | **a dona** e `leitores` (regra) |
+| `labConversas/{id}/turnos/{t}` | pergunta, esforço, `perfil`, `pipeline`, `contexto` (módulo, id, rótulo da tela aberta), fontes (as de módulo têm `link` para a tela e `doc_id` vazio), `modo` e `propostas` (ações preparadas: itens com o que muda, a chamada pronta, o desfazer, a situação), situação (`na_fila`, `rodando`, `concluido`, `parado`, `erro`, `interrompido`), plano, resposta, fontes, `conferencia` (B1: `modo`, `frases`, `conferidas`, `problemas` com frase, fontes, motivo e tipo `regra` ou `ia`), custo, tempo, avaliação, `parar`, `pulso` | **a dona** e `leitores` (regra) |
 | `labConversas/{id}/turnos/{t}/eventos/{seq}` | trilha: tipo, texto simples, detalhe técnico | **a dona** e `leitores` (regra; a tela ouve ao vivo) |
 | Storage `laboratorio/{orgId}/conversas/{id}/anexos/{a}/` | `original` e `texto.txt.gz` dos anexos | só Functions |
 | `labAutomacoes/{id}` | ação automática: órgão (`{org}__excluida` quando excluída), nome, finalidade, `ativa`, `gatilho` (`agenda` com dias e hora, `evento` com o tipo de registro, `comando`), `pedido`, `perfil`, `script`, `responsavel` e nome, `disparam`, `modo` (`propor`, `reversiveis`, `tudo` com `justificativa`), `limites` (teto por execução e por mês em R$, máximo de itens), `proxima_em`, `evento_desde`, `vistos`, `gasto` do mês, `falhas` seguidas, `pausada` (motivo, quando), `ultima` | só Functions |
@@ -1111,6 +1114,31 @@ Aba **Governança** em Painel Administrativo › Laboratório (quem tem "Configu
 
 **Limites conhecidos:** o relatório lê até 20.000 chamadas e 20.000 registros de auditoria do mês; as avaliações
 úteis só contam a partir desta entrega; quem configura mas não usa o assistente não precisa aceitar a política.
+
+### 6.21 Conferência das citações frase a frase (aprimoramento B1)
+
+Estudos de 2024 a 2026 sobre ferramentas jurídicas com RAG mostram de 17% a 33% de respostas com alguma afirmação
+que a fonte citada não sustenta. Por isso cada frase da resposta que cita `[N]` é conferida antes de entregar, em
+`shared/labConferencia.ts` (regras puras) e no fim do turno em `laboratorio/assistente.ts`:
+
+- **Modo** na aba Assistente (`conferencia`): **Desligada**, **Só regras** (padrão, sem custo) ou **Regras e IA**.
+- **Regras (sem IA):** separa as frases (sem blocos de código e marcadores de lista; "art. 37" não quebra frase) e, em
+  cada uma, os números, as datas (dd/mm/aaaa e "1º de março de 2024"), artigos, normas (lei, decreto, resolução...) e
+  número de processo CNJ. Cada item precisa aparecer no texto lido da fonte citada (a leitura do pesquisador ou o
+  trecho), aceitando número por extenso ("trinta" vale 30) e data em outro formato. Citar `[7]` quando só há 6 fontes
+  também é problema. Frase sem esses itens não é julgada pelas regras.
+- **Regras e IA:** além das regras, o VERIFICADOR (modelos do papel crítico, modo JSON, até 25 frases) diz para cada
+  frase se as fontes citadas a sustentam (`sim`, `parcial`, `nao`). O conteúdo das fontes vai como dados, não ordens
+  (A10). Resposta ilegível do verificador: fica só a conferência por regras e a trilha avisa.
+- **Reescrita:** com o crítico ligado no nível de esforço, frase não confirmada leva a uma reescrita (mesmo com nota
+  boa), pedindo para tirar a afirmação ou marcar "(sem fonte)"; a nova resposta é conferida de novo. Uma reescrita só.
+- **O que a pessoa vê:** abaixo da resposta, uma caixa "Conferência das citações": verde quando não há divergência;
+  amarela com cada frase e o motivo ("não localizei na fonte [1]: 45") quando há. A trilha mostra o evento
+  `conferencia`. O resultado fica no turno (`conferencia`).
+- **Resposta reaproveitada do cache (A7):** conferida só por regras, sem chamar o verificador.
+
+**Limites conhecidos:** as regras conferem a presença do número, não o sentido da frase (o modo com IA cobre isso);
+até 40 frases por resposta; número escrito por extenso só de 0 a 999.
 
 ## 7. Piloto
 

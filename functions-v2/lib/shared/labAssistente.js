@@ -18,6 +18,7 @@ exports.lerCompactacao = lerCompactacao;
 exports.blocoFontes = blocoFontes;
 exports.citacoesUsadas = citacoesUsadas;
 exports.conversaEmMarkdown = conversaEmMarkdown;
+const labConferencia_1 = require("./labConferencia");
 const labSeguranca_1 = require("./labSeguranca");
 class InvalidoAssistente extends Error {
 }
@@ -54,6 +55,7 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     esforco_padrao: 'medio',
     nota_minima: 7,
     cache_respostas: false,
+    conferencia: 'regras',
 });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -97,6 +99,7 @@ function configAssistente(salvo) {
         esforco_padrao: exports.ESFORCOS.includes(s.esforco_padrao) ? s.esforco_padrao : P.esforco_padrao,
         nota_minima: Math.round(entre(s.nota_minima, 0, 10, P.nota_minima)),
         cache_respostas: s.cache_respostas === true,
+        conferencia: (0, labConferencia_1.modoConferencia)(s.conferencia),
     };
 }
 /** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
