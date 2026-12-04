@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioFontes = exports.COL_FONTES = void 0;
 exports.textoDoDocumento = textoDoDocumento;
+exports.apagarItem = apagarItem;
 exports.sincronizarRegra = sincronizarRegra;
 exports.sincronizarFontes = sincronizarFontes;
 exports.fontesVisiveis = fontesVisiveis;

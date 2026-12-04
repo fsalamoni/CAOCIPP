@@ -17,6 +17,7 @@ import { SeloPiloto, useLabEstado } from './comum';
 import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 import { ConfigIAAcervo } from './AnaliseIA';
 import { ConfigFontes } from './FontesInternas';
+import { ConfigPastas } from './PastasAcervo';
 import { ConfigAssistente } from './ConfigAssistente';
 import { ConfigAgente } from './ConfigAgente';
 import { ConfigPerso } from './ConfigPerso';
@@ -36,7 +37,7 @@ const ConfigApoio = React.lazy(() => import('./ConfigApoio'));
 /** Abas na ordem da implantação (docs/GUIA_LABORATORIO.md). */
 export const ABAS_CONFIG = [
     ['modulo', 'Módulo'], ['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'],
-    ['acervo', 'Acervo'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'],
+    ['acervo', 'Acervo'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'], ['pastas', 'Pastas da rede'],
     ['assistente', 'Assistente'], ['perso', 'Agentes e skills'], ['avaliacao', 'Avaliação'], ['qualidade', 'Qualidade'], ['acoes', 'Ações do assistente'], ['memoria', 'Memória e retenção'],
     ['conectores', 'Conectores'], ['automacao', 'Automação'], ['agente', 'Agente na tela'], ['governanca', 'Governança'], ['uso', 'Uso'],
 ];
@@ -261,6 +262,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             <TabsContent value="acervo">{acervoLigado ? <ConfigAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar o acervo.</p>}</TabsContent>
             <TabsContent value="acervo_ia">{acervoLigado ? <ConfigIAAcervo organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar a IA do acervo.</p>}</TabsContent>
             <TabsContent value="fontes">{acervoLigado ? <ConfigFontes organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para configurar as fontes internas.</p>}</TabsContent>
+            <TabsContent value="pastas">{acervoLigado ? <ConfigPastas organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Acervo na aba Módulo para ligar pastas da rede.</p>}</TabsContent>
             <TabsContent value="perso">{assistenteLigado ? <ConfigPerso organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para criar agentes, skills e pipelines.</p>}</TabsContent>
             <TabsContent value="governanca">{assistenteLigado ? <ConfigGovernanca organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para cuidar da governança.</p>}</TabsContent>
             <TabsContent value="qualidade">{assistenteLigado ? <ConfigQualidade organization={organization} /> : <p className="text-sm text-slate-600 dark:text-slate-300">Ligue o módulo e o Assistente na aba Módulo para acompanhar a qualidade.</p>}</TabsContent>

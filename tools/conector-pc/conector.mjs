@@ -1,21 +1,24 @@
-#!/usr/bin/env node
-// Conector de PC do Laboratório do SIGO (docs/LABORATORIO.md 6.17; instalação em tools/conector-pc/README.md).
-// Só Node.js 18 ou mais novo, sem dependências. O conector PUXA comandos do SIGO por HTTPS
-// (nada entra no computador por fora) e só mexe nas pastas que a própria pessoa autorizou aqui.
+// Conector de PC do Laboratório do SIGO (docs/LABORATORIO.md 6.17 e 6.46; instalação em tools/conector-pc/README.md).
+// Fonte: tools/conector-pc/conector.mjs. O build.mjs empacota este arquivo com o extrator de texto do
+// servidor em public/laboratorio/conector-pc.mjs (um arquivo só, sem dependências; Node.js 18 ou mais novo).
+// O conector PUXA comandos do SIGO por HTTPS (nada entra no computador por fora) e só mexe nas pastas
+// que a própria pessoa autorizou aqui.
 //
 //   node conector-pc.mjs parear CODIGO --servidor URL [--nome "PC da sala"]
 //   node conector-pc.mjs pastas                    (lista as autorizadas)
 //   node conector-pc.mjs pastas adicionar CAMINHO  (a primeira é a pasta principal)
 //   node conector-pc.mjs pastas remover CAMINHO
-//   node conector-pc.mjs [rodar] [--intervalo 10] [--uma-vez]
+//   node conector-pc.mjs [rodar] [--intervalo 10] [--intervalo-acervo 15] [--uma-vez]
+//   node conector-pc.mjs acervo                    (varre agora as pastas da rede que o SIGO deu a este computador)
 //   --config ARQUIVO troca o arquivo de configuração (padrão: ~/.sigo-conector/config.json)
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { promises as fs, constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.0.0';
+const VERSAO = '1.1.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -35,8 +38,8 @@ const salvarConfig = async (c) => {
     await fs.writeFile(ARQ, JSON.stringify(c, null, 2), { mode: 0o600 });
 };
 
-async function chamar(cfg, data) {
-    const r = await fetch(cfg.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(60_000) });
+async function chamar(cfg, data, espera = 60_000) {
+    const r = await fetch(cfg.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(espera) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error?.message || `O SIGO respondeu ${r.status}.`);
     return j.result;
@@ -147,9 +150,103 @@ function assinaturaOk(cfg, c) {
     return typeof c.assinatura === 'string' && c.assinatura.length === esperada.length && timingSafeEqual(Buffer.from(c.assinatura), Buffer.from(esperada));
 }
 
+// ---------------------------------------------------------------- pastas da rede no acervo (6.46)
+// O SIGO diz quais pastas este computador lê. O conector varre, extrai o texto AQUI (o original nunca
+// sai da rede) e manda só texto e metadados, em lotes. O que já foi mandado fica num arquivo ao lado
+// da configuração (acervo-ID.json); sem ele (ou se o SIGO limpou a pasta), a lista vem do SIGO.
+
+const MAX_EXTRAIR = 100 * 1024 * 1024;
+const LOTE_ITENS = 40;
+const LOTE_BYTES = 4 * 1024 * 1024;
+const IGNORAR = /^(~\$|\.|thumbs\.db$|desktop\.ini$)/i;
+const arqAcervo = (id) => path.join(path.dirname(ARQ), `acervo-${id}.json`);
+const doDisp = (cfg, x) => ({ dispositivo: cfg.dispositivo, token: cfg.token, ...x });
+
+/** Arquivos aceitos pelo acervo dentro da pasta (sem atalhos, ocultos, temporários do Office nem arquivos sensíveis). */
+async function varrer(raiz) {
+    const achados = new Map();
+    const pilha = [''];
+    while (pilha.length) {
+        const rel = pilha.pop();
+        const itens = await fs.readdir(path.join(raiz, rel), { withFileTypes: true }).catch(() => []);
+        for (const d of itens) {
+            if (IGNORAR.test(d.name) || d.isSymbolicLink()) continue;
+            const r = rel ? `${rel}/${d.name}` : d.name;
+            if (d.isDirectory()) { if (!PARTES_PROIBIDAS.has(d.name.toLowerCase())) pilha.push(r); continue; }
+            if (!d.isFile() || !mimeDoNome(d.name) || SENSIVEIS.some((x) => x.test(d.name))) continue;
+            const st = await fs.stat(path.join(raiz, r)).catch(() => null);
+            if (st) achados.set(r, { ass: `${st.size}:${Math.floor(st.mtimeMs)}`, tamanho: st.size, modificado: Math.floor(st.mtimeMs) });
+        }
+    }
+    return achados;
+}
+
+async function sincronizarPasta(cfg, pasta) {
+    const real = await fs.realpath(pasta.caminho).catch(() => { throw new Error(`Pasta inacessível neste computador: ${pasta.caminho}`); });
+    const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
+    if (!raizes.some((r) => r && (real === r || real.startsWith(r + path.sep)))) {
+        throw new Error(`Autorize a pasta neste computador: node conector-pc.mjs pastas adicionar "${pasta.caminho}"`);
+    }
+    let cache = await fs.readFile(arqAcervo(pasta.id), 'utf8').then(JSON.parse).catch(() => null);
+    if (!cache || cache.geracao !== pasta.geracao) {
+        cache = { geracao: pasta.geracao, itens: {} };
+        for (let apos = null; ;) {
+            const r = await chamar(cfg, doDisp(cfg, { action: 'acervo_conhecidos', pasta: pasta.id, apos }));
+            r.itens.forEach((x) => { cache.itens[x.rel] = x.ass; });
+            if (!(apos = r.proximo)) break;
+        }
+    }
+    const guardar = () => fs.writeFile(arqAcervo(pasta.id), JSON.stringify(cache), { mode: 0o600 });
+    const atuais = await varrer(real);
+    const mudados = [...atuais].filter(([rel, a]) => cache.itens[rel] !== a.ass);
+    const removidos = Object.keys(cache.itens).filter((rel) => !atuais.has(rel));
+    log(`Pasta "${pasta.nome}": ${atuais.size} arquivo(s), ${mudados.length} novo(s) ou mudado(s), ${removidos.length} removido(s).`);
+    let lote = []; let bytes = 0; let enviados = 0; let semTexto = 0;
+    const despachar = async () => {
+        if (!lote.length) return;
+        const r = await chamar(cfg, doDisp(cfg, { action: 'acervo_enviar', pasta: pasta.id, itens: lote }), 300_000);
+        r.gravados.forEach((rel) => { cache.itens[rel] = atuais.get(rel).ass; });
+        r.recusados.forEach((x) => log(`Recusado: ${x.rel}: ${x.erro}`));
+        enviados += r.gravados.length;
+        await guardar();
+        lote = []; bytes = 0;
+    };
+    for (const [rel, a] of mudados) {
+        let texto = null; let aviso = null;
+        if (a.tamanho > MAX_EXTRAIR) aviso = 'Arquivo grande demais para extrair o texto (mais de 100 MB): entra só pelo nome.';
+        else {
+            try { texto = await extrair(await fs.readFile(path.join(real, rel)), rel); } catch (e) { aviso = `O computador não conseguiu extrair o texto: ${e.message}`.slice(0, 300); }
+        }
+        if (!texto) semTexto++;
+        const item = { rel, ass: a.ass, tamanho: a.tamanho, modificado: a.modificado, texto, aviso };
+        const n = JSON.stringify(item).length;
+        if (lote.length && (lote.length >= LOTE_ITENS || bytes + n > LOTE_BYTES)) await despachar();
+        lote.push(item); bytes += n;
+    }
+    await despachar();
+    for (let i = 0; i < removidos.length; i += 500) {
+        const parte = removidos.slice(i, i + 500);
+        await chamar(cfg, doDisp(cfg, { action: 'acervo_remover', pasta: pasta.id, rels: parte }));
+        parte.forEach((rel) => delete cache.itens[rel]);
+        await guardar();
+    }
+    await guardar();
+    await chamar(cfg, doDisp(cfg, { action: 'acervo_fim', pasta: pasta.id, arquivos: atuais.size, enviados, removidos: removidos.length, sem_texto: semTexto }));
+}
+
+async function sincronizarAcervo(cfg) {
+    const { pastas } = await chamar(cfg, doDisp(cfg, { action: 'acervo_pastas' }));
+    for (const pasta of pastas) {
+        try { await sincronizarPasta(cfg, pasta); } catch (e) {
+            log(`Pasta "${pasta.nome}": ${e.message}`);
+            await chamar(cfg, doDisp(cfg, { action: 'acervo_fim', pasta: pasta.id, erro: e.message })).catch(() => undefined);
+        }
+    }
+}
+
 async function rodada(cfg) {
     const r = await chamar(cfg, { action: 'buscar', dispositivo: cfg.dispositivo, token: cfg.token, versao: VERSAO });
-    if (r.pausa) { log('Em pausa:', r.pausa); return; }
+    if (r.pausa) { log('Em pausa:', r.pausa); return r; }
     for (const c of r.comandos) {
         let res;
         if (!assinaturaOk(cfg, c)) res = { ok: false, erro: 'Assinatura do comando não confere: recusado.' };
@@ -161,6 +258,7 @@ async function rodada(cfg) {
         log(res.ok ? 'Concluído.' : `Falhou: ${res.erro}`);
         await chamar(cfg, { action: 'resultado', dispositivo: cfg.dispositivo, token: cfg.token, comando: c.id, ok: res.ok, saida: res.saida || '', erro: res.erro || '', desfazer: res.desfazer || [] });
     }
+    return r;
 }
 
 async function principal() {
@@ -185,16 +283,27 @@ async function principal() {
         console.log(cfg.pastas?.length ? cfg.pastas.map((p, i) => `${i ? '  ' : '* '}${p}`).join('\n') : 'Nenhuma pasta autorizada.');
         return;
     }
-    if (cmd !== 'rodar') throw new Error(`Comando desconhecido: ${cmd}`);
+    if (cmd !== 'rodar' && cmd !== 'acervo') throw new Error(`Comando desconhecido: ${cmd}`);
     if (!cfg.token) throw new Error('Este computador ainda não foi pareado (node conector-pc.mjs parear CODIGO --servidor URL).');
+    if (cmd === 'acervo') return sincronizarAcervo(cfg);
     const intervalo = Math.max(5, Number(opcao('intervalo')) || 10) * 1000;
+    const intervaloAcervo = Math.max(1, Number(opcao('intervalo-acervo')) || 15) * 60_000;
     log(`Conector de PC ${VERSAO} ligado como "${cfg.nome}". Pastas: ${(cfg.pastas || []).join(', ') || 'nenhuma'}. Ctrl+C para parar.`);
+    // A varredura do acervo roda ao lado dos comandos (não os atrasa): ao ligar, a cada intervalo e quando o SIGO pede.
+    let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null;
     for (;;) {
-        try { await rodada(cfg); } catch (e) {
+        try {
+            const r = await rodada(cfg);
+            const pedido = Number(r?.acervo_pedido_em) || 0;
+            if (!r?.pausa && !varrendo && (Date.now() - ultimoAcervo >= intervaloAcervo || pedido > pedidoVisto)) {
+                ultimoAcervo = Date.now(); pedidoVisto = Math.max(pedido, pedidoVisto);
+                varrendo = sincronizarAcervo(cfg).catch((e) => log('Acervo:', e.message)).finally(() => { varrendo = null; });
+            }
+        } catch (e) {
             log('Erro:', e.message);
             if (/não pareado ou revogado/.test(e.message)) process.exit(2);
         }
-        if (args.includes('--uma-vez')) return;
+        if (args.includes('--uma-vez')) { await varrendo; return; }
         await new Promise((ok) => setTimeout(ok, intervalo));
     }
 }

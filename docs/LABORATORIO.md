@@ -138,7 +138,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
-| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17) |
+| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46) |
+| `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
@@ -989,7 +990,7 @@ vencer; um 401 do servidor faz pedir outro uma vez. Credencial errada aparece co
 entram nesta versão: exigem um cliente OAuth criado pelo órgão no console do provedor; o OAuth do A9 é só entre
 máquinas (credenciais do cliente). Geração de imagens e ferramentas MCP que alteram dados também
 não. O DNS é conferido antes da chamada, não no socket (janela pequena para um servidor que muda de endereço no meio).
-A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo). O nome do arquivo baixado vem do título da conversa.
+A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo; pastas da rede, seção 6.46). O nome do arquivo baixado vem do título da conversa.
 
 ### 6.17 Ações automáticas, scripts e Conector de PC (etapa 14, D5 e D6)
 
@@ -1035,7 +1036,9 @@ rascunho). Quem usa o assistente roda só a versão publicada.
 ao resultado nem à trilha (é trocado por "•••"). Scripts de PC não usam o cofre.
 
 **Conector de PC** (desligado por padrão; quem configura liga em *Automação*). É um programa de um arquivo
-(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo) que a pessoa baixa em *Meus computadores*:
+(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo) que a pessoa baixa em *Meus computadores*. A fonte
+fica em `tools/conector-pc/conector.mjs`; `tools/conector-pc/build.mjs` (roda no `prebuild` e no `predev`) empacota com
+esbuild a fonte e o extrator de texto do servidor (6.46) nesse arquivo único, que não vai ao Git:
 
 1. *Parear um computador* mostra um código de 8 caracteres (vale 10 minutos, uma vez) e o comando pronto para copiar.
 2. No computador, `pastas adicionar <pasta>` autoriza as pastas (pastas amplas ou do sistema são recusadas) e `rodar`
@@ -1654,6 +1657,52 @@ distância (`LIMIAR_TESE_PARECIDA`) **que a pessoa pode ver**, `tese_guardar` de
 - Sem modelo de busca por sentido, sem orçamento ou com falha do provedor, não há aviso e a tese é guardada.
 - Tese restrita que a pessoa não vê nunca aparece no aviso.
 - Só compara com teses já vetorizadas (a recém-guardada entra depois de passar pela fila).
+
+### 6.46 Pastas da rede no acervo
+
+Para não enviar ao SIGO milhares de arquivos (GB ou TB), o acervo pode indexar uma pasta da rede **no lugar**: o original
+fica na pasta, e só o texto extraído e os metadados entram no SIGO. Pedido do Flavio de 03/12/2026 (opção A do estudo
+"Acervo sem upload"; a opção B, Google Drive, vem numa etapa seguinte).
+
+- **Configuração** (*Painel Administrativo › Laboratório › Pastas da rede*, `configure_laboratorio`, até 20 por órgão):
+  nome, **computador pareado** que lê a pasta (Conector de PC, 6.17), **caminho** completo nesse computador
+  (`\\servidor\acervo`, `Z:\Acervo` ou `/mnt/acervo`; não muda depois de criada), subpastas do 1º nível como coleções
+  (padrão ligado; usa a coleção do órgão de mesmo nome, se houver), quem vê (todo o órgão ou só quem cura), etiquetas,
+  fora da IA e análise da IA (desligada por padrão; custo em nome de quem salvou). Regras em `labPastas` (negada ao
+  navegador), regras puras em `shared/labPastas.ts`, servidor em `laboratorio/pastas.ts`. Salvar, excluir e cada leitura
+  com mudança ficam na auditoria (`LABORATORIO_PASTA_SALVA`, `LABORATORIO_PASTA_EXCLUIDA`, `LABORATORIO_PASTA_VARRIDA`,
+  esta em nome da pessoa dona do computador).
+- **Leitura pelo conector:** o conector lê as pastas ao ligar, a cada 15 minutos (`--intervalo-acervo`) e quando a
+  configuração pede (*Ler agora* e salvar gravam `acervo_pedido_em` no computador; o `buscar` de cada 10 s devolve o
+  valor, sem leitura a mais). A pasta precisa estar **autorizada no próprio computador** (`pastas adicionar`), como nos
+  scripts: o servidor não abre pasta nenhuma sozinho. O conector varre a pasta (sem atalhos, ocultos, temporários do
+  Office `~$`, `.git`/`AppData` e afins, nem arquivos sensíveis), aceita os tipos do acervo, compara tamanho e data de
+  cada arquivo com o que já mandou (lista local `acervo-ID.json` ao lado da configuração) e, para o que é novo ou
+  mudou, **extrai o texto ali mesmo** com o mesmo extrator do servidor (`laboratorio/extrair.ts`: PDF com texto, Word,
+  ODT, planilhas, apresentação, HTML, RTF e texto) e manda em lotes de até 40 arquivos ou 4 MB (`acervo_enviar`).
+  Arquivo acima de 100 MB, imagem e PDF digitalizado entram **só pelo nome**, com aviso. Sem a lista local (computador
+  trocado) ou depois de o SIGO limpar a pasta (`geracao`), o conector pede a lista ao SIGO (`acervo_conhecidos`) e nada é
+  reenviado sem necessidade.
+- **No acervo:** cada arquivo vira um item em `labDocs` (id `pasta_{regra}_{hash do caminho}`) com `pasta: {regra_id,
+  nome, rel, caminho, assinatura, dispositivo_id}`, `enviado_por_uid: 'pasta'`, `original_path: null` e o texto em
+  `laboratorio/{org}/acervo/{id}/pasta/texto.json.gz`. Busca por palavras, por sentido (vai à fila de vetores se houver
+  modelo e a pasta não está fora da IA) e análise seguem o acervo. O item não se edita nem se exclui no acervo (muda na
+  pasta); *Original* mostra o caminho com **Copiar o caminho**. Filtro de origem *Pastas da rede*.
+- **Mudanças:** arquivo mudado é refeito (texto, trechos, IA); arquivo que sai da pasta vai para a **lixeira** do acervo
+  (`acervo_remover`) e volta se reaparecer. Mudar acesso, etiquetas, IA ou coleções marca a regra `pendente` e a rotina
+  `laboratorioFilaAcervo` reaplica nos itens (`manterPastas`, em páginas). Desligar ou excluir a pasta tira do acervo
+  tudo o que veio dela (a rotina apaga em lotes); nada muda na pasta da rede.
+- **Segurança:** o computador se identifica pelo token (6.17) e cada chamada confere de novo órgão, emergência,
+  Conector ligado, a pessoa dona com *Usar o assistente*, Acervo ligado e se a pasta é **deste** computador. O caminho
+  relativo que chega é conferido (sem `..`, sem absoluto, só tipos do acervo) e o texto é refeito no formato do acervo,
+  com limite de 3 milhões de caracteres por arquivo. A cota da plataforma de documentos por órgão vale também aqui.
+- **Limites:** sem OCR de PDF digitalizado e de imagem (o leitor de imagens da IA precisa do original); abrir o original
+  pelo SIGO (*Buscar o original*) e gravar na pasta pelo SIGO ficam para as próximas etapas. O conector lê com as
+  permissões de quem está logado no computador; se o computador desliga, a pasta só deixa de ser atualizada. Um arquivo
+  aberto e mudado durante a leitura entra na próxima. Leitura de pastas com centenas de milhares de arquivos não foi
+  medida (a varredura percorre a pasta inteira a cada 15 minutos, o que custa disco e rede local, não o SIGO).
+- **Teste:** `functions-v2/test/labPastas.test.js` e `scripts/e2e-laboratorio-pastas.mjs` (conector de verdade sobre uma
+  pasta temporária, nos emuladores e na tela).
 
 ## 7. Piloto
 

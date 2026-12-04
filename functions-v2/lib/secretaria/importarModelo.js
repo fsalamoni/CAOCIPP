@@ -199,7 +199,9 @@ async function preencherDocx(buf, valores) {
 async function linhasPdf(buf, maxPaginas = 30) {
     var _a;
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
-    const pdfjs = await new Function('m', 'return import(m)')((0, url_1.pathToFileURL)(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+    // O Conector de PC (tools/conector-pc) empacota o pdfjs e o entrega em globalThis.__sigoPdfjs.
+    const pdfjs = globalThis.__sigoPdfjs
+        || await new Function('m', 'return import(m)')((0, url_1.pathToFileURL)(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
     const paginas = [];
     let alturaPagina = 842;

@@ -6,6 +6,7 @@ import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import * as U from '../shared/labAutomacoes';
+import { labDoOrgao } from '../shared/laboratorio';
 import { bloqueioDoOrgao } from './motor';
 import { COL_DISP, continuarComPC, hashToken, motivoAgirParado } from './automacoes';
 
@@ -17,6 +18,7 @@ import { COL_DISP, continuarComPC, hashToken, motivoAgirParado } from './automac
  * - parear:    código de 8 caracteres (Meus computadores, 10 minutos, uso único) → token.
  * - buscar:    comandos na fila deste computador, assinados (HMAC com o hash do token) e com validade.
  * - resultado: saída do comando, erro e os passos que o desfazem.
+ * - acervo_*:  pastas da rede no acervo (pastas.ts): o conector varre, extrai o texto no PC e manda texto e metadados.
  */
 
 interface Pedido { action?: string; codigo?: string; nome?: string; sistema?: string; versao?: string; dispositivo?: string; token?: string; comando?: string; ok?: boolean; saida?: string; erro?: string; desfazer?: unknown }
@@ -24,7 +26,8 @@ interface Pedido { action?: string; codigo?: string; nome?: string; sistema?: st
 const idValido = (v: unknown) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 const mesmo = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 60 }, async (request) => {
+// Os envios do acervo trazem até 50 arquivos com o texto (alguns MB): mais tempo e memória que os comandos.
+export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 300, memory: '1GiB' }, async (request) => {
     const p = request.data || {};
     const db = admin.firestore();
 
@@ -59,15 +62,38 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 60
     }
     const orgId = String(disp.organization_id);
 
-    if (p.action === 'buscar') {
-        await ref.update({ ultimo_contato: FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
-        // Travas a cada busca: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
-        const [trava, { motivo }, vinc] = await Promise.all([
+    // Travas a cada busca e a cada envio do acervo: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
+    const pausaAgora = async () => {
+        const [trava, { motivo, org }, vinc] = await Promise.all([
             motivoAgirParado(db, orgId), bloqueioDoOrgao(db, orgId), db.collection('userOrganizations').doc(`${disp.uid}_${orgId}`).get(),
         ]);
         const pausa = motivo || trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
             || (!vinc.exists || vinculoBloqueado(vinc.data()!) || !hasOrgPermission(vinc.data() as any, 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
-        if (pausa) return { comandos: [], pausa };
+        return { pausa, org };
+    };
+
+    // ---- pastas da rede no acervo (pastas.ts; docs/LABORATORIO.md 6.46)
+    if (String(p.action || '').startsWith('acervo_')) {
+        const { pausa, org } = await pausaAgora();
+        // Sem pasta para ler (pausa, Acervo desligado): a lista vem vazia, sem erro, para não sujar o registro de quem só usa scripts.
+        if (p.action === 'acervo_pastas' && (pausa || !labDoOrgao(org).acervo.ativo)) return { pastas: [] };
+        if (pausa) throw new HttpsError('failed-precondition', pausa);
+        if (!labDoOrgao(org).acervo.ativo) throw new HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
+        const P = require('./pastas') as typeof import('./pastas');
+        const q = p as Record<string, any>;
+        if (p.action === 'acervo_pastas') return { pastas: await P.pastasDoDispositivo(db, ref.id, orgId) };
+        if (p.action === 'acervo_conhecidos') return P.conhecidos(db, ref.id, orgId, q.pasta, q.apos);
+        if (p.action === 'acervo_enviar') return P.receber(db, { id: ref.id, nome: disp.nome }, orgId, q.pasta, q.itens);
+        if (p.action === 'acervo_remover') return P.removerDaPasta(db, ref.id, orgId, q.pasta, q.rels);
+        if (p.action === 'acervo_fim') return P.fimVarredura(db, { ...disp, id: ref.id }, orgId, q.pasta, q);
+        throw new HttpsError('invalid-argument', 'Ação desconhecida.');
+    }
+
+    if (p.action === 'buscar') {
+        await ref.update({ ultimo_contato: FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
+        const { pausa } = await pausaAgora();
+        // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
+        if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
         const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
         const comandos: Array<Record<string, unknown>> = [];
         for (const c of fila.docs) {
@@ -86,7 +112,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 60
             const cmd = { id: c.id, passos: d.passos as U.Passo[], dominios: (d.dominios || []) as string[], expira_em: Number(d.expira_em) };
             comandos.push({ ...cmd, script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) });
         }
-        return { comandos, pausa: null };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
     }
 
     if (p.action === 'resultado') {

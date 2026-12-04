@@ -204,7 +204,7 @@ export function ConfigFontes({ organization }) {
         try { await labFontes(organization.id, 'excluir', { id }); toast.success('Regra excluída. Os itens dela saíram do acervo.'); await q.refetch(); } catch (e) { toast.error(e?.message || 'Não foi possível excluir'); } finally { setSincronizando(null); }
     };
     if (q.isLoading) return <p className="text-sm text-slate-600 dark:text-slate-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Carregando…</p>;
-    if (q.isError) return <ErroQuery query={q} />;
+    if (q.isError) return <ErroQuery q={q} />;
     const { regras, opcoes } = q.data;
     return (
         <section className="space-y-4">

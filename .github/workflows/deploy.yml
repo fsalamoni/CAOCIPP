@@ -102,7 +102,7 @@ jobs:
           if [ "$(tem '^(firebase\.json|\.github/workflows/deploy\.yml)$')" = true ]; then tudo >> "$GITHUB_OUTPUT"; exit 0; fi
           FN=$(echo "$MUDOU" | grep '^functions-v2/' | grep -Ev '^functions-v2/test/|\.md$' | head -1 || true)
           { [ -n "$FN" ] && echo "functions=true" || echo "functions=false"
-            echo "hosting=$(tem '^(src/|public/|index\.html|vite\.config\.js|tailwind\.config\.js|postcss\.config\.js|package(-lock)?\.json|dist-redirect/|jsconfig\.json|components\.json)')"
+            echo "hosting=$(tem '^(src/|public/|tools/conector-pc/|functions-v2/src/laboratorio/extrair\.ts|index\.html|vite\.config\.js|tailwind\.config\.js|postcss\.config\.js|package(-lock)?\.json|dist-redirect/|jsconfig\.json|components\.json)')"
             echo "firestore=$(tem '^firestore\.(rules|indexes\.json)$')"
             echo "storage=$(tem '^storage\.rules$')"
           } >> "$GITHUB_OUTPUT"
@@ -122,8 +122,9 @@ jobs:
         if: steps.pre.outputs.ready == 'true'
         run: npm ci
 
+      # O build do site empacota o Conector de PC com o extrator de texto das functions (tools/conector-pc/build.mjs).
       - name: Install functions dependencies
-        if: steps.pre.outputs.ready == 'true' && steps.alvo.outputs.functions == 'true'
+        if: steps.pre.outputs.ready == 'true' && (steps.alvo.outputs.functions == 'true' || steps.alvo.outputs.hosting == 'true')
         run: npm --prefix functions-v2 ci
 
       - name: Build functions

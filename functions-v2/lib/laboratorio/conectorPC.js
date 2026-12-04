@@ -9,11 +9,13 @@ const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const U = require("../shared/labAutomacoes");
+const laboratorio_1 = require("../shared/laboratorio");
 const motor_1 = require("./motor");
 const automacoes_1 = require("./automacoes");
 const idValido = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 const mesmo = (a, b) => a.length === b.length && (0, crypto_1.timingSafeEqual)(Buffer.from(a), Buffer.from(b));
-exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 60 }, async (request) => {
+// Os envios do acervo trazem até 50 arquivos com o texto (alguns MB): mais tempo e memória que os comandos.
+exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 300, memory: '1GiB' }, async (request) => {
     const p = request.data || {};
     const db = admin.firestore();
     if (p.action === 'parear') {
@@ -49,16 +51,45 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         throw new https_1.HttpsError('unauthenticated', 'Computador não pareado ou revogado. Pareie de novo em Laboratório › Automação › Meus computadores.');
     }
     const orgId = String(disp.organization_id);
-    if (p.action === 'buscar') {
-        await ref.update({ ultimo_contato: firestore_1.FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
-        // Travas a cada busca: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
-        const [trava, { motivo }, vinc] = await Promise.all([
+    // Travas a cada busca e a cada envio do acervo: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
+    const pausaAgora = async () => {
+        const [trava, { motivo, org }, vinc] = await Promise.all([
             (0, automacoes_1.motivoAgirParado)(db, orgId), (0, motor_1.bloqueioDoOrgao)(db, orgId), db.collection('userOrganizations').doc(`${disp.uid}_${orgId}`).get(),
         ]);
         const pausa = motivo || trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
             || (!vinc.exists || (0, vinculo_1.vinculoBloqueado)(vinc.data()) || !(0, permissions_1.hasOrgPermission)(vinc.data(), 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
+        return { pausa, org };
+    };
+    // ---- pastas da rede no acervo (pastas.ts; docs/LABORATORIO.md 6.46)
+    if (String(p.action || '').startsWith('acervo_')) {
+        const { pausa, org } = await pausaAgora();
+        // Sem pasta para ler (pausa, Acervo desligado): a lista vem vazia, sem erro, para não sujar o registro de quem só usa scripts.
+        if (p.action === 'acervo_pastas' && (pausa || !(0, laboratorio_1.labDoOrgao)(org).acervo.ativo))
+            return { pastas: [] };
         if (pausa)
-            return { comandos: [], pausa };
+            throw new https_1.HttpsError('failed-precondition', pausa);
+        if (!(0, laboratorio_1.labDoOrgao)(org).acervo.ativo)
+            throw new https_1.HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
+        const P = require('./pastas');
+        const q = p;
+        if (p.action === 'acervo_pastas')
+            return { pastas: await P.pastasDoDispositivo(db, ref.id, orgId) };
+        if (p.action === 'acervo_conhecidos')
+            return P.conhecidos(db, ref.id, orgId, q.pasta, q.apos);
+        if (p.action === 'acervo_enviar')
+            return P.receber(db, { id: ref.id, nome: disp.nome }, orgId, q.pasta, q.itens);
+        if (p.action === 'acervo_remover')
+            return P.removerDaPasta(db, ref.id, orgId, q.pasta, q.rels);
+        if (p.action === 'acervo_fim')
+            return P.fimVarredura(db, Object.assign(Object.assign({}, disp), { id: ref.id }), orgId, q.pasta, q);
+        throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+    }
+    if (p.action === 'buscar') {
+        await ref.update({ ultimo_contato: firestore_1.FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
+        const { pausa } = await pausaAgora();
+        // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
+        if (pausa)
+            return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
         const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
         const comandos = [];
         for (const c of fila.docs) {
@@ -82,7 +113,7 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             const cmd = { id: c.id, passos: d.passos, dominios: (d.dominios || []), expira_em: Number(d.expira_em) };
             comandos.push(Object.assign(Object.assign({}, cmd), { script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) }));
         }
-        return { comandos, pausa: null };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
     }
     if (p.action === 'resultado') {
         const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');

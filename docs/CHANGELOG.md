@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Acervo: pastas da rede sem enviar os arquivos (etapa 1 de 5)
+- Nova aba *Pastas da rede* na configuração do Laboratório: um computador pareado lê a pasta, extrai o texto ali mesmo
+  e manda ao SIGO só texto e metadados; o original fica na rede (`docs/LABORATORIO.md`, seção 6.46).
+- Arquivo novo ou mudado entra, arquivo removido vai para a lixeira do acervo; subpastas viram coleções; acesso,
+  etiquetas e IA por pasta.
+- O Conector de PC passou a ser empacotado com o extrator de texto do servidor (`tools/conector-pc/build.mjs`).
+
 ### 04/12/2026 — Análise preliminar do assistente, rodada 2 (agentes e skills do motor)
 - Cada passo com IA virou um agente de catálogo (9), com temperatura própria e instruções do órgão opcionais.
 - Reordenador de candidatas antes das fichas e memória das marcações "pertinente / não pertinente" entre versões.

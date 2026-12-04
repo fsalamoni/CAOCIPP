@@ -4,6 +4,15 @@ Programa pequeno que roda no computador de uma pessoa do órgão e executa **scr
 Laboratório: listar e ler arquivos de texto, criar pastas, mover e renomear arquivos, e abrir páginas da
 intranet que só esse computador alcança. Detalhes de regras e telas: `docs/LABORATORIO.md`, seção 6.17.
 
+Também lê **pastas da rede para o acervo** (`docs/LABORATORIO.md`, seção 6.46): quando o SIGO entrega a este
+computador uma pasta configurada em *Painel Administrativo › Laboratório › Pastas da rede*, o conector varre a pasta,
+extrai o texto dos arquivos aqui mesmo e manda ao SIGO só o texto e os metadados. O original não sai da rede.
+
+Arquivos desta pasta: `conector.mjs` (fonte), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com
+o pdfjs empacotado) e `build.mjs`, que junta tudo num arquivo só em `public/laboratorio/conector-pc.mjs` (gerado no
+`npm run build` e no `npm run dev`; não vai ao Git). Para gerar à mão: `node tools/conector-pc/build.mjs` (precisa das
+dependências da raiz e de `functions-v2` instaladas).
+
 ## Como funciona (para a TI)
 
 - **Só puxa.** O conector pergunta ao SIGO, por HTTPS, a cada 10 segundos, se há comando para ele. Nenhuma porta
@@ -51,10 +60,16 @@ node conector-pc.mjs
 Para iniciar com o Windows, crie uma tarefa no Agendador de Tarefas ("Ao fazer logon") com
 `node C:\caminho\conector-pc.mjs`. No Linux/macOS, um serviço do usuário (systemd `--user` ou `launchd`).
 
-Opções: `--intervalo 10` (segundos entre buscas, mínimo 5), `--uma-vez` (uma busca e sai), `--config ARQUIVO`
-(outro arquivo de configuração).
+Opções: `--intervalo 10` (segundos entre buscas, mínimo 5), `--intervalo-acervo 15` (minutos entre leituras das
+pastas da rede), `--uma-vez` (uma busca e sai), `--config ARQUIVO` (outro arquivo de configuração).
+`node conector-pc.mjs acervo` lê agora as pastas da rede deste computador e sai.
+
+**Pasta da rede:** autorize a mesma pasta configurada no SIGO (`pastas adicionar "\\servidor\acervo"`). O conector
+guarda a lista do que já mandou em `~/.sigo-conector/acervo-ID.json`; apagar esse arquivo não reenvia nada (a lista
+volta do SIGO). Prefira um computador que fica ligado.
 
 ## Limites conhecidos
 
-Não renderiza JavaScript de páginas (lê o HTML que o servidor devolve). Não lê PDF nem arquivos binários. Desfazer
-não remove pastas criadas. O conector roda com as permissões da pessoa logada no computador.
+Não renderiza JavaScript de páginas (lê o HTML que o servidor devolve). Scripts de PC não leem PDF nem arquivos
+binários (só o modo acervo extrai texto de PDF, Word e planilhas). Sem OCR: imagem e PDF digitalizado entram no acervo
+só pelo nome. Desfazer não remove pastas criadas. O conector roda com as permissões da pessoa logada no computador.
