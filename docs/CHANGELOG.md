@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Laboratório: Organizar com IA a pasta da rede
+- Em Pastas da rede, *Organizar com IA* propõe subpasta (o tipo) e nome padrão (data, tipo, número, assunto) pela
+  análise do acervo; quem cura revisa, e o Conector de PC (1.6.0) move os arquivos sem sobrescrever nem apagar. O item
+  leva análise e vetores para o lugar novo; *Desfazer* devolve (`docs/LABORATORIO.md`, 6.55).
+
 ### 04/12/2026 — Conector de PC: rede com proxy que pede login
 - Instalador, atualização automática e conector (1.5.0) passam pelo proxy da rede com a conta do Windows já logada
   (erro 407 do McAfee Web Gateway). Envio à "Entrada SIGO" grava na ordem do envio (`docs/LABORATORIO.md`, 6.48).

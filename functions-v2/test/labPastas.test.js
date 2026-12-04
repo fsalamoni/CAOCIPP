@@ -55,3 +55,15 @@ test('texto que chega do computador: formato conferido, tipos de bloco e limite 
     const total = grande.paginas[0].blocos.reduce((s, b) => s + b.texto.length, 0);
     assert.equal(total, P.LIMITES_PASTA.caracteres_por_doc);
 });
+
+test('6.55 organizar: nome e subpasta pela análise, destino revisado e nomes repetidos', () => {
+    const e = { tipo_documento: 'Parecer', numero: 'nº 123/2025', data: '2025-03-12', assunto: 'Contrato de merenda: aditivo?' };
+    assert.equal(P.propostaOrganizada('A organizar/scan 01.PDF', { tipo: 'Parecer jurídico' }, e), 'Parecer jurídico/2025-03-12 - Parecer jurídico nº 123-2025 - Contrato de merenda- aditivo.pdf');
+    assert.equal(P.propostaOrganizada('x/a.docx', null, { assunto: 'Só assunto' }), 'Outros/Só assunto.docx');
+    assert.equal(P.propostaOrganizada('x/a.docx', null, null), '', 'sem análise não propõe');
+    assert.equal(P.destinoAceito('a/b.pdf', 'Pareceres\\novo.pdf'), 'Pareceres/novo.pdf');
+    assert.equal(P.destinoAceito('a/b.pdf', 'Pareceres/novo.docx'), '', 'a extensão não muda');
+    assert.equal(P.destinoAceito('a/b.pdf', '../fora.pdf'), '');
+    assert.deepEqual(P.semRepetir(['A/x.pdf', 'a/X.pdf', 'A/x.pdf', '']), ['A/x.pdf', 'a/X (2).pdf', 'A/x (3).pdf', '']);
+    assert.equal(P.origemLimpa(' /A organizar/../2024/ '), 'A organizar/2024');
+});

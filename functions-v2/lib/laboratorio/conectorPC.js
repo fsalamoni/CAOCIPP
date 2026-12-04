@@ -92,6 +92,10 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             return P.parteEntrada(db, ref.id, orgId, q);
         if (p.action === 'acervo_entrada_fim')
             return P.fimEntrada(db, ref.id, orgId, q);
+        if (p.action === 'acervo_movimentos')
+            return P.movimentosPendentes(db, ref.id, orgId);
+        if (p.action === 'acervo_movido')
+            return P.fimMovimento(db, ref.id, orgId, q);
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     if (p.action === 'buscar') {

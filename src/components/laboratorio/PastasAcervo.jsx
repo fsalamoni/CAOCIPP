@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Cloud, FolderSync, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Cloud, FolderSync, Loader2, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import OrganizarPasta from './OrganizarPasta';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -229,6 +230,7 @@ export function ConfigPastas({ organization }) {
     const q = useQuery({ queryKey: ['labPastas', organization.id], queryFn: () => labPastas(organization.id, 'estado') });
     const [editando, setEditando] = useState(null);
     const [excluindo, setExcluindo] = useState(null);
+    const [organizando, setOrganizando] = useState(null);
     const [ocupado, setOcupado] = useState(null);
     const varrer = async (id) => {
         setOcupado(id);
@@ -297,6 +299,11 @@ export function ConfigPastas({ organization }) {
                                             <Button size="sm" variant="outline" disabled={!!ocupado || !p.ativa} onClick={() => varrer(p.id)}>
                                                 {ocupado === p.id ? <Loader2 className="w-4 h-4 mr-1 animate-spin" aria-hidden /> : <FolderSync className="w-4 h-4 mr-1" aria-hidden />}Ler agora
                                             </Button>
+                                            {p.origem !== 'drive' && (
+                                                <Button size="sm" variant="outline" disabled={!!ocupado || !p.ativa} onClick={() => setOrganizando(p)} data-organizar-pasta={p.id}>
+                                                    <Sparkles className="w-4 h-4 mr-1" aria-hidden />Organizar com IA
+                                                </Button>
+                                            )}
                                             <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setEditando(p)}>Editar</Button>
                                             <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => setExcluindo(p)}>Excluir</Button>
                                         </div>
@@ -309,13 +316,14 @@ export function ConfigPastas({ organization }) {
             )}
             <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={`w-4 h-4 mr-1 ${q.isFetching ? 'animate-spin' : ''}`} aria-hidden />Atualizar</Button></div>
             <Alert><AlertDescription>
-                Os arquivos da pasta não se editam no acervo: mude, mova ou apague na pasta e o acervo acompanha. Imagens e PDFs digitalizados (sem texto) entram só pelo nome.
+                Os arquivos da pasta não se editam no acervo: mude, mova ou apague na pasta e o acervo acompanha. Para padronizar nomes e subpastas pela análise da IA, use Organizar com IA. Imagens e PDFs digitalizados (sem texto) entram só pelo nome.
                 O original fica na rede ou no Drive (do Drive, quem vê o item baixa o original na hora). Quem configura a pasta paga a IA (vetores e, se marcada, a análise) pelo orçamento.
             </AlertDescription></Alert>
             {editando && (
                 <EditorPasta organization={organization} inicial={editando.id ? editando : null} dispositivos={dispositivos} driveConectado={driveConectado} fechar={() => setEditando(null)}
                     salvo={async (_, origem) => { setEditando(null); toast.success(origem === 'drive' ? 'Pasta salva. O SIGO começa a ler em até 5 minutos (ou use Ler agora).' : 'Pasta salva. O computador começa a ler em até um minuto, se estiver ligado.'); await q.refetch(); }} />
             )}
+            {organizando && <OrganizarPasta organization={organization} pasta={organizando} fechar={() => setOrganizando(null)} />}
             {excluindo && (
                 <Dialog open onOpenChange={(v) => !v && setExcluindo(null)}>
                     <DialogContent>

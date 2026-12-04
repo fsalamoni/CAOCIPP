@@ -91,6 +91,8 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
         if (p.action === 'acervo_entradas') return P.entradasPendentes(db, ref.id, orgId);
         if (p.action === 'acervo_entrada') return P.parteEntrada(db, ref.id, orgId, q);
         if (p.action === 'acervo_entrada_fim') return P.fimEntrada(db, ref.id, orgId, q);
+        if (p.action === 'acervo_movimentos') return P.movimentosPendentes(db, ref.id, orgId);
+        if (p.action === 'acervo_movido') return P.fimMovimento(db, ref.id, orgId, q);
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     }
 
