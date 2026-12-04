@@ -49,7 +49,7 @@ D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.3
 
 **Aprimoramentos, rodada 7** (04/12/2026, G1 a G4, orquestração, prompts, agentes e skills): G1, busca dirigida e
 contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e replanejar, **no ar** (seção 6.52); G3, engenheiro de prompts com evidências de
-uso, **no ar** (seção 6.53).
+uso, **no ar** (seção 6.53); G4, biblioteca do SIGO versão 4, com 4 agentes, 8 skills e 3 pipelines novos (seção 6.54).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -1930,6 +1930,40 @@ aplicado sozinho (D6).
   (números antigos pesam igual); a otimização automática em ciclos (B5) continua só para as instruções do assistente.
 - **Teste:** `functions-v2/test/labPerso.test.js` (G3) e os passos 3 e 7b de `scripts/e2e-laboratorio-perso.mjs`
   (contagem do turno e da avaliação, evidências só do item, assistente, auditoria, tela com diagnóstico e antes/depois).
+
+### 6.54 Biblioteca do SIGO versão 4 (rodada 7, G4)
+
+Os papéis que faltavam para o orquestrador verificar o próprio trabalho e para as rotinas mais comuns da promotoria.
+A biblioteca passa a ter **26 agentes, 41 skills, 18 pipelines e 6 kits** (`VERSAO_BIBLIOTECA_SIGO = 4`). Como nas
+versões anteriores, nada muda sozinho no órgão: quem instalou um kit mantém a sua cópia, e os itens novos aparecem na
+biblioteca para copiar (`functions-v2/src/shared/labBibliotecaSigo.ts`).
+
+| Agente novo | Quando o orquestrador o chama | Temperatura |
+|---|---|---|
+| Verificador de completude | Antes de entregar: confere se a resposta cobre cada parte do pedido e diz qual busca ou especialista resolveria o que falta | 0 |
+| Coerência com o órgão | Compara a minuta com pareceres, teses e manifestações anteriores do órgão e aponta divergências | 0,1 |
+| Riscos da contratação | Riscos da contratação, causas e consequências, em matriz com probabilidade, impacto e resposta | 0,2 |
+| Admissibilidade de notícia de fato | Atribuição, requisitos e urgência, com o encaminhamento: instaurar, complementar, encaminhar ou arquivar | 0,1 |
+
+**Skills novas:** notícia de fato, procedimento administrativo, matriz de riscos (checagem: "Probabilidade"), mapa de
+prescrição, relatório de inspeção, termo de declaração, despacho de encaminhamento e engenheiro de prompts (para usar
+com o *Melhorar com IA*, 6.53).
+
+**Pipelines novos:**
+
+- **Notícia de fato:** admissibilidade, fatos, pesquisa complementar só quando a admissibilidade vem com confiança
+  baixa (6.37), e despacho. Leva a skill de notícia de fato.
+- **Revisão de coerência e completude:** posições do órgão, completude, coerência, auditoria e um relatório curto do
+  que ajustar antes de assinar. Não reescreve a minuta.
+- **Matriz de riscos da contratação:** pesquisa, riscos, prazos e matriz. Leva a skill de matriz de riscos.
+
+**Kits atualizados:** geral, contratos, parcerias, improbidade, tutela coletiva e investigação recebem os itens que
+lhes cabem. Todo kit continua dentro dos limites (30 agentes, 50 skills, 20 pipelines).
+
+- **Limites:** são instruções de partida, não conferidas por membro do MP; o órgão deve ajustar ao seu fluxo. A
+  checagem sem IA da matriz de riscos só confere a coluna de probabilidade.
+- **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` (G4: itens novos, kits nos limites, notícia de fato com
+  complemento condicional) e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs` (versão 4).
 
 ## 7. Piloto
 
