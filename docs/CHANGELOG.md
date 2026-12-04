@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Botão fixo para chamar o assistente
+- A barra do topo ganhou o botão do assistente (ícone do robô; no PC com o nome) em toda página onde o personagem
+  aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde
+  chamar de novo.
+
 ### 04/12/2026 — Modelo "só em lote" não derruba mais a análise
 - Causa dos erros em série na análise: o modelo escolhido era uma variante ":batch", que o provedor só aceita em lote.
   Agora, em uso direto, o SIGO chama o mesmo modelo sem ":batch" (a preço normal), em qualquer tarefa de IA, e a

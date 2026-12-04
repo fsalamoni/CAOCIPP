@@ -80,7 +80,7 @@ export const PROBLEMAS_LABORATORIO = [
     ['A resposta não achou um documento que existe', 'O documento pode estar restrito, marcado "não enviar à IA" ou ainda sem texto (na fila de leitura). Tente palavras do próprio documento ou o esforço Profundo.'],
     ['O assistente não fez a ação pedida', 'A ação está desligada, você não está na lista dela ou o módulo recusou (posse, fase, sigilo). A trilha diz qual.'],
     ['Uma ação automática parou sozinha', 'Três falhas seguidas, teto da execução ou do mês, ou a responsável perdeu a atribuição. Veja o histórico e use Retomar.'],
-    ['O personagem sumiu', 'Você o escondeu: em Laboratório, Assistente, use Mostrar o agente. Alt+L abre o painel mesmo escondido.'],
+    ['O personagem sumiu', 'Você o escondeu: clique no botão do assistente no topo da tela (ícone do robô). Ele abre o painel e o personagem volta. Também servem Alt+L e, em Laboratório, Assistente, Mostrar o agente.'],
 ];
 
 /** Função reservada (docs/ANALISE_PRELIMINAR.md): só aparece no órgão a que a plataforma concedeu. */
