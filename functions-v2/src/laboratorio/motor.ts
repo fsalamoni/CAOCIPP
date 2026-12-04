@@ -401,6 +401,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             : new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 }));
         // Modelo "fora do ar" de propósito, para o e2e conferir a troca pelo modelo reserva.
         if (String(corpo.model || '').includes('fora-do-ar')) return new Response('indisponível', { status: 503 });
+        // 6.64: conta sem crédito (erro que não é passageiro), para o e2e conferir a reserva e a parada da fila.
+        if (String(corpo.model || '').includes('sem-credito')) return new Response(JSON.stringify({ error: { message: 'This request requires more credits', code: 402 } }), { status: 402 });
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
         // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
         if (sistema.includes('Você é o AGENTE «')) {

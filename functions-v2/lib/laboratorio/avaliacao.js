@@ -20,7 +20,7 @@ async function chamarLista(ctx, lista, finalidade, sistema, pedido, max_tokens) 
             return await (0, motor_1.executarIA)(ctx.db, { orgId: ctx.orgId, uid: ctx.uid, nome: ctx.nome, finalidade, provedor: lista[i].provedor, modelo: lista[i].modelo, sistema, mensagens: [{ role: 'user', content: pedido }], max_tokens, json: true });
         }
         catch (e) {
-            if (e instanceof ia_1.ErroIA && e.temporario && i < lista.length - 1)
+            if (e instanceof ia_1.ErroIA && i < lista.length - 1)
                 continue;
             throw e;
         }

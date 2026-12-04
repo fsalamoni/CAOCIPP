@@ -245,7 +245,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                     await ev('chamada', `${rotulo}: ${m.modelo}`, `${m.provedor}/${m.modelo} · ${r.tokens_entrada} + ${r.tokens_saida} tokens · ${brl(r.custo_brl)} · ${r.ms} ms · chave ${r.fonte === 'orgao' ? 'do órgão' : 'da plataforma'}`);
                     return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
                 } catch (e) {
-                    if (e instanceof ErroIA && e.temporario && i < lista.length - 1) {
+                    if (e instanceof ErroIA && i < lista.length - 1) {
                         await ev('fallback', `O modelo ${m.modelo} não respondeu agora; continuei com ${lista[i + 1].modelo}.`, e.message);
                         continue;
                     }
@@ -1245,7 +1245,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_INSTRUCOES_GERADAS', details: { tipo, item: item || null, com_evidencias: !!evidencias, custo_brl: r.custo_brl }, timestamp: FieldValue.serverTimestamp() });
                         return { gerado: g, custo_brl: r.custo_brl, modelo: m.modelo, evidencias };
                     } catch (e) {
-                        if (e instanceof ErroIA && e.temporario && i < cfgA.modelos.redator.length - 1) continue;
+                        if (e instanceof ErroIA && i < cfgA.modelos.redator.length - 1) continue;
                         if (e instanceof Recusa || e instanceof ErroIA) throw new HttpsError('failed-precondition', e.message);
                         throw e;
                     }

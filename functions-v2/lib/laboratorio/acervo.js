@@ -803,7 +803,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a IA do acervo.');
             const ia = (0, labAnalise_1.configIALimpa)(p.ia);
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
-            for (const e of [ia.leitura, ia.analise]) {
+            for (const e of [ia.leitura, ia.analise, ...ia.leitura_reservas, ...ia.analise_reservas]) {
                 if (e && !modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo))
                     throw new labAcervo_1.InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
             }
@@ -811,7 +811,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (labAnalise_1.CAMPOS_TAXONOMIA.some((k) => !taxonomia[k].length))
                 throw new labAcervo_1.InvalidoAcervo('Cada lista da taxonomia precisa de ao menos um item.');
             await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
-            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
+            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, leitura_reservas: ia.leitura_reservas, analise_reservas: ia.analise_reservas, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
             return { success: true };
         }
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
