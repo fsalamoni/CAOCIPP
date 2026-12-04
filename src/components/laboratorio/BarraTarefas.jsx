@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Activity, AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, CircleSlash2, Loader2, Maximize2, Minus, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronUp, CircleSlash2, Loader2, Maximize2, Minus, X } from 'lucide-react';
 import { db } from '@/config/firebase';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { labAcervo } from '@/services/laboratorioService';
-import { ETAPAS_TAREFA, SITUACAO_ARQUIVO, duracao, etapaDaTarefa, etapasDoArquivo, visiveis } from '@/lib/tarefasIA';
+import { ETAPAS_TAREFA, SITUACAO_ARQUIVO, UNIDADE_TAREFA, destinoDaTarefa, duracao, ehAnalise, etapaDaTarefa, etapasDoArquivo, visiveis } from '@/lib/tarefasIA';
+import { Link } from 'react-router-dom';
+import { createPageUrl } from '@/utils';
 
 /**
  * Tarefas da IA (docs/LABORATORIO.md, 6.61 e 6.65), inspirada na TaskBar do Lexio. A tarefa roda no servidor e a tela
@@ -79,7 +81,7 @@ function Etapas({ t }) {
                         <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${cor}`}>
                             {feita ? <Check className="h-3 w-3" aria-hidden /> : agora && !travada ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : i + 1}
                         </span>
-                        <span className={`truncate text-[11px] ${agora ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{nome}</span>
+                        <span className={`truncate text-[11px] ${agora ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{i === 2 && !ehAnalise(t) ? 'Rodando' : nome}</span>
                         {i < 3 && <span className={`h-px flex-1 ${i < atual ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} aria-hidden />}
                     </li>
                 );
@@ -95,6 +97,9 @@ function Etapas({ t }) {
 export function AndamentoTarefa({ t, agindo, agir, aoAmpliar, semTirar = false }) {
     const a = t.a;
     const ativa = a.faltam > 0;
+    // 6.68: assistente, apoio à decisão e avaliação usam o mesmo cartão; o que muda é a unidade, a etapa atual e o atalho.
+    const analise = ehAnalise(t);
+    const destino = analise ? null : destinoDaTarefa(t, createPageUrl('Organization'));
     const Icone = a.situacao === 'andando' ? Loader2 : a.situacao === 'concluida' ? CheckCircle2 : a.situacao === 'cancelada' ? CircleSlash2 : AlertTriangle;
     const cor = a.situacao === 'concluida' ? 'text-emerald-600 dark:text-emerald-400' : a.situacao === 'andando' ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-600 dark:text-amber-400';
     return (
@@ -113,10 +118,11 @@ export function AndamentoTarefa({ t, agindo, agir, aoAmpliar, semTirar = false }
                 <div className={`h-full rounded-full transition-all duration-500 ${a.erros ? 'bg-amber-500' : 'bg-indigo-600 dark:bg-indigo-400'}`} style={{ width: `${a.pct}%` }} />
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300" aria-live="polite">
-                {a.feitos} de {a.total} analisado(s){a.erros ? `, ${a.erros} com erro` : ''}{a.cancelados ? `, ${a.cancelados} cancelado(s)` : ''}
+                {a.feitos} de {a.total} {UNIDADE_TAREFA[t.tipo] || UNIDADE_TAREFA.analise}{a.erros ? `, ${a.erros} com erro` : ''}{a.cancelados ? `, ${a.cancelados} cancelado(s)` : ''}
                 {ativa && ` · último avanço há ${duracao(a.desde_ultimo)}`}
                 {ativa && a.restante !== null && ` · faltam cerca de ${duracao(a.restante)}`}
             </p>
+            {ativa && t.etapa && <p data-etapa className="truncate text-xs font-medium text-slate-800 dark:text-slate-100" title={t.etapa}>Agora: {t.etapa}</p>}
             {a.situacao === 'pausada' && (
                 <p data-pausa className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                     <strong>Motivo:</strong> {t.pausa} Os arquivos continuam na fila; depois do ajuste a análise volta sozinha em até 5 minutos.
@@ -125,14 +131,20 @@ export function AndamentoTarefa({ t, agindo, agir, aoAmpliar, semTirar = false }
             {a.erros > 0 && t.ultimo_erro && a.situacao !== 'pausada' && (
                 <p data-ultimo-erro className="rounded bg-red-50 px-2 py-1 text-xs text-red-800 dark:bg-red-950 dark:text-red-300"><strong>Último erro:</strong> {t.ultimo_erro}</p>
             )}
-            {a.situacao === 'parada' && <p className="text-xs text-amber-700 dark:text-amber-400">A fila anda a cada 5 minutos. Se continuar parada, confira o orçamento e os modelos em Laboratório › IA do acervo.</p>}
+            {a.situacao === 'parada' && !analise && <p className="text-xs text-amber-700 dark:text-amber-400">{t.tipo === 'avaliacao' ? 'A rodada só anda com a tela da avaliação aberta: abra e clique em Continuar.' : 'Abra a tela de origem para ver o que houve.'}</p>}
+            {a.situacao === 'parada' && analise && <p className="text-xs text-amber-700 dark:text-amber-400">A fila anda a cada 5 minutos. Se continuar parada, confira o orçamento e os modelos em Laboratório › IA do acervo.</p>}
             <div className="flex flex-wrap justify-end gap-1">
-                {aoAmpliar && (
+                {destino && (
+                    <Link data-abrir to={destino} className="rounded px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">
+                        <ArrowUpRight className="mr-0.5 inline h-3 w-3" aria-hidden />{t.tipo === 'assistente' ? 'Abrir a conversa' : t.tipo === 'avaliacao' ? 'Abrir a avaliação' : 'Abrir o módulo'}
+                    </Link>
+                )}
+                {aoAmpliar && analise && (
                     <button type="button" data-ampliar onClick={() => aoAmpliar(t)} className="rounded px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">
                         <Maximize2 className="mr-0.5 inline h-3 w-3" aria-hidden />Ver arquivo por arquivo
                     </button>
                 )}
-                {ativa && !t.cancelada_em && (
+                {ativa && !t.cancelada_em && analise && (
                     <button type="button" disabled={!!agindo} onClick={() => agir(t, 'tarefa_cancelar')}
                         className="rounded px-2 py-0.5 text-xs text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:text-amber-400 dark:hover:bg-amber-950">
                         Cancelar o que está na fila

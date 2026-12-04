@@ -24,6 +24,8 @@ test('6.61 duração e tarefas visíveis', () => {
     const v = visiveis([
         { id: 'velha', total: 1, feitos: 1, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
         { id: 'a', total: 3, feitos: 1, criado_em: agora - 10 * MIN },
+        { id: 'resposta-velha', tipo: 'assistente', total: 2, feitos: 2, criado_em: agora - 30 * MIN, atualizado_em: agora - 20 * MIN },
+        { id: 'apoio-parado', tipo: 'apoio', total: 10, feitos: 3, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
         { id: 'auto-parada', origem: 'envio', total: 3, feitos: 1, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
         { id: 'b', total: 1, feitos: 1, criado_em: agora - 5 * MIN, atualizado_em: agora - 4 * MIN },
     ], agora);
@@ -43,4 +45,15 @@ test('6.65 etapas da tarefa e de cada arquivo', async () => {
     assert.deepEqual(pronto.map((e) => e.estado), ['feito', 'pulado', 'feito', 'pulado']);
     assert.equal(pronto[2].detalhe, 'm · modelo reserva');
     assert.equal(pronto[3].detalhe, 'sem modelo escolhido');
+});
+
+test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do padrão', async () => {
+    const { destinoDaTarefa, ehAnalise } = await import('./tarefasIA.js');
+    const t = (abre) => ({ organization_id: 'org1', abre });
+    assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'c1' }), '/Organization'), '/Organization?id=org1&tab=laboratorio&conversa=c1');
+    assert.equal(destinoDaTarefa(t({ tipo: 'avaliacao' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=laboratorio&aba=avaliacao');
+    assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes' }), '/Organization'), '/Organization?id=org1&tab=processes');
+    assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'a&b=1' }), '/Organization'), null);
+    assert.equal(destinoDaTarefa(t(undefined), '/Organization'), null);
+    assert.deepEqual([ehAnalise({}), ehAnalise({ tipo: 'analise' }), ehAnalise({ tipo: 'apoio' })], [true, true, false]);
 });

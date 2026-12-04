@@ -285,6 +285,12 @@ assert.equal(r.saidas.conferencia.problemas.length, 0, JSON.stringify(r.saidas.c
 assert.equal(r.saidas.entrega.fontes[0].tipo, 'consulta');
 assert.ok(r.custo_brl > 0);
 assert.equal((await db.doc('processes/nova').get()).data().ia_analise.status, 'concluida_aviso');
+// 6.68: a análise preliminar na barra "IA" de quem pediu, com os 10 passos e o atalho do módulo.
+{
+    const tb = (await db.doc(`labTarefas/apoio_${a1}`).get()).data();
+    assert.deepEqual([tb.tipo, tb.total, tb.feitos, tb.erros, tb.oculta], ['apoio', 10, 10, 0, false]);
+    assert.deepEqual(tb.abre, { tipo: 'registro', modulo: 'processes' });
+}
 const hist = (await db.collection('processes/nova/history').get()).docs.map((x) => x.data().action);
 assert.ok(hist.some((x) => /pedida por Membro/.test(x)) && hist.some((x) => /concluída \(versão 1\)/.test(x)), hist.join(' | '));
 const sino = (await db.collection('notifications').where('type', '==', 'analise_preliminar').get()).docs.map((x) => x.data().user_id).sort();
@@ -312,6 +318,7 @@ const { id: a2, versao: v2 } = await ap('pedir', { registroId: 'nova', pedido: P
 assert.equal(v2, 2);
 assert.equal((await ap('cancelar', { id: a2 })).status, 'cancelada');
 assert.equal((await ap('obter', { registroId: 'nova', id: a2 })).analise.status, 'cancelada');
+assert.ok((await db.doc(`labTarefas/apoio_${a2}`).get()).data().cancelada_em, '6.68: cancelada também na barra');
 
 // 5) Teto do mês: para no meio e retoma depois; a profunda usa o verificador.
 const { id: a3 } = await ap('pedir', { registroId: 'nova', pedido: { ...PEDIDO, profundidade: 'profunda' } });

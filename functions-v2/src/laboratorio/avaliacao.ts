@@ -9,6 +9,7 @@ import * as AV from '../shared/labAvaliacao';
 import * as P from '../shared/labPerso';
 import { Recusa, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
+import { tarefaDaAcao } from './tarefasAcao';
 
 type Db = admin.firestore.Firestore;
 export const COL_RODADAS = 'labAvalRodadas';
@@ -82,6 +83,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, rota_esperada: c.rota, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
             criada_em: FieldValue.serverTimestamp(),
         });
+        await tarefaDaAcao(db, `aval_${ref.id}`, { organization_id: orgId, uid, por: nome, tipo: 'avaliacao', nome: `Avaliação: ${rotulo}`, total: casos.length, feitos: 0, etapa: `Caso 1 de ${casos.length}`, abre: { tipo: 'avaliacao' }, nova: true });
         await auditar('LABORATORIO_AVALIACAO_INICIADA', { rodada: ref.id, casos: casos.length, redator: variante.redator?.modelo || null, instrucoes_novas: variante.instrucoes !== null });
         return { rodada: ref.id, total: casos.length };
     }
@@ -136,6 +138,11 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         }
         const d = (await s.ref.get()).data()!;
         const restantes = d.status === 'rodando' ? (d.casos as any[]).filter((c) => c.status === 'pendente').length : 0;
+        // 6.68: o andamento da rodada também fica na barra "IA" de quem a iniciou.
+        if (i >= 0) {
+            const prontos = (d.casos as any[]).filter((c) => c.status === 'concluido' || c.status === 'erro').length;
+            await tarefaDaAcao(db, `aval_${s.id}`, { organization_id: orgId, uid: String(d.uid), por: nome, tipo: 'avaliacao', nome: `Avaliação: ${d.nome}`, total: d.casos.length, feitos: prontos, etapa: `Caso ${Math.min(prontos + 1, d.casos.length)} de ${d.casos.length}`, abre: { tipo: 'avaliacao' }, ...(d.status === 'concluida' ? { fim: 'ok' as const } : {}) });
+        }
         if (!restantes && d.status === 'concluida' && i >= 0) await auditar('LABORATORIO_AVALIACAO_CONCLUIDA', { rodada: s.id, ...AV.resumoRodada(d.casos) });
         return { restantes, rodada: { ...resumoDe({ id: s.id, ...d }), casos: d.casos } };
     }
@@ -148,6 +155,8 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
     if (p.action === 'aval_parar') {
         const s = await rodadaDo(p.rodada);
         await s.ref.update({ status: 'parada', concluida_em: FieldValue.serverTimestamp() });
+        const d = s.data()!;
+        await tarefaDaAcao(db, `aval_${s.id}`, { organization_id: orgId, uid: String(d.uid), por: nome, tipo: 'avaliacao', nome: `Avaliação: ${d.nome}`, total: d.casos.length, feitos: (d.casos as any[]).filter((c) => c.status === 'concluido' || c.status === 'erro').length, abre: { tipo: 'avaliacao' }, fim: 'parada' });
         return { success: true };
     }
 

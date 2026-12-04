@@ -614,8 +614,29 @@ await pa('organizar_regras', { id: R, regras: {} });
         await page.keyboard.press('Escape');
         await page.locator('#barra-tarefas-botao').waitFor();
         assert.match(await page.locator('#barra-tarefas-botao').innerText(), /IA: 1 tarefa\(s\)/, '6.67: a leitura da pasta também é tarefa (os do lote do provedor ainda esperam)');
+        // 6.68: assistente, apoio à decisão e avaliação usam o mesmo cartão, com a etapa atual e o atalho da tela de origem.
+        {
+            const agora = admin.firestore.FieldValue.serverTimestamp();
+            const base = { organization_id: 'org1', uid: user.uid, por: 'Admin', erros: 0, cancelados: 0, lote: false, oculta: false, criado_em: agora, atualizado_em: agora };
+            await db.doc('labTarefas/turno_e2e').set({ ...base, tipo: 'assistente', nome: 'Assistente: pode prorrogar o contrato emergencial?', total: 4, feitos: 1, etapa: 'Ler os pareceres sobre contrato emergencial', abre: { tipo: 'conversa', id: 'conv1' } });
+            await db.doc('labTarefas/apoio_e2e').set({ ...base, tipo: 'apoio', nome: 'Análise preliminar 00123/2026', total: 10, feitos: 3, etapa: 'Fichas das semelhantes', abre: { tipo: 'registro', modulo: 'processes' } });
+            await db.doc('labTarefas/aval_e2e').set({ ...base, tipo: 'avaliacao', nome: 'Avaliação: Configuração atual', total: 5, feitos: 5, abre: { tipo: 'avaliacao' } });
+        }
         await page.locator('#barra-tarefas-botao').click();
         await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).waitFor();
+        {
+            const ap = page.locator('[data-tarefa="apoio_e2e"]');
+            await ap.waitFor();
+            assert.match(await ap.innerText(), /3 de 10 passo\(s\)[\s\S]*Agora: Fichas das semelhantes/);
+            assert.match(await ap.innerText(), /Rodando/);
+            assert.equal(await ap.locator('[data-ampliar]').count(), 0, 'arquivo por arquivo é só da análise do acervo');
+            assert.equal(await ap.getByText('Cancelar o que está na fila').count(), 0);
+            assert.match(await ap.locator('[data-abrir]').getAttribute('href'), /\?id=org1&tab=processes$/);
+            assert.match(await page.locator('[data-tarefa="turno_e2e"] [data-abrir]').getAttribute('href'), /tab=laboratorio&conversa=conv1$/);
+            assert.match(await page.locator('[data-tarefa="turno_e2e"]').innerText(), /1 de 4 etapa\(s\) do plano/);
+            assert.match(await page.locator('[data-tarefa="aval_e2e"]').innerText(), /5 de 5 caso\(s\) avaliado\(s\)/);
+            assert.match(await page.locator('[data-tarefa="aval_e2e"] [data-abrir]').getAttribute('href'), /secao=laboratorio&aba=avaliacao$/);
+        }
         assert.match(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).innerText(), /100%/);
         await tirar(page, 'barra-tarefas');
         await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo');

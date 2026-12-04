@@ -55,7 +55,7 @@ export const SECOES_LABORATORIO = [
         'Envie um arquivo, vários ou um ZIP. O original fica intacto; o SIGO gera uma versão de leitura e o texto para busca.',
         'Marque "não enviar à IA" no que não deve ir ao provedor. Escolha quem vê cada documento: todos do órgão, unidades ou pessoas.',
         'Quem cura revisa a classificação, a ementa e os pontos relevantes que a IA sugeriu, organiza coleções e cuida da lixeira.',
-        'Toda análise da IA (pedida, do envio automático, das fontes internas ou das pastas da rede) aparece no botão "IA" do rodapé, com as etapas; "Ver arquivo por arquivo" mostra em que etapa cada um está e o motivo de qualquer erro.',
+        'Toda ação da IA (análise do acervo pedida ou automática, pergunta ao assistente, análise preliminar e avaliação) aparece no botão "IA" do rodapé, com as etapas; "Ver arquivo por arquivo" mostra em que etapa cada um está e o motivo de qualquer erro.',
     ]],
     ['Para quem cria scripts e automações', [
         'Scripts são passos simples, sem código: abrir um endereço, extrair um trecho, montar o resultado; no PC, listar, ler, mover e renomear nas pastas autorizadas.',

@@ -23,6 +23,7 @@ import { Pessoa, leitorDoAcervo } from './acervo';
 import { COL_DOCS, textoGuardado } from './acervoDados';
 import { textoDoDocumento } from './fontes';
 import { lerConfigAssistente, motivoUso } from './assistente';
+import { tarefaDaAcao } from './tarefasAcao';
 
 /**
  * Motor da análise preliminar (função reservada; docs/ANALISE_PRELIMINAR.md, etapa 2).
@@ -64,6 +65,15 @@ class Parada extends Error {}
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
 export async function seloNoRegistro(db: Db, a: Dados, id: string, status: string, passo: number) {
     if (a.ensaio) return; // ensaio (etapa 7): não aparece na consulta
+    // 6.68: o mesmo andamento vai para a barra "IA" de quem pediu a análise.
+    const nomePasso = M.NOME_PASSO[M.PASSOS[Math.min(passo, M.PASSOS.length - 1)]];
+    await tarefaDaAcao(db, `apoio_${id}`, {
+        organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio',
+        nome: `Análise preliminar${a.numero ? ` ${a.numero}` : ''}`, total: M.PASSOS.length, feitos: passo,
+        etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo) },
+        ...(status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' as const } : status === 'erro' ? { fim: 'erro' as const, motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' as const } : {}),
+        nova: status === 'na_fila' && !a.iniciado_em,
+    });
     await db.collection(a.modulo).doc(a.registro_id).update({
         ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: FieldValue.serverTimestamp() },
     }).catch(() => undefined);

@@ -45,6 +45,7 @@ import { ACOES_GOV, acoesGovernanca, faltaAceite, lerPolitica, COL_ACEITES } fro
 import { ACOES_QUALIDADE, acoesQualidade } from './qualidade';
 import { InvalidoQualidade } from '../shared/labQualidade';
 import { lerVetores } from './vetores';
+import { tarefaDaAcao, type TarefaAcao } from './tarefasAcao';
 import { executarEmbedding } from './motor';
 import { ajustarVetor, chaveModelo, dimensaoPedida } from '../shared/labTrechos';
 
@@ -151,7 +152,15 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     const au = turno.automacao as { id: string; exec: string; nome: string; modo: string; simular: boolean; teto_brl: number; max_itens: number } | undefined;
     // C4: rota do turno (agentes, skills e pipelines usados), para a avaliação do roteamento.
     const rota = new Set<string>();
+    // 6.68: o turno aparece na barra "IA" (menos os casos de avaliação, que têm a tarefa da rodada).
+    let etapasBarra = 1;
+    const naBarra = (extra: Partial<TarefaAcao>) => (turno.avaliacao ? Promise.resolve() : tarefaDaAcao(db, `turno_${turnoId}`, {
+        organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`,
+        total: etapasBarra, feitos: 0, abre: { tipo: 'conversa', id: convId }, ...extra,
+    }));
+    await naBarra({ etapa: 'Entendendo o pedido', nova: true });
     const fechar = async (status: string, extra: Record<string, unknown>) => {
+        await naBarra(status === 'concluido' ? { fim: 'ok' } : status === 'parado' ? { fim: 'parada' } : { fim: 'erro', motivo: String(extra.erro || '') });
         await tRef.update({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: FieldValue.serverTimestamp(), parcial: FieldValue.delete(), ...(rota.size ? { rota: [...rota] } : {}), ...extra });
         await cRef.update({
             status_turno: null, atualizada_em: FieldValue.serverTimestamp(), custo_brl: FieldValue.increment(+custo.toFixed(6)),
@@ -564,6 +573,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             if (!passo || !plano.length) return;
             plano = plano.map((p, i) => ({ ...p, feito: p.feito || i < passo - 1 }));
             await tRef.update({ plano });
+            await naBarra({ feitos: plano.filter((x) => x.feito).length, etapa: plano.find((x) => !x.feito)?.texto || 'Escrevendo a resposta' });
         };
 
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
@@ -872,6 +882,8 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 if (plano.length) continue;
                 plano = acao.passos.map((texto) => ({ texto, feito: false }));
                 await tRef.update({ plano });
+                etapasBarra = plano.length + 1;
+                await naBarra({ etapa: plano[0]?.texto || 'Pesquisando' });
                 await ev('plano', `Plano: ${acao.passos.map((p, k) => `${k + 1}. ${p}`).join('; ')}`);
                 continue;
             }
@@ -1058,6 +1070,7 @@ export async function retomarTurnos(db: Db, ate: number): Promise<void> {
         } else if (d.status === 'rodando' && Date.now() - (d.pulso?.toMillis?.() || 0) > PRAZO_PULSO_MS) {
             const erro = 'O turno foi interrompido no servidor antes de terminar. Envie a pergunta de novo.';
             await t!.ref.update({ status: 'interrompido', erro, concluido_em: FieldValue.serverTimestamp() });
+            if (!d.avaliacao) await tarefaDaAcao(db, `turno_${tId}`, { organization_id: String(c.data().organization_id), uid: String(c.data().uid), por: String(c.data().nome || ''), tipo: 'assistente', nome: `Assistente: ${String(d.pergunta || '').slice(0, 80)}`, total: 1, feitos: 0, fim: 'erro', motivo: erro });
             await c.ref.update({ status_turno: null });
         }
     }

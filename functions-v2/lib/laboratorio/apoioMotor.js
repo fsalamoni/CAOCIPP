@@ -41,6 +41,7 @@ const acervo_1 = require("./acervo");
 const acervoDados_1 = require("./acervoDados");
 const fontes_1 = require("./fontes");
 const assistente_1 = require("./assistente");
+const tarefasAcao_1 = require("./tarefasAcao");
 exports.COL_APOIO = 'labApoio';
 exports.COL_APOIO_MES = 'labApoioMes';
 /** T8: fichas guardadas (TTL do Firestore em `expira_em`). */
@@ -69,6 +70,9 @@ class Parada extends Error {
 async function seloNoRegistro(db, a, id, status, passo) {
     if (a.ensaio)
         return; // ensaio (etapa 7): não aparece na consulta
+    // 6.68: o mesmo andamento vai para a barra "IA" de quem pediu a análise.
+    const nomePasso = M.NOME_PASSO[M.PASSOS[Math.min(passo, M.PASSOS.length - 1)]];
+    await (0, tarefasAcao_1.tarefaDaAcao)(db, `apoio_${id}`, Object.assign(Object.assign({ organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio', nome: `Análise preliminar${a.numero ? ` ${a.numero}` : ''}`, total: M.PASSOS.length, feitos: passo, etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo) } }, (status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' } : status === 'erro' ? { fim: 'erro', motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' } : {})), { nova: status === 'na_fila' && !a.iniciado_em }));
     await db.collection(a.modulo).doc(a.registro_id).update({
         ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: firestore_1.FieldValue.serverTimestamp() },
     }).catch(() => undefined);

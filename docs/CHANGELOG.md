@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Assistente, apoio à decisão e avaliação na barra de tarefas da IA
+- As perguntas ao assistente, as análises preliminares e as rodadas de avaliação aparecem no botão "IA" do rodapé, com
+  a etapa atual e um atalho para a tela de origem.
+
 ### 04/12/2026 — Análises automáticas na barra de tarefas da IA
 - A análise automática dos envios, das fontes internas e das pastas da rede e a reindexação da busca por sentido passam
   a aparecer na barra de tarefas, com etapas e arquivo por arquivo. Uma tarefa por pessoa, origem e dia.
