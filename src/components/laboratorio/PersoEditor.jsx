@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PropostaInstrucoes from './PropostaInstrucoes';
+import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
+import { tarefaDoAgente } from '@/lib/labModelos';
 
 const SEL = 'h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ROT = 'block text-sm font-medium text-slate-800 dark:text-slate-100';
@@ -72,7 +74,6 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
     const set = (k, val) => setAberto((a) => ({ ...a, v: { ...a.v, [k]: val } }));
     const v = aberto?.v;
     const agentesPassos = [...BASE, ...perso.agentes.map((a) => ({ id: a.id || '', nome: a.nome }))].filter((x) => x.id);
-    const opcoesModelos = (modelos || []).map((m) => ({ k: `${m.provedor}::${m.id}`, nome: `${m.provedor_nome || m.provedor}: ${m.nome || m.id}` }));
     const setModelo = (i, k) => {
         const lista = [...(v.modelos || [])];
         if (!k) lista.splice(i); else { const [provedor, ...r] = k.split('::'); lista[i] = { provedor, modelo: r.join('::') }; }
@@ -204,12 +205,11 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                     <fieldset className="space-y-1">
                                         <legend className={ROT}>Modelos (principal e reservas)</legend>
                                         <p className={AJUDA}>Sem modelo, o agente usa os do orquestrador.</p>
+                                        <TipoIndicado tarefa={tarefaDoAgente(v)} />
                                         <div className="grid gap-2 sm:grid-cols-3">{[0, 1, 2].map((i) => (
-                                            <select key={i} aria-label={i ? `Reserva ${i}` : 'Modelo principal'} className={SEL} disabled={i > (v.modelos || []).length}
-                                                value={v.modelos[i] ? `${v.modelos[i].provedor}::${v.modelos[i].modelo}` : ''} onChange={(e) => setModelo(i, e.target.value)}>
-                                                <option value="">{i ? `Reserva ${i}: nenhuma` : 'Principal: do orquestrador'}</option>
-                                                {opcoesModelos.map((o) => <option key={o.k} value={o.k}>{o.nome}</option>)}
-                                            </select>
+                                            <SeletorModelo key={i} id={`agente-modelo-${i}`} rotulo={`${v.nome || 'Agente'}, ${i ? `reserva ${i}` : 'principal'}`} modelos={modelos} tarefa={tarefaDoAgente(v)}
+                                                disabled={i > (v.modelos || []).length} valor={v.modelos[i] ? `${v.modelos[i].provedor}::${v.modelos[i].modelo}` : ''}
+                                                onChange={(k) => setModelo(i, k)} vazio={i ? `Reserva ${i}: nenhuma` : 'Principal: do orquestrador'} />
                                         ))}</div>
                                     </fieldset>
                                 )}

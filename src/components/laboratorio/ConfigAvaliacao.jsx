@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labAcervo, labConversa } from '@/services/laboratorioService';
 import { brl } from './Automacao';
+import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
+import { TAREFAS } from '@/lib/labModelos';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CAIXA = 'space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
@@ -289,16 +291,15 @@ export function ConfigAvaliacao({ organization }) {
                             {ESFORCOS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
                         </select>
                     </label>
-                    <label className="block space-y-1"><span className={ROT}>Redator (para comparar)</span>
-                        <select id="aval-redator" className={SEL} value={form.redator} onChange={(e) => setForm({ ...form, redator: e.target.value })}>
-                            <option value="">O configurado no assistente</option>
-                            {modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
-                        </select>
-                    </label>
+                    <div className="block space-y-1"><label htmlFor="aval-redator" className={ROT}>Redator (para comparar)</label>
+                        <SeletorModelo id="aval-redator" rotulo="Redator da rodada" modelos={modelos} tarefa={TAREFAS.avaliacao} valor={form.redator}
+                            onChange={(x) => setForm({ ...form, redator: x })} vazio="O configurado no assistente" />
+                    </div>
                     <label className="block space-y-1"><span className={ROT}>Nome da rodada (opcional)</span>
                         <Input id="aval-nome" maxLength={80} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Antes da mudança" />
                     </label>
                 </div>
+                <TipoIndicado tarefa={TAREFAS.avaliacao} />
                 <p className={AJUDA}>Para um A/B, rode uma vez com a configuração atual e outra escolhendo outro redator (ou testando instruções propostas abaixo); compare as notas na lista.</p>
                 {mudou && <p className="text-sm text-amber-800 dark:text-amber-300">Salve os casos antes de rodar.</p>}
                 <div className="flex flex-wrap gap-2">

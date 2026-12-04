@@ -7,6 +7,8 @@ exports.removerChave = removerChave;
 exports.destino = destino;
 exports.bloqueioDoOrgao = bloqueioDoOrgao;
 exports.modelosDoOrgao = modelosDoOrgao;
+exports.medidasDoOrgao = medidasDoOrgao;
+exports.modelosParaEscolha = modelosParaEscolha;
 exports.escolher = escolher;
 exports.executarIA = executarIA;
 exports.executarEmbedding = executarEmbedding;
@@ -23,6 +25,8 @@ const email_1 = require("../shared/email");
 const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const cofre_1 = require("./cofre");
+const NM = require("../shared/labNotasModelos");
+const labAvaliacao_1 = require("../shared/labAvaliacao");
 const ia_1 = require("./ia");
 Object.defineProperty(exports, "ErroIA", { enumerable: true, get: function () { return ia_1.ErroIA; } });
 /**
@@ -107,6 +111,27 @@ async function modelosDoOrgao(db, orgId) {
     const usaveis = new Set([...Object.keys(cfg.provedores), ...((aut === null || aut === void 0 ? void 0 : aut.provedores) || []).filter((id) => plat.provedores[id])]);
     return Object.entries(cfg.catalogo).filter(([id]) => usaveis.has(id) && labProvedores_1.PROVEDORES[id])
         .flatMap(([id, ms]) => ms.map((m) => (Object.assign(Object.assign({}, m), { provedor: id, provedor_nome: labProvedores_1.PROVEDORES[id].nome }))));
+}
+/** Nota medida de cada modelo (`provedor::modelo`): média das 30 últimas rodadas concluídas da Avaliação do órgão. */
+async function medidasDoOrgao(db, orgId) {
+    const rs = await db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get();
+    return NM.notasMedidas(rs.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => {
+        var _a;
+        return ({
+            redator: d.redator_efetivo || ((_a = d.variante) === null || _a === void 0 ? void 0 : _a.redator) || null, nota_media: (0, labAvaliacao_1.resumoRodada)(d.casos || []).nota_media
+        });
+    }));
+}
+/**
+ * Modelos para as telas de escolha (assistente, agentes, IA do acervo, busca, Avaliação): os do catálogo do órgão
+ * com as mesmas informações da aba Modelos (nota e nível estimados, nota medida). Só para exibir; a execução usa modelosDoOrgao.
+ */
+async function modelosParaEscolha(db, orgId) {
+    const [ms, medidas] = await Promise.all([modelosDoOrgao(db, orgId), medidasDoOrgao(db, orgId)]);
+    return NM.comEstimadas(ms).map((m) => {
+        const med = medidas[`${m.provedor}::${m.id}`];
+        return med ? Object.assign(Object.assign({}, m), { nota_medida: med }) : m;
+    });
 }
 const dolar = async (db) => { var _a, _b; return Number((_b = (_a = (await db.collection('platformConfig').doc('custos').get()).data()) === null || _a === void 0 ? void 0 : _a.precos) === null || _b === void 0 ? void 0 : _b.dolar) || 5.4; };
 exports.dolar = dolar;

@@ -109,7 +109,7 @@ function custoBeneficio(valores) {
 }
 /** Acrescenta a estimada a cada modelo (para a tela); não grava nada. */
 function comEstimadas(lista) {
-    return lista.map((m) => { const e = notasEstimadas(m); return e ? Object.assign(Object.assign({}, m), { notas_estimadas: e }) : m; });
+    return lista.map((m) => { const e = notasEstimadas(m); return e ? Object.assign(Object.assign({}, m), { notas_estimadas: e, nivel_estimado: nivelDe(m) }) : m; });
 }
 /** Média por modelo (`provedor::modelo`) das rodadas concluídas da Avaliação; a nota da rodada já vai de 0 a 10. */
 function notasMedidas(rodadas) {

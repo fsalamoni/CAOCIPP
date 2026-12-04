@@ -10,7 +10,7 @@ import { labDoOrgao } from '../shared/laboratorio';
 import * as A from '../shared/labAssistente';
 import { InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, TextoEstruturado, nomeSeguro } from '../shared/labAcervo';
 import { lerArquivoEnviado } from '../secretaria/arquivos';
-import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA, modelosDoOrgao } from './motor';
+import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA, modelosDoOrgao, modelosParaEscolha } from './motor';
 import { ErroIA, Mensagem, Parte } from './ia';
 import { Pessoa, leitorDoAcervo } from './acervo';
 import { COL_DOCS, bucket, lerIAdoAcervo, textoGuardado } from './acervoDados';
@@ -1117,7 +1117,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     const ac = (await db.collection(COL_ACEITES).doc(`${orgId}_${uid}`).get()).data();
                     return { politica: pol, politica_aceita: ac?.versao === pol.versao };
                 })()),
-                ...(configurar ? { config: cfg, modelos: await modelosDoOrgao(db, orgId) } : {}),
+                ...(configurar ? { config: cfg, modelos: await modelosParaEscolha(db, orgId) } : {}),
             };
         }
 
@@ -1194,7 +1194,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     // C6: para "Quem vê" do perfil (nome e uid; nunca e-mail).
                     membros: membros.sort((a, b) => a.nome.localeCompare(b.nome)),
                     unidades: uns.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome)),
-                    perso, nomes_docs, modelos: await modelosDoOrgao(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
+                    perso, nomes_docs, modelos: await modelosParaEscolha(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id], ...((F.GRUPOS as readonly string[]).includes(id) && !ativos[id as F.Grupo] ? { desligado: true } : {}) })),
                     ferramentas_restrito: (await labRef.get()).data()?.ferramentas?.restrito === true,

@@ -243,7 +243,10 @@ ação `perguntar` em `lerAcao`, `lerNota`/`textoNota` (eixos) e `ConfigAssisten
 
 Nota dos modelos: `shared/labNotasModelos.ts` (`notasEstimadas`, `notasLimpas`, `notasMedidas`, `custoBeneficio`);
 `Modelo.notas`/`recursos` em `shared/labProvedores.ts`; `obter`/`buscar_modelos` em `laboratorio/provedores.ts` e
-`platform/laboratorioIA.ts`; tela em `ListaModelos` (`ConfigIA.jsx`).
+`platform/laboratorioIA.ts`; tela em `ListaModelos` (`ConfigIA.jsx`), com a tabela em `TabelaModelos.jsx` e as contas
+no espelho `src/lib/labModelos.js`. Escolha de modelo nas outras telas: `SeletorModelo`/`TipoIndicado`
+(`EscolhaModelo.jsx`), tipos e tarefas em `src/lib/labModelos.js` (`TIPOS_MODELO`, `TAREFAS`, `tarefaDoAgente`);
+dados por `modelosParaEscolha` (`laboratorio/motor.ts`, com `nivel_estimado` e `nota_medida`).
 Biblioteca do SIGO (C1): dados em `shared/labBibliotecaSigo.ts` (`BIBLIOTECA_SIGO`, `bibliotecaCompleta`, `escolherDaBiblioteca`);
 instalação por `biblioteca_copiar` (`laboratorio/assistente.ts`) e `juntarPacote(..., { ligar })` em `shared/labPerso.ts`; tela em `ConfigPerso.jsx`.
 Matriz de conformidade (B7): `matrizConformidade`, `resumoMatriz` e `matrizMarkdown` em `shared/labGovernanca.ts`; dados lidos

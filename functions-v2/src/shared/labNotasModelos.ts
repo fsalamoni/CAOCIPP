@@ -98,8 +98,8 @@ export function custoBeneficio(valores: Array<number | null>): Array<number | nu
 }
 
 /** Acrescenta a estimada a cada modelo (para a tela); não grava nada. */
-export function comEstimadas<T extends Modelo>(lista: T[]): Array<T & { notas_estimadas?: Notas }> {
-    return lista.map((m) => { const e = notasEstimadas(m); return e ? { ...m, notas_estimadas: e } : m; });
+export function comEstimadas<T extends Modelo>(lista: T[]): Array<T & { notas_estimadas?: Notas; nivel_estimado?: string }> {
+    return lista.map((m) => { const e = notasEstimadas(m); return e ? { ...m, notas_estimadas: e, nivel_estimado: nivelDe(m) } : m; });
 }
 
 /** Média por modelo (`provedor::modelo`) das rodadas concluídas da Avaliação; a nota da rodada já vai de 0 a 10. */
