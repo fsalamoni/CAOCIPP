@@ -138,7 +138,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
-| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47) |
+| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47), `acervo_entradas`, `acervo_entrada`, `acervo_entrada_fim` (Entrada SIGO, seção 6.50) |
 | `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46); `drive_iniciar`, `drive_concluir`, `drive_desconectar`, `drive_pasta` (Google Drive do órgão, seção 6.49) |
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
@@ -201,6 +201,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labScripts/{id}/versoes/{n}` | cada versão publicada, com quem escreveu e quem publicou | só Functions |
 | `labChaves/{orgId}__google_drive` | Google Drive do órgão (6.49): refresh token cifrado, e-mail da conta, quem conectou e quando, `erro` quando o Google revogou | só Functions |
 | `labChaves/plataforma__google_oauth` | cliente OAuth do Google da plataforma (6.49): `client_id` e segredo cifrado | só Functions |
+| `labPastaEntradas/{id}` | Entrada SIGO (6.50): arquivo enviado pelo acervo esperando o computador da pasta gravá-lo: órgão, pasta, computador, nome, tipo, tamanho, SHA-256, quem enviou e quando; o arquivo fica em `laboratorio/{org}/entradas/{id}` no Storage até ser gravado (no máximo 7 dias) | só Functions |
 | `labDriveEstados/{state}` | pedido de conexão ao Google em andamento (6.49): órgão, pessoa, verificador PKCE, endereço de retorno; vale 10 minutos e é apagado ao concluir | só Functions |
 | `labChaves/{orgId}__cofre` | cofre de credenciais: por nome, o valor cifrado, os 4 últimos caracteres, quem e quando | só Functions |
 | `labConfig/{orgId}.automacao` | `emergencia` (ativa, motivo, quem, quando), `pc_ligado` | só Functions |
@@ -1819,6 +1820,36 @@ muda, move nem apaga nada no Drive.
   `scripts/e2e-laboratorio-drive.mjs` (cliente OAuth, conexão com PKCE e recusas, conferência da pasta, leitura de PDF,
   Documento do Google e texto, mudança e remoção, original na hora, revogação, desconexão; telas da plataforma, da
   conexão pela janela do Google, da nova pasta e do item).
+
+### 6.50 Entrada SIGO: o envio pelo acervo vai para a pasta da rede
+
+Para tudo morar num lugar só: quem envia ao acervo pode mandar o arquivo para uma pasta da rede em vez de guardá-lo no
+SIGO. O computador da pasta grava o arquivo na subpasta **Entrada SIGO**, e ele entra no acervo pela leitura normal da
+pasta (6.46).
+
+- **Liga por pasta** (*Pastas da rede › Editar › Receber envios pelo SIGO*, `receber_envios`, desligado por padrão; só
+  pastas da rede: a conexão do Google Drive é só leitura).
+- **No envio** (*Acervo › Enviar documentos*, quem tem *Enviar ao acervo* ou cura): com alguma pasta que recebe envios,
+  aparece *Onde guardar o original*: *No SIGO* (como sempre) ou *Na pasta da rede "…"*. Para a pasta, os dados do envio
+  (título, coleções, acesso, IA) não se aplicam: valem os da pasta. ZIP é aberto e cada arquivo vai separado. O nome
+  fica só com o nome do arquivo (sem pastas, sem caracteres proibidos no Windows); oculto, temporário e tipo fora do
+  acervo são recusados (`nomeDeEntrada` em `shared/labPastas.ts`).
+- **Caminho do arquivo:** o SIGO guarda o arquivo em `laboratorio/{org}/entradas/{id}` (`labPastaEntradas`) e avisa o
+  computador. O conector (1.4.0), na próxima leitura do acervo, baixa em partes de 4 MB (`acervo_entrada`), confere o
+  SHA-256, grava em `{pasta}/Entrada SIGO/` **sem sobrescrever** (nome repetido ganha " (2)", " (3)"…) e informa onde
+  gravou (`acervo_entrada_fim`); o SIGO apaga a sua cópia e a varredura que vem em seguida põe o arquivo no acervo.
+  Se o computador não conseguir (pasta não autorizada nele, sem espaço), o SIGO apaga a cópia e a pasta mostra o
+  erro. Envio que nenhum computador gravou em 7 dias é apagado pela rotina, com aviso na pasta. A pasta mostra o
+  último envio gravado ou o erro.
+- **Segurança:** o computador só grava em pasta autorizada nele (como para ler), só arquivo novo dentro de
+  `Entrada SIGO` (a subpasta não pode apontar para fora), nunca sobrescreve nem apaga; só o computador da pasta baixa
+  o arquivo. Auditoria: `LABORATORIO_PASTA_ENTRADA_ENVIADA`, `LABORATORIO_PASTA_ENTRADA_GRAVADA`,
+  `LABORATORIO_PASTA_ENTRADA_FALHOU`.
+- **Limites:** o computador precisa ter permissão de escrita na pasta da rede (a leitura não exigia). Os metadados
+  escolhidos no envio não acompanham o arquivo. Pasta do Google Drive não recebe envios.
+- **Teste:** `functions-v2/test/labPastas.test.js` e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs` (desligado por
+  padrão, envio pela tela e pela função, outro computador recusado, gravação sem sobrescrever, cópia apagada, item no
+  acervo, envio vencido).
 
 ## 7. Piloto
 

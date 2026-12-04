@@ -8,7 +8,9 @@ Também lê **pastas da rede para o acervo** (`docs/LABORATORIO.md`, seção 6.4
 computador uma pasta configurada em *Painel Administrativo › Laboratório › Pastas da rede*, o conector varre a pasta,
 extrai o texto dos arquivos aqui mesmo e manda ao SIGO só o texto e os metadados. O original não sai da rede, salvo
 quando a pasta permite *Buscar o original* (seção 6.47) e alguém pede um arquivo: aí o conector manda só aquele
-arquivo (até 20 MB, de dentro da pasta autorizada), que fica 24 horas no SIGO.
+arquivo (até 20 MB, de dentro da pasta autorizada), que fica 24 horas no SIGO. Se a pasta *recebe envios pelo SIGO*
+(seção 6.50), o conector grava o que alguém enviou pelo acervo na subpasta `Entrada SIGO` (só arquivo novo, nunca
+sobrescreve nem apaga; o computador precisa poder escrever na pasta).
 
 Arquivos desta pasta: `conector.mjs` (fonte), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com
 o pdfjs empacotado) e `build.mjs`, que junta tudo num arquivo só em `public/laboratorio/conector-pc.mjs` (gerado no

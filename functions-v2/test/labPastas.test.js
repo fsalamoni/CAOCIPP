@@ -5,7 +5,9 @@ const P = require('../lib/shared/labPastas');
 
 test('regra: nome, computador e caminho absoluto são exigidos; o resto tem padrão', () => {
     const r = P.regraPastaLimpa({ nome: ' Acervo ', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', etiquetas: ['a', 'a'] });
-    assert.deepEqual(r, { origem: 'rede', drive_pasta_id: '', nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true, permitir_original: false });
+    assert.deepEqual(r, { origem: 'rede', drive_pasta_id: '', nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true, permitir_original: false, receber_envios: false });
+    assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', receber_envios: true }).receber_envios, true);
+    assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', receber_envios: 'sim' }).receber_envios, false, 'só true liga');
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', permitir_original: 'sim' }).permitir_original, false, 'só true liga');
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', permitir_original: true }).permitir_original, true);
     for (const caminho of ['Z:\\Acervo', 'z:/acervo', '/mnt/acervo']) assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho }).caminho, caminho);
@@ -13,6 +15,15 @@ test('regra: nome, computador e caminho absoluto são exigidos; o resto tem padr
     assert.throws(() => P.regraPastaLimpa({ nome: '', dispositivo_id: 'd', caminho: '/a' }), P.InvalidoPasta);
     assert.throws(() => P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'a/b', caminho: '/a' }), P.InvalidoPasta);
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', acesso: 'restrito', sem_ia: true, analisar: true }).analisar, false, 'fora da IA não analisa');
+});
+
+test('Entrada SIGO: só o nome do arquivo, sem pasta, oculto, temporário ou tipo fora do acervo', () => {
+    assert.equal(P.nomeDeEntrada('Ofício 12.pdf'), 'Ofício 12.pdf');
+    assert.equal(P.nomeDeEntrada('C:\\Users\\x\\parecer.docx'), 'parecer.docx', 'só o nome');
+    assert.equal(P.nomeDeEntrada('../../etc/nota.txt'), 'nota.txt');
+    assert.equal(P.nomeDeEntrada('a:b?.pdf'), 'a-b-.pdf', 'caracteres proibidos no Windows');
+    for (const ruim of ['', '.env', '~$temp.docx', 'programa.exe', 'script.ps1', 'pasta/']) assert.equal(P.nomeDeEntrada(ruim), '', ruim);
+    assert.equal(P.ENTRADA.subpasta, 'Entrada SIGO');
 });
 
 test('caminho relativo do computador: sem subir de pasta, sem absoluto, só tipos do acervo', () => {

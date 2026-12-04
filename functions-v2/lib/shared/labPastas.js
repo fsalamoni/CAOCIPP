@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
+exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
+exports.nomeDeEntrada = nomeDeEntrada;
 exports.regraPastaLimpa = regraPastaLimpa;
 exports.relLimpo = relLimpo;
 exports.caminhoCompleto = caminhoCompleto;
@@ -21,6 +22,15 @@ exports.InvalidoPasta = InvalidoPasta;
 /** Original buscado sob pedido: tamanho máximo e por quanto tempo fica no SIGO. */
 exports.ORIGINAL_MAX_BYTES = 20 * 1024 * 1024;
 exports.ORIGINAL_HORAS = 24;
+/** Entrada SIGO (6.50): subpasta onde o computador grava, partes da entrega e quantos dias o arquivo espera o computador. */
+exports.ENTRADA = { subpasta: 'Entrada SIGO', parte_bytes: 4 * 1024 * 1024, dias: 7 };
+/** Nome do arquivo gravado na Entrada SIGO: só o nome (sem pasta), sem oculto nem temporário, tipo aceito pelo acervo. */
+function nomeDeEntrada(v) {
+    const nome = texto(String(v !== null && v !== void 0 ? v : '').split(/[\\/]/).pop(), 150).replace(/[<>:"|?*]/g, '-').replace(/[. ]+$/, '');
+    if (!nome || /^[.~]/.test(nome) || !(0, labAcervo_1.mimeDoNome)(nome))
+        return '';
+    return nome;
+}
 exports.LIMITES_PASTA = {
     regras: 20, rel: 400, caminho: 300, itens_por_envio: 50, caracteres_por_doc: 3000000, paginas: 5000, blocos_por_pagina: 2000, removidos_por_envio: 500,
 };
@@ -39,7 +49,7 @@ function regraPastaLimpa(v) {
         const drive_pasta_id = (0, labDrive_1.idDaPastaDrive)((v === null || v === void 0 ? void 0 : v.drive_pasta_id) || (v === null || v === void 0 ? void 0 : v.caminho));
         if (!drive_pasta_id)
             throw new InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
-        return Object.assign(Object.assign({ origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: (0, labDrive_1.linkDaPasta)(drive_pasta_id) }, comum), { permitir_original: false });
+        return Object.assign(Object.assign({ origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: (0, labDrive_1.linkDaPasta)(drive_pasta_id) }, comum), { permitir_original: false, receber_envios: false });
     }
     const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String((v === null || v === void 0 ? void 0 : v.dispositivo_id) || '')) ? String(v.dispositivo_id) : '';
     if (!dispositivo_id)
@@ -48,7 +58,7 @@ function regraPastaLimpa(v) {
     // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
     if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho))
         throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
-    return Object.assign(Object.assign({ origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho }, comum), { permitir_original: (v === null || v === void 0 ? void 0 : v.permitir_original) === true });
+    return Object.assign(Object.assign({ origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho }, comum), { permitir_original: (v === null || v === void 0 ? void 0 : v.permitir_original) === true, receber_envios: (v === null || v === void 0 ? void 0 : v.receber_envios) === true });
 }
 /**
  * Caminho relativo vindo do computador: barras normais, sem "..", sem começar

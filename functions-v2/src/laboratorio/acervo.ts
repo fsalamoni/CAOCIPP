@@ -336,6 +336,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
                 vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca },
                 ...(eu.configurar ? { modelos: await modelosDoOrgao(db, orgId) } : {}),
+                // Entrada SIGO (6.50): pastas da rede para onde quem envia pode mandar o arquivo em vez de guardá-lo no SIGO.
+                destinos_pasta: (eu.enviar || eu.curador) ? await (require('./pastas') as typeof import('./pastas')).destinosEntrada(db, orgId) : [],
                 eu: uid,
                 colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
                 membros: membros.docs.filter((m) => !vinculoBloqueado(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
@@ -426,6 +428,13 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                     arquivos.push({ nome, mime: m, buf: b });
                 }
             } else arquivos.push({ nome: nomeArquivo, mime, buf });
+
+            // Entrada SIGO (6.50): vai para a pasta da rede escolhida, não para o SIGO; entra no acervo quando a pasta for lida.
+            if (p.pasta_destino && !tese) {
+                const P = require('./pastas') as typeof import('./pastas');
+                const r = await P.guardarEntradas(db, orgId, p.pasta_destino, arquivos, { uid, nome: eu.nome });
+                return { criados: [], duplicados: [], na_fila: 0, ...r, recusados: [...recusados, ...r.recusados] };
+            }
 
             // Etapa 15: cota da plataforma de documentos por órgão (conta os da lixeira e os de fontes internas).
             await exigirDentroDaCota('lab_docs_por_orgao', (await docs.where('organization_id', '==', orgId).count().get()).data().count, arquivos.length, db);
@@ -748,6 +757,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
     } catch (e) {
         if (e instanceof InvalidoAcervo || e instanceof InvalidoAnalise) throw new HttpsError('invalid-argument', e.message);
         if (e instanceof HttpsError) throw e;
+        if (e instanceof (require('../shared/labPastas') as typeof import('../shared/labPastas')).InvalidoPasta) throw new HttpsError('failed-precondition', e.message);
         if (e instanceof Error && /danificado|protegido|grande demais|partes internas/.test(e.message)) throw new HttpsError('invalid-argument', e.message);
         throw e;
     }

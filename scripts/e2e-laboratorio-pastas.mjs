@@ -330,6 +330,54 @@ await pa('salvar', { id: R, regra });
 saida = await conector('acervo');
 assert.match(saida, /6 arquivo\(s\), 6 novo\(s\) ou mudado\(s\)/, saida);
 assert.equal((await itensDa(R)).length, 6);
+
+// 13) Entrada SIGO (6.50): o envio pelo acervo vai para a pasta, o computador grava (sem sobrescrever) e a leitura o põe no acervo.
+const entradas = async () => (await db.collection('labPastaEntradas').get()).docs;
+assert.deepEqual((await ac('estado')).destinos_pasta, [], 'desligado por padrão');
+const envio = (nome, texto, destino = R) => ac('enviar', { base64: Buffer.from(texto).toString('base64'), mime: 'text/plain', nome_arquivo: nome, pasta_destino: destino });
+await recusa(envio('x.txt', 'x'), /não recebe envios/);
+await pa('salvar', { id: R, regra: { ...regra, receber_envios: true } });
+assert.deepEqual((await ac('estado')).destinos_pasta, [{ id: R, nome: 'Acervo antigo' }]);
+{
+    const b = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+    try {
+        const page = await b.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
+        await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+        await page.getByRole('tab', { name: 'Acervo' }).click();
+        await page.getByRole('button', { name: 'Enviar documentos' }).first().click();
+        await page.locator('#acervo-destino').selectOption(R);
+        await tirar(page, 'entrada-envio');
+        await page.locator('input[type=file]').setInputFiles({ name: 'oficio-tela.txt', mimeType: 'text/plain', buffer: Buffer.from('Ofício enviado pela tela.') });
+        await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+        await page.locator('#acervo-entrada-resultado').waitFor();
+        await tirar(page, 'entrada-resultado');
+    } finally { await b.close(); }
+}
+let ent = await envio('C:\\temp\\oficio-entrada.txt', 'Ofício de entrada sobre merenda.');
+assert.deepEqual([ent.pasta, ent.computador, ent.entradas, ent.criados], ['Acervo antigo', 'Servidor de arquivos', [{ nome: 'oficio-entrada.txt' }], []]);
+assert.equal((await entradas()).length, 2, 'o da tela e este');
+assert.equal((await db.collection('labDocs').where('titulo', '==', 'oficio-entrada').get()).size, 0, 'nada entra no SIGO antes da pasta');
+const idEnt = (await entradas())[0].id;
+assert.equal((await pc({ action: 'acervo_entrada', id: idEnt, parte: 0, dispositivo: outroPC.result.dispositivo, token: outroPC.result.token })).error?.status, 'NOT_FOUND', 'outro computador não baixa');
+await envio('oficio-entrada.txt', 'Segundo ofício, mesmo nome.');
+saida = await conector('acervo');
+assert.match(saida, /Gravado na pasta: Entrada SIGO\/oficio-entrada\.txt/, saida);
+assert.equal(await readFile(path.join(rede, 'Entrada SIGO', 'oficio-entrada.txt'), 'utf8'), 'Ofício de entrada sobre merenda.');
+assert.equal(await readFile(path.join(rede, 'Entrada SIGO', 'oficio-entrada (2).txt'), 'utf8'), 'Segundo ofício, mesmo nome.', 'nunca sobrescreve');
+assert.equal((await entradas()).length, 0, 'a cópia no SIGO é apagada');
+assert.equal((await admin.storage().bucket().getFiles({ prefix: 'laboratorio/org1/entradas/' }))[0].length, 0);
+itens = await itensDa(R);
+assert.ok(porRel(itens, 'Entrada SIGO/oficio-entrada.txt'), 'a leitura da pasta põe no acervo');
+assert.ok(porRel(itens, 'Entrada SIGO/oficio-tela.txt'), 'o enviado pela tela também');
+assert.match((await db.doc(`labPastas/${R}`).get()).data().ultima_entrada.rel, /^Entrada SIGO\//);
+assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_PASTA_ENTRADA_GRAVADA').get()).size, 3);
+// Envio que o computador não grava em 7 dias sai do SIGO com aviso na pasta.
+await envio('esquecido.txt', 'x');
+await (await entradas())[0].ref.update({ em: Date.now() - 8 * 86_400_000 });
+await manterPastas(db, Date.now() + 60_000);
+assert.equal((await entradas()).length, 0);
+assert.match((await pa('estado')).pastas.find((p) => p.id === R).ultima_entrada.erro, /não gravou o arquivo em 7 dias/);
+await pa('salvar', { id: R, regra: { ...regra, receber_envios: false } });
 await pa('excluir', { id: R });
 await pa('excluir', { id: R2 });
 await manterPastas(db, Date.now() + 60_000);

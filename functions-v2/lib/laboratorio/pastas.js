@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioPastas = exports.COL_PASTAS = void 0;
+exports.laboratorioPastas = exports.COL_ENTRADAS = exports.COL_PASTAS = void 0;
 exports.pastasDoDispositivo = pastasDoDispositivo;
 exports.conhecidos = conhecidos;
 exports.receber = receber;
@@ -11,6 +11,11 @@ exports.manterDrive = manterDrive;
 exports.pedirOriginal = pedirOriginal;
 exports.originaisPendentes = originaisPendentes;
 exports.receberOriginal = receberOriginal;
+exports.destinosEntrada = destinosEntrada;
+exports.guardarEntradas = guardarEntradas;
+exports.entradasPendentes = entradasPendentes;
+exports.parteEntrada = parteEntrada;
+exports.fimEntrada = fimEntrada;
 exports.manterPastas = manterPastas;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
@@ -25,6 +30,7 @@ const labTrechos_1 = require("../shared/labTrechos");
 const labPastas_1 = require("../shared/labPastas");
 const acervoDados_1 = require("./acervoDados");
 const arquivos_1 = require("../secretaria/arquivos");
+const crypto_1 = require("crypto");
 const vetores_1 = require("./vetores");
 const motor_1 = require("./motor");
 const analise_1 = require("./analise");
@@ -391,10 +397,110 @@ async function apagarOriginaisVencidos(db) {
         await x.ref.update({ 'arquivo.original_path': null, 'arquivo.compactado': null, 'pasta.original_expira_em': firestore_1.FieldValue.delete() });
     }
 }
+// ---------------------------------------------------------------- "Entrada SIGO" (6.50)
+// Quem envia ao acervo escolhe uma pasta da rede que recebe envios: o arquivo fica no SIGO só até o computador da pasta
+// gravá-lo na subpasta Entrada SIGO (e no máximo ENTRADA.dias). Depois ele entra no acervo pela leitura normal da pasta.
+exports.COL_ENTRADAS = 'labPastaEntradas';
+const caminhoEntrada = (orgId, id) => `laboratorio/${orgId}/entradas/${id}`;
+const regraRecebe = (r, orgId) => !!r && r.organization_id === orgId && r.ativa && !r.excluida && (r.origem || 'rede') === 'rede' && r.receber_envios === true;
+/** Pastas que aceitam envios pelo acervo (para a escolha de destino na tela de envio). */
+async function destinosEntrada(db, orgId) {
+    const s = await db.collection(exports.COL_PASTAS).where('organization_id', '==', orgId).get();
+    return s.docs.filter((x) => regraRecebe(x.data(), orgId)).map((x) => ({ id: x.id, nome: String(x.data().nome) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+/** Guarda os arquivos até o computador da pasta gravá-los (o envio e a cota já foram conferidos pelo acervo). */
+async function guardarEntradas(db, orgId, regraId, arquivos, quem) {
+    const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(regraId || '')) ? String(regraId) : '-';
+    const r = (await db.collection(exports.COL_PASTAS).doc(id).get()).data();
+    if (!regraRecebe(r, orgId))
+        throw new labPastas_1.InvalidoPasta('Esta pasta não recebe envios pelo SIGO.');
+    const disp = (await db.collection(automacoes_1.COL_DISP).doc(String(r.dispositivo_id)).get()).data();
+    if (!(disp === null || disp === void 0 ? void 0 : disp.ativo))
+        throw new labPastas_1.InvalidoPasta('O computador desta pasta foi revogado: peça a quem configura o Laboratório.');
+    const entradas = [];
+    const recusados = [];
+    for (const a of arquivos) {
+        const nome = (0, labPastas_1.nomeDeEntrada)(a.nome);
+        if (!nome) {
+            recusados.push({ nome: a.nome, motivo: 'nome ou tipo não aceito' });
+            continue;
+        }
+        const ref = db.collection(exports.COL_ENTRADAS).doc();
+        const g = await (0, arquivos_1.gravarOriginal)(caminhoEntrada(orgId, ref.id), a.buf, a.mime);
+        await ref.set({
+            organization_id: orgId, regra_id: id, dispositivo_id: String(r.dispositivo_id), nome, mime: a.mime, tamanho: a.buf.length,
+            sha256: (0, crypto_1.createHash)('sha256').update(a.buf).digest('hex'), compactado: g.compactado || null, por: quem.nome, por_uid: quem.uid, em: Date.now(),
+        });
+        entradas.push({ nome });
+    }
+    if (entradas.length) {
+        await avisar(db, String(r.dispositivo_id));
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: quem.uid, user_name: quem.nome, action: 'LABORATORIO_PASTA_ENTRADA_ENVIADA',
+            details: { pasta: id, arquivos: entradas.map((x) => x.nome) }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+    }
+    return { pasta: String(r.nome), computador: String(disp.nome || 'computador'), entradas, recusados };
+}
+async function apagarEntrada(db, s, erro, rel) {
+    const e = s.data();
+    await (0, acervoDados_1.bucket)().file(caminhoEntrada(String(e.organization_id), s.id)).delete().catch(() => undefined);
+    await s.ref.delete();
+    await db.collection(exports.COL_PASTAS).doc(String(e.regra_id)).update({ ultima_entrada: { nome: e.nome, rel: rel || null, erro, por: e.por, em: Date.now() } }).catch(() => undefined);
+    await db.collection('auditLogs').add({
+        organization_id: e.organization_id, user_id: e.por_uid, user_name: e.por, action: erro ? 'LABORATORIO_PASTA_ENTRADA_FALHOU' : 'LABORATORIO_PASTA_ENTRADA_GRAVADA',
+        details: { pasta: e.regra_id, arquivo: e.nome, rel: rel || null, erro }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+    });
+}
+/** Arquivos que este computador deve gravar (com o caminho da pasta e em quantas partes baixar). */
+async function entradasPendentes(db, dispId, orgId) {
+    const s = await db.collection(exports.COL_ENTRADAS).where('dispositivo_id', '==', dispId).limit(10).get();
+    const out = [];
+    for (const x of s.docs) {
+        const e = x.data();
+        const r = (await db.collection(exports.COL_PASTAS).doc(String(e.regra_id)).get()).data();
+        if (e.organization_id !== orgId || !regraRecebe(r, orgId) || r.dispositivo_id !== dispId) {
+            await apagarEntrada(db, x, 'A pasta deixou de receber envios ou mudou de computador.');
+            continue;
+        }
+        out.push({ id: x.id, pasta: String(e.regra_id), caminho: String(r.caminho), subpasta: labPastas_1.ENTRADA.subpasta, nome: e.nome, tamanho: e.tamanho, sha256: e.sha256, partes: Math.max(1, Math.ceil(e.tamanho / labPastas_1.ENTRADA.parte_bytes)) });
+    }
+    return { entradas: out };
+}
+async function entradaDoDispositivo(db, dispId, orgId, id) {
+    const s = await db.collection(exports.COL_ENTRADAS).doc(/^[A-Za-z0-9_-]{1,64}$/.test(String(id || '')) ? String(id) : '-').get();
+    if (!s.exists || s.data().dispositivo_id !== dispId || s.data().organization_id !== orgId)
+        throw new https_1.HttpsError('not-found', 'Este arquivo não é para este computador.');
+    return s;
+}
+/** Uma parte do arquivo (base64), para o computador montar e gravar. */
+async function parteEntrada(db, dispId, orgId, p) {
+    const s = await entradaDoDispositivo(db, dispId, orgId, p.id);
+    const e = s.data();
+    const buf = await (0, arquivos_1.lerOriginal)({ storage_path: caminhoEntrada(orgId, s.id), compactado: e.compactado || undefined });
+    const i = Math.max(0, Math.floor(Number(p.parte) || 0));
+    return { base64: buf.subarray(i * labPastas_1.ENTRADA.parte_bytes, (i + 1) * labPastas_1.ENTRADA.parte_bytes).toString('base64') };
+}
+/** O computador gravou (rel dentro da pasta) ou disse por que não conseguiu: a cópia no SIGO é apagada nos dois casos. */
+async function fimEntrada(db, dispId, orgId, p) {
+    const s = await entradaDoDispositivo(db, dispId, orgId, p.id);
+    const rel = p.erro ? '' : (0, labPastas_1.relLimpo)(p.rel);
+    await apagarEntrada(db, s, rel ? null : String(p.erro || 'O computador não informou onde gravou.').slice(0, 300), rel || undefined);
+    if (rel)
+        await avisar(db, dispId);
+    return { success: true };
+}
+/** Envios que nenhum computador gravou em ENTRADA.dias saem do SIGO. */
+async function apagarEntradasVencidas(db) {
+    const s = await db.collection(exports.COL_ENTRADAS).where('em', '<=', Date.now() - labPastas_1.ENTRADA.dias * 86400000).limit(100).get();
+    for (const x of s.docs)
+        await apagarEntrada(db, x, `O computador da pasta não gravou o arquivo em ${labPastas_1.ENTRADA.dias} dias.`);
+}
 /** Rotina do acervo: tira do acervo o que veio de regras desligadas/excluídas e reaplica regras mudadas. */
 async function manterPastas(db, ate) {
     var _a;
     await apagarOriginaisVencidos(db).catch((e) => console.error('laboratorio: originais vencidos', e));
+    await apagarEntradasVencidas(db).catch((e) => console.error('laboratorio: entradas vencidas', e));
     const pend = await db.collection(exports.COL_PASTAS).where('pendente', '==', true).limit(20).get();
     for (const s of pend.docs) {
         const r = s.data();
@@ -491,7 +597,7 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 pastas: regras.docs.filter((x) => !x.data().excluida).map((x) => {
                     var _a;
                     const d = x.data();
-                    return Object.assign(Object.assign({ id: x.id }, (0, labPastas_1.regraPastaLimpa)(d)), { atualizado_por: d.atualizado_por || null, atualizado_em: iso(d.atualizado_em), pendente: !!d.pendente, situacao: d.situacao ? { arquivos: (_a = d.situacao.arquivos) !== null && _a !== void 0 ? _a : null, enviados: d.situacao.enviados || 0, erro: d.situacao.erro || null, varrida_em: iso(d.situacao.varrida_em), ultimo_envio: iso(d.situacao.ultimo_envio), ultima: d.situacao.ultima || null } : null });
+                    return Object.assign(Object.assign({ id: x.id }, (0, labPastas_1.regraPastaLimpa)(d)), { atualizado_por: d.atualizado_por || null, atualizado_em: iso(d.atualizado_em), pendente: !!d.pendente, ultima_entrada: d.ultima_entrada ? Object.assign(Object.assign({}, d.ultima_entrada), { em: iso(d.ultima_entrada.em) }) : null, situacao: d.situacao ? { arquivos: (_a = d.situacao.arquivos) !== null && _a !== void 0 ? _a : null, enviados: d.situacao.enviados || 0, erro: d.situacao.erro || null, varrida_em: iso(d.situacao.varrida_em), ultimo_envio: iso(d.situacao.ultimo_envio), ultima: d.situacao.ultima || null } : null });
                 }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             };
         }

@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.3.0';
+const VERSAO = '1.4.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -181,12 +181,18 @@ async function varrer(raiz) {
     return achados;
 }
 
-async function sincronizarPasta(cfg, pasta) {
-    const real = await fs.realpath(pasta.caminho).catch(() => { throw new Error(`Pasta inacessível neste computador: ${pasta.caminho}`); });
+/** Caminho real da pasta da rede, conferido que está dentro de uma pasta autorizada neste computador. */
+async function raizAutorizada(cfg, caminho) {
+    const real = await fs.realpath(caminho).catch(() => { throw new Error(`Pasta inacessível neste computador: ${caminho}`); });
     const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
     if (!raizes.some((r) => r && (real === r || real.startsWith(r + path.sep)))) {
-        throw new Error(`Autorize a pasta neste computador: menu Iniciar › SIGO › "Conector do SIGO - autorizar pasta" (ou: node conector-pc.mjs pastas adicionar "${pasta.caminho}")`);
+        throw new Error(`Autorize a pasta neste computador: menu Iniciar › SIGO › "Conector do SIGO - autorizar pasta" (ou: node conector-pc.mjs pastas adicionar "${caminho}")`);
     }
+    return real;
+}
+
+async function sincronizarPasta(cfg, pasta) {
+    const real = await raizAutorizada(cfg, pasta.caminho);
     let cache = await fs.readFile(arqAcervo(pasta.id), 'utf8').then(JSON.parse).catch(() => null);
     if (!cache || cache.geracao !== pasta.geracao) {
         cache = { geracao: pasta.geracao, itens: {} };
@@ -241,9 +247,7 @@ async function mandarOriginais(cfg) {
     for (const o of originais) {
         let res;
         try {
-            const raiz = await fs.realpath(o.caminho);
-            const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
-            if (!raizes.some((r) => r && (raiz === r || raiz.startsWith(r + path.sep)))) throw new Error('A pasta não está autorizada neste computador.');
+            const raiz = await raizAutorizada(cfg, o.caminho);
             if (o.rel.split('/').some((p) => !p || p === '..' || p === '.')) throw new Error('Caminho inválido.');
             const real = await fs.realpath(path.join(raiz, o.rel));
             if (!real.startsWith(raiz + path.sep) || SENSIVEIS.some((x) => x.test(path.basename(real)))) throw new Error('Arquivo fora da pasta ou protegido.');
@@ -256,7 +260,37 @@ async function mandarOriginais(cfg) {
     }
 }
 
+// "Entrada SIGO" (6.50): o que alguém enviou pelo acervo para esta pasta é gravado na subpasta Entrada SIGO.
+// Só cria arquivo novo (nunca sobrescreve nem apaga), só tipos do acervo, conferido pelo SHA-256; depois a varredura o lê.
+async function gravarEntradas(cfg) {
+    const { entradas } = await chamar(cfg, doDisp(cfg, { action: 'acervo_entradas' }));
+    for (const e of entradas) {
+        let res;
+        try {
+            const raiz = await raizAutorizada(cfg, e.caminho);
+            const nome = path.basename(String(e.nome));
+            if (nome !== e.nome || IGNORAR.test(nome) || !mimeDoNome(nome) || SENSIVEIS.some((x) => x.test(nome))) throw new Error('Nome de arquivo não aceito.');
+            const dir = path.join(raiz, e.subpasta);
+            await fs.mkdir(dir, { recursive: true });
+            const igual = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+            if (!igual(await fs.realpath(dir), dir)) throw new Error('A subpasta de entrada aponta para fora da pasta.');
+            const partes = [];
+            for (let i = 0; i < e.partes; i++) partes.push(Buffer.from((await chamar(cfg, doDisp(cfg, { action: 'acervo_entrada', id: e.id, parte: i }), 300_000)).base64, 'base64'));
+            const buf = Buffer.concat(partes);
+            if (createHash('sha256').update(buf).digest('hex') !== e.sha256) throw new Error('O arquivo chegou incompleto: tente de novo.');
+            const ext = path.extname(nome); const base = nome.slice(0, nome.length - ext.length);
+            for (let n = 1; ; n++) {
+                const alvo = n === 1 ? nome : `${base} (${n})${ext}`;
+                try { await fs.writeFile(path.join(dir, alvo), buf, { flag: 'wx' }); res = { rel: `${e.subpasta}/${alvo}` }; break; } catch (x) { if (x.code !== 'EEXIST' || n > 99) throw x; }
+            }
+            log(`Gravado na pasta: ${res.rel}`);
+        } catch (x) { res = { erro: x.message }; log(`Não gravado (${e.nome}): ${x.message}`); }
+        await chamar(cfg, doDisp(cfg, { action: 'acervo_entrada_fim', id: e.id, ...res })).catch((x) => log('Entrada:', x.message));
+    }
+}
+
 async function sincronizarAcervo(cfg) {
+    await gravarEntradas(cfg).catch((e) => log('Entrada SIGO:', e.message));
     const { pastas } = await chamar(cfg, doDisp(cfg, { action: 'acervo_pastas' }));
     for (const pasta of pastas) {
         try { await sincronizarPasta(cfg, pasta); } catch (e) {
