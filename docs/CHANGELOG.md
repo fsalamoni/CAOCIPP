@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Laboratório: biblioteca do SIGO versão 4 (rodada 7, G4)
+- 4 agentes novos (verificador de completude, coerência com o órgão, riscos da contratação, admissibilidade de notícia
+  de fato), 8 skills e 3 pipelines (notícia de fato, revisão de coerência e completude, matriz de riscos). Seis kits
+  atualizados, todos dentro dos limites. Nada muda sozinho no órgão (`docs/LABORATORIO.md`, 6.54).
+
 ### 04/12/2026 — Laboratório: engenheiro de prompts com evidências de uso (rodada 7, G3)
 - "Melhorar com IA" confere as instruções contra uma lista de boas práticas, usa os números de uso do item (notas do
   crítico, confiança baixa, lacunas, avaliações das pessoas) e as falhas nos casos de teste, e mostra diagnóstico, o que

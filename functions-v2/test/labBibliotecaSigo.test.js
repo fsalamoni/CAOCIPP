@@ -6,7 +6,7 @@ const BS = require('../lib/shared/labBibliotecaSigo');
 
 test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgão', () => {
     const b = BS.BIBLIOTECA_SIGO;
-    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [22, 33, 15, 6]);
+    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [26, 41, 18, 6]);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     assert.deepEqual(limpa.perfis.map((f) => f.agentes.length), b.perfis.map((f) => f.agentes.length), 'perfis só citam agentes que existem');
     assert.deepEqual(limpa.agentes.map((a) => a.skills), b.agentes.map((a) => a.skills), 'agentes só citam skills que existem');
@@ -60,13 +60,13 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     // O kit inteiro cabe num órgão vazio.
     const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
     const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
-    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [22, 33, 15, 7]);
+    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [26, 41, 18, 7]);
 });
 
 test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
     const CK = require('../lib/shared/labChecagem');
     const b = BS.BIBLIOTECA_SIGO;
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 3);
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 4);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     for (const x of b.pipelines) if (x.skill) {
         assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);
@@ -122,4 +122,19 @@ test('C3: condição do passo e revisão final na validação', () => {
     assert.equal(P.passoRoda(cb, { a: 'ACHADOS:\n- x\nCONFIANÇA: baixa' }).roda, true);
     assert.equal(P.passoRoda(cb, { a: 'CONFIANÇA: alta' }).roda, false);
     assert.match(P.passoRoda(cb, { a: 'CONFIANÇA: média' }).motivo, /confiança média/);
+});
+
+test('G4: biblioteca v4 — agentes e skills novos, kits nos limites e notícia de fato com complemento', () => {
+    const b = BS.BIBLIOTECA_SIGO;
+    for (const id of ['verificador', 'consistencia', 'riscos', 'admissibilidade']) assert.ok(b.agentes.some((a) => a.id === `sigo-${id}`), id);
+    for (const id of ['noticia-fato', 'procedimento-administrativo', 'matriz-riscos', 'mapa-prescricao', 'relatorio-inspecao', 'termo-declaracao', 'despacho-encaminhamento', 'prompt']) {
+        assert.ok(b.skills.some((k) => k.id === `sigo-${id}`), id);
+    }
+    for (const f of b.perfis) {
+        const kit = BS.escolherDaBiblioteca(b, { perfis: [f.id] });
+        assert.ok(kit.agentes.length <= P.LIMITES.agentes && kit.skills.length <= P.LIMITES.skills && kit.pipelines.length <= P.LIMITES.pipelines, f.id);
+    }
+    const nf = b.pipelines.find((x) => x.id === 'sigo-pip-noticia-fato');
+    assert.equal(nf.skill, 'sigo-noticia-fato');
+    assert.equal(nf.passos.find((x) => x.id === 'complemento').se.tipo, 'confianca_baixa');
 });
