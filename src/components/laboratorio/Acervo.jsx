@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BookOpen, Download, FileText, FolderPlus, Loader2, Pencil, RotateCcw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Copy, Download, FileText, FolderPlus, Loader2, Pencil, RotateCcw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -240,13 +240,21 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                             <DialogDescription>
                                 {d.fonte
                                     ? <>De {d.fonte.rotulo}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · {d.enviado_por}. Quem vê aqui é quem vê no módulo de origem.</>
-                                    : <>{CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · enviado por {d.enviado_por} em {data(d.criado_em)}{d.versao > 1 ? ` · versão ${d.versao}` : ''}</>}
+                                    : d.pasta
+                                        ? <>Da pasta {d.pasta.nome} · {CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · modificado em ${dataDoc(d.data_documento)}` : ''}. O original fica na pasta da rede: <span className="break-all font-mono">{d.pasta.caminho}</span></>
+                                        : <>{CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · enviado por {d.enviado_por} em {data(d.criado_em)}{d.versao > 1 ? ` · versão ${d.versao}` : ''}</>}
                             </DialogDescription>
                         </DialogHeader>
                         {d.aviso && <Alert><AlertDescription>{d.aviso}</AlertDescription></Alert>}
                         <div className="flex flex-wrap gap-2">
                             {d.fonte && <Button size="sm" asChild><a href={linkDaFonte(orgId, d.fonte)}>Abrir em {d.fonte.rotulo}</a></Button>}
-                            {(!d.fonte || d.arquivo.tem_original) && <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => baixar('original')}><Download className="w-4 h-4" aria-hidden /> Original</Button>}
+                            {d.pasta && (
+                                <Button id="acervo-copiar-caminho" size="sm" variant="outline" className="gap-1.5"
+                                    onClick={() => navigator.clipboard.writeText(d.pasta.caminho).then(() => toast.success('Caminho copiado: cole no Explorador de Arquivos.'), () => toast.error('Não foi possível copiar. Selecione o caminho acima.'))}>
+                                    <Copy className="w-4 h-4" aria-hidden /> Copiar o caminho
+                                </Button>
+                            )}
+                            {((!d.fonte && !d.pasta) || d.arquivo.tem_original) && <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => baixar('original')}><Download className="w-4 h-4" aria-hidden /> Original</Button>}
                             {d.arquivo.tem_leitura && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => baixar('leitura')}>PDF de leitura</Button>}
                             {d.arquivo.tem_texto && ['json', 'markdown', 'texto'].map((f) => (
                                 <Button key={f} size="sm" variant="outline" disabled={!!ocupado} onClick={() => baixar(f)}>{f === 'json' ? 'Texto em JSON' : f === 'markdown' ? 'Markdown' : 'Texto simples'}</Button>
@@ -285,7 +293,7 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
                             <TabsContent value="documento">
-                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
+                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta ? 'O original está na pasta da rede: veja o texto na aba Texto extraído ou abra o arquivo pelo caminho, num computador com acesso à pasta.' : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
                                 {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" pagina={pagina} />}
@@ -516,6 +524,7 @@ export default function Acervo({ organization, nomeAcervo }) {
                                     <option value="">Todas</option>
                                     <option value="envio">Enviados ao acervo</option>
                                     <option value="fonte">Fontes internas (processos e registros)</option>
+                                    <option value="pasta">Pastas da rede</option>
                                 </select>
                             </label>
                             <label>Situação na IA
@@ -572,7 +581,8 @@ export default function Acervo({ organization, nomeAcervo }) {
                                         )}
                                         {it.ementa_assunto && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">{it.ementa_assunto}</p>}
                                         {it.fonte && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">De {it.fonte.rotulo} (fonte interna)</p>}
-                                        {!it.fonte && it.acesso.modo !== 'orgao' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
+                                        {it.pasta && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">Da pasta {it.pasta.nome} (rede)</p>}
+                                        {!it.fonte && it.acesso.modo !== 'orgao' &&<p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
                                     </td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{it.classificacao?.tipo || CATEGORIAS[it.categoria]}{it.sem_texto ? <span className="block text-xs text-slate-500 dark:text-slate-400">sem texto</span> : null}<SeloIA ia={it.ia} situacoes={e.ia.situacoes} /></td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{dataDoc(it.data_documento) || '—'}</td>

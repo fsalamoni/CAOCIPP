@@ -64,5 +64,7 @@ debug-*.ts
 
 # Build artifacts
 *.tsbuildinfo
+# Conector de PC empacotado por tools/conector-pc/build.mjs (prebuild/predev).
+/public/laboratorio/conector-pc.mjs
 # Cópia de segurança local do mantenedor (robocopy); não vai ao GitHub.
 Repositório original/

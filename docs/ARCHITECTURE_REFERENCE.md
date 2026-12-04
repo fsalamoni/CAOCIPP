@@ -263,7 +263,9 @@ chamadas externas por `buscarSeguro` e atende a configuração; o turno lista os
 ferramentas dos módulos. `artefato` reaproveita `docParaDocx` e `renderizarDocumento` (timbre de `lerConfigDocumento`) e o `xlsx`.
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
-(`fontesVisiveis`). Toda chamada de IA passa por
+(`fontesVisiveis`). Pastas da rede: `laboratorioPastas` (regras em `labPastas`, puras em `shared/labPastas.ts`) e as
+ações `acervo_*` do `laboratorioPC`; o Conector de PC extrai o texto no computador e o servidor grava itens em `labDocs`
+com `pasta` (`laboratorio/pastas.ts`, `LABORATORIO.md` 6.46). Toda chamada de IA passa por
 `executarIA` (`functions-v2/src/laboratorio/motor.ts`). Regras puras em
 `functions-v2/src/shared/laboratorio.ts` e `labProvedores.ts`; tela em `src/components/laboratorio/`.
 

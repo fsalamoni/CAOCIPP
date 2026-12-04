@@ -69,7 +69,7 @@ export async function textoDoDocumento(d: Dados): Promise<TextoEstruturado | nul
     return null;
 }
 
-async function apagarItem(db: Db, orgId: string, id: string) {
+export async function apagarItem(db: Db, orgId: string, id: string) {
     await apagarTrechosDoDoc(db, id);
     await bucket().deleteFiles({ prefix: `laboratorio/${orgId}/acervo/${id}/` }).catch(() => undefined);
     await db.recursiveDelete(db.collection(COL_DOCS).doc(id));

@@ -450,6 +450,9 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
     // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
     const { sincronizarFontes } = require('./fontes');
     await sincronizarFontes(db, Date.now() + 2 * 60000);
+    // Pastas da rede: limpar regras desligadas/excluídas e reaplicar regras mudadas.
+    const { manterPastas } = require('./pastas');
+    await manterPastas(db, Date.now() + 60000).catch((e) => console.error('laboratorio: pastas da rede', e));
     // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
     const { retomarTurnos } = require('./assistente');
     await retomarTurnos(db, Date.now() + 3 * 60000);

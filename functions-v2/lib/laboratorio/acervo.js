@@ -115,6 +115,7 @@ function resumo(id, d, termos = []) {
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: ((_j = d.ementa) === null || _j === void 0 ? void 0 : _j.assunto) || '',
         fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
+        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho } : null,
         trecho: termos.length && d.inicio ? (0, labAcervo_1.trechoCom)(d.inicio, termos) : '',
     };
 }
@@ -143,7 +144,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
         const de = String(p.de || '');
         const ate = String(p.ate || '');
         return ve(id, d)
-            && (!p.origem || (p.origem === 'fonte') === !!d.fonte)
+            && (!p.origem || (p.origem === 'fonte' ? !!d.fonte : p.origem === 'pasta' ? !!d.pasta : !d.fonte && !d.pasta))
             && (!colecao || (d.colecoes || []).includes(colecao))
             && (!etiqueta || (d.etiquetas || []).includes(etiqueta))
             && (!cat || (0, labAcervo_1.categoria)(((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.mime) || '') === cat)
@@ -152,7 +153,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
             && (!p.situacao_ia || (((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao) || 'sem_analise') === p.situacao_ia)
             && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
     };
-    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte'];
+    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte', 'pasta'];
     /** Busca por palavras e filtros (até 500 candidatos). */
     const porPalavras = async (naLixeira) => {
         const termos = naLixeira ? [] : (0, labAcervo_1.termosDaBusca)(String(p.q || ''));
@@ -292,6 +293,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             throw new https_1.HttpsError('not-found', 'Documento não encontrado.');
         if (opcoes.editar && d.fonte)
             throw new https_1.HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
+        if (opcoes.editar && d.pasta)
+            throw new https_1.HttpsError('failed-precondition', `Este documento vem da pasta ${d.pasta.nome}: mude, mova ou apague o arquivo na pasta (${d.pasta.caminho}) e o acervo acompanha.`);
         if (!!d.excluido !== !!opcoes.lixeira)
             throw new https_1.HttpsError('failed-precondition', d.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
         if (opcoes.editar && !eu.curador && d.enviado_por_uid !== uid)
@@ -515,7 +518,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                     tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path), tem_texto: !!d.arquivo.texto_path,
                     tem_original: !!d.arquivo.original_path,
                 }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
-                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: !d.fonte && (eu.curador || d.enviado_por_uid === uid), pode_revisar: eu.curador, analise: {
+                    .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: !d.fonte && !d.pasta && (eu.curador || d.enviado_por_uid === uid), pode_revisar: eu.curador, analise: {
                     ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
                     classificacao: semData(d.classificacao), ementa: semData(d.ementa), pontos: semData(d.pontos),
                 } });
@@ -540,7 +543,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const base = (0, labAcervo_1.nomeSeguro)(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
             if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
-                throw new https_1.HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.` : 'Este documento não tem o arquivo original.');
+                throw new https_1.HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.`
+                    : d.pasta ? `O original está na pasta da rede: ${d.pasta.caminho}. Abra por um computador com acesso à pasta ou baixe o texto.` : 'Este documento não tem o arquivo original.');
             }
             if (formato === 'original')
                 return (0, arquivos_1.entregar)(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), (0, labAcervo_1.nomeSeguro)(arq.nome), arq.mime, uid);

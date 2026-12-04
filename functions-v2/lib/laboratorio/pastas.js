@@ -1,0 +1,333 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.laboratorioPastas = exports.COL_PASTAS = void 0;
+exports.pastasDoDispositivo = pastasDoDispositivo;
+exports.conhecidos = conhecidos;
+exports.receber = receber;
+exports.removerDaPasta = removerDaPasta;
+exports.fimVarredura = fimVarredura;
+exports.manterPastas = manterPastas;
+const admin = require("firebase-admin");
+const firestore_1 = require("firebase-admin/firestore");
+const https_1 = require("firebase-functions/v2/https");
+const helpers_1 = require("../platform/helpers");
+const permissions_1 = require("../shared/permissions");
+const vinculo_1 = require("../shared/vinculo");
+const laboratorio_1 = require("../shared/laboratorio");
+const cotas_1 = require("../shared/cotas");
+const labAcervo_1 = require("../shared/labAcervo");
+const labTrechos_1 = require("../shared/labTrechos");
+const labPastas_1 = require("../shared/labPastas");
+const acervoDados_1 = require("./acervoDados");
+const vetores_1 = require("./vetores");
+const motor_1 = require("./motor");
+const analise_1 = require("./analise");
+const fontes_1 = require("./fontes");
+const automacoes_1 = require("./automacoes");
+/**
+ * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). A regra (labPastas)
+ * diz qual computador pareado lê qual pasta. O Conector de PC desse computador
+ * varre a pasta, extrai o texto ali mesmo e manda só texto e metadados
+ * (laboratorioPC: acervo_*). O original nunca sobe ao SIGO.
+ *
+ * - Arquivo novo ou mudado: entra ou é refeito (texto, trechos, IA).
+ * - Arquivo que saiu da pasta: vai para a lixeira do acervo (e volta se reaparecer).
+ * - Regra desligada ou excluída: a rotina do acervo tira do acervo tudo o que veio dela.
+ * - Acesso, etiquetas, IA ou coleções mudados: a rotina reaplica nos itens já no acervo.
+ */
+exports.COL_PASTAS = 'labPastas';
+const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || (typeof v === 'number' ? new Date(v).toISOString() : null); };
+const avisar = (db, dispId) => db.collection(automacoes_1.COL_DISP).doc(dispId).update({ acervo_pedido_em: Date.now() }).catch(() => undefined);
+/** Pastas que este computador deve ler agora. */
+async function pastasDoDispositivo(db, dispId, orgId) {
+    const s = await db.collection(exports.COL_PASTAS).where('dispositivo_id', '==', dispId).get();
+    return s.docs.filter((x) => x.data().organization_id === orgId && x.data().ativa && !x.data().excluida)
+        .map((x) => ({ id: x.id, nome: String(x.data().nome), caminho: String(x.data().caminho), geracao: Number(x.data().geracao) || 0 }));
+}
+/** A regra, conferido que é deste computador e está ligada. */
+async function regraDoDispositivo(db, dispId, orgId, pastaId) {
+    const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(pastaId || '')) ? String(pastaId) : '-';
+    const s = await db.collection(exports.COL_PASTAS).doc(id).get();
+    const r = s.data();
+    if (!r || r.organization_id !== orgId || r.dispositivo_id !== dispId || !r.ativa || r.excluida) {
+        throw new https_1.HttpsError('failed-precondition', 'Esta pasta não está mais configurada para este computador.');
+    }
+    return { id, r, ref: s.ref };
+}
+/** O que o acervo já tem da pasta (o conector refaz a lista local quando a perdeu). */
+async function conhecidos(db, dispId, orgId, pastaId, apos) {
+    const { id } = await regraDoDispositivo(db, dispId, orgId, pastaId);
+    let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', id).orderBy(firestore_1.FieldPath.documentId()).limit(1000);
+    if (typeof apos === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(apos))
+        q = q.startAfter(apos);
+    const s = await q.select('pasta.rel', 'pasta.assinatura', 'excluido').get();
+    return {
+        itens: s.docs.filter((x) => !x.data().excluido).map((x) => { var _a, _b; return ({ rel: (_a = x.data().pasta) === null || _a === void 0 ? void 0 : _a.rel, ass: (_b = x.data().pasta) === null || _b === void 0 ? void 0 : _b.assinatura }); }),
+        proximo: s.size === 1000 ? s.docs.at(-1).id : null,
+    };
+}
+/** Coleção de uma subpasta: a do órgão com o mesmo nome, ou uma nova. */
+async function colecaoDe(db, orgId, regraNome, nome, cache) {
+    var _a;
+    if (cache.has(nome))
+        return cache.get(nome);
+    const s = await db.collection(acervoDados_1.COL_COLECOES).where('organization_id', '==', orgId).where('nome', '==', nome).limit(1).get();
+    const id = ((_a = s.docs[0]) === null || _a === void 0 ? void 0 : _a.id) || (await db.collection(acervoDados_1.COL_COLECOES).add({
+        organization_id: orgId, nome, descricao: `Subpasta de ${regraNome} (pasta da rede).`, atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: `Pasta: ${regraNome}`,
+    })).id;
+    cache.set(nome, id);
+    return id;
+}
+/** Campos que vêm da regra (reaplicados quando ela muda). */
+async function daRegra(db, orgId, r, rel, cache) {
+    const sub = r.colecoes_por_subpasta ? (0, labPastas_1.subpastaDe)(rel) : null;
+    return {
+        colecoes: sub ? [await colecaoDe(db, orgId, String(r.nome), sub, cache)] : [],
+        etiquetas: r.etiquetas || [], acesso: { modo: r.acesso === 'restrito' ? 'restrito' : 'orgao', uids: [] }, sem_ia: r.sem_ia === true,
+    };
+}
+/** Recebe um lote de arquivos novos ou mudados (texto já extraído no computador). */
+async function receber(db, disp, orgId, pastaId, itensBrutos) {
+    var _a, _b, _c;
+    const { id: regraId, r, ref: regraRef } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
+    const itens = Array.isArray(itensBrutos) ? itensBrutos.slice(0, labPastas_1.LIMITES_PASTA.itens_por_envio) : [];
+    const cota = await (0, cotas_1.lerCota)('lab_docs_por_orgao', db);
+    let ocupados = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).count().get()).data().count;
+    const [{ ia }, cfgV] = await Promise.all([(0, acervoDados_1.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
+    const querIA = !r.sem_ia && (!!(0, labTrechos_1.modeloParaVetorizar)(cfgV) || (r.analisar && !!(ia.analise || ia.leitura)));
+    const cache = new Map();
+    const gravados = [];
+    const recusados = [];
+    const novos = [];
+    for (const it of itens) {
+        const rel = (0, labPastas_1.relLimpo)(it === null || it === void 0 ? void 0 : it.rel);
+        if (!rel) {
+            recusados.push({ rel: String((_a = it === null || it === void 0 ? void 0 : it.rel) !== null && _a !== void 0 ? _a : '').slice(0, 200), erro: 'Caminho ou tipo de arquivo não aceito pelo acervo.' });
+            continue;
+        }
+        const ass = String((_b = it.ass) !== null && _b !== void 0 ? _b : '').slice(0, 80);
+        const id = (0, labPastas_1.idPasta)(regraId, rel);
+        const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
+        const ex = (await ref.get()).data();
+        if (ex && ((_c = ex.pasta) === null || _c === void 0 ? void 0 : _c.assinatura) === ass && !ex.excluido) {
+            gravados.push(rel);
+            continue;
+        }
+        if (!ex && ocupados >= cota) {
+            recusados.push({ rel, erro: `Limite da plataforma atingido: ${cota.toLocaleString('pt-BR')} documentos no acervo do órgão.` });
+            continue;
+        }
+        const mime = (0, labAcervo_1.mimeDoNome)(rel);
+        const nome = rel.split('/').at(-1);
+        const t = (0, labPastas_1.textoRecebido)(it.texto);
+        const plano = t ? (0, labAcervo_1.paraTexto)(t) : '';
+        const path = `laboratorio/${orgId}/acervo/${id}/pasta/texto.json.gz`;
+        if (t)
+            await (0, acervoDados_1.guardarTexto)(path, t);
+        if (ex === null || ex === void 0 ? void 0 : ex.vetores)
+            await (0, vetores_1.apagarTrechosDoDoc)(db, id);
+        const aviso = plano ? null
+            : (0, labAcervo_1.categoria)(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
+                : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
+                    : String(it.aviso || 'O computador não conseguiu extrair o texto: entra só pelo nome.').slice(0, 300);
+        const titulo = (0, labPastas_1.tituloDoArquivo)(rel);
+        const modificado = Number(it.modificado) || 0;
+        const comum = Object.assign(Object.assign({ organization_id: orgId, titulo, data_documento: modificado ? new Date(modificado).toISOString().slice(0, 10) : null, arquivo: {
+                id: 'pasta', nome: nome.slice(0, 200), mime, tamanho: Math.max(0, Number(it.tamanho) || 0), sha256: null,
+                original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso,
+                por: `Pasta: ${r.nome}`, em: new Date(),
+            }, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length, termos: (0, acervoDados_1.termosDoDoc)({ titulo, nome, etiquetas: r.etiquetas || [] }, plano), enviado_por: `Pasta: ${r.nome}`, enviado_por_uid: 'pasta', atualizado_em: firestore_1.FieldValue.serverTimestamp(), pasta: { regra_id: regraId, nome: r.nome, rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho), rel), assinatura: ass, dispositivo_id: disp.id, modificado_em: modificado || null } }, (await daRegra(db, orgId, r, rel, cache))), { excluido: false });
+        if (ex)
+            await ref.update(Object.assign(Object.assign({}, comum), { vetores: firestore_1.FieldValue.delete(), excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() }));
+        else {
+            await ref.set(Object.assign(Object.assign({}, comum), { descricao: '', versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp() }));
+            ocupados++;
+        }
+        gravados.push(rel);
+        if (plano)
+            novos.push(id);
+    }
+    if (querIA && novos.length)
+        await (0, analise_1.enfileirar)(db, novos, { uid: String(r.atualizado_por_uid || 'pasta'), nome: String(r.atualizado_por || 'Laboratório') }, { soVetores: !r.analisar, lote: true });
+    if (gravados.length)
+        await regraRef.update({ 'situacao.enviados': firestore_1.FieldValue.increment(gravados.length), 'situacao.ultimo_envio': firestore_1.FieldValue.serverTimestamp() });
+    return { gravados, recusados };
+}
+/** Arquivos que saíram da pasta: vão para a lixeira do acervo. */
+async function removerDaPasta(db, dispId, orgId, pastaId, rels) {
+    const { id: regraId, r } = await regraDoDispositivo(db, dispId, orgId, pastaId);
+    const lista = (Array.isArray(rels) ? rels.slice(0, labPastas_1.LIMITES_PASTA.removidos_por_envio) : []).map(labPastas_1.relLimpo).filter(Boolean);
+    const refs = lista.map((rel) => db.collection(acervoDados_1.COL_DOCS).doc((0, labPastas_1.idPasta)(regraId, rel)));
+    let removidos = 0;
+    if (!refs.length)
+        return { removidos };
+    const lote = db.batch();
+    for (const s of await db.getAll(...refs)) {
+        const d = s.data();
+        if (!d || d.organization_id !== orgId || d.excluido)
+            continue;
+        lote.update(s.ref, { excluido: true, excluido_em: firestore_1.FieldValue.serverTimestamp(), excluido_por: `Pasta ${r.nome}: o arquivo saiu da pasta` });
+        removidos++;
+    }
+    await lote.commit();
+    return { removidos };
+}
+/** Fim de uma varredura: o que a tela de configuração mostra e a trilha de auditoria. */
+async function fimVarredura(db, disp, orgId, pastaId, p) {
+    const { id, ref } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
+    const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    const resumo = { arquivos: n(p.arquivos), enviados_varredura: n(p.enviados), removidos_varredura: n(p.removidos), sem_texto_varredura: n(p.sem_texto), erro: p.erro ? String(p.erro).slice(0, 500) : null };
+    await ref.update({ 'situacao.arquivos': resumo.arquivos, 'situacao.erro': resumo.erro, 'situacao.varrida_em': firestore_1.FieldValue.serverTimestamp(), 'situacao.ultima': resumo });
+    if (resumo.enviados_varredura || resumo.removidos_varredura || resumo.erro) {
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: disp.uid, user_name: `${disp.pessoa_nome} (Conector de PC «${disp.nome}»)`, action: 'LABORATORIO_PASTA_VARRIDA',
+            details: Object.assign({ pasta: id }, resumo), timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+    }
+    return { success: true };
+}
+/** Rotina do acervo: tira do acervo o que veio de regras desligadas/excluídas e reaplica regras mudadas. */
+async function manterPastas(db, ate) {
+    var _a;
+    const pend = await db.collection(exports.COL_PASTAS).where('pendente', '==', true).limit(20).get();
+    for (const s of pend.docs) {
+        const r = s.data();
+        try {
+            if (r.limpar) {
+                const itens = await db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', s.id).select().limit(200).get();
+                for (const x of itens.docs) {
+                    if (Date.now() >= ate)
+                        return;
+                    await (0, fontes_1.apagarItem)(db, String(r.organization_id), x.id);
+                }
+                if (itens.size < 200) {
+                    if (r.excluida)
+                        await s.ref.delete();
+                    else
+                        await s.ref.update({ pendente: false, limpar: false, 'situacao.arquivos': 0 });
+                }
+                continue;
+            }
+            // Reaplicar: em páginas por id, com o cursor guardado na regra.
+            let cursor = r.cursor || null;
+            const cache = new Map();
+            while (Date.now() < ate) {
+                let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', s.id).orderBy(firestore_1.FieldPath.documentId()).limit(300);
+                if (cursor)
+                    q = q.startAfter(cursor);
+                const pg = await q.select('pasta.rel').get();
+                const lote = db.batch();
+                for (const x of pg.docs)
+                    lote.update(x.ref, await daRegra(db, String(r.organization_id), r, String(((_a = x.data().pasta) === null || _a === void 0 ? void 0 : _a.rel) || ''), cache));
+                await lote.commit();
+                cursor = pg.size === 300 ? pg.docs.at(-1).id : null;
+                if (!cursor)
+                    break;
+            }
+            await s.ref.update(cursor ? { cursor } : { pendente: false, cursor: firestore_1.FieldValue.delete() });
+        }
+        catch (e) {
+            console.error('laboratorio: manter pasta', s.id, e);
+        }
+        if (Date.now() >= ate)
+            return;
+    }
+}
+/** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o Laboratório"). */
+exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 60 }, async (request) => {
+    var _a, _b, _c;
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
+    const p = request.data || {};
+    const uid = request.auth.uid;
+    const orgId = String(p.organizationId || '');
+    if (!orgId)
+        throw new https_1.HttpsError('invalid-argument', 'Órgão não informado.');
+    const db = admin.firestore();
+    const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+    if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
+        throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
+    if (!(0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'))
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida das pastas da rede.');
+    const { motivo, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
+    if (motivo)
+        throw new https_1.HttpsError('failed-precondition', motivo);
+    if (!(0, laboratorio_1.labDoOrgao)(org).acervo.ativo)
+        throw new https_1.HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');
+    const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
+    const auditar = (acao, detalhes) => db.collection('auditLogs').add({
+        organization_id: orgId, user_id: uid, user_name: nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),
+    });
+    const lerRegra = async () => {
+        var _a, _b;
+        const id = String(p.id || '');
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+            throw new https_1.HttpsError('invalid-argument', 'Pasta inválida.');
+        const s = await db.collection(exports.COL_PASTAS).doc(id).get();
+        if (!s.exists || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== orgId || ((_b = s.data()) === null || _b === void 0 ? void 0 : _b.excluida))
+            throw new https_1.HttpsError('not-found', 'Pasta não encontrada.');
+        return s;
+    };
+    try {
+        if (p.action === 'estado') {
+            const [regras, disps, trava] = await Promise.all([
+                db.collection(exports.COL_PASTAS).where('organization_id', '==', orgId).get(),
+                db.collection(automacoes_1.COL_DISP).where('organization_id', '==', orgId).limit(500).get(),
+                (0, automacoes_1.motivoAgirParado)(db, orgId),
+            ]);
+            return {
+                pc_ligado: trava.pc,
+                dispositivos: disps.docs.filter((x) => x.data().ativo).map((x) => ({ id: x.id, nome: x.data().nome, pessoa: x.data().pessoa_nome, ultimo_contato: iso(x.data().ultimo_contato), versao: x.data().versao || '' }))
+                    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+                pastas: regras.docs.filter((x) => !x.data().excluida).map((x) => {
+                    var _a;
+                    const d = x.data();
+                    return Object.assign(Object.assign({ id: x.id }, (0, labPastas_1.regraPastaLimpa)(d)), { atualizado_por: d.atualizado_por || null, atualizado_em: iso(d.atualizado_em), pendente: !!d.pendente, situacao: d.situacao ? { arquivos: (_a = d.situacao.arquivos) !== null && _a !== void 0 ? _a : null, enviados: d.situacao.enviados || 0, erro: d.situacao.erro || null, varrida_em: iso(d.situacao.varrida_em), ultimo_envio: iso(d.situacao.ultimo_envio), ultima: d.situacao.ultima || null } : null });
+                }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+            };
+        }
+        if (p.action === 'salvar') {
+            const regra = (0, labPastas_1.regraPastaLimpa)(p.regra);
+            const disp = (await db.collection(automacoes_1.COL_DISP).doc(regra.dispositivo_id).get()).data();
+            if (!disp || disp.organization_id !== orgId || !disp.ativo)
+                throw new labPastas_1.InvalidoPasta('Computador não encontrado ou revogado. Pareie-o em Laboratório › Automação › Meus computadores.');
+            const antes = p.id ? (await lerRegra()).data() : null;
+            if (!antes && (await db.collection(exports.COL_PASTAS).where('organization_id', '==', orgId).count().get()).data().count >= labPastas_1.LIMITES_PASTA.regras) {
+                throw new labPastas_1.InvalidoPasta(`Até ${labPastas_1.LIMITES_PASTA.regras} pastas por órgão.`);
+            }
+            if (antes && antes.caminho !== regra.caminho)
+                throw new labPastas_1.InvalidoPasta('O caminho de uma pasta não muda: crie outra pasta com o caminho novo e exclua esta.');
+            const desligou = !!(antes === null || antes === void 0 ? void 0 : antes.ativa) && !regra.ativa;
+            const mudouMeta = !!antes && regra.ativa && ['colecoes_por_subpasta', 'acesso', 'sem_ia', 'analisar'].some((k) => antes[k] !== regra[k])
+                || (!!antes && JSON.stringify(antes.etiquetas || []) !== JSON.stringify(regra.etiquetas));
+            const ref = antes ? db.collection(exports.COL_PASTAS).doc(String(p.id)) : db.collection(exports.COL_PASTAS).doc();
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: orgId }, regra), { atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: firestore_1.FieldValue.serverTimestamp() }), (antes ? {} : { criado_em: firestore_1.FieldValue.serverTimestamp(), geracao: 1 })), (desligou ? { pendente: true, limpar: true, geracao: firestore_1.FieldValue.increment(1) } : {})), (regra.ativa ? { limpar: false, pendente: mudouMeta || (!!(antes === null || antes === void 0 ? void 0 : antes.pendente) && !(antes === null || antes === void 0 ? void 0 : antes.limpar)), cursor: firestore_1.FieldValue.delete() } : {})), { merge: true });
+            await auditar('LABORATORIO_PASTA_SALVA', Object.assign({ pasta: ref.id }, regra));
+            if (regra.ativa)
+                await avisar(db, regra.dispositivo_id);
+            if (antes && antes.dispositivo_id !== regra.dispositivo_id)
+                await avisar(db, String(antes.dispositivo_id));
+            return { success: true, id: ref.id };
+        }
+        if (p.action === 'excluir') {
+            const s = await lerRegra();
+            await s.ref.update({ excluida: true, ativa: false, pendente: true, limpar: true, atualizado_por: nome, atualizado_por_uid: uid });
+            await auditar('LABORATORIO_PASTA_EXCLUIDA', { pasta: s.id, nome: (_a = s.data()) === null || _a === void 0 ? void 0 : _a.nome });
+            return { success: true };
+        }
+        if (p.action === 'varrer') {
+            const s = await lerRegra();
+            if (!((_b = s.data()) === null || _b === void 0 ? void 0 : _b.ativa))
+                throw new labPastas_1.InvalidoPasta('Ligue a pasta antes de pedir a varredura.');
+            await avisar(db, String((_c = s.data()) === null || _c === void 0 ? void 0 : _c.dispositivo_id));
+            return { success: true };
+        }
+    }
+    catch (e) {
+        if (e instanceof labPastas_1.InvalidoPasta)
+            throw new https_1.HttpsError('invalid-argument', e.message);
+        throw e;
+    }
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
+});
+//# sourceMappingURL=pastas.js.map

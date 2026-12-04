@@ -1,0 +1,92 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.InvalidoPasta = void 0;
+exports.regraPastaLimpa = regraPastaLimpa;
+exports.relLimpo = relLimpo;
+exports.caminhoCompleto = caminhoCompleto;
+exports.textoRecebido = textoRecebido;
+const crypto_1 = require("crypto");
+const labAcervo_1 = require("./labAcervo");
+/**
+ * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). O original fica
+ * na pasta; o Conector de PC de um computador com acesso a ela extrai o texto
+ * no próprio computador e manda ao SIGO só texto e metadados. Aqui ficam as
+ * regras puras: a regra da pasta e o que chega do computador (que é conferido
+ * como dado de fora: caminho, tamanho e formato do texto).
+ */
+class InvalidoPasta extends Error {
+}
+exports.InvalidoPasta = InvalidoPasta;
+exports.LIMITES_PASTA = {
+    regras: 20, rel: 400, caminho: 300, itens_por_envio: 50, caracteres_por_doc: 3000000, paginas: 5000, blocos_por_pagina: 2000, removidos_por_envio: 500,
+};
+const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+function regraPastaLimpa(v) {
+    const nome = texto(v === null || v === void 0 ? void 0 : v.nome, 80);
+    if (!nome)
+        throw new InvalidoPasta('Dê um nome à pasta (como aparece no acervo).');
+    const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String((v === null || v === void 0 ? void 0 : v.dispositivo_id) || '')) ? String(v.dispositivo_id) : '';
+    if (!dispositivo_id)
+        throw new InvalidoPasta('Escolha o computador que lê a pasta.');
+    const caminho = texto(v === null || v === void 0 ? void 0 : v.caminho, exports.LIMITES_PASTA.caminho);
+    // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
+    if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho))
+        throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
+    return {
+        nome, dispositivo_id, caminho, colecoes_por_subpasta: (v === null || v === void 0 ? void 0 : v.colecoes_por_subpasta) !== false,
+        acesso: (v === null || v === void 0 ? void 0 : v.acesso) === 'restrito' ? 'restrito' : 'orgao', etiquetas: (0, labAcervo_1.etiquetasLimpas)(v === null || v === void 0 ? void 0 : v.etiquetas),
+        sem_ia: (v === null || v === void 0 ? void 0 : v.sem_ia) === true, analisar: (v === null || v === void 0 ? void 0 : v.analisar) === true && (v === null || v === void 0 ? void 0 : v.sem_ia) !== true, ativa: (v === null || v === void 0 ? void 0 : v.ativa) !== false,
+    };
+}
+/**
+ * Caminho relativo vindo do computador: barras normais, sem "..", sem começar
+ * por barra, de um tipo que o acervo aceita. '' = recusado.
+ */
+function relLimpo(v) {
+    const s = String(v !== null && v !== void 0 ? v : '').replace(/\\/g, '/');
+    if (!s || s.length > exports.LIMITES_PASTA.rel || /[\u0000-\u001f]/.test(s) || s.startsWith('/') || /^[A-Za-z]:/.test(s))
+        return '';
+    const partes = s.split('/');
+    if (partes.some((p) => !p || p === '.' || p === '..'))
+        return '';
+    return (0, labAcervo_1.mimeDoNome)(partes.at(-1)) ? partes.join('/') : '';
+}
+/** Id do item no acervo: estável para o mesmo arquivo na mesma regra. */
+const idPasta = (regraId, rel) => `pasta_${regraId}_${(0, crypto_1.createHash)('sha1').update(rel).digest('hex').slice(0, 24)}`;
+exports.idPasta = idPasta;
+/** Caminho completo para mostrar e copiar (com a barra do sistema da raiz). */
+function caminhoCompleto(raiz, rel) {
+    const win = /^([A-Za-z]:|\\\\)/.test(raiz);
+    const sep = win ? '\\' : '/';
+    return `${raiz.replace(/[\\/]+$/, '')}${sep}${win ? rel.replace(/\//g, '\\') : rel}`;
+}
+/** Subpasta de 1º nível do arquivo (vira coleção), ou null se está na raiz. */
+const subpastaDe = (rel) => (rel.includes('/') ? rel.split('/')[0].slice(0, 80) : null);
+exports.subpastaDe = subpastaDe;
+/** Texto estruturado que o computador mandou, conferido e cortado nos limites. null = sem texto. */
+function textoRecebido(v) {
+    var _a;
+    if (!v || v.versao !== 2 || !Array.isArray(v.paginas))
+        return null;
+    let resta = exports.LIMITES_PASTA.caracteres_por_doc;
+    const paginas = [];
+    for (const [i, p] of v.paginas.slice(0, exports.LIMITES_PASTA.paginas).entries()) {
+        const blocos = [];
+        for (const b of Array.isArray(p === null || p === void 0 ? void 0 : p.blocos) ? p.blocos.slice(0, exports.LIMITES_PASTA.blocos_por_pagina) : []) {
+            if (resta <= 0)
+                break;
+            const t = (b === null || b === void 0 ? void 0 : b.t) === 'h' || (b === null || b === void 0 ? void 0 : b.t) === 'tabela' ? b.t : 'p';
+            const s = String((_a = b === null || b === void 0 ? void 0 : b.texto) !== null && _a !== void 0 ? _a : '').slice(0, resta);
+            if (!s.trim())
+                continue;
+            resta -= s.length;
+            blocos.push(t === 'h' ? { t, texto: s, nivel: Math.min(6, Math.max(1, Number(b.nivel) || 2)) } : { t, texto: s });
+        }
+        paginas.push({ n: i + 1, blocos });
+    }
+    return paginas.some((p) => p.blocos.length) ? { versao: 2, paginas } : null;
+}
+/** Título do item: o nome do arquivo sem a extensão. */
+const tituloDoArquivo = (rel) => rel.split('/').at(-1).replace(/\.[^.]+$/, '').slice(0, 300) || 'documento';
+exports.tituloDoArquivo = tituloDoArquivo;
+//# sourceMappingURL=labPastas.js.map

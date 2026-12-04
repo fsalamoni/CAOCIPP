@@ -106,6 +106,7 @@ function resumo(id: string, d: Record<string, any>, termos: string[] = []) {
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: d.ementa?.assunto || '',
         fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
+        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho } : null,
         trecho: termos.length && d.inicio ? trechoCom(d.inicio, termos) : '',
     };
 }
@@ -133,7 +134,7 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
         const cat = String(p.categoria || '');
         const de = String(p.de || ''); const ate = String(p.ate || '');
         return ve(id, d)
-            && (!p.origem || (p.origem === 'fonte') === !!d.fonte)
+            && (!p.origem || (p.origem === 'fonte' ? !!d.fonte : p.origem === 'pasta' ? !!d.pasta : !d.fonte && !d.pasta))
             && (!colecao || (d.colecoes || []).includes(colecao))
             && (!etiqueta || (d.etiquetas || []).includes(etiqueta))
             && (!cat || categoria(d.arquivo?.mime || '') === cat)
@@ -142,7 +143,7 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
             && (!p.situacao_ia || (d.ia?.situacao || 'sem_analise') === p.situacao_ia)
             && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
     };
-    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte'];
+    const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte', 'pasta'];
 
     /** Busca por palavras e filtros (até 500 candidatos). */
     const porPalavras = async (naLixeira: boolean) => {
@@ -270,6 +271,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         if (s.exists && d?.organization_id === orgId) await conferirFontes([{ id, d }]);
         if (!s.exists || d?.organization_id !== orgId || !ve(id, d)) throw new HttpsError('not-found', 'Documento não encontrado.');
         if (opcoes.editar && d.fonte) throw new HttpsError('failed-precondition', `Este documento vem de ${d.fonte.rotulo}: muda no módulo de origem e entra pela regra da fonte interna.`);
+        if (opcoes.editar && d.pasta) throw new HttpsError('failed-precondition', `Este documento vem da pasta ${d.pasta.nome}: mude, mova ou apague o arquivo na pasta (${d.pasta.caminho}) e o acervo acompanha.`);
         if (!!d!.excluido !== !!opcoes.lixeira) throw new HttpsError('failed-precondition', d!.excluido ? 'O documento está na lixeira.' : 'O documento não está na lixeira.');
         if (opcoes.editar && !eu.curador && d!.enviado_por_uid !== uid) throw new HttpsError('permission-denied', 'Só quem enviou o documento ou quem cura o acervo altera.');
         return { id, d: d as Record<string, any> };
@@ -487,7 +489,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 versoes: versoes.docs.map((v) => ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: v.data().em?.toDate?.()?.toISOString?.() || null }))
                     .sort((a, b) => b.versao - a.versao),
                 historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })),
-                pode_editar: !d.fonte && (eu.curador || d.enviado_por_uid === uid),
+                pode_editar: !d.fonte && !d.pasta && (eu.curador || d.enviado_por_uid === uid),
                 pode_revisar: eu.curador,
                 analise: {
                     ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
@@ -515,7 +517,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const base = nomeSeguro(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
             if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
-                throw new HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.` : 'Este documento não tem o arquivo original.');
+                throw new HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.`
+                    : d.pasta ? `O original está na pasta da rede: ${d.pasta.caminho}. Abra por um computador com acesso à pasta ou baixe o texto.` : 'Este documento não tem o arquivo original.');
             }
             if (formato === 'original') return entregar(await lerOriginal({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), nomeSeguro(arq.nome), arq.mime, uid);
             if (formato === 'leitura') {

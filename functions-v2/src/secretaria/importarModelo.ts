@@ -192,7 +192,9 @@ type Linha = { y: number; x: number; texto: string; altura: number };
 
 export async function linhasPdf(buf: Buffer, maxPaginas = 30): Promise<{ paginas: Linha[][]; alturaPagina: number }> {
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
-    const pdfjs = await (new Function('m', 'return import(m)') as (m: string) => Promise<any>)(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+    // O Conector de PC (tools/conector-pc) empacota o pdfjs e o entrega em globalThis.__sigoPdfjs.
+    const pdfjs = (globalThis as any).__sigoPdfjs
+        || await (new Function('m', 'return import(m)') as (m: string) => Promise<any>)(pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
     const paginas: Linha[][] = [];
     let alturaPagina = 842;

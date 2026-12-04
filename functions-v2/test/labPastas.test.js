@@ -1,0 +1,44 @@
+// Laboratório 6.46: pastas da rede no acervo. Regra da pasta e o que chega do Conector de PC (dado de fora).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../lib/shared/labPastas');
+
+test('regra: nome, computador e caminho absoluto são exigidos; o resto tem padrão', () => {
+    const r = P.regraPastaLimpa({ nome: ' Acervo ', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', etiquetas: ['a', 'a'] });
+    assert.deepEqual(r, { nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true });
+    for (const caminho of ['Z:\\Acervo', 'z:/acervo', '/mnt/acervo']) assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho }).caminho, caminho);
+    assert.throws(() => P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: 'acervo' }), P.InvalidoPasta, 'relativo');
+    assert.throws(() => P.regraPastaLimpa({ nome: '', dispositivo_id: 'd', caminho: '/a' }), P.InvalidoPasta);
+    assert.throws(() => P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'a/b', caminho: '/a' }), P.InvalidoPasta);
+    assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', acesso: 'restrito', sem_ia: true, analisar: true }).analisar, false, 'fora da IA não analisa');
+});
+
+test('caminho relativo do computador: sem subir de pasta, sem absoluto, só tipos do acervo', () => {
+    assert.equal(P.relLimpo('Pareceres\\2024\\a.pdf'), 'Pareceres/2024/a.pdf');
+    assert.equal(P.relLimpo('nota.txt'), 'nota.txt');
+    for (const ruim of ['../x.pdf', 'a/../x.pdf', '/etc/x.txt', 'C:/x.pdf', 'a//b.pdf', 'programa.exe', 'a/./b.pdf', '', 'x\u0000.pdf']) assert.equal(P.relLimpo(ruim), '', ruim);
+    assert.equal(P.relLimpo('a'.repeat(401) + '.pdf'), '');
+});
+
+test('id estável, caminho completo e subpasta', () => {
+    assert.equal(P.idPasta('r1', 'a/b.pdf'), P.idPasta('r1', 'a/b.pdf'));
+    assert.notEqual(P.idPasta('r1', 'a/b.pdf'), P.idPasta('r2', 'a/b.pdf'));
+    assert.match(P.idPasta('r1', 'x.pdf'), /^pasta_r1_[0-9a-f]{24}$/);
+    assert.equal(P.caminhoCompleto('\\\\srv\\acervo\\', 'a/b.pdf'), '\\\\srv\\acervo\\a\\b.pdf');
+    assert.equal(P.caminhoCompleto('Z:\\Acervo', 'b.pdf'), 'Z:\\Acervo\\b.pdf');
+    assert.equal(P.caminhoCompleto('/mnt/acervo/', 'a/b.pdf'), '/mnt/acervo/a/b.pdf');
+    assert.equal(P.subpastaDe('Pareceres/2024/a.pdf'), 'Pareceres');
+    assert.equal(P.subpastaDe('a.pdf'), null);
+    assert.equal(P.tituloDoArquivo('Pareceres/parecer.merenda.pdf'), 'parecer.merenda');
+});
+
+test('texto que chega do computador: formato conferido, tipos de bloco e limite de caracteres', () => {
+    assert.equal(P.textoRecebido(null), null);
+    assert.equal(P.textoRecebido({ versao: 1, paginas: [] }), null);
+    assert.equal(P.textoRecebido({ versao: 2, paginas: [{ blocos: [{ t: 'p', texto: '   ' }] }] }), null, 'só espaço = sem texto');
+    const t = P.textoRecebido({ versao: 2, paginas: [{ n: 9, blocos: [{ t: 'h', texto: 'Título', nivel: 99 }, { t: 'script', texto: 'x' }, { t: 'tabela', texto: 'a | b' }] }] });
+    assert.deepEqual(t, { versao: 2, paginas: [{ n: 1, blocos: [{ t: 'h', texto: 'Título', nivel: 6 }, { t: 'p', texto: 'x' }, { t: 'tabela', texto: 'a | b' }] }] });
+    const grande = P.textoRecebido({ versao: 2, paginas: [{ blocos: [{ t: 'p', texto: 'a'.repeat(2_000_000) }, { t: 'p', texto: 'b'.repeat(2_000_000) }, { t: 'p', texto: 'c' }] }] });
+    const total = grande.paginas[0].blocos.reduce((s, b) => s + b.texto.length, 0);
+    assert.equal(total, P.LIMITES_PASTA.caracteres_por_doc);
+});
