@@ -9,6 +9,10 @@ cada mudança está nas mensagens de commit (`git log`).
 - Leitor de imagens e analista do acervo aceitam até 2 modelos reserva, usados na ordem quando o anterior falha
   (fora do ar, sem crédito, modelo recusado). No assistente, na Avaliação e na Qualidade a reserva passa a entrar em
   qualquer erro do provedor. Conta sem crédito ou chave recusada param a fila com o motivo, sem marcar erro.
+### 04/12/2026 — Botão fixo para chamar o assistente
+- A barra do topo ganhou o botão do assistente (ícone do robô; no PC com o nome) em toda página onde o personagem
+  aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde
+  chamar de novo.
 
 ### 04/12/2026 — Modelo "só em lote" não derruba mais a análise
 - Causa dos erros em série na análise: o modelo escolhido era uma variante ":batch", que o provedor só aceita em lote.

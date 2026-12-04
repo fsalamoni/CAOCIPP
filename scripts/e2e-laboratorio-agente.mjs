@@ -174,6 +174,21 @@ try {
     await page.getByRole('button', { name: 'Mostrar o agente' }).click();
     await page.goto(`${SITE}/Organization?id=org1&tab=processes`);
     await personagem.waitFor();
+    // Esconder e chamar de novo pelo botão fixo do topo: abre o painel e desfaz o "esconder".
+    const topo = page.locator('[data-agente-topo]:visible');
+    assert.equal(await topo.count(), 1);
+    await page.keyboard.press('Alt+l');
+    await painel.getByRole('button', { name: 'Esconder o personagem' }).click();
+    await personagem.waitFor({ state: 'detached' });
+    await page.getByText(/Personagem escondido/).waitFor();
+    await page.screenshot({ path: `${SHOTS}/agente-escondido-botao-topo.png` });
+    await topo.click();
+    await painel.waitFor();
+    await painel.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await personagem.waitFor();
+    await page.reload();
+    await personagem.waitFor();
+    assert.equal(await topo.count(), 1);
 
     // Configuração: prévia e páginas escolhidas.
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
