@@ -22,11 +22,23 @@ export interface RegraPasta {
     acesso: AcessoPasta; etiquetas: string[]; sem_ia: boolean; analisar: boolean; ativa: boolean;
     /** "Buscar o original": o computador manda o arquivo, que fica no SIGO por ORIGINAL_HORAS. Desligado por padrão (D2). */
     permitir_original: boolean;
+    /** "Entrada SIGO" (6.50): o envio pelo acervo é gravado pelo computador na subpasta Entrada SIGO. Desligado por padrão. */
+    receber_envios: boolean;
 }
 
 /** Original buscado sob pedido: tamanho máximo e por quanto tempo fica no SIGO. */
 export const ORIGINAL_MAX_BYTES = 20 * 1024 * 1024;
 export const ORIGINAL_HORAS = 24;
+
+/** Entrada SIGO (6.50): subpasta onde o computador grava, partes da entrega e quantos dias o arquivo espera o computador. */
+export const ENTRADA = { subpasta: 'Entrada SIGO', parte_bytes: 4 * 1024 * 1024, dias: 7 };
+
+/** Nome do arquivo gravado na Entrada SIGO: só o nome (sem pasta), sem oculto nem temporário, tipo aceito pelo acervo. */
+export function nomeDeEntrada(v: unknown): string {
+    const nome = texto(String(v ?? '').split(/[\\/]/).pop(), 150).replace(/[<>:"|?*]/g, '-').replace(/[. ]+$/, '');
+    if (!nome || /^[.~]/.test(nome) || !mimeDoNome(nome)) return '';
+    return nome;
+}
 
 export const LIMITES_PASTA = {
     regras: 20, rel: 400, caminho: 300, itens_por_envio: 50, caracteres_por_doc: 3_000_000, paginas: 5_000, blocos_por_pagina: 2_000, removidos_por_envio: 500,
@@ -46,14 +58,14 @@ export function regraPastaLimpa(v: any): RegraPasta {
         // O original segue no Drive e é baixado na hora por quem vê o item: "Buscar o original" (6.47) não se aplica.
         const drive_pasta_id = idDaPastaDrive(v?.drive_pasta_id || v?.caminho);
         if (!drive_pasta_id) throw new InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
-        return { origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: linkDaPasta(drive_pasta_id), ...comum, permitir_original: false };
+        return { origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: linkDaPasta(drive_pasta_id), ...comum, permitir_original: false, receber_envios: false };
     }
     const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String(v?.dispositivo_id || '')) ? String(v.dispositivo_id) : '';
     if (!dispositivo_id) throw new InvalidoPasta('Escolha o computador que lê a pasta.');
     const caminho = texto(v?.caminho, LIMITES_PASTA.caminho);
     // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
     if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho)) throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
-    return { origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho, ...comum, permitir_original: v?.permitir_original === true };
+    return { origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho, ...comum, permitir_original: v?.permitir_original === true, receber_envios: v?.receber_envios === true };
 }
 
 /**

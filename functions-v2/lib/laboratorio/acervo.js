@@ -356,7 +356,9 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             ]);
             const faltamTroca = vetores.alvo && vetores.ativo
                 ? (await docs.where('organization_id', '==', orgId).where('vetores.chave', '==', (0, labTrechos_1.chaveModelo)(vetores.ativo)).count().get()).data().count : 0;
-            return Object.assign(Object.assign({ config: cfg, pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar }, ia: Object.assign(Object.assign({}, ia.ia), { taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: labAnalise_1.SITUACOES_IA }), vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca } }, (eu.configurar ? { modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {})), { eu: uid, colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
+            return Object.assign(Object.assign({ config: cfg, pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar }, ia: Object.assign(Object.assign({}, ia.ia), { taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: labAnalise_1.SITUACOES_IA }), vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca } }, (eu.configurar ? { modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {})), { 
+                // Entrada SIGO (6.50): pastas da rede para onde quem envia pode mandar o arquivo em vez de guardá-lo no SIGO.
+                destinos_pasta: (eu.enviar || eu.curador) ? await require('./pastas').destinosEntrada(db, orgId) : [], eu: uid, colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
                     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
         }
         // E6: banco de teses. A tese entra como documento de texto na coleção "Teses" e segue o caminho do envio comum
@@ -462,6 +464,12 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             }
             else
                 arquivos.push({ nome: nomeArquivo, mime, buf });
+            // Entrada SIGO (6.50): vai para a pasta da rede escolhida, não para o SIGO; entra no acervo quando a pasta for lida.
+            if (p.pasta_destino && !tese) {
+                const P = require('./pastas');
+                const r = await P.guardarEntradas(db, orgId, p.pasta_destino, arquivos, { uid, nome: eu.nome });
+                return Object.assign(Object.assign({ criados: [], duplicados: [], na_fila: 0 }, r), { recusados: [...recusados, ...r.recusados] });
+            }
             // Etapa 15: cota da plataforma de documentos por órgão (conta os da lixeira e os de fontes internas).
             await (0, cotas_1.exigirDentroDaCota)('lab_docs_por_orgao', (await docs.where('organization_id', '==', orgId).count().get()).data().count, arquivos.length, db);
             const criados = [];
@@ -806,6 +814,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             throw new https_1.HttpsError('invalid-argument', e.message);
         if (e instanceof https_1.HttpsError)
             throw e;
+        if (e instanceof require('../shared/labPastas').InvalidoPasta)
+            throw new https_1.HttpsError('failed-precondition', e.message);
         if (e instanceof Error && /danificado|protegido|grande demais|partes internas/.test(e.message))
             throw new https_1.HttpsError('invalid-argument', e.message);
         throw e;

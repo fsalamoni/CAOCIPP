@@ -20,7 +20,7 @@ import { labPastas } from '@/services/laboratorioService';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
-const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, ativa: true };
+const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, receber_envios: false, ativa: true };
 
 function EditorPasta({ organization, inicial, dispositivos, driveConectado, fechar, salvo }) {
     const [r, setR] = useState(() => ({ ...VAZIA, origem: dispositivos.length || !driveConectado ? 'rede' : 'drive', dispositivo_id: dispositivos[0]?.id || '', ...inicial }));
@@ -59,7 +59,7 @@ function EditorPasta({ organization, inicial, dispositivos, driveConectado, fech
                             <legend className="text-sm font-medium text-slate-900 dark:text-white">Onde está a pasta</legend>
                             <div className="mt-1 flex flex-wrap gap-2">
                                 <Button id="pasta-origem-rede" type="button" size="sm" variant={drive ? 'outline' : 'default'} aria-pressed={!drive} disabled={!dispositivos.length} onClick={() => mudar({ origem: 'rede', caminho: '' })}>Rede ou computador</Button>
-                                <Button id="pasta-origem-drive" type="button" size="sm" variant={drive ? 'default' : 'outline'} aria-pressed={drive} disabled={!driveConectado} onClick={() => mudar({ origem: 'drive', caminho: '', permitir_original: false })}><Cloud className="mr-1 h-4 w-4" aria-hidden />Google Drive</Button>
+                                <Button id="pasta-origem-drive" type="button" size="sm" variant={drive ? 'default' : 'outline'} aria-pressed={drive} disabled={!driveConectado} onClick={() => mudar({ origem: 'drive', caminho: '', permitir_original: false, receber_envios: false })}><Cloud className="mr-1 h-4 w-4" aria-hidden />Google Drive</Button>
                             </div>
                             {!driveConectado && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Google Drive: conecte a conta do órgão acima.</span>}
                         </fieldset>
@@ -125,6 +125,12 @@ function EditorPasta({ organization, inicial, dispositivos, driveConectado, fech
                         <Checkbox id="pasta-permitir-original" checked={r.permitir_original} onCheckedChange={(v) => mudar({ permitir_original: !!v })} />
                         <span>Permitir buscar o original pelo SIGO
                             <span className="block text-xs text-slate-500 dark:text-slate-400">Quem vê o documento pode pedir o arquivo (até 20 MB) ao computador da pasta. A cópia fica no SIGO por 24 horas e depois é apagada.</span>
+                        </span>
+                    </label>}
+                    {!drive && <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+                        <Checkbox id="pasta-receber-envios" checked={r.receber_envios} onCheckedChange={(v) => mudar({ receber_envios: !!v })} />
+                        <span>Receber envios pelo SIGO (subpasta "Entrada SIGO")
+                            <span className="block text-xs text-slate-500 dark:text-slate-400">Quem envia ao acervo pode escolher esta pasta: o computador grava o arquivo na subpasta Entrada SIGO (cria arquivo novo, nunca substitui nem apaga) e ele entra no acervo pela leitura da pasta. O SIGO guarda o arquivo só até o computador gravar (no máximo 7 dias).</span>
                         </span>
                     </label>}
                     <label className="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
@@ -212,6 +218,9 @@ function Situacao({ p }) {
             {s.arquivos != null && <span className="block text-slate-900 dark:text-white">{s.arquivos.toLocaleString('pt-BR')} arquivo(s) na pasta</span>}
             {s.varrida_em && <span className="block text-xs text-slate-600 dark:text-slate-300">Lida em {dataHora(s.varrida_em)}{s.ultima ? ` · ${s.ultima.enviados_varredura} novo(s) ou mudado(s), ${s.ultima.removidos_varredura} removido(s)${s.ultima.sem_texto_varredura ? `, ${s.ultima.sem_texto_varredura} sem texto` : ''}` : ''}</span>}
             {s.erro && <span className="block text-xs text-red-700 dark:text-red-400">{s.erro}</span>}
+            {p.ultima_entrada && <span className={`block text-xs ${p.ultima_entrada.erro ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                {p.ultima_entrada.erro ? `Envio de ${p.ultima_entrada.por} não gravado (${p.ultima_entrada.nome}): ${p.ultima_entrada.erro}` : `Último envio gravado: ${p.ultima_entrada.rel} (${p.ultima_entrada.por}, ${dataHora(p.ultima_entrada.em)})`}
+            </span>}
         </>
     );
 }
@@ -279,7 +288,7 @@ export function ConfigPastas({ organization }) {
                                         <p className="break-all font-mono text-xs text-slate-600 dark:text-slate-300">{p.caminho}</p>
                                         <p className="text-xs text-slate-600 dark:text-slate-300">
                                             {p.origem === 'drive' ? `Google Drive${drive?.conexao?.email ? ` (${drive.conexao.email})` : ''}` : `Lida por ${nomeDisp(p.dispositivo_id)}`} · {p.acesso === 'restrito' ? 'só quem cura' : 'todo o órgão'}
-                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}
+                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}{p.receber_envios ? ' · recebe envios (Entrada SIGO)' : ''}
                                         </p>
                                     </td>
                                     <td className="p-3"><Situacao p={p} /></td>

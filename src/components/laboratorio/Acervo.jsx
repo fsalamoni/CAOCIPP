@@ -99,9 +99,12 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
     const [meta, setMeta] = useState(() => metaVazio(estado));
     const [progresso, setProgresso] = useState(null);
     const [resultado, setResultado] = useState(null);
+    // Entrada SIGO (6.50): '' guarda no SIGO; o id de uma pasta da rede manda o arquivo para a subpasta Entrada SIGO dela.
+    const [destino, setDestino] = useState('');
+    const destinos = estado.destinos_pasta || [];
     const limite = estado.config.max_mb;
 
-    const reiniciar = () => { setArquivos([]); setMeta(metaVazio(estado)); setProgresso(null); setResultado(null); };
+    const reiniciar = () => { setArquivos([]); setMeta(metaVazio(estado)); setProgresso(null); setResultado(null); setDestino(''); };
     const sair = () => { if (!progresso) { reiniciar(); fechar(); } };
 
     const enviarUm = async (file, forcar = false) => {
@@ -109,12 +112,12 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
         const env = await prepararEnvio(file, { mime, tipos: [mime], onProgresso: (f) => setProgresso((p) => ({ ...p, fracao: f })) });
         return labAcervo(orgId, 'enviar', {
             ...(env.envio ? { envio: env.envio } : { base64: env.base64 }), mime, nome_arquivo: file.name, forcar,
-            ...metaParaServidor(meta), titulo: arquivos.length === 1 ? meta.titulo : '',
+            ...metaParaServidor(meta), titulo: arquivos.length === 1 ? meta.titulo : '', ...(destino ? { pasta_destino: destino } : {}),
         });
     };
 
     const enviar = async (lista = arquivos, forcar = false) => {
-        const total = { criados: [], duplicados: [], recusados: [], na_fila: 0 };
+        const total = { criados: [], duplicados: [], recusados: [], na_fila: 0, entradas: [], pasta: '' };
         for (const [i, file] of lista.entries()) {
             setProgresso({ atual: i + 1, total: lista.length, nome: file.name, fracao: 0 });
             try {
@@ -125,11 +128,13 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                 total.duplicados.push(...r.duplicados.map((d) => ({ ...d, file })));
                 total.recusados.push(...r.recusados);
                 total.na_fila += r.na_fila || 0;
+                if (r.entradas) { total.entradas.push(...r.entradas); total.pasta = r.pasta; total.computador = r.computador; }
             } catch (e) { total.recusados.push({ nome: file.name, motivo: e?.message || 'falhou' }); }
         }
         setProgresso(null);
         setResultado((ant) => (forcar && ant ? { ...ant, criados: [...ant.criados, ...total.criados], duplicados: [] } : total));
         if (total.criados.length) { toast.success(`${total.criados.length} documento(s) no acervo.`); aoEnviar(total.na_fila); }
+        if (total.entradas.length) toast.success(`${total.entradas.length} arquivo(s) enviado(s) para a pasta ${total.pasta}.`);
     };
 
     return (
@@ -141,7 +146,11 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                 </DialogHeader>
                 {resultado ? (
                     <div className="space-y-3 text-sm">
-                        <p className="text-slate-900 dark:text-white">{resultado.criados.length} documento(s) enviado(s).{resultado.na_fila ? ` ${resultado.na_fila} foram à fila da IA; a análise aparece na lista em alguns minutos.` : ''}</p>
+                        {resultado.entradas.length > 0 ? (
+                            <p id="acervo-entrada-resultado" className="text-slate-900 dark:text-white">{resultado.entradas.length} arquivo(s) enviado(s) para a pasta <strong>{resultado.pasta}</strong>. O computador {resultado.computador ? `"${resultado.computador}" ` : ''}grava na subpasta Entrada SIGO (em até um minuto, se estiver ligado) e o documento aparece no acervo depois da leitura da pasta. Nada fica guardado no SIGO.</p>
+                        ) : (
+                            <p className="text-slate-900 dark:text-white">{resultado.criados.length} documento(s) enviado(s).{resultado.na_fila ? ` ${resultado.na_fila} foram à fila da IA; a análise aparece na lista em alguns minutos.` : ''}</p>
+                        )}
                         {resultado.duplicados.length > 0 && (
                             <Alert><AlertDescription>
                                 <p className="font-medium">Já estão no acervo (mesmo conteúdo):</p>
@@ -170,7 +179,16 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                                 className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-200" />
                         </label>
                         {arquivos.length > 0 && <p className="text-xs text-slate-500 dark:text-slate-400">{arquivos.length} arquivo(s): {arquivos.map((f) => f.name).join(', ')}</p>}
-                        <Metadados v={meta} set={setMeta} estado={estado} umArquivo={arquivos.length <= 1} />
+                        {destinos.length > 0 && (
+                            <label className="block text-sm font-medium text-slate-900 dark:text-white">Onde guardar o original
+                                <select id="acervo-destino" className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={destino} disabled={!!progresso} onChange={(e) => setDestino(e.target.value)}>
+                                    <option value="">No SIGO (como sempre)</option>
+                                    {destinos.map((d) => <option key={d.id} value={d.id}>Na pasta da rede "{d.nome}" (subpasta Entrada SIGO)</option>)}
+                                </select>
+                                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Na pasta da rede, o arquivo fica só lá: o computador da pasta o grava e o acervo o lê como os outros arquivos da pasta, com o acesso, as etiquetas e a IA definidos para a pasta.</span>
+                            </label>
+                        )}
+                        {!destino && <Metadados v={meta} set={setMeta} estado={estado} umArquivo={arquivos.length <= 1} />}
                         {progresso && (
                             <div role="status" className="text-sm text-slate-700 dark:text-slate-200">
                                 <Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />
@@ -180,7 +198,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
                         )}
                         <DialogFooter>
                             <Button variant="outline" disabled={!!progresso} onClick={sair}>Cancelar</Button>
-                            <Button disabled={!arquivos.length || !!progresso || (meta.acesso.modo === 'pessoas' && !meta.acesso.uids.length)} onClick={() => enviar()}>Enviar</Button>
+                            <Button disabled={!arquivos.length || !!progresso || (!destino && meta.acesso.modo === 'pessoas' && !meta.acesso.uids.length)} onClick={() => enviar()}>Enviar</Button>
                         </DialogFooter>
                     </div>
                 )}

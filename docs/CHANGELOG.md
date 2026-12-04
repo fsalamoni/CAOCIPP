@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Acervo: "Entrada SIGO", o envio vai para a pasta da rede (etapa 5 de 5)
+- Pasta da rede com *Receber envios pelo SIGO* aparece como destino em *Enviar documentos*: o Conector de PC (1.4.0)
+  grava o arquivo na subpasta Entrada SIGO (sem sobrescrever), o SIGO apaga a sua cópia e a leitura da pasta põe o
+  arquivo no acervo. Envio não gravado em 7 dias é apagado com aviso (`docs/LABORATORIO.md`, 6.50).
+
 ### 04/12/2026 — Acervo: pastas do Google Drive conectado no SIGO (etapa 4 de 5)
 - O administrador da plataforma cadastra uma vez o acesso ao Google (Administração da plataforma › Laboratório ›
   Google Drive); cada órgão clica em *Conectar com o Google* (Painel Administrativo › Laboratório › Pastas da rede) e
