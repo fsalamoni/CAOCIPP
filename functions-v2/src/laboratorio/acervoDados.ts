@@ -1,6 +1,6 @@
 import * as admin from 'firebase-admin';
 import { gunzipSync, gzipSync } from 'zlib';
-import { TextoEstruturado, termosDe } from '../shared/labAcervo';
+import { TextoEstruturado, limparTexto, termosDe } from '../shared/labAcervo';
 import { ConfigAcervoIA, Taxonomia, configIALimpa, taxonomiaLimpa } from '../shared/labAnalise';
 
 /** Peças do acervo usadas pelo envio (acervo.ts) e pela IA (analise.ts). */
@@ -16,7 +16,8 @@ export const termosDoDoc = (d: { titulo?: string; descricao?: string; etiquetas?
 export async function textoGuardado(arquivo: { texto_path?: string | null }): Promise<TextoEstruturado | null> {
     if (!arquivo?.texto_path) return null;
     const [buf] = await bucket().file(arquivo.texto_path).download();
-    return JSON.parse(gunzipSync(buf).toString('utf8'));
+    // 6.56: o PDF guardado linha por linha sai em leitura limpa (sem cabeçalho e rodapé, parágrafos, notas).
+    return limparTexto(JSON.parse(gunzipSync(buf).toString('utf8')));
 }
 
 export async function guardarTexto(path: string, t: TextoEstruturado): Promise<void> {

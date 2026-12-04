@@ -10,6 +10,7 @@ exports.fundir = fundir;
 exports.pedidoReordenar = pedidoReordenar;
 exports.lerReordenacao = lerReordenacao;
 exports.estimarVetoresBrl = estimarVetoresBrl;
+const labAcervo_1 = require("./labAcervo");
 /**
  * Busca por sentido do acervo (docs/LABORATORIO.md, etapa 5): regras puras.
  * Trechos com sobreposição, vetores do modelo de embedding do órgão e fusão
@@ -32,7 +33,7 @@ exports.tokensDe = tokensDe;
 /** Divide o texto em trechos de ~700 palavras com 100 de sobreposição, cortando em fim de parágrafo quando dá. */
 function trechosDe(t, alvo = exports.PALAVRAS_TRECHO, sobra = exports.SOBREPOSICAO) {
     const palavras = [];
-    for (const p of t.paginas) {
+    for (const p of (0, labAcervo_1.limparTexto)(t).paginas) {
         for (const b of p.blocos) {
             const ws = String(b.texto || '').split(/\s+/).filter(Boolean);
             ws.forEach((w, i) => palavras.push({ w, pag: p.n, fim: i === ws.length - 1 }));

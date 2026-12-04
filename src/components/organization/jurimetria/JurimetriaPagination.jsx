@@ -88,11 +88,11 @@ function pageWindow(current, totalPages) {
  * Barra de paginação: tamanho da página (20/50/100), contagem do intervalo
  * exibido e navegação entre páginas.
  */
-export default function JurimetriaPagination({ pager, label = 'linhas', className = '' }) {
+export default function JurimetriaPagination({ pager, label = 'linhas', className = '', sizes = JURIMETRIA_PAGE_SIZES }) {
     const { page, setPage, pageSize, setPageSize, totalPages, total, from, to } = pager;
 
     // Tabela curta e no menor tamanho: a barra só ocuparia espaço.
-    if (total <= JURIMETRIA_PAGE_SIZES[0] && totalPages <= 1) return null;
+    if (total <= sizes[0] && totalPages <= 1) return null;
 
     const janela = pageWindow(page, totalPages);
 
@@ -100,11 +100,11 @@ export default function JurimetriaPagination({ pager, label = 'linhas', classNam
         <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 ${className}`}>
             <div className="flex items-center gap-2">
                 <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-                    <SelectTrigger className="w-[130px] h-8 text-xs">
+                    <SelectTrigger className="w-[130px] h-8 text-xs" aria-label={`${label} por página`}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {JURIMETRIA_PAGE_SIZES.map((size) => (
+                        {sizes.map((size) => (
                             <SelectItem key={size} value={String(size)}>{size} por página</SelectItem>
                         ))}
                     </SelectContent>

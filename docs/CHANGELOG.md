@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Acervo: lista paginada e texto do PDF em leitura contínua
+- A lista do acervo deixa de parar em 500/200: paginação de 20, 50, 100 ou 200 por página.
+- O texto extraído do PDF (Markdown e texto simples) sai sem cabeçalho, rodapé, número de página e quebra de página;
+  o parágrafo cortado pela página é reunido, a palavra partida com hífen volta inteira e as notas de rodapé vão para o
+  fim. Vale também para o que já estava no acervo (`docs/LABORATORIO.md`, 6.56).
+
 ### 04/12/2026 — Laboratório: Organizar com IA a pasta da rede
 - Em Pastas da rede, *Organizar com IA* propõe subpasta (o tipo) e nome padrão (data, tipo, número, assunto) pela
   análise do acervo; quem cura revisa, e o Conector de PC (1.6.0) move os arquivos sem sobrescrever nem apagar. O item

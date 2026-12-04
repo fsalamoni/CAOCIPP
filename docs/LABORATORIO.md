@@ -476,7 +476,7 @@ da busca por sentido não usam lote; Google e os demais compatíveis ainda não.
   XLS, ODS, PPTX, HTML, RTF, MD e CSV viram PDF do texto extraído. PDF usa o próprio original.
 - **Texto estruturado (JSON v2):** páginas com blocos de título, parágrafo e tabela. PDF:
   uma página por página (até 1.000); planilhas: uma página por aba (até 50 abas, 5.000
-  linhas); apresentação: uma por slide. Markdown e texto simples saem dele na hora.
+  linhas); apresentação: uma por slide. Markdown e texto simples saem dele na hora, em leitura contínua (seção 6.56).
 - **Imagem e PDF digitalizado** só ganham texto se o órgão escolheu um *leitor de imagens*
   (seção 6.7; D2, sem OCR padrão). Sem ele, ficam sem texto e o documento mostra o aviso.
 
@@ -486,7 +486,8 @@ da busca por sentido não usam lote; Google e os demais compatíveis ainda não.
   A consulta usa a palavra mais longa no banco e confere as outras na memória; mostra um
   trecho em volta da palavra quando ela está no começo do texto.
 - Filtros: coleção, tipo, etiqueta, data do documento (de/até); ordem por envio, data ou título.
-- Limite: até 500 candidatos por busca e 200 na tela; a tela avisa para refinar.
+- Paginação (6.56): 20, 50, 100 ou 200 por página (padrão 50, guardado no navegador). A busca lê até 20.000
+  candidatos em lotes de 1.000; acima disso a tela avisa para refinar. A busca por sentido pagina igual.
 
 ### 6.4 Documento aberto
 Visor (o mesmo do PE), texto extraído em Markdown, texto simples ou JSON, dados, versões
@@ -2010,6 +2011,41 @@ o nome, quem cura revisa e o computador da pasta move.
 - **Teste:** `functions-v2/test/labPastas.test.js` (6.55: nome e subpasta, destino revisado, repetidos) e o passo 13
   de `scripts/e2e-laboratorio-pastas.mjs` (permissão, proposta, recusas, não sobrescrever, item com análise e trechos no
   lugar novo, busca, coleção, pedidos, Desfazer, arquivo sumido, tela).
+
+### 6.56 Lista paginada e texto do PDF em leitura contínua
+
+Pedido do Flavio de 04/12/2026: a lista do acervo parava em 500 candidatos e mostrava 200; e o texto extraído de
+livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a quebra de página no meio do parágrafo.
+
+- **Paginação:** a lista, a lixeira e a busca por sentido devolvem `{ itens, total, pagina, por_pagina }`
+  (`paginaPedida` em `shared/labAcervo.ts`: 20, 50, 100 ou 200; outro valor vira 50; página depois do fim vira a
+  última). A tela usa a barra de paginação da Jurimetria (`JurimetriaPagination`, agora com `sizes`); o tamanho fica
+  no navegador (`sigo.acervo.porPagina`). A leitura no servidor vai em lotes de 1.000 até 20.000 candidatos
+  (`MAX_CANDIDATOS`), porque o acesso é conferido documento a documento; o assistente segue recebendo os 50 primeiros.
+- **Leitura contínua** (`limparTexto`, só com o texto, sem IA): vale para o PDF lido linha por linha (uma página, um
+  bloco com várias linhas), inclusive o que já estava no acervo, porque roda ao ler o texto guardado
+  (`textoGuardado`). Passos:
+  1. Cabeçalho e rodapé: linhas das bordas (4 de cima, 6 de baixo) que se repetem em ao menos 25% das páginas
+     (mínimo 2), comparadas só pelas letras, então o número da página e o lado do pontilhado não atrapalham; sai também
+     o pedaço de uma linha fixa (cabeçalho quebrado em duas), o número de página sozinho e a linha só de pontilhado.
+  2. Notas de rodapé de conteúdo: no terço de baixo, a linha "k texto" com k citado no corpo (número sozinho, o
+     sobrescrito, ou colado na palavra), seguida de k+1, k+2… Cada nota ganha número novo no documento; a marca `[n]`
+     fica onde o sobrescrito estava; título numerado em maiúsculas ("1 A COMPETÊNCIA…") não vira nota.
+  3. Parágrafos: as linhas se juntam; fecha em fim de frase numa linha curta; linha em maiúsculas vira título; palavra
+     partida com hífen no fim da linha ("con-" / "siderou") volta inteira.
+  4. Quebra de página: o último parágrafo da página é marcado `continua` quando não fecha a frase ou a página seguinte
+     começa em minúscula.
+- **Formatos:** Markdown e texto simples saem corridos, sem marca de página, com as notas no fim (`## Notas`,
+  `[n] texto`). O JSON continua por página (a citação por página precisa disso), já limpo, com `continua` e os blocos
+  `nota`. A busca por sentido (trechos), a análise com IA, o assistente e a versão de leitura usam o mesmo texto limpo;
+  os vetores antigos só mudam quando o documento for vetorizado de novo.
+- **Referência:** o Lexio não fazia isso: juntava todo o texto da página com espaços (sem tirar cabeçalho, rodapé nem
+  notas). A regra aqui é própria do SIGO.
+- **Limites:** é heurística de texto. Cabeçalho que aparece em menos de 25% das páginas fica; nota sem número citado no
+  corpo fica no texto; tabela e duas colunas no PDF continuam lidas linha a linha; PDF digitalizado lido pela IA e
+  arquivos Word, planilha e apresentação não passam por essa limpeza (já chegam em parágrafos).
+- **Teste:** `functions-v2/test/labAcervo.test.js` (6.56: revista do pedido, PDF de verdade e paginação) e o passo 10b
+  de `scripts/e2e-laboratorio-acervo.mjs` (páginas pela API e pela tela, revista em PDF sem cabeçalho e rodapé).
 
 ## 7. Piloto
 

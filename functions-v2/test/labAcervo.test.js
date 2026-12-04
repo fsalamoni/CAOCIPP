@@ -57,7 +57,7 @@ test('metadados e configuração limpos', () => {
 test('texto estruturado: blocos, Markdown e texto simples', () => {
     const t = A.textoEmBlocos('# Ementa\n\nPrimeiro parágrafo.\n\n\nSegundo.');
     assert.deepEqual(t.paginas[0].blocos.map((b) => b.t), ['h', 'p', 'p']);
-    assert.match(A.paraMarkdown(t), /^<!-- página 1 -->\n\n# Ementa/);
+    assert.equal(A.paraMarkdown(t), '# Ementa\n\nPrimeiro parágrafo.\n\nSegundo.');
     assert.equal(A.paraTexto(t), 'Ementa\n\nPrimeiro parágrafo.\n\nSegundo.');
     assert.ok(A.textoVazio({ versao: 2, paginas: [{ n: 1, blocos: [] }] }));
     assert.equal(A.rtfParaTexto('{\\rtf1\\ansi {\\*\\generator X}Ol\\\'e1\\par mundo}'), 'Olá\n\nmundo');
@@ -94,4 +94,75 @@ test('extração de PDF e planilha reais (pdf-lib e xlsx)', async () => {
     const s = await X.extrairTexto(XLSX.write(wb, { type: 'buffer', bookType: 'ods' }), 'application/vnd.oasis.opendocument.spreadsheet');
     assert.equal(s.paginas[0].blocos[0].texto, 'Contratos');
     assert.match(s.paginas[0].blocos[1].texto, /12\/2026 \| 1000/);
+});
+
+// 6.56: revista com cabeçalho alternado e pontilhado, rodapé fixo (cliente, aviso, arquivo), sobrescrito e notas.
+const rodape = ['Cliente IOB: 425193 | CNPJ: 93802833000157', 'Atenção: É vedada a reprodução ou distribuição integral desse conteúdo.'];
+const pagina = (n, linhas) => ({ n, blocos: [{ t: 'p', texto: linhas.join('\n') }] });
+const revista = {
+    versao: 2,
+    paginas: [
+        pagina(1, ['RST Nº 443 – Maio/2026 – PARTE GERAL – DOUTRINA', '............................................................ 77', 'A discussão acerca da legalidade da pejotização ganhou contornos', 'mais amplos após o reconhecimento da repercussão geral do Recurso Ex-', 'traordinário com Agravo nº 1532603/PR, sob relatoria do Ministro Gilmar', ...rodape, 'RST_443_miolo.indd 77 15/04/2026 09:50:20']),
+        pagina(2, ['78 ............................................................RST Nº', '443 – Maio/2026 – PARTE GERAL – DOUTRINA', '1', 'Mendes . A controvérsia surgiu após os desdobramentos do julgamento do', '2', 'Tema 725 da repercussão geral pelo Supremo Tribunal Federal, que con-', 'siderou superada a interpretação contida na Súmula nº 331 do Tribunal', 'Superior do Trabalho.', 'Posteriormente, em 14 de abril de 2025, o Ministro Gilmar Mendes', 'determinou a suspensão nacional dos processos relacionados ao Tema', '1 STF, Recurso Extraordinário nº 1532603/PR. Rel. Min. Gilmar Mendes, repercussão geral.', '2 STF, Recurso Extraordinário nº 958.252/MG, Tribunal Pleno, Rel. Min. Luiz Fux, J. 22.08.2018, DJe 13.09.2019.', ...rodape, 'RST_443_miolo.indd 78 15/04/2026 09:50:20']),
+        pagina(3, ['RST Nº 443 – Maio/2026 – PARTE GERAL – DOUTRINA', '............................................................ 79', '1.389, incluindo competência da Justiça do Trabalho, licitude da contrata-', 'ção e ônus da prova.', '1 A COMPETÊNCIA DA JUSTIÇA DO TRABALHO NA CONSTITUIÇÃO DE 1988', 'A análise deve ser conduzida a partir da distinção entre ratio decidendi', 'e obiter dictum.', ...rodape, 'RST_443_miolo.indd 79 15/04/2026 09:50:20']),
+    ],
+};
+
+test('6.56 leitura contínua do PDF: sem cabeçalho e rodapé, parágrafo entre páginas, notas no fim', () => {
+    const md = A.paraMarkdown(revista);
+    assert.doesNotMatch(md, /página|IOB|vedada|indd|\.{6}|RST Nº/);
+    assert.match(md, /Recurso Extraordinário com Agravo nº 1532603\/PR, sob relatoria do Ministro Gilmar Mendes\[1\]\. A controvérsia/, 'parágrafo segue na outra página; sobrescrito vira [1]');
+    assert.match(md, /que considerou\[2\] superada/, 'palavra partida com hífen volta inteira');
+    assert.match(md, /relacionados ao Tema 1\.389, incluindo competência da Justiça do Trabalho, licitude da contratação e ônus da prova\./);
+    assert.match(md, /### 1 A COMPETÊNCIA/, 'título numerado não vira nota');
+    assert.match(md, /## Notas\n\n\[1\] STF, Recurso Extraordinário nº 1532603\/PR[^\n]*\n\n\[2\] STF, Recurso Extraordinário nº 958\.252/);
+    assert.match(A.paraTexto(revista), /\n\nNotas\n\n\[1\] STF/);
+    assert.doesNotMatch(A.paraTexto(revista), /\f/);
+    // A página continua no JSON (citação por página), já limpa; limpar de novo não muda nada.
+    const limpo = A.limparTexto(revista);
+    assert.deepEqual(limpo.paginas.map((p) => p.n), [1, 2, 3]);
+    assert.equal(limpo.paginas[0].blocos.at(-1).continua, true);
+    assert.deepEqual(limpo.paginas[1].blocos.filter((b) => b.t === 'nota').map((b) => b.n), [1, 2]);
+    assert.equal(A.paraMarkdown(A.limparTexto(limpo)), md);
+    // Word, texto e planilha passam iguais.
+    const word = A.textoEmBlocos('Primeiro parágrafo sem ponto\n\nSegundo.');
+    assert.equal(A.limparTexto(word), word);
+});
+
+test('6.56 paginação da lista: 20, 50, 100 ou 200 por página', () => {
+    assert.deepEqual(A.paginaPedida({}, 1251), { pagina: 1, por_pagina: 50, ini: 0 });
+    assert.deepEqual(A.paginaPedida({ pagina: 3, por_pagina: 200 }, 1251), { pagina: 3, por_pagina: 200, ini: 400 });
+    assert.deepEqual(A.paginaPedida({ pagina: 99, por_pagina: 100 }, 1251), { pagina: 13, por_pagina: 100, ini: 1200 }, 'passou do fim: última');
+    assert.deepEqual(A.paginaPedida({ pagina: -2, por_pagina: 500 }, 0), { pagina: 1, por_pagina: 50, ini: 0 }, 'tamanho fora da lista: 50');
+});
+
+test('6.56 PDF de verdade: o extrator e a limpeza juntos', async () => {
+    const { PDFDocument, StandardFonts } = require('pdf-lib');
+    const pdf = await PDFDocument.create();
+    const f = await pdf.embedFont(StandardFonts.TimesRoman);
+    const corpo = [
+        ['A discussão acerca da legalidade da pejotização ganhou contornos', 'mais amplos após o reconhecimento da repercussão geral do Recurso Ex-', 'traordinário com Agravo nº 1532603/PR, sob relatoria do Ministro Gilmar'],
+        ['Mendes¹. A controvérsia surgiu após os desdobramentos do julgamento.'],
+        ['Texto da terceira página, que começa um parágrafo novo.'],
+    ];
+    corpo.forEach((linhas, i) => {
+        const pg = pdf.addPage([595, 842]);
+        const n = 77 + i;
+        pg.drawText(i % 2 ? `${n} .............................. RST Nº 443 – PARTE GERAL – DOUTRINA` : `RST Nº 443 – PARTE GERAL – DOUTRINA .............................. ${n}`, { x: 60, y: 800, size: 9, font: f });
+        let y = 760;
+        for (const l of linhas) {
+            const [a, b] = l.split('¹');
+            pg.drawText(a, { x: 60, y, size: 11, font: f });
+            if (b !== undefined) {
+                const w = f.widthOfTextAtSize(a, 11);
+                pg.drawText('1', { x: 60 + w, y: y + 4, size: 7, font: f });
+                pg.drawText(b, { x: 60 + w + 4, y, size: 11, font: f });
+            }
+            y -= 14;
+        }
+        if (i === 1) pg.drawText('1 STF, Recurso Extraordinário nº 1532603/PR. Rel. Min. Gilmar Mendes.', { x: 60, y: 90, size: 8, font: f });
+        pg.drawText(`RST_443_miolo.indd ${n} 15/04/2026 09:50:20`, { x: 60, y: 45, size: 7, font: f });
+    });
+    const t = await X.extrairTexto(Buffer.from(await pdf.save()), 'application/pdf');
+    assert.equal(A.paraMarkdown(t), 'A discussão acerca da legalidade da pejotização ganhou contornos mais amplos após o reconhecimento da repercussão geral do Recurso Extraordinário com Agravo nº 1532603/PR, sob relatoria do Ministro Gilmar Mendes[1]. A controvérsia surgiu após os desdobramentos do julgamento.\n\nTexto da terceira página, que começa um parágrafo novo.\n\n## Notas\n\n[1] STF, Recurso Extraordinário nº 1532603/PR. Rel. Min. Gilmar Mendes.');
 });
