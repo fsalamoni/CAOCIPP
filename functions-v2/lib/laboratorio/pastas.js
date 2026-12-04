@@ -125,8 +125,8 @@ async function contexto(db, orgId, regraId, r, regraRef) {
 }
 /** Fim do lote: fila da IA e contagem na regra. */
 async function fecharLote(c) {
-    if (c.querIA && c.novos.length)
-        await (0, analise_1.enfileirar)(c.db, c.novos, { uid: String(c.r.atualizado_por_uid || 'pasta'), nome: String(c.r.atualizado_por || 'Laboratório') }, { soVetores: !c.r.analisar, lote: true });
+    if (c.querIA)
+        await (0, analise_1.enfileirarComTarefa)(c.db, c.orgId, c.novos, { uid: String(c.r.atualizado_por_uid || 'pasta'), nome: String(c.r.atualizado_por || 'Laboratório') }, 'pasta', { soVetores: !c.r.analisar, lote: true });
     if (c.gravados.length)
         await c.regraRef.update({ 'situacao.enviados': firestore_1.FieldValue.increment(c.gravados.length), 'situacao.ultimo_envio': firestore_1.FieldValue.serverTimestamp() });
 }

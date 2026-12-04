@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Análises automáticas na barra de tarefas da IA
+- A análise automática dos envios, das fontes internas e das pastas da rede e a reindexação da busca por sentido passam
+  a aparecer na barra de tarefas, com etapas e arquivo por arquivo. Uma tarefa por pessoa, origem e dia.
+
 ### 04/12/2026 — Organizar com IA em passos e andamento ao vivo
 - A janela do Organizar ganhou quatro passos, resumo em cartões que filtram a lista e filtros recolhidos. A análise
   pedida aparece ao vivo dentro da janela e a lista se atualiza sozinha, sem "Propor de novo". Toda tarefa da IA mostra

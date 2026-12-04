@@ -17,7 +17,7 @@ import { gravarOriginal, lerOriginal } from '../secretaria/arquivos';
 import { createHash } from 'crypto';
 import { COL_TRECHOS, apagarTrechosDoDoc, lerVetores } from './vetores';
 import { bloqueioDoOrgao } from './motor';
-import { enfileirar } from './analise';
+import { enfileirarComTarefa } from './analise';
 import { apagarItem } from './fontes';
 import { COL_DISP, motivoAgirParado } from './automacoes';
 import { LIMITES_DRIVE } from '../shared/labDrive';
@@ -114,7 +114,7 @@ type Ctx = Awaited<ReturnType<typeof contexto>>;
 
 /** Fim do lote: fila da IA e contagem na regra. */
 async function fecharLote(c: Ctx) {
-    if (c.querIA && c.novos.length) await enfileirar(c.db, c.novos, { uid: String(c.r.atualizado_por_uid || 'pasta'), nome: String(c.r.atualizado_por || 'Laboratório') }, { soVetores: !c.r.analisar, lote: true });
+    if (c.querIA) await enfileirarComTarefa(c.db, c.orgId, c.novos, { uid: String(c.r.atualizado_por_uid || 'pasta'), nome: String(c.r.atualizado_por || 'Laboratório') }, 'pasta', { soVetores: !c.r.analisar, lote: true });
     if (c.gravados.length) await c.regraRef.update({ 'situacao.enviados': FieldValue.increment(c.gravados.length), 'situacao.ultimo_envio': FieldValue.serverTimestamp() });
 }
 

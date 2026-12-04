@@ -2290,6 +2290,25 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   filtram, filtros recolhidos, análise pedida e concluída dentro da janela, tarefa ampliada, `tarefa_detalhe` só da
   dona), com capturas de tela.
 
+### 6.66 Análises automáticas também na barra de tarefas
+
+- **Pedido (04/12/2026):** o acompanhamento com etapas vale para qualquer ação da IA, não só para a análise pedida.
+- **O que entrou:** as análises que o servidor põe na fila sozinho passam a abrir tarefa (`labTarefas`) com as mesmas
+  etapas, barra, cancelamento e "Ver arquivo por arquivo" da 6.65: análise automática do envio ("Análise dos envios"),
+  fontes internas, pastas da rede e a reindexação da busca por sentido ("Busca por sentido").
+- **Uma tarefa por pessoa, origem e dia** (`enfileirarComTarefa` em `analise.ts`, id `origem_órgão_uid_AAAA-MM-DD`,
+  horário de Brasília): novos documentos no mesmo dia somam no total da mesma tarefa, em vez de uma tarefa por envio.
+  Custa uma leitura e uma escrita por envio ou lote.
+- **De quem é a tarefa:** de quem enviou (envio), de quem pediu (reindexação) ou de quem salvou a regra por último
+  (fonte interna e pasta da rede). Regra sem autor não abre tarefa. Só a dona vê, como nas demais.
+- **Na tela:** a tarefa automática sem movimento há 2 dias sai da barra (`visiveis`); a janela do Organizar mostra só
+  a análise pedida, as automáticas ficam na barra.
+- **Limites:** a análise automática vai pelo lote do provedor quando há (mais barato, até 24 h), então a tarefa pode
+  ficar horas em "no lote do provedor". Documento excluído enquanto espera deixa a tarefa sem fechar (some da barra em
+  2 dias). O assistente, o apoio à decisão e a avaliação seguem com o andamento das próprias telas, fora da barra.
+- **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (envio automático abre a tarefa do dia e o detalhe lista o
+  arquivo), `e2e-laboratorio-pastas.mjs` e `e2e-laboratorio-fontes.mjs`; `src/lib/tarefasIA.test.js`.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

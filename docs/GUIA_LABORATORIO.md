@@ -59,6 +59,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Envie um arquivo, vários ou um ZIP. O original fica intacto; o SIGO gera uma versão de leitura e o texto para busca.
 - Marque "não enviar à IA" no que não deve ir ao provedor. Escolha quem vê cada documento: todos do órgão, unidades ou pessoas.
 - Quem cura revisa a classificação, a ementa e os pontos relevantes que a IA sugeriu, organiza coleções e cuida da lixeira.
+- Toda análise da IA (pedida, do envio automático, das fontes internas ou das pastas da rede) aparece no botão "IA" do rodapé, com as etapas; "Ver arquivo por arquivo" mostra em que etapa cada um está e o motivo de qualquer erro.
 
 ## 5. Para quem cria scripts e automações
 

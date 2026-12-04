@@ -24,6 +24,7 @@ test('6.61 duração e tarefas visíveis', () => {
     const v = visiveis([
         { id: 'velha', total: 1, feitos: 1, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
         { id: 'a', total: 3, feitos: 1, criado_em: agora - 10 * MIN },
+        { id: 'auto-parada', origem: 'envio', total: 3, feitos: 1, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
         { id: 'b', total: 1, feitos: 1, criado_em: agora - 5 * MIN, atualizado_em: agora - 4 * MIN },
     ], agora);
     assert.deepEqual(v.map((t) => t.id), ['b', 'a'], 'a terminada há dias some; mais nova primeiro');

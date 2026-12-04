@@ -18,7 +18,7 @@ import { estimarVetoresBrl, modeloParaVetorizar } from '../shared/labTrechos';
 import { COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
 import { apagarTrechosDoDoc, lerVetores } from './vetores';
 import { bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
-import { enfileirar } from './analise';
+import { enfileirarComTarefa } from './analise';
 import { blocosDoDoc, extrairTexto } from './extrair';
 import { lerOriginal } from '../secretaria/arquivos';
 import { conteudoDoDocumento } from '../secretaria/autos';
@@ -227,7 +227,7 @@ export async function sincronizarRegra(db: Db, regraId: string, ate: number): Pr
         }
     }
     for (const id of existentes.keys()) if (!desejados.has(id)) await apagarItem(db, orgId, id);
-    if (querIA && novos.length) await enfileirar(db, novos, quem, { soVetores: !regra.analisar, lote: true });
+    if (querIA) await enfileirarComTarefa(db, orgId, novos, quem, 'fonte', { soVetores: !regra.analisar, lote: true });
     return fim({ registros, documentos: desejados.size - registros, erro }, terminou);
 }
 

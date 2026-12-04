@@ -229,8 +229,8 @@ async function sincronizarRegra(db, regraId, ate) {
     for (const id of existentes.keys())
         if (!desejados.has(id))
             await apagarItem(db, orgId, id);
-    if (querIA && novos.length)
-        await (0, analise_1.enfileirar)(db, novos, quem, { soVetores: !regra.analisar, lote: true });
+    if (querIA)
+        await (0, analise_1.enfileirarComTarefa)(db, orgId, novos, quem, 'fonte', { soVetores: !regra.analisar, lote: true });
     return fim({ registros, documentos: desejados.size - registros, erro }, terminou);
 }
 /** Regras com sincronização vencida (rotina do acervo). */

@@ -86,6 +86,14 @@ const idImagem = r.criados[0].id;
 assert.equal(r.na_fila, 1);
 let f = await ac('processar_fila');
 assert.equal(f.restantes, 0);
+// 6.66: a análise automática do envio entra na barra de tarefas de quem enviou (uma tarefa por dia, que soma os envios).
+{
+    const ts = (await db.collection('labTarefas').where('origem', '==', 'envio').get()).docs;
+    assert.equal(ts.length, 1);
+    assert.deepEqual([ts[0].data().total, ts[0].data().feitos, ts[0].data().erros], [1, 1, 0]);
+    assert.match(ts[0].data().nome, /^Análise dos envios de \d\d\/\d\d$/);
+    assert.equal((await ac('tarefa_detalhe', { id: ts[0].id })).itens[0].id, idImagem);
+}
 let d = await ac('abrir', { id: idImagem });
 assert.equal(d.analise.ia.situacao, 'concluido');
 assert.equal(d.arquivo.tem_texto, true, 'a leitura da imagem virou texto');

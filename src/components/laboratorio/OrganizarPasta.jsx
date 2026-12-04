@@ -256,7 +256,7 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const { agindo, agir } = useAcoesTarefa();
     // 6.65: a análise pedida aqui (ou uma já em curso neste órgão) aparece ao vivo dentro da janela.
     const analises = useTarefasIA().filter((t) => t.organization_id === organization.id && t.tipo === 'analise');
-    const tarefa = analises.find((t) => t.id === pedida) || analises.find((t) => t.a.faltam > 0) || null;
+    const tarefa = analises.find((t) => t.id === pedida) || analises.find((t) => t.a.faltam > 0 && !t.origem) || null; // 6.66: as automáticas (envio, pasta, fonte) ficam só na barra
 
     const propor = async (silencioso = false) => {
         if (silencioso) setAtualizando(true); else setOcupado(true);
