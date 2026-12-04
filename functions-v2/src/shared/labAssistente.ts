@@ -185,9 +185,57 @@ export function respostaIdentidade(i: Identidade): string {
 /** A9: agentes chamados ao mesmo tempo numa delegação. */
 export const MAX_PARALELO = 3;
 
+// ---------- G1: busca dirigida (várias consultas e filtros da taxonomia do órgão) ----------
+
+export const MAX_CONSULTAS = 3;
+/** Filtros que o orquestrador pode pedir; os da classificação valem só se forem itens da taxonomia do órgão. */
+export interface FiltrosBusca { tipo?: string; area?: string; assunto?: string; natureza?: string; de?: string; ate?: string }
+const CAMPOS_FILTRO: Array<[keyof FiltrosBusca, 'tipos' | 'areas' | 'assuntos' | 'naturezas']> = [['tipo', 'tipos'], ['area', 'areas'], ['assunto', 'assuntos'], ['natureza', 'naturezas']];
+
+/** Ano ("2024") ou data ("2024-05-10") → data ISO; `fim` completa o ano com 31/12. */
+function dataFiltro(v: unknown, fim: boolean): string {
+    const s = String(v ?? '').trim();
+    if (/^\d{4}$/.test(s)) return fim ? `${s}-12-31` : `${s}-01-01`;
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
+/** Filtros como vieram do modelo, só com texto curto e datas válidas (a taxonomia é conferida em `filtrosDaTaxonomia`). */
+export function filtrosBrutos(v: unknown): FiltrosBusca | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const o = v as Record<string, unknown>;
+    const f: FiltrosBusca = {};
+    for (const [k] of CAMPOS_FILTRO) { const x = linha(o[k], 80); if (x) f[k] = x; }
+    const de = dataFiltro(o.de, false); const ate = dataFiltro(o.ate, true);
+    if (de) f.de = de;
+    if (ate) f.ate = ate;
+    return Object.keys(f).length ? f : null;
+}
+
+/** Só os filtros que existem na taxonomia do órgão (sem diferença de acento e maiúsculas), na grafia da taxonomia. */
+export function filtrosDaTaxonomia(f: FiltrosBusca | null | undefined, tax: { tipos: string[]; areas: string[]; assuntos: string[]; naturezas: string[] }): FiltrosBusca | null {
+    if (!f) return null;
+    const r: FiltrosBusca = {};
+    for (const [k, lista] of CAMPOS_FILTRO) {
+        const achado = f[k] ? tax[lista].find((x) => semAcento(x) === semAcento(f[k]!)) : undefined;
+        if (achado) r[k] = achado;
+    }
+    if (f.de) r.de = f.de;
+    if (f.ate) r.ate = f.ate;
+    return Object.keys(r).length ? r : null;
+}
+
+/** "tipo Parecer, de 2023-01-01" para a trilha. */
+export const textoFiltros = (f: FiltrosBusca) => (Object.entries(f) as Array<[string, string]>).map(([k, v]) => `${k} ${v}`).join(', ');
+
+/** Bloco da taxonomia no prompt do orquestrador (até 60 itens por lista). */
+export function blocoTaxonomia(tax: { tipos: string[]; areas: string[]; assuntos: string[]; naturezas: string[] }): string {
+    const l = (x: string[]) => x.slice(0, 60).join('; ');
+    return `FILTROS POSSÍVEIS (use o texto exato; só quando o pedido indicar com clareza): tipo: ${l(tax.tipos)}. area: ${l(tax.areas)}. assunto: ${l(tax.assuntos)}. natureza: ${l(tax.naturezas)}. Período: "de" e "ate" (ano ou AAAA-MM-DD), pela data do documento.`;
+}
+
 export type AcaoOrq =
     | { acao: 'plano'; passos: string[] }
-    | { acao: 'buscar_acervo'; consulta: string; passo?: number }
+    | { acao: 'buscar_acervo'; consulta: string; mais?: string[]; filtros?: FiltrosBusca; passo?: number }
     | { acao: 'ler'; fonte: number; passo?: number }
     | { acao: 'delegar'; agente: string; tarefa: string; passo?: number }
     | { acao: 'delegar_varios'; tarefas: Array<{ agente: string; tarefa: string }>; passo?: number }
@@ -221,8 +269,11 @@ export function lerAcao(t: string): AcaoOrq | null {
             return passos.length ? { acao: 'plano', passos } : null;
         }
         case 'buscar_acervo': {
-            const consulta = linha(o.consulta, 300);
-            return consulta ? { acao: 'buscar_acervo', consulta, ...passo } : null;
+            // G1: até 3 consultas num passo (pedido com várias partes) e filtros da taxonomia (conferidos depois, no turno).
+            const todas = [...new Set([o.consulta, ...(Array.isArray(o.consultas) ? o.consultas : [])].map((x: unknown) => linha(x, 300)).filter(Boolean))].slice(0, MAX_CONSULTAS) as string[];
+            if (!todas.length) return null;
+            const filtros = filtrosBrutos(o.filtros);
+            return { acao: 'buscar_acervo', consulta: todas[0], ...(todas.length > 1 ? { mais: todas.slice(1) } : {}), ...(filtros ? { filtros } : {}), ...passo };
         }
         case 'ler': return Number.isInteger(o.fonte) && o.fonte > 0 ? { acao: 'ler', fonte: o.fonte, ...passo } : null;
         case 'delegar': {
@@ -274,6 +325,8 @@ export function sistemaOrquestrador(a: {
     roteador?: boolean;
     /** E1: pode perguntar à pessoa antes de pesquisar (só no primeiro passo). */
     esclarecer?: boolean;
+    /** G1: bloco da taxonomia do órgão (`blocoTaxonomia`); sem ele, a busca não oferece filtros. */
+    taxonomia?: string;
 }): string {
     const lista = (l: ItemOrq[]) => l.map((x) => `- ${x.id}: ${x.nome} — ${x.descricao}`).join('\n');
     const ler = a.acervo && a.ler !== false;
@@ -281,7 +334,7 @@ export function sistemaOrquestrador(a: {
         `Você é o ORQUESTRADOR do assistente "${a.nome}". Não responde à pessoa: decide o próximo passo para que o redator responda com fontes.`,
         'Responda SEMPRE com um único objeto JSON, sem texto em volta. Ações:',
         '{"acao":"plano","passos":["...","..."]} — só no começo e só em pedidos com várias partes (até 8 passos).',
-        a.acervo ? '{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão.' : 'O acervo está desligado: não há busca.',
+        a.acervo ? `{"acao":"buscar_acervo","consulta":"termos e sentido do que procurar","passo":1} — busca no acervo do órgão. Pedido com partes diferentes: "consultas":["parte 1","parte 2"] (até ${MAX_CONSULTAS}) no lugar de "consulta", tudo num passo só.${a.taxonomia ? ` Para restringir, acrescente "filtros":{"tipo":"...","area":"...","assunto":"...","natureza":"...","de":"2020","ate":"2024"} (só os campos que o pedido indicar; se nada vier com filtro, a busca é refeita sem ele).\n${a.taxonomia}` : ''}` : 'O acervo está desligado: não há busca.',
         ler ? '{"acao":"ler","fonte":N,"passo":2} — lê mais do documento da fonte [N] (páginas em volta do trecho).' : '',
         a.agentes?.length ? `{"acao":"delegar","agente":"id","tarefa":"o que o agente deve fazer"} — chama um agente do órgão; a nota dele vai ao redator. AGENTES DISPONÍVEIS:\n${lista(a.agentes)}` : '',
         (a.agentes?.length || 0) > 1 ? `{"acao":"delegar_varios","tarefas":[{"agente":"id","tarefa":"..."},{"agente":"id","tarefa":"..."}]} — até ${MAX_PARALELO} agentes ao mesmo tempo, quando as tarefas não dependem uma da outra (mais rápido).` : '',
@@ -305,17 +358,25 @@ export const origemDe = (f: { doc_id: string; externa?: boolean }) => (f.externa
 
 export interface FonteTurno { n: number; doc_id: string; titulo: string; pag_ini: number; pag_fim: number; trecho: string; rotulo: string | null; link?: string | null; externa?: boolean }
 
+/** G1: quantas fontes (as mais novas ainda não lidas) levam trecho ao orquestrador a cada passo. */
+export const FONTES_COM_TRECHO = 10;
+
 export function estadoParaOrquestrador(a: {
-    pergunta: string; historico: string; plano: string[]; buscas: Array<{ consulta: string; achou: number }>;
+    pergunta: string; historico: string; plano: string[]; buscas: Array<{ consulta: string; achou: number; filtros?: string }>;
     fontes: FonteTurno[]; lidas: string[]; anexos: Array<{ n: number; nome: string }>; passo: number; total: number;
     notas?: Array<{ de: string; texto: string }>; skills?: string[];
 }): string {
+    // G1 (limpeza de resultados antigos): só as últimas fontes ainda não lidas levam trecho; as demais vão como referência.
+    const comTrecho = new Set(a.fontes.filter((f) => !a.lidas.includes(`[${f.n}]`)).slice(-FONTES_COM_TRECHO).map((f) => f.n));
+    const fonte = (f: FonteTurno) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}${comTrecho.has(f.n)
+        ? `:\n${emDocumento(f.n, origemDe(f), f.trecho.slice(0, f.link ? 2000 : 240))}`
+        : a.lidas.includes(`[${f.n}]`) ? ' — lida' : ' — trecho já visto'}`;
     return [
         a.historico ? `CONVERSA ANTERIOR (resumo):\n${a.historico}` : '',
         `PEDIDO: ${a.pergunta}`,
         `PLANO: ${a.plano.length ? a.plano.map((p, i) => `${i + 1}. ${p}`).join(' | ') : '(nenhum)'}`,
-        `BUSCAS: ${a.buscas.length ? a.buscas.map((b) => `"${b.consulta}" → ${b.achou} fonte(s)`).join('; ') : '(nenhuma)'}`,
-        `FONTES:${a.fontes.length ? `\n${a.fontes.map((f) => `[${f.n}] ${f.titulo}${f.pag_ini ? ` (p. ${f.pag_ini})` : ''}:\n${emDocumento(f.n, origemDe(f), f.trecho.slice(0, f.link ? 2000 : 240))}`).join('\n')}` : ' (nenhuma)'}`,
+        `BUSCAS: ${a.buscas.length ? a.buscas.map((b) => `"${b.consulta}"${b.filtros ? ` [${b.filtros}]` : ''} → ${b.achou} fonte(s)`).join('; ') : '(nenhuma)'}`,
+        `FONTES:${a.fontes.length ? `\n${a.fontes.map(fonte).join('\n')}` : ' (nenhuma)'}`,
         `LEITURAS: ${a.lidas.length ? a.lidas.join(', ') : '(nenhuma)'}`,
         a.anexos.length ? `ANEXOS: ${a.anexos.map((x) => `${x.n}. ${x.nome}`).join('; ')}` : '',
         a.notas ? `NOTAS: ${a.notas.length ? a.notas.map((x) => `${x.de}: ${resumoNota(x.texto)}`).join(' | ') : '(nenhuma)'}` : '',

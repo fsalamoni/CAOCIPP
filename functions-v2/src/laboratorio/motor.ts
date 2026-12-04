@@ -453,7 +453,13 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             const acao = sistema.includes('"acao":"perguntar"') && /PEDIDO: .*ambíguo/i.test(pedido) ? { acao: 'perguntar', pergunta: 'Qual peça você quer?', opcoes: ['Parecer', 'Ofício'] }
                 : prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
                 : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
-                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (/PEDIDO: (.*)/.exec(pedido)?.[1] || '').slice(0, 120), passo: 1 }
+                // G1: "filtro tipo X" no pedido vira filtro (se a taxonomia foi oferecida); "e também Y" vira segunda consulta.
+                : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? (() => {
+                    const p = (/PEDIDO: (.*)/.exec(pedido)?.[1] || '');
+                    const f = /filtro (tipo|area|assunto|natureza) ([^;.]+)/.exec(p);
+                    const [c1, c2] = p.replace(/ ?filtro .*$/, '').split(' e também ');
+                    return { acao: 'buscar_acervo', ...(c2 ? { consultas: [c1.slice(0, 120), c2.slice(0, 120)] } : { consulta: c1.slice(0, 120) }), ...(f && sistema.includes('FILTROS POSSÍVEIS') ? { filtros: { [f[1]]: f[2].trim() } } : {}), passo: 1 };
+                })()
                     : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
                         : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
                         : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: /texto (\S+)/.exec(pedido)?.[1] || '', registro: /registro (\S+)/.exec(pedido)?.[1] || '', documento: /documento (\S+)/.exec(pedido)?.[1] || '' } }

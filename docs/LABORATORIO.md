@@ -47,6 +47,9 @@ com kits prontos, **no ar** (seção 6.28); C2, contrato de saída dos agentes e
 D1, checagem da peça sem IA e skill da peça final no pipeline (seção 6.34); D2, biblioteca do SIGO versão 2 (seção 6.35);
 D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.36).
 
+**Aprimoramentos, rodada 7** (04/12/2026, G1 a G4, orquestração, prompts, agentes e skills): G1, busca dirigida e
+contexto enxuto do orquestrador, **no ar** (seção 6.51).
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -660,7 +663,8 @@ conversa. *Parar* grava o pedido, que o laço confere a cada passo.
    plano aparece na trilha e vai sendo marcado. Ação repetida, JSON inválido duas vezes, teto de custo ou tempo
    acabando encerram a pesquisa e seguem para a redação (a redação final sempre acontece).
 2. **Busca**: a mesma busca híbrida da tela do acervo, **com o acesso de quem pergunta** (`leitorDoAcervo`: acesso por
-   documento, fontes internas conferidas ao vivo no módulo). O que a pessoa não vê no acervo não entra.
+   documento, fontes internas conferidas ao vivo no módulo). O que a pessoa não vê no acervo não entra. Desde a rodada 7
+   (6.51), até 3 consultas por passo e filtros da taxonomia do órgão.
 3. **Leitura**: páginas em volta do trecho achado; acima de 4.000 caracteres, o pesquisador resume.
 4. **Redator**: escreve em Markdown com citações `[N]` e marca "(sem fonte)" o que não veio das fontes. Anexos de
    texto vão inteiros (até 15.000 caracteres cada); imagens PNG/JPEG vão ao redator só se o catálogo indicar leitura de
@@ -1850,6 +1854,30 @@ pasta (6.46).
 - **Teste:** `functions-v2/test/labPastas.test.js` e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs` (desligado por
   padrão, envio pela tela e pela função, outro computador recusado, gravação sem sobrescrever, cópia apagada, item no
   acervo, envio vencido).
+
+### 6.51 Busca dirigida e contexto enxuto do orquestrador (rodada 7, G1)
+
+Do RAG agêntico (o modelo escolhe filtros de metadados e decompõe o pedido) e da limpeza de resultados antigos no laço
+do agente (*context editing*).
+
+- **Várias consultas num passo:** `buscar_acervo` aceita `"consultas":[...]` (até 3, sem repetidas) no lugar de
+  `"consulta"`. Pedido com partes diferentes busca tudo num passo só, sem uma chamada ao orquestrador por parte. As
+  consultas rodam uma depois da outra, cada uma com o limite de fontes do esforço; param no teto de custo ou em *Parar*.
+- **Filtros da taxonomia:** com a busca ligada no perfil, o prompt do orquestrador traz a taxonomia do órgão (*IA do
+  acervo*, até 60 itens por lista) e a ação aceita `"filtros":{"tipo","area","assunto","natureza","de","ate"}`. O
+  servidor só aceita item que exista na taxonomia (sem diferença de acento ou maiúscula; vale a grafia da taxonomia) e
+  datas em ano ou AAAA-MM-DD, pela data do documento (`filtrosBrutos` e `filtrosDaTaxonomia` em
+  `shared/labAssistente.ts`). Os filtros valem só naquela busca (`buscarHibrido(q, filtros)`), sobre a mesma busca
+  híbrida e o mesmo acesso. Se nada vier com o filtro, a busca é refeita sem ele uma vez, e a trilha avisa. A trilha e
+  o estado do orquestrador mostram os filtros usados.
+- **Contexto enxuto:** a cada passo, só as 10 fontes mais novas ainda não lidas levam trecho ao orquestrador
+  (`FONTES_COM_TRECHO`); as lidas e as mais antigas vão como referência (número, título, página). O redator, o crítico e
+  os agentes continuam recebendo todas as fontes inteiras.
+- **Limites:** documento sem classificação (sem analista e sem revisão) não passa em filtro de tipo, área, assunto ou
+  natureza, e sem data não passa no período; a busca sem filtro cobre só quando o filtrado volta vazio. Economia de
+  tokens não medida no SIGO: depende do número de passos e de fontes.
+- **Teste:** `functions-v2/test/labAssistente.test.js` (G1) e o passo da busca dirigida em
+  `scripts/e2e-laboratorio-assistente.mjs`.
 
 ## 7. Piloto
 

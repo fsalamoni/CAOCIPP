@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Assistente: busca dirigida e contexto enxuto (rodada 7, G1)
+- O orquestrador filtra a busca pela taxonomia do órgão (tipo, área, assunto, natureza) e pelo período, só com itens
+  que existem na taxonomia; sem resultado, busca de novo sem o filtro e avisa. Faz até 3 consultas num passo.
+- A cada passo, só as 10 fontes mais novas ainda não lidas levam trecho ao orquestrador; as outras vão como
+  referência, para gastar menos tokens (`docs/LABORATORIO.md`, 6.51).
+
 ### 04/12/2026 — Acervo: "Entrada SIGO", o envio vai para a pasta da rede (etapa 5 de 5)
 - Pasta da rede com *Receber envios pelo SIGO* aparece como destino em *Enviar documentos*: o Conector de PC (1.4.0)
   grava o arquivo na subpasta Entrada SIGO (sem sobrescrever), o SIGO apaga a sua cópia e a leitura da pasta põe o

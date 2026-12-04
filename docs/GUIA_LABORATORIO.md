@@ -46,6 +46,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Se o pedido puder ser entendido de mais de um jeito, o assistente pergunta antes de pesquisar: clique em uma opção ou responda com suas palavras.
 - Uma resposta trouxe um entendimento que vale para outros casos? "Guardar tese" abre o texto para você rever (tire nomes e dados do caso) e o guarda no Acervo, coleção Teses; o assistente passa a citá-lo em pedidos parecidos. Se já houver tese parecida, a tela avisa antes de guardar. Pede a atribuição "Enviar ao acervo".
 - A trilha, à direita, mostra o plano, as buscas, as fontes e o custo. Parar interrompe a resposta.
+- Quer só pareceres, só uma área ou um período? Diga no pedido ("pareceres de saúde de 2023 para cá"): o assistente filtra pela classificação do acervo e, se nada vier, busca sem o filtro e avisa na trilha. Pedidos com várias partes são buscados de uma vez.
 - Abaixo da resposta, a caixa **Conferência das citações** diz se os números, datas, artigos e normas de cada frase estão na fonte citada. Amarela: confira a frase listada na fonte antes de usar.
 - Projetos reúnem instruções, documentos e coleções para um trabalho; "Lembre que…" grava na sua memória pessoal.
 - Em "Sua memória", só os itens da lista valem. Se o assistente notar que algo mudou (ex.: você mudou de Promotoria), ele sugere a troca e mostra o que substitui; aprovada, o antigo vai ao histórico, que você pode apagar de vez.
