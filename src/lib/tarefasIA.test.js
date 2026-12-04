@@ -14,6 +14,9 @@ test('6.61 andamento: porcentagem, tempo restante pelo ritmo e situação', () =
     assert.equal(andamento({ total: 2, feitos: 1, erros: 1, criado_em: agora - MIN }, agora).situacao, 'com_erros');
     assert.equal(andamento({ total: 5, feitos: 1, cancelados: 4, cancelada_em: agora, criado_em: agora - MIN }, agora).situacao, 'cancelada');
     assert.equal(andamento({ total: 5, criado_em: agora - MIN }, agora).restante, null, 'sem ritmo ainda');
+    // 6.62: pausa dita pelo servidor vale enquanto falta documento; terminada a tarefa, não.
+    assert.equal(andamento({ total: 5, feitos: 1, pausa: 'O orçamento acabou.', criado_em: agora - MIN, atualizado_em: agora }, agora).situacao, 'pausada');
+    assert.equal(andamento({ total: 1, feitos: 1, pausa: 'x', criado_em: agora - MIN }, agora).situacao, 'concluida');
 });
 
 test('6.61 duração e tarefas visíveis', () => {

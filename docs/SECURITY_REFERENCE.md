@@ -839,6 +839,9 @@ experiência em vez de falhar visivelmente.
   (`_Descartados SIGO/<caminho de antes>`; recusa destino manual ali) e o conector só move dentro da pasta autorizada e
   não lê essa subpasta. O item vai para a lixeira do acervo e `restaurar` é recusado (só Desfazer traz de volta). As
   regras guardadas (`organizar_regras`) são saneadas no servidor e só quem tem `configure_laboratorio` grava.
+- **Motivo na tarefa (6.62):** `labTarefas.pausa`/`ultimo_erro`/`ultimo_aviso` guardam a mensagem de erro da porta de
+  IA ou do provedor (até 300 caracteres), lida só pela dona da tarefa; não levam texto do documento. O provedor
+  simulado com `falha` só existe no emulador (`FUNCTIONS_EMULATOR`).
 - **Barra de tarefas (6.61):** `labTarefas` guarda só contagens e o nome da tarefa; só a dona lê (regra do Firestore),
   só as Functions gravam; `tarefa_ocultar` e `tarefa_cancelar` conferem dona e órgão; apagadas após 30 dias.
 - **Análise por lista (6.58):** `labAcervo` `estimar`/`enfileirar` com `escopo: 'ids'` exige quem cura o acervo, aceita

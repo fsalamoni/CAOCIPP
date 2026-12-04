@@ -339,8 +339,11 @@ export async function notificarConfiguradores(db: admin.firestore.Firestore, org
  */
 async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
     if (process.env.FUNCTIONS_EMULATOR !== 'true') return undefined;
-    if (!(await db.collection('labTeste').doc('ia_simulada').get()).data()?.ligada) return undefined;
+    const sim = (await db.collection('labTeste').doc('ia_simulada').get()).data();
+    if (!sim?.ligada) return undefined;
     const simular: Buscar = async (url, init) => {
+        // 6.62: `falha` faz o provedor simulado recusar tudo (erro 400), para testar a parada por erro repetido.
+        if (sim.falha) return new Response(JSON.stringify({ error: { message: String(sim.falha) } }), { status: 400 });
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await (init.body.get('file') as Blob).text());

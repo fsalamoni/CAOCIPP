@@ -21,6 +21,7 @@ const gravar = (v) => { try { localStorage.setItem(CHAVE, v ? '1' : '0'); } catc
 const ROTULO = {
     andando: 'Em andamento',
     parada: 'Sem avanço há mais de 15 min',
+    pausada: 'Parada: precisa de ajuste',
     lote: 'No lote do provedor (pode levar até 24 h)',
     concluida: 'Concluída',
     com_erros: 'Concluída com erros',
@@ -51,6 +52,14 @@ function Linha({ t, agindo, agir }) {
                 {ativa && ` · último avanço há ${duracao(a.desde_ultimo)}`}
                 {ativa && a.restante !== null && ` · faltam cerca de ${duracao(a.restante)}`}
             </p>
+            {a.situacao === 'pausada' && (
+                <p data-pausa className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    <strong>Motivo:</strong> {t.pausa} Os arquivos continuam na fila; depois do ajuste a análise volta sozinha em até 5 minutos.
+                </p>
+            )}
+            {a.erros > 0 && t.ultimo_erro && a.situacao !== 'pausada' && (
+                <p data-ultimo-erro className="rounded bg-red-50 px-2 py-1 text-xs text-red-800 dark:bg-red-950 dark:text-red-300"><strong>Último erro:</strong> {t.ultimo_erro}</p>
+            )}
             {a.situacao === 'parada' && <p className="text-xs text-amber-700 dark:text-amber-400">A fila anda a cada 5 minutos. Se continuar parada, confira o orçamento e os modelos em Laboratório › IA do acervo.</p>}
             <div className="flex justify-end gap-1">
                 {ativa && !t.cancelada_em && (
@@ -93,7 +102,7 @@ export default function BarraTarefas() {
     const tarefas = useMemo(() => visiveis(brutas, agora), [brutas, agora]);
     if (!tarefas.length) return null;
     const ativas = tarefas.filter((t) => t.a.faltam > 0);
-    const travadas = ativas.filter((t) => t.a.situacao === 'parada').length;
+    const travadas = ativas.filter((t) => t.a.situacao === 'parada' || t.a.situacao === 'pausada').length;
     const pct = ativas.length ? Math.round(ativas.reduce((s, t) => s + t.a.prontos, 0) / Math.max(1, ativas.reduce((s, t) => s + t.a.total, 0)) * 100) : 100;
     const alternar = () => { setAberta(!aberta); gravar(!aberta); };
     const agir = async (t, acao) => {
