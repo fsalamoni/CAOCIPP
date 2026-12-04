@@ -154,6 +154,11 @@ for (const caminho of ['labConversas/cv1', 'labConversas/cv1/turnos/t1', 'labCon
     assert.equal(await pedir(estranho, 'GET', caminho), 403, `${caminho}: outra pessoa não lê`);
     assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
 }
+// 6.61: tarefa da barra de tarefas da IA. Só a dona lê; ninguém grava pelo navegador.
+await semear('labTarefas/tf1', { uid: criador.uid, organization_id: org, nome: 'x', total: 1, oculta: false });
+assert.equal(await pedir(criador, 'GET', 'labTarefas/tf1'), 200, 'labTarefas: a dona lê');
+assert.equal(await pedir(estranho, 'GET', 'labTarefas/tf1'), 403, 'labTarefas: outra pessoa não lê');
+assert.equal(await pedir(criador, 'PATCH', 'labTarefas/tf1', { fields: { oculta: { booleanValue: true } } }), 403, 'labTarefas: só as Functions gravam');
 // Etapa 15: conversa compartilhada. O colega em leitores lê tudo e não grava; quem não está, não lê.
 await semear('labConversas/cv2', { uid: criador.uid, organization_id: org, titulo: 'y', leitores: [membro.uid] });
 await semear('labConversas/cv2/turnos/t1', { pergunta: 'y' });

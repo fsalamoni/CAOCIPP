@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Barra de tarefas da IA
+- Toda análise pedida aparece numa barra no rodapé, em qualquer página: porcentagem, quantos foram, erros, último
+  avanço, tempo restante e aviso quando para. Minimiza, segue ao trocar de página ou fechar o navegador (roda no
+  servidor), cancela o que está na fila.
+
 ### 04/12/2026 — Laboratório: escolha de modelo com dados completos e tipo indicado
 - Todo campo de escolha de modelo (assistente, agentes, IA do acervo, busca por sentido, Avaliação) abre a mesma tabela
   da aba Modelos: preços, contexto, cache, nota com a origem e custo-benefício, ordenável e com filtro.

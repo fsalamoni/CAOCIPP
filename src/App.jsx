@@ -14,6 +14,7 @@ import ThemeV2Effect from '@/lib/ThemeV2';
 import { ThemeSwitcherProvider } from '@/lib/ThemeSwitcher';
 import TwoFactorGate from '@/lib/TwoFactorGate';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import BarraTarefas from '@/components/laboratorio/BarraTarefas';
 import { Suspense } from 'react';
 
 // Enquanto o pedaço da página chega (primeira vez que é aberta), o menu e o
@@ -87,6 +88,7 @@ function App() {
                   </TermosGate>
                 </TwoFactorGate>
               </Router>
+              <BarraTarefas />
               <Toaster />
               {/* Avisos de `toast` do sonner, usados em todo o app: sem isto, nenhum aparecia. */}
               <Avisos position="top-right" offset={{ top: 72, right: 16 }} mobileOffset={{ top: 64 }} closeButton style={{ pointerEvents: 'auto' }} />

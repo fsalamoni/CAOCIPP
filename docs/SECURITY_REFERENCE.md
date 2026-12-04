@@ -839,6 +839,8 @@ experiência em vez de falhar visivelmente.
   (`_Descartados SIGO/<caminho de antes>`; recusa destino manual ali) e o conector só move dentro da pasta autorizada e
   não lê essa subpasta. O item vai para a lixeira do acervo e `restaurar` é recusado (só Desfazer traz de volta). As
   regras guardadas (`organizar_regras`) são saneadas no servidor e só quem tem `configure_laboratorio` grava.
+- **Barra de tarefas (6.61):** `labTarefas` guarda só contagens e o nome da tarefa; só a dona lê (regra do Firestore),
+  só as Functions gravam; `tarefa_ocultar` e `tarefa_cancelar` conferem dona e órgão; apagadas após 30 dias.
 - **Análise por lista (6.58):** `labAcervo` `estimar`/`enfileirar` com `escopo: 'ids'` exige quem cura o acervo, aceita
   até 500 ids e descarta os de outro órgão, da lixeira, marcados "fora da IA" ou já analisados.
 - **Engenheiro de prompts (6.53):** as evidências que vão ao modelo são só números agregados por item

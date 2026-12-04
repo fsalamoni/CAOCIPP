@@ -485,12 +485,30 @@ const idsIA = (await pa('organizar_propor', { id: R, origem: 'A organizar' })).i
 await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
 const estIA = await ac('estimar', { escopo: 'ids', ids: [...idsIA, 'pasta_de_outro_orgao'] });
 assert.equal(estIA.documentos, idsIA.length - (await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).get()))).filter((x) => x.data().ia?.situacao === 'concluido').length, 'só os ainda sem análise, do próprio órgão');
-assert.equal((await ac('enfileirar', { escopo: 'ids', ids: idsIA })).na_fila, estIA.documentos);
+const pedidoIA = await ac('enfileirar', { escopo: 'ids', ids: idsIA });
+assert.equal(pedidoIA.na_fila, estIA.documentos);
 assert.equal((await db.doc(`labDocs/${idsIA[0]}`).get()).data().ia.lote, undefined, 'o pedido do Organizar vai pela fila comum, não pelo lote do provedor');
+// 6.61: o pedido vira tarefa (barra de tarefas), contada pelo servidor a cada documento que termina.
+const tarefaRef = db.doc(`labTarefas/${pedidoIA.tarefa}`);
+assert.deepEqual((({ total, feitos, erros, oculta, lote, tipo }) => ({ total, feitos, erros, oculta, lote, tipo }))((await tarefaRef.get()).data()),
+    { total: estIA.documentos, feitos: 0, erros: 0, oculta: false, lote: false, tipo: 'analise' });
 await como('leitor@teste.dev');
 await recusa(ac('enfileirar', { escopo: 'ids', ids: idsIA }), /cura o acervo/);
+await recusa(ac('tarefa_ocultar', { id: pedidoIA.tarefa }), /Tarefa não encontrada/);
 await como('admin@teste.dev');
 await ac('processar_fila');
+{
+    const t = (await tarefaRef.get()).data();
+    assert.equal(t.feitos + t.erros, estIA.documentos, 'cada documento que termina soma na tarefa');
+}
+// Cancelar tira da fila o que ainda não começou.
+await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
+const outraTarefa = (await ac('enfileirar', { escopo: 'ids', ids: idsIA.slice(0, 1) })).tarefa;
+assert.deepEqual(await ac('tarefa_cancelar', { id: outraTarefa }), { cancelados: 1 });
+assert.equal((await db.doc(`labDocs/${idsIA[0]}`).get()).data().ia.situacao, 'cancelado');
+assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().cancelados, 1);
+await ac('tarefa_ocultar', { id: outraTarefa });
+assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().oculta, true);
 await pa('organizar_regras', { id: R, regras: {} });
 // Tela: proposta e pedidos.
 {
@@ -511,6 +529,18 @@ await pa('organizar_regras', { id: R, regras: {} });
         assert.match(await page.locator('#organizar-aplicar').innerText(), /mover 2, descartar 1/);
         await page.locator('[data-lote]').first().waitFor();
         await tirar(page, 'organizar');
+        // 6.61: barra de tarefas da IA, por cima de qualquer página; abre, mostra o andamento e minimiza.
+        await page.keyboard.press('Escape');
+        await page.locator('#barra-tarefas-botao').waitFor();
+        assert.match(await page.locator('#barra-tarefas-botao').innerText(), /1 tarefa\(s\) da IA concluída\(s\)/);
+        await page.locator('#barra-tarefas-botao').click();
+        await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).waitFor();
+        assert.match(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).innerText(), /100%/);
+        await tirar(page, 'barra-tarefas');
+        await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo');
+        await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).waitFor();
+        await page.locator('#barra-tarefas-botao').click();
+        assert.equal(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).count(), 0, 'minimizada continua minimizada em outra página');
     } finally { await b.close(); }
 }
 await pa('salvar', { id: R, regra: { ...regra, receber_envios: false } });
