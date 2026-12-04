@@ -13,7 +13,6 @@ const vinculo_1 = require("../shared/vinculo");
 const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("./ia");
 const NM = require("../shared/labNotasModelos");
-const labAvaliacao_1 = require("../shared/labAvaliacao");
 const labApoio_1 = require("../shared/labApoio");
 const motor_1 = require("./motor");
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
@@ -69,8 +68,7 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
     });
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }, rodadasAval] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioDoOrgao)(db, orgId),
-                db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get()]);
+            const [cfg, plat, { motivo }, medidas] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioDoOrgao)(db, orgId), (0, motor_1.medidasDoOrgao)(db, orgId)]);
             const estimar = (cat) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = (_a = plat.autorizacoes) === null || _a === void 0 ? void 0 : _a[orgId];
             const mes = (0, labProvedores_1.mesDe)(new Date());
@@ -81,12 +79,7 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
                 configurados: (0, exports.visaoProvedores)(cfg),
                 catalogo: estimar(cfg.catalogo),
                 // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
-                medidas: NM.notasMedidas(rodadasAval.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => {
-                    var _a;
-                    return ({
-                        redator: d.redator_efetivo || ((_a = d.variante) === null || _a === void 0 ? void 0 : _a.redator) || null, nota_media: (0, labAvaliacao_1.resumoRodada)(d.casos || []).nota_media
-                    });
-                })),
+                medidas,
                 orcamento: cfg.orcamento || null,
                 residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {

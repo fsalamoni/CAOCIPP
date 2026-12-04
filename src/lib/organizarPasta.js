@@ -126,7 +126,7 @@ export function paraAnalisar(linhas, regrasBrutas) {
     return (linhas || []).filter((x) => x.situacao === 'sem_analise' && x.acao !== 'descartar' && !NA_IA.includes(x.ia) && !motivoFiltro(x, f)).slice(0, limite);
 }
 
-/** 6.59: situações da IA de quem já foi pedido e ainda não terminou. */
+/** 6.60: situações da IA de quem já foi pedido e ainda não terminou. */
 export const NA_IA = ['na_fila', 'processando', 'em_lote'];
 
 /** Quantos arquivos sem análise estão na fila, sendo analisados, no lote do provedor ou com erro. */

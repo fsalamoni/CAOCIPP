@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Laboratório: escolha de modelo com dados completos e tipo indicado
+- Todo campo de escolha de modelo (assistente, agentes, IA do acervo, busca por sentido, Avaliação) abre a mesma tabela
+  da aba Modelos: preços, contexto, cache, nota com a origem e custo-benefício, ordenável e com filtro.
+- Cada ponto diz o tipo de modelo indicado para a tarefa (raciocínio forte, boa redação, equilibrado, rápido e barato,
+  contexto longo, visão, embedding), marca em verde os modelos do catálogo desse tipo e avisa quando a escolha foge
+  dele. Nos agentes, o tipo sai do texto do agente (`docs/LABORATORIO.md`, 5.4.2 e 6.59).
+
 ### 04/12/2026 — Fila da IA do acervo mais rápida e sem cortes
 - A rotina de 5 minutos não é mais encerrada no meio (prazo único); os lotes do provedor passam a ser enviados e colhidos.
 - A fila analisa 6 documentos ao mesmo tempo.

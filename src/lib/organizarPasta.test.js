@@ -53,7 +53,7 @@ test('6.58 analisar primeiro: sem análise, no filtro de extensão e palavras, n
     assert.deepEqual(paraAnalisar(linhas, regras).map((x) => x.de), ['a/3.doc', 'a/1.docx'], 'tipo e data não barram quem ainda não tem análise');
 });
 
-test('6.59 quem já está na IA não é pedido de novo e aparece no andamento', () => {
+test('6.60 quem já está na IA não é pedido de novo e aparece no andamento', () => {
     const sem = (de, ia) => item(de, { situacao: 'sem_analise', ia });
     const itens = [sem('a/1.pdf', 'na_fila'), sem('a/2.pdf', 'processando'), sem('a/3.pdf', 'em_lote'), sem('a/4.pdf', 'erro'), sem('a/5.pdf', null)];
     assert.deepEqual(paraAnalisar(classificar(itens), {}).map((x) => x.de), ['a/4.pdf', 'a/5.pdf']);

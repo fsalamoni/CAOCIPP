@@ -13,7 +13,7 @@ import {
     dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paginaPedida, paraMarkdown, paraTexto, podeVer, termosDaBusca, teseLimpa, trechoCom,
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
-import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao } from './motor';
+import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao, modelosParaEscolha } from './motor';
 import { ErroIA } from './ia';
 import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
 import { fontesVisiveis } from './fontes';
@@ -357,7 +357,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
                 vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca },
-                ...(eu.configurar ? { modelos: await modelosDoOrgao(db, orgId) } : {}),
+                ...(eu.configurar ? { modelos: await modelosParaEscolha(db, orgId) } : {}),
                 // Entrada SIGO (6.50): pastas da rede para onde quem envia pode mandar o arquivo em vez de guardá-lo no SIGO.
                 destinos_pasta: (eu.enviar || eu.curador) ? await (require('./pastas') as typeof import('./pastas')).destinosEntrada(db, orgId) : [],
                 eu: uid,
@@ -674,7 +674,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (!ia.leitura && !ia.analise && !vet) throw new InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
             if (p.action === 'enfileirar') {
                 if (!lista.length) return { na_fila: 0 };
-                // 6.59: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
+                // 6.60: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
                 await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' && p.escopo !== 'ids' });
                 return { na_fila: lista.length };
             }

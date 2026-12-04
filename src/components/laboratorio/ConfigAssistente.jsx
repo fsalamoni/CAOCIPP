@@ -10,15 +10,17 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConversa } from '@/services/laboratorioService';
 import PropostaInstrucoes from './PropostaInstrucoes';
+import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
+import { TAREFAS } from '@/lib/labModelos';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CAIXA = 'space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
 const ROTULO = 'block text-sm font-medium text-slate-900 dark:text-white';
 const PAPEIS = [
-    { id: 'orquestrador', nome: 'Orquestrador', texto: 'Entende o pedido, planeja e decide cada passo. Obrigatório. Sugestão: modelo equilibrado.' },
-    { id: 'redator', nome: 'Redator', texto: 'Escreve a resposta com as citações. Obrigatório. Sugestão: equilibrado ou premium.' },
-    { id: 'simples', nome: 'Redator de pedidos simples', texto: 'Liga o roteador: o orquestrador marca cada pedido como simples ou complexo, e os simples (definição, dado pontual) vão a este modelo; o redator principal fica de reserva e reescreve se o crítico reprovar. Vazio, tudo vai ao redator. Sugestão: rápido.' },
-    { id: 'pesquisador', nome: 'Pesquisador do acervo', texto: 'Resume as páginas longas que o orquestrador manda ler. Sem modelo, o texto vai cortado ao redator. Sugestão: rápido.' },
+    { id: 'orquestrador', nome: 'Orquestrador', texto: 'Entende o pedido, planeja e decide cada passo. Obrigatório.' },
+    { id: 'redator', nome: 'Redator', texto: 'Escreve a resposta com as citações. Obrigatório.' },
+    { id: 'simples', nome: 'Redator de pedidos simples', texto: 'Liga o roteador: o orquestrador marca cada pedido como simples ou complexo, e os simples (definição, dado pontual) vão a este modelo; o redator principal fica de reserva e reescreve se o crítico reprovar. Vazio, tudo vai ao redator.' },
+    { id: 'pesquisador', nome: 'Pesquisador do acervo', texto: 'Resume as páginas longas que o orquestrador manda ler. Sem modelo, o texto vai cortado ao redator.' },
     { id: 'critico', nome: 'Crítico', texto: 'Confere fidelidade às fontes nos esforços com crítico. Sem modelo, usa os do orquestrador.' },
 ];
 const ESFORCO_NOME = { rapido: 'Rápido', medio: 'Médio', profundo: 'Profundo', pesquisa: 'Pesquisa profunda' };
@@ -74,7 +76,6 @@ export function ConfigAssistente({ organization }) {
             setProposta({ ...r.gerado, modelo: r.modelo, evidencias: r.evidencias });
         } catch (e) { toast.error(e?.message || 'Não foi possível gerar.'); } finally { setGerando(false); }
     };
-    const opcoes = modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}{m.nivel ? ` (${m.nivel})` : ''}</option>);
 
     return (
         <div className="max-w-4xl space-y-4">
@@ -117,12 +118,11 @@ export function ConfigAssistente({ organization }) {
                     <fieldset key={p.id} className="space-y-1">
                         <legend className="text-sm font-medium text-slate-900 dark:text-white">{p.nome}</legend>
                         <p className="text-xs text-slate-500 dark:text-slate-400">{p.texto}</p>
+                        <TipoIndicado tarefa={TAREFAS[p.id]} />
                         <div className="grid gap-2 md:grid-cols-3">
                             {[0, 1, 2].map((i) => (
-                                <select key={i} id={`asst-${p.id}-${i}`} aria-label={`${p.nome}: ${i ? `reserva ${i}` : 'principal'}`} className={SEL} value={v.modelos[p.id][i]} onChange={(e) => setModelo(p.id, i, e.target.value)}>
-                                    <option value="">{i ? `Reserva ${i}: nenhuma` : 'Principal: nenhum'}</option>
-                                    {opcoes}
-                                </select>
+                                <SeletorModelo key={i} id={`asst-${p.id}-${i}`} rotulo={`${p.nome}, ${i ? `reserva ${i}` : 'principal'}`} modelos={modelos} tarefa={TAREFAS[p.id]}
+                                    valor={v.modelos[p.id][i]} onChange={(x) => setModelo(p.id, i, x)} vazio={i ? `Reserva ${i}: nenhuma` : 'Principal: nenhum'} />
                             ))}
                         </div>
                     </fieldset>

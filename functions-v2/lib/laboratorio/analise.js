@@ -424,7 +424,7 @@ async function processarFila(db, a) {
             q = q.where('organization_id', '==', a.orgId);
         return q;
     };
-    // 6.59: vários documentos ao mesmo tempo (a espera é a resposta do provedor). `pegar` trava cada um numa transação,
+    // 6.60: vários documentos ao mesmo tempo (a espera é a resposta do provedor). `pegar` trava cada um numa transação,
     // então duas rodadas não processam o mesmo documento.
     // ponytail: o orçamento é conferido por chamada; com chamadas em paralelo pode passar um pouco do teto.
     while (Date.now() < a.ate) {
@@ -455,7 +455,7 @@ async function processarFila(db, a) {
 exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, (0, rotinas_1.comRegistro)('laboratorioFilaAcervo', async () => {
     var _a, _b, _c;
     const db = admin.firestore();
-    // 6.59: um prazo só para a rodada inteira (o limite da function é 9 min). Antes, cada etapa tinha o seu prazo
+    // 6.60: um prazo só para a rodada inteira (o limite da function é 9 min). Antes, cada etapa tinha o seu prazo
     // contado de quando começava; somados passavam de 9 min, a function era encerrada no meio da fila e os lotes
     // (que vinham por último) quase nunca eram enviados nem colhidos.
     const inicio = Date.now();

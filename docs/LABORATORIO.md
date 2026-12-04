@@ -353,6 +353,56 @@ Código: `shared/labNotasModelos.ts` (estimada, limpeza da ajustada, medida, cus
 gravadas. **Limites:** a estimada não conhece a qualidade real de um modelo novo pelo nome; meça na Avaliação ou ajuste.
 Com a chave da plataforma, o órgão vê a nota que a plataforma ajustou e não ajusta a sua.
 
+#### 5.4.2 Escolha de modelo com as informações do catálogo e o tipo indicado (04/12/2026)
+
+Em todo lugar onde se escolhe um modelo, o campo mostra o modelo escolhido com a nota, o preço (entrada / saída) e o
+contexto, e abre a **mesma tabela da aba Modelos** (mesmo componente, `TabelaModelos.jsx`): provedor, Usa, Contexto,
+Entrada, Saída, Cache, Nota (com a origem) e Custo-benefício, ordenável por coluna, com filtro e "Comparar para". A
+escolha é por clique na linha ou no círculo; o botão de baixo deixa sem modelo (o texto do vazio de cada campo);
+Cancelar não muda nada. Nada é gravado até **Salvar** na tela de origem.
+
+Cada ponto também diz o **tipo de modelo indicado** para a tarefa, nunca um nome (D2 continua: o SIGO não recomenda
+modelo). Os modelos do catálogo que são do tipo ganham a marca verde "tipo indicado"; "Só os do tipo indicado" filtra; o
+campo avisa "Não é do tipo indicado" quando a escolha foge dele, mas qualquer modelo do catálogo pode ser escolhido.
+
+| Ponto de escolha | Tipo indicado | Por quê |
+|---|---|---|
+| Assistente › Orquestrador | Equilibrado | planeja e decide cada passo, chamado várias vezes por pergunta |
+| Assistente › Redator | Boa redação | escreve a resposta final com as citações |
+| Assistente › Redator de pedidos simples | Rápido e barato | pedidos simples; rapidez e preço valem mais |
+| Assistente › Pesquisador do acervo | Rápido e barato + Contexto longo | lê e resume páginas longas muitas vezes |
+| Assistente › Crítico | Raciocínio forte | confere fidelidade às fontes e aponta lacunas |
+| Agentes e skills › agente (principal e reservas) | deduzido do texto do agente | ver abaixo |
+| IA do acervo › Leitor de imagens | Lê imagem (visão) | transcreve imagem e PDF digitalizado |
+| IA do acervo › Analista | Rápido e barato | classifica e faz a ementa de cada documento, em volume |
+| Busca por sentido › Modelo de busca | Vetores (embedding) | só serve embedding |
+| Busca por sentido › Reordenar | Rápido e barato | roda a cada busca |
+| Avaliação › Redator (para comparar) | Boa redação | o A/B compara redatores |
+
+Critérios (sobre a nota ajustada, senão a estimada, e os dados do catálogo): **Raciocínio forte** = nota de raciocínio
+jurídico 8 ou mais; **Boa redação** = nota de redação 7 ou mais; **Equilibrado** = nota geral 6,5 ou mais e nível
+estimado não premium; **Rápido e barato** = nota de extração 7 ou mais e nível estimado rápido ou custo típico até
+US$ 0,50 por milhão; **Contexto longo** = janela de 128 mil tokens ou mais; **Lê imagem** = capacidade "Imagem";
+**Vetores** = capacidade "Embedding". Com dois tipos, o modelo precisa atender aos dois. A lista abre comparando pela
+nota do primeiro tipo (ex.: Crítico compara por raciocínio jurídico), em ordem de nota.
+
+**Agente:** o tipo sai do nome, da descrição e das instruções do agente, pelo tipo com mais pistas: visão (imagem,
+digitalizado, OCR), raciocínio forte (fundamentar, tese, jurisprudência, analisar, precedente), boa redação (redigir,
+minuta, peça, ofício, parecer), contexto longo (resumir, sintetizar, compilar, íntegra) ou rápido e barato (extrair,
+classificar, triagem, conferir, planilha). Sem pista, equilibrado. Mudar o texto do agente muda a indicação na hora.
+Pipelines não escolhem modelo: cada passo usa os modelos do agente do passo.
+
+A análise preliminar das consultas e o engenheiro de prompts não têm escolha própria: usam os modelos do assistente
+(orquestrador, pesquisador e redator), que já mostram o tipo indicado.
+
+Código: `src/lib/labModelos.js` (nota, custo-benefício, `linhasDeModelos`, `TIPOS_MODELO`, `TAREFAS`,
+`tarefaDoAgente`; teste em `labModelos.test.js`), `TabelaModelos.jsx` (tabela do catálogo, usada também na escolha) e
+`EscolhaModelo.jsx` (`SeletorModelo`, `TipoIndicado`). No servidor, `modelosParaEscolha` (motor.ts) manda às telas de
+configuração o catálogo do órgão com `notas_estimadas`, `nivel_estimado` e `nota_medida` (das 30 rodadas recentes da
+Avaliação, `medidasDoOrgao`); a execução segue com `modelosDoOrgao`, sem essas leituras. **Limites:** o tipo indicado
+usa a nota estimada quando o órgão não ajustou nem mediu, e a dedução do agente é por palavras; ajuste a nota na aba
+Modelos se a marca verde não corresponder ao que o órgão conhece do modelo.
+
 ### 5.5 Orçamento obrigatório (D1) e uso
 
 - Toda chamada passa por `executarIA` (`laboratorio/motor.ts`), que confere: módulo
@@ -2093,7 +2143,17 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   pedido); o corte de 2.000 continua valendo depois do filtro de extensão e tamanho.
 - **Teste:** `src/lib/organizarPasta.test.js` (6.58) e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs`.
 
-### 6.59 Fila da IA do acervo: rodada sem corte, vários por vez e andamento no Organizar
+### 6.59 Escolha de modelo com as informações do catálogo e o tipo indicado
+
+- **Pedido (04/12/2026):** em todo lugar com escolha de modelo, mostrar as informações completas de cada modelo, como
+  na aba Modelos, e indicar o tipo de modelo (não o nome) mais apropriado para a tarefa.
+- **Entrega:** os seletores do assistente (5 papéis, principal e reservas), dos agentes, da IA do acervo (leitor e
+  analista), da busca por sentido (modelo de busca e reordenar) e da Avaliação abrem a tabela do catálogo e mostram o
+  tipo indicado. Regras, critérios e a tabela de tipos por ponto estão em 5.4.2.
+- **Teste:** `src/lib/labModelos.test.js`; `scripts/e2e-laboratorio-assistente.mjs` (tipo indicado nos papéis, lista
+  com marca e custo-benefício, Cancelar não muda) e `scripts/e2e-laboratorio-busca.mjs` (escolha do modelo de busca
+  pela lista).
+### 6.60 Fila da IA do acervo: rodada sem corte, vários por vez e andamento no Organizar
 
 - **Pedido:** "não está fazendo as análises, e quando faz é muito lento".
 - **Causas achadas:** (1) a rotina de 5 em 5 minutos (`laboratorioFilaAcervo`, limite de 9 min) dava a cada etapa um
@@ -2109,7 +2169,7 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   lote do provedor e com erro, e não pede de novo quem já está na IA.
 - **Limites:** com chamadas em paralelo, o orçamento pode passar um pouco do teto (é conferido por chamada); o provedor
   pode limitar chamadas por minuto (a chamada recusada volta para a fila).
-- **Teste:** `src/lib/organizarPasta.test.js` (6.59), `scripts/e2e-laboratorio-pastas.mjs` e
+- **Teste:** `src/lib/organizarPasta.test.js` (6.60), `scripts/e2e-laboratorio-pastas.mjs` e
   `scripts/e2e-laboratorio-acervo.mjs`.
 
 ## 7. Piloto

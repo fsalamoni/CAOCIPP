@@ -10,9 +10,8 @@ import {
 } from '../shared/labProvedores';
 import { ErroIA, listarModelos, testarPelaLista } from './ia';
 import * as NM from '../shared/labNotasModelos';
-import { resumoRodada } from '../shared/labAvaliacao';
 import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
-import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, provedorOuErro, removerChave, salvarChave } from './motor';
+import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, medidasDoOrgao, provedorOuErro, removerChave, salvarChave } from './motor';
 
 /**
  * laboratorioIA — provedores, chaves, catálogo, orçamento e uso de IA do órgão
@@ -102,8 +101,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
 
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }, rodadasAval] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId),
-                db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get()]);
+            const [cfg, plat, { motivo }, medidas] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId), medidasDoOrgao(db, orgId)]);
             const estimar = (cat: Record<string, any[]>) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = plat.autorizacoes?.[orgId];
             const mes = mesDe(new Date());
@@ -114,8 +112,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
                 configurados: visaoProvedores(cfg),
                 catalogo: estimar(cfg.catalogo),
                 // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
-                medidas: NM.notasMedidas(rodadasAval.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => ({
-                    redator: d.redator_efetivo || d.variante?.redator || null, nota_media: resumoRodada(d.casos || []).nota_media }))),
+                medidas,
                 orcamento: cfg.orcamento || null,
                 residencia: cfg.residencia || 'livre',
                 plataforma: aut ? {

@@ -215,7 +215,7 @@ try {
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#ia-analise').waitFor();
-    assert.equal(await page.locator('#ia-analise').inputValue(), 'openai::gpt-4o');
+    assert.equal(await page.locator('#ia-analise').getAttribute('data-valor'), 'openai::gpt-4o');
     assert.match(await page.locator('#tax-tipos').inputValue(), /Ofício\nParecer/);
     await foto(page, 'config');
 
