@@ -34,6 +34,8 @@ export function arquivoWindows({ site, codigo, servidor }) {
     const s = urlLimpa(site);
     const ps = [
         '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072',
+        // Proxy da rede que pede login (erro 407): entra com a conta do Windows já logada.
+        '[Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials',
         "$f = Join-Path $env:TEMP 'sigo-instalar.ps1'",
         `Invoke-WebRequest -UseBasicParsing '${s}/laboratorio/instalar.ps1' -OutFile $f`,
         `& $f -Site '${s}' -Codigo '${codigoLimpo(codigo)}' -Servidor '${urlLimpa(servidor)}'`,
