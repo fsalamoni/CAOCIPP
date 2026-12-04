@@ -324,11 +324,19 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             return [{ id, d }];
         }
         if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo analisa em lote.');
+        const livre = (d: admin.firestore.DocumentData) => !d.sem_ia && (p.escopo !== 'pendentes' || d.ia?.situacao !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes(d.ia?.situacao);
+        if (p.escopo === 'ids') {
+            // 6.58: os arquivos escolhidos no Organizar com IA (filtros e prioridade), até 500 por pedido; só os ainda sem análise.
+            const ids = idsLimpos(p.ids, 500);
+            if (!ids.length) return [];
+            return (await db.getAll(...ids.map((id) => docs.doc(id)))).map((x) => ({ id: x.id, d: x.data() as admin.firestore.DocumentData }))
+                .filter(({ d }) => d && d.organization_id === orgId && !d.excluido && d.ia?.situacao !== 'concluido' && livre(d));
+        }
         let q: admin.firestore.Query = docs.where('organization_id', '==', orgId).where('excluido', '==', false);
         if (p.escopo === 'colecao') q = q.where('colecoes', 'array-contains', idsLimpos([p.colecao])[0] || '-');
         const snap = await q.select('arquivo', 'caracteres', 'inicio', 'ia', 'sem_ia', 'acesso', 'enviado_por_uid').limit(5000).get();
         return snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => !d.sem_ia && (p.escopo !== 'pendentes' || d.ia?.situacao !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes(d.ia?.situacao));
+            .filter(({ d }) => livre(d));
     };
 
     try {

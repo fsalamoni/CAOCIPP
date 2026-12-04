@@ -10,7 +10,12 @@ cada mudança está nas mensagens de commit (`git log`).
   da aba Modelos: preços, contexto, cache, nota com a origem e custo-benefício, ordenável e com filtro.
 - Cada ponto diz o tipo de modelo indicado para a tarefa (raciocínio forte, boa redação, equilibrado, rápido e barato,
   contexto longo, visão, embedding), marca em verde os modelos do catálogo desse tipo e avisa quando a escolha foge
-  dele. Nos agentes, o tipo sai do texto do agente (`docs/LABORATORIO.md`, 5.4.2 e 6.58).
+  dele. Nos agentes, o tipo sai do texto do agente (`docs/LABORATORIO.md`, 5.4.2 e 6.59).
+
+### 04/12/2026 — Organizar com IA: o filtro escolhe o que a IA analisa primeiro
+- Extensão e tamanho filtram já na leitura da pasta, antes do corte de 2.000 arquivos.
+- Botão "Analisar estes com IA": manda para a análise os arquivos sem análise do filtro, na ordem da prioridade, com
+  estimativa de custo antes de confirmar.
 
 ### 04/12/2026 — Organizar com IA: filtros, prioridade e descarte
 - Filtros por tipo, área, assunto, extensão, data, tamanho e palavras; prioridade (recentes, antigos, maiores, menores,

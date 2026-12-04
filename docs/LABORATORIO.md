@@ -2127,7 +2127,23 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `src/lib/organizarPasta.test.js` e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs` (regras guardadas,
   duplicado, descarte sem apagar, lixeira, restaurar recusado, Desfazer e a tela).
 
-### 6.58 Escolha de modelo com as informações do catálogo e o tipo indicado
+### 6.58 Organizar com IA: o filtro escolhe o que a IA analisa primeiro
+
+- **Pedido:** com 1.770 arquivos sem análise, a prioridade não tinha efeito (só ordena o que já foi analisado) e a
+  proposta lia só os primeiros 2.000 arquivos antes de aplicar o filtro de extensão.
+- **Filtro na leitura:** extensão e tamanho valem já ao ler a pasta (antes do corte de 2.000), porque não dependem da
+  análise. A proposta usa as regras da tela (`organizar_propor` com `regras`) ou, sem elas, as guardadas, e devolve
+  `extensoes_origem` (extensões da subpasta toda, com a contagem) para a tela poder trocar o filtro.
+- **Analisar estes com IA:** na própria tela, os arquivos sem análise que entram no filtro de extensão, tamanho e
+  palavras (tipo, área, assunto e data não existem antes da análise), na ordem da prioridade e até o limite do pedido,
+  vão para a fila da IA. Primeiro a tela mostra quantos e a estimativa de custo; depois confirma. Servidor:
+  `labAcervo` `estimar`/`enfileirar` com `escopo: 'ids'` (até 500; só quem cura o acervo; só documentos do órgão, fora
+  da lixeira, sem "fora da IA" e ainda não analisados). Depois da análise, "Propor de novo".
+- **Limites:** a fila da IA não segue a ordem da prioridade dentro do pedido (a prioridade decide quem entra no
+  pedido); o corte de 2.000 continua valendo depois do filtro de extensão e tamanho.
+- **Teste:** `src/lib/organizarPasta.test.js` (6.58) e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs`.
+
+### 6.59 Escolha de modelo com as informações do catálogo e o tipo indicado
 
 - **Pedido (04/12/2026):** em todo lugar com escolha de modelo, mostrar as informações completas de cada modelo, como
   na aba Modelos, e indicar o tipo de modelo (não o nome) mais apropriado para a tarefa.
