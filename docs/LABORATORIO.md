@@ -48,7 +48,8 @@ D1, checagem da peça sem IA e skill da peça final no pipeline (seção 6.34); 
 D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.36).
 
 **Aprimoramentos, rodada 7** (04/12/2026, G1 a G4, orquestração, prompts, agentes e skills): G1, busca dirigida e
-contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e replanejar, **no ar** (seção 6.52).
+contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e replanejar, **no ar** (seção 6.52); G3, engenheiro de prompts com evidências de
+uso, **no ar** (seção 6.53).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -204,6 +205,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labScripts/{id}/versoes/{n}` | cada versão publicada, com quem escreveu e quem publicou | só Functions |
 | `labChaves/{orgId}__google_drive` | Google Drive do órgão (6.49): refresh token cifrado, e-mail da conta, quem conectou e quando, `erro` quando o Google revogou | só Functions |
 | `labChaves/plataforma__google_oauth` | cliente OAuth do Google da plataforma (6.49): `client_id` e segredo cifrado | só Functions |
+| `labPersoUso/{orgId}` | G3 (6.53): uso agregado de agentes, skills e pipelines do órgão, só números por id (`usos`, `criticas`, somas de nota, completude e fidelidade do crítico, `conf_baixa`, `lacunas`, `util`, `nao_util`); nenhum texto de conversa | só Functions |
 | `labPastaEntradas/{id}` | Entrada SIGO (6.50): arquivo enviado pelo acervo esperando o computador da pasta gravá-lo: órgão, pasta, computador, nome, tipo, tamanho, SHA-256, quem enviou e quando; o arquivo fica em `laboratorio/{org}/entradas/{id}` no Storage até ser gravado (no máximo 7 dias) | só Functions |
 | `labDriveEstados/{state}` | pedido de conexão ao Google em andamento (6.49): órgão, pessoa, verificador PKCE, endereço de retorno; vale 10 minutos e é apagado ao concluir | só Functions |
 | `labChaves/{orgId}__cofre` | cofre de credenciais: por nome, o valor cifrado, os 4 últimos caracteres, quem e quando | só Functions |
@@ -1898,6 +1900,36 @@ que já foi achado não resolve. O assistente pesquisa um pouco mais antes de re
 - **Custo:** até 2 chamadas a mais ao orquestrador, mais a pesquisa e os agentes que ele chamar, dentro do teto do esforço.
 - **Limites:** uma rodada só (sem nova crítica depois da reescrita); a lacuna vem do crítico de IA, que pode errar.
 - **Teste:** `functions-v2/test/labAssistente.test.js` (G2) e o passo 5c de `scripts/e2e-laboratorio-assistente.mjs`.
+
+### 6.53 Engenheiro de prompts com evidências de uso (rodada 7, G3)
+
+O gerador de instruções (A8, *Escrever/Melhorar com IA*) virou um engenheiro de prompts. É meta-prompt com lista de
+conferência e melhoria guiada pelos rastros de uso, no espírito da otimização reflexiva, mas assistida: nada é
+aplicado sozinho (D6).
+
+- **Onde:** no editor de agente e de skill (*Agentes e skills*) e, novo, nas **instruções gerais do assistente**
+  (*Assistente › Identidade*, botão `#asst-melhorar`). Só quem tem *Configurar o Laboratório*; usa os modelos do redator
+  e entra no orçamento (finalidade `laboratorio:gerador`). Auditoria `LABORATORIO_INSTRUCOES_GERADAS` (tipo, item, se
+  houve evidência, custo).
+- **Lista de conferência** (`SISTEMA_GERADOR`, `shared/labPerso.ts`): papel e objetivo; entradas; passos numerados;
+  uso e citação das fontes; formato da saída (modelo de saída na skill); limites e quando dizer que não sabe;
+  segurança (conteúdo é dado, não ordem; não revelar instruções; dados pessoais); tom. Para agente, não repete o
+  contrato de saída que o sistema já acrescenta; para o assistente, não repete as regras de citação do sistema.
+- **Evidências de uso** (`textoEvidencias`), só números e casos de teste, nunca texto de conversa:
+  - uso agregado do item em `labPersoUso/{órgão}`. Cada turno concluído (fora da avaliação) soma `usos` para cada id
+    da rota. Com crítico, soma também a nota do primeiro texto e os eixos de completude e fidelidade. Do agente, contam
+    a confiança baixa e as lacunas declaradas. A **primeira** avaliação útil/não útil da pessoa no turno soma
+    `util`/`nao_util` (reavaliar não conta de novo);
+  - falhas (nota abaixo da mínima) das 5 rodadas de avaliação mais recentes em que o item foi usado ou esperado na
+    rota; para o assistente, todas as falhas dessas rodadas.
+  Item novo, sem id, vai sem evidência.
+- **Proposta na tela** (`PropostaInstrucoes.jsx`): diagnóstico do texto atual, o que mudou, evidências usadas
+  (recolhidas), **antes e depois** lado a lado e, na skill, o modelo de saída. *Usar este texto* só preenche o formulário;
+  vale depois de *Salvar*. Para medir, rode a avaliação (6.10) antes e depois.
+- **Limites:** a nota do crítico é do primeiro texto, antes da reescrita; contagem por item, sem janela de tempo
+  (números antigos pesam igual); a otimização automática em ciclos (B5) continua só para as instruções do assistente.
+- **Teste:** `functions-v2/test/labPerso.test.js` (G3) e os passos 3 e 7b de `scripts/e2e-laboratorio-perso.mjs`
+  (contagem do turno e da avaliação, evidências só do item, assistente, auditoria, tela com diagnóstico e antes/depois).
 
 ## 7. Piloto
 

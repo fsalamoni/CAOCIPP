@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Laboratório: engenheiro de prompts com evidências de uso (rodada 7, G3)
+- "Melhorar com IA" confere as instruções contra uma lista de boas práticas, usa os números de uso do item (notas do
+  crítico, confiança baixa, lacunas, avaliações das pessoas) e as falhas nos casos de teste, e mostra diagnóstico, o que
+  mudou e o antes e depois. Vale também para as instruções gerais do assistente. Uso agregado novo em `labPersoUso`
+  (só números) (`docs/LABORATORIO.md`, 6.53).
+
 ### 04/12/2026 — Assistente: verificar e replanejar (rodada 7, G2)
 - Opção nova, desligada por padrão: quando o crítico dá completude abaixo da nota mínima, o orquestrador recebe as
   lacunas (e as declaradas pelos agentes) e faz até 2 passos de pesquisa antes da reescrita, dentro do teto do esforço

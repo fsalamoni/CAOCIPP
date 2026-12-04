@@ -425,7 +425,10 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         // A8: gerador de instruções — devolve instruções simuladas a partir do pedido.
         if (sistema.includes('GERADOR DE INSTRUÇÕES')) {
             const quando = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)?.[1] || '';
-            return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '' }));
+            return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '',
+                // G3: diagnóstico que mostra se as evidências de uso chegaram.
+                diagnostico: [pedido.includes('EVIDÊNCIAS DE USO') ? `Evidências: ${/Usado em (\d+) resposta/.exec(pedido)?.[0] || 'sem uso'}${pedido.includes('Falhas em casos de teste') ? '; falhas de teste' : ''}.` : 'Sem evidências de uso.'],
+                mudancas: ['Passos numerados e limites explícitos.'] }));
         }
         // A8: juiz da avaliação (nota 8; 3 no caso de teste sobre Napoleão) e otimizador de instruções.
         if (sistema.includes('VERIFICADOR de citações')) return responder(JSON.stringify({ frases: [...pedido.matchAll(/^(\d+)\. \(cita.*$/gm)].map((m) => (m[0].includes('45 dias') ? { i: Number(m[1]), apoio: 'parcial', motivo: 'a fonte não fala em prazo' } : { i: Number(m[1]), apoio: 'sim' })) }));

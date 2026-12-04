@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioConversa = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_CONVERSAS = void 0;
+exports.laboratorioConversa = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_PERSO_USO = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
 exports.motivoUso = motivoUso;
@@ -340,6 +340,10 @@ async function executarTurno(db, convId, turnoId, ate) {
         const notas = [];
         /** G2: lacunas declaradas pelos agentes (contrato de saída), levadas à rodada de complemento. */
         const lacunasAgentes = [];
+        /** G3: agentes que saíram com confiança baixa ou lacunas, e a nota do crítico (uso agregado, só números). */
+        const usoBaixas = new Set();
+        const usoLacunas = new Set();
+        let notaCritico = null;
         const skillsEmUso = [];
         let plano = [];
         const buscas = [];
@@ -524,6 +528,10 @@ async function executarTurno(db, convId, turnoId, ate) {
                 }
             }
             lacunasAgentes.push(...nota.lacunas.map((x) => `${ag.nome}: ${x}`));
+            if (nota.confianca === 'baixa')
+                usoBaixas.add(ag.id);
+            if (nota.lacunas.length)
+                usoLacunas.add(ag.id);
             if (nota.confianca)
                 await ev('agente', `Agente ${ag.nome}: confiança ${A.NOME_CONFIANCA[nota.confianca]}${nota.lacunas.length ? `; lacunas: ${nota.lacunas.join('; ').slice(0, 200)}` : ''}.`);
             return texto;
@@ -1108,6 +1116,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- Crítico (B1: com crítico ligado, frases não confirmadas também levam à reescrita)
         if (esf.critico && !(guardado === null || guardado === void 0 ? void 0 : guardado.resposta) && !(await parou())) {
             const nota = A.lerNota(await chamar('critico', A.SISTEMA_CRITICO, [{ role: 'user', content: `${conteudo}\n\nRESPOSTA:\n${resposta}` }], 600, true));
+            notaCritico = nota;
             if (!nota)
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else
@@ -1137,6 +1146,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         if (semantico) {
             await semantico.ref.set(Object.assign(Object.assign({ organization_id: orgId, uid, chave: semantico.chave, pergunta: pergunta.slice(0, 2000), vetor: semantico.vetor, resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))) }, (conferencia ? { conferencia } : {})), { criado_em: firestore_1.FieldValue.serverTimestamp(), expira_em: new Date(Date.now() + A.CACHE_SEMANTICO_MS) })).catch((e) => console.error('laboratorio: cache por sentido', e));
         }
+        if (rota.size && !va)
+            await registrarUsoPerso(db, orgId, [...rota], { nota: notaCritico, baixas: usoBaixas, lacunas: usoLacunas });
         await ev('fim', `Pronto em ${Math.round((Date.now() - inicio) / 1000)} s. Custo do turno: ${brl(custo)}. Fontes citadas: ${usadas.size}.`);
         return await fechar('concluido', Object.assign({ resposta, fontes: fontes.map((f) => (Object.assign(Object.assign({}, f), { usada: usadas.has(f.n) }))), plano }, (conferencia ? { conferencia } : {})));
     }
@@ -1149,6 +1160,17 @@ async function executarTurno(db, convId, turnoId, ate) {
         await ev('erro', msg).catch(() => undefined);
         return fechar('erro', { erro: msg });
     }
+}
+/** G3: uso agregado de agentes, skills e pipelines por órgão (só números; só Functions). */
+exports.COL_PERSO_USO = 'labPersoUso';
+async function registrarUsoPerso(db, orgId, ids, a) {
+    const inc = firestore_1.FieldValue.increment;
+    const itens = Object.fromEntries(ids.map((id) => {
+        var _a, _b, _c, _d;
+        return [id, Object.assign(Object.assign(Object.assign({ usos: inc(1) }, (a.nota ? { criticas: inc(1), nota_soma: inc(a.nota.nota), completude_soma: inc((_b = (_a = a.nota.eixos) === null || _a === void 0 ? void 0 : _a.completude) !== null && _b !== void 0 ? _b : a.nota.nota), fidelidade_soma: inc((_d = (_c = a.nota.eixos) === null || _c === void 0 ? void 0 : _c.fidelidade) !== null && _d !== void 0 ? _d : a.nota.nota) } : {})), (a.baixas.has(id) ? { conf_baixa: inc(1) } : {})), (a.lacunas.has(id) ? { lacunas: inc(1) } : {}))];
+    }));
+    await db.collection(exports.COL_PERSO_USO).doc(orgId).set({ organization_id: orgId, itens, atualizado_em: firestore_1.FieldValue.serverTimestamp() }, { merge: true })
+        .catch((e) => console.error('laboratorio: uso dos itens', e));
 }
 /** A7: respostas guardadas por pessoa (só Functions; o TTL do Firestore apaga depois de `expira_em`). */
 exports.COL_CACHE_RESPOSTAS = 'labCacheRespostas';
@@ -1185,7 +1207,7 @@ async function retomarTurnos(db, ate) {
 }
 // ---------------------------------------------------------------- a função
 exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -1328,13 +1350,30 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             // A8: o gerador escreve (ou melhora) as instruções de um agente ou skill; nada é salvo aqui — quem
             // configura revisa na tela e só vale depois de Salvar. Usa os modelos do redator do assistente.
             if (p.action === 'perso_gerar') {
-                const tipo = p.tipo === 'skill' ? 'skill' : 'agente';
-                if (String(p.descricao || '').trim().length < 10)
-                    throw new P.InvalidoPerso('Descreva em "Quando usar" o que ele deve fazer (ao menos 10 caracteres).');
+                const tipo = p.tipo === 'skill' ? 'skill' : p.tipo === 'assistente' ? 'assistente' : 'agente';
                 const cfgA = await lerConfigAssistente(db, orgId);
+                if (tipo === 'assistente') {
+                    p.nome = cfgA.identidade.nome;
+                    p.descricao = cfgA.identidade.descricao;
+                }
+                else if (String(p.descricao || '').trim().length < 10)
+                    throw new P.InvalidoPerso('Descreva em "Quando usar" o que ele deve fazer (ao menos 10 caracteres).');
                 if (!cfgA.modelos.redator.length)
                     throw new P.InvalidoPerso('Escolha o redator do assistente (aba Assistente): o gerador usa os modelos dele.');
-                const mensagens = [{ role: 'user', content: P.pedidoGerador({ tipo, nome: p.nome, descricao: p.descricao, rascunho: p.rascunho }) }];
+                // G3: evidências de uso — números agregados do item (ou de todos, para o assistente) e falhas das últimas
+                // rodadas de avaliação em que ele foi usado ou esperado. Nenhum texto de conversa.
+                const item = tipo === 'assistente' ? '' : String(p.item || '').slice(0, 64);
+                const [usoSnap, rodSnap] = await Promise.all([
+                    db.collection(exports.COL_PERSO_USO).doc(orgId).get(),
+                    db.collection(avaliacao_1.COL_RODADAS).where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(5).get(),
+                ]);
+                const itensUso = ((_c = usoSnap.data()) === null || _c === void 0 ? void 0 : _c.itens) || {};
+                const uso = item ? itensUso[item] : null;
+                const falhas = rodSnap.docs.flatMap((r) => (r.data().casos || []))
+                    .filter((c) => typeof c.nota === 'number' && c.nota < cfgA.nota_minima && (tipo === 'assistente' || (c.rota_usada || []).includes(item) || (c.rota_esperada || []).includes(item)))
+                    .map((c) => `pergunta "${String(c.pergunta).slice(0, 160)}", nota ${c.nota}: ${(c.problemas || []).join('; ') || 'sem detalhe'}`);
+                const evidencias = P.textoEvidencias(uso, falhas);
+                const mensagens = [{ role: 'user', content: P.pedidoGerador({ tipo, nome: p.nome, descricao: p.descricao, rascunho: p.rascunho, evidencias }) }];
                 for (let i = 0; i < cfgA.modelos.redator.length; i++) {
                     const m = cfgA.modelos.redator[i];
                     try {
@@ -1342,7 +1381,8 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                         const g = P.lerGerado(r.texto, tipo);
                         if (!g)
                             throw new P.InvalidoPerso('O modelo não devolveu as instruções no formato pedido. Tente de novo.');
-                        return { gerado: g, custo_brl: r.custo_brl, modelo: m.modelo };
+                        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_INSTRUCOES_GERADAS', details: { tipo, item: item || null, com_evidencias: !!evidencias, custo_brl: r.custo_brl }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+                        return { gerado: g, custo_brl: r.custo_brl, modelo: m.modelo, evidencias };
                     }
                     catch (e) {
                         if (e instanceof ia_1.ErroIA && e.temporario && i < cfgA.modelos.redator.length - 1)
@@ -1552,10 +1592,10 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             }
             // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
             const [cfgA, uns, ativos, labCfg] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org), db.collection('labConfig').doc(orgId).get()]);
-            const ctxA = { db, orgId, uid, nome, org, restrito: ((_d = (_c = labCfg.data()) === null || _c === void 0 ? void 0 : _c.ferramentas) === null || _d === void 0 ? void 0 : _d.restrito) === true };
+            const ctxA = { db, orgId, uid, nome, org, restrito: ((_e = (_d = labCfg.data()) === null || _d === void 0 ? void 0 : _d.ferramentas) === null || _e === void 0 ? void 0 : _e.restrito) === true };
             const bloqueio = (x) => L.podeComandar(cfgA, x.acao, uid, uns) || (!ativos[x.modulo] ? `${L.NOME_MODULO[x.modulo]} foi desligado no órgão.` : null);
             if (p.action === 'acao_desfazer') {
-                const lista = (((_e = (await tRef.get()).data()) === null || _e === void 0 ? void 0 : _e.propostas) || []);
+                const lista = (((_f = (await tRef.get()).data()) === null || _f === void 0 ? void 0 : _f.propostas) || []);
                 const x = lista.find((y) => quer.has(y.id));
                 if (!x)
                     throw new https_1.HttpsError('not-found', 'Proposta não encontrada.');
@@ -1679,6 +1719,12 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             if (!antes.exists)
                 throw new https_1.HttpsError('not-found', 'Resposta não encontrada.');
             await tRef.update({ avaliacao: { util: p.util === true, motivo: String(p.motivo || '').trim().slice(0, 500), em: firestore_1.FieldValue.serverTimestamp() } });
+            // G3: a primeira avaliação conta para os itens da rota (só o número; a nova avaliação do mesmo turno não conta de novo).
+            const rotaT = Array.isArray(antes.data().rota) ? antes.data().rota : [];
+            if (rotaT.length && !antes.data().avaliacao) {
+                await db.collection(exports.COL_PERSO_USO).doc(orgId).set({ organization_id: orgId, itens: Object.fromEntries(rotaT.map((id) => [id, { [p.util === true ? 'util' : 'nao_util']: firestore_1.FieldValue.increment(1) }])), atualizado_em: firestore_1.FieldValue.serverTimestamp() }, { merge: true })
+                    .catch((e) => console.error('laboratorio: uso dos itens', e));
+            }
             // A11: contagem do mês para o relatório (troca de opinião move de um lado para o outro).
             const velho = antes.data().avaliacao;
             const campo = (u) => (u ? 'uteis' : 'nao_uteis');
