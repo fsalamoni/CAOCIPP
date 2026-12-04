@@ -59,6 +59,8 @@ export interface ConfigAssistente {
     fora_escopo: { termos: string[]; mensagem: string };
     /** E3: CPF, CNPJ, e-mail e telefone viram marcas antes de ir ao provedor e voltam na resposta. */
     pseudonimizar: boolean;
+    /** G2: com o crítico, lacuna de completude leva a uma rodada curta de pesquisa antes da reescrita; desligado por padrão. */
+    replanejar: boolean;
 }
 
 export const MENSAGEM_FORA_ESCOPO = 'Este assunto está fora do que este assistente atende. Posso ajudar com os documentos do acervo e o trabalho do órgão.';
@@ -88,6 +90,7 @@ export const CONFIG_ASSISTENTE_PADRAO: ConfigAssistente = Object.freeze({
     esclarecer: true,
     fora_escopo: { termos: [], mensagem: '' },
     pseudonimizar: false,
+    replanejar: false,
 }) as ConfigAssistente;
 
 const texto = (v: unknown, max: number) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
@@ -140,6 +143,7 @@ export function configAssistente(salvo: any): ConfigAssistente {
             mensagem: texto(s.fora_escopo?.mensagem, 600),
         },
         pseudonimizar: s.pseudonimizar === true,
+        replanejar: s.replanejar === true,
     };
 }
 
@@ -446,6 +450,23 @@ export function textoNota(n: NotaCritico): string {
     const e = n.eixos ? EIXOS_CRITICO.filter((k) => typeof n.eixos![k] === 'number').map((k) => `${NOME_EIXO[k]} ${n.eixos![k]}`).join(', ') : '';
     return `nota ${n.nota}/10${e ? ` (${e})` : ''}`;
 }
+
+// ── G2: verificar e replanejar ───────────────────────────────────────────────
+
+/** Passos da rodada de complemento depois da crítica. */
+export const MAX_COMPLEMENTO = 2;
+
+/** Lacunas de conteúdo apontadas pelo crítico, só quando a completude (ou a nota, sem eixos) ficou abaixo da mínima. */
+export function lacunasDoCritico(n: NotaCritico | null, minima: number): string[] {
+    if (!n) return [];
+    const completude = n.eixos?.completude ?? (n.eixos ? 10 : n.nota);
+    if (completude >= minima) return [];
+    const daCompletude = n.problemas.filter((p) => /^completude\b|faltou|falta|não (trata|aborda|responde|cobre)|incomplet/i.test(p));
+    return daCompletude.length ? daCompletude.slice(0, 4) : n.eixos ? ['a resposta não cobre tudo o que o pedido pede'] : [];
+}
+
+/** Acréscimo ao estado do orquestrador na rodada de complemento. */
+export const blocoLacunas = (lacunas: string[]) => `\n\nREVISÃO: a resposta escrita ficou incompleta. LACUNAS: ${lacunas.map((x) => linha(x, 300)).join(' | ')}\nFaça UMA ação de pesquisa (buscar_acervo, ler ou delegar) que cubra a lacuna, sem repetir busca já feita; se o acervo não tem como cobrir, {"acao":"finalizar"}.`;
 
 // ── A6: compactação de conversas longas ─────────────────────────────────────
 

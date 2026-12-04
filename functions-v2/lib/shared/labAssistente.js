@@ -3,7 +3,7 @@
 // configuração, protocolo do orquestrador, citações e exportação. Sem Firestore
 // aqui, para o teste rodar sem emulador.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NOME_CONFIANCA = exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.SISTEMA_CRITICO = exports.NOME_EIXO = exports.EIXOS_CRITICO = exports.FONTES_COM_TRECHO = exports.origemDe = exports.assinaturaAcao = exports.textoFiltros = exports.MAX_CONSULTAS = exports.MAX_PARALELO = exports.respostaForaEscopo = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.MENSAGEM_FORA_ESCOPO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
+exports.NOME_CONFIANCA = exports.CACHE_SEMANTICO_MS = exports.LIMIAR_SEMANTICO = exports.tituloDaPergunta = exports.resumoDe = exports.SISTEMA_COMPACTAR = exports.JANELA_MAX = exports.JANELA = exports.blocoLacunas = exports.MAX_COMPLEMENTO = exports.SISTEMA_CRITICO = exports.NOME_EIXO = exports.EIXOS_CRITICO = exports.FONTES_COM_TRECHO = exports.origemDe = exports.assinaturaAcao = exports.textoFiltros = exports.MAX_CONSULTAS = exports.MAX_PARALELO = exports.respostaForaEscopo = exports.pronto = exports.CONFIG_ASSISTENTE_PADRAO = exports.MENSAGEM_FORA_ESCOPO = exports.TONS = exports.NOME_ESFORCO = exports.ESFORCOS = exports.NOME_PAPEL = exports.PAPEIS = exports.InvalidoAssistente = void 0;
 exports.configAssistente = configAssistente;
 exports.configAssistenteLimpa = configAssistenteLimpa;
 exports.foraDoEscopo = foraDoEscopo;
@@ -18,6 +18,7 @@ exports.estadoParaOrquestrador = estadoParaOrquestrador;
 exports.sistemaRedator = sistemaRedator;
 exports.lerNota = lerNota;
 exports.textoNota = textoNota;
+exports.lacunasDoCritico = lacunasDoCritico;
 exports.pedidoCompactar = pedidoCompactar;
 exports.lerCompactacao = lerCompactacao;
 exports.blocoFontes = blocoFontes;
@@ -70,6 +71,7 @@ exports.CONFIG_ASSISTENTE_PADRAO = Object.freeze({
     esclarecer: true,
     fora_escopo: { termos: [], mensagem: '' },
     pseudonimizar: false,
+    replanejar: false,
 });
 const texto = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => String(v !== null && v !== void 0 ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -122,6 +124,7 @@ function configAssistente(salvo) {
             mensagem: texto((_d = s.fora_escopo) === null || _d === void 0 ? void 0 : _d.mensagem, 600),
         },
         pseudonimizar: s.pseudonimizar === true,
+        replanejar: s.replanejar === true,
     };
 }
 /** Valida o que o administrador salva: o nome é obrigatório e sem marcação. */
@@ -417,6 +420,23 @@ function textoNota(n) {
     const e = n.eixos ? exports.EIXOS_CRITICO.filter((k) => typeof n.eixos[k] === 'number').map((k) => `${exports.NOME_EIXO[k]} ${n.eixos[k]}`).join(', ') : '';
     return `nota ${n.nota}/10${e ? ` (${e})` : ''}`;
 }
+// ── G2: verificar e replanejar ───────────────────────────────────────────────
+/** Passos da rodada de complemento depois da crítica. */
+exports.MAX_COMPLEMENTO = 2;
+/** Lacunas de conteúdo apontadas pelo crítico, só quando a completude (ou a nota, sem eixos) ficou abaixo da mínima. */
+function lacunasDoCritico(n, minima) {
+    var _a, _b;
+    if (!n)
+        return [];
+    const completude = (_b = (_a = n.eixos) === null || _a === void 0 ? void 0 : _a.completude) !== null && _b !== void 0 ? _b : (n.eixos ? 10 : n.nota);
+    if (completude >= minima)
+        return [];
+    const daCompletude = n.problemas.filter((p) => /^completude\b|faltou|falta|não (trata|aborda|responde|cobre)|incomplet/i.test(p));
+    return daCompletude.length ? daCompletude.slice(0, 4) : n.eixos ? ['a resposta não cobre tudo o que o pedido pede'] : [];
+}
+/** Acréscimo ao estado do orquestrador na rodada de complemento. */
+const blocoLacunas = (lacunas) => `\n\nREVISÃO: a resposta escrita ficou incompleta. LACUNAS: ${lacunas.map((x) => linha(x, 300)).join(' | ')}\nFaça UMA ação de pesquisa (buscar_acervo, ler ou delegar) que cubra a lacuna, sem repetir busca já feita; se o acervo não tem como cobrir, {"acao":"finalizar"}.`;
+exports.blocoLacunas = blocoLacunas;
 // ── A6: compactação de conversas longas ─────────────────────────────────────
 /** Turnos que vão inteiros ao redator depois da compactação, e o máximo antes de compactar de novo. */
 exports.JANELA = 6;

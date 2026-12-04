@@ -40,7 +40,7 @@ export function ConfigAssistente({ organization }) {
         sugestoes: cfg.identidade.sugestoes.join('\n'),
         modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, [0, 1, 2].map((i) => chave((cfg.modelos[p.id] || [])[i]))])),
         esforcos: cfg.esforcos, esforco_padrao: cfg.esforco_padrao, nota_minima: cfg.nota_minima, cache_respostas: !!cfg.cache_respostas, conferencia: cfg.conferencia || 'regras', cache_semantico: cfg.cache_semantico || { ligado: false, limiar: 0.95 },
-        esclarecer: cfg.esclarecer !== false, pseudonimizar: !!cfg.pseudonimizar, fora_termos: (cfg.fora_escopo?.termos || []).join('\n'), fora_mensagem: cfg.fora_escopo?.mensagem || '',
+        esclarecer: cfg.esclarecer !== false, pseudonimizar: !!cfg.pseudonimizar, replanejar: !!cfg.replanejar, fora_termos: (cfg.fora_escopo?.termos || []).join('\n'), fora_mensagem: cfg.fora_escopo?.mensagem || '',
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
     const setModelo = (papel, i, x) => set('modelos', { ...v.modelos, [papel]: v.modelos[papel].map((m, j) => (j === i ? x : m)) });
@@ -54,7 +54,7 @@ export function ConfigAssistente({ organization }) {
                     modelos: Object.fromEntries(PAPEIS.map((p) => [p.id, v.modelos[p.id].map(escolha).filter(Boolean)])),
                     esforcos: Object.fromEntries(Object.entries(v.esforcos).map(([id, x]) => [id, { ...x, iteracoes: Number(x.iteracoes), teto_brl: Number(String(x.teto_brl).replace(',', '.')), fontes: Number(x.fontes), max_tokens: Number(x.max_tokens) }])),
                     esforco_padrao: v.esforco_padrao, nota_minima: Number(v.nota_minima), cache_respostas: !!v.cache_respostas, conferencia: v.conferencia, cache_semantico: { ligado: !!v.cache_semantico?.ligado, limiar: Number(v.cache_semantico?.limiar) },
-                    esclarecer: !!v.esclarecer, pseudonimizar: !!v.pseudonimizar, fora_escopo: { termos: v.fora_termos.split('\n'), mensagem: v.fora_mensagem },
+                    esclarecer: !!v.esclarecer, pseudonimizar: !!v.pseudonimizar, replanejar: !!v.replanejar, fora_escopo: { termos: v.fora_termos.split('\n'), mensagem: v.fora_mensagem },
                 },
             });
             setForm(null);
@@ -138,7 +138,11 @@ export function ConfigAssistente({ organization }) {
                     </label>
                 </div>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
-                    <Checkbox id="asst-cache" className="mt-0.5" checked={!!v.cache_respostas} onCheckedChange={(x) => set('cache_respostas', !!x)} />
+                    <Checkbox id="asst-replanejar" className="mt-0.5" checked={!!v.replanejar} onCheckedChange={(x) => set('replanejar', !!x)} />
+                    <span>Quando o crítico apontar que falta conteúdo, pesquisar mais antes de reescrever<span className="block text-xs text-slate-500 dark:text-slate-400">Desligado por padrão. Vale nos esforços com crítico. Se a nota de completude ficar abaixo da mínima, o orquestrador recebe as lacunas (e as que os agentes declararam) e faz até 2 passos de pesquisa (busca, leitura ou agente) dentro do teto e do tempo do esforço; o que vier entra na reescrita. Custa até 2 chamadas a mais ao orquestrador, além da pesquisa.</span></span>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
+                    <Checkbox id="asst-cache"className="mt-0.5" checked={!!v.cache_respostas} onCheckedChange={(x) => set('cache_respostas', !!x)} />
                     <span>Reaproveitar a resposta de um pedido repetido (até 24 horas)<span className="block text-xs text-slate-500 dark:text-slate-400">Só para a mesma pessoa, com o mesmo pedido, a mesma conversa até ali e as mesmas fontes (lidas de novo, com o acesso de agora). A pesquisa roda; o redator não é chamado. A trilha avisa quando a resposta foi reaproveitada.</span></span>
                 </label>
                 <div className="space-y-2">

@@ -75,6 +75,18 @@ test('G1: busca com várias consultas e filtros da taxonomia; estado enxuto do o
     assert.ok(e.includes('trecho 3') && !e.includes('trecho 2\n'), 'a partir da 3ª (10 mais novas não lidas) vai trecho');
 });
 
+test('G2: lacunas do crítico só com completude abaixo da mínima; opção desligada por padrão', () => {
+    assert.equal(A.configAssistente({}).replanejar, false);
+    assert.equal(A.configAssistente({ replanejar: true }).replanejar, true);
+    const n = { nota: 6, eixos: { fidelidade: 6, completude: 5 }, problemas: ['fidelidade: número errado', 'completude: faltou o prazo', 'Não trata da multa'] };
+    assert.deepEqual(A.lacunasDoCritico(n, 7), ['completude: faltou o prazo', 'Não trata da multa']);
+    assert.deepEqual(A.lacunasDoCritico({ ...n, eixos: { fidelidade: 6, completude: 8 } }, 7), [], 'completude boa: só a reescrita de sempre');
+    assert.deepEqual(A.lacunasDoCritico({ nota: 5, eixos: { completude: 4 }, problemas: ['clareza: confuso'] }, 7), ['a resposta não cobre tudo o que o pedido pede']);
+    assert.deepEqual(A.lacunasDoCritico({ nota: 5, problemas: ['fidelidade: inventou'] }, 7), [], 'sem eixos, só problemas de conteúdo');
+    assert.deepEqual(A.lacunasDoCritico(null, 7), []);
+    assert.match(A.blocoLacunas(['faltou o prazo']), /LACUNAS: faltou o prazo\nFaça UMA ação/);
+});
+
 test('crítico, citações, fontes e exportação', () => {
     assert.deepEqual(A.lerNota('```json\n{"nota":12,"problemas":["a"]}\n```'), { nota: 10, problemas: ['a'] });
     assert.equal(A.lerNota('nota boa'), null);

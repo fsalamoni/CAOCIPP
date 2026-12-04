@@ -338,6 +338,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         const podeBuscar = !!leitor && R.ferramentas.includes('acervo_buscar');
         const podeLer = !!leitor && R.ferramentas.includes('acervo_ler');
         const notas = [];
+        /** G2: lacunas declaradas pelos agentes (contrato de saída), levadas à rodada de complemento. */
+        const lacunasAgentes = [];
         const skillsEmUso = [];
         let plano = [];
         const buscas = [];
@@ -521,6 +523,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                     nota = n2;
                 }
             }
+            lacunasAgentes.push(...nota.lacunas.map((x) => `${ag.nome}: ${x}`));
             if (nota.confianca)
                 await ev('agente', `Agente ${ag.nome}: confiança ${A.NOME_CONFIANCA[nota.confianca]}${nota.lacunas.length ? `; lacunas: ${nota.lacunas.join('; ').slice(0, 200)}` : ''}.`);
             return texto;
@@ -874,6 +877,69 @@ async function executarTurno(db, convId, turnoId, ate) {
         // E1: pergunta de esclarecimento só no primeiro passo, fora de avaliação e de ação automática, e nunca duas vezes
         // seguidas (se o turno anterior já foi uma pergunta do assistente, agora ele responde com o que tem).
         const podeEsclarecer = cfg.esclarecer && !au && !va && !((_l = anteriores[anteriores.length - 1]) === null || _l === void 0 ? void 0 : _l.esclarecimento);
+        /** Ações de pesquisa (busca, leitura, agentes); usadas no laço e na rodada de complemento (G2). false = não é pesquisa. */
+        const pesquisar = async (acao) => {
+            if (acao.acao === 'buscar_acervo') {
+                const filtros = taxonomia ? A.filtrosDaTaxonomia(acao.filtros, taxonomia) : null;
+                for (const c of [acao.consulta, ...(acao.mais || [])]) {
+                    if (custo >= esf.teto_brl || await parou())
+                        break;
+                    await buscar(c, 'Pesquisador do acervo', filtros);
+                }
+                return true;
+            }
+            if (acao.acao === 'delegar') {
+                const ag = R.agentes.find((x) => x.id === acao.agente);
+                if (!ag) {
+                    await ev('aviso', `O agente "${acao.agente}" não está disponível neste perfil.`);
+                    return true;
+                }
+                notas.push({ de: `Agente ${ag.nome}`, texto: await rodarAgente(ag, acao.tarefa, '') });
+                return true;
+            }
+            // A9: subagentes em paralelo — as buscas de cada um rodam antes, em ordem (a numeração das fontes não se
+            // embaralha); as chamadas aos modelos, ao mesmo tempo.
+            if (acao.acao === 'delegar_varios') {
+                const pares = acao.tarefas.map((t) => ({ t, ag: R.agentes.find((x) => x.id === t.agente) }));
+                for (const x of pares.filter((y) => !y.ag))
+                    await ev('aviso', `O agente "${x.t.agente}" não está disponível neste perfil.`);
+                const ok = pares.filter((y) => !!y.ag);
+                if (!ok.length)
+                    return true;
+                await ev('agente', `Em paralelo: ${ok.map((x) => x.ag.nome).join(', ')}.`);
+                for (const x of ok)
+                    if (x.ag.ferramentas.includes('acervo_buscar'))
+                        await buscar(x.t.tarefa.slice(0, 300), `Agente ${x.ag.nome}`);
+                const textos = await Promise.all(ok.map((x) => rodarAgente(x.ag, x.t.tarefa, '', false)));
+                ok.forEach((x, k) => notas.push({ de: `Agente ${x.ag.nome}`, texto: textos[k] }));
+                return true;
+            }
+            if (acao.acao === 'ler') {
+                const f = fontes.find((x) => x.n === acao.fonte);
+                if (!f || !f.doc_id || !leitor || !podeLer || leituras[String(f.n)])
+                    return true;
+                const s = await db.collection(acervoDados_1.COL_DOCS).doc(f.doc_id).get();
+                const d = s.data();
+                if (d && d.organization_id === orgId)
+                    await leitor.conferirFontes([{ id: s.id, d }]);
+                if (!d || d.organization_id !== orgId || d.excluido || !leitor.ve(s.id, d)) {
+                    await ev('aviso', `A fonte [${f.n}] não está mais acessível.`);
+                    return true;
+                }
+                const t = await (0, acervoDados_1.textoGuardado)(d.arquivo).catch(() => null);
+                if (!t)
+                    return true;
+                const base = Math.max(1, f.pag_ini || 1);
+                const texto = t.paginas.filter((p) => p.n >= base - 1 && p.n <= base + 2)
+                    .map((p) => `[p. ${p.n}]\n${p.blocos.map((b) => b.texto).join('\n\n')}`).join('\n\n').slice(0, MAX_LEITURA_CHARS);
+                await ev('leitura', `Lendo [${f.n}] ${f.titulo}${f.pag_ini ? `, páginas em volta da ${f.pag_ini}` : ''}.`);
+                leituras[String(f.n)] = texto.length > 4000 && (cfg.modelos.pesquisador.length > 0)
+                    ? await chamar('pesquisador', 'Você é o PESQUISADOR. Extraia do texto só o que interessa ao pedido, fiel ao original, indicando a página [p. N]. Até 300 palavras.', [{ role: 'user', content: `PEDIDO: ${pergunta}\n\nTEXTO:\n${texto}` }], 900)
+                    : texto;
+                return true;
+            }
+            return false;
+        };
         for (let i = 1; i <= esf.iteracoes; i++) {
             if (await parou()) {
                 await ev('parado', 'Parado por você.');
@@ -923,41 +989,8 @@ async function executarTurno(db, convId, turnoId, ate) {
                 continue;
             }
             await marcarPasso(acao.passo);
-            if (acao.acao === 'buscar_acervo') {
-                const filtros = taxonomia ? A.filtrosDaTaxonomia(acao.filtros, taxonomia) : null;
-                for (const c of [acao.consulta, ...(acao.mais || [])]) {
-                    if (custo >= esf.teto_brl || await parou())
-                        break;
-                    await buscar(c, 'Pesquisador do acervo', filtros);
-                }
+            if (await pesquisar(acao))
                 continue;
-            }
-            if (acao.acao === 'delegar') {
-                const ag = R.agentes.find((x) => x.id === acao.agente);
-                if (!ag) {
-                    await ev('aviso', `O agente "${acao.agente}" não está disponível neste perfil.`);
-                    continue;
-                }
-                notas.push({ de: `Agente ${ag.nome}`, texto: await rodarAgente(ag, acao.tarefa, '') });
-                continue;
-            }
-            // A9: subagentes em paralelo — as buscas de cada um rodam antes, em ordem (a numeração das fontes não se
-            // embaralha); as chamadas aos modelos, ao mesmo tempo.
-            if (acao.acao === 'delegar_varios') {
-                const pares = acao.tarefas.map((t) => ({ t, ag: R.agentes.find((x) => x.id === t.agente) }));
-                for (const x of pares.filter((y) => !y.ag))
-                    await ev('aviso', `O agente "${x.t.agente}" não está disponível neste perfil.`);
-                const ok = pares.filter((y) => !!y.ag);
-                if (!ok.length)
-                    continue;
-                await ev('agente', `Em paralelo: ${ok.map((x) => x.ag.nome).join(', ')}.`);
-                for (const x of ok)
-                    if (x.ag.ferramentas.includes('acervo_buscar'))
-                        await buscar(x.t.tarefa.slice(0, 300), `Agente ${x.ag.nome}`);
-                const textos = await Promise.all(ok.map((x) => rodarAgente(x.ag, x.t.tarefa, '', false)));
-                ok.forEach((x, k) => notas.push({ de: `Agente ${x.ag.nome}`, texto: textos[k] }));
-                continue;
-            }
             if (acao.acao === 'usar_skill') {
                 const sk = R.skills.find((x) => x.id === acao.skill);
                 if (!sk) {
@@ -987,29 +1020,6 @@ async function executarTurno(db, convId, turnoId, ate) {
                 notas.push({ de: `Pipeline ${pl.nome}`, texto: await rodarPipeline(pl, acao.entrada || pergunta) });
                 continue;
             }
-            if (acao.acao === 'ler') {
-                const f = fontes.find((x) => x.n === acao.fonte);
-                if (!f || !f.doc_id || !leitor || !podeLer || leituras[String(f.n)])
-                    continue;
-                const s = await db.collection(acervoDados_1.COL_DOCS).doc(f.doc_id).get();
-                const d = s.data();
-                if (d && d.organization_id === orgId)
-                    await leitor.conferirFontes([{ id: s.id, d }]);
-                if (!d || d.organization_id !== orgId || d.excluido || !leitor.ve(s.id, d)) {
-                    await ev('aviso', `A fonte [${f.n}] não está mais acessível.`);
-                    continue;
-                }
-                const t = await (0, acervoDados_1.textoGuardado)(d.arquivo).catch(() => null);
-                if (!t)
-                    continue;
-                const base = Math.max(1, f.pag_ini || 1);
-                const texto = t.paginas.filter((p) => p.n >= base - 1 && p.n <= base + 2)
-                    .map((p) => `[p. ${p.n}]\n${p.blocos.map((b) => b.texto).join('\n\n')}`).join('\n\n').slice(0, MAX_LEITURA_CHARS);
-                await ev('leitura', `Lendo [${f.n}] ${f.titulo}${f.pag_ini ? `, páginas em volta da ${f.pag_ini}` : ''}.`);
-                leituras[String(f.n)] = texto.length > 4000 && (cfg.modelos.pesquisador.length > 0)
-                    ? await chamar('pesquisador', 'Você é o PESQUISADOR. Extraia do texto só o que interessa ao pedido, fiel ao original, indicando a página [p. N]. Até 300 palavras.', [{ role: 'user', content: `PEDIDO: ${pergunta}\n\nTEXTO:\n${texto}` }], 900)
-                    : texto;
-            }
         }
         // ---- Redator
         if (await parou()) {
@@ -1021,7 +1031,39 @@ async function executarTurno(db, convId, turnoId, ate) {
             await tRef.update({ plano });
         }
         await ev('redacao', fontes.length ? `Redator escrevendo com ${fontes.length} fonte(s).` : 'Redator escrevendo (sem fontes do acervo).');
-        const conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}`;
+        let conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}`;
+        /** G2: rodada de complemento (até MAX_COMPLEMENTO ações de pesquisa), dentro do teto e do tempo; true se trouxe algo. */
+        const complementar = async (lacunas) => {
+            const tamanho = () => fontes.length + notas.length + Object.keys(leituras).length;
+            const antes = tamanho();
+            await ev('replanejar', `A revisão apontou lacunas: ${lacunas.join('; ').slice(0, 400)}. Pesquisa curta de complemento (até ${A.MAX_COMPLEMENTO} passos).`);
+            for (let k = 1; k <= A.MAX_COMPLEMENTO; k++) {
+                if (custo >= esf.teto_brl) {
+                    await ev('aviso', 'Teto de custo do esforço atingido: o complemento parou.');
+                    break;
+                }
+                if (Date.now() > ate - 150000 || await parou())
+                    break;
+                const estado = A.estadoParaOrquestrador({
+                    pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes,
+                    lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: k, total: A.MAX_COMPLEMENTO,
+                    notas,
+                }) + A.blocoLacunas(lacunas);
+                const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
+                const acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
+                if (!acao || acao.acao === 'finalizar')
+                    break;
+                const ass = A.assinaturaAcao(acao);
+                if (feitas.has(ass))
+                    break;
+                feitas.add(ass);
+                if (!(await pesquisar(acao)))
+                    break;
+            }
+            const novos = tamanho() - antes;
+            await ev('replanejar', novos ? `O complemento trouxe ${novos} item(ns) novo(s) (fontes, leituras ou notas); a resposta será reescrita com eles.` : 'O complemento não trouxe nada novo.');
+            return novos > 0;
+        };
         const pedidoFinal = (texto) => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
         const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill),
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
@@ -1070,8 +1112,13 @@ async function executarTurno(db, convId, turnoId, ate) {
                 await ev('aviso', 'O crítico não deu uma nota legível; mantive a resposta.');
             else
                 await ev('critica', `Crítico: ${A.textoNota(nota)}${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
-            const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : []), ...motivosChecagem(checagem)];
-            if ((nota && nota.nota < cfg.nota_minima) || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) || (checagem === null || checagem === void 0 ? void 0 : checagem.falhas.length)) {
+            // G2: lacuna de completude → rodada curta de pesquisa; o que vier entra nas fontes da reescrita.
+            const lacunas = cfg.replanejar ? A.lacunasDoCritico(nota, cfg.nota_minima) : [];
+            const complementou = lacunas.length ? await complementar([...lacunas, ...lacunasAgentes.slice(0, 3)]) : false;
+            if (complementou)
+                conteudo = `PEDIDO: ${perguntaComTela}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}`;
+            const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...(complementou ? ['use as fontes e notas novas para cobrir o que faltava'] : []), ...((conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) ? [`citações a conferir: ${CF.pedidoCorrecao(conferencia)}`] : []), ...motivosChecagem(checagem)];
+            if ((nota && nota.nota < cfg.nota_minima) || complementou || (conferencia === null || conferencia === void 0 ? void 0 : conferencia.problemas.length) || (checagem === null || checagem === void 0 ? void 0 : checagem.falhas.length)) {
                 const nova = (await chamar('redator', sistemaRedator, [...historicoMsgs, pedidoFinal(`${conteudo}\n\nRASCUNHO ANTERIOR:\n${resposta}\n\nREESCREVA corrigindo: ${motivos.join('; ') || 'fidelidade às fontes e completude'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".`)], esf.max_tokens)).trim();
                 if (nova) {
                     resposta = nova;
