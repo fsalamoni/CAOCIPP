@@ -21,7 +21,9 @@ export function andamento(t, agora = Date.now()) {
     // Ritmo pelos que a IA terminou (cancelados não contam).
     const ritmo = feitos + erros > 0 ? decorrido / (feitos + erros) : null;
     const situacao = faltam === 0 ? (erros ? 'com_erros' : t.cancelada_em ? 'cancelada' : 'concluida')
-        : agora - ultimo > PARADA_MS ? (t.lote ? 'lote' : 'parada') : 'andando';
+        // 6.62: o servidor parou a fila e disse por quê (orçamento, chave, modelo, ou o mesmo erro repetido).
+        : t.pausa ? 'pausada'
+            : agora - ultimo > PARADA_MS ? (t.lote ? 'lote' : 'parada') : 'andando';
     return {
         total, feitos, erros, cancelados, prontos, faltam,
         pct: total ? Math.round((prontos / total) * 100) : 100,

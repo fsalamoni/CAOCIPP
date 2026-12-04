@@ -2197,6 +2197,28 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `src/lib/tarefasIA.test.js`, `scripts/test-rules.mjs` (labTarefas) e o passo 13 de
   `scripts/e2e-laboratorio-pastas.mjs` (contagem, cancelar, ocultar, barra aberta e minimizada entre páginas).
 
+### 6.62 Fila que para e diz o motivo
+
+- **Pedido:** "a análise e a reanálise estão vindo sempre com erro" (37 de 37 numa tarefa). A fila marcava cada
+  documento com erro, um por um, e o motivo só aparecia abrindo o documento.
+- **Recusa do órgão não é erro do documento.** Quando a porta de IA recusa por motivo que vale para todos (módulo
+  bloqueado, chave, modelo fora do catálogo, orçamento do órgão ou limite diário/mensal da pessoa: `Recusa` em
+  `motor.ts`), o documento volta para a fila sem gastar tentativa (`ia.motivo` guarda o texto) e a fila daquele órgão
+  para nesta rodada. A recusa de residência (`RecusaResidencia`) é do documento restrito e continua como erro.
+- **Erro repetido para a fila.** O mesmo erro em 3 documentos seguidos, sem nenhum acerto (`ERROS_SEGUIDOS`), para a
+  fila do órgão na rodada; os demais ficam na fila. A rodada começa com um documento por vez e só abre os 6 em
+  paralelo depois do primeiro acerto; uma falha passageira (limite de requisições do provedor) fecha o paralelo de
+  novo. `processarFila` faz uma passada só pela fila (cursor pelo id): o que voltou para a fila fica para a próxima.
+- **Motivo à vista.** A tarefa (`labTarefas`) ganha `pausa` (motivo da parada; some no primeiro documento concluído),
+  `ultimo_erro` e `ultimo_aviso`. A barra "Tarefas da IA" mostra "Parada: precisa de ajuste" com o motivo, e "Último
+  erro" nas tarefas com erro. `processar_fila` devolve `pausa`, que a tela do acervo mostra como aviso.
+- **Retomada:** nada a refazer. Corrigido o motivo (orçamento, chave, modelo), a rotina de 5 minutos retoma a fila.
+- **Limites:** enquanto o motivo durar, cada rodada (5 min) tenta de novo: na recusa, um documento sem custo; no erro
+  repetido, até 3 documentos viram erro por rodada (com o paralelo já aberto podem ser alguns a mais). Documentos
+  marcados com erro precisam de novo pedido de análise.
+- **Teste:** `src/lib/tarefasIA.test.js` (situação `pausada`) e `scripts/e2e-laboratorio-pastas.mjs` (orçamento
+  esgotado pausa sem erro e retoma; provedor simulado com `falha` para na terceira repetição).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

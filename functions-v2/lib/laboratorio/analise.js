@@ -90,11 +90,20 @@ async function doCatalogo(db, orgId, e) {
  * soma em feitos ou erros; null só marca que houve movimento (tentativa que volta para a fila).
  */
 exports.COL_TAREFAS = 'labTarefas';
-async function contarNaTarefa(db, tarefaId, ok) {
+async function contarNaTarefa(db, tarefaId, ok, motivo = '') {
     if (typeof tarefaId !== 'string' || !tarefaId)
         return;
-    const campo = ok === null ? {} : ok ? { feitos: firestore_1.FieldValue.increment(1) } : { erros: firestore_1.FieldValue.increment(1) };
+    // 6.62: o motivo do último erro (ou da última volta à fila) fica na tarefa, para a barra mostrar; quem conclui limpa a pausa.
+    const campo = ok === null ? (motivo ? { ultimo_aviso: motivo.slice(0, 300) } : {})
+        : ok ? { feitos: firestore_1.FieldValue.increment(1), pausa: firestore_1.FieldValue.delete() }
+            : Object.assign({ erros: firestore_1.FieldValue.increment(1) }, (motivo ? { ultimo_erro: motivo.slice(0, 300) } : {}));
     await db.collection(exports.COL_TAREFAS).doc(tarefaId).update(Object.assign(Object.assign({}, campo), { atualizado_em: firestore_1.FieldValue.serverTimestamp() })).catch(() => { });
+}
+/** A fila do órgão parou por uma recusa que vale para todos (orçamento, chave, catálogo, módulo): a barra mostra o motivo. */
+async function pausarTarefa(db, tarefaId, motivo) {
+    if (typeof tarefaId !== 'string' || !tarefaId)
+        return;
+    await db.collection(exports.COL_TAREFAS).doc(tarefaId).update({ pausa: motivo.slice(0, 300), pausa_em: firestore_1.FieldValue.serverTimestamp() }).catch(() => { });
 }
 /** Pega o documento para processar, se ninguém pegou (ou se quem pegou sumiu há mais de 15 min). */
 async function pegar(db, id) {
@@ -115,7 +124,7 @@ async function pegar(db, id) {
 }
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     const d = await pegar(db, id);
     if (!d)
         return false;
@@ -126,14 +135,15 @@ async function processarDoc(db, id) {
     const fim = async (situacao, extra = {}) => {
         var _a, _b;
         await ref.update(Object.assign({ 'ia.situacao': situacao, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'ia.desde': firestore_1.FieldValue.delete() }, extra));
+        const motivo = String(extra['ia.erro'] || extra['ia.motivo'] || '');
         if (situacao !== 'na_fila' && situacao !== 'em_lote')
-            await contarNaTarefa(db, (_a = d.ia) === null || _a === void 0 ? void 0 : _a.tarefa_id, situacao !== 'erro');
+            await contarNaTarefa(db, (_a = d.ia) === null || _a === void 0 ? void 0 : _a.tarefa_id, situacao !== 'erro', motivo);
         else if (situacao === 'na_fila')
-            await contarNaTarefa(db, (_b = d.ia) === null || _b === void 0 ? void 0 : _b.tarefa_id, null);
+            await contarNaTarefa(db, (_b = d.ia) === null || _b === void 0 ? void 0 : _b.tarefa_id, null, motivo);
     };
     if (d.sem_ia) {
         await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' });
-        return true;
+        return { fim: 'ok', orgId };
     }
     // B3: documento restrito é sensível para a regra de tratamento no Brasil do órgão.
     const sensivel = ((_b = d.acesso) === null || _b === void 0 ? void 0 : _b.modo) === 'restrito';
@@ -143,7 +153,7 @@ async function processarDoc(db, id) {
     const vet = (0, labTrechos_1.modeloParaVetorizar)(cfgV);
     if (!cfg.leitura && !cfg.analise && !vet) {
         await fim('nao_configurado', { 'ia.motivo': 'O órgão não escolheu modelos para a IA do acervo.' });
-        return true;
+        return { fim: 'ok', orgId };
     }
     const passos = {};
     let custo = 0;
@@ -221,18 +231,27 @@ async function processarDoc(db, id) {
         const passosFinais = soVetores ? Object.assign(Object.assign({}, (d.ia.passos || {})), { vetores: passos.vetores }) : passos;
         if (emLote) {
             await fim('em_lote', Object.assign(Object.assign({}, campos), { 'ia.lote_id': null, 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': null }));
-            return true;
+            return { fim: 'ok', orgId };
         }
         await fim(feito ? 'concluido' : 'nao_configurado', Object.assign(Object.assign({}, campos), { 'ia.so_vetores': firestore_1.FieldValue.delete(), 'ia.passos': passosFinais, 'ia.custo_brl': custo, 'ia.erro': null, 'ia.motivo': feito ? null : 'Nada a fazer com os modelos configurados.' }));
     }
     catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+        // 6.62: recusa da porta de IA (módulo, chave, catálogo, orçamento) vale para todos os documentos do órgão, não
+        // para este: o documento volta para a fila sem gastar tentativa e a fila do órgão pausa nesta rodada, em vez
+        // de marcar todos com erro. A recusa de residência é do documento (restrito) e segue como erro.
+        if (e instanceof motor_1.Recusa && !(e instanceof motor_1.RecusaResidencia)) {
+            await ref.update({ 'ia.situacao': 'na_fila', 'ia.desde': firestore_1.FieldValue.delete(), 'ia.tentativas': Math.max(0, d.ia.tentativas - 1), 'ia.motivo': msg, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp() });
+            await pausarTarefa(db, (_c = d.ia) === null || _c === void 0 ? void 0 : _c.tarefa_id, msg);
+            return { fim: 'pausa', orgId, msg, tarefa: (_d = d.ia) === null || _d === void 0 ? void 0 : _d.tarefa_id };
+        }
         const temporario = e instanceof ia_1.ErroIA && e.temporario && d.ia.tentativas < MAX_TENTATIVAS;
         if (!(e instanceof motor_1.Recusa) && !(e instanceof ia_1.ErroIA))
             console.error('laboratorio: análise do acervo falhou', id, e);
-        await fim(temporario ? 'na_fila' : 'erro', Object.assign(Object.assign({}, (temporario ? {} : { 'ia.so_vetores': firestore_1.FieldValue.delete() })), { 'ia.erro': msg.slice(0, 500), 'ia.custo_brl': custo }));
+        await fim(temporario ? 'na_fila' : 'erro', Object.assign(Object.assign({}, (temporario ? {} : { 'ia.so_vetores': firestore_1.FieldValue.delete() })), { 'ia.erro': msg, 'ia.custo_brl': custo }));
+        return { fim: temporario ? 'fila' : 'erro', orgId, msg, tarefa: (_e = d.ia) === null || _e === void 0 ? void 0 : _e.tarefa_id };
     }
-    return true;
+    return { fim: 'ok', orgId };
 }
 /** Pedido da análise de um documento (o mesmo na chamada direta e no lote). */
 async function pedidoDoDoc(db, orgId, d, plano, taxonomia, pontos, escolha) {
@@ -438,41 +457,82 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
 }
 /** Documentos analisados ao mesmo tempo pela fila. */
 const PARALELO = 6;
-/** Processa a fila (de um órgão ou de todos) até o prazo. */
+/** 6.62: tantos erros iguais em seguida, sem nenhum acerto, e a fila do órgão para nesta rodada. */
+const ERROS_SEGUIDOS = 3;
+/**
+ * Processa a fila (de um órgão ou de todos) até o prazo, numa passada só pela fila.
+ * 6.62: a fila de um órgão para na rodada quando a porta de IA recusa (orçamento, chave, catálogo, módulo) ou quando
+ * o mesmo erro se repete ERROS_SEGUIDOS vezes sem nenhum acerto; o motivo vai para a tarefa e para quem chamou.
+ */
 async function processarFila(db, a) {
     let processados = 0;
+    let pausa = '';
+    const pausados = new Set();
+    const seguidos = new Map();
+    // Começa com um documento por vez; só abre o paralelo depois do primeiro acerto, e fecha de novo numa falha passageira
+    // (limite de requisições do provedor). ponytail: o "aquecido" é da rodada, não de cada órgão.
+    let aquecido = false;
     const base = () => {
         let q = db.collection(acervoDados_1.COL_DOCS).where('ia.situacao', '==', 'na_fila');
         if (a.orgId)
             q = q.where('organization_id', '==', a.orgId);
         return q;
     };
-    // 6.60: vários documentos ao mesmo tempo (a espera é a resposta do provedor). `pegar` trava cada um numa transação,
-    // então duas rodadas não processam o mesmo documento.
+    const um = async (id, org) => {
+        if (pausados.has(org))
+            return;
+        const r = await processarDoc(db, id).catch((e) => { console.error('laboratorio: fila do acervo', id, e); return false; });
+        if (!r)
+            return;
+        if (r.fim === 'pausa') {
+            pausados.add(org);
+            pausa = r.msg || '';
+            return;
+        }
+        processados++;
+        if (r.fim === 'ok') {
+            aquecido = true;
+            seguidos.delete(org);
+            return;
+        }
+        if (r.fim === 'fila') {
+            aquecido = false;
+            return;
+        }
+        const s = seguidos.get(org);
+        const n = s && s.msg === r.msg ? s.n + 1 : 1;
+        seguidos.set(org, { msg: r.msg || '', n });
+        if (n >= ERROS_SEGUIDOS && !pausados.has(org)) {
+            pausados.add(org);
+            pausa = `A análise parou: o mesmo erro se repetiu em ${n} documentos seguidos. ${r.msg || ''}`.slice(0, 300);
+            await pausarTarefa(db, r.tarefa, pausa);
+        }
+    };
+    // `pegar` trava cada documento numa transação, então duas rodadas não processam o mesmo documento. A passada anda
+    // para a frente pelo id: o que volta para a fila (falha passageira, pausa) fica para a próxima rodada.
     // ponytail: o orçamento é conferido por chamada; com chamadas em paralelo pode passar um pouco do teto.
-    while (Date.now() < a.ate) {
-        const ids = (await base().select().limit(PARALELO * 3).get()).docs.map((x) => x.id);
-        if (!ids.length)
+    let cursor = null;
+    while (Date.now() < a.ate && !(a.orgId && pausados.has(a.orgId))) {
+        let q = base().orderBy(firestore_1.FieldPath.documentId()).select('organization_id').limit(PARALELO * 3);
+        if (cursor)
+            q = q.startAfter(cursor);
+        const pagina = (await q.get()).docs;
+        if (!pagina.length)
             break;
-        let algum = false;
+        cursor = pagina[pagina.length - 1];
         let i = 0;
+        const proximo = async () => { const x = pagina[i++]; await um(x.id, String(x.get('organization_id'))); };
+        while (!aquecido && i < pagina.length && Date.now() < a.ate)
+            await proximo();
         await Promise.all(Array.from({ length: PARALELO }, async () => {
-            while (i < ids.length && Date.now() < a.ate) {
-                const id = ids[i++];
-                const ok = await processarDoc(db, id).catch((e) => { console.error('laboratorio: fila do acervo', id, e); return false; });
-                if (ok) {
-                    processados++;
-                    algum = true;
-                }
-            }
+            while (i < pagina.length && Date.now() < a.ate)
+                await proximo();
         }));
-        if (!algum)
-            break;
     }
     const restantes = (await base().count().get()).data().count;
     if (a.orgId && !restantes)
         await (0, vetores_1.concluirTroca)(db, a.orgId);
-    return { processados, restantes };
+    return { processados, restantes, pausa };
 }
 /** O que ficou para trás: fila e análises largadas por uma tela fechada ou uma function interrompida. */
 exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, (0, rotinas_1.comRegistro)('laboratorioFilaAcervo', async () => {

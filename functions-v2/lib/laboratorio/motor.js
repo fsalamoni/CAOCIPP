@@ -308,13 +308,16 @@ async function notificarConfiguradores(db, orgId, subtype, titulo, mensagem, ond
  * análise em JSON com o primeiro item de cada lista da taxonomia para texto.
  */
 async function provedorSimulado(db) {
-    var _a;
     if (process.env.FUNCTIONS_EMULATOR !== 'true')
         return undefined;
-    if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
+    const sim = (await db.collection('labTeste').doc('ia_simulada').get()).data();
+    if (!(sim === null || sim === void 0 ? void 0 : sim.ligada))
         return undefined;
     const simular = async (url, init) => {
         var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u;
+        // 6.62: `falha` faz o provedor simulado recusar tudo (erro 400), para testar a parada por erro repetido.
+        if (sim.falha)
+            return new Response(JSON.stringify({ error: { message: String(sim.falha) } }), { status: 400 });
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await init.body.get('file').text());

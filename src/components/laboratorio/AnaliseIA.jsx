@@ -49,6 +49,7 @@ export function useProcessarFila(orgId, aoMudar) {
                 const r = await labAcervo(orgId, 'processar_fila');
                 setRestantes(r.restantes);
                 aoMudar?.();
+                if (r.pausa) { toast.error(r.pausa, { duration: 15000 }); break; }
                 if (!r.restantes || !r.processados) break;
             }
         } catch (e) {

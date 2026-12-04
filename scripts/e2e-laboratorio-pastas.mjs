@@ -500,6 +500,50 @@ await ac('processar_fila');
 {
     const t = (await tarefaRef.get()).data();
     assert.equal(t.feitos + t.erros, estIA.documentos, 'cada documento que termina soma na tarefa');
+    assert.equal(t.feitos, estIA.documentos, 'no emulador todos concluem');
+}
+// 6.62: recusa que vale para o órgão inteiro (orçamento acabou) pausa a fila; nenhum documento vira erro nem gasta
+// tentativa, o motivo vai para a tarefa, e com o orçamento de volta a mesma tarefa conclui.
+{
+    const uso = (await db.collection('labUsoMensal').get()).docs.find((x) => x.id.startsWith('org1_'));
+    assert.ok(uso, 'há uso do mês');
+    const antes = uso.data().orgao_brl || 0;
+    await uso.ref.update({ orgao_brl: 999 });
+    await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).update({ 'ia.situacao': 'erro' })));
+    const pausada = await ac('enfileirar', { escopo: 'ids', ids: idsIA });
+    const r = await ac('processar_fila');
+    assert.match(r.pausa, /orçamento do órgão/);
+    assert.equal(r.processados, 0);
+    assert.equal(r.restantes, idsIA.length, 'todos seguem na fila');
+    const docs = (await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).get()))).map((x) => x.data().ia);
+    assert.ok(docs.every((x) => x.situacao === 'na_fila' && !x.erro), 'ninguém vira erro');
+    assert.ok(docs.every((x) => !x.tentativas), 'a recusa não gasta tentativa');
+    let t = (await db.doc(`labTarefas/${pausada.tarefa}`).get()).data();
+    assert.match(t.pausa, /orçamento do órgão/);
+    assert.equal(t.erros, 0);
+    await uso.ref.update({ orgao_brl: antes });
+    assert.equal((await ac('processar_fila')).pausa, '');
+    t = (await db.doc(`labTarefas/${pausada.tarefa}`).get()).data();
+    assert.equal(t.feitos, idsIA.length);
+    assert.equal(t.pausa, undefined, 'quem conclui limpa a pausa');
+    await ac('tarefa_ocultar', { id: pausada.tarefa });
+}
+// 6.62: o mesmo erro do provedor em 3 documentos seguidos para a fila; o resto fica na fila e a tarefa diz o motivo.
+{
+    await db.doc('labTeste/ia_simulada').update({ falha: 'modelo recusou o pedido' });
+    await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).update({ 'ia.situacao': 'erro' })));
+    const falha = await ac('enfileirar', { escopo: 'ids', ids: idsIA });
+    const r = await ac('processar_fila');
+    assert.match(r.pausa, /mesmo erro se repetiu em 3 documentos/);
+    assert.equal(r.processados, 3);
+    assert.equal(r.restantes, Math.max(0, idsIA.length - 3));
+    const t = (await db.doc(`labTarefas/${falha.tarefa}`).get()).data();
+    assert.equal(t.erros, 3);
+    assert.match(t.pausa, /mesmo erro/);
+    assert.ok(t.ultimo_erro, 'o motivo do erro fica na tarefa');
+    await db.doc('labTeste/ia_simulada').update({ falha: null });
+    assert.equal((await ac('processar_fila')).restantes, 0);
+    await ac('tarefa_ocultar', { id: falha.tarefa });
 }
 // Cancelar tira da fila o que ainda não começou.
 await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
