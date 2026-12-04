@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { TextoEstruturado, etiquetasLimpas, mimeDoNome } from './labAcervo';
+import { idDaPastaDrive, linkDaPasta } from './labDrive';
 
 /**
  * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). O original fica
@@ -13,6 +14,10 @@ export class InvalidoPasta extends Error {}
 
 export type AcessoPasta = 'orgao' | 'restrito';
 export interface RegraPasta {
+    /** rede: lida pelo Conector de PC (6.46); drive: lida pelo servidor no Google Drive conectado do órgão (6.49). */
+    origem: 'rede' | 'drive';
+    /** Só no Drive: id da pasta (o caminho guarda o link). */
+    drive_pasta_id: string;
     nome: string; dispositivo_id: string; caminho: string; colecoes_por_subpasta: boolean;
     acesso: AcessoPasta; etiquetas: string[]; sem_ia: boolean; analisar: boolean; ativa: boolean;
     /** "Buscar o original": o computador manda o arquivo, que fica no SIGO por ORIGINAL_HORAS. Desligado por padrão (D2). */
@@ -32,17 +37,23 @@ const texto = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u00
 export function regraPastaLimpa(v: any): RegraPasta {
     const nome = texto(v?.nome, 80);
     if (!nome) throw new InvalidoPasta('Dê um nome à pasta (como aparece no acervo).');
+    const comum = {
+        colecoes_por_subpasta: v?.colecoes_por_subpasta !== false,
+        acesso: (v?.acesso === 'restrito' ? 'restrito' : 'orgao') as AcessoPasta, etiquetas: etiquetasLimpas(v?.etiquetas),
+        sem_ia: v?.sem_ia === true, analisar: v?.analisar === true && v?.sem_ia !== true, ativa: v?.ativa !== false,
+    };
+    if (v?.origem === 'drive') {
+        // O original segue no Drive e é baixado na hora por quem vê o item: "Buscar o original" (6.47) não se aplica.
+        const drive_pasta_id = idDaPastaDrive(v?.drive_pasta_id || v?.caminho);
+        if (!drive_pasta_id) throw new InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
+        return { origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: linkDaPasta(drive_pasta_id), ...comum, permitir_original: false };
+    }
     const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String(v?.dispositivo_id || '')) ? String(v.dispositivo_id) : '';
     if (!dispositivo_id) throw new InvalidoPasta('Escolha o computador que lê a pasta.');
     const caminho = texto(v?.caminho, LIMITES_PASTA.caminho);
     // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
     if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho)) throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
-    return {
-        nome, dispositivo_id, caminho, colecoes_por_subpasta: v?.colecoes_por_subpasta !== false,
-        acesso: v?.acesso === 'restrito' ? 'restrito' : 'orgao', etiquetas: etiquetasLimpas(v?.etiquetas),
-        sem_ia: v?.sem_ia === true, analisar: v?.analisar === true && v?.sem_ia !== true, ativa: v?.ativa !== false,
-        permitir_original: v?.permitir_original === true,
-    };
+    return { origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho, ...comum, permitir_original: v?.permitir_original === true };
 }
 
 /**

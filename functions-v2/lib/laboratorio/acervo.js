@@ -115,7 +115,7 @@ function resumo(id, d, termos = []) {
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: ((_j = d.ementa) === null || _j === void 0 ? void 0 : _j.assunto) || '',
         fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
-        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho } : null,
+        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho, drive: !!d.pasta.drive_id } : null,
         trecho: termos.length && d.inicio ? (0, labAcervo_1.trechoCom)(d.inicio, termos) : '',
     };
 }
@@ -251,7 +251,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
     return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
 }
 exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -520,10 +520,12 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                     nome: d.pasta.nome, caminho: d.pasta.caminho, pode_buscar: !!(regraPasta === null || regraPasta === void 0 ? void 0 : regraPasta.ativa) && !!(regraPasta === null || regraPasta === void 0 ? void 0 : regraPasta.permitir_original),
                     original_ate: originalVale ? new Date(Number(d.pasta.original_expira_em)).toISOString() : null,
                     original_pedido: d.pasta.original_pedido || null, original_erro: d.pasta.original_erro || null,
+                    // Google Drive (6.49): o original é baixado do Drive na hora; o link abre no Drive.
+                    drive: !!d.pasta.drive_id,
                 } : null, arquivo: {
                     nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas,
                     tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path && (!d.pasta || originalVale)), tem_texto: !!d.arquivo.texto_path,
-                    tem_original: !!d.arquivo.original_path && (!d.pasta || originalVale),
+                    tem_original: (!!d.arquivo.original_path && (!d.pasta || originalVale)) || (!!((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.drive_id) && !!(regraPasta === null || regraPasta === void 0 ? void 0 : regraPasta.ativa)),
                 }, versoes: versoes.docs.map((v) => { var _a, _b, _c, _d; return ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: ((_d = (_c = (_b = (_a = v.data().em) === null || _a === void 0 ? void 0 : _a.toDate) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.toISOString) === null || _d === void 0 ? void 0 : _d.call(_c)) || null }); })
                     .sort((a, b) => b.versao - a.versao), historico: hist.docs.map((h) => ({ acao: h.data().acao, por: h.data().por, em: iso(h.data().em), nome: h.data().nome || null, versao: h.data().versao || null })), pode_editar: !d.fonte && !d.pasta && (eu.curador || d.enviado_por_uid === uid), pode_revisar: eu.curador, analise: {
                     ia: d.ia ? { situacao: d.ia.situacao, erro: d.ia.erro || null, motivo: d.ia.motivo || null, passos: semData(d.ia.passos || {}), custo_brl: d.ia.custo_brl || 0, pedido_por: d.ia.pedido_por || null, atualizado_em: iso(d.ia.atualizado_em) } : null,
@@ -549,6 +551,24 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             }
             const base = (0, labAcervo_1.nomeSeguro)(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
+            // Google Drive (6.49): o original vem do Drive na hora, pela conexão do órgão (a pasta precisa estar ligada).
+            if (formato === 'original' && ((_c = d.pasta) === null || _c === void 0 ? void 0 : _c.drive_id) && !p.versao_id) {
+                const r = (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data();
+                if (!(r === null || r === void 0 ? void 0 : r.ativa) || r.excluida)
+                    throw new https_1.HttpsError('failed-precondition', 'A pasta do Google Drive deste documento está desligada.');
+                const D = require('./drive');
+                let buf;
+                try {
+                    buf = await D.baixarDoDrive(db, orgId, String(d.pasta.drive_id), String(d.pasta.drive_mime || ''));
+                }
+                catch (e) {
+                    if (e instanceof D.ErroDrive)
+                        throw new https_1.HttpsError('failed-precondition', e.message);
+                    throw e;
+                }
+                await auditar('LABORATORIO_DRIVE_ORIGINAL_BAIXADO', { documento: id, arquivo: d.pasta.rel });
+                return (0, arquivos_1.entregar)(buf, (0, labAcervo_1.nomeSeguro)(arq.nome), arq.mime, uid);
+            }
             if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
                 throw new https_1.HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.`
                     : d.pasta ? `O original está na pasta da rede: ${d.pasta.caminho}. Abra por um computador com acesso à pasta ou baixe o texto.` : 'Este documento não tem o arquivo original.');
@@ -635,7 +655,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo cria e altera coleções.');
             const id = (0, labAcervo_1.idsLimpos)([p.id])[0];
             const ref = id ? db.collection(acervoDados_1.COL_COLECOES).doc(id) : db.collection(acervoDados_1.COL_COLECOES).doc();
-            if (id && ((_b = (await ref.get()).data()) === null || _b === void 0 ? void 0 : _b.organization_id) !== orgId)
+            if (id && ((_d = (await ref.get()).data()) === null || _d === void 0 ? void 0 : _d.organization_id) !== orgId)
                 throw new https_1.HttpsError('not-found', 'Coleção não encontrada.');
             if (p.action === 'colecao_excluir') {
                 if (!id)
@@ -673,14 +693,14 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const cot = await (0, motor_1.dolar)(db);
             let total = 0;
             for (const { d } of lista) {
-                const chars = Number((_c = d.caracteres) !== null && _c !== void 0 ? _c : String(d.inicio || '').length) || 0;
-                const imagem = String((_d = d.arquivo) === null || _d === void 0 ? void 0 : _d.mime).startsWith('image/');
-                const digitalizado = ((_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.paginas) || 1);
-                total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
+                const chars = Number((_e = d.caracteres) !== null && _e !== void 0 ? _e : String(d.inicio || '').length) || 0;
+                const imagem = String((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.mime).startsWith('image/');
+                const digitalizado = ((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_h = d.arquivo) === null || _h === void 0 ? void 0 : _h.paginas) || 1);
+                total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_j = d.arquivo) === null || _j === void 0 ? void 0 : _j.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
                 if (vet)
-                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * (0, labTrechos_1.margemVetores)(cfgV.contexto), ((_h = preco(vet)) === null || _h === void 0 ? void 0 : _h.entrada) || 0, cot);
+                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * (0, labTrechos_1.margemVetores)(cfgV.contexto), ((_k = preco(vet)) === null || _k === void 0 ? void 0 : _k.entrada) || 0, cot);
             }
-            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !((_j = preco(vet)) === null || _j === void 0 ? void 0 : _j.entrada)) };
+            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !((_l = preco(vet)) === null || _l === void 0 ? void 0 : _l.entrada)) };
         }
         if (p.action === 'processar_fila') {
             if (!eu.enviar && !eu.curador && !eu.configurar)
@@ -701,7 +721,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const plano = await (0, acervoDados_1.textoGuardado)(d.arquivo).then((t) => (t ? (0, labAcervo_1.paraTexto)(t) : ''));
             const c = tipo === 'classificacao' ? valor : d.classificacao;
             const e = tipo === 'ementa' ? valor : d.ementa;
-            await docs.doc(id).update({ [tipo]: valor, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_k = d.arquivo) === null || _k === void 0 ? void 0 : _k.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(c, e)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
+            await docs.doc(id).update({ [tipo]: valor, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_m = d.arquivo) === null || _m === void 0 ? void 0 : _m.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(c, e)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
             await historico(id, 'revisado', { parte: tipo });
             return { success: true };
         }
@@ -735,8 +755,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const m = novo ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
             if (novo && !m)
                 throw new labAcervo_1.InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
-            if (novo && !['openai', 'ollama'].includes(((_l = labProvedores_1.PROVEDORES[novo.provedor]) === null || _l === void 0 ? void 0 : _l.formato) || ''))
-                throw new labAcervo_1.InvalidoAcervo(`${((_m = labProvedores_1.PROVEDORES[novo.provedor]) === null || _m === void 0 ? void 0 : _m.nome) || 'Este provedor'} não gera vetores de busca.`);
+            if (novo && !['openai', 'ollama'].includes(((_o = labProvedores_1.PROVEDORES[novo.provedor]) === null || _o === void 0 ? void 0 : _o.formato) || ''))
+                throw new labAcervo_1.InvalidoAcervo(`${((_p = labProvedores_1.PROVEDORES[novo.provedor]) === null || _p === void 0 ? void 0 : _p.nome) || 'Este provedor'} não gera vetores de busca.`);
             const atual = await (0, vetores_1.lerVetores)(db, orgId);
             const { config, troca } = (0, labTrechos_1.trocarModelo)(atual, novo);
             // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".

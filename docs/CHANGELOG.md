@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Acervo: pastas do Google Drive conectado no SIGO (etapa 4 de 5)
+- O administrador da plataforma cadastra uma vez o acesso ao Google (Administração da plataforma › Laboratório ›
+  Google Drive); cada órgão clica em *Conectar com o Google* (Painel Administrativo › Laboratório › Pastas da rede) e
+  cadastra pastas do Drive pelo link. O servidor do SIGO lê a pasta a cada 15 minutos (só leitura), extrai o texto de
+  PDF, Word, planilhas, texto e Documentos/Planilhas/Apresentações do Google, e acompanha mudanças e remoções. O
+  original fica no Drive e é baixado na hora; *Abrir no Google Drive* no item. Conexão cifrada, auditada e revogável
+  (`docs/LABORATORIO.md`, 6.49).
+
 ### 04/12/2026 — Conector de PC: instalador sem administrador (etapa 3 de 5)
 - *Instalar em um computador* entrega um arquivo de duplo clique no Windows e uma linha para o Terminal no Mac e no
   Linux, já com o código: baixa o Node.js portátil se faltar (conferido), pareia, pergunta as pastas (inclusive as

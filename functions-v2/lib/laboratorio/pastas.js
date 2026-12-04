@@ -6,6 +6,8 @@ exports.conhecidos = conhecidos;
 exports.receber = receber;
 exports.removerDaPasta = removerDaPasta;
 exports.fimVarredura = fimVarredura;
+exports.varrerDrive = varrerDrive;
+exports.manterDrive = manterDrive;
 exports.pedirOriginal = pedirOriginal;
 exports.originaisPendentes = originaisPendentes;
 exports.receberOriginal = receberOriginal;
@@ -28,6 +30,7 @@ const motor_1 = require("./motor");
 const analise_1 = require("./analise");
 const fontes_1 = require("./fontes");
 const automacoes_1 = require("./automacoes");
+const labDrive_1 = require("../shared/labDrive");
 /**
  * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). A regra (labPastas)
  * diz qual computador pareado lê qual pasta. O Conector de PC desse computador
@@ -90,36 +93,55 @@ async function daRegra(db, orgId, r, rel, cache) {
         etiquetas: r.etiquetas || [], acesso: { modo: r.acesso === 'restrito' ? 'restrito' : 'orgao', uids: [] }, sem_ia: r.sem_ia === true,
     };
 }
-/** Recebe um lote de arquivos novos ou mudados (texto já extraído no computador). */
-async function receber(db, disp, orgId, pastaId, itensBrutos) {
-    var _a, _b, _c, _d;
-    const { id: regraId, r, ref: regraRef } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
-    const itens = Array.isArray(itensBrutos) ? itensBrutos.slice(0, labPastas_1.LIMITES_PASTA.itens_por_envio) : [];
+/** O que um lote de gravações precisa: cota, IA, cache de coleções e o que foi gravado. */
+async function contexto(db, orgId, regraId, r, regraRef) {
     const cota = await (0, cotas_1.lerCota)('lab_docs_por_orgao', db);
-    let ocupados = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).count().get()).data().count;
+    const ocupados = (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).count().get()).data().count;
     const [{ ia }, cfgV] = await Promise.all([(0, acervoDados_1.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
     const querIA = !r.sem_ia && (!!(0, labTrechos_1.modeloParaVetorizar)(cfgV) || (r.analisar && !!(ia.analise || ia.leitura)));
-    const cache = new Map();
-    const gravados = [];
-    const recusados = [];
-    const novos = [];
-    for (const it of itens) {
+    return {
+        db, orgId, regraId, r, regraRef, cota, ocupados, querIA, cache: new Map(),
+        gravados: [], recusados: [], novos: [],
+    };
+}
+/** Fim do lote: fila da IA e contagem na regra. */
+async function fecharLote(c) {
+    if (c.querIA && c.novos.length)
+        await (0, analise_1.enfileirar)(c.db, c.novos, { uid: String(c.r.atualizado_por_uid || 'pasta'), nome: String(c.r.atualizado_por || 'Laboratório') }, { soVetores: !c.r.analisar, lote: true });
+    if (c.gravados.length)
+        await c.regraRef.update({ 'situacao.enviados': firestore_1.FieldValue.increment(c.gravados.length), 'situacao.ultimo_envio': firestore_1.FieldValue.serverTimestamp() });
+}
+/** Recebe um lote de arquivos novos ou mudados (texto já extraído no computador). */
+async function receber(db, disp, orgId, pastaId, itensBrutos) {
+    const { id: regraId, r, ref: regraRef } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
+    const itens = Array.isArray(itensBrutos) ? itensBrutos.slice(0, labPastas_1.LIMITES_PASTA.itens_por_envio) : [];
+    const c = await contexto(db, orgId, regraId, r, regraRef);
+    for (const it of itens)
+        await gravarUm(c, it, { dispositivo_id: disp.id });
+    await fecharLote(c);
+    return { gravados: c.gravados, recusados: c.recusados };
+}
+/** Um arquivo da pasta (rede ou Drive) no acervo: novo, mudado ou que voltou da lixeira. */
+async function gravarUm(c, it, extraPasta) {
+    var _a, _b, _c, _d;
+    const { db, orgId, regraId, r } = c;
+    {
         const rel = (0, labPastas_1.relLimpo)(it === null || it === void 0 ? void 0 : it.rel);
         if (!rel) {
-            recusados.push({ rel: String((_a = it === null || it === void 0 ? void 0 : it.rel) !== null && _a !== void 0 ? _a : '').slice(0, 200), erro: 'Caminho ou tipo de arquivo não aceito pelo acervo.' });
-            continue;
+            c.recusados.push({ rel: String((_a = it === null || it === void 0 ? void 0 : it.rel) !== null && _a !== void 0 ? _a : '').slice(0, 200), erro: 'Caminho ou tipo de arquivo não aceito pelo acervo.' });
+            return;
         }
         const ass = String((_b = it.ass) !== null && _b !== void 0 ? _b : '').slice(0, 80);
         const id = (0, labPastas_1.idPasta)(regraId, rel);
         const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
         const ex = (await ref.get()).data();
         if (ex && ((_c = ex.pasta) === null || _c === void 0 ? void 0 : _c.assinatura) === ass && !ex.excluido) {
-            gravados.push(rel);
-            continue;
+            c.gravados.push(rel);
+            return;
         }
-        if (!ex && ocupados >= cota) {
-            recusados.push({ rel, erro: `Limite da plataforma atingido: ${cota.toLocaleString('pt-BR')} documentos no acervo do órgão.` });
-            continue;
+        if (!ex && c.ocupados >= c.cota) {
+            c.recusados.push({ rel, erro: `Limite da plataforma atingido: ${c.cota.toLocaleString('pt-BR')} documentos no acervo do órgão.` });
+            return;
         }
         const mime = (0, labAcervo_1.mimeDoNome)(rel);
         const nome = rel.split('/').at(-1);
@@ -143,22 +165,17 @@ async function receber(db, disp, orgId, pastaId, itensBrutos) {
                 id: 'pasta', nome: nome.slice(0, 200), mime, tamanho: Math.max(0, Number(it.tamanho) || 0), sha256: null,
                 original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso,
                 por: `Pasta: ${r.nome}`, em: new Date(),
-            }, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length, termos: (0, acervoDados_1.termosDoDoc)({ titulo, nome, etiquetas: r.etiquetas || [] }, plano), enviado_por: `Pasta: ${r.nome}`, enviado_por_uid: 'pasta', atualizado_em: firestore_1.FieldValue.serverTimestamp(), pasta: { regra_id: regraId, nome: r.nome, rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho), rel), assinatura: ass, dispositivo_id: disp.id, modificado_em: modificado || null } }, (await daRegra(db, orgId, r, rel, cache))), { excluido: false });
+            }, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length, termos: (0, acervoDados_1.termosDoDoc)({ titulo, nome, etiquetas: r.etiquetas || [] }, plano), enviado_por: `Pasta: ${r.nome}`, enviado_por_uid: 'pasta', atualizado_em: firestore_1.FieldValue.serverTimestamp(), pasta: Object.assign({ regra_id: regraId, nome: r.nome, rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho), rel), assinatura: ass, dispositivo_id: null, modificado_em: modificado || null }, extraPasta) }, (await daRegra(db, orgId, r, rel, c.cache))), { excluido: false });
         if (ex)
             await ref.update(Object.assign(Object.assign({}, comum), { vetores: firestore_1.FieldValue.delete(), excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() }));
         else {
             await ref.set(Object.assign(Object.assign({}, comum), { descricao: '', versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp() }));
-            ocupados++;
+            c.ocupados++;
         }
-        gravados.push(rel);
+        c.gravados.push(rel);
         if (plano)
-            novos.push(id);
+            c.novos.push(id);
     }
-    if (querIA && novos.length)
-        await (0, analise_1.enfileirar)(db, novos, { uid: String(r.atualizado_por_uid || 'pasta'), nome: String(r.atualizado_por || 'Laboratório') }, { soVetores: !r.analisar, lote: true });
-    if (gravados.length)
-        await regraRef.update({ 'situacao.enviados': firestore_1.FieldValue.increment(gravados.length), 'situacao.ultimo_envio': firestore_1.FieldValue.serverTimestamp() });
-    return { gravados, recusados };
 }
 /** Arquivos que saíram da pasta: vão para a lixeira do acervo. */
 async function removerDaPasta(db, dispId, orgId, pastaId, rels) {
@@ -192,6 +209,107 @@ async function fimVarredura(db, disp, orgId, pastaId, p) {
         });
     }
     return { success: true };
+}
+// ---------------------------------------------------------------- Google Drive (6.49)
+// O servidor lê a pasta do Drive conectado do órgão: lista tudo, baixa e extrai só o que é novo ou mudou, manda para a
+// lixeira o que saiu. Uma leitura por vez por pasta (varrendo_ate); o que não couber no tempo fica para a próxima rodada.
+/** Lê uma pasta do Drive até `ate` (ms). */
+async function varrerDrive(db, s, ate) {
+    var _a, _b;
+    const D = require('./drive');
+    const { extrairTexto } = require('./extrair');
+    const r = s.data();
+    const orgId = String(r.organization_id);
+    const pegou = await db.runTransaction(async (tx) => {
+        const x = (await tx.get(s.ref)).data();
+        if (!(x === null || x === void 0 ? void 0 : x.ativa) || x.excluida || x.origem !== 'drive' || Number(x.varrendo_ate) > Date.now())
+            return false;
+        tx.update(s.ref, { varrendo_ate: Date.now() + 10 * 60000 });
+        return true;
+    });
+    if (!pegou)
+        return { ocupada: true };
+    const resumo = { arquivos: 0, enviados_varredura: 0, removidos_varredura: 0, sem_texto_varredura: 0, erro: null };
+    let incompleta = false;
+    try {
+        const lista = await D.listarPasta(db, orgId, String(r.drive_pasta_id));
+        resumo.arquivos = lista.arquivos.length;
+        const conhecidos = new Map();
+        for (const x of (await db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', s.id).select('pasta.rel', 'pasta.assinatura', 'excluido').get()).docs) {
+            conhecidos.set(String((_a = x.data().pasta) === null || _a === void 0 ? void 0 : _a.rel), { ass: String(((_b = x.data().pasta) === null || _b === void 0 ? void 0 : _b.assinatura) || ''), excluido: !!x.data().excluido });
+        }
+        const mudados = lista.arquivos.filter((a) => { const k = conhecidos.get(a.rel); return !k || k.ass !== a.ass || k.excluido; });
+        const c = await contexto(db, orgId, s.id, r, s.ref);
+        for (const a of mudados) {
+            if (Date.now() >= ate) {
+                incompleta = true;
+                break;
+            }
+            let texto = null;
+            let aviso = null;
+            const exportado = a.mime.startsWith('application/vnd.google-apps.');
+            if (!exportado && a.tamanho > labDrive_1.LIMITES_DRIVE.max_bytes)
+                aviso = `Arquivo com mais de ${labDrive_1.LIMITES_DRIVE.max_bytes / 1024 / 1024} MB: entra só pelo nome.`;
+            else {
+                try {
+                    texto = await extrairTexto(await D.baixarDoDrive(db, orgId, a.id, a.mime), (0, labAcervo_1.mimeDoNome)(a.rel));
+                }
+                catch (e) {
+                    aviso = `Não deu para ler o arquivo no Google Drive: ${e.message}`.slice(0, 300);
+                }
+            }
+            if (!texto)
+                resumo.sem_texto_varredura++;
+            await gravarUm(c, { rel: a.rel, ass: a.ass, tamanho: a.tamanho, modificado: a.modificado, texto, aviso }, { caminho: a.link, drive_id: a.id, drive_mime: a.mime });
+        }
+        await fecharLote(c);
+        resumo.enviados_varredura = c.gravados.length;
+        // Saiu da pasta (só com a lista completa): lixeira do acervo.
+        if (lista.completo) {
+            const vistos = new Set(lista.arquivos.map((a) => a.rel));
+            const sairam = [...conhecidos].filter(([rel, k]) => !k.excluido && !vistos.has(rel)).map(([rel]) => rel);
+            for (let i = 0; i < sairam.length; i += 400) {
+                const lote = db.batch();
+                for (const rel of sairam.slice(i, i + 400)) {
+                    lote.update(db.collection(acervoDados_1.COL_DOCS).doc((0, labPastas_1.idPasta)(s.id, rel)), { excluido: true, excluido_em: firestore_1.FieldValue.serverTimestamp(), excluido_por: `Pasta ${r.nome}: o arquivo saiu da pasta do Drive` });
+                }
+                await lote.commit();
+            }
+            resumo.removidos_varredura = sairam.length;
+        }
+        else
+            resumo.erro = `A pasta tem mais de ${labDrive_1.LIMITES_DRIVE.arquivos.toLocaleString('pt-BR')} arquivos: só os primeiros entram.`;
+    }
+    catch (e) {
+        resumo.erro = String(e.message || e).slice(0, 500);
+        if (!(e instanceof D.ErroDrive))
+            console.error('laboratorio: drive', s.id, e);
+    }
+    await s.ref.update(Object.assign({ varrendo_ate: firestore_1.FieldValue.delete(), 'situacao.arquivos': resumo.arquivos, 'situacao.erro': resumo.erro, 'situacao.varrida_em': firestore_1.FieldValue.serverTimestamp(), 'situacao.ultima': resumo }, (incompleta ? { drive_pedido_em: Date.now() } : {})));
+    if (resumo.enviados_varredura || resumo.removidos_varredura || resumo.erro) {
+        const con = (await db.collection('labChaves').doc(`${orgId}__google_drive`).get()).data();
+        await db.collection('auditLogs').add({
+            organization_id: orgId, user_id: (con === null || con === void 0 ? void 0 : con.por_uid) || 'drive', user_name: `${(con === null || con === void 0 ? void 0 : con.por) || 'Laboratório'} (Google Drive${(con === null || con === void 0 ? void 0 : con.email) ? ` ${con.email}` : ''})`, action: 'LABORATORIO_PASTA_VARRIDA',
+            details: Object.assign(Object.assign({ pasta: s.id, origem: 'drive' }, resumo), { incompleta }), timestamp: firestore_1.FieldValue.serverTimestamp(),
+        });
+    }
+    return Object.assign(Object.assign({}, resumo), { incompleta });
+}
+/** Rotina: lê as pastas do Drive vencidas (a cada LIMITES_DRIVE.intervalo_min) ou pedidas. */
+async function manterDrive(db, ate) {
+    var _a, _b, _c;
+    const s = await db.collection(exports.COL_PASTAS).where('origem', '==', 'drive').get();
+    for (const x of s.docs) {
+        const r = x.data();
+        if (!r.ativa || r.excluida || r.limpar)
+            continue;
+        const varrida = ((_c = (_b = (_a = r.situacao) === null || _a === void 0 ? void 0 : _a.varrida_em) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0;
+        if (Date.now() - varrida < labDrive_1.LIMITES_DRIVE.intervalo_min * 60000 && !(Number(r.drive_pedido_em) > varrida))
+            continue;
+        if (Date.now() >= ate)
+            return;
+        await varrerDrive(db, x, ate).catch((e) => console.error('laboratorio: drive', x.id, e));
+    }
 }
 // ---------------------------------------------------------------- "Buscar o original" (6.47)
 // Quem vê o item pede; o computador da pasta manda o arquivo na próxima busca (10 s); o SIGO guarda
@@ -322,8 +440,9 @@ async function manterPastas(db, ate) {
     }
 }
 /** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o Laboratório"). */
-exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 60 }, async (request) => {
-    var _a, _b, _c;
+// "Ler agora" numa pasta do Drive lê ali mesmo por até 90 s (o resto fica para a rotina): mais tempo e memória.
+exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120, memory: '1GiB' }, async (request) => {
+    var _a, _b, _c, _d;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -358,13 +477,15 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
     };
     try {
         if (p.action === 'estado') {
-            const [regras, disps, trava] = await Promise.all([
+            const [regras, disps, trava, drive] = await Promise.all([
                 db.collection(exports.COL_PASTAS).where('organization_id', '==', orgId).get(),
                 db.collection(automacoes_1.COL_DISP).where('organization_id', '==', orgId).limit(500).get(),
                 (0, automacoes_1.motivoAgirParado)(db, orgId),
+                require('./drive').estadoDrive(db, orgId),
             ]);
             return {
                 pc_ligado: trava.pc,
+                drive,
                 dispositivos: disps.docs.filter((x) => x.data().ativo).map((x) => ({ id: x.id, nome: x.data().nome, pessoa: x.data().pessoa_nome, ultimo_contato: iso(x.data().ultimo_contato), versao: x.data().versao || '' }))
                     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
                 pastas: regras.docs.filter((x) => !x.data().excluida).map((x) => {
@@ -376,10 +497,19 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
         if (p.action === 'salvar') {
             const regra = (0, labPastas_1.regraPastaLimpa)(p.regra);
-            const disp = (await db.collection(automacoes_1.COL_DISP).doc(regra.dispositivo_id).get()).data();
-            if (!disp || disp.organization_id !== orgId || !disp.ativo)
-                throw new labPastas_1.InvalidoPasta('Computador não encontrado ou revogado. Pareie-o em Laboratório › Automação › Meus computadores.');
             const antes = p.id ? (await lerRegra()).data() : null;
+            if (antes && (antes.origem || 'rede') !== regra.origem)
+                throw new labPastas_1.InvalidoPasta('A origem de uma pasta não muda: crie outra pasta e exclua esta.');
+            if (regra.origem === 'drive') {
+                // Confere agora que a conta conectada vê a pasta (e é pasta): o nome do Drive aparece na resposta.
+                if (!antes || regra.ativa)
+                    await require('./drive').infoPasta(db, orgId, regra.drive_pasta_id);
+            }
+            else {
+                const disp = (await db.collection(automacoes_1.COL_DISP).doc(regra.dispositivo_id).get()).data();
+                if (!disp || disp.organization_id !== orgId || !disp.ativo)
+                    throw new labPastas_1.InvalidoPasta('Computador não encontrado ou revogado. Pareie-o em Laboratório › Automação › Meus computadores.');
+            }
             if (!antes && (await db.collection(exports.COL_PASTAS).where('organization_id', '==', orgId).count().get()).data().count >= labPastas_1.LIMITES_PASTA.regras) {
                 throw new labPastas_1.InvalidoPasta(`Até ${labPastas_1.LIMITES_PASTA.regras} pastas por órgão.`);
             }
@@ -389,13 +519,38 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const mudouMeta = !!antes && regra.ativa && ['colecoes_por_subpasta', 'acesso', 'sem_ia', 'analisar'].some((k) => antes[k] !== regra[k])
                 || (!!antes && JSON.stringify(antes.etiquetas || []) !== JSON.stringify(regra.etiquetas));
             const ref = antes ? db.collection(exports.COL_PASTAS).doc(String(p.id)) : db.collection(exports.COL_PASTAS).doc();
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: orgId }, regra), { atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: firestore_1.FieldValue.serverTimestamp() }), (antes ? {} : { criado_em: firestore_1.FieldValue.serverTimestamp(), geracao: 1 })), (desligou ? { pendente: true, limpar: true, geracao: firestore_1.FieldValue.increment(1) } : {})), (regra.ativa ? { limpar: false, pendente: mudouMeta || (!!(antes === null || antes === void 0 ? void 0 : antes.pendente) && !(antes === null || antes === void 0 ? void 0 : antes.limpar)), cursor: firestore_1.FieldValue.delete() } : {})), { merge: true });
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: orgId }, regra), { atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: firestore_1.FieldValue.serverTimestamp() }), (antes ? {} : { criado_em: firestore_1.FieldValue.serverTimestamp(), geracao: 1 })), (desligou ? { pendente: true, limpar: true, geracao: firestore_1.FieldValue.increment(1) } : {})), (regra.ativa ? { limpar: false, pendente: mudouMeta || (!!(antes === null || antes === void 0 ? void 0 : antes.pendente) && !(antes === null || antes === void 0 ? void 0 : antes.limpar)), cursor: firestore_1.FieldValue.delete() } : {})), (regra.origem === 'drive' && regra.ativa ? { drive_pedido_em: Date.now() } : {})), { merge: true });
             await auditar('LABORATORIO_PASTA_SALVA', Object.assign({ pasta: ref.id }, regra));
-            if (regra.ativa)
-                await avisar(db, regra.dispositivo_id);
-            if (antes && antes.dispositivo_id !== regra.dispositivo_id)
-                await avisar(db, String(antes.dispositivo_id));
+            if (regra.origem === 'rede') {
+                if (regra.ativa)
+                    await avisar(db, regra.dispositivo_id);
+                if (antes && antes.dispositivo_id !== regra.dispositivo_id)
+                    await avisar(db, String(antes.dispositivo_id));
+            }
             return { success: true, id: ref.id };
+        }
+        // Google Drive do órgão (6.49): conectar com o login do Google, desconectar, conferir o link de uma pasta.
+        if (String(p.action || '').startsWith('drive_')) {
+            const D = require('./drive');
+            if (p.action === 'drive_iniciar')
+                return await D.iniciarConexao(db, orgId, uid, p.origem);
+            if (p.action === 'drive_concluir') {
+                const r = await D.concluirConexao(db, orgId, { uid, nome }, p.state, p.code);
+                await auditar('LABORATORIO_DRIVE_CONECTADO', { email: r.email });
+                return r;
+            }
+            if (p.action === 'drive_desconectar') {
+                await D.desconectar(db, orgId);
+                await auditar('LABORATORIO_DRIVE_DESCONECTADO', {});
+                return { success: true };
+            }
+            if (p.action === 'drive_pasta') {
+                const { idDaPastaDrive } = require('../shared/labDrive');
+                const id = idDaPastaDrive(p.link);
+                if (!id)
+                    throw new labPastas_1.InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
+                return await D.infoPasta(db, orgId, id);
+            }
         }
         if (p.action === 'excluir') {
             const s = await lerRegra();
@@ -407,13 +562,20 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const s = await lerRegra();
             if (!((_b = s.data()) === null || _b === void 0 ? void 0 : _b.ativa))
                 throw new labPastas_1.InvalidoPasta('Ligue a pasta antes de pedir a varredura.');
-            await avisar(db, String((_c = s.data()) === null || _c === void 0 ? void 0 : _c.dispositivo_id));
+            if (((_c = s.data()) === null || _c === void 0 ? void 0 : _c.origem) === 'drive') {
+                await s.ref.update({ drive_pedido_em: Date.now() });
+                const r = await varrerDrive(db, s, Date.now() + 90000);
+                return { success: true, drive: r };
+            }
+            await avisar(db, String((_d = s.data()) === null || _d === void 0 ? void 0 : _d.dispositivo_id));
             return { success: true };
         }
     }
     catch (e) {
         if (e instanceof labPastas_1.InvalidoPasta)
             throw new https_1.HttpsError('invalid-argument', e.message);
+        if (e instanceof require('./drive').ErroDrive)
+            throw new https_1.HttpsError('failed-precondition', e.message);
         throw e;
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');

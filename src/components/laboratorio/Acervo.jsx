@@ -245,7 +245,7 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                                 {d.fonte
                                     ? <>De {d.fonte.rotulo}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · {d.enviado_por}. Quem vê aqui é quem vê no módulo de origem.</>
                                     : d.pasta
-                                        ? <>Da pasta {d.pasta.nome} · {CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · modificado em ${dataDoc(d.data_documento)}` : ''}. O original fica na pasta da rede: <span className="break-all font-mono">{d.pasta.caminho}</span></>
+                                        ? <>Da pasta {d.pasta.nome} · {CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · modificado em ${dataDoc(d.data_documento)}` : ''}. {d.pasta.drive ? 'O original fica no Google Drive.' : <>O original fica na pasta da rede: <span className="break-all font-mono">{d.pasta.caminho}</span></>}</>
                                         : <>{CATEGORIAS[d.categoria]} · {tamanho(d.tamanho)}{d.data_documento ? ` · de ${dataDoc(d.data_documento)}` : ''} · enviado por {d.enviado_por} em {data(d.criado_em)}{d.versao > 1 ? ` · versão ${d.versao}` : ''}</>}
                             </DialogDescription>
                         </DialogHeader>
@@ -255,7 +255,8 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                         {d.pasta?.original_erro && <p role="alert" className="text-sm text-red-700 dark:text-red-400">O original não veio: {d.pasta.original_erro}</p>}
                         <div className="flex flex-wrap gap-2">
                             {d.fonte && <Button size="sm" asChild><a href={linkDaFonte(orgId, d.fonte)}>Abrir em {d.fonte.rotulo}</a></Button>}
-                            {d.pasta && (
+                            {d.pasta?.drive && <Button id="acervo-abrir-drive" size="sm" variant="outline" asChild><a href={d.pasta.caminho} target="_blank" rel="noopener noreferrer">Abrir no Google Drive</a></Button>}
+                            {d.pasta && !d.pasta.drive && (
                                 <Button id="acervo-copiar-caminho" size="sm" variant="outline" className="gap-1.5"
                                     onClick={() => navigator.clipboard.writeText(d.pasta.caminho).then(() => toast.success('Caminho copiado: cole no Explorador de Arquivos.'), () => toast.error('Não foi possível copiar. Selecione o caminho acima.'))}>
                                     <Copy className="w-4 h-4" aria-hidden /> Copiar o caminho
@@ -307,7 +308,7 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
                             <TabsContent value="documento">
-                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta ? `O original está na pasta da rede: veja o texto na aba Texto extraído${d.arquivo.tem_original ? ', baixe o Original acima' : d.pasta.pode_buscar ? ', use "Buscar o original"' : ''} ou abra o arquivo pelo caminho, num computador com acesso à pasta.` : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
+                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta?.drive ? 'O original está no Google Drive: veja o texto na aba Texto extraído, baixe o Original acima ou abra no Google Drive.' : d.pasta ? `O original está na pasta da rede: veja o texto naaba Texto extraído${d.arquivo.tem_original ? ', baixe o Original acima' : d.pasta.pode_buscar ? ', use "Buscar o original"' : ''} ou abra o arquivo pelo caminho, num computador com acesso à pasta.` : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
                                 {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" pagina={pagina} />}
@@ -595,7 +596,7 @@ export default function Acervo({ organization, nomeAcervo }) {
                                         )}
                                         {it.ementa_assunto && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">{it.ementa_assunto}</p>}
                                         {it.fonte && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">De {it.fonte.rotulo} (fonte interna)</p>}
-                                        {it.pasta && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">Da pasta {it.pasta.nome} (rede)</p>}
+                                        {it.pasta && <p className="mt-1 text-xs text-teal-800 dark:text-teal-300">Da pasta {it.pasta.nome} ({it.pasta.drive ? 'Google Drive' : 'rede'})</p>}
                                         {!it.fonte && it.acesso.modo !== 'orgao' &&<p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{ACESSOS[it.acesso.modo]}</p>}
                                     </td>
                                     <td className="p-3 whitespace-nowrap text-slate-700 dark:text-slate-200">{it.classificacao?.tipo || CATEGORIAS[it.categoria]}{it.sem_texto ? <span className="block text-xs text-slate-500 dark:text-slate-400">sem texto</span> : null}<SeloIA ia={it.ia} situacoes={e.ia.situacoes} /></td>

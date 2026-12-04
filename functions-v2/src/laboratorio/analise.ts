@@ -395,6 +395,9 @@ export const laboratorioFilaAcervo = onSchedule(
         // Pastas da rede: limpar regras desligadas/excluídas e reaplicar regras mudadas.
         const { manterPastas } = require('./pastas') as typeof import('./pastas');
         await manterPastas(db, Date.now() + 60_000).catch((e) => console.error('laboratorio: pastas da rede', e));
+        // Pastas do Google Drive (6.49): o servidor lê as vencidas ou pedidas.
+        const { manterDrive } = require('./pastas') as typeof import('./pastas');
+        await manterDrive(db, Date.now() + 2 * 60_000).catch((e) => console.error('laboratorio: google drive', e));
         // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
         const { retomarTurnos } = require('./assistente') as typeof import('./assistente');
         await retomarTurnos(db, Date.now() + 3 * 60_000);

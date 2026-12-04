@@ -106,7 +106,7 @@ function resumo(id: string, d: Record<string, any>, termos: string[] = []) {
         classificacao: d.classificacao ? { tipo: d.classificacao.tipo || null, area: d.classificacao.area || null, assunto: d.classificacao.assunto || null, natureza: d.classificacao.natureza || null } : null,
         ementa_assunto: d.ementa?.assunto || '',
         fonte: d.fonte ? { modulo: d.fonte.modulo, registro_id: d.fonte.registro_id, numero: d.fonte.numero, rotulo: d.fonte.rotulo, tipo_documento: d.fonte.tipo_documento || null } : null,
-        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho } : null,
+        pasta: d.pasta ? { nome: d.pasta.nome, caminho: d.pasta.caminho, drive: !!d.pasta.drive_id } : null,
         trecho: termos.length && d.inicio ? trechoCom(d.inicio, termos) : '',
     };
 }
@@ -488,11 +488,13 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                     nome: d.pasta.nome, caminho: d.pasta.caminho, pode_buscar: !!regraPasta?.ativa && !!regraPasta?.permitir_original,
                     original_ate: originalVale ? new Date(Number(d.pasta.original_expira_em)).toISOString() : null,
                     original_pedido: d.pasta.original_pedido || null, original_erro: d.pasta.original_erro || null,
+                    // Google Drive (6.49): o original é baixado do Drive na hora; o link abre no Drive.
+                    drive: !!d.pasta.drive_id,
                 } : null,
                 arquivo: {
                     nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas,
                     tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path && (!d.pasta || originalVale)), tem_texto: !!d.arquivo.texto_path,
-                    tem_original: !!d.arquivo.original_path && (!d.pasta || originalVale),
+                    tem_original: (!!d.arquivo.original_path && (!d.pasta || originalVale)) || (!!d.pasta?.drive_id && !!regraPasta?.ativa),
                 },
                 versoes: versoes.docs.map((v) => ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: v.data().em?.toDate?.()?.toISOString?.() || null }))
                     .sort((a, b) => b.versao - a.versao),
@@ -524,6 +526,19 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             }
             const base = nomeSeguro(semExtensao(d.titulo));
             const formato = String(p.formato || 'original');
+            // Google Drive (6.49): o original vem do Drive na hora, pela conexão do órgão (a pasta precisa estar ligada).
+            if (formato === 'original' && d.pasta?.drive_id && !p.versao_id) {
+                const r = (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data();
+                if (!r?.ativa || r.excluida) throw new HttpsError('failed-precondition', 'A pasta do Google Drive deste documento está desligada.');
+                const D = require('./drive') as typeof import('./drive');
+                let buf: Buffer;
+                try { buf = await D.baixarDoDrive(db, orgId, String(d.pasta.drive_id), String(d.pasta.drive_mime || '')); } catch (e) {
+                    if (e instanceof D.ErroDrive) throw new HttpsError('failed-precondition', e.message);
+                    throw e;
+                }
+                await auditar('LABORATORIO_DRIVE_ORIGINAL_BAIXADO', { documento: id, arquivo: d.pasta.rel });
+                return entregar(buf, nomeSeguro(arq.nome), arq.mime, uid);
+            }
             if ((formato === 'original' || formato === 'leitura') && !arq.original_path && !arq.leitura_path) {
                 throw new HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.`
                     : d.pasta ? `O original está na pasta da rede: ${d.pasta.caminho}. Abra por um computador com acesso à pasta ou baixe o texto.` : 'Este documento não tem o arquivo original.');

@@ -453,6 +453,9 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
     // Pastas da rede: limpar regras desligadas/excluídas e reaplicar regras mudadas.
     const { manterPastas } = require('./pastas');
     await manterPastas(db, Date.now() + 60000).catch((e) => console.error('laboratorio: pastas da rede', e));
+    // Pastas do Google Drive (6.49): o servidor lê as vencidas ou pedidas.
+    const { manterDrive } = require('./pastas');
+    await manterDrive(db, Date.now() + 2 * 60000).catch((e) => console.error('laboratorio: google drive', e));
     // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
     const { retomarTurnos } = require('./assistente');
     await retomarTurnos(db, Date.now() + 3 * 60000);
