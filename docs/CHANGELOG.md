@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Organizar com IA em passos e andamento ao vivo
+- A janela do Organizar ganhou quatro passos, resumo em cartões que filtram a lista e filtros recolhidos. A análise
+  pedida aparece ao vivo dentro da janela e a lista se atualiza sozinha, sem "Propor de novo". Toda tarefa da IA mostra
+  as etapas e pode ser ampliada para ver arquivo por arquivo.
+
 ### 04/12/2026 — Modelos reserva na IA do acervo
 - Leitor de imagens e analista do acervo aceitam até 2 modelos reserva, usados na ordem quando o anterior falha
   (fora do ar, sem crédito, modelo recusado). No assistente, na Avaliação e na Qualidade a reserva passa a entrar em

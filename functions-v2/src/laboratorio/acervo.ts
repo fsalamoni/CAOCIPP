@@ -668,11 +668,31 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         }
 
         // 6.61: tirar da barra (a análise continua) ou cancelar o que ainda está na fila. Só a própria pessoa.
-        if (p.action === 'tarefa_ocultar' || p.action === 'tarefa_cancelar') {
+        if (p.action === 'tarefa_ocultar' || p.action === 'tarefa_cancelar' || p.action === 'tarefa_detalhe') {
             const ref = db.collection(IA.COL_TAREFAS).doc(idsLimpos([p.id])[0] || '-');
             const t = (await ref.get()).data();
             if (!t || t.uid !== uid || t.organization_id !== orgId) throw new HttpsError('not-found', 'Tarefa não encontrada.');
             if (p.action === 'tarefa_ocultar') { await ref.update({ oculta: true }); return { success: true }; }
+            // 6.65: a tarefa ampliada mostra cada arquivo e em que etapa está (fila, leitura, análise, vetores).
+            if (p.action === 'tarefa_detalhe') {
+                const MAX = 300;
+                const ds = await docs.where('organization_id', '==', orgId).where('ia.tarefa_id', '==', ref.id).limit(MAX + 1)
+                    .select('titulo', 'arquivo.nome', 'pasta.rel', 'ia.situacao', 'ia.erro', 'ia.motivo', 'ia.passos', 'ia.custo_brl', 'ia.atualizado_em').get();
+                const passo = (x: any) => (x ? { situacao: String(x.situacao || ''), modelo: x.modelo ? String(x.modelo) : null, motivo: x.motivo ? String(x.motivo) : null, reserva: x.reserva === true } : null);
+                return {
+                    limitado: ds.size > MAX,
+                    itens: ds.docs.slice(0, MAX).map((x) => {
+                        const d = x.data();
+                        const ia = d.ia || {};
+                        return {
+                            id: x.id, nome: String(d.pasta?.rel || d.arquivo?.nome || d.titulo || x.id), situacao: String(ia.situacao || ''),
+                            erro: ia.erro ? String(ia.erro) : null, motivo: ia.motivo ? String(ia.motivo) : null, custo_brl: Number(ia.custo_brl) || 0,
+                            em: ia.atualizado_em?.toMillis?.() || null,
+                            passos: { leitura: passo(ia.passos?.leitura), analise: passo(ia.passos?.analise), vetores: passo(ia.passos?.vetores) },
+                        };
+                    }),
+                };
+            }
             const fila = await docs.where('organization_id', '==', orgId).where('ia.tarefa_id', '==', ref.id).where('ia.situacao', '==', 'na_fila').select().get();
             for (let i = 0; i < fila.docs.length; i += 400) {
                 const b = db.batch();

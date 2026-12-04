@@ -32,6 +32,14 @@ export const regrasCompletas = (r) => ({
     descarte: { ...REGRAS_PADRAO.descarte, ...(r?.descarte || {}) },
 });
 
+/** 6.65: quantas regras estão ligadas (filtros, prioridade, limite e descarte), para o contador do botão. */
+export function contarRegras(regrasBrutas) {
+    const r = regrasCompletas(regrasBrutas);
+    const ligado = (v, padrao) => (Array.isArray(v) ? v.length > 0 : v !== padrao && v !== '' && v !== null && v !== undefined && v !== false);
+    const de = (o, p) => Object.keys(p).filter((k) => ligado(o[k], p[k])).length;
+    return de(r.filtros, REGRAS_PADRAO.filtros) + de(r.descarte, REGRAS_PADRAO.descarte) + (r.prioridade !== REGRAS_PADRAO.prioridade ? 1 : 0) + (Number(r.limite) !== REGRAS_PADRAO.limite ? 1 : 0);
+}
+
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 /** Palavras separadas por vírgula, ponto e vírgula ou linha. */
 export const termos = (s) => String(s || '').split(/[,;\n]/).map(norm).filter(Boolean);
@@ -83,7 +91,7 @@ export function classificar(itens, regrasBrutas) {
         if (it.situacao === 'movendo') return { ...it, acao: 'nenhuma', motivo: 'Aguardando o computador' };
         const desc = motivoDescarte(it, r.descarte);
         if (desc) return { ...it, acao: 'descartar', motivo: desc };
-        if (it.situacao === 'sem_analise') return { ...it, acao: 'manter', motivo: 'Sem análise: rode "Analisar com IA" no Acervo' };
+        if (it.situacao === 'sem_analise') return { ...it, acao: 'manter', motivo: 'Sem análise: peça em "Analisar com IA", no passo 2' };
         if (it.situacao === 'igual') return { ...it, acao: 'manter', motivo: 'Já está no lugar proposto' };
         const fora = motivoFiltro(it, r.filtros);
         return fora ? { ...it, acao: 'manter', motivo: fora } : { ...it, acao: 'organizar', motivo: '' };

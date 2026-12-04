@@ -2263,6 +2263,33 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (principal sem crédito: sai pela reserva; sem reserva: pausa
   sem erro; reservas repetidas ou fora do catálogo).
 
+### 6.65 Organizar em passos, andamento ao vivo na janela e tarefa ampliada
+
+- **Pedido (04/12/2026):** melhorar design, usabilidade e experiência do Organizar; acompanhar a evolução na tela, sem
+  ter de clicar em "Propor de novo"; minimizar e ampliar o acompanhamento; etapas visíveis em toda análise.
+- **Janela em quatro passos** (`OrganizarPasta.jsx`): 1 Escolher a pasta, 2 Analisar com IA, 3 Revisar a proposta,
+  4 Aplicar e acompanhar, com o passo atual em destaque. O resumo virou quatro cartões clicáveis (Organizar, Sem
+  análise, Descartar, Manter) que filtram a lista. Filtros, prioridade e descarte ficam recolhidos num botão com o
+  número de regras ligadas (`contarRegras`). O rodapé com "Aplicar" fica sempre à vista.
+- **Andamento dentro da janela:** a análise pedida ali (ou uma já em curso no órgão, da mesma pessoa) aparece no
+  passo 2 com o mesmo cartão da barra (`AndamentoTarefa`). A análise começa na hora (a tela chama `processar_fila`;
+  fechada a janela, a rotina de 5 minutos continua). A lista se refaz sozinha: ao terminar, e no máximo a cada 20 s
+  enquanto anda (cada vez relê a subpasta no servidor). Arquivos sem análise mostram "Na fila da IA", "Em análise
+  agora" ou "A análise deu erro". As organizações pedidas ganharam barra de andamento.
+- **Etapas e tamanhos do acompanhamento** (`BarraTarefas.jsx`): toda tarefa mostra a linha Pedido, Na fila,
+  Analisando, Concluída. Três tamanhos: botão do rodapé (minimizado), lista da barra e **tarefa ampliada** ("Ver
+  arquivo por arquivo"), com cada arquivo e as etapas Fila, Leitura de imagem, Classificação e ementa, Busca por
+  sentido (feito, agora, não feito com o motivo, erro), o modelo usado, se foi o reserva, e filtros por situação.
+- **Servidor:** `labAcervo` `tarefa_detalhe` (só a dona da tarefa, no órgão dela) devolve até 300 arquivos com
+  situação, erro ou motivo e os passos. Sem índice novo.
+- **Limites:** o servidor só grava os passos quando o arquivo termina; enquanto ele está em análise as três etapas da
+  IA aparecem juntas como "agora". Com a janela do Organizar aberta, a barra do rodapé fica atrás dela (o andamento
+  está na própria janela). Entram na barra as análises do acervo; envio automático, fontes internas, avaliação e os
+  movimentos do computador ainda não.
+- **Teste:** `src/lib/tarefasIA.test.js` (etapas) e `scripts/e2e-laboratorio-pastas.mjs` (passos, cartões que
+  filtram, filtros recolhidos, análise pedida e concluída dentro da janela, tarefa ampliada, `tarefa_detalhe` só da
+  dona), com capturas de tela.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

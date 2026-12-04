@@ -554,6 +554,16 @@ assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().cancelados
 await ac('tarefa_ocultar', { id: outraTarefa });
 assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().oculta, true);
 await pa('organizar_regras', { id: R, regras: {} });
+// 6.65: o detalhe da tarefa (arquivo por arquivo) é só de quem pediu.
+{
+    const det = await ac('tarefa_detalhe', { id: pedidoIA.tarefa });
+    assert.ok(Array.isArray(det.itens) && det.limitado === false);
+    await como('leitor@teste.dev');
+    await recusa(ac('tarefa_detalhe', { id: pedidoIA.tarefa }), /Tarefa não encontrada/);
+    await como('admin@teste.dev');
+    const semAnalise = (await pa('organizar_propor', { id: R, origem: 'A organizar' })).itens.filter((x) => x.situacao === 'sem_analise');
+    await Promise.all(semAnalise.map((x) => db.doc(`labDocs/${x.doc_id}`).update({ 'ia.situacao': 'erro' })));
+}
 // Tela: proposta e pedidos.
 {
     const b = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
@@ -562,21 +572,48 @@ await pa('organizar_regras', { id: R, regras: {} });
         await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=pastas');
         await page.locator(`[data-organizar-pasta="${R}"]`).click();
         await page.getByText('Organizações pedidas').waitFor();
+        // 6.65: quatro passos; o primeiro em destaque até ler a subpasta.
+        assert.match(await page.locator('#organizar-passos [aria-current="step"]').innerText(), /Escolher a pasta/);
         await page.locator('#organizar-propor').click();
         await page.locator('#organizar-resumo').waitFor();
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 0 descartar · 1 manter · 0 aguardando/);
+        assert.equal(await page.locator('[data-resumo="organizar"]').locator('span').first().innerText(), '2');
+        assert.equal(await page.locator('[data-resumo="sem_analise"]').locator('span').first().innerText(), '1');
         assert.match(await page.locator('#organizar-analisar-info').innerText(), /os 1 que entram no filtro/, 'o sem análise pode ir para a IA daqui');
-        // Regra de descarte por nome: a cópia passa a "Descartar" na hora, sem ir ao servidor.
+        // O cartão do resumo filtra a lista; clicar de novo mostra todos.
+        await page.locator('[data-resumo="sem_analise"]').click();
+        assert.equal(await page.locator('[data-organizar]').count(), 1);
+        await page.locator('[data-resumo="sem_analise"]').click();
+        assert.equal(await page.locator('[data-organizar]').count(), 3);
+        // Regra de descarte por nome: a cópia passa a "Descartar" na hora, sem ir ao servidor. Os filtros abrem no botão.
+        assert.equal(await page.locator('#org-nomes').count(), 0, 'filtros recolhidos ao abrir');
+        await page.locator('#organizar-filtros').click();
         await page.locator('#org-nomes').fill('copia');
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 1 descartar/);
         assert.equal(await page.locator('[data-acao="descartar"]').count(), 1);
         assert.match(await page.locator('#organizar-aplicar').innerText(), /mover 2, descartar 1/);
         await page.locator('[data-lote]').first().waitFor();
         await tirar(page, 'organizar');
+        await page.locator('#org-nomes').fill('');
+        await page.locator('#organizar-filtros').click();
+        // 6.65: a análise pedida aqui aparece ao vivo dentro da janela (sem "Propor de novo") e abre arquivo por arquivo.
+        await page.locator('#organizar-analisar').click();
+        await page.locator('#organizar-analisar-confirmar').click();
+        await page.locator('#organizar-tarefa [data-situacao="concluida"]').waitFor({ timeout: 60_000 });
+        assert.match(await page.locator('#organizar-tarefa').innerText(), /1 de 1 analisado/);
+        assert.match(await page.locator('#organizar-tarefa').innerText(), /Análise terminada/);
+        await tirar(page, 'organizar-analise');
+        await page.locator('#organizar-tarefa [data-ampliar]').click();
+        await page.locator('#tarefa-detalhe [data-arquivo]').waitFor();
+        assert.equal(await page.locator('#tarefa-detalhe [data-arquivo]').count(), 1);
+        assert.match(await page.locator('#tarefa-detalhe [data-arquivo]').innerText(), /Concluído[\s\S]*Fila[\s\S]*Classificação e ementa[\s\S]*Busca por sentido/);
+        await tirar(page, 'tarefa-detalhe');
+        await page.getByRole('button', { name: /Minimizar \(continua na barra\)/ }).click();
+        await page.locator('#tarefa-detalhe').waitFor({ state: 'detached' });
         // 6.61: barra de tarefas da IA, por cima de qualquer página; abre, mostra o andamento e minimiza.
         await page.keyboard.press('Escape');
         await page.locator('#barra-tarefas-botao').waitFor();
-        assert.match(await page.locator('#barra-tarefas-botao').innerText(), /1 tarefa\(s\) da IA concluída\(s\)/);
+        assert.match(await page.locator('#barra-tarefas-botao').innerText(), /2 tarefa\(s\) da IA concluída\(s\)/);
         await page.locator('#barra-tarefas-botao').click();
         await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).waitFor();
         assert.match(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).innerText(), /100%/);
