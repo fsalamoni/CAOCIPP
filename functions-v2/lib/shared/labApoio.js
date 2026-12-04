@@ -1,7 +1,4 @@
 "use strict";
-// Análise preliminar do assistente nos registros (docs/ANALISE_PRELIMINAR.md). FUNÇÃO RESERVADA:
-// só existe no órgão a que o super-admin concedeu. Regras puras, sem Firestore, para o teste rodar sem emulador.
-// Nome neutro ("apoio") de propósito: o JavaScript do site é público.
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.InvalidoApoio = exports.CONFIG_PADRAO = exports.LIMITES = exports.NOME_BASE = exports.BASES = exports.PERFIL_MODULO = exports.NOME_MODULO_APOIO = exports.MODULOS_LIBERADOS = exports.MODULOS_APOIO = exports.RESERVADA_APOIO = void 0;
 exports.notaDoModulo = notaDoModulo;
@@ -11,6 +8,10 @@ exports.apoioConcedido = apoioConcedido;
 exports.resumoApoioMes = resumoApoioMes;
 exports.podePedir = podePedir;
 exports.diagnostico = diagnostico;
+// Análise preliminar do assistente nos registros (docs/ANALISE_PRELIMINAR.md). FUNÇÃO RESERVADA:
+// só existe no órgão a que o super-admin concedeu. Regras puras, sem Firestore, para o teste rodar sem emulador.
+// Nome neutro ("apoio") de propósito: o JavaScript do site é público.
+const labApoioAgentes_1 = require("./labApoioAgentes");
 /** Id da função reservada em platformConfig/laboratorio.reservadas. */
 exports.RESERVADA_APOIO = 'analise_preliminar';
 /** Módulos que o motor conhece. Só os de MODULOS_LIBERADOS aparecem na configuração nesta versão. */
@@ -59,6 +60,7 @@ exports.CONFIG_PADRAO = Object.freeze({
     teto_analise_brl: 3,
     teto_mes_brl: 100,
     aviso_pct: 80,
+    motor: (0, labApoioAgentes_1.configMotor)(null),
 });
 class InvalidoApoio extends Error {
 }
@@ -105,11 +107,12 @@ function configApoio(salvo) {
         teto_analise_brl: num(s.teto_analise_brl, 3, exports.LIMITES.teto_analise_min, exports.LIMITES.teto_analise_max),
         teto_mes_brl: num(s.teto_mes_brl, 100, exports.LIMITES.teto_mes_min, exports.LIMITES.teto_mes_max),
         aviso_pct: num(s.aviso_pct, 80, 50, 100, 0),
+        motor: (0, labApoioAgentes_1.configMotor)(s.motor),
     };
 }
 /** Confere o que veio da tela; recusa o que não tem conserto (em vez de corrigir calado). */
 function configApoioLimpa(v) {
-    var _a, _b;
+    var _a, _b, _c;
     if (!v || typeof v !== 'object')
         throw new InvalidoApoio('Configuração vazia.');
     if (typeof ((_a = v.estilo) === null || _a === void 0 ? void 0 : _a.guia) === 'string' && v.estilo.guia.length > exports.LIMITES.guia)
@@ -120,6 +123,16 @@ function configApoioLimpa(v) {
         throw new InvalidoApoio('Para a base padrão ser "Acervo e pesquisa na web", permita a pesquisa na web.');
     if (v.base_padrao === 'acervo_geral' && v.permitir_geral === false)
         throw new InvalidoApoio('Para a base padrão ser "Acervo e conhecimento geral", permita o conhecimento geral.');
+    const longo = (x, max) => String(x !== null && x !== void 0 ? x : '').trim().length > max;
+    if (labApoioAgentes_1.AGENTES_IDS.some((id) => { var _a, _b, _c; return longo((_c = (_b = (_a = v.motor) === null || _a === void 0 ? void 0 : _a.agentes) === null || _b === void 0 ? void 0 : _b[id]) === null || _c === void 0 ? void 0 : _c.instrucoes, labApoioAgentes_1.LIMITES_AGENTES.instrucoes); }))
+        throw new InvalidoApoio(`Instruções de cada agente: até ${labApoioAgentes_1.LIMITES_AGENTES.instrucoes} caracteres.`);
+    if (exports.MODULOS_APOIO.some((m) => { var _a, _b, _c; return longo((_c = (_b = (_a = v.motor) === null || _a === void 0 ? void 0 : _a.pecas) === null || _b === void 0 ? void 0 : _b[m]) === null || _c === void 0 ? void 0 : _c.estrutura, labApoioAgentes_1.LIMITES_AGENTES.estrutura); }))
+        throw new InvalidoApoio(`Estrutura da peça: até ${labApoioAgentes_1.LIMITES_AGENTES.estrutura} caracteres.`);
+    const licoes = Array.isArray((_c = v.motor) === null || _c === void 0 ? void 0 : _c.licoes) ? v.motor.licoes.filter((x) => String(x !== null && x !== void 0 ? x : '').trim()) : [];
+    if (licoes.length > labApoioAgentes_1.LIMITES_AGENTES.licoes)
+        throw new InvalidoApoio(`Lições do órgão: até ${labApoioAgentes_1.LIMITES_AGENTES.licoes}.`);
+    if (licoes.some((x) => longo(x, labApoioAgentes_1.LIMITES_AGENTES.licao)))
+        throw new InvalidoApoio(`Cada lição: até ${labApoioAgentes_1.LIMITES_AGENTES.licao} caracteres.`);
     const c = configApoio(v);
     if (c.quem_pede.modo === 'lista' && !c.quem_pede.pessoas.length && !c.quem_pede.unidades.length && exports.MODULOS_APOIO.some((m) => c.modulos[m].ligado)) {
         throw new InvalidoApoio('Escolha ao menos uma pessoa ou unidade que pode pedir, ou deixe "Todos os membros".');

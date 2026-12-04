@@ -368,11 +368,24 @@ async function provedorSimulado(db) {
             return responder(JSON.stringify({ questoes: qs.map((q) => ({ questao: q, fontes_dizem: pedido.includes('[1] ') ? 'A consulta anterior responde [1].' : '', fontes: pedido.includes('[1] ') ? [1] : [], convergem: pedido.includes('[1] ') ? 'sim' : 'sem_fontes', lacunas: '' })) }));
         }
         if (sistema.includes('ANÁLISE PRELIMINAR · MINUTA')) {
-            const trecho = (_j = /— "([^"]+)"/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1];
+            // Rodada 2: as fontes vêm no fim das instruções (cache do provedor), não mais no pedido.
+            const trecho = (_j = /— "([^"]+)"/.exec(`${sistema}\n${pedido}`)) === null || _j === void 0 ? void 0 : _j[1];
+            const ajustes = `${sistema.includes('LIÇÕES DO ÓRGÃO') ? ' (simulado: lições do órgão)' : ''}${sistema.includes('INSTRUÇÕES DO ÓRGÃO PARA ESTE AGENTE') ? ' (simulado: instruções do órgão)' : ''}`;
             // Teste da conferência de transcrição: "ASPAS-FALSAS" no contexto põe uma citação inventada, que a correção tira.
             const falsa = pedido.includes('ASPAS-FALSAS') && !pedido.includes('não são cópia exata') ? ' Ainda: "este trecho inventado não está em fonte nenhuma do acervo" [1].' : '';
             const estilos = (pedido.match(/<documento n="estilo \d+"/g) || []).length;
-            return responder(`MINUTA\n\nEMENTA: Contrato emergencial. Prorrogação.\n\nI. RELATÓRIO\nTrata-se de consulta sobre contrato emergencial.\n\nII. ANÁLISE\n${trecho ? `Como já assentado, "${trecho}" [1].${falsa}` : 'Não há consulta anterior no acervo [COMPLETAR: fundamento].'}\n\nIII. CONCLUSÃO\nÉ o parecer preliminar.${sistema.includes('Senhor Prefeito') ? ' Senhor Prefeito.' : ''}${estilos ? ` (simulado: ${estilos} modelo(s) de estilo)` : ''}`);
+            return responder(`MINUTA\n\nEMENTA: Contrato emergencial. Prorrogação.\n\nI. RELATÓRIO\nTrata-se de consulta sobre contrato emergencial.\n\nII. ANÁLISE\n${trecho ? `Como já assentado, "${trecho}" [1].${falsa}` : 'Não há consulta anterior no acervo [COMPLETAR: fundamento].'}\n\nIII. CONCLUSÃO\nÉ o parecer preliminar.${sistema.includes('Senhor Prefeito') ? ' Senhor Prefeito.' : ''}${estilos ? ` (simulado: ${estilos} modelo(s) de estilo)` : ''}${ajustes}`);
+        }
+        // Rodada 2: o reordenador tira a candidata cuja capa diz "SEM-RELACAO"; o aprendiz propõe uma lição e, se já há lição, tira a 1.
+        if (sistema.includes('ANÁLISE PRELIMINAR · REORDENAR')) {
+            const linhas = [...(pedido.split('REGISTROS ANTERIORES:\n')[1] || '').matchAll(/^(\d+)\. (.*)$/gm)];
+            return responder(JSON.stringify({ ordem: linhas.map((m) => ({ k: Number(m[1]), relacao: m[2].includes('SEM-RELACAO') ? 'nenhuma' : 'alta' })) }));
+        }
+        if (sistema.includes('ANÁLISE PRELIMINAR · LIÇÕES')) {
+            return responder(JSON.stringify({ operacoes: [
+                    { op: 'incluir', texto: 'Responda cada questão na conclusão, na ordem em que foi feita.', motivo: 'O juiz apontou questões sem resposta em mais de um ensaio.' },
+                    ...(/LIÇÕES ATUAIS:\n1\. /.test(pedido) ? [{ op: 'tirar', indice: 1, motivo: 'Lição vaga.' }] : []),
+                ] }));
         }
         if (sistema.includes('ANÁLISE PRELIMINAR · GUIA DE ESTILO')) {
             const n = (pedido.match(/<documento n="parecer \d+"/g) || []).length;

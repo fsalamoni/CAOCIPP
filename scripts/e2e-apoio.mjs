@@ -791,3 +791,107 @@ try {
 } finally {
     await browser9.close();
 }
+
+// ── Rodada 2: agentes e skills do motor (catálogo, reordenador, marcações, lições, peça e checagem) ──
+await como('admin@teste.dev');
+const c10 = await ap('config_obter');
+assert.equal(c10.agentes.length, 9);
+assert.deepEqual(c10.pecas.map((p) => p.modulo), ['processes', 'expedientes', 'parcerias']);
+assert.equal(c10.config.motor.reordenar, true);
+assert.deepEqual(c10.config.motor.licoes, []);
+await recusa(salvarCfg({ motor: { agentes: { redator: { instrucoes: 'x'.repeat(1501) } } } }), /1500/);
+// Lições: saem dos ensaios (ao menos 2); o aprendiz propõe, nada é gravado.
+await recusa(ap('config_propor_licoes'), /ao menos 2 ensaios/);
+const { ids: [en2] } = await ap('ensaio_iniciar', { registros: ['antiga'] });
+await ap('rodar', { id: en2 });
+const pl = await ap('config_propor_licoes', { licoes: ['Seja claro.'] });
+assert.deepEqual(pl.operacoes.map((x) => [x.op, x.indice]), [['incluir', null], ['tirar', 1]]);
+assert.equal(pl.ensaios, 2);
+assert.deepEqual((await ap('config_obter')).config.motor.licoes, [], 'propor não grava');
+assert.ok((await db.collection('auditLogs').where('action', '==', 'ANALISE_PRELIMINAR_LICOES').get()).size >= 1);
+await como('membro@teste.dev');
+await recusa(ap('config_propor_licoes'), /Só quem tem a atribuição/);
+// Memória das marcações: "não pertinente" numa versão anterior tira a consulta da próxima análise do mesmo registro.
+await ap('marcar', { id: a1, registroId: 'fora', valor: 'nao' });
+await como('admin@teste.dev');
+const s10 = await salvarCfg({ teto_analise_brl: 3, teto_mes_brl: 100, max_semelhantes: 10, motor: {
+    agentes: { redator: { instrucoes: 'Trate o consulente por Vossa Senhoria.', temperatura: 0.2 } },
+    pecas: { processes: { estrutura: '', checagem: [{ tipo: 'deve_ter', texto: 'opina-se', motivo: 'fecho do órgão' }] } },
+    licoes: [pl.operacoes[0].texto, ''], reordenar: true,
+} });
+assert.deepEqual(s10.config.motor.licoes, ['Responda cada questão na conclusão, na ordem em que foi feita.']);
+assert.equal(s10.config.motor.agentes.redator.temperatura, 0.2);
+// Candidatas novas: duas parecidas e uma cuja capa o reordenador (simulado) diz não ter relação.
+for (const [id, objeto] of [['r10a', 'Prorrogação de contrato emergencial de transporte escolar urbano'], ['r10b', 'Contrato emergencial de transporte escolar: prazo e prorrogação'], ['r10x', 'Prorrogação de contrato emergencial de transporte escolar SEM-RELACAO']]) {
+    await db.doc(`processes/${id}`).set({ organization_id: 'org1', process_number: `10${id.slice(-1)}/2025`, matter_object: objeto, consultant: 'Prefeitura R', updated_at: agora });
+}
+await como('membro@teste.dev');
+const { id: a10 } = await ap('pedir', { registroId: 'nova', pedido: PEDIDO });
+await ap('rodar', { id: a10 });
+const r10 = (await ap('obter', { registroId: 'nova', id: a10 })).analise;
+assert.equal(r10.status, 'concluida_aviso', JSON.stringify(r10.avisos));
+const s = r10.saidas.semelhantes;
+const ids10 = s.itens.map((x) => x.registro_id);
+assert.equal(s.reordenada, true, JSON.stringify(s));
+assert.ok(s.descartadas >= 1 && !ids10.includes('r10x'), `o reordenador tirou a sem relação: ${ids10}`);
+assert.ok(ids10.includes('r10a') && ids10.includes('antiga'), `as parecidas ficaram: ${ids10}`);
+assert.equal(s.tiradas, 1);
+assert.ok(!ids10.includes('fora'), 'a marcada "não pertinente" ficou de fora');
+assert.ok(r10.avisos.some((x) => /não pertinente/.test(x)), String(r10.avisos));
+assert.equal(s.itens[0].relacao, 'alta');
+assert.equal(r10.saidas.minuta.peca, 'Parecer preliminar de consulta');
+assert.match(r10.saidas.minuta.texto, /simulado: lições do órgão/);
+assert.match(r10.saidas.minuta.texto, /simulado: instruções do órgão/);
+assert.match(r10.saidas.minuta.texto, /Como já assentado, "/, 'o redator leu as fontes (agora no fim das instruções)');
+assert.equal(r10.saidas.conferencia.checagem.falhas.length, 1, JSON.stringify(r10.saidas.conferencia.checagem));
+assert.match(r10.saidas.conferencia.checagem.falhas[0], /falta opina-se/);
+assert.ok(r10.avisos.some((x) => /checagem da peça/.test(x)));
+console.log('E2E análise preliminar rodada 2 (servidor): ok');
+
+const browser10 = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const pg = await browser10.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    pg.on('pageerror', (e) => erros.push(e.message));
+    await entrar(pg, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=analise');
+    await pg.getByText('Agentes do motor').waitFor({ timeout: 60_000 });
+    const redator = pg.locator('details').filter({ hasText: 'Redator da minuta' }).first();
+    await redator.locator('summary').click();
+    assert.equal(await redator.getByLabel('Instruções do órgão para este agente').inputValue(), 'Trate o consulente por Vossa Senhoria.');
+    await redator.getByText('ajustado pelo órgão').waitFor();
+    assert.equal(await pg.getByLabel('Lição 1', { exact: true }).inputValue(), 'Responda cada questão na conclusão, na ordem em que foi feita.');
+    await pg.getByText('A peça de cada módulo').scrollIntoViewIfNeeded();
+    await foto(pg, 'motor-agentes');
+    // Propor lições: a inclusão repetida some (a lição já existe); aceitar a retirada da lição 1 e ver a lista mudar.
+    await pg.getByRole('button', { name: 'Propor lições a partir dos ensaios' }).click();
+    const prop = pg.getByRole('region', { name: 'Lições propostas' });
+    await prop.getByText('Tirar a lição 1').waitFor({ timeout: 60_000 });
+    await prop.getByRole('switch').first().click();
+    assert.equal(await pg.getByLabel('Lição 1', { exact: true }).count(), 0, 'a lição 1 saiu da lista em revisão');
+    await prop.getByRole('switch').first().click();
+    await prop.scrollIntoViewIfNeeded();
+    await foto(pg, 'motor-licoes');
+    await prop.getByRole('button', { name: 'Concluir a revisão' }).click();
+    assert.equal(await pg.getByLabel('Lição 1', { exact: true }).inputValue(), 'Responda cada questão na conclusão, na ordem em que foi feita.');
+    await pg.close();
+    // O resultado mostra o que o reordenador e a checagem fizeram.
+    const p2 = await browser10.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    p2.on('pageerror', (e) => erros.push(e.message));
+    await entrar(p2, 'membro@teste.dev', '/Organization?id=org1&tab=processes&abrir=nova');
+    await p2.getByRole('region', { name: 'Análise preliminar do assistente' }).getByRole('button', { name: 'Ver a análise' }).click();
+    const res = p2.getByRole('dialog', { name: 'Análise preliminar do assistente' });
+    await res.getByRole('tab', { name: /semelhantes/i }).click();
+    await res.getByText(/o reordenador leu as capas e tirou 1 sem relação/).waitFor({ timeout: 60_000 });
+    await res.getByText(/1 marcada\(s\) "não pertinente" ficaram de fora/).waitFor();
+    await res.getByRole('tab', { name: 'Conferência' }).click();
+    await res.getByText('Checagem da peça (sem IA)').waitFor();
+    await res.getByText(/falta opina-se \(fecho do órgão\)/).waitFor();
+    await p2.screenshot({ path: `${SHOTS}/apoio-motor-conferencia.png` });
+    await p2.close();
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar rodada 2 (telas): ok');
+} catch (err) {
+    for (const [i, p] of browser10.contexts().flatMap((cx) => cx.pages()).entries()) await p.screenshot({ path: `${SHOTS}/falha10-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browser10.close();
+}

@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Análise preliminar do assistente, rodada 2 (agentes e skills do motor)
+- Cada passo com IA virou um agente de catálogo (9), com temperatura própria e instruções do órgão opcionais.
+- Reordenador de candidatas antes das fichas e memória das marcações "pertinente / não pertinente" entre versões.
+- Peça por módulo (estrutura e checagem sem IA da minuta), editável pelo órgão; lições do órgão, que o aprendiz
+  propõe a partir dos ensaios e a pessoa aceita uma a uma.
+- Fichas em lotes de 3, fontes de baixa semelhança resumidas e fontes no fim das instruções (cache do provedor).
+  Ver `docs/ANALISE_PRELIMINAR.md`, seção 12.
+
 ### 04/12/2026 — Laboratório, rodada 6: resumo do documento nos trechos e aviso de tese parecida
 - Busca por sentido: opção "Incluir o resumo do documento em cada trecho" (classificação e ementa acompanham cada
   trecho antes do vetor). Desligada por padrão; ao ligar, refaz os vetores dos documentos analisados, com estimativa.

@@ -289,6 +289,13 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                             <TabsContent value="semelhantes" className="space-y-2">
                                 {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum registro semelhante encontrado{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
                                 {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada registro serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
+                                {(saidas.semelhantes?.reordenada || saidas.semelhantes?.tiradas > 0 || saidas.semelhantes?.fixadas > 0) && (
+                                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                                        {saidas.semelhantes.reordenada ? `A busca achou ${saidas.semelhantes.candidatas} candidata(s); o reordenador leu as capas${saidas.semelhantes.descartadas ? ` e tirou ${saidas.semelhantes.descartadas} sem relação com o caso` : ''}. ` : ''}
+                                        {saidas.semelhantes.fixadas > 0 ? `${saidas.semelhantes.fixadas} marcada(s) "pertinente" numa versão anterior vieram primeiro. ` : ''}
+                                        {saidas.semelhantes.tiradas > 0 ? `${saidas.semelhantes.tiradas} marcada(s) "não pertinente" ficaram de fora.` : ''}
+                                    </p>
+                                )}
                                 {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={false}
                                     marca={a.marcas?.[f.ficha.registro_id]} onMarcar={pronta ? (v) => marcar(f.ficha.registro_id, v) : null} />)}
                             </TabsContent>
@@ -337,6 +344,19 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                                                 {(saidas.conferencia.transcricao.problemas || []).map((p, i) => (
                                                     <p key={i} className="mt-1 rounded-md border border-amber-200 p-2 dark:border-amber-800">“{p.trecho}”: {p.motivo}</p>
                                                 ))}
+                                            </div>
+                                        )}
+                                        {saidas.conferencia.checagem && (
+                                            <div>
+                                                <h4 className="font-semibold text-slate-900 dark:text-slate-100">Checagem da peça (sem IA)</h4>
+                                                {![...(saidas.conferencia.checagem.falhas || []), ...(saidas.conferencia.checagem.avisos || [])].length
+                                                    ? <p className="text-emerald-800 dark:text-emerald-300">A minuta cumpre as regras da peça.</p>
+                                                    : (
+                                                        <ul className="list-disc space-y-0.5 pl-5 text-slate-700 dark:text-slate-300">
+                                                            {(saidas.conferencia.checagem.falhas || []).map((x, i) => <li key={`f${i}`}>{x.replace(/ \[skill [^\]]*\]$/, '')}</li>)}
+                                                            {(saidas.conferencia.checagem.avisos || []).map((x, i) => <li key={`a${i}`}>Atenção: {x}.</li>)}
+                                                        </ul>
+                                                    )}
                                             </div>
                                         )}
                                     </>

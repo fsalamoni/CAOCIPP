@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labApoio } from '@/services/laboratorioService';
 import EnsaioApoio from './EnsaioApoio';
+import MotorApoio from './MotorApoio';
 
 /**
  * Painel Administrativo › Laboratório › Análise preliminar (docs/ANALISE_PRELIMINAR.md).
@@ -270,6 +271,8 @@ export default function ConfigApoio({ organization, onIr }) {
                     placeholder="Ex.: Parecer com EMENTA em caixa alta; relatório em terceira pessoa; fundamentação por tópicos numerados; conclusão iniciada por 'Ante o exposto, opina-se…'." />
                 <p className="text-xs text-slate-500 dark:text-slate-400">{c.estilo.guia.length} de {d.limites.guia} caracteres.</p>
             </Secao>
+
+            <MotorApoio orgId={orgId} d={d} motor={c.motor} onChange={(motor) => set({ motor })} />
 
             <Secao titulo="Profundidade e custo" descricao="Cada análise usa o orçamento de IA do órgão, em nome de quem pediu. Chegando ao teto, a análise para e entrega o que já fez.">
                 <RadioGroup value={c.profundidade} onValueChange={(v) => set({ profundidade: v })} className="gap-1.5">

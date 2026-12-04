@@ -28,6 +28,7 @@ const labFontes_1 = require("../shared/labFontes");
 const labProvedores_2 = require("../shared/labProvedores");
 const A = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
+const AG = require("../shared/labApoioAgentes");
 const SG = require("../shared/labSeguranca");
 const motor_1 = require("./motor");
 const ia_1 = require("./ia");
@@ -464,6 +465,10 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
                 .map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             colecoes: colecoes.docs.map((d) => ({ id: d.id, nome: String(d.data().nome || 'Coleção') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             estilo_candidatos: estilo,
+            // Rodada 2: o catálogo dos agentes do motor e a peça padrão de cada módulo (o órgão ajusta em `config.motor`).
+            agentes: AG.AGENTES_APOIO,
+            pecas: A.MODULOS_APOIO.map((m) => ({ modulo: m, nome: AG.SKILLS_APOIO[m].nome, estrutura: AG.SKILLS_APOIO[m].estrutura, checagem: AG.SKILLS_APOIO[m].checagem })),
+            limites_motor: AG.LIMITES_AGENTES,
             atualizado: ((_d = labDoc.apoio) === null || _d === void 0 ? void 0 : _d.por_nome) ? { por: String(labDoc.apoio.por_nome), em: ((_g = (_f = (_e = labDoc.apoio.em) === null || _e === void 0 ? void 0 : _e.toDate) === null || _f === void 0 ? void 0 : _f.call(_e)) === null || _g === void 0 ? void 0 : _g.toISOString()) || null } : null,
         };
     }
@@ -498,6 +503,7 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
                 quem_pede: c.quem_pede.modo, pessoas: c.quem_pede.pessoas.length, unidades: c.quem_pede.unidades.length,
                 quem_ve: c.quem_ve, base_padrao: c.base_padrao, permitir_geral: c.permitir_geral, permitir_web: c.permitir_web,
                 teto_analise_brl: c.teto_analise_brl, teto_mes_brl: c.teto_mes_brl,
+                agentes_ajustados: Object.keys(c.motor.agentes), pecas_do_orgao: A.MODULOS_APOIO.filter((m) => c.motor.pecas[m].estrutura), licoes: c.motor.licoes.length, reordenar: c.motor.reordenar,
             },
             timestamp: firestore_1.FieldValue.serverTimestamp(),
         });
@@ -505,6 +511,8 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
     }
     if (p.action === 'config_gerar_guia')
         return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
+    if (p.action === 'config_propor_licoes')
+        return proporLicoes(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.licoes);
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });
 /**
@@ -569,7 +577,8 @@ async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
         try {
             const r = await (0, motor_1.executarIA)(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
-                sistema: M.SISTEMA_GUIA, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 1500, json: false,
+                sistema: AG.comAjustes(M.SISTEMA_GUIA, c.motor, 'estilista'), mensagens: [{ role: 'user', content: conteudo }], max_tokens: AG.agenteApoio('estilista').max_tokens, json: false,
+                temperatura: AG.temperaturaDe(c.motor, 'estilista'),
             });
             await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl) }, { merge: true });
             await db.collection('auditLogs').add({
@@ -577,6 +586,57 @@ async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
                 details: { documentos: amostras.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: firestore_1.FieldValue.serverTimestamp(),
             });
             return { guia: (pseud ? SG.restaurar(r.texto, pseud) : r.texto).trim().slice(0, A.LIMITES.guia), lidos: amostras.map((a) => a.titulo), custo_brl: +r.custo_brl.toFixed(4) };
+        }
+        catch (e) {
+            ultimo = e;
+            if (e instanceof ia_1.ErroIA && e.temporario)
+                continue;
+            break;
+        }
+    }
+    if (ultimo instanceof motor_1.Recusa || ultimo instanceof ia_1.ErroIA)
+        throw new https_1.HttpsError('failed-precondition', ultimo.message);
+    throw ultimo;
+}
+/**
+ * Rodada 2, memória do órgão: "Propor lições". O aprendiz lê os problemas que o juiz apontou nos últimos ensaios (já
+ * gravados; nenhum documento é relido) e propõe incluir, trocar ou tirar lições. Não grava: quem configura aceita cada
+ * uma na tela e salva.
+ */
+async function proporLicoes(db, orgId, uid, nome, c, daTela) {
+    var _a;
+    const cfgAs = await (0, assistente_1.lerConfigAssistente)(db, orgId);
+    if (!(0, labAssistente_1.pronto)(cfgAs))
+        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    const refMes = db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`);
+    if ((Number((_a = (await refMes.get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0) >= c.teto_mes_brl)
+        throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
+    const ensaios = (await db.collection(apoioMotor_1.COL_APOIO).where('organization_id', '==', orgId).where('ensaio', '==', true).get()).docs
+        .sort((x, y) => { var _a, _b, _c, _d; return (((_b = (_a = y.data().criado_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0) - (((_d = (_c = x.data().criado_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0); })
+        .map((s) => s.data().ensaio_resultado).filter((r) => r && (typeof r.nota === 'number' || (r.problemas || []).length)).slice(0, 20)
+        .map((r) => ({ nota: typeof r.nota === 'number' ? r.nota : null, problemas: (Array.isArray(r.problemas) ? r.problemas : []).map(String).slice(0, 8) }));
+    if (ensaios.length < 2)
+        throw new https_1.HttpsError('failed-precondition', 'Faça ao menos 2 ensaios antes de pedir lições: é dos problemas apontados neles que as lições saem.');
+    const licoes = Array.isArray(daTela) ? AG.licoesLimpas(daTela) : c.motor.licoes;
+    const ag = AG.agenteApoio('aprendiz');
+    const lista = cfgAs.modelos.critico.length ? cfgAs.modelos.critico : cfgAs.modelos.orquestrador;
+    const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    const pedido = AG.pedidoAprendiz(licoes, ensaios);
+    let ultimo = null;
+    for (const m of lista) {
+        try {
+            const r = await (0, motor_1.executarIA)(db, {
+                orgId, uid, nome, finalidade: 'analise_preliminar:licoes', provedor: m.provedor, modelo: m.modelo,
+                sistema: AG.comAjustes(AG.SISTEMA_APRENDIZ, c.motor, 'aprendiz'), mensagens: [{ role: 'user', content: pseud ? SG.pseudonimizar(pedido, pseud) : pedido }],
+                max_tokens: ag.max_tokens, json: ag.json, temperatura: AG.temperaturaDe(c.motor, 'aprendiz'),
+            });
+            await refMes.set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl) }, { merge: true });
+            const operacoes = AG.lerOperacoes(pseud ? SG.restaurar(r.texto, pseud) : r.texto, licoes);
+            await db.collection('auditLogs').add({
+                organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_LICOES',
+                details: { ensaios: ensaios.length, propostas: operacoes.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+            });
+            return { licoes, operacoes, ensaios: ensaios.length, custo_brl: +r.custo_brl.toFixed(4) };
         }
         catch (e) {
             ultimo = e;

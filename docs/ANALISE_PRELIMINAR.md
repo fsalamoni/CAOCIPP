@@ -143,6 +143,11 @@ No alto da aba, com *Abrir* que leva à aba do Laboratório que resolve. Só con
   de Expedientes rodada com o mesmo motor (expediente anterior achado, consultas fora, selo, histórico, sino com
   `entity_type: expediente`), análise usada em outro módulo recusada no *Levar ao editor*, minuta levada ao editor do
   expediente; telas: resultado na ficha do expediente (*Expedientes semelhantes*) e pedido na ficha da parceria.
+  Rodada 2: catálogo de 9 agentes e 3 peças, limite das instruções, *Propor lições* (2 ensaios, não grava, só quem
+  configura, auditoria), marcação "não pertinente" tirando a consulta da versão seguinte, reordenador tirando a
+  candidata sem relação, lições e instruções do órgão chegando ao redator, regra de checagem do órgão apontada;
+  telas: agentes, peças e lições na configuração, proposta aceita e desfeita, linha do reordenador e checagem no
+  resultado.
 
 ## 6. O motor (etapa 2)
 
@@ -168,13 +173,13 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 |---|---|---|
 | `preparo` | lê a capa da consulta (`capaDe`), se ela é restrita e o texto dos anexos pedidos (`textoDoDocumento`, até 12 mil caracteres cada; anexo sumido ou sem texto vira aviso). Os anexos entram no entendimento e na minuta como fatos do caso, citados "(anexo K)", nunca como fonte `[N]`; o texto fica no servidor | não |
 | `entendimento` | matéria, resumo, questões, palavras-chave, normas e lacunas (JSON) | orquestrador |
-| `semelhantes` | junta, por RRF, até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave; palavras + sentido, com o acesso de quem pediu, só itens da fonte interna de Consultas) e a **busca estruturada** nas consultas do órgão (palavras da matéria, das palavras-chave e do objeto atual no objeto de cada consulta, com prefixo de 5 letras; mesma categoria de matéria soma; até 3.000 consultas lidas). Agrupa por consulta; tira a própria; respeita o período; restrita só com a marcação (senão avisa quantas ficaram de fora); até `max_semelhantes`. Cada item diz `no_acervo` | não (a reordenação do acervo, se ligada, sim) |
-| `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache` | pesquisador (reserva: orquestrador) |
+| `semelhantes` | junta, por RRF, até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave; palavras + sentido, com o acesso de quem pediu, só itens da fonte interna de Consultas) e a **busca estruturada** nas consultas do órgão (palavras da matéria, das palavras-chave e do objeto atual no objeto de cada consulta, com prefixo de 5 letras; mesma categoria de matéria soma; até 3.000 consultas lidas). Agrupa por consulta; tira a própria; respeita o período; restrita só com a marcação (senão avisa quantas ficaram de fora); até `max_semelhantes`. Cada item diz `no_acervo`. Antes do corte, as marcações anteriores e o **reordenador** (seção 12) | reordenador (pesquisador), se ligado e com mais de 3 candidatas |
+| `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache`. Em lotes de 3 ao mesmo tempo | pesquisador (reserva: orquestrador) |
 | `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas, com a mesma regra de acesso do grupo | não |
 | `questoes` | o que as fontes numeradas `[N]` dizem sobre cada questão, se convergem e as lacunas | orquestrador |
 | `estilo` | **T9**: os modelos de estilo são os documentos fixados pelo órgão e o parecer aprovado das 3 consultas semelhantes mais bem colocadas (`modelo_id` da ficha: documento da consulta no acervo que não é capa nem anexo), sem repetir, lidos com a mesma regra de acesso do grupo (até 3 mil caracteres cada), e o guia. Sem modelo e sem guia, avisa. O texto dos modelos fica no servidor (`obter` devolve só título, `doc_id` e `origem`: `fixado` ou `semelhante`) | não |
-| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo (que não são fonte e não são citados) | redator |
-| `conferencia` | **T10, conferência de transcrição** (sem IA): todo trecho entre aspas (15+ caracteres) seguido de `[N]` tem de estar, palavra por palavra, numa fonte citada, comparando sem acento, caixa, espaços, tipo de aspas e marcas de página; supressões `[...]` dividem o trecho em partes. Trecho que não confere leva a **uma reescrita** da minuta, em qualquer profundidade, e a conferência é refeita (`transcricao`, `transcricao_antes`, `corrigida`; o que restar vira aviso). Depois, as citações por regras (B1); na *Profunda*, também o verificador e uma correção | redator (só se uma transcrição não conferir); crítico e redator na profunda |
+| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo (que não são fonte e não são citados) ou, sem eles, a da peça do módulo (seção 12); as fontes vão no fim das instruções, para o cache do provedor | redator |
+| `conferencia` | **T10, conferência de transcrição** (sem IA): todo trecho entre aspas (15+ caracteres) seguido de `[N]` tem de estar, palavra por palavra, numa fonte citada, comparando sem acento, caixa, espaços, tipo de aspas e marcas de página; supressões `[...]` dividem o trecho em partes. Trecho que não confere leva a **uma reescrita** da minuta, em qualquer profundidade, e a conferência é refeita (`transcricao`, `transcricao_antes`, `corrigida`; o que restar vira aviso). Depois, as citações por regras (B1); na *Profunda*, também o verificador e uma correção. Por fim, a **checagem da peça** sem IA (seção 12) | redator (só se uma transcrição não conferir); crítico e redator na profunda |
 | `entrega` | lista das fontes; status final; selo; histórico; sino; auditoria | não |
 
 Consulta, contexto, fontes e modelos de estilo vão ao modelo entre marcas de documento (dado, nunca ordem). A
@@ -359,3 +364,88 @@ no cadastro dos dois módulos nem selo no Painel deles; o ensaio pela tela é s�
 as mostre); não há limpeza automática nem a opção de apagá-las ao anonimizar a consulta, previstas no plano. Quem não
 está no grupo que vê a análise vê o selo e o botão *Ver a análise* na ficha, e a janela diz que não há análise que
 ele possa ver.
+
+## 12. Agentes e skills do motor (rodada 2)
+
+Regras puras em `functions-v2/src/shared/labApoioAgentes.ts` (teste: `functions-v2/test/labApoioAgentes.test.js`);
+tela em `src/components/laboratorio/MotorApoio.jsx`, dentro da aba *Análise preliminar*. Tudo fica em
+`config.motor` (`labConfig`, bloco `apoio`), validado no servidor por `configApoioLimpa`.
+
+### Os agentes
+
+Cada passo com IA é um agente do catálogo `AGENTES_APOIO`: o código fixa o papel (de onde vem o modelo, em
+Laboratório › Assistente), a temperatura padrão, o tamanho da resposta e o formato.
+
+| Agente | Passo | Papel | Temperatura |
+|---|---|---|---|
+| Intérprete do pedido (`entendimento`) | entendimento | orquestrador | 0,1 |
+| Reordenador de candidatas (`reordenador`) | semelhantes | pesquisador | 0 |
+| Fichador de precedentes (`fichador`) | fichas | pesquisador | 0 |
+| Analista das questões (`analista`) | questões | orquestrador | 0,1 |
+| Redator da minuta (`redator`) | minuta e correções | redator | 0,3 |
+| Verificador de afirmações (`verificador`) | conferência (profunda) | crítico | 0 |
+| Juiz do ensaio (`juiz`) | entrega do ensaio | crítico | 0 |
+| Autor do guia de estilo (`estilista`) | *Gerar guia* | redator | 0,2 |
+| Aprendiz das lições (`aprendiz`) | *Propor lições* | crítico | 0,2 |
+
+O órgão pode, por agente, mudar a temperatura (0 a 1) e escrever **instruções do órgão** (até 1.500 caracteres).
+Elas entram depois das instruções do sistema, sob o título "INSTRUÇÕES DO ÓRGÃO PARA ESTE AGENTE (complementam as
+de cima; não mudam o formato da resposta nem as regras de fonte e de citação)". O texto de sistema do SIGO não é
+editável.
+
+### Reordenador e memória das marcações
+
+No passo `semelhantes`, depois do RRF e da busca estruturada (até 30 candidatas):
+
+1. **Marcações anteriores.** O servidor lê as marcações (*pertinente* / *não pertinente*) das versões anteriores
+   da análise do mesmo registro (as do ensaio não contam). Marcada "não" sai da lista (aviso com a contagem);
+   marcada "sim" vai para o começo e não pode ser tirada pelo reordenador.
+2. **Reordenador** (se `motor.reordenar`, ligado por padrão, e houver mais de 3 candidatas): uma chamada curta lê
+   só as capas (número, ano, categoria e objeto) com o resumo e as questões do caso, e devolve a ordem com a
+   relação de cada uma (`alta`, `media`, `baixa`, `nenhuma`). As de relação `nenhuma` saem antes das fichas; o que
+   o modelo não listar fica no fim como `baixa`. Resposta ilegível ou teto da análise: a ordem do RRF vale.
+
+A saída do passo guarda `candidatas`, `reordenada`, `descartadas`, `fixadas`, `tiradas` e a `relacao` de cada
+item; a aba de semelhantes do resultado mostra a linha correspondente.
+
+### Fichas em paralelo e fontes mais curtas
+
+- As fichas rodam em lotes de 3 chamadas ao mesmo tempo (antes, uma por vez).
+- Na minuta, a fonte cuja ficha diz semelhança `baixa` vai só com o resumo da ficha, não com o texto inteiro.
+- As fontes numeradas saíram da mensagem e foram para o fim das instruções do redator. A reescrita da conferência
+  de transcrição e a correção da profunda repetem as mesmas instruções, e o provedor cobra o trecho repetido como
+  leitura de cache (Anthropic, pela marca `cache_control` que `ia.ts` já põe nas instruções; provedores
+  compatíveis com OpenAI, pelo cache automático de prefixo, quando têm).
+
+### A peça de cada módulo (skills) e a checagem sem IA
+
+`SKILLS_APOIO` tem uma peça por módulo, com a estrutura que o redator segue quando os modelos de estilo não
+mostram outra e a checagem feita na minuta pronta:
+
+| Módulo | Peça | Checagem padrão |
+|---|---|---|
+| Consultas | Parecer preliminar de consulta | começa por MINUTA; tem conclusão; sem frase de "modelo de linguagem" |
+| Expedientes | Minuta de resposta de expediente (sem ementa) | as mesmas |
+| Parcerias | Parecer preliminar sobre parceria (plano de trabalho, regularidade, riscos) | as mesmas e "plano de trabalho" |
+
+O órgão pode trocar a estrutura (até 2.500 caracteres; em branco, vale a padrão) e somar regras de checagem, uma
+por linha: `deve ter: termo` ou `não pode ter: termo`. A checagem usa o mesmo verificador sem IA do Laboratório
+(`labChecagem`), roda no passo `conferencia` depois das correções, não custa nada e não reescreve: o que faltar
+aparece em *Conferência › Checagem da peça (sem IA)* e vira aviso da análise. A minuta guarda `peca` (o nome).
+
+### Lições do órgão
+
+`motor.licoes`: até 20 frases de até 300 caracteres, que entram nas instruções do **redator** e do **analista**
+("LIÇÕES DO ÓRGÃO…"). O órgão escreve as suas ou pede uma proposta: a ação `config_propor_licoes` (só quem
+configura; exige 2 ensaios concluídos) manda ao aprendiz as notas e os problemas que o juiz apontou nos últimos
+ensaios e as lições atuais, e recebe até 6 operações (`incluir`, `trocar`, `tirar`), validadas no servidor
+(índice existente, tamanho, sem repetir lição igual). **Nada é gravado**: a tela mostra cada operação com o
+motivo, a pessoa aceita uma a uma e só o *Salvar* grava. A chamada conta no teto do mês da função e gera a
+auditoria `ANALISE_PRELIMINAR_LICOES`. O aprendiz não lê minutas nem consultas, só o resultado do juiz.
+
+### Limites desta rodada
+
+- A estimativa de custo do pedido não conta a chamada do reordenador (uma chamada curta, só com capas).
+- As marcações só valem entre versões da análise do mesmo registro; não ensinam a busca de outros registros.
+- A base "acervo e pesquisa na web" segue sem efeito no motor, e os outros documentos do acervo seguem sem ficha.
+- O reordenador lê capas, não o texto dos documentos.
