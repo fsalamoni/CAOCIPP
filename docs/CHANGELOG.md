@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Botão fixo para chamar o assistente
+- A barra do topo ganhou o botão do assistente (ícone do robô; no PC com o nome) em toda página onde o personagem
+  aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde
+  chamar de novo.
+
 ### 04/12/2026 — Análise que para e diz o motivo
 - Quando a IA recusa por orçamento, limite da pessoa, chave ou modelo, os arquivos ficam na fila (não viram erro) e a
   barra "Tarefas da IA" mostra o motivo; corrigido o motivo, a análise volta sozinha. O mesmo erro em 3 arquivos

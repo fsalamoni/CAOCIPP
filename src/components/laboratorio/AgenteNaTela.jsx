@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Bot, EyeOff, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLabEstado } from './comum';
@@ -83,6 +85,9 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
     const [caixa, setCaixa] = useState(() => ler(chave(uid, orgId, 'caixa'), null));
     const botao = useRef(null);
     const painel = useRef(null);
+    // Lugares na barra do topo (Layout: PC e celular) onde fica o botão fixo do assistente.
+    const [slots, setSlots] = useState([]);
+    useEffect(() => { setSlots([...document.querySelectorAll('[data-slot-agente]')]); }, []);
 
     useEffect(() => {
         const f = () => setEscondido(agenteEscondido(uid, orgId));
@@ -110,7 +115,16 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
 
     const alternar = useCallback(() => { setBalao(false); setAberto((a) => !a); }, []);
     // Fechado, o painel não acompanha o turno: o personagem volta a ocioso (a resposta segue no servidor).
-    const fechar = useCallback(() => { setAberto(false); setSituacao('ocioso'); setTimeout(() => botao.current?.focus(), 0); }, []);
+    // O foco volta ao personagem; escondido, ao botão do topo que estiver visível.
+    const fechar = useCallback(() => {
+        setAberto(false); setSituacao('ocioso');
+        setTimeout(() => (botao.current || [...document.querySelectorAll('[data-agente-topo]')].find((b) => b.offsetParent))?.focus(), 0);
+    }, []);
+    // Botão do topo: se o personagem estava escondido, desfaz a escolha e abre o painel.
+    const chamar = useCallback(() => {
+        if (agenteEscondido(uid, orgId)) { mostrarAgente(uid, orgId, true); setBalao(false); setAberto(true); return; }
+        alternar();
+    }, [uid, orgId, alternar]);
 
     useEffect(() => {
         if (!aparece) return undefined;
@@ -170,7 +184,10 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
         navigate(`${createPageUrl('Organization')}?id=${encodeURIComponent(orgId)}&tab=laboratorio${id ? `&conversa=${encodeURIComponent(id)}` : ''}`);
     };
     const escolherConversa = (id) => { setConversa(id); gravar(chave(uid, orgId, 'conversa'), id); };
-    const esconder = () => { mostrarAgente(uid, orgId, false); setAberto(false); };
+    const esconder = () => {
+        mostrarAgente(uid, orgId, false); setAberto(false);
+        toast(`Personagem escondido. Para chamar ${nomeIA} de novo, use o botão "${nomeIA}" no topo da tela ou Alt+L.`);
+    };
     const largura = Math.min(Math.max(caixa?.w || 420, 320), window.innerWidth - 16);
     const altura = Math.min(Math.max(caixa?.h || 600, 360), window.innerHeight - 16);
     const pos = caixa?.x !== undefined
@@ -179,6 +196,14 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
 
     return (
         <>
+            {slots.map((slot, i) => createPortal(
+                <Button key={i} type="button" variant={escondido ? 'outline' : 'ghost'} size="sm" onClick={chamar} data-agente-topo
+                    title={`${aberto ? 'Fechar' : 'Abrir'} ${nomeIA} (Alt+L)${escondido ? '. O personagem volta a aparecer.' : ''}`}
+                    aria-label={`${aberto ? 'Fechar' : 'Abrir'} ${nomeIA} (Alt+L)`} aria-haspopup="dialog" aria-expanded={aberto}
+                    className="gap-1.5 px-2">
+                    <Bot className="h-4 w-4" aria-hidden />
+                    <span className="hidden max-w-[10rem] truncate lg:inline">{nomeIA}</span>
+                </Button>, slot))}
             {!escondido && !aberto && (
                 <div className="fixed z-40 flex flex-col items-end gap-2" style={{ ...lateral, bottom: 24, alignItems: esquerda ? 'flex-start' : 'flex-end' }}>
                     {balao && (
@@ -201,7 +226,7 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
                     <div className="flex cursor-move select-none items-center gap-2 px-3 py-2 text-white" style={{ background: agente.cor }} onPointerDown={arrastar}>
                         <Personagem agente={{ ...agente, tamanho: 'p', animacao: false }} situacao={situacao} nome="" className="!h-7 !w-7 !ring-0 !shadow-none" />
                         <span className="min-w-0 flex-1 truncate font-semibold">{nomeIA}</span>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title="Esconder o personagem (volta em Laboratório › Assistente)" aria-label="Esconder o personagem" onClick={esconder}><EyeOff className="h-4 w-4" /></Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title={`Esconder o personagem (chame de novo pelo botão "${nomeIA}" no topo da tela)`} aria-label="Esconder o personagem" onClick={esconder}><EyeOff className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title="Fechar (Esc)" aria-label="Fechar" onClick={fechar}><X className="h-4 w-4" /></Button>
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">

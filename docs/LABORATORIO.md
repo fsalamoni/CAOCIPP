@@ -797,7 +797,13 @@ personagem. O painel tem o chat do assistente (seção 6.10) com a lista de conv
 tela cheia*, que leva à aba Assistente do Laboratório na mesma conversa (lá ficam a trilha e a lista completa; "Ver
 trilha" no painel também leva para lá). O painel se arrasta pelo cabeçalho e se redimensiona pelo canto; posição,
 tamanho, conversa aberta, balão do dia e "esconder o personagem" ficam lembrados **neste navegador**, por pessoa e
-órgão. Quem escondeu traz de volta em Laboratório › Assistente (*Mostrar o agente*); Alt+L funciona mesmo escondido.
+órgão. **Ponto fixo para chamar o assistente:** em toda página onde o personagem aparece, a barra do topo tem o botão
+com o nome do assistente (ícone do robô; no PC com o nome, no celular só o ícone, ao lado do tema e das notificações).
+Ele abre e fecha o painel como o personagem; se o personagem estava escondido, desfaz o "esconder" e abre o painel.
+Ao esconder, um aviso diz onde chamar de novo. Também trazem de volta: Laboratório › Assistente (*Mostrar o agente*) e
+Alt+L (abre o painel mesmo escondido). O botão fica no topo, longe do rodapé, para não disputar espaço com a barra
+*Tarefas da IA* (6.61). Implementação: `Layout.jsx` tem os lugares `data-slot-agente` e `AgenteNaTela.jsx` põe o
+botão neles por portal, com a mesma regra de quando o personagem aparece (fora da página do Laboratório).
 
 **Contexto da tela:** o último registro aberto na página (processo eletrônico aberto, consulta em *Consultas*,
 expediente em *Expedientes*, parceria em *Parcerias*) aparece como selo *Contexto: …* acima da pergunta; o × tira o
