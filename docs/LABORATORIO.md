@@ -2172,6 +2172,31 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `src/lib/organizarPasta.test.js` (6.60), `scripts/e2e-laboratorio-pastas.mjs` e
   `scripts/e2e-laboratorio-acervo.mjs`.
 
+### 6.61 Barra de tarefas da IA
+
+- **Pedido:** ao iniciar a análise, mostrar o andamento e a evolução, e se travou, sem travar nada; poder minimizar e
+  continuar; não ser interrompida ao sair da página; "como no Lexio".
+- **Referência (Lexio):** `TaskManagerContext` + `TaskBar`: um botão flutuante que se abre numa lista de tarefas com
+  barra de progresso, etapa, tempo decorrido, cancelar e dispensar. No Lexio a tarefa roda no navegador (sobrevive à
+  troca de página, não ao fechamento).
+- **Aqui:** a tarefa roda no servidor e a barra só observa. Cada `enfileirar` do acervo cria `labTarefas/{id}`
+  (`organization_id`, `uid`, `nome`, `total`, `feitos`, `erros`, `cancelados`, `lote`, `oculta`, `criado_em`,
+  `atualizado_em`) e marca `ia.tarefa_id` nos documentos. A fila (`processarDoc`) e a colheita do lote somam em
+  `feitos`/`erros` quando o documento termina e atualizam `atualizado_em` quando pegam ou devolvem um documento.
+- **Tela:** `BarraTarefas` fica no `App`, fora das páginas: botão pequeno no rodapé ("IA: 2 tarefa(s) · 45%") que abre a
+  lista; cada tarefa mostra a porcentagem, "X de Y analisado(s)", erros, tempo desde o pedido, último avanço, tempo
+  restante estimado pelo ritmo e o aviso "sem avanço há mais de 15 min" (ou "no lote do provedor, até 24 h").
+  Ao vivo (`onSnapshot`), sem fundo escurecido, minimizar fica guardado no navegador. Ações: "Cancelar o que está na
+  fila" (`tarefa_cancelar`: os documentos ainda na fila passam a `cancelado`; o que já está em análise termina) e
+  "Tirar da barra" (`tarefa_ocultar`; a análise continua). Some da barra a tarefa terminada há mais de 2 dias.
+- **Acesso:** `labTarefas` só a dona lê (regra do Firestore); só as Functions gravam; ocultar e cancelar conferem dona
+  e órgão. A retenção diária apaga tarefas com mais de 30 dias.
+- **Limites:** se um documento da tarefa for pedido de novo em outra tarefa, ele passa a contar só na nova (a antiga
+  fica abaixo de 100% e aparece como sem avanço). Os movimentos do Organizar (computador) não entram na barra; seguem
+  em "Organizações pedidas".
+- **Teste:** `src/lib/tarefasIA.test.js`, `scripts/test-rules.mjs` (labTarefas) e o passo 13 de
+  `scripts/e2e-laboratorio-pastas.mjs` (contagem, cancelar, ocultar, barra aberta e minimizada entre páginas).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

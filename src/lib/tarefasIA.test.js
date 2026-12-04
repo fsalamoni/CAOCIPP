@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { andamento, duracao, visiveis } from './tarefasIA.js';
+
+const MIN = 60_000;
+const agora = 1_000 * MIN;
+
+test('6.61 andamento: porcentagem, tempo restante pelo ritmo e situação', () => {
+    const a = andamento({ total: 10, feitos: 3, erros: 1, criado_em: agora - 8 * MIN, atualizado_em: agora - MIN }, agora);
+    assert.deepEqual([a.prontos, a.faltam, a.pct, a.restante, a.situacao], [4, 6, 40, 12 * MIN, 'andando']);
+    assert.equal(andamento({ total: 10, feitos: 3, criado_em: agora - 60 * MIN, atualizado_em: agora - 20 * MIN }, agora).situacao, 'parada');
+    assert.equal(andamento({ total: 10, feitos: 3, lote: true, criado_em: agora - 60 * MIN, atualizado_em: agora - 20 * MIN }, agora).situacao, 'lote');
+    assert.equal(andamento({ total: 2, feitos: 2, criado_em: agora - MIN }, agora).situacao, 'concluida');
+    assert.equal(andamento({ total: 2, feitos: 1, erros: 1, criado_em: agora - MIN }, agora).situacao, 'com_erros');
+    assert.equal(andamento({ total: 5, feitos: 1, cancelados: 4, cancelada_em: agora, criado_em: agora - MIN }, agora).situacao, 'cancelada');
+    assert.equal(andamento({ total: 5, criado_em: agora - MIN }, agora).restante, null, 'sem ritmo ainda');
+});
+
+test('6.61 duração e tarefas visíveis', () => {
+    assert.deepEqual([duracao(40_000), duracao(3 * MIN), duracao(65 * MIN)], ['40 s', '3 min', '1 h 05 min']);
+    const v = visiveis([
+        { id: 'velha', total: 1, feitos: 1, criado_em: agora - 5000 * MIN, atualizado_em: agora - 4000 * MIN },
+        { id: 'a', total: 3, feitos: 1, criado_em: agora - 10 * MIN },
+        { id: 'b', total: 1, feitos: 1, criado_em: agora - 5 * MIN, atualizado_em: agora - 4 * MIN },
+    ], agora);
+    assert.deepEqual(v.map((t) => t.id), ['b', 'a'], 'a terminada há dias some; mais nova primeiro');
+});

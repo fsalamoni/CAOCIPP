@@ -68,6 +68,17 @@ async function doCatalogo(db: admin.firestore.Firestore, orgId: string, e: Escol
     return (cfg.catalogo[e.provedor] || []).find((m) => m.id === e.modelo) || null;
 }
 
+/**
+ * 6.61: tarefa de análise (labTarefas), que a barra de tarefas da tela acompanha ao vivo. Cada documento que termina
+ * soma em feitos ou erros; null só marca que houve movimento (tentativa que volta para a fila).
+ */
+export const COL_TAREFAS = 'labTarefas';
+export async function contarNaTarefa(db: admin.firestore.Firestore, tarefaId: unknown, ok: boolean | null) {
+    if (typeof tarefaId !== 'string' || !tarefaId) return;
+    const campo = ok === null ? {} : ok ? { feitos: FieldValue.increment(1) } : { erros: FieldValue.increment(1) };
+    await db.collection(COL_TAREFAS).doc(tarefaId).update({ ...campo, atualizado_em: FieldValue.serverTimestamp() }).catch(() => { /* tarefa apagada */ });
+}
+
 /** Pega o documento para processar, se ninguém pegou (ou se quem pegou sumiu há mais de 15 min). */
 async function pegar(db: admin.firestore.Firestore, id: string): Promise<Record<string, any> | null> {
     const ref = db.collection(COL_DOCS).doc(id);
@@ -87,10 +98,15 @@ async function pegar(db: admin.firestore.Firestore, id: string): Promise<Record<
 export async function processarDoc(db: admin.firestore.Firestore, id: string): Promise<boolean> {
     const d = await pegar(db, id);
     if (!d) return false;
+    await contarNaTarefa(db, d.ia?.tarefa_id, null);
     const ref = db.collection(COL_DOCS).doc(id);
     const orgId = String(d.organization_id);
     const quem = { uid: String(d.ia.pedido_por_uid || d.enviado_por_uid), nome: String(d.ia.pedido_por || d.enviado_por || 'Laboratório') };
-    const fim = (situacao: string, extra: Record<string, unknown> = {}) => ref.update({ 'ia.situacao': situacao, 'ia.atualizado_em': FieldValue.serverTimestamp(), 'ia.desde': FieldValue.delete(), ...extra });
+    const fim = async (situacao: string, extra: Record<string, unknown> = {}) => {
+        await ref.update({ 'ia.situacao': situacao, 'ia.atualizado_em': FieldValue.serverTimestamp(), 'ia.desde': FieldValue.delete(), ...extra });
+        if (situacao !== 'na_fila' && situacao !== 'em_lote') await contarNaTarefa(db, d.ia?.tarefa_id, situacao !== 'erro');
+        else if (situacao === 'na_fila') await contarNaTarefa(db, d.ia?.tarefa_id, null);
+    };
 
     if (d.sem_ia) { await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' }); return true; }
     // B3: documento restrito é sensível para a regra de tratamento no Brasil do órgão.
@@ -306,8 +322,10 @@ async function colherLote(db: admin.firestore.Firestore, ref: admin.firestore.Do
                 ...campos, ...limpar, termos: termosDoDoc({ ...d, nome: d.arquivo?.nome } as any, `${plano} ${textoDaAnalise(campos.classificacao, campos.ementa)}`),
                 'ia.situacao': 'concluido', 'ia.passos.analise': { situacao: 'feito', ...meta, lote: true }, 'ia.erro': null, 'ia.motivo': null,
             });
+            await contarNaTarefa(db, d.ia?.tarefa_id, true);
         } catch (e) {
             await docRef.update({ ...limpar, 'ia.situacao': 'erro', 'ia.passos.analise': { situacao: 'erro', ...meta, lote: true }, 'ia.erro': (e instanceof Error ? e.message : String(e)).slice(0, 500) });
+            await contarNaTarefa(db, d.ia?.tarefa_id, false);
         }
     }
     await ref.update({ situacao: 'concluido', colhido_em: FieldValue.serverTimestamp(), custo_brl: custoTotal, desde: FieldValue.delete() });
@@ -346,7 +364,7 @@ export async function rodarLotes(db: admin.firestore.Firestore, a: { orgId?: str
 }
 
 /** Põe documentos na fila, em nome de quem pediu (é quem paga, pelo orçamento). */
-export async function enfileirar(db: admin.firestore.Firestore, ids: string[], quem: { uid: string; nome: string }, opcoes: { soVetores?: boolean; lote?: boolean } = {}): Promise<number> {
+export async function enfileirar(db: admin.firestore.Firestore, ids: string[], quem: { uid: string; nome: string }, opcoes: { soVetores?: boolean; lote?: boolean; tarefa?: string } = {}): Promise<number> {
     for (let i = 0; i < ids.length; i += 400) {
         const lote = db.batch();
         for (const id of ids.slice(i, i + 400)) {
@@ -354,6 +372,7 @@ export async function enfileirar(db: admin.firestore.Firestore, ids: string[], q
                 'ia.situacao': 'na_fila', 'ia.pedido_por_uid': quem.uid, 'ia.pedido_por': quem.nome, 'ia.pedido_em': FieldValue.serverTimestamp(), 'ia.tentativas': 0, 'ia.erro': null,
                 'ia.so_vetores': opcoes.soVetores ? true : FieldValue.delete(),
                 'ia.lote': opcoes.lote ? true : FieldValue.delete(), 'ia.lote_id': FieldValue.delete(),
+                'ia.tarefa_id': opcoes.tarefa || FieldValue.delete(),
             });
         }
         await lote.commit();
@@ -438,6 +457,11 @@ export const laboratorioRetencao = onSchedule(
     { schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: REGION, timeoutSeconds: 540, memory: '512MiB' },
     comRegistro('laboratorioRetencao', async () => {
         const { aplicarRetencao } = require('./conversasOperacao') as typeof import('./conversasOperacao');
-        console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 8 * 60_000)));
+        console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 7 * 60_000)));
+        // 6.61: tarefas da barra com mais de 30 dias saem (só contagens; o resultado fica nos documentos).
+        const velhas = await admin.firestore().collection(COL_TAREFAS).where('criado_em', '<', new Date(Date.now() - 30 * 86_400_000)).select().limit(500).get();
+        const b = admin.firestore().batch();
+        velhas.docs.forEach((x) => b.delete(x.ref));
+        if (velhas.size) await b.commit();
     }),
 );

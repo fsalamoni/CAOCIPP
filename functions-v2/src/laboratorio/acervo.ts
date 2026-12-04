@@ -667,6 +667,22 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             return { success: true, id: ref.id };
         }
 
+        // 6.61: tirar da barra (a análise continua) ou cancelar o que ainda está na fila. Só a própria pessoa.
+        if (p.action === 'tarefa_ocultar' || p.action === 'tarefa_cancelar') {
+            const ref = db.collection(IA.COL_TAREFAS).doc(idsLimpos([p.id])[0] || '-');
+            const t = (await ref.get()).data();
+            if (!t || t.uid !== uid || t.organization_id !== orgId) throw new HttpsError('not-found', 'Tarefa não encontrada.');
+            if (p.action === 'tarefa_ocultar') { await ref.update({ oculta: true }); return { success: true }; }
+            const fila = await docs.where('organization_id', '==', orgId).where('ia.tarefa_id', '==', ref.id).where('ia.situacao', '==', 'na_fila').select().get();
+            for (let i = 0; i < fila.docs.length; i += 400) {
+                const b = db.batch();
+                fila.docs.slice(i, i + 400).forEach((x) => b.update(x.ref, { 'ia.situacao': 'cancelado', 'ia.motivo': `Cancelado por ${eu.nome}.`, 'ia.tarefa_id': FieldValue.delete() }));
+                await b.commit();
+            }
+            await ref.update({ cancelados: fila.size, cancelada_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp() });
+            return { cancelados: fila.size };
+        }
+
         if (p.action === 'estimar' || p.action === 'enfileirar') {
             const lista = await escopo();
             const [{ ia }, cfgV] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
@@ -675,8 +691,18 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (p.action === 'enfileirar') {
                 if (!lista.length) return { na_fila: 0 };
                 // 6.60: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
-                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' && p.escopo !== 'ids' });
-                return { na_fila: lista.length };
+                // 6.61: toda análise pedida vira uma tarefa que a barra de tarefas acompanha ao vivo (de qualquer página).
+                const lote = p.escopo !== 'doc' && p.escopo !== 'ids';
+                const tarefa = db.collection(IA.COL_TAREFAS).doc();
+                const nomes: Record<string, string> = { doc: 'Análise de 1 documento', ids: 'Análise do Organizar com IA', colecao: 'Análise de uma coleção', pendentes: 'Análise dos pendentes', todos: 'Análise do acervo' };
+                await tarefa.set({
+                    organization_id: orgId, uid, por: eu.nome, tipo: 'analise', nome: String(p.nome || nomes[String(p.escopo)] || 'Análise com IA').slice(0, 120),
+                    total: lista.length, feitos: 0, erros: 0, lote, oculta: false,
+                    criado_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp(),
+                });
+                // 6.60: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
+                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote, tarefa: tarefa.id });
+                return { na_fila: lista.length, tarefa: tarefa.id };
             }
             const modelos = await modelosDoOrgao(db, orgId);
             const preco = (e: { provedor: string; modelo: string } | null) => (e ? modelos.find((m) => m.provedor === e.provedor && m.id === e.modelo) || { entrada: 0, saida: 0 } : null);

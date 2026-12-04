@@ -452,6 +452,13 @@ service cloud.firestore {
       }
     }
 
+    // 6.61: tarefas de análise do acervo (barra de tarefas). Só a própria pessoa lê; só as Functions gravam.
+    match /labTarefas/{tarefa} {
+      // Só contagens e nome da tarefa (nenhum conteúdo de documento): basta ser a dona, para a barra listar todos os órgãos.
+      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     // ========== PLATAFORMA: ESTATÍSTICAS AGREGADAS ==========
 
     match /platformBlocks/{uid} {

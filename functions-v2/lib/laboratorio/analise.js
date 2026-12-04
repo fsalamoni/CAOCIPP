@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.COL_LOTES = void 0;
+exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.COL_LOTES = exports.COL_TAREFAS = void 0;
 exports.imagensDoArquivo = imagensDoArquivo;
+exports.contarNaTarefa = contarNaTarefa;
 exports.processarDoc = processarDoc;
 exports.rodarLotes = rodarLotes;
 exports.enfileirar = enfileirar;
@@ -84,6 +85,17 @@ async function doCatalogo(db, orgId, e) {
     const cfg = await (0, motor_1.lerConfig)(db, orgId);
     return (cfg.catalogo[e.provedor] || []).find((m) => m.id === e.modelo) || null;
 }
+/**
+ * 6.61: tarefa de análise (labTarefas), que a barra de tarefas da tela acompanha ao vivo. Cada documento que termina
+ * soma em feitos ou erros; null só marca que houve movimento (tentativa que volta para a fila).
+ */
+exports.COL_TAREFAS = 'labTarefas';
+async function contarNaTarefa(db, tarefaId, ok) {
+    if (typeof tarefaId !== 'string' || !tarefaId)
+        return;
+    const campo = ok === null ? {} : ok ? { feitos: firestore_1.FieldValue.increment(1) } : { erros: firestore_1.FieldValue.increment(1) };
+    await db.collection(exports.COL_TAREFAS).doc(tarefaId).update(Object.assign(Object.assign({}, campo), { atualizado_em: firestore_1.FieldValue.serverTimestamp() })).catch(() => { });
+}
 /** Pega o documento para processar, se ninguém pegou (ou se quem pegou sumiu há mais de 15 min). */
 async function pegar(db, id) {
     const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
@@ -103,20 +115,28 @@ async function pegar(db, id) {
 }
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
-    var _a;
+    var _a, _b;
     const d = await pegar(db, id);
     if (!d)
         return false;
+    await contarNaTarefa(db, (_a = d.ia) === null || _a === void 0 ? void 0 : _a.tarefa_id, null);
     const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
     const orgId = String(d.organization_id);
     const quem = { uid: String(d.ia.pedido_por_uid || d.enviado_por_uid), nome: String(d.ia.pedido_por || d.enviado_por || 'Laboratório') };
-    const fim = (situacao, extra = {}) => ref.update(Object.assign({ 'ia.situacao': situacao, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'ia.desde': firestore_1.FieldValue.delete() }, extra));
+    const fim = async (situacao, extra = {}) => {
+        var _a, _b;
+        await ref.update(Object.assign({ 'ia.situacao': situacao, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'ia.desde': firestore_1.FieldValue.delete() }, extra));
+        if (situacao !== 'na_fila' && situacao !== 'em_lote')
+            await contarNaTarefa(db, (_a = d.ia) === null || _a === void 0 ? void 0 : _a.tarefa_id, situacao !== 'erro');
+        else if (situacao === 'na_fila')
+            await contarNaTarefa(db, (_b = d.ia) === null || _b === void 0 ? void 0 : _b.tarefa_id, null);
+    };
     if (d.sem_ia) {
         await fim('sem_ia', { 'ia.motivo': 'Marcado para não ir à IA.' });
         return true;
     }
     // B3: documento restrito é sensível para a regra de tratamento no Brasil do órgão.
-    const sensivel = ((_a = d.acesso) === null || _a === void 0 ? void 0 : _a.modo) === 'restrito';
+    const sensivel = ((_b = d.acesso) === null || _b === void 0 ? void 0 : _b.modo) === 'restrito';
     const [{ ia: cfgIA, taxonomia }, cfgV] = await Promise.all([(0, acervoDados_1.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
     const soVetores = d.ia.so_vetores === true;
     const cfg = soVetores ? Object.assign(Object.assign({}, cfgIA), { leitura: null, analise: null }) : cfgIA;
@@ -299,7 +319,7 @@ async function enviarGrupo(db, ids) {
 }
 /** Consulta um lote enviado e, se terminou, aplica as análises e registra o uso (metade do preço). */
 async function colherLote(db, ref) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f, _g;
     const L = (await ref.get()).data();
     if (!L || L.situacao !== 'enviado')
         return;
@@ -352,9 +372,11 @@ async function colherLote(db, ref) {
             const campos = camposDaAnalise(d, res.texto, taxonomia, L.pontos === true, meta);
             const plano = (0, labAcervo_1.paraTexto)((await (0, acervoDados_1.textoGuardado)(d.arquivo || {})) || { versao: 2, paginas: [] });
             await docRef.update(Object.assign(Object.assign(Object.assign({}, campos), limpar), { termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(campos.classificacao, campos.ementa)}`), 'ia.situacao': 'concluido', 'ia.passos.analise': Object.assign(Object.assign({ situacao: 'feito' }, meta), { lote: true }), 'ia.erro': null, 'ia.motivo': null }));
+            await contarNaTarefa(db, (_f = d.ia) === null || _f === void 0 ? void 0 : _f.tarefa_id, true);
         }
         catch (e) {
             await docRef.update(Object.assign(Object.assign({}, limpar), { 'ia.situacao': 'erro', 'ia.passos.analise': Object.assign(Object.assign({ situacao: 'erro' }, meta), { lote: true }), 'ia.erro': (e instanceof Error ? e.message : String(e)).slice(0, 500) }));
+            await contarNaTarefa(db, (_g = d.ia) === null || _g === void 0 ? void 0 : _g.tarefa_id, false);
         }
     }
     await ref.update({ situacao: 'concluido', colhido_em: firestore_1.FieldValue.serverTimestamp(), custo_brl: custoTotal, desde: firestore_1.FieldValue.delete() });
@@ -407,6 +429,7 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
                 'ia.situacao': 'na_fila', 'ia.pedido_por_uid': quem.uid, 'ia.pedido_por': quem.nome, 'ia.pedido_em': firestore_1.FieldValue.serverTimestamp(), 'ia.tentativas': 0, 'ia.erro': null,
                 'ia.so_vetores': opcoes.soVetores ? true : firestore_1.FieldValue.delete(),
                 'ia.lote': opcoes.lote ? true : firestore_1.FieldValue.delete(), 'ia.lote_id': firestore_1.FieldValue.delete(),
+                'ia.tarefa_id': opcoes.tarefa || firestore_1.FieldValue.delete(),
             });
         }
         await lote.commit();
@@ -492,6 +515,12 @@ exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5
 /** Etapa 15: retenção (conversas, lixeira, anexos e registro de uso), uma vez por dia de madrugada. */
 exports.laboratorioRetencao = (0, scheduler_1.onSchedule)({ schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '512MiB' }, (0, rotinas_1.comRegistro)('laboratorioRetencao', async () => {
     const { aplicarRetencao } = require('./conversasOperacao');
-    console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 8 * 60000)));
+    console.log('laboratorio: retenção', JSON.stringify(await aplicarRetencao(admin.firestore(), Date.now() + 7 * 60000)));
+    // 6.61: tarefas da barra com mais de 30 dias saem (só contagens; o resultado fica nos documentos).
+    const velhas = await admin.firestore().collection(exports.COL_TAREFAS).where('criado_em', '<', new Date(Date.now() - 30 * 86400000)).select().limit(500).get();
+    const b = admin.firestore().batch();
+    velhas.docs.forEach((x) => b.delete(x.ref));
+    if (velhas.size)
+        await b.commit();
 }));
 //# sourceMappingURL=analise.js.map
