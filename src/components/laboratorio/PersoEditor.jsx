@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import PropostaInstrucoes from './PropostaInstrucoes';
 
 const SEL = 'h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ROT = 'block text-sm font-medium text-slate-800 dark:text-slate-100';
@@ -151,19 +152,9 @@ export default function PersoEditor({ perso, mudar, modelos = null, ferramentas 
                                             </Button>
                                         )}
                                     </div>
-                                    {gerar && <p className={AJUDA}>A IA escreve (ou melhora) as instruções a partir do nome, de "Quando usar" e do rascunho. Você revisa antes de usar; nada é salvo sem Salvar. Usa os modelos do redator e entra no orçamento.</p>}
+                                    {gerar && <p className={AJUDA}>A IA escreve (ou melhora) as instruções a partir do nome, de "Quando usar" e do rascunho, conferindo uma lista de boas práticas e, se o item já foi usado, os números de uso (notas do crítico, confiança, avaliações) e as falhas nos casos de teste. Mostra o diagnóstico e o antes e depois; você revisa antes de usar e nada é salvo sem Salvar. Usa os modelos do redator e entra no orçamento.</p>}
                                     <Textarea id="perso-instrucoes" rows={7} value={v.instrucoes} maxLength={aberto.tipo === 'skills' ? 8000 : 6000} onChange={(e) => set('instrucoes', e.target.value)} />
-                                    {proposta && (
-                                        <div role="region" aria-label="Proposta da IA" className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-800 dark:bg-indigo-950/40">
-                                            <p className={ROT}>Proposta da IA{proposta.modelo ? ` (${proposta.modelo})` : ''}</p>
-                                            <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-100">{proposta.instrucoes}</pre>
-                                            {aberto.tipo === 'skills' && proposta.modelo_saida && <p className="text-xs text-slate-600 dark:text-slate-300">Modelo de saída proposto: {proposta.modelo_saida}</p>}
-                                            <div className="flex gap-2">
-                                                <Button id="perso-proposta-usar" type="button" size="sm" onClick={usarProposta}>Usar este texto</Button>
-                                                <Button type="button" size="sm" variant="outline" onClick={() => setProposta(null)}>Descartar</Button>
-                                            </div>
-                                        </div>
-                                    )}
+                                    {proposta && <PropostaInstrucoes proposta={proposta} antes={v.instrucoes} usar={usarProposta} descartar={() => setProposta(null)} mostrarModeloSaida={aberto.tipo === 'skills'} />}
                                 </div>
                             )}
                             {aberto.tipo === 'skills' && (<>

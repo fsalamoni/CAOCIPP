@@ -829,6 +829,11 @@ experiência em vez de falhar visivelmente.
   nome limpo no servidor e de novo no conector, conteúdo conferido pelo SHA-256. Só o computador da pasta baixa o
   arquivo (`acervo_entrada` confere computador e órgão); a cópia no Storage é apagada ao gravar, ao falhar ou em 7 dias;
   `labPastaEntradas` negada ao navegador. Liga por pasta, desligada por padrão.
+- **Engenheiro de prompts (6.53):** as evidências que vão ao modelo são só números agregados por item
+  (`labPersoUso`, negada ao navegador) e casos de teste do próprio conjunto de avaliação; nenhum texto de conversa de
+  ninguém. Só quem configura pede; a proposta não é salva sozinha; cada pedido é auditado.
+- **Busca dirigida (6.51):** filtros do orquestrador só valem se forem itens da taxonomia do órgão; a busca filtrada
+  usa o mesmo leitor com o acesso de quem pergunta.
 - **Google Drive no acervo (6.49):** só o escopo `drive.readonly` (o SIGO não escreve no Drive; o teste confere que só
   há leituras). Cliente OAuth cadastrado só pelo super-admin, segredo cifrado e nunca devolvido. Conexão com PKCE
   (S256): o pedido (`labDriveEstados`, negado ao navegador) vale uma vez, 10 minutos, para a mesma pessoa e órgão; o

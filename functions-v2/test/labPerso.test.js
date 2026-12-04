@@ -101,6 +101,23 @@ test('A8: pedidoGerador e lerGerado', () => {
     assert.equal(P.lerGerado('sem json', 'skill'), null);
 });
 
+test('G3: engenheiro de prompts — lista de conferência, evidências agregadas e diagnóstico', () => {
+    assert.match(P.SISTEMA_GERADOR, /LISTA DE CONFERÊNCIA/);
+    assert.match(P.SISTEMA_GERADOR, /"diagnostico"/);
+    const g = P.lerGerado('{"instrucoes":"Faça isto com cuidado sempre.","diagnostico":["sem passos","",3],"mudancas":["passos numerados"]}', 'assistente');
+    assert.deepEqual([g.diagnostico, g.mudancas, g.modelo_saida], [['sem passos', '3'], ['passos numerados'], '']);
+    assert.match(P.pedidoGerador({ tipo: 'assistente', descricao: 'x' }), /TIPO: assistente/);
+    assert.equal(P.textoEvidencias(null), '');
+    const e = P.textoEvidencias({ usos: 4, criticas: 2, nota_soma: 13, completude_soma: 10, fidelidade_soma: 16, conf_baixa: 1, nao_util: 1 }, ['pergunta "x", nota 4: faltou o prazo']);
+    assert.match(e, /Usado em 4 resposta/);
+    assert.match(e, /6\.5\/10 \(completude 5\.0, fidelidade 8\.0\)/);
+    assert.match(e, /confiança baixa 1 vez/);
+    assert.match(e, /0 útil, 1 não útil/);
+    assert.match(e, /- pergunta "x", nota 4: faltou o prazo/);
+    const t = P.pedidoGerador({ tipo: 'agente', descricao: 'x', evidencias: e });
+    assert.ok(t.indexOf('EVIDÊNCIAS DE USO') < t.indexOf('</pedido>'), 'evidências dentro do pedido');
+});
+
 test('C6: perfil por lotação ou pessoa', () => {
     const b = base();
     b.perfis = [{ ...b.perfis[0], padrao: true }, { nome: 'Gabinete', agentes: [], skills: [], pipelines: ['resumo-do-processo'], ferramentas: [], unidades: ['un1', 'x/y'], pessoas: ['u9'] }];

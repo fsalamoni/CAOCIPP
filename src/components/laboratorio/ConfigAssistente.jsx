@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConversa } from '@/services/laboratorioService';
+import PropostaInstrucoes from './PropostaInstrucoes';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CAIXA = 'space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
@@ -30,6 +31,9 @@ export function ConfigAssistente({ organization }) {
     const q = useQuery({ queryKey: ['lab-assist-estado', organization.id], queryFn: () => labConversa(organization.id, 'estado'), retry: false });
     const [form, setForm] = useState(null);
     const [salvando, setSalvando] = useState(false);
+    // G3: engenheiro de prompts para as instruções gerais (o texto só entra no formulário; vale depois de Salvar).
+    const [proposta, setProposta] = useState(null);
+    const [gerando, setGerando] = useState(false);
     if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
     if (q.isError) return <ErroQuery q={q} />;
     if (!q.data.config) return <Alert><AlertDescription>Só quem tem a atribuição "Configurar o Laboratório" configura o assistente.</AlertDescription></Alert>;
@@ -63,6 +67,13 @@ export function ConfigAssistente({ organization }) {
             toast.success('Assistente salvo.');
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
     };
+    const melhorar = async () => {
+        setGerando(true);
+        try {
+            const r = await labConversa(organization.id, 'perso_gerar', { tipo: 'assistente', rascunho: v.instrucoes });
+            setProposta({ ...r.gerado, modelo: r.modelo, evidencias: r.evidencias });
+        } catch (e) { toast.error(e?.message || 'Não foi possível gerar.'); } finally { setGerando(false); }
+    };
     const opcoes = modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}{m.nivel ? ` (${m.nivel})` : ''}</option>);
 
     return (
@@ -83,7 +94,18 @@ export function ConfigAssistente({ organization }) {
                 <label className={ROTULO}>Descrição curta<Input className="mt-1" maxLength={300} value={v.descricao} onChange={(e) => set('descricao', e.target.value)} /></label>
                 <label className={ROTULO}>Saudação (aparece na conversa nova)<Textarea className="mt-1" rows={2} maxLength={500} value={v.saudacao} onChange={(e) => set('saudacao', e.target.value)} /></label>
                 <label className={ROTULO}>Sugestões de perguntas (uma por linha, até 6)<Textarea id="asst-sugestoes" className="mt-1" rows={3} value={v.sugestoes} onChange={(e) => set('sugestoes', e.target.value)} /></label>
-                <label className={ROTULO}>Instruções gerais (o "manual" do assistente: escopo, como citar, padrões do órgão)<Textarea className="mt-1" rows={4} maxLength={6000} value={v.instrucoes} onChange={(e) => set('instrucoes', e.target.value)} /></label>
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label htmlFor="asst-instrucoes" className={ROTULO}>Instruções gerais (o "manual" do assistente: escopo, como citar, padrões do órgão)</label>
+                        <Button id="asst-melhorar" type="button" size="sm" variant="outline" className="gap-1.5" disabled={gerando || !cfg.modelos.redator?.length}
+                            title={!cfg.modelos.redator?.length ? 'Escolha e salve o redator antes: o engenheiro de prompts usa os modelos dele' : undefined} onClick={melhorar}>
+                            {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />} {v.instrucoes ? 'Melhorar com IA' : 'Escrever com IA'}
+                        </Button>
+                    </div>
+                    <Textarea id="asst-instrucoes" rows={4} maxLength={6000} value={v.instrucoes} onChange={(e) => set('instrucoes', e.target.value)} />
+                    <p className="text-xs text-slate-500 dark:text-slate-400">A IA confere o texto contra uma lista de boas práticas e usa as falhas dos casos de teste (aba Avaliação). Mostra o diagnóstico e o antes e depois; nada vale sem Salvar. Para medir a melhora, rode a avaliação antes e depois.</p>
+                    {proposta && <PropostaInstrucoes proposta={proposta} antes={v.instrucoes} usar={() => { set('instrucoes', proposta.instrucoes); setProposta(null); }} descartar={() => setProposta(null)} />}
+                </div>
                 <label className={ROTULO}>Limites de escopo (o que recusar)<Textarea className="mt-1" rows={2} maxLength={3000} value={v.limites} onChange={(e) => set('limites', e.target.value)} /></label>
                 <p className="text-xs text-slate-500 dark:text-slate-400">"Quem é você?" é respondida por esta identidade, sem gastar IA.</p>
             </section>

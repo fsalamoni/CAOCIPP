@@ -70,8 +70,8 @@ export function ConfigPerso({ organization }) {
     // A8: gerador de instruções (o resultado volta para revisão no editor).
     const gerar = async (tipo, v) => {
         try {
-            const r = await labConversa(orgId, 'perso_gerar', { tipo, nome: v.nome, descricao: v.descricao, rascunho: v.instrucoes });
-            return { ...r.gerado, modelo: r.modelo };
+            const r = await labConversa(orgId, 'perso_gerar', { tipo, item: v.id, nome: v.nome, descricao: v.descricao, rascunho: v.instrucoes });
+            return { ...r.gerado, modelo: r.modelo, evidencias: r.evidencias };
         } catch (err) { toast.error(err?.message || 'Não foi possível gerar.'); return null; }
     };
     const bibVazia = !d.biblioteca.agentes.length && !d.biblioteca.skills.length && !d.biblioteca.pipelines.length && !d.biblioteca.perfis.length;

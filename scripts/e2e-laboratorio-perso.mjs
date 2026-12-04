@@ -120,6 +120,12 @@ const finalidades = new Set((await db.collection('labUso').get()).docs.map((x) =
 assert.ok(finalidades.has('assistente:agente:analista'));
 // C4: o turno guarda a rota (agentes, skills e pipelines usados); a avaliação mede quanto da rota esperada foi seguida.
 assert.ok(['analista', 'resumo'].every((id) => r.t.rota.includes(id)), `rota do turno: ${r.t.rota}`);
+// G3: o uso agregado conta o turno (só números) e a primeira avaliação da pessoa; a segunda não conta de novo.
+const usoG3 = (await db.doc(`labPersoUso/org1`).get()).data().itens.analista;
+assert.ok(usoG3.usos === 1 && usoG3.criticas === 1 && usoG3.nota_soma > 0, JSON.stringify(usoG3));
+await cv('avaliar', { conversa: r.conversa, turno: r.turno, util: false, motivo: 'incompleta' });
+await cv('avaliar', { conversa: r.conversa, turno: r.turno, util: false, motivo: 'de novo' });
+assert.equal((await db.doc(`labPersoUso/org1`).get()).data().itens.analista.nao_util, 1);
 await como('admin@teste.dev');
 await cv('aval_casos_salvar', { casos: [{ pergunta: 'merenda escolar contratos', esperado: 'Resumo do contrato da merenda.', rota: ['analista', 'resumo', 'nao-existe'] }] });
 const avo = await cv('aval_obter');
@@ -257,8 +263,24 @@ assert.match(ger.gerado.instrucoes, /Revisar minutas de TAC ambiental/);
 assert.equal(ger.gerado.modelo_saida, 'EMENTA. Análise. Conclusão.');
 assert.equal(JSON.stringify((await cv('perso_obter')).perso), antesGer, 'nada salvo');
 assert.ok((await db.collection('labUso').where('finalidade', '==', 'laboratorio:gerador').get()).size === 1);
+// G3: com o item, vão as evidências de uso e as falhas de casos de teste em que ele foi usado; diagnóstico e auditoria.
+await db.collection('labAvalRodadas').add({ organization_id: 'org1', criada_em: new Date(Date.now() - 86_400_000), status: 'concluida', casos: [
+    { pergunta: 'prazo do contrato', nota: 4, problemas: ['faltou o prazo de vigência'], rota_usada: ['analista'], rota_esperada: [] },
+    { pergunta: 'outra', nota: 3, problemas: ['não é deste agente'], rota_usada: ['outro'], rota_esperada: [] },
+] });
+const gerG3 = await cv('perso_gerar', { tipo: 'agente', item: 'analista', nome: 'Analista', descricao: 'Analisa contratos administrativos', rascunho: 'Analise.' });
+assert.match(gerG3.evidencias, /Usado em \d+ resposta/);
+assert.match(gerG3.evidencias, /1 não útil/);
+assert.match(gerG3.evidencias, /faltou o prazo de vigência/);
+assert.ok(!gerG3.evidencias.includes('não é deste agente'), 'só falhas em que o item foi usado');
+assert.deepEqual(gerG3.gerado.diagnostico, [`Evidências: ${/Usado em \d+ resposta/.exec(gerG3.evidencias)[0]}; falhas de teste.`]);
+assert.deepEqual(gerG3.gerado.mudancas, ['Passos numerados e limites explícitos.']);
+const gerAss = await cv('perso_gerar', { tipo: 'assistente', rascunho: 'Responda.' });
+assert.ok(gerAss.gerado.instrucoes.length > 20 && /falhas de teste/.test(gerAss.gerado.diagnostico[0]), 'assistente: todas as falhas, sem "quando usar"');
+assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_INSTRUCOES_GERADAS').get()).size === 3);
 await como('usa@teste.dev');
 await recusa(cv('perso_gerar', { tipo: 'agente', descricao: 'Revisar minutas de TAC' }), /Configurar o Laboratório/);
+await recusa(cv('perso_gerar', { tipo: 'assistente' }), /Configurar o Laboratório/);
 await como('admin@teste.dev');
 
 // 8) Telas.
@@ -300,6 +322,10 @@ try {
     await page.locator('#perso-instrucoes').fill('Confira dolo.');
     await page.locator('#perso-gerar').click();
     await page.getByRole('region', { name: 'Proposta da IA' }).waitFor();
+    // G3: diagnóstico, antes e depois (item novo: sem evidências de uso).
+    assert.match(await page.locator('[data-proposta="diagnostico"]').innerText(), /^Sem evidências de uso\.$/);
+    assert.match(await page.locator('[data-proposta="depois"]').innerText(), /Ao analisar improbidade/);
+    await page.getByText('Antes', { exact: true }).waitFor();
     await foto(page, 'gerador');
     await page.locator('#perso-proposta-usar').click();
     assert.match(await page.locator('#perso-instrucoes').inputValue(), /Ao analisar improbidade/);
