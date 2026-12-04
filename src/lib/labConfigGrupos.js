@@ -1,4 +1,4 @@
-// Configuração do Laboratório em grupos (docs/LABORATORIO.md, seção 6.64): as abas
+// Configuração do Laboratório em grupos (docs/LABORATORIO.md, seção 6.66): as abas
 // conexas ficam juntas e cada aba mantém o id de antes no endereço (?aba=), então
 // links, guia e diagnóstico continuam valendo. Sem React, para testar com node --test.
 

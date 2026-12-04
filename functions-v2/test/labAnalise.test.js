@@ -12,7 +12,13 @@ test('taxonomia: padrão quando ausente; limpa e sem repetir', () => {
 });
 
 test('configuração: sem modelo escolhido, o passo não existe', () => {
-    assert.deepEqual(A.configIALimpa({}), { leitura: null, analise: null, pontos: false, automatico: false, lote: false });
+    assert.deepEqual(A.configIALimpa({}), { leitura: null, analise: null, leitura_reservas: [], analise_reservas: [], pontos: false, automatico: false, lote: false });
+    // 6.64: reservas sem o principal, sem repetidas, até 2; sem principal, nenhuma.
+    const M = (modelo) => ({ provedor: 'openai', modelo });
+    assert.deepEqual(A.configIALimpa({ analise: M('a'), analise_reservas: [M('a'), M('b'), M('b'), { provedor: '!' }, M('c'), M('d')] }).analise_reservas, [M('b'), M('c')]);
+    assert.deepEqual(A.configIALimpa({ leitura_reservas: [M('b')] }).leitura_reservas, []);
+    assert.deepEqual(A.filaDeModelos(M('a'), [M('b')]), [M('a'), M('b')]);
+    assert.deepEqual(A.filaDeModelos(null, [M('b')]), []);
     assert.deepEqual(A.configIALimpa({ analise: { provedor: 'openai', modelo: 'gpt-4o' }, pontos: true }).analise, { provedor: 'openai', modelo: 'gpt-4o' });
     assert.equal(A.configIALimpa({ analise: { provedor: 'Open AI!', modelo: 'x' } }).analise, null);
 });

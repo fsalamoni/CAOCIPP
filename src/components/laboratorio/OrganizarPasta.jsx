@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Filter, Loader2, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Check, Filter, FolderSearch, Loader2, RefreshCw, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,13 +9,17 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import JurimetriaPagination, { usePagedRows } from '@/components/organization/jurimetria/JurimetriaPagination';
 import { labAcervo, labPastas } from '@/services/laboratorioService';
-import { MAX_PEDIDO, PRIORIDADES, andamentoIA, classificar, facetas, itensDoPedido, paraAnalisar, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
+import { useProcessarFila } from './AnaliseIA';
+import { AndamentoTarefa, TarefaDetalhe, useAcoesTarefa, useTarefasIA } from './BarraTarefas';
+import { MAX_PEDIDO, PRIORIDADES, andamentoIA, classificar, contarRegras, facetas, itensDoPedido, paraAnalisar, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
 
 /**
  * Organizar com IA (docs/LABORATORIO.md, seções 6.55 e 6.57). A análise do acervo (classificação e ementa) propõe a
  * subpasta (o tipo) e o nome de cada arquivo. Filtros, prioridade e limite escolhem o que entra neste pedido; as
  * regras de descarte mandam o que não serve para a subpasta de descartados (o acervo não a lê; nada é apagado do
  * disco). Quem cura revisa a ação de cada arquivo e aplica; o computador da pasta move.
+ * 6.65: a janela segue quatro passos (escolher, analisar, revisar, aplicar), a análise pedida aparece ao vivo dentro
+ * dela (labTarefas) e a lista se refaz sozinha quando a análise avança.
  */
 
 const SEL = 'h-9 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
@@ -51,6 +55,10 @@ function Lotes({ organization, pasta }) {
                         <p className="text-xs text-slate-600 dark:text-slate-300">
                             {l.total} arquivo(s): {l.feitos} movido(s){l.pendentes ? `, ${l.pendentes} aguardando o computador` : ''}{l.erros ? `, ${l.erros} com erro` : ''}{l.desfeitos ? `, ${l.desfeitos} desfeito(s)` : ''}
                         </p>
+                        <div className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-valuemin={0} aria-valuemax={l.total} aria-valuenow={l.feitos + l.erros} aria-label="Arquivos já movidos pelo computador">
+                            <div className={`h-full rounded-full ${l.erros ? 'bg-amber-500' : l.pendentes ? 'bg-indigo-600' : 'bg-emerald-600'}`} style={{ width: `${l.total ? Math.round(((l.feitos + l.erros) / l.total) * 100) : 100}%` }} />
+                        </div>
+                        {l.pendentes > 0 && <p className="text-xs text-slate-500 dark:text-slate-400">O computador da pasta move no começo da próxima leitura, se estiver ligado. Esta lista se atualiza sozinha.</p>}
                         {l.falhas.map((f) => <p key={f.de} className="text-xs text-red-700 dark:text-red-400">{f.de}: {f.erro}</p>)}
                     </div>
                     {!l.desfaz && l.feitos > l.desfeitos && (
@@ -139,18 +147,20 @@ function Regras({ regras, setRegras, fac }) {
     );
 }
 
-function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte }) {
-    const [mostrar, setMostrar] = useState('todos');
-    const vistas = useMemo(() => (mostrar === 'todos' ? linhas : linhas.filter((x) => x.acao === mostrar)), [linhas, mostrar]);
+const NA_IA_TEXTO = { na_fila: 'Na fila da IA', processando: 'Em análise agora', em_lote: 'No lote do provedor', erro: 'A análise deu erro: peça de novo' };
+
+function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte, mostrar, setMostrar }) {
+    const vistas = useMemo(() => (mostrar === 'todos' ? linhas : linhas.filter((x) => (mostrar === 'sem_analise' ? x.situacao === 'sem_analise' : x.acao === mostrar))), [linhas, mostrar]);
     const pager = usePagedRows(vistas, { defaultSize: 50 });
     return (
         <div className="space-y-2">
             <label htmlFor="org-mostrar" className={`${ROT} flex items-center gap-2`}>Mostrar
                 <select id="org-mostrar" className={SEL} value={mostrar} onChange={(e) => setMostrar(e.target.value)}>
-                    <option value="todos">Todos</option><option value="organizar">Organizar</option><option value="descartar">Descartar</option><option value="manter">Manter</option><option value="nenhuma">Aguardando</option>
+                    <option value="todos">Todos</option><option value="organizar">Organizar</option><option value="descartar">Descartar</option><option value="manter">Manter</option><option value="sem_analise">Sem análise</option><option value="nenhuma">Aguardando o computador</option>
                 </select>
             </label>
-            <div className="overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700">
+            {!vistas.length && <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhum arquivo neste grupo. <button type="button" className="underline" onClick={() => setMostrar('todos')}>Mostrar todos</button></p>}
+            <div className={`overflow-x-auto rounded-md border border-slate-200 dark:border-slate-700 ${vistas.length ? '' : 'hidden'}`}>
                 <table className="w-full text-sm">
                     <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         <tr><th className="w-40 p-2">Ação</th><th className="w-1/3 p-2">Hoje</th><th className="p-2">Vai para</th></tr>
@@ -173,7 +183,7 @@ function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte }) 
                                 <td className="p-2">
                                     {x.acao === 'organizar' && <Input aria-label={`Destino de ${x.de}`} className="font-mono text-xs" value={destinos[x.doc_id] ?? x.para} onChange={(e) => setDestinos((d) => ({ ...d, [x.doc_id]: e.target.value }))} />}
                                     {x.acao === 'descartar' && <span className="block break-all font-mono text-xs text-red-700 dark:text-red-400">{descarte}/{x.de}</span>}
-                                    {x.motivo && <span className={`block text-xs ${COR[x.acao]}`}>{manual[x.doc_id] ? 'Escolhido por você' : x.motivo}</span>}
+                                    {x.motivo && <span className={`block text-xs ${COR[x.acao]}`}>{manual[x.doc_id] ? 'Escolhido por você' : x.situacao === 'sem_analise' && NA_IA_TEXTO[x.ia] ? NA_IA_TEXTO[x.ia] : x.motivo}</span>}
                                 </td>
                             </tr>
                         ))}
@@ -185,6 +195,45 @@ function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte }) 
     );
 }
 
+const PASSOS = ['Escolher a pasta', 'Analisar com IA', 'Revisar a proposta', 'Aplicar e acompanhar'];
+
+/** Os quatro passos do Organizar, com o atual em destaque. */
+function Passos({ atual }) {
+    return (
+        <ol id="organizar-passos" className="grid gap-2 sm:grid-cols-4" aria-label="Passos do Organizar com IA">
+            {PASSOS.map((nome, i) => {
+                const feito = i < atual; const agora = i === atual;
+                return (
+                    <li key={nome} aria-current={agora ? 'step' : undefined}
+                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${agora ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:border-indigo-400 dark:bg-indigo-950 dark:text-indigo-100' : feito ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>
+                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${agora ? 'bg-indigo-600 text-white' : feito ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>
+                            {feito ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+                        </span>
+                        <span className={agora ? 'font-semibold' : ''}>{nome}</span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+/** Número grande e clicável do resumo: filtra a lista de arquivos. */
+function Cartao({ chave, n, rotulo, dica, cor, ativo, escolher }) {
+    return (
+        <button type="button" data-resumo={chave} aria-pressed={ativo} onClick={() => escolher(ativo ? 'todos' : chave)} title={dica}
+            className={`rounded-lg border p-3 text-left transition-colors ${ativo ? 'border-indigo-500 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-950' : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800'}`}>
+            <span className={`block text-2xl font-semibold leading-none ${cor}`}>{n}</span>
+            <span className="mt-1 block text-sm font-medium text-slate-900 dark:text-white">{rotulo}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">{dica}</span>
+        </button>
+    );
+}
+
+const TITULO = 'flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white';
+const Num = ({ n }) => <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-white dark:bg-slate-200 dark:text-slate-900">{n}</span>;
+/** De quanto em quanto tempo a lista se refaz sozinha enquanto a IA analisa (cada vez relê a subpasta no servidor). */
+const INTERVALO_MS = 20_000;
+
 export default function OrganizarPasta({ organization, pasta, fechar }) {
     const qc = useQueryClient();
     const [origem, setOrigem] = useState('A organizar');
@@ -193,18 +242,54 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const [manual, setManual] = useState({});
     const [destinos, setDestinos] = useState({});
     const [ocupado, setOcupado] = useState(false);
-    const [verRegras, setVerRegras] = useState(true);
-    const propor = async () => {
-        setOcupado(true);
+    const [atualizando, setAtualizando] = useState(false);
+    const [atualizadoEm, setAtualizadoEm] = useState(null);
+    const [verRegras, setVerRegras] = useState(false);
+    const [mostrar, setMostrar] = useState('todos');
+    const [estimativa, setEstimativa] = useState(null);
+    const [pedida, setPedida] = useState(null);
+    const [ampliada, setAmpliada] = useState(false);
+    const [aplicado, setAplicado] = useState(false);
+    const regrasAtuais = useRef(null);
+    regrasAtuais.current = regras;
+    const fila = useProcessarFila(organization.id);
+    const { agindo, agir } = useAcoesTarefa();
+    // 6.65: a análise pedida aqui (ou uma já em curso neste órgão) aparece ao vivo dentro da janela.
+    const analises = useTarefasIA().filter((t) => t.organization_id === organization.id && t.tipo === 'analise');
+    const tarefa = analises.find((t) => t.id === pedida) || analises.find((t) => t.a.faltam > 0) || null;
+
+    const propor = async (silencioso = false) => {
+        if (silencioso) setAtualizando(true); else setOcupado(true);
         try {
-            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem, ...(regras ? { regras } : {}) });
+            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem, ...(regrasAtuais.current ? { regras: regrasAtuais.current } : {}) });
             setProposta(r);
+            setAtualizadoEm(Date.now());
+            if (silencioso) return;
             setEstimativa(null);
             setRegras(regrasCompletas(r.regras));
             setManual({});
             setDestinos({});
-        } catch (e) { toast.error(e?.message || 'Não foi possível montar a proposta'); } finally { setOcupado(false); }
+            setAplicado(false);
+        } catch (e) { if (!silencioso) toast.error(e?.message || 'Não foi possível montar a proposta'); } finally { setAtualizando(false); if (!silencioso) setOcupado(false); }
     };
+    // A lista se refaz sozinha quando a análise avança: na hora ao terminar, e no máximo a cada INTERVALO_MS enquanto
+    // anda (ponytail: cada vez relê a subpasta no servidor; se pesar, trocar por atualizar só os arquivos da tarefa).
+    const marca = tarefa ? `${tarefa.id}:${tarefa.a.feitos}:${tarefa.a.erros}:${tarefa.a.cancelados}` : '';
+    const acabou = !!tarefa && tarefa.a.faltam === 0;
+    const vista = useRef('');
+    const relogio = useRef(null);
+    const refazer = useRef(null);
+    refazer.current = () => propor(true);
+    useEffect(() => {
+        if (!proposta || !marca || marca === vista.current) return;
+        const primeira = !vista.current;
+        vista.current = marca;
+        if (primeira && !pedida) return;
+        if (acabou) { clearTimeout(relogio.current); relogio.current = null; refazer.current(); return; }
+        if (!relogio.current) relogio.current = setTimeout(() => { relogio.current = null; refazer.current(); }, INTERVALO_MS);
+    }, [marca, acabou, proposta, pedida]);
+    useEffect(() => () => clearTimeout(relogio.current), []);
+
     // Extensões contadas na origem toda (o servidor já filtra extensão e tamanho na leitura), para poder trocar o filtro.
     const fac = useMemo(() => {
         const f = facetas(proposta?.itens);
@@ -217,20 +302,26 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const conta = (a) => linhas.filter((x) => x.acao === a).length;
     const analisar = useMemo(() => paraAnalisar(linhas, regras), [linhas, regras]);
     const naIA = useMemo(() => andamentoIA(proposta?.itens), [proposta]);
-    const [estimativa, setEstimativa] = useState(null);
-    useEffect(() => setEstimativa(null), [analisar]);
+    const semAnalise = proposta?.resumo?.sem_analise || 0;
+    const chaveAnalisar = analisar.map((x) => x.doc_id).join(',');
+    useEffect(() => setEstimativa(null), [chaveAnalisar]);
     const pedirAnalise = async (confirmar) => {
         setOcupado(true);
         try {
             const ids = analisar.map((x) => x.doc_id);
             if (!confirmar) { setEstimativa(await labAcervo(organization.id, 'estimar', { escopo: 'ids', ids })); return; }
             const r = await labAcervo(organization.id, 'enfileirar', { escopo: 'ids', ids });
-            toast.success(`${r.na_fila} arquivo(s) na fila da IA. Quando a análise terminar, clique em "Propor de novo".`);
+            setPedida(r.tarefa || null);
             setEstimativa(null);
+            toast.success(`${r.na_fila} arquivo(s) na fila da IA. O andamento aparece aqui e a lista se atualiza sozinha.`);
+            // Começa já, sem esperar a rotina de 5 minutos; se esta janela fechar, a rotina continua de onde parou.
+            fila.processar();
+            await propor(true);
         } catch (e) { toast.error(e?.message || 'Não foi possível pedir a análise'); } finally { setOcupado(false); }
     };
     const pedido = itensDoPedido(linhas, destinos);
     const passou = conta('organizar') + conta('descartar') > MAX_PEDIDO;
+    const regrasAtivas = regras ? contarRegras(regras) : 0;
     const guardar = async () => {
         try { await labPastas(organization.id, 'organizar_regras', { id: pasta.id, regras }); toast.success('Regras guardadas nesta pasta: valem na próxima proposta.'); } catch (e) { toast.error(e?.message || 'Não foi possível guardar'); }
     };
@@ -241,82 +332,120 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
             if (r.recusados.length) toast.error(`${r.recusados.length} não agendado(s): ${r.recusados[0].motivo}.`);
             if (r.agendados) toast.success(`${r.agendados} arquivo(s) agendado(s). O computador move no começo da próxima leitura da pasta, se estiver ligado.`);
             setProposta(null);
+            setAplicado(true);
             qc.invalidateQueries({ queryKey: ['labOrganizarLotes', pasta.id] });
         } catch (e) { toast.error(e?.message || 'Não foi possível aplicar'); } finally { setOcupado(false); }
     };
+    const analisando = !!tarefa && tarefa.a.faltam > 0;
+    const passo = aplicado ? 3 : !proposta ? 0 : pedido.length && !analisando ? 2 : semAnalise ? 1 : 2;
+    const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     return (
         <Dialog open onOpenChange={(v) => !v && !ocupado && fechar()}>
-            <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Organizar com IA: {pasta.nome}</DialogTitle>
                     <DialogDescription>
-                        A análise do acervo propõe uma subpasta (o tipo do documento, que vira coleção) e um nome padrão: data, tipo, número e assunto.
-                        Filtros e prioridade escolhem o que organizar agora; as regras de descarte separam o que não serve. Você revisa e aplica; o computador da pasta move os arquivos, sem sobrescrever nem apagar.
+                        A IA lê cada arquivo e propõe a subpasta (o tipo do documento) e um nome padrão: data, tipo, número e assunto. Você revisa e aplica; o computador da pasta move os arquivos, sem sobrescrever nem apagar.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex flex-wrap items-end gap-2">
-                    <label className="min-w-[16rem] flex-1 text-sm font-medium text-slate-900 dark:text-white">Subpasta a organizar (vazio = a pasta toda)
-                        <Input id="organizar-origem" className="mt-1" value={origem} onChange={(e) => setOrigem(e.target.value)} placeholder="A organizar" />
-                    </label>
-                    <Button id="organizar-propor" onClick={propor} disabled={ocupado}>
-                        {ocupado && !proposta ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="mr-2 h-4 w-4" aria-hidden />}{proposta ? 'Propor de novo' : 'Propor'}
-                    </Button>
-                </div>
+                <Passos atual={passo} />
+
+                <section aria-labelledby="org-p1" className="space-y-2">
+                    <h3 id="org-p1" className={TITULO}><Num n={1} />Qual subpasta organizar</h3>
+                    <div className="flex flex-wrap items-end gap-2">
+                        <label className="min-w-[16rem] flex-1 text-sm text-slate-700 dark:text-slate-200">Subpasta dentro de "{pasta.nome}" (vazio = a pasta toda)
+                            <Input id="organizar-origem" className="mt-1" value={origem} onChange={(e) => setOrigem(e.target.value)} placeholder="A organizar" />
+                        </label>
+                        <Button id="organizar-propor" onClick={() => propor()} disabled={ocupado}>
+                            {ocupado && !proposta ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : proposta ? <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> : <FolderSearch className="mr-2 h-4 w-4" aria-hidden />}{proposta ? 'Ler de novo' : 'Ver os arquivos'}
+                        </Button>
+                    </div>
+                    {!proposta && !aplicado && <p className="text-xs text-slate-500 dark:text-slate-400">Mostra o que há na subpasta e o que a IA já analisou. Nada é movido neste passo.</p>}
+                </section>
+
                 {proposta && regras && (
-                    <section className="space-y-3" aria-label="Proposta">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <p id="organizar-resumo" className="text-sm text-slate-700 dark:text-slate-200">
-                                <span className={COR.organizar}>{conta('organizar')} organizar</span> · <span className={COR.descartar}>{conta('descartar')} descartar</span> · {conta('manter')} manter · {conta('nenhuma')} aguardando o computador
-                                {proposta.limitado ? ' · lidos os primeiros 2.000 arquivos' : ''}
-                            </p>
-                            <div className="ml-auto flex gap-2">
-                                <Button size="sm" variant="outline" aria-expanded={verRegras} onClick={() => setVerRegras(!verRegras)}><Filter className="mr-1 h-4 w-4" aria-hidden />{verRegras ? 'Esconder filtros' : 'Filtros e descarte'}</Button>
-                                <Button id="organizar-guardar" size="sm" variant="outline" onClick={guardar}><Save className="mr-1 h-4 w-4" aria-hidden />Guardar regras na pasta</Button>
+                    <>
+                        <section aria-label="Resumo" className="space-y-2">
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                <Cartao chave="organizar" n={conta('organizar')} rotulo="Organizar" dica="Prontos para ir à subpasta certa, com nome novo" cor={COR.organizar} ativo={mostrar === 'organizar'} escolher={setMostrar} />
+                                <Cartao chave="sem_analise" n={semAnalise} rotulo="Sem análise" dica="A IA ainda não leu: peça a análise no passo 2" cor={COR.nenhuma} ativo={mostrar === 'sem_analise'} escolher={setMostrar} />
+                                <Cartao chave="descartar" n={conta('descartar')} rotulo="Descartar" dica="Vão para a subpasta de descartados; nada é apagado" cor={COR.descartar} ativo={mostrar === 'descartar'} escolher={setMostrar} />
+                                <Cartao chave="manter" n={conta('manter')} rotulo="Manter onde está" dica="Fora do filtro, já no lugar ou sem análise" cor={COR.manter} ativo={mostrar === 'manter'} escolher={setMostrar} />
                             </div>
-                        </div>
-                        {verRegras && <Regras regras={regras} setRegras={setRegras} fac={fac} />}
-                        {!!proposta.resumo.sem_analise && (
-                            <Alert>
-                                <AlertDescription className="space-y-2">
-                                    <p>{proposta.resumo.sem_analise} arquivo(s) sem análise ficam onde estão (salvo se uma regra de descarte os pegar): sem a análise não há tipo, data nem nome para propor. A prioridade e o filtro de tipo, assunto e data só valem depois dela.</p>
-                                    {(naIA.na_fila + naIA.processando + naIA.em_lote + naIA.erro) > 0 && (
-                                        <p id="organizar-andamento-ia" className="font-medium">
-                                            Na IA agora: {naIA.processando} em análise, {naIA.na_fila} na fila
-                                            {naIA.em_lote ? `, ${naIA.em_lote} no lote do provedor (mais barato, até 24 h)` : ''}
-                                            {naIA.erro ? `, ${naIA.erro} com erro (podem ser pedidos de novo)` : ''}.
-                                            {' '}A fila anda a cada 5 minutos, vários por vez; clique em "Propor de novo" para ver o andamento.
+                            <p id="organizar-resumo" className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+                                <span>{conta('organizar')} organizar · {conta('descartar')} descartar · {conta('manter')} manter · {conta('nenhuma')} aguardando o computador</span>
+                                {proposta.limitado && <span>· lidos os primeiros 2.000 arquivos</span>}
+                                {atualizando ? <span data-atualizando><Loader2 className="mr-1 inline h-3 w-3 animate-spin" aria-hidden />atualizando a lista…</span>
+                                    : atualizadoEm && <span>· lista de {new Date(atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}
+                            </p>
+                        </section>
+
+                        {(semAnalise > 0 || tarefa) && (
+                            <section aria-labelledby="org-p2" className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+                                <h3 id="org-p2" className={TITULO}><Num n={2} />Analisar com IA</h3>
+                                {semAnalise > 0 && <p className="text-sm text-slate-700 dark:text-slate-200">{semAnalise} arquivo(s) ainda sem análise. Sem ela não há tipo, data nem nome para propor, então eles ficam onde estão. A IA lê o conteúdo e, de uma vez, classifica, faz a ementa e prepara a busca por sentido.</p>}
+                                {tarefa && (
+                                    <div id="organizar-tarefa" className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                                        <AndamentoTarefa t={tarefa} agindo={agindo} agir={agir} aoAmpliar={() => setAmpliada(true)} semTirar />
+                                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                                            {analisando ? 'A lista abaixo se atualiza sozinha. Pode fechar esta janela: a análise continua no servidor e fica no botão "IA" do rodapé.' : 'Análise terminada: a lista abaixo já está atualizada.'}
                                         </p>
-                                    )}
-                                    {analisar.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span id="organizar-analisar-info">Analisar primeiro os {analisar.length} que entram no filtro de extensão, tamanho e palavras, na ordem da prioridade.</span>
-                                            {estimativa
-                                                ? <Button id="organizar-analisar-confirmar" size="sm" disabled={ocupado || !estimativa.documentos} onClick={() => pedirAnalise(true)}>
-                                                    Confirmar: {estimativa.documentos} arquivo(s), cerca de {estimativa.estimativa_brl.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}{estimativa.sem_preco ? ' (modelo sem preço cadastrado)' : ''}
-                                                </Button>
-                                                : <Button id="organizar-analisar" size="sm" variant="outline" disabled={ocupado} onClick={() => pedirAnalise(false)}><Sparkles className="mr-1 h-4 w-4" aria-hidden />Analisar estes com IA</Button>}
-                                        </div>
-                                    )}
-                                </AlertDescription>
-                            </Alert>
+                                    </div>
+                                )}
+                                {!tarefa && (naIA.na_fila + naIA.processando + naIA.em_lote + naIA.erro) > 0 && (
+                                    <p id="organizar-andamento-ia" className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                                        Pedido por outra pessoa ou em outra tela: {naIA.processando} em análise, {naIA.na_fila} na fila
+                                        {naIA.em_lote ? `, ${naIA.em_lote} no lote do provedor (mais barato, até 24 h)` : ''}
+                                        {naIA.erro ? `, ${naIA.erro} com erro (podem ser pedidos de novo)` : ''}.
+                                    </p>
+                                )}
+                                {analisar.length > 0 && !analisando && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span id="organizar-analisar-info" className="text-sm text-slate-700 dark:text-slate-200">Analisar os {analisar.length} que entram no filtro de extensão, tamanho e palavras, na ordem da prioridade.</span>
+                                        {estimativa
+                                            ? <Button id="organizar-analisar-confirmar" size="sm" disabled={ocupado || !estimativa.documentos} onClick={() => pedirAnalise(true)}>
+                                                {ocupado && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}Confirmar: {estimativa.documentos} arquivo(s), cerca de {moeda(estimativa.estimativa_brl)}{estimativa.sem_preco ? ' (modelo sem preço cadastrado)' : ''}
+                                            </Button>
+                                            : <Button id="organizar-analisar" size="sm" disabled={ocupado} onClick={() => pedirAnalise(false)}><Sparkles className="mr-1 h-4 w-4" aria-hidden />Analisar estes com IA</Button>}
+                                        {estimativa && <span className="text-xs text-slate-500 dark:text-slate-400">O custo sai do orçamento do Laboratório, em seu nome.</span>}
+                                    </div>
+                                )}
+                            </section>
                         )}
-                        {passou && <Alert><AlertDescription>Um pedido leva até {MAX_PEDIDO} arquivos: vão os {MAX_PEDIDO} primeiros da lista; proponha de novo para o resto.</AlertDescription></Alert>}
-                        {!proposta.itens.length
-                            ? <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhum arquivo nessa subpasta no acervo. Confira o nome e se a pasta já foi lida (Ler agora).</p>
-                            : <Tabela linhas={linhas} destinos={destinos} setDestinos={setDestinos} manual={manual} setManual={setManual} descarte={proposta.descarte} />}
-                    </section>
+
+                        <section aria-labelledby="org-p3" className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 id="org-p3" className={TITULO}><Num n={3} />Revisar a proposta</h3>
+                                <div className="ml-auto flex gap-2">
+                                    <Button id="organizar-filtros" size="sm" variant="outline" aria-expanded={verRegras} onClick={() => setVerRegras(!verRegras)}>
+                                        <Filter className="mr-1 h-4 w-4" aria-hidden />{verRegras ? 'Esconder filtros e descarte' : 'Filtros, prioridade e descarte'}
+                                        {!verRegras && regrasAtivas > 0 && <span className="ml-1.5 rounded-full bg-indigo-600 px-1.5 text-[11px] text-white">{regrasAtivas}</span>}
+                                    </Button>
+                                    <Button id="organizar-guardar" size="sm" variant="outline" onClick={guardar}><Save className="mr-1 h-4 w-4" aria-hidden />Guardar regras na pasta</Button>
+                                </div>
+                            </div>
+                            {verRegras && <Regras regras={regras} setRegras={setRegras} fac={fac} />}
+                            {passou && <Alert><AlertDescription>Um pedido leva até {MAX_PEDIDO} arquivos: vão os {MAX_PEDIDO} primeiros da lista; proponha de novo para o resto.</AlertDescription></Alert>}
+                            {!proposta.itens.length
+                                ? <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhum arquivo nessa subpasta no acervo. Confira o nome e se a pasta já foi lida (Ler agora).</p>
+                                : <Tabela linhas={linhas} destinos={destinos} setDestinos={setDestinos} manual={manual} setManual={setManual} descarte={proposta.descarte} mostrar={mostrar} setMostrar={setMostrar} />}
+                        </section>
+                    </>
                 )}
-                <section className="space-y-2">
-                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Organizações pedidas</h4>
+
+                <section aria-labelledby="org-p4" className="space-y-2">
+                    <h3 id="org-p4" className={TITULO}><Num n={4} />Organizações pedidas</h3>
                     <Lotes organization={organization} pasta={pasta} />
                 </section>
-                <DialogFooter>
-                    <Button variant="outline" onClick={fechar} disabled={ocupado}>Fechar</Button>
+                <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t border-slate-200 bg-background px-6 py-3 dark:border-slate-700">
+                    {proposta && <span className="mr-auto text-xs text-slate-500 dark:text-slate-400">{pedido.length ? 'Confira a lista antes de aplicar. Dá para desfazer depois.' : 'Nada a mover ainda: analise os arquivos ou ajuste os filtros.'}</span>}
+                    <Button variant="outline" onClick={fechar} disabled={ocupado}>{analisando ? 'Fechar (a análise continua)' : 'Fechar'}</Button>
                     {proposta && <Button id="organizar-aplicar" onClick={aplicar} disabled={ocupado || !pedido.length}>
                         {ocupado ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
                         Aplicar: mover {pedido.filter((x) => !x.acao).length}, descartar {pedido.filter((x) => x.acao).length}
                     </Button>}
                 </DialogFooter>
+                {ampliada && tarefa && <TarefaDetalhe t={tarefa} fechar={() => setAmpliada(false)} agindo={agindo} agir={agir} />}
             </DialogContent>
         </Dialog>
     );

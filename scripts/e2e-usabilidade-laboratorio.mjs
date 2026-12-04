@@ -75,7 +75,7 @@ const TELAS = {
         ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
         ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
         ['lab-implantacao', '/Organization?id=org1&tab=laboratorio', 'Implantação'],
-        // Configuração em grupos (docs/LABORATORIO.md 6.64): cada aba abre pelo endereço.
+        // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
         ...['modulo', 'provedores', 'modelos', 'orcamento', 'uso', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
             'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
             .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),

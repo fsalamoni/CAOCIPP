@@ -46,7 +46,7 @@ export async function julgarDia(db: Db, orgId: string, intervalo: { dia: string;
                 const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'laboratorio:qualidade', provedor: lista[i].provedor, modelo: lista[i].modelo, sistema: A.SISTEMA_CRITICO, mensagens: [{ role: 'user', content: pedido }], max_tokens: 600, json: true });
                 custo += r.custo_brl; texto = r.texto; break;
             } catch (e) {
-                if (e instanceof ErroIA && e.temporario && i < lista.length - 1) continue;
+                if (e instanceof ErroIA && i < lista.length - 1) continue;
                 if (e instanceof Recusa || e instanceof ErroIA) { parou = e.message; break; }
                 throw e;
             }

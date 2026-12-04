@@ -46,6 +46,9 @@ export interface ConfigAcervoIA {
     leitura: Escolha | null;
     /** "Analista": classificação e ementa (e pontos relevantes, se ligados). */
     analise: Escolha | null;
+    /** 6.64: reservas do leitor e do analista, na ordem: entram quando o modelo anterior falha (até MAX_RESERVAS). */
+    leitura_reservas: Escolha[];
+    analise_reservas: Escolha[];
     /** Pontos relevantes (pessoas, cargos, citações): têm dados pessoais e podem ser desligados. */
     pontos: boolean;
     /** Analisar sozinho o que for enviado. */
@@ -53,7 +56,8 @@ export interface ConfigAcervoIA {
     /** A5: análises em massa (automática, de fontes e por coleção/pendentes/todos) vão em lote: metade do preço, até 24 h. */
     lote: boolean;
 }
-export const CONFIG_IA_PADRAO: ConfigAcervoIA = { leitura: null, analise: null, pontos: false, automatico: false, lote: false };
+export const MAX_RESERVAS = 2;
+export const CONFIG_IA_PADRAO: ConfigAcervoIA = { leitura: null, analise: null, leitura_reservas: [], analise_reservas: [], pontos: false, automatico: false, lote: false };
 
 const escolha = (v: any): Escolha | null => {
     const provedor = String(v?.provedor || '').trim();
@@ -61,8 +65,29 @@ const escolha = (v: any): Escolha | null => {
     return provedor && modelo && /^[a-z0-9_-]{1,40}$/.test(provedor) && modelo.length <= 200 ? { provedor, modelo } : null;
 };
 
+/** Reservas válidas: sem o principal, sem repetidas, até MAX_RESERVAS; sem principal, não há reserva. */
+function reservas(principal: Escolha | null, v: any): Escolha[] {
+    if (!principal || !Array.isArray(v)) return [];
+    const vistos = new Set([`${principal.provedor}::${principal.modelo}`]);
+    const saida: Escolha[] = [];
+    for (const x of v) {
+        const e = escolha(x);
+        const k = e && `${e.provedor}::${e.modelo}`;
+        if (!e || vistos.has(k!)) continue;
+        vistos.add(k!);
+        saida.push(e);
+        if (saida.length >= MAX_RESERVAS) break;
+    }
+    return saida;
+}
+
+/** Principal e reservas, na ordem de uso. */
+export const filaDeModelos = (principal: Escolha | null, res: Escolha[] | undefined): Escolha[] => (principal ? [principal, ...(res || [])] : []);
+
 export function configIALimpa(v: any): ConfigAcervoIA {
-    return { leitura: escolha(v?.leitura), analise: escolha(v?.analise), pontos: v?.pontos === true, automatico: v?.automatico === true, lote: v?.lote === true };
+    const leitura = escolha(v?.leitura);
+    const analise = escolha(v?.analise);
+    return { leitura, analise, leitura_reservas: reservas(leitura, v?.leitura_reservas), analise_reservas: reservas(analise, v?.analise_reservas), pontos: v?.pontos === true, automatico: v?.automatico === true, lote: v?.lote === true };
 }
 
 // ── Pedido e resposta da análise ────────────────────────────────────────────

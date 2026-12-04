@@ -107,7 +107,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
-- **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.64): Início (Módulo e situação da
+- **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.66): Início (Módulo e situação da
   implantação); IA e custos (Provedores e chaves, Modelos, Orçamento, Uso); Acervo (Acervo, IA do acervo, Fontes
   internas, Pastas da rede); Assistente (Assistente, Agentes e skills, Memória e retenção, Agente na tela); Ações e
   integrações (Ações do assistente, Conectores, Automação); Qualidade e governança (Avaliação, Qualidade, Governança,
@@ -2245,7 +2245,54 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (o provedor simulado recusa `:batch` com 404, como o real; a
   análise conclui, o uso registra `modelo_chamado` e o preço direto).
 
-### 6.64 Configuração em grupos (Painel Administrativo › Laboratório)
+### 6.64 Modelos reserva na IA do acervo e parada por crédito ou chave
+
+- **Pedido:** "deveria ter modelos de fallback também para configurar" (o assistente já tinha principal e reservas
+  por papel; a IA do acervo, não). No mesmo dia a conta do provedor ficou sem crédito (402) e os arquivos viraram erro.
+- **Configuração:** `labConfig.acervo_ia` ganha `leitura_reservas` e `analise_reservas` (até 2 cada, `MAX_RESERVAS`;
+  sem repetir o principal; todas do catálogo do órgão). Tela: IA do acervo › Modelos, dois seletores "reserva" abaixo
+  do leitor e do analista (aparecem com o principal escolhido).
+- **Uso** (`comReserva` em `analise.ts`): a chamada vai ao principal e, se falhar, às reservas na ordem. Troca em
+  qualquer erro do provedor (fora do ar, limite, modelo não encontrado, sem crédito, chave recusada) e na regra de
+  tratamento no Brasil; recusa do órgão (orçamento, módulo) não troca. O pedido da análise é montado de novo para
+  cada modelo (o texto que cabe depende dele). `ia.passos` guarda o modelo que respondeu e `reserva: true`.
+- **Nas outras tarefas** (assistente, Avaliação, Qualidade) a reserva já existia, mas só entrava em falha passageira;
+  agora entra em qualquer erro do provedor.
+- **Crédito e chave pausam a fila:** resposta 401, 402 ou 403 do último modelo tentado vale para a conta toda; o
+  documento volta para a fila sem gastar tentativa e a fila do órgão para na rodada com o motivo (como na 6.62).
+- **Limites:** a busca por sentido não tem reserva (os vetores precisam vir do mesmo modelo). A análise em lote do
+  provedor usa só o analista principal. A estimativa de custo considera só o principal.
+- **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (principal sem crédito: sai pela reserva; sem reserva: pausa
+  sem erro; reservas repetidas ou fora do catálogo).
+
+### 6.65 Organizar em passos, andamento ao vivo na janela e tarefa ampliada
+
+- **Pedido (04/12/2026):** melhorar design, usabilidade e experiência do Organizar; acompanhar a evolução na tela, sem
+  ter de clicar em "Propor de novo"; minimizar e ampliar o acompanhamento; etapas visíveis em toda análise.
+- **Janela em quatro passos** (`OrganizarPasta.jsx`): 1 Escolher a pasta, 2 Analisar com IA, 3 Revisar a proposta,
+  4 Aplicar e acompanhar, com o passo atual em destaque. O resumo virou quatro cartões clicáveis (Organizar, Sem
+  análise, Descartar, Manter) que filtram a lista. Filtros, prioridade e descarte ficam recolhidos num botão com o
+  número de regras ligadas (`contarRegras`). O rodapé com "Aplicar" fica sempre à vista.
+- **Andamento dentro da janela:** a análise pedida ali (ou uma já em curso no órgão, da mesma pessoa) aparece no
+  passo 2 com o mesmo cartão da barra (`AndamentoTarefa`). A análise começa na hora (a tela chama `processar_fila`;
+  fechada a janela, a rotina de 5 minutos continua). A lista se refaz sozinha: ao terminar, e no máximo a cada 20 s
+  enquanto anda (cada vez relê a subpasta no servidor). Arquivos sem análise mostram "Na fila da IA", "Em análise
+  agora" ou "A análise deu erro". As organizações pedidas ganharam barra de andamento.
+- **Etapas e tamanhos do acompanhamento** (`BarraTarefas.jsx`): toda tarefa mostra a linha Pedido, Na fila,
+  Analisando, Concluída. Três tamanhos: botão do rodapé (minimizado), lista da barra e **tarefa ampliada** ("Ver
+  arquivo por arquivo"), com cada arquivo e as etapas Fila, Leitura de imagem, Classificação e ementa, Busca por
+  sentido (feito, agora, não feito com o motivo, erro), o modelo usado, se foi o reserva, e filtros por situação.
+- **Servidor:** `labAcervo` `tarefa_detalhe` (só a dona da tarefa, no órgão dela) devolve até 300 arquivos com
+  situação, erro ou motivo e os passos. Sem índice novo.
+- **Limites:** o servidor só grava os passos quando o arquivo termina; enquanto ele está em análise as três etapas da
+  IA aparecem juntas como "agora". Com a janela do Organizar aberta, a barra do rodapé fica atrás dela (o andamento
+  está na própria janela). Entram na barra as análises do acervo; envio automático, fontes internas, avaliação e os
+  movimentos do computador ainda não.
+- **Teste:** `src/lib/tarefasIA.test.js` (etapas) e `scripts/e2e-laboratorio-pastas.mjs` (passos, cartões que
+  filtram, filtros recolhidos, análise pedida e concluída dentro da janela, tarefa ampliada, `tarefa_detalhe` só da
+  dona), com capturas de tela.
+
+### 6.66 Configuração em grupos (Painel Administrativo › Laboratório)
 
 - **Pedido do Flavio (04/12/2026):** as 19 abas da configuração ficavam numa fileira só, e para ligar uma parte e
   ajustar o que ela pede era preciso ir de aba em aba. Agora as abas conexas ficam em **6 grupos**, escolhidos por

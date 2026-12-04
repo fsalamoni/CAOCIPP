@@ -284,10 +284,13 @@ export function ConfigIAAcervo({ organization }) {
     const estado = q.data;
     const ia = estado.ia;
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-acervo-estado', organization.id] });
+    const chave = (e) => (e ? `${e.provedor}::${e.modelo}` : '');
     const v = form || {
         leitura: ia.leitura ? `${ia.leitura.provedor}::${ia.leitura.modelo}` : '',
         analise: ia.analise ? `${ia.analise.provedor}::${ia.analise.modelo}` : '',
         pontos: ia.pontos, automatico: ia.automatico, lote: !!ia.lote,
+        // 6.64: reservas do leitor e do analista (até 2 cada), na ordem em que entram.
+        ...Object.fromEntries(['leitura', 'analise'].flatMap((k) => [0, 1].map((i) => [`${k}_r${i}`, chave(ia[`${k}_reservas`]?.[i])]))),
         ...Object.fromEntries(Object.entries(ia.taxonomia).map(([k, l]) => [k, l.join('\n')])),
     };
     const set = (k, x) => setForm({ ...v, [k]: x });
@@ -297,7 +300,7 @@ export function ConfigIAAcervo({ organization }) {
         setSalvando(true);
         try {
             await labAcervo(organization.id, 'ia_salvar', {
-                ia: { leitura: escolha(v.leitura), analise: escolha(v.analise), pontos: v.pontos, automatico: v.automatico, lote: !!v.lote },
+                ia: { leitura: escolha(v.leitura), analise: escolha(v.analise), leitura_reservas: [v.leitura_r0, v.leitura_r1].map(escolha).filter(Boolean), analise_reservas: [v.analise_r0, v.analise_r1].map(escolha).filter(Boolean), pontos: v.pontos, automatico: v.automatico, lote: !!v.lote },
                 taxonomia: Object.fromEntries(['tipos', 'areas', 'assuntos', 'naturezas'].map((k) => [k, v[k].split('\n')])),
             });
             setForm(null);
@@ -305,21 +308,34 @@ export function ConfigIAAcervo({ organization }) {
             toast.success('IA do acervo salva.');
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
     };
+    // 6.64: modelos reserva, usados na ordem quando o anterior falha (fora do ar, sem crédito, modelo recusado).
+    const reservas = (k, rotulo, tarefa) => v[k] && (
+        <div data-reservas={k} className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 dark:border-slate-700">
+            <p className="text-xs text-slate-600 dark:text-slate-300">Reservas (opcional): entram, nesta ordem, se o modelo acima falhar. De preferência, de outro provedor.</p>
+            <div className="grid gap-2 md:grid-cols-2">
+                {[0, 1].map((i) => (
+                    <SeletorModelo key={i} id={`ia-${k}-r${i}`} rotulo={`${rotulo}: reserva ${i + 1}`} modelos={modelos} tarefa={tarefa} valor={v[`${k}_r${i}`]} onChange={(x) => set(`${k}_r${i}`, x)} vazio={`Sem reserva ${i + 1}`} />
+                ))}
+            </div>
+        </div>
+    );
     return (
         <div className="max-w-4xl space-y-4">
             {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos nas abas Provedores e chaves e Modelos.</AlertDescription></Alert>}
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                 <h4 className="font-semibold text-slate-900 dark:text-white">Modelos</h4>
-                <p className="text-sm text-slate-600 dark:text-slate-300">Sem modelo escolhido, o passo não acontece: nada é preenchido por adivinhação.</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Sem modelo escolhido, o passo não acontece: nada é preenchido por adivinhação. A busca por sentido não tem reserva: os vetores precisam vir sempre do mesmo modelo.</p>
                 <div className="space-y-1">
                     <label htmlFor="ia-leitura" className="block text-sm font-medium text-slate-900 dark:text-white">Leitor de imagens (imagens e PDF digitalizado)</label>
                     <TipoIndicado tarefa={TAREFAS.leitura} />
                     <SeletorModelo id="ia-leitura" rotulo="Leitor de imagens" modelos={modelos} tarefa={TAREFAS.leitura} valor={v.leitura} onChange={(x) => set('leitura', x)} vazio="Nenhum (imagens ficam sem texto)" />
+                    {reservas('leitura', 'Leitor de imagens', TAREFAS.leitura)}
                 </div>
                 <div className="space-y-1">
                     <label htmlFor="ia-analise" className="block text-sm font-medium text-slate-900 dark:text-white">Analista (classificação e ementa)</label>
                     <TipoIndicado tarefa={TAREFAS.analise} />
                     <SeletorModelo id="ia-analise" rotulo="Analista do acervo" modelos={modelos} tarefa={TAREFAS.analise} valor={v.analise} onChange={(x) => set('analise', x)} vazio="Nenhum (sem classificação nem ementa automáticas)" />
+                    {reservas('analise', 'Analista do acervo', TAREFAS.analise)}
                 </div>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Switch checked={v.pontos} onCheckedChange={(x) => set('pontos', x)} aria-label="Pontos relevantes" />

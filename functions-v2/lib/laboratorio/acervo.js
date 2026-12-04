@@ -720,7 +720,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             return { success: true, id: ref.id };
         }
         // 6.61: tirar da barra (a análise continua) ou cancelar o que ainda está na fila. Só a própria pessoa.
-        if (p.action === 'tarefa_ocultar' || p.action === 'tarefa_cancelar') {
+        if (p.action === 'tarefa_ocultar' || p.action === 'tarefa_cancelar' || p.action === 'tarefa_detalhe') {
             const ref = db.collection(IA.COL_TAREFAS).doc((0, labAcervo_1.idsLimpos)([p.id])[0] || '-');
             const t = (await ref.get()).data();
             if (!t || t.uid !== uid || t.organization_id !== orgId)
@@ -728,6 +728,27 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (p.action === 'tarefa_ocultar') {
                 await ref.update({ oculta: true });
                 return { success: true };
+            }
+            // 6.65: a tarefa ampliada mostra cada arquivo e em que etapa está (fila, leitura, análise, vetores).
+            if (p.action === 'tarefa_detalhe') {
+                const MAX = 300;
+                const ds = await docs.where('organization_id', '==', orgId).where('ia.tarefa_id', '==', ref.id).limit(MAX + 1)
+                    .select('titulo', 'arquivo.nome', 'pasta.rel', 'ia.situacao', 'ia.erro', 'ia.motivo', 'ia.passos', 'ia.custo_brl', 'ia.atualizado_em').get();
+                const passo = (x) => (x ? { situacao: String(x.situacao || ''), modelo: x.modelo ? String(x.modelo) : null, motivo: x.motivo ? String(x.motivo) : null, reserva: x.reserva === true } : null);
+                return {
+                    limitado: ds.size > MAX,
+                    itens: ds.docs.slice(0, MAX).map((x) => {
+                        var _a, _b, _c, _d, _e, _f, _g;
+                        const d = x.data();
+                        const ia = d.ia || {};
+                        return {
+                            id: x.id, nome: String(((_a = d.pasta) === null || _a === void 0 ? void 0 : _a.rel) || ((_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.nome) || d.titulo || x.id), situacao: String(ia.situacao || ''),
+                            erro: ia.erro ? String(ia.erro) : null, motivo: ia.motivo ? String(ia.motivo) : null, custo_brl: Number(ia.custo_brl) || 0,
+                            em: ((_d = (_c = ia.atualizado_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || null,
+                            passos: { leitura: passo((_e = ia.passos) === null || _e === void 0 ? void 0 : _e.leitura), analise: passo((_f = ia.passos) === null || _f === void 0 ? void 0 : _f.analise), vetores: passo((_g = ia.passos) === null || _g === void 0 ? void 0 : _g.vetores) },
+                        };
+                    }),
+                };
             }
             const fila = await docs.where('organization_id', '==', orgId).where('ia.tarefa_id', '==', ref.id).where('ia.situacao', '==', 'na_fila').select().get();
             for (let i = 0; i < fila.docs.length; i += 400) {
@@ -803,7 +824,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a IA do acervo.');
             const ia = (0, labAnalise_1.configIALimpa)(p.ia);
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
-            for (const e of [ia.leitura, ia.analise]) {
+            for (const e of [ia.leitura, ia.analise, ...ia.leitura_reservas, ...ia.analise_reservas]) {
                 if (e && !modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo))
                     throw new labAcervo_1.InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
             }
@@ -811,7 +832,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (labAnalise_1.CAMPOS_TAXONOMIA.some((k) => !taxonomia[k].length))
                 throw new labAcervo_1.InvalidoAcervo('Cada lista da taxonomia precisa de ao menos um item.');
             await db.collection('labConfig').doc(orgId).set({ acervo_ia: ia, taxonomia }, { merge: true });
-            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
+            await auditar('LABORATORIO_ACERVO_IA', { leitura: ia.leitura, analise: ia.analise, leitura_reservas: ia.leitura_reservas, analise_reservas: ia.analise_reservas, pontos: ia.pontos, automatico: ia.automatico, lote: ia.lote });
             return { success: true };
         }
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {

@@ -8,7 +8,7 @@
  * o passo não acontece; nada é preenchido por heurística.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SITUACOES_IA = exports.MAX_PAGINAS_LEITURA = exports.TOKENS_PAGINA = exports.manterRevisado = exports.pdfSemTexto = exports.SISTEMA_LEITURA = exports.SISTEMA_ANALISE = exports.CONFIG_IA_PADRAO = exports.TAXONOMIA_PADRAO = exports.CAMPO_CLASSIFICACAO = exports.CAMPOS_TAXONOMIA = exports.InvalidoAnalise = void 0;
+exports.SITUACOES_IA = exports.MAX_PAGINAS_LEITURA = exports.TOKENS_PAGINA = exports.manterRevisado = exports.pdfSemTexto = exports.SISTEMA_LEITURA = exports.SISTEMA_ANALISE = exports.filaDeModelos = exports.CONFIG_IA_PADRAO = exports.MAX_RESERVAS = exports.TAXONOMIA_PADRAO = exports.CAMPO_CLASSIFICACAO = exports.CAMPOS_TAXONOMIA = exports.InvalidoAnalise = void 0;
 exports.taxonomiaLimpa = taxonomiaLimpa;
 exports.configIALimpa = configIALimpa;
 exports.limiteCaracteres = limiteCaracteres;
@@ -43,14 +43,38 @@ function taxonomiaLimpa(v) {
         return Object.assign({}, exports.TAXONOMIA_PADRAO);
     return { tipos: lista(v.tipos), areas: lista(v.areas), assuntos: lista(v.assuntos), naturezas: lista(v.naturezas) };
 }
-exports.CONFIG_IA_PADRAO = { leitura: null, analise: null, pontos: false, automatico: false, lote: false };
+exports.MAX_RESERVAS = 2;
+exports.CONFIG_IA_PADRAO = { leitura: null, analise: null, leitura_reservas: [], analise_reservas: [], pontos: false, automatico: false, lote: false };
 const escolha = (v) => {
     const provedor = String((v === null || v === void 0 ? void 0 : v.provedor) || '').trim();
     const modelo = String((v === null || v === void 0 ? void 0 : v.modelo) || '').trim();
     return provedor && modelo && /^[a-z0-9_-]{1,40}$/.test(provedor) && modelo.length <= 200 ? { provedor, modelo } : null;
 };
+/** Reservas válidas: sem o principal, sem repetidas, até MAX_RESERVAS; sem principal, não há reserva. */
+function reservas(principal, v) {
+    if (!principal || !Array.isArray(v))
+        return [];
+    const vistos = new Set([`${principal.provedor}::${principal.modelo}`]);
+    const saida = [];
+    for (const x of v) {
+        const e = escolha(x);
+        const k = e && `${e.provedor}::${e.modelo}`;
+        if (!e || vistos.has(k))
+            continue;
+        vistos.add(k);
+        saida.push(e);
+        if (saida.length >= exports.MAX_RESERVAS)
+            break;
+    }
+    return saida;
+}
+/** Principal e reservas, na ordem de uso. */
+const filaDeModelos = (principal, res) => (principal ? [principal, ...(res || [])] : []);
+exports.filaDeModelos = filaDeModelos;
 function configIALimpa(v) {
-    return { leitura: escolha(v === null || v === void 0 ? void 0 : v.leitura), analise: escolha(v === null || v === void 0 ? void 0 : v.analise), pontos: (v === null || v === void 0 ? void 0 : v.pontos) === true, automatico: (v === null || v === void 0 ? void 0 : v.automatico) === true, lote: (v === null || v === void 0 ? void 0 : v.lote) === true };
+    const leitura = escolha(v === null || v === void 0 ? void 0 : v.leitura);
+    const analise = escolha(v === null || v === void 0 ? void 0 : v.analise);
+    return { leitura, analise, leitura_reservas: reservas(leitura, v === null || v === void 0 ? void 0 : v.leitura_reservas), analise_reservas: reservas(analise, v === null || v === void 0 ? void 0 : v.analise_reservas), pontos: (v === null || v === void 0 ? void 0 : v.pontos) === true, automatico: (v === null || v === void 0 ? void 0 : v.automatico) === true, lote: (v === null || v === void 0 ? void 0 : v.lote) === true };
 }
 /** Quantos caracteres do texto cabem no pedido, pelo contexto do modelo (padrão 32 mil tokens). */
 function limiteCaracteres(contexto) {

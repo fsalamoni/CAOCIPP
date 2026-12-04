@@ -244,6 +244,26 @@ try {
     assert.ok(usoB.length && usoB.every((u) => u.modelo_chamado === 'gpt-4o' && !u.erro), 'chamou o modelo direto');
     const usoD = (await db.collection('labUso').where('modelo', '==', 'gpt-4o').get()).docs.map((x) => x.data()).find((u) => u.finalidade === 'acervo_analise' && !u.lote && !u.erro);
     assert.equal(usoB[0].custo_brl, usoD.custo_brl, 'preço do modelo direto, não o do lote');
+    // 6.64: modelos reserva na IA do acervo. O principal está sem crédito no provedor (402): a análise sai pela
+    // reserva; sem reserva, a fila para com o motivo e o documento não vira erro.
+    const CAT = [{ id: 'gpt-4o', nome: 'GPT-4o', entrada: 2.5, saida: 10 }, { id: 'gpt-sem-credito', nome: 'Sem crédito', entrada: 1, saida: 1 }];
+    await ia('salvar_catalogo', { provedor: 'openai', modelos: CAT });
+    const SEM = { provedor: 'openai', modelo: 'gpt-sem-credito' };
+    await recusa(ac('ia_salvar', { ia: { ...IA, analise: SEM, analise_reservas: [{ provedor: 'openai', modelo: 'fora-do-catalogo' }] }, taxonomia: TAX }), /catálogo/);
+    await ac('ia_salvar', { ia: { ...IA, analise: SEM, analise_reservas: [SEM, IA.analise, IA.analise] }, taxonomia: TAX });
+    assert.deepEqual((await ac('estado')).ia.analise_reservas, [IA.analise], 'reserva sem repetir o principal nem a si mesma');
+    await ac('enfileirar', { escopo: 'doc', id: idParecer });
+    assert.equal((await ac('processar_fila')).pausa, '');
+    const pr = (await db.doc(`labDocs/${idParecer}`).get()).data().ia;
+    assert.equal(pr.situacao, 'concluido', pr.erro || '');
+    assert.deepEqual([pr.passos.analise.modelo, pr.passos.analise.reserva], ['gpt-4o', true], 'a análise saiu pela reserva');
+    await ac('ia_salvar', { ia: { ...IA, analise: SEM }, taxonomia: TAX });
+    await ac('enfileirar', { escopo: 'doc', id: idParecer });
+    assert.match((await ac('processar_fila')).pausa, /sem crédito/);
+    const pp = (await db.doc(`labDocs/${idParecer}`).get()).data().ia;
+    assert.deepEqual([pp.situacao, pp.erro || null], ['na_fila', null], 'conta sem crédito pausa a fila, sem erro no documento');
+    await ac('ia_salvar', { ia: IA, taxonomia: TAX });
+    assert.equal((await ac('processar_fila')).restantes, 0);
     console.log('E2E Laboratório (etapa 4): ok');
 } finally {
     await browser.close();

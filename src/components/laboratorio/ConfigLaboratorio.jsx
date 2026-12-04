@@ -311,7 +311,7 @@ function BuscaConfig({ grupos, onIr }) {
 
 /**
  * Painel Administrativo › Laboratório, em grupos de configurações conexas
- * (seção 6.64 de docs/LABORATORIO.md): Início, IA e custos, Acervo, Assistente,
+ * (seção 6.66 de docs/LABORATORIO.md): Início, IA e custos, Acervo, Assistente,
  * Ações e integrações, Qualidade e governança. Cada grupo tem suas abas, e a aba
  * continua no endereço (?aba=) com o mesmo id de antes. O servidor confere de novo cada ação.
  */

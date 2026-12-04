@@ -11,6 +11,16 @@ cada mudança está nas mensagens de commit (`git log`).
   da parte no próprio grupo, botão *Ligar* na aba que pede parte desligada e busca de configuração. Links antigos
   (`?aba=`) continuam valendo.
 
+### 04/12/2026 — Organizar com IA em passos e andamento ao vivo
+- A janela do Organizar ganhou quatro passos, resumo em cartões que filtram a lista e filtros recolhidos. A análise
+  pedida aparece ao vivo dentro da janela e a lista se atualiza sozinha, sem "Propor de novo". Toda tarefa da IA mostra
+  as etapas e pode ser ampliada para ver arquivo por arquivo.
+
+### 04/12/2026 — Modelos reserva na IA do acervo
+- Leitor de imagens e analista do acervo aceitam até 2 modelos reserva, usados na ordem quando o anterior falha
+  (fora do ar, sem crédito, modelo recusado). No assistente, na Avaliação e na Qualidade a reserva passa a entrar em
+  qualquer erro do provedor. Conta sem crédito ou chave recusada param a fila com o motivo, sem marcar erro.
+
 ### 04/12/2026 — Botão fixo para chamar o assistente
 - A barra do topo ganhou o botão do assistente (ícone do robô; no PC com o nome) em toda página onde o personagem
   aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde

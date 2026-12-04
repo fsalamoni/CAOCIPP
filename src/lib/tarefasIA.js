@@ -49,3 +49,39 @@ export function visiveis(tarefas, agora = Date.now()) {
         .filter((t) => t.a.faltam > 0 || agora - (ms(t.atualizado_em) || 0) < 2 * 86_400_000)
         .sort((x, y) => ms(y.criado_em) - ms(x.criado_em));
 }
+
+/** 6.65: em que ponto a tarefa está, para a linha de etapas: 1 na fila, 2 analisando, 3 terminou (0 é o pedido). */
+export function etapaDaTarefa(t, a = andamento(t)) {
+    if (a.faltam === 0) return 3;
+    return a.feitos + a.erros > 0 || ms(t.atualizado_em) > ms(t.criado_em) + 2000 ? 2 : 1;
+}
+export const ETAPAS_TAREFA = ['Pedido', 'Na fila', 'Analisando', 'Concluída'];
+
+const ROTULO_PASSO = { leitura: 'Leitura de imagem', analise: 'Classificação e ementa', vetores: 'Busca por sentido' };
+const MOTIVO_PULADO = { nao_configurado: 'sem modelo escolhido', sem_texto: 'sem texto', sem_imagem: 'sem imagem legível' };
+
+/**
+ * 6.65: etapas de um arquivo da tarefa (fila, leitura, análise, vetores), cada uma com o estado:
+ * feito, agora, espera, pulado ou erro. O servidor só grava os passos quando o arquivo termina; enquanto está em
+ * análise, as três etapas da IA aparecem como "agora".
+ */
+export function etapasDoArquivo(it) {
+    const s = it?.situacao;
+    const linha = (fila, de) => [{ k: 'fila', nome: 'Fila', estado: fila }, ...['leitura', 'analise', 'vetores'].map((k) => ({ k, nome: ROTULO_PASSO[k], ...de(k) }))];
+    if (s === 'na_fila') return linha('agora', () => ({ estado: 'espera' }));
+    if (s === 'processando') return linha('feito', () => ({ estado: 'agora' }));
+    if (s === 'cancelado') return linha('pulado', () => ({ estado: 'pulado' }));
+    if (s === 'erro') return linha('feito', (k) => ({ estado: k === 'analise' ? 'erro' : 'pulado' }));
+    return linha('feito', (k) => {
+        const p = it?.passos?.[k];
+        if (!p) return { estado: 'pulado', detalhe: k === 'leitura' ? 'não precisou' : 'não feito' };
+        if (p.situacao === 'feito') return { estado: 'feito', detalhe: [p.modelo, p.reserva ? 'modelo reserva' : ''].filter(Boolean).join(' · ') };
+        if (p.situacao === 'em_lote') return { estado: 'agora', detalhe: 'no lote do provedor' };
+        return { estado: 'pulado', detalhe: MOTIVO_PULADO[p.situacao] || p.motivo || p.situacao };
+    });
+}
+
+export const SITUACAO_ARQUIVO = {
+    na_fila: 'Na fila', processando: 'Em análise agora', concluido: 'Concluído', erro: 'Erro', em_lote: 'No lote do provedor',
+    sem_ia: 'Fora da IA', nao_configurado: 'Nada a fazer', cancelado: 'Cancelado',
+};
