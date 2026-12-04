@@ -5,7 +5,9 @@ const P = require('../lib/shared/labPastas');
 
 test('regra: nome, computador e caminho absoluto são exigidos; o resto tem padrão', () => {
     const r = P.regraPastaLimpa({ nome: ' Acervo ', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', etiquetas: ['a', 'a'] });
-    assert.deepEqual(r, { nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true });
+    assert.deepEqual(r, { nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true, permitir_original: false });
+    assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', permitir_original: 'sim' }).permitir_original, false, 'só true liga');
+    assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', permitir_original: true }).permitir_original, true);
     for (const caminho of ['Z:\\Acervo', 'z:/acervo', '/mnt/acervo']) assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho }).caminho, caminho);
     assert.throws(() => P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: 'acervo' }), P.InvalidoPasta, 'relativo');
     assert.throws(() => P.regraPastaLimpa({ nome: '', dispositivo_id: 'd', caminho: '/a' }), P.InvalidoPasta);

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.InvalidoPasta = void 0;
+exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
 exports.regraPastaLimpa = regraPastaLimpa;
 exports.relLimpo = relLimpo;
 exports.caminhoCompleto = caminhoCompleto;
@@ -17,6 +17,9 @@ const labAcervo_1 = require("./labAcervo");
 class InvalidoPasta extends Error {
 }
 exports.InvalidoPasta = InvalidoPasta;
+/** Original buscado sob pedido: tamanho máximo e por quanto tempo fica no SIGO. */
+exports.ORIGINAL_MAX_BYTES = 20 * 1024 * 1024;
+exports.ORIGINAL_HORAS = 24;
 exports.LIMITES_PASTA = {
     regras: 20, rel: 400, caminho: 300, itens_por_envio: 50, caracteres_por_doc: 3000000, paginas: 5000, blocos_por_pagina: 2000, removidos_por_envio: 500,
 };
@@ -36,6 +39,7 @@ function regraPastaLimpa(v) {
         nome, dispositivo_id, caminho, colecoes_por_subpasta: (v === null || v === void 0 ? void 0 : v.colecoes_por_subpasta) !== false,
         acesso: (v === null || v === void 0 ? void 0 : v.acesso) === 'restrito' ? 'restrito' : 'orgao', etiquetas: (0, labAcervo_1.etiquetasLimpas)(v === null || v === void 0 ? void 0 : v.etiquetas),
         sem_ia: (v === null || v === void 0 ? void 0 : v.sem_ia) === true, analisar: (v === null || v === void 0 ? void 0 : v.analisar) === true && (v === null || v === void 0 ? void 0 : v.sem_ia) !== true, ativa: (v === null || v === void 0 ? void 0 : v.ativa) !== false,
+        permitir_original: (v === null || v === void 0 ? void 0 : v.permitir_original) === true,
     };
 }
 /**

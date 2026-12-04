@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -234,6 +234,28 @@ async function sincronizarPasta(cfg, pasta) {
     await chamar(cfg, doDisp(cfg, { action: 'acervo_fim', pasta: pasta.id, arquivos: atuais.size, enviados, removidos: removidos.length, sem_texto: semTexto }));
 }
 
+// "Buscar o original" (6.47): alguém que vê o item pediu o arquivo; ele vai ao SIGO e fica lá por 24 horas.
+const MAX_ORIGINAL = 20 * 1024 * 1024;
+async function mandarOriginais(cfg) {
+    const { originais } = await chamar(cfg, doDisp(cfg, { action: 'acervo_originais' }));
+    for (const o of originais) {
+        let res;
+        try {
+            const raiz = await fs.realpath(o.caminho);
+            const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
+            if (!raizes.some((r) => r && (raiz === r || raiz.startsWith(r + path.sep)))) throw new Error('A pasta não está autorizada neste computador.');
+            if (o.rel.split('/').some((p) => !p || p === '..' || p === '.')) throw new Error('Caminho inválido.');
+            const real = await fs.realpath(path.join(raiz, o.rel));
+            if (!real.startsWith(raiz + path.sep) || SENSIVEIS.some((x) => x.test(path.basename(real)))) throw new Error('Arquivo fora da pasta ou protegido.');
+            const st = await fs.stat(real);
+            if (st.size > MAX_ORIGINAL) throw new Error('Arquivo grande demais para buscar pelo SIGO (mais de 20 MB).');
+            res = { base64: (await fs.readFile(real)).toString('base64') };
+            log(`Original mandado ao SIGO: ${o.rel}`);
+        } catch (e) { res = { erro: e.code === 'ENOENT' ? 'O arquivo não está mais na pasta.' : e.message }; log(`Original não mandado (${o.rel}): ${res.erro}`); }
+        await chamar(cfg, doDisp(cfg, { action: 'acervo_original', id: o.id, ...res }), 300_000).catch((e) => log('Original:', e.message));
+    }
+}
+
 async function sincronizarAcervo(cfg) {
     const { pastas } = await chamar(cfg, doDisp(cfg, { action: 'acervo_pastas' }));
     for (const pasta of pastas) {
@@ -285,16 +307,21 @@ async function principal() {
     }
     if (cmd !== 'rodar' && cmd !== 'acervo') throw new Error(`Comando desconhecido: ${cmd}`);
     if (!cfg.token) throw new Error('Este computador ainda não foi pareado (node conector-pc.mjs parear CODIGO --servidor URL).');
-    if (cmd === 'acervo') return sincronizarAcervo(cfg);
+    if (cmd === 'acervo') { await sincronizarAcervo(cfg); return mandarOriginais(cfg); }
     const intervalo = Math.max(5, Number(opcao('intervalo')) || 10) * 1000;
     const intervaloAcervo = Math.max(1, Number(opcao('intervalo-acervo')) || 15) * 60_000;
     log(`Conector de PC ${VERSAO} ligado como "${cfg.nome}". Pastas: ${(cfg.pastas || []).join(', ') || 'nenhuma'}. Ctrl+C para parar.`);
     // A varredura do acervo roda ao lado dos comandos (não os atrasa): ao ligar, a cada intervalo e quando o SIGO pede.
-    let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null;
+    let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null; let originalVisto = 0; let mandando = null;
     for (;;) {
         try {
             const r = await rodada(cfg);
             const pedido = Number(r?.acervo_pedido_em) || 0;
+            const original = Number(r?.original_pedido_em) || 0;
+            if (!r?.pausa && !mandando && original > originalVisto) {
+                originalVisto = original;
+                mandando = mandarOriginais(cfg).catch((e) => log('Original:', e.message)).finally(() => { mandando = null; });
+            }
             if (!r?.pausa && !varrendo && (Date.now() - ultimoAcervo >= intervaloAcervo || pedido > pedidoVisto)) {
                 ultimoAcervo = Date.now(); pedidoVisto = Math.max(pedido, pedidoVisto);
                 varrendo = sincronizarAcervo(cfg).catch((e) => log('Acervo:', e.message)).finally(() => { varrendo = null; });
@@ -303,7 +330,7 @@ async function principal() {
             log('Erro:', e.message);
             if (/não pareado ou revogado/.test(e.message)) process.exit(2);
         }
-        if (args.includes('--uma-vez')) { await varrendo; return; }
+        if (args.includes('--uma-vez')) { await varrendo; await mandando; return; }
         await new Promise((ok) => setTimeout(ok, intervalo));
     }
 }

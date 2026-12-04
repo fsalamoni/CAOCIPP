@@ -82,6 +82,10 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             return P.removerDaPasta(db, ref.id, orgId, q.pasta, q.rels);
         if (p.action === 'acervo_fim')
             return P.fimVarredura(db, Object.assign(Object.assign({}, disp), { id: ref.id }), orgId, q.pasta, q);
+        if (p.action === 'acervo_originais')
+            return P.originaisPendentes(db, ref.id, orgId);
+        if (p.action === 'acervo_original')
+            return P.receberOriginal(db, ref.id, orgId, q);
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
     if (p.action === 'buscar') {
@@ -89,7 +93,7 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         const { pausa } = await pausaAgora();
         // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
         if (pausa)
-            return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
+            return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0 };
         const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
         const comandos = [];
         for (const c of fila.docs) {
@@ -113,7 +117,7 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             const cmd = { id: c.id, passos: d.passos, dominios: (d.dominios || []), expira_em: Number(d.expira_em) };
             comandos.push(Object.assign(Object.assign({}, cmd), { script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) }));
         }
-        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0 };
     }
     if (p.action === 'resultado') {
         const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');

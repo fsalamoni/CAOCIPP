@@ -192,7 +192,11 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
 /** Um documento: visor, texto extraído, dados, versões e histórico. */
 export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, aoFila, pagina = 0 }) {
     const qc = useQueryClient();
-    const q = useQuery({ queryKey: ['lab-acervo-doc', orgId, id], queryFn: () => labAcervo(orgId, 'abrir', { id, lixeira }), enabled: !!id, retry: false });
+    // Pasta da rede: enquanto o original pedido não chega, confere a cada 4 s (o computador busca a cada 10 s).
+    const q = useQuery({
+        queryKey: ['lab-acervo-doc', orgId, id], queryFn: () => labAcervo(orgId, 'abrir', { id, lixeira }), enabled: !!id, retry: false,
+        refetchInterval: (query) => (query.state.data?.pasta?.original_pedido ? 4000 : false),
+    });
     const [aba, setAba] = useState('documento');
     const [formato, setFormato] = useState('markdown');
     const visor = useQuery({
@@ -246,12 +250,22 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                             </DialogDescription>
                         </DialogHeader>
                         {d.aviso && <Alert><AlertDescription>{d.aviso}</AlertDescription></Alert>}
+                        {d.pasta?.original_pedido && <p role="status" className="text-sm text-indigo-700 dark:text-indigo-300">Pedido ao computador da pasta. O original chega em até um minuto, se ele estiver ligado; pode fechar e voltar depois.</p>}
+                        {d.pasta?.original_ate && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Original disponível no SIGO até {new Date(d.pasta.original_ate).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. Depois sai daqui; o arquivo segue na pasta.</p>}
+                        {d.pasta?.original_erro && <p role="alert" className="text-sm text-red-700 dark:text-red-400">O original não veio: {d.pasta.original_erro}</p>}
                         <div className="flex flex-wrap gap-2">
                             {d.fonte && <Button size="sm" asChild><a href={linkDaFonte(orgId, d.fonte)}>Abrir em {d.fonte.rotulo}</a></Button>}
                             {d.pasta && (
                                 <Button id="acervo-copiar-caminho" size="sm" variant="outline" className="gap-1.5"
                                     onClick={() => navigator.clipboard.writeText(d.pasta.caminho).then(() => toast.success('Caminho copiado: cole no Explorador de Arquivos.'), () => toast.error('Não foi possível copiar. Selecione o caminho acima.'))}>
                                     <Copy className="w-4 h-4" aria-hidden /> Copiar o caminho
+                                </Button>
+                            )}
+                            {d.pasta?.pode_buscar && !d.arquivo.tem_original && (
+                                <Button id="acervo-buscar-original" size="sm" className="gap-1.5" disabled={!!ocupado || !!d.pasta.original_pedido}
+                                    onClick={() => executar('buscar-original', async () => { await labAcervo(orgId, 'pedir_original', { id }); await qc.invalidateQueries({ queryKey: ['lab-acervo-doc', orgId, id] }); })}>
+                                    {(ocupado === 'buscar-original' || d.pasta.original_pedido) ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Download className="w-4 h-4" aria-hidden />}
+                                    {d.pasta.original_pedido ? 'Buscando o original…' : 'Buscar o original'}
                                 </Button>
                             )}
                             {((!d.fonte && !d.pasta) || d.arquivo.tem_original) && <Button size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado} onClick={() => baixar('original')}><Download className="w-4 h-4" aria-hidden /> Original</Button>}
@@ -293,7 +307,7 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
                             <TabsContent value="documento">
-                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta ? 'O original está na pasta da rede: veja o texto na aba Texto extraído ou abra o arquivo pelo caminho, num computador com acesso à pasta.' : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
+                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta ? `O original está na pasta da rede: veja o texto na aba Texto extraído${d.arquivo.tem_original ? ', baixe o Original acima' : d.pasta.pode_buscar ? ', use "Buscar o original"' : ''} ou abra o arquivo pelo caminho, num computador com acesso à pasta.` : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
                                 {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" pagina={pagina} />}

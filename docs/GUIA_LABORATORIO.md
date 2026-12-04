@@ -72,7 +72,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - O assistente só vê o que a pessoa que pergunta já vê. Sigilo restrito só vai à IA com marcação expressa.
 - Com a troca de dados pessoais ligada, CPF, CNPJ, e-mail e telefone vão ao provedor como marcas ([CPF_1]) e voltam na resposta. Nomes de pessoas e imagens não são trocados.
 - Fontes internas são vínculos ao vivo: se o registro muda ou a pessoa perde o acesso, o acervo acompanha.
-- Pastas da rede: o original nunca sai da rede. No acervo, "Copiar o caminho" leva ao arquivo; imagem e PDF digitalizado entram só pelo nome.
+- Pastas da rede: o original fica na rede. No acervo, "Copiar o caminho" leva ao arquivo; imagem e PDF digitalizado entram só pelo nome. Se a pasta tiver "Permitir buscar o original pelo SIGO", o botão "Buscar o original" traz o arquivo (até 20 MB) do computador da pasta, que precisa estar ligado; a cópia fica 24 horas.
 - Parar tudo (no órgão ou na plataforma) suspende automações, scripts e o modo automático, sem apagar nada.
 
 ## 7. Quando algo não funciona

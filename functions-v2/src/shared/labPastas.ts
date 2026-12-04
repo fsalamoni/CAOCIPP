@@ -15,7 +15,13 @@ export type AcessoPasta = 'orgao' | 'restrito';
 export interface RegraPasta {
     nome: string; dispositivo_id: string; caminho: string; colecoes_por_subpasta: boolean;
     acesso: AcessoPasta; etiquetas: string[]; sem_ia: boolean; analisar: boolean; ativa: boolean;
+    /** "Buscar o original": o computador manda o arquivo, que fica no SIGO por ORIGINAL_HORAS. Desligado por padrão (D2). */
+    permitir_original: boolean;
 }
+
+/** Original buscado sob pedido: tamanho máximo e por quanto tempo fica no SIGO. */
+export const ORIGINAL_MAX_BYTES = 20 * 1024 * 1024;
+export const ORIGINAL_HORAS = 24;
 
 export const LIMITES_PASTA = {
     regras: 20, rel: 400, caminho: 300, itens_por_envio: 50, caracteres_por_doc: 3_000_000, paginas: 5_000, blocos_por_pagina: 2_000, removidos_por_envio: 500,
@@ -35,6 +41,7 @@ export function regraPastaLimpa(v: any): RegraPasta {
         nome, dispositivo_id, caminho, colecoes_por_subpasta: v?.colecoes_por_subpasta !== false,
         acesso: v?.acesso === 'restrito' ? 'restrito' : 'orgao', etiquetas: etiquetasLimpas(v?.etiquetas),
         sem_ia: v?.sem_ia === true, analisar: v?.analisar === true && v?.sem_ia !== true, ativa: v?.ativa !== false,
+        permitir_original: v?.permitir_original === true,
     };
 }
 

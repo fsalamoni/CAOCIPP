@@ -209,6 +209,47 @@ r = await pc({ action: 'acervo_conhecidos', dispositivo: disp1, token: 'errado',
 assert.match(r.error?.message || '', /não pareado ou revogado/);
 assert.equal((await itensDa(R)).length, 6, 'nada entrou pelos pedidos forjados');
 
+// 9b) Buscar o original (6.47): só se a pasta permite; o computador manda; vale 24 h; depois some do SIGO.
+await como('leitor@teste.dev');
+await recusa(ac('pedir_original', { id: idNota }), /não permite buscar o original/);
+assert.equal((await ac('abrir', { id: idNota })).pasta.pode_buscar, false);
+await como('admin@teste.dev');
+regra.permitir_original = true;
+await pa('salvar', { id: R, regra });
+await como('leitor@teste.dev');
+assert.equal((await ac('abrir', { id: idNota })).pasta.pode_buscar, true);
+await ac('pedir_original', { id: idNota });
+let aberto = await ac('abrir', { id: idNota });
+assert.ok(aberto.pasta.original_pedido && !aberto.arquivo.tem_original, 'pedido aguardando o computador');
+assert.ok((await db.doc(`labDispositivos/${disp1}`).get()).data().original_pedido_em > 0, 'o computador é avisado');
+r = await pc({ action: 'acervo_original', dispositivo: outroPC.result.dispositivo, token: outroPC.result.token, id: idNota, base64: Buffer.from('falso').toString('base64') });
+assert.ok(r.error, 'outro computador não responde pelo pedido');
+saida = await conector('acervo');
+assert.match(saida, /original/i, saida);
+aberto = await ac('abrir', { id: idNota });
+assert.ok(aberto.arquivo.tem_original && aberto.pasta.original_ate && !aberto.pasta.original_pedido, JSON.stringify(aberto.pasta));
+const baixado = await ac('baixar', { id: idNota, formato: 'original' });
+assert.equal(Buffer.from(baixado.base64, 'base64').toString('utf8'), 'Nota revista sobre passagens aéreas.');
+assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_PASTA_ORIGINAL_BAIXADO').get()).size, 1);
+// Arquivo que saiu da pasta: o computador avisa e o pedido termina com o erro.
+const idAditivo = porRel(await itensDa(R), 'Contratos/aditivo.txt').id;
+await ac('pedir_original', { id: idAditivo });
+await rm(path.join(rede, 'Contratos', 'aditivo.txt'));
+await pc({ action: 'buscar', dispositivo: disp1, token: token1 });
+const { result: pend } = await pc({ action: 'acervo_originais', dispositivo: disp1, token: token1 });
+assert.deepEqual(pend.originais.map((x) => x.id), [idAditivo]);
+await pc({ action: 'acervo_original', dispositivo: disp1, token: token1, id: idAditivo, erro: 'O arquivo não está mais na pasta.' });
+assert.match((await ac('abrir', { id: idAditivo })).pasta.original_erro, /não está mais na pasta/);
+await writeFile(path.join(rede, 'Contratos', 'aditivo.txt'), 'Primeiro termo aditivo do contrato de transporte.');
+// Vencido: a rotina apaga a cópia e o original volta a ficar só na pasta.
+const caminhoOriginal = (await db.doc(`labDocs/${idNota}`).get()).data().arquivo.original_path;
+await db.doc(`labDocs/${idNota}`).update({ 'pasta.original_expira_em': Date.now() - 1000 });
+await manterPastas(db, Date.now() + 60_000);
+assert.equal((await db.doc(`labDocs/${idNota}`).get()).data().arquivo.original_path, null);
+assert.equal((await admin.storage().bucket().file(caminhoOriginal).exists())[0], false, 'cópia apagada do Storage');
+await recusa(ac('baixar', { id: idNota, formato: 'original' }), /O original está na pasta da rede/);
+await como('admin@teste.dev');
+
 // 10) Mudar o acesso reaplica nos itens; a leitora deixa de ver.
 await pa('salvar', { id: R, regra: { ...regra, acesso: 'restrito' } });
 await recusa(pa('salvar', { id: R, regra: { ...regra, caminho: path.join(dir, 'outra') } }), /caminho de uma pasta não muda/);
@@ -260,6 +301,13 @@ try {
     await page.getByRole('button', { name: /nota/ }).first().click();
     await page.locator('#acervo-copiar-caminho').waitFor();
     await tirar(page, 'item');
+    // Buscar o original pela tela: o pedido aparece, o computador manda, a tela se atualiza sozinha.
+    await page.locator('#acervo-buscar-original').click();
+    await page.getByText('Buscando o original…').waitFor();
+    await tirar(page, 'original-pedido');
+    await conector('acervo');
+    await page.getByText(/Original disponível no SIGO até/).waitFor({ timeout: 20_000 });
+    await tirar(page, 'original-pronto');
 
     const celular = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 2 });
     await celular.addInitScript(() => { try { localStorage.setItem('theme', 'dark'); } catch { /* */ } });
