@@ -84,7 +84,7 @@ const disp = conf.dispositivo;
 assert.ok(await existe(path.join(casa, '.config', 'autostart', 'sigo-conector.desktop')) || await existe(path.join(casa, '.config', 'systemd', 'user', 'sigo-conector.service')));
 const antes = (await db.doc(`labDispositivos/${disp}`).get()).data().ultimo_contato.toMillis();
 await espera(async () => (await db.doc(`labDispositivos/${disp}`).get()).data().ultimo_contato.toMillis() > antes);
-assert.equal((await db.doc(`labDispositivos/${disp}`).get()).data().versao, '1.3.0');
+assert.equal((await db.doc(`labDispositivos/${disp}`).get()).data().versao, '1.5.0');
 
 // 2) A pasta da rede que o SIGO deu ao computador: o modo --pastas pergunta e autoriza; o conector lê sem reiniciar.
 const { id: R } = await pa('salvar', { regra: { nome: 'Rede', dispositivo_id: disp, caminho: rede } });

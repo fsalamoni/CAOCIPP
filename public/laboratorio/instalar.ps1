@@ -11,6 +11,8 @@ param([string]$Site = '', [string]$Codigo = '', [string]$Servidor = '', [string]
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# Proxy da rede que pede login (erro 407, ex.: McAfee Web Gateway): entra com a conta do Windows já logada.
+[Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
 
 $NodeVer = '24.23.0'
 $NodeSha = @{ 'x64' = '7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772'; 'arm64' = 'aae1d7736df4a9ba8d29aa4e15690b067f3444d19c1988ffddc9edfa7e9fc348' }
@@ -130,7 +132,16 @@ Set-Content -Path (Join-Path $Dir 'site.txt') -Value $Site -Encoding ASCII
 
 # 3) Pareamento.
 Diz 'Pareando com o SIGO'
-& $Node $Conector parear $Codigo --servidor $Servidor
+# Proxy do sistema para o endereço do SIGO (também o de arquivo PAC). Havendo, o conector passa por ele com o curl
+# do Windows e a conta já logada; sem proxy, "nenhum" limpa o de uma instalação anterior.
+$Proxy = 'nenhum'
+try {
+    $u = [Uri]$Servidor
+    $px = [Net.WebRequest]::GetSystemWebProxy().GetProxy($u)
+    if ($px -and $px.Authority -ne $u.Authority -and (Get-Command curl.exe -ErrorAction SilentlyContinue)) { $Proxy = "$($px.Scheme)://$($px.Authority)" }
+} catch { }
+if ($Proxy -ne 'nenhum') { Write-Host "Rede com proxy: $Proxy (o conector entra com a sua conta do Windows)." }
+& $Node $Conector parear $Codigo --servidor $Servidor --proxy $Proxy
 if ($LASTEXITCODE -ne 0) { Falha 'o pareamento não deu certo. Se o código venceu, gere outro em Meus computadores e baixe o instalador de novo.' }
 
 # 4) Pastas.
@@ -141,6 +152,8 @@ AutorizarPastas
 @'
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+[Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
 $m = New-Object System.Threading.Mutex($false, 'Local\SIGO-Conector')
 if (-not $m.WaitOne(0)) { exit 0 }
 while ($true) {

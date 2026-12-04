@@ -454,9 +454,12 @@ async function apagarEntrada(db, s, erro, rel) {
 }
 /** Arquivos que este computador deve gravar (com o caminho da pasta e em quantas partes baixar). */
 async function entradasPendentes(db, dispId, orgId) {
-    const s = await db.collection(exports.COL_ENTRADAS).where('dispositivo_id', '==', dispId).limit(10).get();
+    // Na ordem do envio: com dois arquivos de mesmo nome, o primeiro enviado fica com o nome e o segundo ganha " (2)".
+    // ponytail: ordena em memória os 50 primeiros (sem índice composto); com mais de 50 pendentes, a ordem é aproximada.
+    const s = await db.collection(exports.COL_ENTRADAS).where('dispositivo_id', '==', dispId).limit(50).get();
+    const docs = s.docs.sort((a, b) => (Number(a.data().em) || 0) - (Number(b.data().em) || 0)).slice(0, 10);
     const out = [];
-    for (const x of s.docs) {
+    for (const x of docs) {
         const e = x.data();
         const r = (await db.collection(exports.COL_PASTAS).doc(String(e.regra_id)).get()).data();
         if (e.organization_id !== orgId || !regraRecebe(r, orgId) || r.dispositivo_id !== dispId) {

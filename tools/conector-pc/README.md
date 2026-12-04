@@ -52,6 +52,13 @@ pelo SHA-256, pareia, pergunta as pastas e liga o conector ao entrar na sessão,
 limites: `docs/LABORATORIO.md`, seção 6.48. Ao atualizar a versão do Node.js nos dois scripts, troque também os
 SHA-256 (de `https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt`).
 
+**Rede com proxy que pede login** (erro 407, como o McAfee Web Gateway): no Windows, o instalador e a atualização
+automática entram no proxy com a conta já logada no Windows; o instalador descobre o proxy do sistema (também por
+arquivo PAC) e o grava no conector (`parear … --proxy URL`), que passa a chamar o SIGO pelo `curl.exe` do Windows com
+`--proxy-anyauth --proxy-user :` (NTLM ou Kerberos da conta logada). `--proxy nenhum` limpa. Se o proxy ainda
+recusar, a TI pode liberar sem login os endereços `sigo-caocipp.web.app`, o do servidor do conector (aparece no
+instalador) e `nodejs.org`.
+
 `node conector-pc.mjs pastas pedidas` lista as pastas da rede que o SIGO deu a este computador e ainda não foram
 autorizadas (o instalador usa para perguntar).
 

@@ -1771,12 +1771,21 @@ pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço 
   usam o instalador salvo (`sh …/instalar.sh --pastas` ou `--remover`, o caminho aparece no fim da instalação).
   Pasta autorizada vale sem reiniciar (o conector relê a lista a cada busca). *Remover* para o conector e apaga a
   pasta do programa e a configuração; o computador também deve ser revogado no SIGO.
+- **Rede com proxy que pede login** (erro 407, ex.: McAfee Web Gateway; desde o conector 1.5.0): o `.cmd`, o
+  `instalar.ps1` e o `iniciar.ps1` entram no proxy com a conta já logada no Windows
+  (`DefaultNetworkCredentials`). O instalador pergunta ao Windows qual é o proxy para o endereço do conector (também
+  quando vem de arquivo PAC) e o passa ao `parear` (`--proxy URL`, ou `nenhum` para limpar); com proxy gravado, o
+  conector chama o SIGO pelo `curl.exe` do Windows com `--proxy-anyauth --proxy-user :` (NTLM ou Kerberos da conta
+  logada), porque o Node.js não faz esse login. Os scripts de web do conector (6.17) não passam pelo proxy.
 - **Limites:** se a rede bloquear `nodejs.org`, o computador precisa de Node.js 18+ instalado (a TI pode liberar o
-  endereço). Política de grupo do Windows que proíbe PowerShell ou scripts acima do processo (`MachinePolicy`)
+  endereço). Proxy que pede usuário e senha digitados (e não a conta do Windows) ou que bloqueia o site por categoria
+  continua barrando: a TI libera `sigo-caocipp.web.app`, o endereço do conector e `nodejs.org`. Mac e Linux não
+  descobrem o proxy sozinhos. Política de grupo do Windows que proíbe PowerShell ou scripts acima do processo (`MachinePolicy`)
   impede o instalador. O SmartScreen pode avisar ao abrir o `.cmd` baixado. No Mac, o macOS pode pedir permissão para o
   Node.js ler pastas protegidas (Documentos, rede). No Linux, `systemd --user` para quando a pessoa sai da sessão.
   O `instalar.ps1` **não roda no ambiente de testes** (sem Windows): conferido o arquivo `.cmd` gerado (teste de
-  unidade e tela); o `instalar.sh` roda de verdade no teste.
+  unidade e tela); o `instalar.sh` roda de verdade no teste. O caminho pelo proxy é testado com um proxy falso local
+  (o `curl` do Linux no lugar do `curl.exe`); o login NTLM ou Kerberos real só se confere numa rede com proxy.
 - **Teste:** `src/lib/instaladorConector.test.js` e `scripts/e2e-laboratorio-instalador.mjs` (Linux sem Node.js: baixa e
   confere o Node.js, pareia, autoriza a pasta da rede pedida pelo SIGO, liga, reinstala sem duplicar, remove; tela
   com o `.cmd` baixado e a linha do Mac).
@@ -1841,7 +1850,7 @@ pasta (6.46).
   fica só com o nome do arquivo (sem pastas, sem caracteres proibidos no Windows); oculto, temporário e tipo fora do
   acervo são recusados (`nomeDeEntrada` em `shared/labPastas.ts`).
 - **Caminho do arquivo:** o SIGO guarda o arquivo em `laboratorio/{org}/entradas/{id}` (`labPastaEntradas`) e avisa o
-  computador. O conector (1.4.0), na próxima leitura do acervo, baixa em partes de 4 MB (`acervo_entrada`), confere o
+  computador. O conector (1.4.0 ou mais novo), na próxima leitura do acervo, baixa em partes de 4 MB (`acervo_entrada`), confere o
   SHA-256, grava em `{pasta}/Entrada SIGO/` **sem sobrescrever** (nome repetido ganha " (2)", " (3)"…) e informa onde
   gravou (`acervo_entrada_fim`); o SIGO apaga a sua cópia e a varredura que vem em seguida põe o arquivo no acervo.
   Se o computador não conseguir (pasta não autorizada nele, sem espaço), o SIGO apaga a cópia e a pasta mostra o

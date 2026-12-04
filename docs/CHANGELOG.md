@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Conector de PC: rede com proxy que pede login
+- Instalador, atualização automática e conector (1.5.0) passam pelo proxy da rede com a conta do Windows já logada
+  (erro 407 do McAfee Web Gateway). Envio à "Entrada SIGO" grava na ordem do envio (`docs/LABORATORIO.md`, 6.48).
+
 ### 04/12/2026 — Laboratório: biblioteca do SIGO versão 4 (rodada 7, G4)
 - 4 agentes novos (verificador de completude, coerência com o órgão, riscos da contratação, admissibilidade de notícia
   de fato), 8 skills e 3 pipelines (notícia de fato, revisão de coerência e completude, matriz de riscos). Seis kits

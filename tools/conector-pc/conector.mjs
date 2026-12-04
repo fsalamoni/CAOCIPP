@@ -4,7 +4,7 @@
 // O conector PUXA comandos do SIGO por HTTPS (nada entra no computador por fora) e só mexe nas pastas
 // que a própria pessoa autorizou aqui.
 //
-//   node conector-pc.mjs parear CODIGO --servidor URL [--nome "PC da sala"]
+//   node conector-pc.mjs parear CODIGO --servidor URL [--nome "PC da sala"] [--proxy URL|nenhum]
 //   node conector-pc.mjs pastas                    (lista as autorizadas)
 //   node conector-pc.mjs pastas adicionar CAMINHO  (a primeira é a pasta principal)
 //   node conector-pc.mjs pastas remover CAMINHO
@@ -12,13 +12,14 @@
 //   node conector-pc.mjs acervo                    (varre agora as pastas da rede que o SIGO deu a este computador)
 //   --config ARQUIVO troca o arquivo de configuração (padrão: ~/.sigo-conector/config.json)
 
+import { spawn } from 'node:child_process';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { promises as fs, constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.4.0';
+const VERSAO = '1.5.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -38,10 +39,37 @@ const salvarConfig = async (c) => {
     await fs.writeFile(ARQ, JSON.stringify(c, null, 2), { mode: 0o600 });
 };
 
+// Rede com proxy que pede login (ex.: McAfee Web Gateway, erro 407): o Node não faz o login do Windows no proxy,
+// então a chamada vai pelo curl do sistema, que entra no proxy com a conta já logada (NTLM/Kerberos, "-U :").
+// O instalador do Windows descobre o proxy do sistema e o grava aqui (--proxy no parear).
+function viaCurl(cfg, corpo, espera) {
+    return new Promise((ok, erro) => {
+        const p = spawn(process.platform === 'win32' ? 'curl.exe' : 'curl', ['-sS', '--proxy', cfg.proxy, '--proxy-anyauth', '--proxy-user', ':',
+            '--max-time', String(Math.ceil(espera / 1000)), '-X', 'POST', '-H', 'Content-Type: application/json', '--data-binary', '@-',
+            '-w', '\n%{http_code}', cfg.servidor], { windowsHide: true });
+        const saida = []; let errTxt = '';
+        p.stdout.on('data', (d) => saida.push(d));
+        p.stderr.on('data', (d) => { errTxt += d; });
+        p.on('error', (e) => erro(new Error(`Não deu para usar o curl do sistema com o proxy: ${e.message}`)));
+        p.on('close', (c) => {
+            if (c) return erro(new Error(`Proxy da rede (${cfg.proxy}): ${errTxt.trim() || `curl saiu com ${c}`}`));
+            const t = Buffer.concat(saida).toString('utf8'); const i = t.lastIndexOf('\n');
+            ok({ status: Number(t.slice(i + 1)), texto: t.slice(0, i) });
+        });
+        p.stdin.end(corpo);
+    });
+}
+
 async function chamar(cfg, data, espera = 60_000) {
-    const r = await fetch(cfg.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: AbortSignal.timeout(espera) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error?.message || `O SIGO respondeu ${r.status}.`);
+    const corpo = JSON.stringify({ data });
+    let status; let texto;
+    if (cfg.proxy) ({ status, texto } = await viaCurl(cfg, corpo, espera));
+    else {
+        const r = await fetch(cfg.servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo, signal: AbortSignal.timeout(espera) });
+        status = r.status; texto = await r.text().catch(() => '');
+    }
+    let j = {}; try { j = JSON.parse(texto); } catch { /* resposta sem JSON */ }
+    if (status < 200 || status > 299 || j.error) throw new Error(j.error?.message || `O SIGO respondeu ${status}.`);
     return j.result;
 }
 
@@ -323,8 +351,10 @@ async function principal() {
     if (cmd === 'parear') {
         const servidor = opcao('servidor') || cfg.servidor;
         if (!sub || !servidor) throw new Error('Use: node conector-pc.mjs parear CODIGO --servidor URL (os dois aparecem em Meus computadores).');
-        const r = await chamar({ servidor }, { action: 'parear', codigo: sub, nome: opcao('nome') || os.hostname(), sistema: `${os.type()} ${os.release()}`, versao: VERSAO });
-        await salvarConfig({ ...cfg, servidor, dispositivo: r.dispositivo, token: r.token, nome: r.nome });
+        const px = opcao('proxy');
+        const proxy = px === undefined ? cfg.proxy : (/^https?:\/\/[^\s"']+$/i.test(px) ? px : undefined);
+        const r = await chamar({ servidor, proxy }, { action: 'parear', codigo: sub, nome: opcao('nome') || os.hostname(), sistema: `${os.type()} ${os.release()}`, versao: VERSAO });
+        await salvarConfig({ ...cfg, servidor, proxy, dispositivo: r.dispositivo, token: r.token, nome: r.nome });
         log(`Pareado como "${r.nome}". Agora autorize as pastas (node conector-pc.mjs pastas adicionar CAMINHO) e rode: node conector-pc.mjs`);
         return;
     }
