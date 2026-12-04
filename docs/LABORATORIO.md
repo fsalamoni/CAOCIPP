@@ -2367,7 +2367,21 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `e2e-laboratorio-assistente.mjs` (tarefa do turno e da rodada), `e2e-apoio.mjs` (tarefa da análise e do
   cancelamento), `e2e-laboratorio-pastas.mjs` (cartões na barra, atalhos, sem cancelar nem ampliar),
   `src/lib/tarefasIA.test.js`. O `e2e-apoio.mjs` já falhava antes desta mudança num ponto posterior e sem relação
-  (linha 336: a conferência por IA da análise profunda não encontra frases na minuta simulada).
+  (linha 336: a conferência por IA da análise profunda não encontra frases na minuta simulada); corrigido na 6.69.
+
+### 6.69 Conferência frase a frase: transcrição entre aspas não se divide
+
+- **Problema:** a conferência (B1, 6.21) divide a resposta em frases também depois de dois-pontos. Uma frase que
+  transcreve a fonte entre aspas com "Campo: valor" (ou "Art. 75. ...") era cortada dentro das aspas; o `[N]` ficava
+  numa sobra com menos de 8 letras, que é descartada, e a frase saía da conferência. Na análise preliminar profunda,
+  sem frases, o verificador nem era chamado e a conferência saía como "só regras". O mesmo valia para o assistente.
+- **Onde apareceu:** `scripts/e2e-apoio.mjs` (conferência da profunda esperava `ia`) passou a falhar no PR 394 (6.56,
+  texto do PDF em leitura contínua), achado por `git bisect` entre os PRs 382 e 406. Com o texto em linhas mais
+  longas, o trecho copiado pela ficha passou a ter vários "Campo: valor" seguidos. O roteiro estava certo; o defeito
+  era da divisão em frases, que já existia e só ficou à vista.
+- **Correção** (`shared/labConferencia.ts`, `afirmacoes`): trecho entre aspas retas ou curvas não é dividido. O resto
+  da regra não muda (frase só entra se citar `[N]`; até 40 frases).
+- **Teste:** `test/labConferencia.test.js` (aspas com dois-pontos e com ponto) e `e2e-apoio.mjs` inteiro.
 
 ## 7. Piloto
 

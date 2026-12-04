@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Conferência das frases que transcrevem a fonte
+- Frases da resposta do assistente e da minuta da análise preliminar que transcrevem a fonte entre aspas com
+  "Campo: valor" ou "Art. 75." passam a ser conferidas; antes eram cortadas dentro das aspas e saíam da conferência.
+  Na análise profunda, o verificador por IA passa a rodar nesses casos.
+
 ### 04/12/2026 — Assistente, apoio à decisão e avaliação na barra de tarefas da IA
 - As perguntas ao assistente, as análises preliminares e as rodadas de avaliação aparecem no botão "IA" do rodapé, com
   a etapa atual e um atalho para a tela de origem.
