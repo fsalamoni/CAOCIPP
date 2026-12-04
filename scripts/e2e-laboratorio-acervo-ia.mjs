@@ -229,6 +229,21 @@ try {
     await p2.getByRole('dialog').getByText('Síntese simulada para teste.').waitFor();
     assert.equal(await p2.getByRole('dialog').getByRole('button', { name: 'Revisar' }).count(), 0);
     await p2.screenshot({ path: `${SHOTS}/laboratorio-acervo-ia-leitor-escuro.png`, fullPage: true });
+    // 6.63: modelo "só em lote" (":batch") escolhido para a análise: a chamada direta usa o mesmo modelo sem o sufixo
+    // (o provedor simulado recusa ":batch" com 404, como o real) e o uso registra o modelo chamado, a preço direto.
+    await ia('salvar_catalogo', { provedor: 'openai', modelos: [{ id: 'gpt-4o', nome: 'GPT-4o', entrada: 2.5, saida: 10 }, { id: 'gpt-4o:batch', nome: 'GPT-4o (lote)', entrada: 1.25, saida: 5 }] });
+    await como('admin@teste.dev');
+    await ac('ia_salvar', { ia: { ...IA, analise: { provedor: 'openai', modelo: 'gpt-4o:batch' } }, taxonomia: TAX });
+    await ac('enfileirar', { escopo: 'doc', id: idParecer });
+    const fb = await ac('processar_fila');
+    assert.equal(fb.pausa, '');
+    const pb = (await db.doc(`labDocs/${idParecer}`).get()).data();
+    assert.equal(pb.ia.situacao, 'concluido', pb.ia.erro || '');
+    assert.equal(pb.ia.passos.analise.modelo, 'gpt-4o:batch');
+    const usoB = (await db.collection('labUso').where('modelo', '==', 'gpt-4o:batch').get()).docs.map((x) => x.data());
+    assert.ok(usoB.length && usoB.every((u) => u.modelo_chamado === 'gpt-4o' && !u.erro), 'chamou o modelo direto');
+    const usoD = (await db.collection('labUso').where('modelo', '==', 'gpt-4o').get()).docs.map((x) => x.data()).find((u) => u.finalidade === 'acervo_analise' && !u.lote && !u.erro);
+    assert.equal(usoB[0].custo_brl, usoD.custo_brl, 'preço do modelo direto, não o do lote');
     console.log('E2E Laboratório (etapa 4): ok');
 } finally {
     await browser.close();

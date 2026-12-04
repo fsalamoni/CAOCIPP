@@ -159,14 +159,14 @@ function escolher(cfgOrg, cfgPlat, orgId, prov, modeloId) {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 async function executarIA(db, p, buscar) {
-    return porta(db, p, (dest, b) => (0, ia_1.chamarTexto)(dest, Object.assign({ modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo }, (typeof p.temperatura === 'number' ? { temperatura: p.temperatura } : {})), b), buscar);
+    return porta(db, p, (dest, b, modelo) => (0, ia_1.chamarTexto)(dest, Object.assign({ modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo }, (typeof p.temperatura === 'number' ? { temperatura: p.temperatura } : {})), b), buscar);
 }
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 async function executarEmbedding(db, p, buscar) {
-    return porta(db, p, (dest, b) => (0, ia_1.chamarEmbedding)(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
+    return porta(db, p, (dest, b, modelo) => (0, ia_1.chamarEmbedding)(dest, { modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
-async function preparar(db, p, conferirOrcamento = true) {
+async function preparar(db, p, conferirOrcamento = true, direto = false) {
     const prov = (0, exports.provedorOuErro)(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
     if (motivo)
@@ -176,7 +176,15 @@ async function preparar(db, p, conferirOrcamento = true) {
     const dia = (0, labProvedores_1.diaDe)(agora);
     const refMes = db.collection(exports.COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, labProvedores_1.DONO_PLATAFORMA), refMes.get(), (0, exports.dolar)(db)]);
-    const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const escolhido = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const { fonte, autorizacao } = escolhido;
+    // 6.63: modelo "só em lote" (":batch") numa chamada direta: chama o mesmo modelo sem o sufixo. O preço é o do
+    // modelo direto no catálogo; sem ele, o do lote desfeito o desconto (estimativa).
+    const chamado = direto && (0, labProvedores_1.soLote)(p.modelo) ? (0, labProvedores_1.idDireto)(p.modelo) : p.modelo;
+    const lote = escolhido.modelo;
+    const modelo = chamado === p.modelo ? lote
+        : ((fonte === 'orgao' ? cfgOrg : cfgPlat).catalogo[prov.id] || []).find((m) => m.id === chamado)
+            || Object.assign(Object.assign({}, lote), { entrada: (lote.entrada || 0) / exports.FATOR_LOTE, saida: (lote.saida || 0) / exports.FATOR_LOTE });
     // B3: regra do órgão de tratamento no Brasil (vale para a chave do órgão e para a da plataforma).
     const provCfg = (fonte === 'orgao' ? cfgOrg : cfgPlat).provedores[prov.id];
     const recRes = (0, labProvedores_1.recusaResidencia)(cfgOrg.residencia || 'livre', p.sensivel === true, (0, labProvedores_1.noBrasil)(prov.id, (0, labProvedores_1.modeloDoCadastro)(prov.id, p.modelo), provCfg === null || provCfg === void 0 ? void 0 : provCfg.no_brasil), modelo.nome || p.modelo);
@@ -186,14 +194,14 @@ async function preparar(db, p, conferirOrcamento = true) {
     if (semOrc)
         throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
-    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest };
+    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest, chamado };
 }
 async function porta(db, p, chamar, buscar) {
-    const pr = await preparar(db, p);
+    const pr = await preparar(db, p, true, true);
     const { prov, mes, fonte, dest } = pr;
     let r;
     try {
-        r = await chamar(dest, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db));
+        r = await chamar(dest, buscar !== null && buscar !== void 0 ? buscar : await provedorSimulado(db), pr.chamado);
     }
     catch (e) {
         await db.collection(exports.COL.uso).add({
@@ -223,7 +231,7 @@ async function contabilizar(db, p, pr, r, lote = false) {
     const usd = brl / cotacao;
     // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
     const cheioBrl = +(0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida, cotacao).toFixed(6);
-    await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
+    await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), (pr.chamado !== p.modelo ? { modelo_chamado: pr.chamado } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)
         await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
@@ -340,6 +348,9 @@ async function provedorSimulado(db) {
             return new Response(JSON.stringify({ id, status: 'validating' }), { status: 200 });
         }
         const corpo = JSON.parse(String(init.body || '{}'));
+        // 6.63: como nos agregadores, a variante ":batch" não aceita chamada direta.
+        if (/:batch$/.test(String(corpo.model)))
+            return new Response(JSON.stringify({ error: { message: `${corpo.model} cannot be used with the chat/completions endpoint`, code: 404 } }), { status: 404 });
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
             const vetor = (t) => {

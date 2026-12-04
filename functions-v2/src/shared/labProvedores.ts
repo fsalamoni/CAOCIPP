@@ -609,6 +609,13 @@ export const custoBrl = (m: Pick<Modelo, 'entrada' | 'saida' | 'cache_leitura' |
     cache: { leitura?: number; escrita?: number; formato?: string } = {}): number => custoUsd(m, tokensEntrada, tokensSaida, cache) * (m.moeda === 'BRL' ? 1 : cotacao);
 
 /** B3: o modelo do cadastro (com `pais`), se existir; o catálogo do órgão não declara país. */
+/**
+ * 6.63: variante "só em lote" de um modelo (id terminado em ":batch", como nos agregadores): o provedor recusa a
+ * chamada direta (404). Na chamada direta o SIGO usa o mesmo modelo sem o sufixo.
+ */
+export const soLote = (id: string): boolean => /:batch$/i.test(String(id || ''));
+export const idDireto = (id: string): string => String(id || '').replace(/:batch$/i, '');
+
 export const modeloDoCadastro = (prov: string, id: string): Modelo | undefined => PROVEDORES[prov]?.modelos.find((m) => m.id === id);
 
 const partesSP = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
