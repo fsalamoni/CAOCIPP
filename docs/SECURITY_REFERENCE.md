@@ -815,7 +815,9 @@ experiência em vez de falhar visivelmente.
   negada ao navegador (testado). O computador entra pelo token do pareamento e cada envio confere de novo órgão,
   emergência, Conector ligado, a pessoa dona com *Usar o assistente* e se a pasta é daquele computador; a pasta também
   precisa estar autorizada no próprio computador. Caminho relativo sem `..` nem absoluto, só tipos do acervo, texto
-  refeito no formato do acervo e cortado em 3 milhões de caracteres. O original nunca sobe (`original_path` nulo).
+  refeito no formato do acervo e cortado em 3 milhões de caracteres. O original só sobe sob pedido (6.47), se a pasta
+  permitir (opção do admin, desligada por padrão): o pedido fica com o computador da pasta, que só responde pelos pedidos
+  dele, dentro da pasta autorizada, até 20 MB; a cópia vale 24 h e é apagada pela rotina; pedido e download auditados.
 - **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
   sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
   acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos

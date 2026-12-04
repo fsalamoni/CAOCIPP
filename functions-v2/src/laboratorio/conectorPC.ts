@@ -86,6 +86,8 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
         if (p.action === 'acervo_enviar') return P.receber(db, { id: ref.id, nome: disp.nome }, orgId, q.pasta, q.itens);
         if (p.action === 'acervo_remover') return P.removerDaPasta(db, ref.id, orgId, q.pasta, q.rels);
         if (p.action === 'acervo_fim') return P.fimVarredura(db, { ...disp, id: ref.id }, orgId, q.pasta, q);
+        if (p.action === 'acervo_originais') return P.originaisPendentes(db, ref.id, orgId);
+        if (p.action === 'acervo_original') return P.receberOriginal(db, ref.id, orgId, q);
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     }
 
@@ -93,7 +95,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
         await ref.update({ ultimo_contato: FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
         const { pausa } = await pausaAgora();
         // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
-        if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
+        if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0 };
         const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
         const comandos: Array<Record<string, unknown>> = [];
         for (const c of fila.docs) {
@@ -112,7 +114,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
             const cmd = { id: c.id, passos: d.passos as U.Passo[], dominios: (d.dominios || []) as string[], expira_em: Number(d.expira_em) };
             comandos.push({ ...cmd, script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) });
         }
-        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0 };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0 };
     }
 
     if (p.action === 'resultado') {

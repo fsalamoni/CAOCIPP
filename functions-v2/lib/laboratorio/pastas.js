@@ -6,6 +6,9 @@ exports.conhecidos = conhecidos;
 exports.receber = receber;
 exports.removerDaPasta = removerDaPasta;
 exports.fimVarredura = fimVarredura;
+exports.pedirOriginal = pedirOriginal;
+exports.originaisPendentes = originaisPendentes;
+exports.receberOriginal = receberOriginal;
 exports.manterPastas = manterPastas;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
@@ -19,6 +22,7 @@ const labAcervo_1 = require("../shared/labAcervo");
 const labTrechos_1 = require("../shared/labTrechos");
 const labPastas_1 = require("../shared/labPastas");
 const acervoDados_1 = require("./acervoDados");
+const arquivos_1 = require("../secretaria/arquivos");
 const vetores_1 = require("./vetores");
 const motor_1 = require("./motor");
 const analise_1 = require("./analise");
@@ -88,7 +92,7 @@ async function daRegra(db, orgId, r, rel, cache) {
 }
 /** Recebe um lote de arquivos novos ou mudados (texto já extraído no computador). */
 async function receber(db, disp, orgId, pastaId, itensBrutos) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const { id: regraId, r, ref: regraRef } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
     const itens = Array.isArray(itensBrutos) ? itensBrutos.slice(0, labPastas_1.LIMITES_PASTA.itens_por_envio) : [];
     const cota = await (0, cotas_1.lerCota)('lab_docs_por_orgao', db);
@@ -126,6 +130,9 @@ async function receber(db, disp, orgId, pastaId, itensBrutos) {
             await (0, acervoDados_1.guardarTexto)(path, t);
         if (ex === null || ex === void 0 ? void 0 : ex.vetores)
             await (0, vetores_1.apagarTrechosDoDoc)(db, id);
+        // Arquivo mudou: a cópia temporária do original (6.47) ficou velha.
+        if ((_d = ex === null || ex === void 0 ? void 0 : ex.arquivo) === null || _d === void 0 ? void 0 : _d.original_path)
+            await (0, acervoDados_1.bucket)().file(String(ex.arquivo.original_path)).delete().catch(() => undefined);
         const aviso = plano ? null
             : (0, labAcervo_1.categoria)(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
                 : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
@@ -186,9 +193,90 @@ async function fimVarredura(db, disp, orgId, pastaId, p) {
     }
     return { success: true };
 }
+// ---------------------------------------------------------------- "Buscar o original" (6.47)
+// Quem vê o item pede; o computador da pasta manda o arquivo na próxima busca (10 s); o SIGO guarda
+// uma cópia por ORIGINAL_HORAS e a rotina apaga depois. Só com "Permitir buscar o original" na pasta.
+const caminhoOriginal = (orgId, id) => `laboratorio/${orgId}/acervo/${id}/pasta/original`;
+/** Pede o original de um item de pasta (o acesso ao item já foi conferido pelo acervo). */
+async function pedirOriginal(db, orgId, id, d, quem) {
+    var _a, _b;
+    const r = (await db.collection(exports.COL_PASTAS).doc(String(d.pasta.regra_id)).get()).data();
+    if (!r || r.organization_id !== orgId || !r.ativa || r.excluida)
+        throw new labPastas_1.InvalidoPasta('A pasta deste documento está desligada.');
+    if (!r.permitir_original)
+        throw new labPastas_1.InvalidoPasta(`Esta pasta não permite buscar o original pelo SIGO. Abra pelo caminho: ${d.pasta.caminho}`);
+    if ((Number((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.tamanho) || 0) > labPastas_1.ORIGINAL_MAX_BYTES)
+        throw new labPastas_1.InvalidoPasta(`Arquivo com mais de ${labPastas_1.ORIGINAL_MAX_BYTES / 1024 / 1024} MB: abra pelo caminho ${d.pasta.caminho}`);
+    if (((_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.original_path) && Number(d.pasta.original_expira_em) > Date.now())
+        return { pronto: true };
+    const disp = (await db.collection(automacoes_1.COL_DISP).doc(String(r.dispositivo_id)).get()).data();
+    if (!(disp === null || disp === void 0 ? void 0 : disp.ativo))
+        throw new labPastas_1.InvalidoPasta('O computador desta pasta foi revogado: peça a quem configura o Laboratório.');
+    const dRef = db.collection(automacoes_1.COL_DISP).doc(String(r.dispositivo_id));
+    await dRef.collection('originais').doc(id).set({ doc_id: id, regra_id: d.pasta.regra_id, rel: d.pasta.rel, pedido_por: quem.nome, pedido_por_uid: quem.uid, em: Date.now() });
+    await dRef.update({ original_pedido_em: Date.now() });
+    await db.collection(acervoDados_1.COL_DOCS).doc(id).update({ 'pasta.original_pedido': { por: quem.nome, em: Date.now() }, 'pasta.original_erro': firestore_1.FieldValue.delete() });
+    await db.collection('auditLogs').add({
+        organization_id: orgId, user_id: quem.uid, user_name: quem.nome, action: 'LABORATORIO_PASTA_ORIGINAL_PEDIDO',
+        details: { documento: id, pasta: d.pasta.regra_id, arquivo: d.pasta.rel }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+    });
+    return { pedido: true, computador: String(disp.nome || 'computador'), ultimo_contato: iso(disp.ultimo_contato) };
+}
+/** Pedidos de original que este computador deve atender (com o caminho da pasta para ele achar o arquivo). */
+async function originaisPendentes(db, dispId, orgId) {
+    const pend = await db.collection(automacoes_1.COL_DISP).doc(dispId).collection('originais').limit(10).get();
+    const out = [];
+    for (const s of pend.docs) {
+        const r = (await db.collection(exports.COL_PASTAS).doc(String(s.data().regra_id)).get()).data();
+        if (!r || r.organization_id !== orgId || r.dispositivo_id !== dispId || !r.ativa || r.excluida || !r.permitir_original) {
+            await s.ref.delete();
+            continue;
+        }
+        out.push({ id: s.id, pasta: String(s.data().regra_id), caminho: String(r.caminho), rel: String(s.data().rel) });
+    }
+    return { originais: out };
+}
+/** O computador mandou o original (base64) ou disse por que não conseguiu. */
+async function receberOriginal(db, dispId, orgId, p) {
+    var _a, _b, _c;
+    const id = /^[A-Za-z0-9_-]{1,100}$/.test(String(p.id || '')) ? String(p.id) : '-';
+    const pRef = db.collection(automacoes_1.COL_DISP).doc(dispId).collection('originais').doc(id);
+    const pedido = (await pRef.get()).data();
+    if (!pedido)
+        throw new https_1.HttpsError('failed-precondition', 'Não há pedido deste original para este computador.');
+    await pRef.delete();
+    const { r } = await regraDoDispositivo(db, dispId, orgId, pedido.regra_id);
+    const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
+    const d = (await ref.get()).data();
+    if (!d || d.organization_id !== orgId || ((_a = d.pasta) === null || _a === void 0 ? void 0 : _a.regra_id) !== pedido.regra_id || ((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.rel) !== pedido.rel)
+        throw new https_1.HttpsError('not-found', 'Documento não encontrado.');
+    const buf = typeof p.base64 === 'string' ? Buffer.from(p.base64, 'base64') : null;
+    if (!r.permitir_original || !buf || p.erro || buf.length > labPastas_1.ORIGINAL_MAX_BYTES) {
+        const erro = !r.permitir_original ? 'A pasta deixou de permitir buscar o original.' : String(p.erro || 'O computador não mandou o arquivo.').slice(0, 300);
+        await ref.update({ 'pasta.original_pedido': firestore_1.FieldValue.delete(), 'pasta.original_erro': buf && buf.length > labPastas_1.ORIGINAL_MAX_BYTES ? 'Arquivo grande demais para buscar pelo SIGO.' : erro });
+        return { success: false };
+    }
+    const g = await (0, arquivos_1.gravarOriginal)(caminhoOriginal(orgId, id), buf, String(((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.mime) || 'application/octet-stream'));
+    await ref.update({
+        'arquivo.original_path': caminhoOriginal(orgId, id), 'arquivo.compactado': g.compactado || null,
+        'pasta.original_expira_em': Date.now() + labPastas_1.ORIGINAL_HORAS * 3600000, 'pasta.original_pedido': firestore_1.FieldValue.delete(), 'pasta.original_erro': firestore_1.FieldValue.delete(),
+    });
+    return { success: true };
+}
+/** Originais vencidos saem do SIGO (o arquivo segue na pasta). */
+async function apagarOriginaisVencidos(db) {
+    var _a;
+    const s = await db.collection(acervoDados_1.COL_DOCS).where('pasta.original_expira_em', '<=', Date.now()).limit(100).get();
+    for (const x of s.docs) {
+        if ((_a = x.data().arquivo) === null || _a === void 0 ? void 0 : _a.original_path)
+            await (0, acervoDados_1.bucket)().file(String(x.data().arquivo.original_path)).delete().catch(() => undefined);
+        await x.ref.update({ 'arquivo.original_path': null, 'arquivo.compactado': null, 'pasta.original_expira_em': firestore_1.FieldValue.delete() });
+    }
+}
 /** Rotina do acervo: tira do acervo o que veio de regras desligadas/excluídas e reaplica regras mudadas. */
 async function manterPastas(db, ate) {
     var _a;
+    await apagarOriginaisVencidos(db).catch((e) => console.error('laboratorio: originais vencidos', e));
     const pend = await db.collection(exports.COL_PASTAS).where('pendente', '==', true).limit(20).get();
     for (const s of pend.docs) {
         const r = s.data();

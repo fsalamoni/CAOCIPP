@@ -9,9 +9,10 @@ import { lerCota } from '../shared/cotas';
 import { categoria, mimeDoNome, paraTexto } from '../shared/labAcervo';
 import { modeloParaVetorizar } from '../shared/labTrechos';
 import {
-    InvalidoPasta, LIMITES_PASTA, RegraPasta, caminhoCompleto, idPasta, regraPastaLimpa, relLimpo, subpastaDe, textoRecebido, tituloDoArquivo,
+    InvalidoPasta, LIMITES_PASTA, ORIGINAL_HORAS, ORIGINAL_MAX_BYTES, RegraPasta, caminhoCompleto, idPasta, regraPastaLimpa, relLimpo, subpastaDe, textoRecebido, tituloDoArquivo,
 } from '../shared/labPastas';
-import { COL_COLECOES, COL_DOCS, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { gravarOriginal } from '../secretaria/arquivos';
 import { apagarTrechosDoDoc, lerVetores } from './vetores';
 import { bloqueioDoOrgao } from './motor';
 import { enfileirar } from './analise';
@@ -115,6 +116,8 @@ export async function receber(db: Db, disp: { id: string; nome: string }, orgId:
         const path = `laboratorio/${orgId}/acervo/${id}/pasta/texto.json.gz`;
         if (t) await guardarTexto(path, t);
         if (ex?.vetores) await apagarTrechosDoDoc(db, id);
+        // Arquivo mudou: a cópia temporária do original (6.47) ficou velha.
+        if (ex?.arquivo?.original_path) await bucket().file(String(ex.arquivo.original_path)).delete().catch(() => undefined);
         const aviso = plano ? null
             : categoria(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
                 : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
@@ -181,8 +184,81 @@ export async function fimVarredura(db: Db, disp: Dados & { id: string }, orgId: 
     return { success: true };
 }
 
+// ---------------------------------------------------------------- "Buscar o original" (6.47)
+// Quem vê o item pede; o computador da pasta manda o arquivo na próxima busca (10 s); o SIGO guarda
+// uma cópia por ORIGINAL_HORAS e a rotina apaga depois. Só com "Permitir buscar o original" na pasta.
+
+const caminhoOriginal = (orgId: string, id: string) => `laboratorio/${orgId}/acervo/${id}/pasta/original`;
+
+/** Pede o original de um item de pasta (o acesso ao item já foi conferido pelo acervo). */
+export async function pedirOriginal(db: Db, orgId: string, id: string, d: Dados, quem: { uid: string; nome: string }) {
+    const r = (await db.collection(COL_PASTAS).doc(String(d.pasta.regra_id)).get()).data();
+    if (!r || r.organization_id !== orgId || !r.ativa || r.excluida) throw new InvalidoPasta('A pasta deste documento está desligada.');
+    if (!r.permitir_original) throw new InvalidoPasta(`Esta pasta não permite buscar o original pelo SIGO. Abra pelo caminho: ${d.pasta.caminho}`);
+    if ((Number(d.arquivo?.tamanho) || 0) > ORIGINAL_MAX_BYTES) throw new InvalidoPasta(`Arquivo com mais de ${ORIGINAL_MAX_BYTES / 1024 / 1024} MB: abra pelo caminho ${d.pasta.caminho}`);
+    if (d.arquivo?.original_path && Number(d.pasta.original_expira_em) > Date.now()) return { pronto: true };
+    const disp = (await db.collection(COL_DISP).doc(String(r.dispositivo_id)).get()).data();
+    if (!disp?.ativo) throw new InvalidoPasta('O computador desta pasta foi revogado: peça a quem configura o Laboratório.');
+    const dRef = db.collection(COL_DISP).doc(String(r.dispositivo_id));
+    await dRef.collection('originais').doc(id).set({ doc_id: id, regra_id: d.pasta.regra_id, rel: d.pasta.rel, pedido_por: quem.nome, pedido_por_uid: quem.uid, em: Date.now() });
+    await dRef.update({ original_pedido_em: Date.now() });
+    await db.collection(COL_DOCS).doc(id).update({ 'pasta.original_pedido': { por: quem.nome, em: Date.now() }, 'pasta.original_erro': FieldValue.delete() });
+    await db.collection('auditLogs').add({
+        organization_id: orgId, user_id: quem.uid, user_name: quem.nome, action: 'LABORATORIO_PASTA_ORIGINAL_PEDIDO',
+        details: { documento: id, pasta: d.pasta.regra_id, arquivo: d.pasta.rel }, timestamp: FieldValue.serverTimestamp(),
+    });
+    return { pedido: true, computador: String(disp.nome || 'computador'), ultimo_contato: iso(disp.ultimo_contato) };
+}
+
+/** Pedidos de original que este computador deve atender (com o caminho da pasta para ele achar o arquivo). */
+export async function originaisPendentes(db: Db, dispId: string, orgId: string) {
+    const pend = await db.collection(COL_DISP).doc(dispId).collection('originais').limit(10).get();
+    const out: Array<{ id: string; pasta: string; caminho: string; rel: string }> = [];
+    for (const s of pend.docs) {
+        const r = (await db.collection(COL_PASTAS).doc(String(s.data().regra_id)).get()).data();
+        if (!r || r.organization_id !== orgId || r.dispositivo_id !== dispId || !r.ativa || r.excluida || !r.permitir_original) { await s.ref.delete(); continue; }
+        out.push({ id: s.id, pasta: String(s.data().regra_id), caminho: String(r.caminho), rel: String(s.data().rel) });
+    }
+    return { originais: out };
+}
+
+/** O computador mandou o original (base64) ou disse por que não conseguiu. */
+export async function receberOriginal(db: Db, dispId: string, orgId: string, p: Dados) {
+    const id = /^[A-Za-z0-9_-]{1,100}$/.test(String(p.id || '')) ? String(p.id) : '-';
+    const pRef = db.collection(COL_DISP).doc(dispId).collection('originais').doc(id);
+    const pedido = (await pRef.get()).data();
+    if (!pedido) throw new HttpsError('failed-precondition', 'Não há pedido deste original para este computador.');
+    await pRef.delete();
+    const { r } = await regraDoDispositivo(db, dispId, orgId, pedido.regra_id);
+    const ref = db.collection(COL_DOCS).doc(id);
+    const d = (await ref.get()).data();
+    if (!d || d.organization_id !== orgId || d.pasta?.regra_id !== pedido.regra_id || d.pasta?.rel !== pedido.rel) throw new HttpsError('not-found', 'Documento não encontrado.');
+    const buf = typeof p.base64 === 'string' ? Buffer.from(p.base64, 'base64') : null;
+    if (!r.permitir_original || !buf || p.erro || buf.length > ORIGINAL_MAX_BYTES) {
+        const erro = !r.permitir_original ? 'A pasta deixou de permitir buscar o original.' : String(p.erro || 'O computador não mandou o arquivo.').slice(0, 300);
+        await ref.update({ 'pasta.original_pedido': FieldValue.delete(), 'pasta.original_erro': buf && buf.length > ORIGINAL_MAX_BYTES ? 'Arquivo grande demais para buscar pelo SIGO.' : erro });
+        return { success: false };
+    }
+    const g = await gravarOriginal(caminhoOriginal(orgId, id), buf, String(d.arquivo?.mime || 'application/octet-stream'));
+    await ref.update({
+        'arquivo.original_path': caminhoOriginal(orgId, id), 'arquivo.compactado': g.compactado || null,
+        'pasta.original_expira_em': Date.now() + ORIGINAL_HORAS * 3600_000, 'pasta.original_pedido': FieldValue.delete(), 'pasta.original_erro': FieldValue.delete(),
+    });
+    return { success: true };
+}
+
+/** Originais vencidos saem do SIGO (o arquivo segue na pasta). */
+async function apagarOriginaisVencidos(db: Db) {
+    const s = await db.collection(COL_DOCS).where('pasta.original_expira_em', '<=', Date.now()).limit(100).get();
+    for (const x of s.docs) {
+        if (x.data().arquivo?.original_path) await bucket().file(String(x.data().arquivo.original_path)).delete().catch(() => undefined);
+        await x.ref.update({ 'arquivo.original_path': null, 'arquivo.compactado': null, 'pasta.original_expira_em': FieldValue.delete() });
+    }
+}
+
 /** Rotina do acervo: tira do acervo o que veio de regras desligadas/excluídas e reaplica regras mudadas. */
 export async function manterPastas(db: Db, ate: number): Promise<void> {
+    await apagarOriginaisVencidos(db).catch((e) => console.error('laboratorio: originais vencidos', e));
     const pend = await db.collection(COL_PASTAS).where('pendente', '==', true).limit(20).get();
     for (const s of pend.docs) {
         const r = s.data();

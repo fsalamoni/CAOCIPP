@@ -479,12 +479,20 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 docs.doc(id).collection('versoes').get(),
                 docs.doc(id).collection('historico').orderBy('em', 'desc').limit(100).get(),
             ]);
+            // Pasta da rede (6.46/6.47): se a pasta permite "Buscar o original" e em que pé está o pedido.
+            const regraPasta = d.pasta ? (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data() : null;
+            const originalVale = !!d.pasta && !!d.arquivo.original_path && Number(d.pasta.original_expira_em) > Date.now();
             return {
                 ...resumo(id, d),
+                pasta: d.pasta ? {
+                    nome: d.pasta.nome, caminho: d.pasta.caminho, pode_buscar: !!regraPasta?.ativa && !!regraPasta?.permitir_original,
+                    original_ate: originalVale ? new Date(Number(d.pasta.original_expira_em)).toISOString() : null,
+                    original_pedido: d.pasta.original_pedido || null, original_erro: d.pasta.original_erro || null,
+                } : null,
                 arquivo: {
                     nome: d.arquivo.nome, mime: d.arquivo.mime, tamanho: d.arquivo.tamanho, sha256: d.arquivo.sha256, paginas: d.arquivo.paginas,
-                    tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path), tem_texto: !!d.arquivo.texto_path,
-                    tem_original: !!d.arquivo.original_path,
+                    tem_leitura: !!d.arquivo.leitura_path || (d.arquivo.mime === 'application/pdf' && !!d.arquivo.original_path && (!d.pasta || originalVale)), tem_texto: !!d.arquivo.texto_path,
+                    tem_original: !!d.arquivo.original_path && (!d.pasta || originalVale),
                 },
                 versoes: versoes.docs.map((v) => ({ id: v.id, versao: v.data().versao, nome: v.data().nome, tamanho: v.data().tamanho, sha256: v.data().sha256, por: v.data().por, em: v.data().em?.toDate?.()?.toISOString?.() || null }))
                     .sort((a, b) => b.versao - a.versao),
@@ -520,6 +528,14 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 throw new HttpsError('failed-precondition', d.fonte ? `Este item de ${d.fonte.rotulo} não tem arquivo: baixe o texto ou abra no módulo de origem.`
                     : d.pasta ? `O original está na pasta da rede: ${d.pasta.caminho}. Abra por um computador com acesso à pasta ou baixe o texto.` : 'Este documento não tem o arquivo original.');
             }
+            // Original de pasta da rede: só enquanto a cópia temporária vale e a pasta ainda permite.
+            if (d.pasta && (formato === 'original' || formato === 'leitura')) {
+                const r = (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data();
+                if (!(Number(d.pasta.original_expira_em) > Date.now()) || !r?.permitir_original) {
+                    throw new HttpsError('failed-precondition', `O original está na pasta da rede: ${d.pasta.caminho}. Use "Buscar o original" (se a pasta permitir) ou abra pelo caminho.`);
+                }
+                await auditar('LABORATORIO_PASTA_ORIGINAL_BAIXADO', { documento: id, arquivo: d.pasta.rel });
+            }
             if (formato === 'original') return entregar(await lerOriginal({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), nomeSeguro(arq.nome), arq.mime, uid);
             if (formato === 'leitura') {
                 if (arq.leitura_path) { const [b] = await bucket().file(arq.leitura_path).download(); return entregar(b, `${base}.pdf`, 'application/pdf', uid); }
@@ -531,6 +547,17 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (formato === 'json') return entregar(Buffer.from(JSON.stringify(t, null, 2), 'utf8'), `${base}.json`, 'application/json', uid);
             if (formato === 'markdown') return entregar(Buffer.from(paraMarkdown(t), 'utf8'), `${base}.md`, 'text/markdown', uid);
             return entregar(Buffer.from(paraTexto(t), 'utf8'), `${base}.txt`, 'text/plain', uid);
+        }
+
+        if (p.action === 'pedir_original') {
+            const { id, d } = await carregar(p.id);
+            if (!d.pasta) throw new InvalidoAcervo('Só documentos de pasta da rede têm o original buscado sob pedido.');
+            const { pedirOriginal } = require('./pastas') as typeof import('./pastas');
+            const { InvalidoPasta } = require('../shared/labPastas') as typeof import('../shared/labPastas');
+            try { return await pedirOriginal(db, orgId, id, d, { uid, nome: eu.nome }); } catch (e) {
+                if (e instanceof InvalidoPasta) throw new InvalidoAcervo(e.message);
+                throw e;
+            }
         }
 
         if (p.action === 'editar') {

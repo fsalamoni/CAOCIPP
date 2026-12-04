@@ -138,7 +138,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
-| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46) |
+| `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47) |
 | `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
@@ -1696,13 +1696,38 @@ fica na pasta, e só o texto extraído e os metadados entram no SIGO. Pedido do 
   Conector ligado, a pessoa dona com *Usar o assistente*, Acervo ligado e se a pasta é **deste** computador. O caminho
   relativo que chega é conferido (sem `..`, sem absoluto, só tipos do acervo) e o texto é refeito no formato do acervo,
   com limite de 3 milhões de caracteres por arquivo. A cota da plataforma de documentos por órgão vale também aqui.
-- **Limites:** sem OCR de PDF digitalizado e de imagem (o leitor de imagens da IA precisa do original); abrir o original
-  pelo SIGO (*Buscar o original*) e gravar na pasta pelo SIGO ficam para as próximas etapas. O conector lê com as
+- **Limites:** sem OCR de PDF digitalizado e de imagem (o leitor de imagens da IA precisa do original); gravar na pasta
+  pelo SIGO fica para uma próxima etapa (abrir o original: seção 6.47). O conector lê com as
   permissões de quem está logado no computador; se o computador desliga, a pasta só deixa de ser atualizada. Um arquivo
   aberto e mudado durante a leitura entra na próxima. Leitura de pastas com centenas de milhares de arquivos não foi
   medida (a varredura percorre a pasta inteira a cada 15 minutos, o que custa disco e rede local, não o SIGO).
 - **Teste:** `functions-v2/test/labPastas.test.js` e `scripts/e2e-laboratorio-pastas.mjs` (conector de verdade sobre uma
   pasta temporária, nos emuladores e na tela).
+
+### 6.47 Buscar o original de uma pasta da rede
+
+Quem está longe da rede (ou num computador sem acesso à pasta) pode pedir o arquivo original de um item de pasta pelo
+próprio SIGO. **Opção do administrador, por pasta:** *Permitir buscar o original pelo SIGO* (`permitir_original`,
+desligada por padrão) no editor da pasta (6.46). Sem ela, o item só mostra o caminho.
+
+- **Pedido:** no item do acervo, **Buscar o original** (`laboratorioAcervo` `pedir_original`; o acesso ao item é o do
+  acervo). O servidor confere que a pasta está ligada, permite e o arquivo tem até 20 MB (`ORIGINAL_MAX_BYTES`), grava o
+  pedido em `labDispositivos/{computador}/originais/{doc}`, marca `original_pedido_em` no computador e
+  `pasta.original_pedido` no item, e audita `LABORATORIO_PASTA_ORIGINAL_PEDIDO`. A tela confere de 4 em 4 segundos
+  enquanto o pedido está aberto.
+- **Envio pelo conector (1.2.0):** o `buscar` de cada 10 s devolve `original_pedido_em`; quando muda, o conector pede a
+  lista (`acervo_originais`), confere que a pasta está **autorizada no próprio computador**, que o arquivo fica dentro
+  dela e não é sensível, e manda o arquivo (`acervo_original`, base64) ou o motivo de não mandar ("O arquivo não está
+  mais na pasta."). O comando `acervo` do conector também atende os pedidos.
+- **Cópia temporária:** o SIGO guarda em `laboratorio/{org}/acervo/{id}/pasta/original` (compactada como os demais
+  originais) por **24 horas** (`ORIGINAL_HORAS`, `pasta.original_expira_em`). Nesse prazo o item mostra *Original
+  disponível no SIGO até…* e os botões *Original*/*Leitura* funcionam (download pelo servidor, `entregar`); cada
+  download é auditado (`LABORATORIO_PASTA_ORIGINAL_BAIXADO`). Depois, a rotina `manterPastas` apaga a cópia do Storage e
+  o item volta a ter só o caminho. Arquivo mudado na pasta apaga a cópia antiga na leitura seguinte. Se a pasta deixa de
+  permitir, o download é recusado mesmo dentro do prazo.
+- **Limites:** o computador da pasta precisa estar ligado (o pedido espera; não vence sozinho); arquivo acima de 20 MB
+  só pelo caminho.
+- **Teste:** `scripts/e2e-laboratorio-pastas.mjs` (passo 9b e a tela: pedido, envio, download, erro, vencimento).
 
 ## 7. Piloto
 

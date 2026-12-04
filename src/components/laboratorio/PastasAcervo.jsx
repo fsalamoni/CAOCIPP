@@ -20,7 +20,7 @@ import { labPastas } from '@/services/laboratorioService';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
-const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, ativa: true };
+const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, ativa: true };
 
 function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
     const [r, setR] = useState(() => ({ ...VAZIA, dispositivo_id: dispositivos[0]?.id || '', ...inicial }));
@@ -86,6 +86,12 @@ function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
                             </span>
                         </label>
                     )}
+                    <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+                        <Checkbox id="pasta-permitir-original" checked={r.permitir_original} onCheckedChange={(v) => mudar({ permitir_original: !!v })} />
+                        <span>Permitir buscar o original pelo SIGO
+                            <span className="block text-xs text-slate-500 dark:text-slate-400">Quem vê o documento pode pedir o arquivo (até 20 MB) ao computador da pasta. A cópia fica no SIGO por 24 horas e depois é apagada.</span>
+                        </span>
+                    </label>
                     <label className="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
                         <Switch id="pasta-ativa" checked={r.ativa} onCheckedChange={(v) => mudar({ ativa: v })} /> Pasta ligada
                     </label>
@@ -166,7 +172,7 @@ export function ConfigPastas({ organization }) {
                                         <p className="break-all font-mono text-xs text-slate-600 dark:text-slate-300">{p.caminho}</p>
                                         <p className="text-xs text-slate-600 dark:text-slate-300">
                                             Lida por {nomeDisp(p.dispositivo_id)} · {p.acesso === 'restrito' ? 'só quem cura' : 'todo o órgão'}
-                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}
+                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}
                                         </p>
                                     </td>
                                     <td className="p-3"><Situacao p={p} /></td>
