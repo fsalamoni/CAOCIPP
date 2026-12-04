@@ -10,6 +10,8 @@ import {
     avisosCruzados, custoBrl, diaDe, modeloDoCadastro, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
+import * as NM from '../shared/labNotasModelos';
+import { resumoRodada } from '../shared/labAvaliacao';
 import { Buscar, Destino, EstadoLote, ErroIA, ItemLote, Mensagem, Resposta, aceitaLote, chamarEmbedding, chamarTexto, enviarLote, lerLote } from './ia';
 
 /**
@@ -108,6 +110,25 @@ export async function modelosDoOrgao(db: admin.firestore.Firestore, orgId: strin
     const usaveis = new Set([...Object.keys(cfg.provedores), ...(aut?.provedores || []).filter((id) => plat.provedores[id])]);
     return Object.entries(cfg.catalogo).filter(([id]) => usaveis.has(id) && PROVEDORES[id])
         .flatMap(([id, ms]) => ms.map((m) => ({ ...m, provedor: id, provedor_nome: PROVEDORES[id].nome })));
+}
+
+/** Nota medida de cada modelo (`provedor::modelo`): média das 30 últimas rodadas concluídas da Avaliação do órgão. */
+export async function medidasDoOrgao(db: admin.firestore.Firestore, orgId: string): Promise<Record<string, { nota: number; rodadas: number }>> {
+    const rs = await db.collection('labAvalRodadas').where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(30).get();
+    return NM.notasMedidas(rs.docs.map((d) => d.data()).filter((d) => d.status === 'concluida').map((d) => ({
+        redator: d.redator_efetivo || d.variante?.redator || null, nota_media: resumoRodada(d.casos || []).nota_media })));
+}
+
+/**
+ * Modelos para as telas de escolha (assistente, agentes, IA do acervo, busca, Avaliação): os do catálogo do órgão
+ * com as mesmas informações da aba Modelos (nota e nível estimados, nota medida). Só para exibir; a execução usa modelosDoOrgao.
+ */
+export async function modelosParaEscolha(db: admin.firestore.Firestore, orgId: string) {
+    const [ms, medidas] = await Promise.all([modelosDoOrgao(db, orgId), medidasDoOrgao(db, orgId)]);
+    return NM.comEstimadas(ms).map((m) => {
+        const med = medidas[`${m.provedor}::${m.id}`];
+        return med ? { ...m, nota_medida: med } : m;
+    });
 }
 
 export const dolar = async (db: admin.firestore.Firestore): Promise<number> =>

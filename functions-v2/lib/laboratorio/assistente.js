@@ -1250,7 +1250,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     return { politica: null, politica_aceita: true };
                 const ac = (await db.collection(governanca_1.COL_ACEITES).doc(`${orgId}_${uid}`).get()).data();
                 return { politica: pol, politica_aceita: (ac === null || ac === void 0 ? void 0 : ac.versao) === pol.versao };
-            })())), (configurar ? { config: cfg, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {}));
+            })())), (configurar ? { config: cfg, modelos: await (0, motor_1.modelosParaEscolha)(db, orgId) } : {}));
         }
         // ---- Etapa 9: agentes, skills, pipelines, perfis, biblioteca e pacote (quem configura).
         // ---- Etapa 11: ações do assistente e quem pode comandá-las (D5; quem configura).
@@ -1329,7 +1329,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     // C6: para "Quem vê" do perfil (nome e uid; nunca e-mail).
                     membros: membros.sort((a, b) => a.nome.localeCompare(b.nome)),
                     unidades: uns.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome)),
-                    perso, nomes_docs, modelos: await (0, motor_1.modelosDoOrgao)(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
+                    perso, nomes_docs, modelos: await (0, motor_1.modelosParaEscolha)(db, orgId), biblioteca: bib, biblioteca_sigo_versao: BS.VERSAO_BIBLIOTECA_SIGO, limites: P.LIMITES,
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => (Object.assign({ id, nome: P.NOME_FERRAMENTA[id] }, (F.GRUPOS.includes(id) && !ativos[id] ? { desligado: true } : {})))),
                     ferramentas_restrito: ((_b = (_a = (await labRef.get()).data()) === null || _a === void 0 ? void 0 : _a.ferramentas) === null || _b === void 0 ? void 0 : _b.restrito) === true,

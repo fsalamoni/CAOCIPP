@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { labAcervo } from '@/services/laboratorioService';
+import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
+import { TAREFAS } from '@/lib/labModelos';
 
 /**
  * IA no acervo (docs/LABORATORIO.md, etapa 4): aba Análise do documento,
@@ -302,29 +304,22 @@ export function ConfigIAAcervo({ organization }) {
             toast.success('IA do acervo salva.');
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
     };
-    const opcoes = (imagem) => modelos.map((m) => (
-        <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>
-            {m.provedor_nome}: {m.nome || m.id}{imagem && !(m.capacidades || []).includes('imagem') ? ' (catálogo não indica leitura de imagem)' : ''}
-        </option>
-    ));
     return (
         <div className="max-w-4xl space-y-4">
             {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos nas abas Provedores e chaves e Modelos.</AlertDescription></Alert>}
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                 <h4 className="font-semibold text-slate-900 dark:text-white">Modelos</h4>
                 <p className="text-sm text-slate-600 dark:text-slate-300">Sem modelo escolhido, o passo não acontece: nada é preenchido por adivinhação.</p>
-                <label className="block text-sm font-medium text-slate-900 dark:text-white">Leitor de imagens (imagens e PDF digitalizado)
-                    <select id="ia-leitura" className={`${SEL} mt-1`} value={v.leitura} onChange={(e) => set('leitura', e.target.value)}>
-                        <option value="">Nenhum (imagens ficam sem texto)</option>
-                        {opcoes(true)}
-                    </select>
-                </label>
-                <label className="block text-sm font-medium text-slate-900 dark:text-white">Analista (classificação e ementa)
-                    <select id="ia-analise" className={`${SEL} mt-1`} value={v.analise} onChange={(e) => set('analise', e.target.value)}>
-                        <option value="">Nenhum (sem classificação nem ementa automáticas)</option>
-                        {opcoes(false)}
-                    </select>
-                </label>
+                <div className="space-y-1">
+                    <label htmlFor="ia-leitura" className="block text-sm font-medium text-slate-900 dark:text-white">Leitor de imagens (imagens e PDF digitalizado)</label>
+                    <TipoIndicado tarefa={TAREFAS.leitura} />
+                    <SeletorModelo id="ia-leitura" rotulo="Leitor de imagens" modelos={modelos} tarefa={TAREFAS.leitura} valor={v.leitura} onChange={(x) => set('leitura', x)} vazio="Nenhum (imagens ficam sem texto)" />
+                </div>
+                <div className="space-y-1">
+                    <label htmlFor="ia-analise" className="block text-sm font-medium text-slate-900 dark:text-white">Analista (classificação e ementa)</label>
+                    <TipoIndicado tarefa={TAREFAS.analise} />
+                    <SeletorModelo id="ia-analise" rotulo="Analista do acervo" modelos={modelos} tarefa={TAREFAS.analise} valor={v.analise} onChange={(x) => set('analise', x)} vazio="Nenhum (sem classificação nem ementa automáticas)" />
+                </div>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Switch checked={v.pontos} onCheckedChange={(x) => set('pontos', x)} aria-label="Pontos relevantes" />
                     <span>Pontos relevantes (pessoas e cargos, citações, pontos tratados)<span className="block text-xs text-slate-500 dark:text-slate-400">Contém dados pessoais. Ligue só se o órgão precisar; o RIPD deve prever.</span></span>
@@ -402,13 +397,13 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
                 {vt.alvo && <> Trocando para <strong>{nomeModelo(estado.modelos || [], vt.alvo)}</strong>: faltam {vt.faltam_troca} documento(s). A busca segue no modelo anterior até terminar.</>}
             </p>
             {!modelos.length && <Alert><AlertDescription>Nenhum modelo de busca (embedding) no catálogo do órgão. Marque um na aba Modelos (por exemplo, text-embedding-3-small da OpenAI).</AlertDescription></Alert>}
-            <label className="block text-sm font-medium text-slate-900 dark:text-white">Modelo de busca
-                <select id="busca-modelo" className={`${SEL} mt-1`} value={v.modelo} onChange={(e) => { setForm({ ...v, modelo: e.target.value }); setEst(null); }}>
-                    <option value="">Nenhum (busca só por palavras)</option>
-                    {modelos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
-                </select>
+            <div className="space-y-1">
+                <label htmlFor="busca-modelo" className="block text-sm font-medium text-slate-900 dark:text-white">Modelo de busca</label>
+                <TipoIndicado tarefa={TAREFAS.vetores} />
+                <SeletorModelo id="busca-modelo" rotulo="Modelo de busca (vetores)" modelos={modelos} tarefa={TAREFAS.vetores} valor={v.modelo}
+                    onChange={(x) => { setForm({ ...v, modelo: x }); setEst(null); }} vazio="Nenhum (busca só por palavras)" />
                 <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Trocar de modelo refaz os vetores de todo o acervo (com custo). O mesmo modelo serve para guardar e para buscar.</span>
-            </label>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium text-slate-900 dark:text-white">Peso das palavras (0 a 10)
                     <Input id="busca-peso-palavras" type="number" min={0} max={10} step={0.5} className="mt-1 w-32" value={v.peso_palavras} onChange={(e) => setForm({ ...v, peso_palavras: e.target.value })} />
@@ -417,13 +412,13 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
                     <Input id="busca-peso-sentido" type="number" min={0} max={10} step={0.5} className="mt-1 w-32" value={v.peso_sentido} onChange={(e) => setForm({ ...v, peso_sentido: e.target.value })} />
                 </label>
             </div>
-            <label className="block text-sm font-medium text-slate-900 dark:text-white">Reordenar os primeiros resultados
-                <select id="busca-reordenar" className={`${SEL} mt-1`} value={v.reordenar} onChange={(e) => { setForm({ ...v, reordenar: e.target.value }); setEst(null); }}>
-                    <option value="">Não reordenar</option>
-                    {textos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
-                </select>
-                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Um modelo de texto lê os 20 primeiros resultados e os põe em ordem de relevância. Melhora a busca e as respostas do assistente; custa uma chamada pequena por busca (prefira um modelo rápido).</span>
-            </label>
+            <div className="space-y-1">
+                <label htmlFor="busca-reordenar" className="block text-sm font-medium text-slate-900 dark:text-white">Reordenar os primeiros resultados</label>
+                <TipoIndicado tarefa={TAREFAS.reordenar} />
+                <SeletorModelo id="busca-reordenar" rotulo="Reordenar resultados" modelos={textos} tarefa={TAREFAS.reordenar} valor={v.reordenar}
+                    onChange={(x) => { setForm({ ...v, reordenar: x }); setEst(null); }} vazio="Não reordenar" />
+                <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Um modelo de texto lê os 20 primeiros resultados e os põe em ordem de relevância. Melhora a busca e as respostas do assistente; custa uma chamada pequena por busca.</span>
+            </div>
             <label className="flex items-start gap-2 text-sm font-medium text-slate-900 dark:text-white">
                 <input id="busca-contexto" type="checkbox" className="mt-1 h-4 w-4" checked={!!v.contexto} onChange={(e) => { setForm({ ...v, contexto: e.target.checked }); setEst(null); }} />
                 <span>Incluir o resumo do documento em cada trecho

@@ -200,10 +200,14 @@ try {
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#busca-modelo').waitFor();
-    assert.equal(await page.locator('#busca-modelo').inputValue(), 'openai::text-embedding-3-large');
+    assert.equal(await page.locator('#busca-modelo').getAttribute('data-valor'), 'openai::text-embedding-3-large');
     assert.equal(await page.locator('#busca-contexto').isChecked(), false);
     await page.locator('#busca-contexto').check();
-    await page.locator('#busca-modelo').selectOption('openai::text-embedding-3-small');
+    // Escolha pela lista completa (a mesma tabela do catálogo), com o tipo indicado.
+    await page.locator('#busca-modelo').click();
+    await page.locator('[data-escolha-modelo="busca-modelo"] [data-tipo-indicado="embedding"]').waitFor();
+    await page.locator('[data-escolha-modelo="busca-modelo"] tr[data-modelo="text-embedding-3-small"]').click();
+    assert.equal(await page.locator('#busca-modelo').getAttribute('data-valor'), 'openai::text-embedding-3-small');
     await page.getByRole('button', { name: 'Salvar busca por sentido' }).click();
     await page.getByText(/vão receber vetores do modelo/).waitFor();
     await foto(page, 'config');

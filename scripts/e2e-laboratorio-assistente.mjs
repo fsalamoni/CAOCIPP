@@ -464,8 +464,21 @@ try {
     await page.getByRole('tab', { name: 'Assistente', exact: true }).click();
     await page.locator('#asst-nome').waitFor();
     assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
-    assert.equal(await page.locator('#asst-orquestrador-1').inputValue(), 'openai::gpt-4o-mini');
-    assert.equal(await page.locator('#asst-simples-0').inputValue(), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
+    assert.equal(await page.locator('#asst-orquestrador-1').getAttribute('data-valor'), 'openai::gpt-4o-mini');
+    assert.equal(await page.locator('#asst-simples-0').getAttribute('data-valor'), 'openai::gpt-4o-mini', 'A7: redator de pedidos simples');
+    // 6.58: cada papel diz o tipo indicado; a escolha abre a mesma tabela do catálogo (nota, preço, custo-benefício).
+    await page.locator('[data-tipo-indicado="raciocinio"]').first().waitFor();
+    await page.locator('#asst-pesquisador-0').scrollIntoViewIfNeeded();
+    await foto(page, 'modelos-por-papel');
+    await page.locator('#asst-simples-0').click();
+    const lista = page.locator('[data-escolha-modelo="asst-simples-0"]');
+    await lista.locator('[data-tipo-indicado="rapido"]').waitFor();
+    await lista.locator('tr[data-modelo="gpt-4o-mini"] [data-combina]').waitFor();
+    assert.ok(await lista.locator('[data-cb]').count() >= 1, 'custo-benefício na lista de escolha');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${SHOTS}/laboratorio-assistente-escolha-modelo.png` });
+    await lista.getByRole('button', { name: 'Cancelar' }).click();
+    assert.equal(await page.locator('#asst-simples-0').getAttribute('data-valor'), 'openai::gpt-4o-mini', 'cancelar não muda a escolha');
     assert.equal(await page.locator('#asst-cache').getAttribute('data-state'), 'checked');
     assert.equal(await page.locator('#asst-conferencia').inputValue(), 'ia', 'B1: modo da conferência');
     assert.equal(await page.locator('#asst-cache-semantico').getAttribute('data-state'), 'unchecked', 'B6: desligado');
