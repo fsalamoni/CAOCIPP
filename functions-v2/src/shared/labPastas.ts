@@ -115,3 +115,53 @@ export function textoRecebido(v: any): TextoEstruturado | null {
 
 /** Título do item: o nome do arquivo sem a extensão. */
 export const tituloDoArquivo = (rel: string) => rel.split('/').at(-1)!.replace(/\.[^.]+$/, '').slice(0, 300) || 'documento';
+
+// ---------------------------------------------------------------- Organizar com IA (6.55)
+
+/** Quantos itens a proposta lê, quantos movimentos um pedido agenda e a subpasta de origem sugerida. */
+export const ORGANIZAR = { max_itens: 2000, max_aplicar: 500, origem_padrao: 'A organizar', dias_historico: 90 };
+
+/** Pedaço de nome de arquivo ou pasta: sem caracteres que o Windows recusa, sem ponto ou espaço no fim. */
+export const parteDeNome = (v: unknown, max: number) => String(v ?? '')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-')
+    .trim().slice(0, max).replace(/[. -]+$/, '').trim();
+
+const extensao = (rel: string) => (rel.match(/\.[^./]+$/)?.[0] || '').toLowerCase();
+
+/** Subpasta de origem digitada (rel sem barras nas pontas); '' = a pasta toda. */
+export const origemLimpa = (v: unknown) => String(v ?? '').replace(/\\/g, '/').split('/').map((p) => p.trim()).filter((p) => p && p !== '.' && p !== '..').join('/').slice(0, 200);
+
+/**
+ * Caminho proposto pela análise: "{Tipo}/{AAAA-MM-DD} - {Tipo} nº {número} - {assunto}.ext".
+ * A subpasta é o tipo da taxonomia do órgão (ou o tipo lido na ementa), e vira coleção. '' = sem análise.
+ */
+export function propostaOrganizada(rel: string, c: { tipo?: string | null } | null | undefined, e: { tipo_documento?: string; numero?: string; data?: string; assunto?: string } | null | undefined): string {
+    const tipo = parteDeNome(c?.tipo || e?.tipo_documento, 60);
+    const assunto = parteDeNome(e?.assunto, 90);
+    if (!tipo && !assunto) return '';
+    const numero = parteDeNome(e?.numero, 40).replace(/^n[º°o.]*\s*/i, '');
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(String(e?.data || '')) ? String(e!.data) : '';
+    const nome = parteDeNome([data, [tipo, numero ? `nº ${numero}` : ''].filter(Boolean).join(' '), assunto].filter(Boolean).join(' - '), 150);
+    return relLimpo(`${tipo || 'Outros'}/${nome || tituloDoArquivo(rel)}${extensao(rel)}`);
+}
+
+/** Destino digitado por quem revisa: caminho aceito pelo acervo e com a mesma extensão do arquivo. '' = recusado. */
+export function destinoAceito(de: string, para: unknown): string {
+    const partes = String(para ?? '').replace(/\\/g, '/').split('/');
+    const limpo = relLimpo(partes.map((p, i) => parteDeNome(p, i === partes.length - 1 ? 160 : 80)).join('/'));
+    return limpo && extensao(limpo) === extensao(de) ? limpo : '';
+}
+
+/** Nomes repetidos na mesma proposta (sem diferença de maiúscula) ganham " (2)", " (3)"... antes da extensão. */
+export function semRepetir(destinos: string[]): string[] {
+    const vistos = new Set<string>();
+    return destinos.map((d) => {
+        if (!d) return d;
+        const ext = d.match(/\.[^./]+$/)?.[0] || '';
+        const base = d.slice(0, d.length - ext.length);
+        for (let n = 1; ; n++) {
+            const alvo = n === 1 ? d : `${base} (${n})${ext}`;
+            if (!vistos.has(alvo.toLowerCase())) { vistos.add(alvo.toLowerCase()); return alvo; }
+        }
+    });
+}

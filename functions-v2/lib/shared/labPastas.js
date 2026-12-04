@@ -1,11 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
+exports.origemLimpa = exports.parteDeNome = exports.ORGANIZAR = exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
 exports.nomeDeEntrada = nomeDeEntrada;
 exports.regraPastaLimpa = regraPastaLimpa;
 exports.relLimpo = relLimpo;
 exports.caminhoCompleto = caminhoCompleto;
 exports.textoRecebido = textoRecebido;
+exports.propostaOrganizada = propostaOrganizada;
+exports.destinoAceito = destinoAceito;
+exports.semRepetir = semRepetir;
 const crypto_1 = require("crypto");
 const labAcervo_1 = require("./labAcervo");
 const labDrive_1 = require("./labDrive");
@@ -111,4 +114,54 @@ function textoRecebido(v) {
 /** Título do item: o nome do arquivo sem a extensão. */
 const tituloDoArquivo = (rel) => rel.split('/').at(-1).replace(/\.[^.]+$/, '').slice(0, 300) || 'documento';
 exports.tituloDoArquivo = tituloDoArquivo;
+// ---------------------------------------------------------------- Organizar com IA (6.55)
+/** Quantos itens a proposta lê, quantos movimentos um pedido agenda e a subpasta de origem sugerida. */
+exports.ORGANIZAR = { max_itens: 2000, max_aplicar: 500, origem_padrao: 'A organizar', dias_historico: 90 };
+/** Pedaço de nome de arquivo ou pasta: sem caracteres que o Windows recusa, sem ponto ou espaço no fim. */
+const parteDeNome = (v, max) => String(v !== null && v !== void 0 ? v : '')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-')
+    .trim().slice(0, max).replace(/[. -]+$/, '').trim();
+exports.parteDeNome = parteDeNome;
+const extensao = (rel) => { var _a; return (((_a = rel.match(/\.[^./]+$/)) === null || _a === void 0 ? void 0 : _a[0]) || '').toLowerCase(); };
+/** Subpasta de origem digitada (rel sem barras nas pontas); '' = a pasta toda. */
+const origemLimpa = (v) => String(v !== null && v !== void 0 ? v : '').replace(/\\/g, '/').split('/').map((p) => p.trim()).filter((p) => p && p !== '.' && p !== '..').join('/').slice(0, 200);
+exports.origemLimpa = origemLimpa;
+/**
+ * Caminho proposto pela análise: "{Tipo}/{AAAA-MM-DD} - {Tipo} nº {número} - {assunto}.ext".
+ * A subpasta é o tipo da taxonomia do órgão (ou o tipo lido na ementa), e vira coleção. '' = sem análise.
+ */
+function propostaOrganizada(rel, c, e) {
+    const tipo = (0, exports.parteDeNome)((c === null || c === void 0 ? void 0 : c.tipo) || (e === null || e === void 0 ? void 0 : e.tipo_documento), 60);
+    const assunto = (0, exports.parteDeNome)(e === null || e === void 0 ? void 0 : e.assunto, 90);
+    if (!tipo && !assunto)
+        return '';
+    const numero = (0, exports.parteDeNome)(e === null || e === void 0 ? void 0 : e.numero, 40).replace(/^n[º°o.]*\s*/i, '');
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(String((e === null || e === void 0 ? void 0 : e.data) || '')) ? String(e.data) : '';
+    const nome = (0, exports.parteDeNome)([data, [tipo, numero ? `nº ${numero}` : ''].filter(Boolean).join(' '), assunto].filter(Boolean).join(' - '), 150);
+    return relLimpo(`${tipo || 'Outros'}/${nome || (0, exports.tituloDoArquivo)(rel)}${extensao(rel)}`);
+}
+/** Destino digitado por quem revisa: caminho aceito pelo acervo e com a mesma extensão do arquivo. '' = recusado. */
+function destinoAceito(de, para) {
+    const partes = String(para !== null && para !== void 0 ? para : '').replace(/\\/g, '/').split('/');
+    const limpo = relLimpo(partes.map((p, i) => (0, exports.parteDeNome)(p, i === partes.length - 1 ? 160 : 80)).join('/'));
+    return limpo && extensao(limpo) === extensao(de) ? limpo : '';
+}
+/** Nomes repetidos na mesma proposta (sem diferença de maiúscula) ganham " (2)", " (3)"... antes da extensão. */
+function semRepetir(destinos) {
+    const vistos = new Set();
+    return destinos.map((d) => {
+        var _a;
+        if (!d)
+            return d;
+        const ext = ((_a = d.match(/\.[^./]+$/)) === null || _a === void 0 ? void 0 : _a[0]) || '';
+        const base = d.slice(0, d.length - ext.length);
+        for (let n = 1;; n++) {
+            const alvo = n === 1 ? d : `${base} (${n})${ext}`;
+            if (!vistos.has(alvo.toLowerCase())) {
+                vistos.add(alvo.toLowerCase());
+                return alvo;
+            }
+        }
+    });
+}
 //# sourceMappingURL=labPastas.js.map

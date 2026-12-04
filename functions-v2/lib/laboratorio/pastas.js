@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioPastas = exports.COL_ENTRADAS = exports.COL_PASTAS = void 0;
+exports.laboratorioPastas = exports.COL_MOV = exports.COL_ENTRADAS = exports.COL_PASTAS = void 0;
 exports.pastasDoDispositivo = pastasDoDispositivo;
 exports.conhecidos = conhecidos;
 exports.receber = receber;
@@ -16,6 +16,12 @@ exports.guardarEntradas = guardarEntradas;
 exports.entradasPendentes = entradasPendentes;
 exports.parteEntrada = parteEntrada;
 exports.fimEntrada = fimEntrada;
+exports.proporOrganizacao = proporOrganizacao;
+exports.aplicarOrganizacao = aplicarOrganizacao;
+exports.lotesOrganizacao = lotesOrganizacao;
+exports.desfazerOrganizacao = desfazerOrganizacao;
+exports.movimentosPendentes = movimentosPendentes;
+exports.fimMovimento = fimMovimento;
 exports.manterPastas = manterPastas;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
@@ -499,11 +505,190 @@ async function apagarEntradasVencidas(db) {
     for (const x of s.docs)
         await apagarEntrada(db, x, `O computador da pasta não gravou o arquivo em ${labPastas_1.ENTRADA.dias} dias.`);
 }
+// ---------------------------------------------------------------- Organizar com IA (6.55)
+// A análise do acervo (classificação e ementa) propõe nome e subpasta de cada arquivo; quem cura revisa; o computador
+// da pasta MOVE o arquivo (nunca sobrescreve nem apaga) e o SIGO leva o item, a análise e os trechos para o caminho novo.
+exports.COL_MOV = 'labPastaMovimentos';
+/** Proposta para os arquivos da pasta (ou de uma subpasta dela). Nada muda até aplicar. */
+async function proporOrganizacao(db, regraId, origemBruta) {
+    var _a, _b, _c;
+    const origem = (0, labPastas_1.origemLimpa)(origemBruta);
+    const pendentes = new Set((await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
+    const itens = [];
+    let cursor = null;
+    let lidos = 0;
+    while (lidos < labPastas_1.ORGANIZAR.max_itens) {
+        let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(firestore_1.FieldPath.documentId()).limit(500);
+        if (cursor)
+            q = q.startAfter(cursor);
+        const pg = await q.select('pasta.rel', 'classificacao', 'ementa', 'excluido').get();
+        for (const x of pg.docs) {
+            const d = x.data();
+            const de = String(((_a = d.pasta) === null || _a === void 0 ? void 0 : _a.rel) || '');
+            if (d.excluido || !de || (origem && !de.startsWith(`${origem}/`)))
+                continue;
+            lidos++;
+            const para = (0, labPastas_1.propostaOrganizada)(de, d.classificacao, d.ementa);
+            const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
+            itens.push({ doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao, tipo: ((_b = d.classificacao) === null || _b === void 0 ? void 0 : _b.tipo) || null, assunto: String(((_c = d.ementa) === null || _c === void 0 ? void 0 : _c.assunto) || '').slice(0, 200) });
+        }
+        cursor = pg.size === 500 ? pg.docs.at(-1).id : null;
+        if (!cursor)
+            break;
+    }
+    const prontos = itens.filter((x) => x.situacao === 'pronto');
+    (0, labPastas_1.semRepetir)(prontos.map((x) => x.para)).forEach((p, i) => { prontos[i].para = p; });
+    itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
+    const conta = (s) => itens.filter((x) => x.situacao === s).length;
+    return { origem, itens, limitado: lidos >= labPastas_1.ORGANIZAR.max_itens, resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') } };
+}
+/** Agenda os movimentos revisados para o computador da pasta. */
+async function aplicarOrganizacao(db, regraId, r, itensBrutos, quem, desfaz) {
+    const disp = (await db.collection(automacoes_1.COL_DISP).doc(String(r.dispositivo_id)).get()).data();
+    if (!(disp === null || disp === void 0 ? void 0 : disp.ativo))
+        throw new labPastas_1.InvalidoPasta('O computador desta pasta foi revogado: escolha outro na pasta.');
+    const lista = (Array.isArray(itensBrutos) ? itensBrutos : []).slice(0, labPastas_1.ORGANIZAR.max_aplicar)
+        .filter((x) => /^[A-Za-z0-9_-]{1,100}$/.test(String((x === null || x === void 0 ? void 0 : x.doc_id) || '')));
+    if (!lista.length)
+        throw new labPastas_1.InvalidoPasta('Marque ao menos um arquivo para organizar.');
+    const pendentes = new Set((await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
+    const docs = await db.getAll(...lista.map((x) => db.collection(acervoDados_1.COL_DOCS).doc(String(x.doc_id))));
+    const lote = db.collection(exports.COL_MOV).doc().id;
+    const recusados = [];
+    const usados = new Set();
+    const batch = db.batch();
+    let agendados = 0;
+    docs.forEach((s, i) => {
+        var _a, _b;
+        const d = s.data();
+        const de = String(((_a = d === null || d === void 0 ? void 0 : d.pasta) === null || _a === void 0 ? void 0 : _a.rel) || '');
+        const para = (0, labPastas_1.destinoAceito)(de, lista[i].para);
+        const motivo = !d || ((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.regra_id) !== regraId || d.excluido ? 'o arquivo não está mais nesta pasta'
+            : pendentes.has(s.id) ? 'já há um movimento pendente para ele'
+                : !para ? 'destino inválido (use Pasta/nome com a mesma extensão)'
+                    : para === de ? 'o destino é o lugar atual' : usados.has(para.toLowerCase()) ? 'destino repetido nesta lista' : '';
+        if (motivo) {
+            recusados.push({ doc_id: s.id, motivo });
+            return;
+        }
+        usados.add(para.toLowerCase());
+        batch.set(db.collection(exports.COL_MOV).doc(), Object.assign({ organization_id: r.organization_id, regra_id: regraId, dispositivo_id: String(r.dispositivo_id), doc_id: s.id, de, para, lote, situacao: 'pendente', por: quem.nome, por_uid: quem.uid, em: Date.now() }, (desfaz ? { desfaz } : {})));
+        agendados++;
+    });
+    if (agendados) {
+        await batch.commit();
+        await avisar(db, String(r.dispositivo_id));
+    }
+    return { lote, agendados, recusados };
+}
+/** Pedidos de organização da pasta (mais recentes primeiro), com quantos foram, faltam e falharam. */
+async function lotesOrganizacao(db, regraId) {
+    const s = await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).limit(5000).get();
+    const lotes = new Map();
+    for (const x of s.docs) {
+        const m = x.data();
+        const l = lotes.get(m.lote) || { lote: m.lote, por: m.por, em: m.em, desfaz: m.desfaz || null, total: 0, feitos: 0, pendentes: 0, erros: 0, desfeitos: 0, falhas: [] };
+        l.total++;
+        if (m.situacao === 'feito')
+            l.feitos++;
+        if (m.situacao === 'pendente')
+            l.pendentes++;
+        if (m.situacao === 'erro') {
+            l.erros++;
+            if (l.falhas.length < 5)
+                l.falhas.push({ de: m.de, erro: m.erro });
+        }
+        if (m.desfeito)
+            l.desfeitos++;
+        l.em = Math.min(Number(l.em) || Infinity, Number(m.em) || Infinity);
+        lotes.set(m.lote, l);
+    }
+    return [...lotes.values()].sort((a, b) => b.em - a.em).slice(0, 20).map((l) => (Object.assign(Object.assign({}, l), { em: iso(l.em) })));
+}
+/** Desfazer um pedido: o que foi movido volta ao lugar de antes (o computador também não sobrescreve na volta). */
+async function desfazerOrganizacao(db, regraId, r, lote, quem) {
+    const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(lote || '')) ? String(lote) : '-';
+    const s = await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('lote', '==', id).get();
+    const feitos = s.docs.filter((x) => x.data().situacao === 'feito' && !x.data().desfeito && x.data().novo_doc_id);
+    if (!feitos.length)
+        throw new labPastas_1.InvalidoPasta('Nada deste pedido para desfazer (ainda pendente, com erro ou já desfeito).');
+    const r2 = await aplicarOrganizacao(db, regraId, r, feitos.map((x) => ({ doc_id: x.data().novo_doc_id, para: x.data().de })), quem, id);
+    const batch = db.batch();
+    feitos.forEach((x) => batch.update(x.ref, { desfeito: true }));
+    await batch.commit();
+    return r2;
+}
+/** Movimentos que este computador deve fazer agora. */
+async function movimentosPendentes(db, dispId, orgId) {
+    const s = await db.collection(exports.COL_MOV).where('dispositivo_id', '==', dispId).where('situacao', '==', 'pendente').limit(200).get();
+    const regras = new Map();
+    const out = [];
+    for (const x of s.docs.sort((a, b) => (Number(a.data().em) || 0) - (Number(b.data().em) || 0))) {
+        const m = x.data();
+        if (!regras.has(m.regra_id))
+            regras.set(m.regra_id, (await db.collection(exports.COL_PASTAS).doc(String(m.regra_id)).get()).data());
+        const r = regras.get(m.regra_id);
+        if (m.organization_id !== orgId || !r || r.organization_id !== orgId || r.dispositivo_id !== dispId || !r.ativa || r.excluida) {
+            await x.ref.update({ situacao: 'erro', erro: 'A pasta foi desligada ou mudou de computador.' });
+            continue;
+        }
+        out.push({ id: x.id, pasta: m.regra_id, caminho: String(r.caminho), de: m.de, para: m.para });
+    }
+    return { movimentos: out };
+}
+/** O computador moveu (rel final, que pode ter " (2)") ou disse por que não: o item do acervo vai junto, com análise e trechos. */
+async function fimMovimento(db, dispId, orgId, p) {
+    var _a, _b, _c, _d;
+    const s = await db.collection(exports.COL_MOV).doc(/^[A-Za-z0-9_-]{1,64}$/.test(String(p.id || '')) ? String(p.id) : '-').get();
+    const m = s.data();
+    if (!m || m.dispositivo_id !== dispId || m.organization_id !== orgId)
+        throw new https_1.HttpsError('not-found', 'Este movimento não é para este computador.');
+    if (m.situacao !== 'pendente')
+        return { success: true };
+    const rel = p.erro ? '' : (0, labPastas_1.relLimpo)(p.rel);
+    if (!rel) {
+        await s.ref.update({ situacao: 'erro', erro: String(p.erro || 'O computador não informou para onde moveu.').slice(0, 300) });
+        return { success: true };
+    }
+    const r = (await db.collection(exports.COL_PASTAS).doc(String(m.regra_id)).get()).data() || {};
+    const antigo = db.collection(acervoDados_1.COL_DOCS).doc(String(m.doc_id));
+    const d = (await antigo.get()).data();
+    const novoId = (0, labPastas_1.idPasta)(String(m.regra_id), rel);
+    if (d && novoId !== antigo.id) {
+        const novo = db.collection(acervoDados_1.COL_DOCS).doc(novoId);
+        const textoNovo = `laboratorio/${orgId}/acervo/${novoId}/pasta/texto.json.gz`;
+        if ((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.texto_path)
+            await (0, acervoDados_1.bucket)().file(String(d.arquivo.texto_path)).copy((0, acervoDados_1.bucket)().file(textoNovo));
+        await novo.set(Object.assign(Object.assign(Object.assign(Object.assign({}, d), { titulo: d.titulo === (0, labPastas_1.tituloDoArquivo)(String(((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.rel) || '')) ? (0, labPastas_1.tituloDoArquivo)(rel) : d.titulo, arquivo: Object.assign(Object.assign({}, d.arquivo), { nome: rel.split('/').at(-1).slice(0, 200), texto_path: ((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.texto_path) ? textoNovo : null }), pasta: Object.assign(Object.assign({}, d.pasta), { rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho || ''), rel) }) }), (await daRegra(db, orgId, r, rel, new Map()))), { atualizado_em: firestore_1.FieldValue.serverTimestamp() }));
+        // Os trechos (vetores) seguem o item: só muda o id do documento.
+        for (;;) {
+            const t = await db.collection(vetores_1.COL_TRECHOS).where('doc_id', '==', antigo.id).limit(400).get();
+            if (t.empty)
+                break;
+            const lote = db.batch();
+            t.docs.forEach((x) => lote.update(x.ref, { doc_id: novoId }));
+            await lote.commit();
+        }
+        if ((_d = d.arquivo) === null || _d === void 0 ? void 0 : _d.texto_path)
+            await (0, acervoDados_1.bucket)().file(String(d.arquivo.texto_path)).delete().catch(() => undefined);
+        await antigo.delete();
+    }
+    await s.ref.update({ situacao: 'feito', para_final: rel, novo_doc_id: novoId, feito_em: Date.now() });
+    return { success: true };
+}
+/** Histórico dos movimentos feitos ou com erro sai depois de ORGANIZAR.dias_historico dias. */
+async function apagarMovimentosVelhos(db) {
+    const s = await db.collection(exports.COL_MOV).where('em', '<=', Date.now() - labPastas_1.ORGANIZAR.dias_historico * 86400000).limit(300).get();
+    const lote = db.batch();
+    s.docs.filter((x) => x.data().situacao !== 'pendente').forEach((x) => lote.delete(x.ref));
+    await lote.commit();
+}
 /** Rotina do acervo: tira do acervo o que veio de regras desligadas/excluídas e reaplica regras mudadas. */
 async function manterPastas(db, ate) {
     var _a;
     await apagarOriginaisVencidos(db).catch((e) => console.error('laboratorio: originais vencidos', e));
     await apagarEntradasVencidas(db).catch((e) => console.error('laboratorio: entradas vencidas', e));
+    await apagarMovimentosVelhos(db).catch((e) => console.error('laboratorio: movimentos velhos', e));
     const pend = await db.collection(exports.COL_PASTAS).where('pendente', '==', true).limit(20).get();
     for (const s of pend.docs) {
         const r = s.data();
@@ -659,6 +844,30 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 if (!id)
                     throw new labPastas_1.InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
                 return await D.infoPasta(db, orgId, id);
+            }
+        }
+        // Organizar com IA (6.55): só pasta da rede (o Drive é só leitura para o SIGO).
+        if (String(p.action || '').startsWith('organizar_')) {
+            const s = await lerRegra();
+            const r = s.data();
+            if ((r.origem || 'rede') !== 'rede')
+                throw new labPastas_1.InvalidoPasta('Pastas do Google Drive são só leitura para o SIGO: organize no próprio Drive.');
+            if (p.action === 'organizar_propor')
+                return await proporOrganizacao(db, s.id, p.origem);
+            if (p.action === 'organizar_lotes')
+                return { lotes: await lotesOrganizacao(db, s.id) };
+            if (!r.ativa)
+                throw new labPastas_1.InvalidoPasta('Ligue a pasta antes de organizar.');
+            if (p.action === 'organizar_aplicar') {
+                const res = await aplicarOrganizacao(db, s.id, r, p.itens, { uid, nome });
+                if (res.agendados)
+                    await auditar('LABORATORIO_PASTA_ORGANIZADA', { pasta: s.id, lote: res.lote, agendados: res.agendados, recusados: res.recusados.length });
+                return res;
+            }
+            if (p.action === 'organizar_desfazer') {
+                const res = await desfazerOrganizacao(db, s.id, r, p.lote, { uid, nome });
+                await auditar('LABORATORIO_PASTA_ORGANIZACAO_DESFEITA', { pasta: s.id, lote: String(p.lote), agendados: res.agendados });
+                return res;
             }
         }
         if (p.action === 'excluir') {

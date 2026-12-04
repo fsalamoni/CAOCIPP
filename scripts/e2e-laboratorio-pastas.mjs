@@ -377,6 +377,89 @@ await (await entradas())[0].ref.update({ em: Date.now() - 8 * 86_400_000 });
 await manterPastas(db, Date.now() + 60_000);
 assert.equal((await entradas()).length, 0);
 assert.match((await pa('estado')).pastas.find((p) => p.id === R).ultima_entrada.erro, /não gravou o arquivo em 7 dias/);
+// 13) Organizar com IA (6.55): a análise propõe subpasta e nome; quem cura revisa; o computador move sem sobrescrever;
+//     o item vai junto, com análise e trechos; Desfazer devolve.
+await mkdir(path.join(rede, 'A organizar'), { recursive: true });
+await writeFile(path.join(rede, 'A organizar', 'scan 01.txt'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
+await writeFile(path.join(rede, 'A organizar', 'doc sem nome.txt'), 'Outro parecer sobre o mesmo aditivo.');
+await writeFile(path.join(rede, 'A organizar', 'sem analise.txt'), 'Ainda sem análise.');
+await conector('acervo');
+await ac('processar_fila');
+let org = await itensDa(R);
+const a1 = porRel(org, 'A organizar/scan 01.txt');
+const a2 = porRel(org, 'A organizar/doc sem nome.txt');
+const ementa = { tipo_documento: 'Parecer', numero: '12/2025', data: '2025-03-12', assunto: 'Aditivo da merenda', autor: '', destinatario: '', sintese: 'Síntese.', fundamentacao: '', conclusao: '', palavras_chave: [] };
+for (const a of [a1, a2]) await db.doc(`labDocs/${a.id}`).update({ classificacao: { tipo: 'Parecer', area: null, assunto: null, natureza: null }, ementa });
+const trechosA1 = (await db.collection('labTrechos').where('doc_id', '==', a1.id).get()).size;
+assert.ok(trechosA1 >= 1, 'item vetorizado antes de mover');
+await como('leitor@teste.dev');
+await recusa(pa('organizar_propor', { id: R, origem: 'A organizar' }), /Configurar o Laboratório/);
+await como('admin@teste.dev');
+const prop = await pa('organizar_propor', { id: R, origem: 'A organizar' });
+assert.deepEqual(prop.resumo, { pronto: 2, sem_analise: 1, igual: 0, movendo: 0 });
+const alvo = 'Parecer/2025-03-12 - Parecer nº 12-2025 - Aditivo da merenda.txt';
+assert.deepEqual(prop.itens.filter((x) => x.situacao === 'pronto').map((x) => x.para).sort(), [alvo, alvo.replace('.txt', ' (2).txt')].sort(), 'nomes repetidos ganham (2)');
+r = await pa('organizar_aplicar', { id: R, itens: [{ doc_id: a1.id, para: '../fora.txt' }, { doc_id: a2.id, para: 'Parecer/x.pdf' }] });
+assert.deepEqual([r.agendados, r.recusados.length], [0, 2], 'destino fora da pasta ou com outra extensão é recusado');
+// Já existe um arquivo com o nome proposto: o computador não sobrescreve.
+await mkdir(path.join(rede, 'Parecer'), { recursive: true });
+await writeFile(path.join(rede, 'Parecer', path.basename(alvo)), 'Já existia.');
+r = await pa('organizar_aplicar', { id: R, itens: [{ doc_id: a1.id, para: alvo }, { doc_id: a2.id, para: 'Parecer/Outro parecer.txt' }] });
+assert.equal(r.agendados, 2);
+assert.equal((await pa('organizar_propor', { id: R, origem: 'A organizar' })).resumo.movendo, 2, 'pendentes aparecem como aguardando');
+saida = await conector('acervo');
+const movido = alvo.replace('.txt', ' (2).txt');
+assert.match(saida, /Movido: A organizar\/scan 01\.txt -> Parecer\/2025-03-12 - Parecer nº 12-2025 - Aditivo da merenda \(2\)\.txt/, saida);
+assert.match(saida, /Pasta "Acervo antigo": \d+ arquivo\(s\), 1 novo\(s\) ou mudado\(s\), 0 removido\(s\)/, 'só o arquivo que já existia é novo; nada sai da pasta');
+assert.equal(await readFile(path.join(rede, 'Parecer', path.basename(alvo)), 'utf8'), 'Já existia.');
+assert.equal(await readFile(path.join(rede, movido), 'utf8'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
+org = await itensDa(R);
+assert.equal(porRel(org, 'A organizar/scan 01.txt'), undefined, 'o item antigo sai');
+const n1 = porRel(org, movido);
+assert.equal(n1.classificacao.tipo, 'Parecer', 'a análise vai junto');
+assert.equal(n1.titulo, path.basename(movido, '.txt'), 'o título acompanha o nome');
+assert.equal(n1.excluido, false);
+assert.equal((await db.collection('labTrechos').where('doc_id', '==', n1.id).get()).size, trechosA1, 'os trechos vão junto');
+assert.equal((await db.collection('labTrechos').where('doc_id', '==', a1.id).get()).size, 0);
+const colParecer = (await db.collection('labColecoes').where('organization_id', '==', 'org1').where('nome', '==', 'Parecer').get()).docs[0].id;
+assert.deepEqual(n1.colecoes, [colParecer], 'a subpasta nova vira coleção');
+assert.ok(porRel(org, 'Parecer/Outro parecer.txt'));
+assert.ok((await ac('buscar', { q: 'aditivo do contrato de merenda' })).itens.some((x) => x.id === n1.id), 'a busca acha no lugar novo');
+let lotes = (await pa('organizar_lotes', { id: R })).lotes;
+assert.deepEqual([lotes[0].total, lotes[0].feitos, lotes[0].pendentes, lotes[0].erros], [2, 2, 0, 0]);
+assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_PASTA_ORGANIZADA').get()).size, 1);
+// Desfazer: volta ao lugar de antes.
+r = await pa('organizar_desfazer', { id: R, lote: lotes[0].lote });
+assert.equal(r.agendados, 2);
+await recusa(pa('organizar_desfazer', { id: R, lote: lotes[0].lote }), /Nada deste pedido para desfazer/);
+saida = await conector('acervo');
+assert.equal(await readFile(path.join(rede, 'A organizar', 'scan 01.txt'), 'utf8'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
+org = await itensDa(R);
+assert.equal(porRel(org, 'A organizar/doc sem nome.txt').classificacao.tipo, 'Parecer');
+lotes = (await pa('organizar_lotes', { id: R })).lotes;
+assert.equal(lotes.find((l) => l.desfaz).feitos, 2);
+assert.equal((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_PASTA_ORGANIZACAO_DESFEITA').get()).size, 1);
+// Arquivo que sumiu antes do computador mover: erro no pedido, nada quebra.
+r = await pa('organizar_aplicar', { id: R, itens: [{ doc_id: porRel(org, 'A organizar/sem analise.txt').id, para: 'Outros/sem analise.txt' }] });
+await rm(path.join(rede, 'A organizar', 'sem analise.txt'));
+saida = await conector('acervo');
+assert.match(saida, /Não movido \(A organizar\/sem analise\.txt\): O arquivo não está mais na pasta/, saida);
+assert.equal((await pa('organizar_lotes', { id: R })).lotes[0].erros, 1);
+// Tela: proposta e pedidos.
+{
+    const b = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+    try {
+        const page = await b.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
+        await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=pastas');
+        await page.locator(`[data-organizar-pasta="${R}"]`).click();
+        await page.getByText('Organizações pedidas').waitFor();
+        await page.locator('#organizar-propor').click();
+        await page.locator('#organizar-resumo').waitFor();
+        assert.match(await page.locator('#organizar-resumo').innerText(), /^2 para mover · 0 sem análise/);
+        await page.locator('[data-lote]').first().waitFor();
+        await tirar(page, 'organizar');
+    } finally { await b.close(); }
+}
 await pa('salvar', { id: R, regra: { ...regra, receber_envios: false } });
 await pa('excluir', { id: R });
 await pa('excluir', { id: R2 });

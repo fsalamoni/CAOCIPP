@@ -206,6 +206,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labChaves/{orgId}__google_drive` | Google Drive do órgão (6.49): refresh token cifrado, e-mail da conta, quem conectou e quando, `erro` quando o Google revogou | só Functions |
 | `labChaves/plataforma__google_oauth` | cliente OAuth do Google da plataforma (6.49): `client_id` e segredo cifrado | só Functions |
 | `labPersoUso/{orgId}` | G3 (6.53): uso agregado de agentes, skills e pipelines do órgão, só números por id (`usos`, `criticas`, somas de nota, completude e fidelidade do crítico, `conf_baixa`, `lacunas`, `util`, `nao_util`); nenhum texto de conversa | só Functions |
+| `labPastaMovimentos/{id}` | Organizar com IA (6.55): um arquivo a mover na pasta da rede: órgão, pasta, computador, item, de, para, pedido (`lote`), situação (pendente, feito, erro), caminho final, item novo, desfeito, quem pediu e quando; o histórico sai em 90 dias | só Functions |
 | `labPastaEntradas/{id}` | Entrada SIGO (6.50): arquivo enviado pelo acervo esperando o computador da pasta gravá-lo: órgão, pasta, computador, nome, tipo, tamanho, SHA-256, quem enviou e quando; o arquivo fica em `laboratorio/{org}/entradas/{id}` no Storage até ser gravado (no máximo 7 dias) | só Functions |
 | `labDriveEstados/{state}` | pedido de conexão ao Google em andamento (6.49): órgão, pessoa, verificador PKCE, endereço de retorno; vale 10 minutos e é apagado ao concluir | só Functions |
 | `labChaves/{orgId}__cofre` | cofre de credenciais: por nome, o valor cifrado, os 4 últimos caracteres, quem e quando | só Functions |
@@ -1973,6 +1974,42 @@ lhes cabem. Todo kit continua dentro dos limites (30 agentes, 50 skills, 20 pipe
   checagem sem IA da matriz de riscos só confere a coluna de probabilidade.
 - **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` (G4: itens novos, kits nos limites, notícia de fato com
   complemento condicional) e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs` (versão 4).
+
+### 6.55 Organizar com IA a pasta da rede
+
+Pedido do Flavio de 04/12/2026: levar documentos de uma pasta antiga, com nomes sem padrão, para a pasta do acervo já
+analisados, classificados, renomeados e vetorizados. O SIGO já extraía o texto, vetorizava, classificava e fazia a
+ementa (6.7 e 6.46); faltava **renomear e reorganizar os arquivos na pasta**. Agora a própria análise propõe o lugar e
+o nome, quem cura revisa e o computador da pasta move.
+
+- **Como usar:** copie os arquivos antigos para uma subpasta da pasta do acervo (sugestão: `A organizar`), espere a
+  leitura (ou *Ler agora*) e rode *Analisar com IA* nessa coleção no Acervo. Em *Painel Administrativo › Laboratório ›
+  Pastas da rede*, *Organizar com IA* na pasta, informe a subpasta (vazio = a pasta toda) e *Propor*.
+- **Proposta** (`proporOrganizacao`; regras puras em `shared/labPastas.ts`): para cada item analisado, a subpasta é o
+  **tipo** da taxonomia do órgão (ou o tipo lido na ementa; sem nenhum, `Outros`) e o nome é
+  `AAAA-MM-DD - Tipo nº número - assunto.ext`, com o que a ementa tiver (sem caracteres que o Windows recusa, até 150
+  caracteres). Nomes repetidos na lista ganham " (2)". Item sem análise fica onde está ("Sem análise"); o que já está no
+  lugar ou tem movimento pendente também. Lê até 2.000 itens por proposta.
+- **Revisão:** a tabela mostra hoje e a proposta, editável linha a linha (Pasta/nome, mesma extensão), com marcar e
+  desmarcar. *Mover N arquivo(s)* agenda até 500 movimentos (`labPastaMovimentos`); destino inválido, repetido ou de
+  item que saiu da pasta é recusado com o motivo.
+- **No computador** (Conector 1.6.0, `moverOrganizados`, antes da leitura da pasta): move dentro da mesma pasta
+  autorizada, cria a subpasta se faltar, **nunca sobrescreve** (nome ocupado ganha " (2)") e não apaga nada; a pasta
+  antiga fica vazia. A lista local acompanha o nome novo, então a leitura seguinte não reenvia nada.
+- **No acervo** (`fimMovimento`): o item ganha o id do caminho novo e leva **análise, ementa, etiquetas e trechos
+  (vetores)**; o texto muda de lugar no Storage; a coleção passa a ser a da subpasta nova; o título acompanha o nome se
+  ainda era o nome do arquivo. Nada vai de novo à IA.
+- **Pedidos e Desfazer:** a janela lista os pedidos (movidos, aguardando o computador, com erro e os primeiros
+  motivos). *Desfazer* agenda a volta de cada arquivo movido ao lugar de antes (também sem sobrescrever).
+- **Quem:** quem tem `configure_laboratorio`; só pasta da rede (o Google Drive é só leitura para o SIGO). Auditoria:
+  `LABORATORIO_PASTA_ORGANIZADA` e `LABORATORIO_PASTA_ORGANIZACAO_DESFEITA`.
+- **Limites:** o computador precisa estar ligado e com o conector 1.6.0 ou mais novo (o conector se atualiza ao ligar
+  o computador ou ao reiniciar o conector; versão antiga deixa o pedido aguardando). Citações de conversas antigas que
+  apontavam o item pelo id antigo deixam de abrir o item. Só o primeiro tipo da classificação decide a subpasta.
+  Arquivo que mudou de nome na pasta antes do computador mover dá erro no pedido ("não está mais na pasta").
+- **Teste:** `functions-v2/test/labPastas.test.js` (6.55: nome e subpasta, destino revisado, repetidos) e o passo 13
+  de `scripts/e2e-laboratorio-pastas.mjs` (permissão, proposta, recusas, não sobrescrever, item com análise e trechos no
+  lugar novo, busca, coleção, pedidos, Desfazer, arquivo sumido, tela).
 
 ## 7. Piloto
 

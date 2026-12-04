@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.5.0';
+const VERSAO = '1.6.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -317,8 +317,45 @@ async function gravarEntradas(cfg) {
     }
 }
 
+// "Organizar com IA" (6.55): quem cura revisou a proposta no SIGO; aqui o arquivo é MOVIDO dentro da mesma pasta.
+// Nunca sobrescreve (o nome ocupado ganha " (2)"), nunca apaga, não sai da pasta; a lista local acompanha o nome novo.
+async function moverOrganizados(cfg) {
+    const { movimentos } = await chamar(cfg, doDisp(cfg, { action: 'acervo_movimentos' }));
+    const caches = new Map();
+    for (const m of movimentos) {
+        let res;
+        try {
+            const raiz = await raizAutorizada(cfg, m.caminho);
+            const ok = (rel) => typeof rel === 'string' && rel.split('/').every((p) => p && p !== '..' && p !== '.' && !/[\\:*?"<>|\u0000-\u001f]/.test(p));
+            if (!ok(m.de) || !ok(m.para) || !mimeDoNome(m.para) || SENSIVEIS.some((x) => x.test(path.basename(m.para)))) throw new Error('Caminho inválido.');
+            const origem = await fs.realpath(path.join(raiz, m.de)).catch(() => { throw new Error('O arquivo não está mais na pasta.'); });
+            if (!origem.startsWith(raiz + path.sep)) throw new Error('Arquivo fora da pasta.');
+            const dir = path.join(raiz, path.dirname(m.para));
+            await fs.mkdir(dir, { recursive: true });
+            const dirReal = await fs.realpath(dir);
+            if (dirReal !== raiz && !dirReal.startsWith(raiz + path.sep)) throw new Error('O destino aponta para fora da pasta.');
+            const nome = path.basename(m.para); const ext = path.extname(nome); const base = nome.slice(0, nome.length - ext.length);
+            for (let n = 1; ; n++) {
+                if (n > 99) throw new Error('Nomes ocupados demais no destino.');
+                const alvo = n === 1 ? nome : `${base} (${n})${ext}`;
+                if (await fs.lstat(path.join(dirReal, alvo)).then(() => true, () => false)) continue;
+                await fs.rename(origem, path.join(dirReal, alvo));
+                res = { rel: path.posix.join(path.posix.dirname(m.para), alvo) };
+                break;
+            }
+            if (!caches.has(m.pasta)) caches.set(m.pasta, await fs.readFile(arqAcervo(m.pasta), 'utf8').then(JSON.parse).catch(() => null));
+            const cache = caches.get(m.pasta);
+            if (cache?.itens?.[m.de] !== undefined) { cache.itens[res.rel] = cache.itens[m.de]; delete cache.itens[m.de]; }
+            log(`Movido: ${m.de} -> ${res.rel}`);
+        } catch (x) { res = { erro: x.message }; log(`Não movido (${m.de}): ${x.message}`); }
+        await chamar(cfg, doDisp(cfg, { action: 'acervo_movido', id: m.id, ...res })).catch((x) => log('Organizar:', x.message));
+    }
+    for (const [id, cache] of caches) if (cache) await fs.writeFile(arqAcervo(id), JSON.stringify(cache), { mode: 0o600 });
+}
+
 async function sincronizarAcervo(cfg) {
     await gravarEntradas(cfg).catch((e) => log('Entrada SIGO:', e.message));
+    await moverOrganizados(cfg).catch((e) => log('Organizar:', e.message));
     const { pastas } = await chamar(cfg, doDisp(cfg, { action: 'acervo_pastas' }));
     for (const pasta of pastas) {
         try { await sincronizarPasta(cfg, pasta); } catch (e) {

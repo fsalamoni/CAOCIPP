@@ -829,6 +829,12 @@ experiência em vez de falhar visivelmente.
   nome limpo no servidor e de novo no conector, conteúdo conferido pelo SHA-256. Só o computador da pasta baixa o
   arquivo (`acervo_entrada` confere computador e órgão); a cópia no Storage é apagada ao gravar, ao falhar ou em 7 dias;
   `labPastaEntradas` negada ao navegador. Liga por pasta, desligada por padrão.
+- **Organizar com IA (6.55):** só quem tem `configure_laboratorio` propõe, aplica e desfaz; só pasta da rede (o Drive
+  segue só leitura). O destino revisado é limpo no servidor (caminho relativo, sem `..`, sem caracteres que o Windows
+  recusa, mesma extensão) e de novo no conector, que só **move dentro da mesma pasta autorizada** (confere o caminho
+  real da origem e do destino), nunca sobrescreve (nome ocupado ganha " (2)") e não apaga nada. Só o computador da
+  pasta recebe e conclui o movimento (`acervo_movido` confere computador e órgão). `labPastaMovimentos` negada ao
+  navegador; pedido e desfazer auditados (`LABORATORIO_PASTA_ORGANIZADA`, `LABORATORIO_PASTA_ORGANIZACAO_DESFEITA`).
 - **Engenheiro de prompts (6.53):** as evidências que vão ao modelo são só números agregados por item
   (`labPersoUso`, negada ao navegador) e casos de teste do próprio conjunto de avaliação; nenhum texto de conversa de
   ninguém. Só quem configura pede; a proposta não é salva sozinha; cada pedido é auditado.

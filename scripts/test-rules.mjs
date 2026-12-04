@@ -139,7 +139,7 @@ assert.equal(await pedir(estranho, 'GET', 'platformConfig/laboratorio'), 403, 'c
 await semear('labConfig/org1', { x: 1 });
 assert.equal(await pedir(estranho, 'GET', 'labConfig/org1'), 403, 'coleções lab* fechadas ao navegador');
 // Etapa 2: chaves cifradas, chave-mestra e uso de IA, fechados até para o criador do órgão.
-for (const caminho of [`labConfig/${org}`, `labChaves/${org}__openai`, 'labCofre/mestra', `labUsoMensal/${org}_2026-12`, 'labUso/u1', 'labDocs/d1', 'labDocs/d1/versoes/v1', 'labDocs/d1/historico/h1', 'labColecoes/c1', 'labTeste/ia_simulada', 'labTrechos/t1', 'labFontes/f1', 'labPastas/p1', 'labDriveEstados/e1', 'labPastaEntradas/e1', `labPersoUso/${org}`, 'labChaves/plataforma__google_oauth', 'labTeste/google']) {
+for (const caminho of [`labConfig/${org}`, `labChaves/${org}__openai`, 'labCofre/mestra', `labUsoMensal/${org}_2026-12`, 'labUso/u1', 'labDocs/d1', 'labDocs/d1/versoes/v1', 'labDocs/d1/historico/h1', 'labColecoes/c1', 'labTeste/ia_simulada', 'labTrechos/t1', 'labFontes/f1', 'labPastas/p1', 'labDriveEstados/e1', 'labPastaEntradas/e1', 'labPastaMovimentos/m1', `labPersoUso/${org}`, 'labChaves/plataforma__google_oauth', 'labTeste/google']) {
     await semear(caminho, { x: 1 });
     assert.equal(await pedir(criador, 'GET', caminho), 403, `${caminho}: só as Functions leem`);
     assert.equal(await pedir(criador, 'PATCH', caminho, { fields: { x: { integerValue: '2' } } }), 403, `${caminho}: só as Functions gravam`);
