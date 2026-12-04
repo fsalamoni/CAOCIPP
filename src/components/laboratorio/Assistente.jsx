@@ -115,12 +115,14 @@ function TeseDialog({ orgId, turno, onClose }) {
     const [titulo, setTitulo] = useState('');
     const [texto, setTexto] = useState(turno.resposta || '');
     const [salvando, setSalvando] = useState(false);
+    const [parecidas, setParecidas] = useState(null);
     const qc = useQueryClient();
-    const guardar = async () => {
+    const guardar = async (mesmoAssim = false) => {
         setSalvando(true);
         try {
             const fontes = [...new Set((turno.fontes || []).map((f) => f.doc_id).filter(Boolean))].slice(0, 30);
-            const r = await labAcervo(orgId, 'tese_guardar', { titulo, texto, fontes });
+            const r = await labAcervo(orgId, 'tese_guardar', { titulo, texto, fontes, mesmo_assim: mesmoAssim === true });
+            if (r.parecidas?.length) { setParecidas(r.parecidas); return; }
             if (r.duplicados?.length) toast.info(`Esta tese já está no acervo: "${r.duplicados[0].existente.titulo}"${r.duplicados[0].existente.na_lixeira ? ' (na lixeira)' : ''}.`);
             else toast.success(r.tese?.restrita ? 'Tese guardada com acesso restrito (você e quem cura o acervo), porque a resposta usou documento restrito. O acesso pode ser mudado no Acervo.' : 'Tese guardada no Acervo, coleção Teses.');
             qc.invalidateQueries({ queryKey: ['lab-acervo'] });
@@ -142,10 +144,17 @@ function TeseDialog({ orgId, turno, onClose }) {
                         <Textarea id="tese-texto" className="mt-1" rows={12} value={texto} maxLength={12000} onChange={(e) => setTexto(e.target.value)} />
                         <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">Deixe só o entendimento que vale para outros casos: enunciado, fundamento, quando se aplica e quando não. Tire nomes, números de processo e dados do caso. Confira o texto: resposta de IA pode errar. {texto.length.toLocaleString('pt-BR')} de 12.000 caracteres.</span>
                     </label>
+                    {parecidas && (
+                        <Alert id="tese-parecidas" role="alert">
+                            <AlertDescription>
+                                Já existe tese parecida no Acervo: {parecidas.map((x) => `"${x.titulo}"`).join(', ')}. Confira na coleção Teses antes de guardar outra, ou guarde mesmo assim.
+                            </AlertDescription>
+                        </Alert>
+                    )}
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={salvando}>Cancelar</Button>
-                    <Button id="tese-guardar" onClick={guardar} disabled={salvando || titulo.trim().length < 5 || texto.trim().length < 40}>{salvando && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}Guardar tese</Button>
+                    <Button id="tese-guardar" onClick={() => guardar(!!parecidas)} disabled={salvando || titulo.trim().length < 5 || texto.trim().length < 40}>{salvando && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}{parecidas ? 'Guardar mesmo assim' : 'Guardar tese'}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

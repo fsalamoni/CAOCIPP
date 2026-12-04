@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { TextoEstruturado } from '../shared/labAcervo';
 import { Escolha } from '../shared/labAnalise';
 import {
-    ConfigVetores, LOTE_EMBEDDING, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, trechosDe,
+    ConfigVetores, LOTE_EMBEDDING, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, textoParaVetor, trechosDe,
 } from '../shared/labTrechos';
 import { executarEmbedding } from './motor';
 import { COL_DOCS } from './acervoDados';
@@ -47,7 +47,7 @@ export async function apagarTrechosDoDoc(db: admin.firestore.Firestore, docId: s
 
 /** Vetoriza um documento com o modelo dado; troca os trechos daquele modelo. Devolve quantos e o custo. */
 export async function vetorizarDoc(db: admin.firestore.Firestore, a: {
-    id: string; orgId: string; titulo: string; texto: TextoEstruturado; escolha: Escolha; quem: { uid: string; nome: string }; sensivel?: boolean;
+    id: string; orgId: string; titulo: string; texto: TextoEstruturado; escolha: Escolha; quem: { uid: string; nome: string }; sensivel?: boolean; contexto?: string;
 }): Promise<{ trechos: number; custo_brl: number; dim: number }> {
     const chave = chaveModelo(a.escolha);
     const trechos = trechosDe(a.texto);
@@ -58,7 +58,7 @@ export async function vetorizarDoc(db: admin.firestore.Firestore, a: {
         const lote = trechos.slice(i, i + LOTE_EMBEDDING);
         const r = await executarEmbedding(db, {
             orgId: a.orgId, uid: a.quem.uid, nome: a.quem.nome, finalidade: 'acervo_vetores', ...a.escolha, sensivel: a.sensivel === true,
-            textos: lote.map((t) => `${a.titulo}\n${t.texto}`), dimensao: dimensaoPedida(a.escolha.modelo),
+            textos: lote.map((t) => textoParaVetor(a.titulo, a.contexto || '', t.texto)), dimensao: dimensaoPedida(a.escolha.modelo),
         });
         custo += r.custo_brl;
         for (const v of r.vetores) vetores.push(ajustarVetor(v, a.escolha.modelo));

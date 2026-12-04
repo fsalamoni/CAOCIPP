@@ -137,6 +137,33 @@ assert.ok((await db.collection('labUso').where('finalidade', '==', 'acervo_reord
 await ac('vetores_salvar', { modelo: M2, peso_palavras: 1, peso_sentido: 2, reordenar: null });
 assert.equal((await ac('buscar', { q: 'licitações escolares' })).reordenado, false);
 
+// 5c) F1: resumo do documento em cada trecho. Só entram os já vetorizados que têm análise; o trecho passa a ser
+// achado pelo assunto do documento, que não está no texto dele. Desligar não refaz nada.
+await db.doc(`labDocs/${idOficio}`).update({ ementa: { assunto: 'Fiscalização de frota municipal', sintese: 'Vistoria dos ônibus terceirizados.' }, classificacao: { tipo: 'Relatório' } });
+assert.ok(!achou((await ac('buscar', { q: 'fiscalização frota ônibus terceirizados' })).itens, idOficio), 'sem o resumo, o assunto não acha o trecho');
+const CTX = { modelo: M2, peso_palavras: 1, peso_sentido: 2, contexto: true };
+assert.deepEqual([(await ac('vetores_estimar', CTX)).documentos, (await ac('vetores_estimar', { ...CTX, contexto: false })).documentos], [1, 0]);
+assert.equal((await ac('vetores_salvar', CTX)).na_fila, 1);
+await ac('processar_fila');
+assert.equal((await ac('estado')).vetores.contexto, true);
+assert.deepEqual([(await db.doc(`labDocs/${idOficio}`).get()).data().vetores.contexto, (await db.doc(`labDocs/${idParecer}`).get()).data().vetores.contexto], [true, false]);
+assert.equal(achou((await ac('buscar', { q: 'fiscalização frota ônibus terceirizados' })).itens, idOficio)?.achado.sentido, true, 'com o resumo, o assunto acha o trecho');
+assert.equal((await ac('vetores_estimar', CTX)).documentos, 0, 'nada a refazer');
+assert.equal((await ac('vetores_salvar', { ...CTX, contexto: false })).na_fila, 0);
+
+// 5d) F2: aviso de tese parecida (com a busca por sentido ligada). Quem não vê a tese parecida não é avisado dela.
+const TESE = 'O aditivo que supera o limite legal de acréscimo do contrato exige nova licitação, salvo fato imprevisível comprovado nos autos.';
+const t1 = await ac('tese_guardar', { titulo: 'Aditivo acima do limite exige nova licitação', texto: TESE });
+assert.equal(t1.criados.length, 1);
+await db.doc(`labDocs/${t1.criados[0].id}`).update({ 'ia.situacao': 'na_fila', 'ia.so_vetores': true, 'ia.pedido_por_uid': uid, 'ia.pedido_por': 'Admin' });
+await ac('processar_fila');
+let t2 = await ac('tese_guardar', { titulo: 'Aditivo além do limite legal pede nova licitação', texto: `${TESE} Vale também para obras.` });
+assert.deepEqual(t2.parecidas, [{ id: t1.criados[0].id, titulo: 'Aditivo acima do limite exige nova licitação' }]);
+assert.equal(t2.criados, undefined, 'nada guardado até a pessoa confirmar');
+assert.equal((await ac('tese_guardar', { titulo: 'Prazo de resposta a ofício do órgão', texto: 'O prazo para responder requisição do órgão é de dez dias úteis, prorrogável uma vez mediante pedido fundamentado.' })).criados.length, 1, 'tese sem relação entra direto');
+t2 = await ac('tese_guardar', { titulo: 'Aditivo além do limite legal pede nova licitação', texto: `${TESE} Vale também para obras.`, mesmo_assim: true });
+assert.equal(t2.criados.length, 1, 'guardar mesmo assim');
+
 // 6) Nova versão, "Não enviar à IA" e apagar de vez tiram os trechos.
 await ac('enviar', { base64: b64('Ofício novo sobre vacinas.'), mime: 'text/plain', nome_arquivo: 'oficio-v2.txt', doc_id: idOficio });
 assert.equal((await trechos(idOficio)).length, 0);
@@ -174,6 +201,8 @@ try {
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#busca-modelo').waitFor();
     assert.equal(await page.locator('#busca-modelo').inputValue(), 'openai::text-embedding-3-large');
+    assert.equal(await page.locator('#busca-contexto').isChecked(), false);
+    await page.locator('#busca-contexto').check();
     await page.locator('#busca-modelo').selectOption('openai::text-embedding-3-small');
     await page.getByRole('button', { name: 'Salvar busca por sentido' }).click();
     await page.getByText(/vão receber vetores do modelo/).waitFor();

@@ -17,7 +17,7 @@ import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao } from './mo
 import { ErroIA } from './ia';
 import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
 import { fontesVisiveis } from './fontes';
-import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
+import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, LIMIAR_TESE_PARECIDA, margemVetores, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, termosDoDoc, textoGuardado } from './acervoDados';
@@ -332,7 +332,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 config: cfg,
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
-                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, faltam_troca: faltamTroca },
+                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca },
                 ...(eu.configurar ? { modelos: await modelosDoOrgao(db, orgId) } : {}),
                 eu: uid,
                 colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
@@ -348,6 +348,20 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
         if (p.action === 'tese_guardar') {
             if (!eu.enviar && !eu.curador) throw new HttpsError('permission-denied', 'Sua conta não tem a atribuição "Enviar ao acervo".');
             const t = teseLimpa((p as any).titulo, (p as any).texto);
+            // F2: com a busca por sentido ligada, avisa de teses parecidas que a pessoa vê antes de guardar outra.
+            const cfgV = (p as any).mesmo_assim === true ? null : await lerVetores(db, orgId);
+            if (cfgV?.ativo) {
+                try {
+                    const { achados } = await buscarSentido(db, { orgId, escolha: cfgV.ativo, consulta: t.md.slice(0, 2000), quem: eu, limite: 20 });
+                    const perto = [...new Set(achados.filter((a) => a.distancia <= LIMIAR_TESE_PARECIDA).map((a) => a.doc_id))].slice(0, 10);
+                    const parecidas = (perto.length ? await db.getAll(...perto.map((i) => docs.doc(i))) : [])
+                        .filter((s) => { const d = s.data(); return !!d && d.organization_id === orgId && !d.excluido && (d.etiquetas || []).includes(ETIQUETA_TESE) && podeVer(d as any, eu); })
+                        .slice(0, 3).map((s) => ({ id: s.id, titulo: String(s.data()!.titulo) }));
+                    if (parecidas.length) return { parecidas };
+                } catch (e) {
+                    if (!(e instanceof Recusa || e instanceof ErroIA || e instanceof InvalidoVetores)) throw e;
+                }
+            }
             const cols = db.collection(COL_COLECOES);
             let colecao = (await cols.where('organization_id', '==', orgId).where('banco_teses', '==', true).limit(1).get()).docs[0]?.id;
             if (!colecao) {
@@ -591,7 +605,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const imagem = String(d.arquivo?.mime).startsWith('image/');
                 const digitalizado = d.arquivo?.mime === 'application/pdf' && pdfSemTexto(chars, Number(d.arquivo?.paginas) || 1);
                 total += estimarBrl({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number(d.arquivo?.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
-                if (vet) total += estimarVetoresBrl((chars || (imagem ? 2000 : 0)) * 1.15, preco(vet)?.entrada || 0, cot);
+                if (vet) total += estimarVetoresBrl((chars || (imagem ? 2000 : 0)) * margemVetores(cfgV.contexto), preco(vet)?.entrada || 0, cot);
             }
             return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !preco(vet)?.entrada) };
         }
@@ -634,7 +648,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
 
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
             if (!eu.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a busca por sentido.');
-            const pedido = configVetoresLimpa({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar });
+            const pedido = configVetoresLimpa({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar, contexto: (p as any).contexto });
             const novo = pedido.ativo;
             const modelos = await modelosDoOrgao(db, orgId);
             if (pedido.reordenar) {
@@ -647,19 +661,21 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const atual = await lerVetores(db, orgId);
             const { config, troca } = trocarModelo(atual, novo);
             // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".
+            // F1: ao ligar o contexto, também os já vetorizados sem ele que têm análise (desligar não refaz nada).
             const chaveNova = novo ? chaveModelo(novo) : '';
-            const pendentes = novo ? (await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('caracteres', 'sem_ia', 'sem_texto', 'vetores', 'ia').get()).docs
-                .filter((x) => !x.data().sem_ia && !x.data().sem_texto && x.data().vetores?.chave !== chaveNova && !['na_fila', 'processando'].includes(x.data().ia?.situacao)) : [];
+            const pendentes = novo ? (await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('caracteres', 'sem_ia', 'sem_texto', 'vetores', 'ia.situacao', 'ementa.assunto', 'ementa.sintese').get()).docs
+                .filter((x) => !x.data().sem_ia && !x.data().sem_texto && !['na_fila', 'processando'].includes(x.data().ia?.situacao)
+                    && (x.data().vetores?.chave !== chaveNova || (pedido.contexto && !x.data().vetores?.contexto && !!(x.data().ementa?.assunto || x.data().ementa?.sintese)))) : [];
             if (p.action === 'vetores_estimar') {
                 const cot = await dolar(db);
                 const chars = pendentes.reduce((s, x) => s + (Number(x.data().caracteres) || 0), 0);
-                return { documentos: pendentes.length, estimativa_brl: +estimarVetoresBrl(chars * 1.15, m?.entrada || 0, cot).toFixed(2), sem_preco: !!m && !m.entrada, troca };
+                return { documentos: pendentes.length, estimativa_brl: +estimarVetoresBrl(chars * margemVetores(pedido.contexto), m?.entrada || 0, cot).toFixed(2), sem_preco: !!m && !m.entrada, troca };
             }
             const antes = [atual.ativo, atual.alvo].filter(Boolean).map((e) => chaveModelo(e!));
             const saem = antes.filter((k) => ![config.ativo, config.alvo].filter(Boolean).map((e) => chaveModelo(e!)).includes(k));
             await db.collection('labConfig').doc(orgId).set({
                 vetores: {
-                    ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar,
+                    ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar, contexto: pedido.contexto,
                     ...(saem.length ? { limpar: FieldValue.arrayUnion(...saem), limpar_pendente: true } : {}),
                 },
             }, { merge: true });
@@ -673,7 +689,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 }
             }
             if (pendentes.length) await IA.enfileirar(db, pendentes.map((x) => x.id), eu, { soVetores: true });
-            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar });
+            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar, contexto: pedido.contexto });
             return { success: true, troca, na_fila: pendentes.length };
         }
 

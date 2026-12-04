@@ -78,8 +78,10 @@ export interface ConfigVetores {
     peso_sentido: number;
     /** A4: modelo de texto que reordena os primeiros resultados pela relevância; null = sem reordenação. */
     reordenar: Escolha | null;
+    /** F1: cada trecho leva o resumo do documento (classificação e ementa da análise) antes de virar vetor. */
+    contexto: boolean;
 }
-export const CONFIG_VETORES_PADRAO: ConfigVetores = { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 1, reordenar: null };
+export const CONFIG_VETORES_PADRAO: ConfigVetores = { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 1, reordenar: null, contexto: false };
 
 const escolhaOk = (v: any): Escolha | null => {
     const provedor = String(v?.provedor || '').trim();
@@ -91,8 +93,24 @@ const peso = (v: unknown, padrao: number) => {
     return Number.isFinite(n) && n >= 0 && n <= 10 ? n : padrao;
 };
 export function configVetoresLimpa(v: any): ConfigVetores {
-    return { ativo: escolhaOk(v?.ativo), alvo: escolhaOk(v?.alvo), peso_palavras: peso(v?.peso_palavras, 1), peso_sentido: peso(v?.peso_sentido, 1), reordenar: escolhaOk(v?.reordenar) };
+    return { ativo: escolhaOk(v?.ativo), alvo: escolhaOk(v?.alvo), peso_palavras: peso(v?.peso_palavras, 1), peso_sentido: peso(v?.peso_sentido, 1), reordenar: escolhaOk(v?.reordenar), contexto: v?.contexto === true };
 }
+
+/** F1: quanto do resumo do documento acompanha cada trecho. */
+export const MAX_CONTEXTO = 600;
+/**
+ * Texto que vira vetor: título, resumo do documento (se o órgão ligou e a análise existe) e o trecho.
+ * ponytail: o contexto é o do documento inteiro, igual em todos os trechos; um contexto escrito por IA para cada
+ * trecho acha mais, mas custa uma chamada de texto por trecho.
+ */
+export function textoParaVetor(titulo: string, contexto: string, trecho: string): string {
+    const c = String(contexto || '').replace(/\s+/g, ' ').trim().slice(0, MAX_CONTEXTO);
+    return [titulo, c, trecho].filter(Boolean).join('\n');
+}
+/** Margem da estimativa sobre os caracteres do documento: sobreposição e título; com contexto, mais o resumo em cada trecho. */
+export const margemVetores = (contexto: boolean) => (contexto ? 1.3 : 1.15);
+/** F2: distância (cosseno) até a qual uma tese guardada é "parecida" com a nova. ponytail: corte fixo, igual para todo modelo. */
+export const LIMIAR_TESE_PARECIDA = 0.25;
 
 /** Modelo com que se vetoriza agora: o da troca, se houver; senão o ativo. */
 export const modeloParaVetorizar = (c: ConfigVetores): Escolha | null => c.alvo || c.ativo;

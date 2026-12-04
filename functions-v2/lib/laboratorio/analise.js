@@ -187,9 +187,11 @@ async function processarDoc(db, id) {
         else if (!texto || !plano.trim())
             passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
         else {
-            const v = await (0, vetores_1.vetorizarDoc)(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel });
+            // F1: com a opção ligada, o resumo do documento (classificação e ementa) acompanha cada trecho.
+            const contexto = cfgV.contexto ? (0, labAnalise_1.textoDaAnalise)(classificacao, ementa) : '';
+            const v = await (0, vetores_1.vetorizarDoc)(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel, contexto });
             custo += v.custo_brl;
-            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
+            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, contexto: !!contexto.trim(), em: new Date() };
             passos.vetores = Object.assign(Object.assign({ situacao: 'feito' }, vet), { trechos: v.trechos, em: new Date() });
         }
         if (soVetores)

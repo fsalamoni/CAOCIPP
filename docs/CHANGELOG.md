@@ -13,6 +13,11 @@ cada mudança está nas mensagens de commit (`git log`).
 - Fichas em lotes de 3, fontes de baixa semelhança resumidas e fontes no fim das instruções (cache do provedor).
   Ver `docs/ANALISE_PRELIMINAR.md`, seção 12.
 
+### 04/12/2026 — Laboratório, rodada 6: resumo do documento nos trechos e aviso de tese parecida
+- Busca por sentido: opção "Incluir o resumo do documento em cada trecho" (classificação e ementa acompanham cada
+  trecho antes do vetor). Desligada por padrão; ao ligar, refaz os vetores dos documentos analisados, com estimativa.
+- "Guardar tese" avisa quando já existe tese parecida que a pessoa vê e pede confirmação. LABORATORIO.md, 6.44 e 6.45.
+
 ### 03/12/2026 — Análise preliminar do assistente, etapa 9 (acabamento)
 - No órgão concedido, o Guia do Laboratório ganha a parte da análise preliminar (com atalho para a configuração) e a
   Central de Ajuda ganha o cartão dela; sem concessão, nada aparece.
