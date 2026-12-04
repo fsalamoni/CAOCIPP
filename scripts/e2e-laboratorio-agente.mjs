@@ -191,7 +191,7 @@ try {
     assert.equal(await topo.count(), 1);
 
     // Configuração: prévia e páginas escolhidas.
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=agente`);
     await page.getByRole('tab', { name: 'Agente na tela' }).click();
     await page.locator('#agente-cor').waitFor();
     assert.equal(await page.locator('#agente-cor').inputValue(), '#14532d');

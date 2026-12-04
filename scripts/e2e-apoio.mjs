@@ -156,9 +156,9 @@ try {
 
     // Órgão sem concessão: nenhuma aba, e o endereço direto cai na aba Módulo.
     await page.goto(`${SITE}/Organization?id=org2&tab=admin&secao=laboratorio&aba=analise`);
-    await page.getByRole('tab', { name: 'Módulo' }).waitFor();
+    await page.getByRole('heading', { name: 'Início', exact: true }).waitFor();
     assert.equal(await page.getByRole('tab', { name: 'Análise preliminar' }).count(), 0, 'org2 sem a aba');
-    assert.equal(await page.getByRole('tab', { name: 'Módulo' }).getAttribute('aria-selected'), 'true');
+    assert.match(page.url(), /aba=analise/, 'o endereço fica; a tela mostra Início');
 
     // Plataforma: cartão das funções reservadas, revogar e conceder pela tela.
     await page.goto(`${SITE}/Admin?secao=laboratorio`);

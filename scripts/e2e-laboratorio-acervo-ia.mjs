@@ -212,7 +212,7 @@ try {
     await page.keyboard.press('Escape');
 
     // 12) Configuração no Painel Administrativo.
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo_ia`);
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#ia-analise').waitFor();
     assert.equal(await page.locator('#ia-analise').getAttribute('data-valor'), 'openai::gpt-4o');

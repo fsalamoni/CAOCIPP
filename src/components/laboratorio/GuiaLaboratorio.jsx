@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useBranding } from '@/lib/BrandingContext';
 import { useApoio } from './apoioLazy';
+import { GRUPOS_CONFIG, grupoDaAba } from '@/lib/labConfigGrupos';
 
 // Guia do Laboratório: implantação, uso por papel e o que fazer quando algo não
 // funciona. Texto igual ao de docs/GUIA_LABORATORIO.md.
@@ -20,13 +21,13 @@ export const PASSOS_LABORATORIO = [
     ['pastas', 'Pastas da rede (opcional)', 'Para não enviar ao SIGO milhares de arquivos: escolha um computador pareado que tem acesso à pasta (de preferência um que fica ligado), informe o caminho e o conector desse computador extrai o texto ali mesmo e manda só o texto. Arquivo novo ou mudado entra; o que sai da pasta vai para a lixeira do acervo. Exige o Conector de PC ligado na aba Automação.'],
     ['assistente', 'Assistente', 'Nome, saudação, sugestões, tom e limites; modelos do orquestrador e do redator (obrigatórios) e, se quiser, do pesquisador e do crítico, com reservas; níveis de esforço com teto em reais. Opcional: reaproveitar a resposta de uma pergunta parecida (desligado por padrão; fontes conferidas de novo). Em "Economia e proteção": deixe ligado "Perguntar antes quando o pedido for ambíguo"; se o órgão trata dados pessoais, ligue a troca de CPF, CNPJ, e-mail e telefone por marcas; e liste termos fora do escopo para responder sem gastar IA.'],
     ['perso', 'Agentes e skills (opcional)', 'Instale um kit pronto do SIGO (Geral; Contratos e licitações; Parcerias e convênios; Improbidade e ANPC; Tutela coletiva; Investigação e provas), com agentes especialistas, skills de peças e pipelines, ou copie itens da biblioteca e ajuste. "Escrever com IA" propõe as instruções para você revisar. Skills entram e saem no padrão aberto SKILL.md.'],
-    ['avaliacao', 'Avaliação (recomendado)', 'Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros, ou use Otimizar automaticamente com um teto em reais; nada muda sem Aplicar.'],
-    ['qualidade', 'Qualidade (recomendado)', 'Ligue para que uma amostra pequena das respostas reais seja julgada toda noite. Veja a nota por semana e receba aviso quando cair. Comece com 5% e no máximo 10 por noite.'],
-    ['acoes', 'Ações do assistente (opcional)', 'Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático.'],
     ['memoria', 'Memória e retenção', 'O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas.'],
+    ['agente', 'Agente na tela (opcional)', 'Aparência do personagem, balão e em que páginas ele aparece.'],
+    ['acoes', 'Ações do assistente (opcional)', 'Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático.'],
     ['conectores', 'Conectores (opcional)', 'Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura.'],
     ['automacao', 'Automação (opcional)', 'Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes.'],
-    ['agente', 'Agente na tela (opcional)', 'Aparência do personagem, balão e em que páginas ele aparece.'],
+    ['avaliacao', 'Avaliação (recomendado)', 'Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros, ou use Otimizar automaticamente com um teto em reais; nada muda sem Aplicar.'],
+    ['qualidade', 'Qualidade (recomendado)', 'Ligue para que uma amostra pequena das respostas reais seja julgada toda noite. Veja a nota por semana e receba aviso quando cair. Comece com 5% e no máximo 10 por noite.'],
     ['governanca', 'Governança (recomendado)', 'Política de uso que cada pessoa aceita antes da primeira pergunta (a versão sobe quando o texto muda), ficha do assistente para transparência e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou todo dia 1º. A matriz de conformidade (OWASP para IA e LGPD) mostra o que já atende e o que fazer.'],
     ['', 'Atribuições', 'Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver.'],
 ];
@@ -126,6 +127,7 @@ export default function GuiaLaboratorio({ orgId, onIr, className = '', variante 
                                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100" aria-hidden>{i + 1}</span>
                                         <div className="min-w-0 flex-1">
                                             <div className="font-medium text-slate-900 dark:text-white">{titulo}</div>
+                                            {aba && <div className="text-xs text-slate-500 dark:text-slate-400">{grupoDaAba(GRUPOS_CONFIG, aba)?.titulo}</div>}
                                             <p>{texto}</p>
                                         </div>
                                         {onIr && aba && <Button type="button" variant="ghost" size="sm" onClick={() => ir(aba)} aria-label={`Abrir a aba ${titulo}`}>Abrir</Button>}

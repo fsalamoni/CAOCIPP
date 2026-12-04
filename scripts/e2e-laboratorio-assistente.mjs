@@ -460,7 +460,7 @@ try {
     await foto(page, 'fonte-aberta');
     await page.keyboard.press('Escape');
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
     await page.getByRole('tab', { name: 'Assistente', exact: true }).click();
     await page.locator('#asst-nome').waitFor();
     assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
@@ -488,7 +488,7 @@ try {
     await page.locator('#asst-cache-semantico').click();
     assert.equal(await page.locator('#asst-replanejar').getAttribute('data-state'), 'unchecked', 'G2: desligado por padrão');
     // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
-    await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
+    await page.getByRole('button', { name: /^Qualidade e governança/ }).click();
     await page.locator('#aval-pergunta-1').waitFor();
     assert.match(await page.locator('#aval-pergunta-1').inputValue(), /napoleão/);
     await page.getByText('parecer-transporte', { exact: false }).first().waitFor();

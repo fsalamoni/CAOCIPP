@@ -169,7 +169,7 @@ function Residencia({ atual, ocupado, salvar }) {
                 e usa a reserva; sem reserva que atenda, a tarefa para com o aviso. Vale também para a leitura, a análise e os vetores do acervo.
             </p>
             <div className="flex flex-wrap items-end gap-2">
-                <select id="lab-residencia" aria-labelledby="lab-residencia-tit" className="rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={v} onChange={(e) => setV(e.target.value)}>
+                <select id="lab-residencia" aria-labelledby="lab-residencia-tit" className="w-full min-w-0 max-w-full sm:w-auto rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white" value={v} onChange={(e) => setV(e.target.value)}>
                     {RESIDENCIAS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
                 </select>
                 <Button size="sm" disabled={v === atual || !!ocupado} onClick={() => salvar(v)}><Girando on={ocupado === 'residencia'} />Salvar regra</Button>

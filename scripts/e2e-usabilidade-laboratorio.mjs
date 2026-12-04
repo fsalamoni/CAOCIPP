@@ -75,8 +75,10 @@ const TELAS = {
         ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
         ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
         ['lab-implantacao', '/Organization?id=org1&tab=laboratorio', 'Implantação'],
-        ...['Módulo', 'Acervo', 'IA do acervo', 'Fontes internas', 'Assistente', 'Agentes e skills', 'Ações do assistente', 'Memória e retenção', 'Conectores', 'Automação', 'Agente na tela', 'Provedores e chaves', 'Modelos', 'Orçamento', 'Uso']
-            .map((aba) => [`config-${aba}`, '/Organization?id=org1&tab=admin&secao=laboratorio', aba]),
+        // Configuração em grupos (docs/LABORATORIO.md 6.64): cada aba abre pelo endereço.
+        ...['modulo', 'provedores', 'modelos', 'orcamento', 'uso', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
+            'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
+            .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),
         ['config-guia', '/Organization?id=org1&tab=admin&secao=laboratorio', { botao: 'Guia do Laboratório' }],
         ['plataforma', '/Admin?secao=laboratorio', null],
     ],
@@ -149,6 +151,12 @@ try {
                     assert.match(page.url(), /aba=orcamento/);
                     await page.reload();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor({ timeout: 20_000 });
+                    // Busca pelo que a configuração faz e volta ao grupo na aba em que estava.
+                    await page.getByLabel('Procurar uma configuração do Laboratório').fill('cpf');
+                    await page.keyboard.press('Enter');
+                    await page.waitForURL(/aba=assistente/);
+                    await page.getByRole('button', { name: /^IA e custos/ }).click();
+                    await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
                 } else if (aba?.botao) {
                     // Quem não configura lê o guia sem os botões "Abrir".
                     assert.equal(await page.getByRole('button', { name: /^Abrir a aba/ }).count(), 0);

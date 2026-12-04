@@ -183,7 +183,7 @@ try {
 
     // Quem configura: aba Governança com política, rotina ligada e relatórios.
     const p2 = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(p2, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(p2, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=governanca');
     await p2.getByRole('tab', { name: 'Governança', exact: true }).click();
     await p2.locator('#gov-politica').waitFor();
     assert.match(await p2.locator('#gov-politica').inputValue(), /A decisão é sua/);
@@ -202,7 +202,7 @@ try {
     await foto(p2, 'aba');
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p3, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(p3, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=governanca');
     await p3.getByRole('tab', { name: 'Governança', exact: true }).click();
     await p3.locator('#gov-politica').waitFor();
     await p3.screenshot({ path: `${SHOTS}/laboratorio-governanca-celular-escuro.png`, fullPage: true });

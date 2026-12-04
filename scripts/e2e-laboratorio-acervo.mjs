@@ -277,7 +277,7 @@ try {
     await p2.screenshot({ path: `${SHOTS}/laboratorio-acervo-leitor-escuro.png`, fullPage: true });
 
     // 15) Configuração do acervo no Painel Administrativo.
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo`);
     await page.getByRole('tab', { name: 'Acervo', exact: true }).click();
     await page.locator('#acervo-max-mb').waitFor();
     assert.equal(await page.locator('#acervo-max-mb').inputValue(), '10');

@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Configuração do Laboratório em grupos
+- As 19 abas da configuração do Laboratório viraram 6 grupos (Início, IA e custos, Acervo, Assistente, Ações e
+  integrações, Qualidade e governança), com situação em cada cartão, situação da implantação em Início, liga/desliga
+  da parte no próprio grupo, botão *Ligar* na aba que pede parte desligada e busca de configuração. Links antigos
+  (`?aba=`) continuam valendo.
+
 ### 04/12/2026 — Botão fixo para chamar o assistente
 - A barra do topo ganhou o botão do assistente (ícone do robô; no PC com o nome) em toda página onde o personagem
   aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde

@@ -132,7 +132,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=qualidade');
     await page.getByRole('tab', { name: 'Qualidade', exact: true }).click();
     await page.locator('#qual-semanas').waitFor();
     assert.equal(await page.locator('#qual-ligada').getAttribute('data-state'), 'checked');
@@ -148,7 +148,7 @@ try {
     await page.getByText(/resposta\(s\) julgada\(s\)/).waitFor();
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p3, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(p3, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=qualidade');
     await p3.getByRole('tab', { name: 'Qualidade', exact: true }).click();
     await p3.locator('#qual-semanas').waitFor();
     await p3.screenshot({ path: `${SHOTS}/laboratorio-qualidade-celular-escuro.png`, fullPage: true });

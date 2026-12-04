@@ -107,10 +107,12 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma, e a lista de implantação (o que está feito e
   o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
-- **Painel Administrativo › Laboratório**, em abas na ordem da implantação (Módulo, Provedores e chaves, Modelos,
-  Orçamento, Acervo, IA do acervo, Fontes internas, Assistente, Agentes e skills, Ações do assistente, Memória e
-  retenção, Conectores, Automação, Agente na tela, Uso; `ABAS_CONFIG` em `ConfigLaboratorio.jsx`). A aba aberta fica no
-  endereço (`&aba=`), e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
+- **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.64): Início (Módulo e situação da
+  implantação); IA e custos (Provedores e chaves, Modelos, Orçamento, Uso); Acervo (Acervo, IA do acervo, Fontes
+  internas, Pastas da rede); Assistente (Assistente, Agentes e skills, Memória e retenção, Agente na tela); Ações e
+  integrações (Ações do assistente, Conectores, Automação); Qualidade e governança (Avaliação, Qualidade, Governança,
+  Análise preliminar no órgão concedido). `GRUPOS_CONFIG` em `src/lib/labConfigGrupos.js`. A aba aberta fica no
+  endereço (`&aba=`), há busca de configuração no alto, e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
@@ -2242,6 +2244,37 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   do pedido ainda usa o preço da variante de lote (fica abaixo do real). Só o sufixo `:batch` é reconhecido.
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (o provedor simulado recusa `:batch` com 404, como o real; a
   análise conclui, o uso registra `modelo_chamado` e o preço direto).
+
+### 6.64 Configuração em grupos (Painel Administrativo › Laboratório)
+
+- **Pedido do Flavio (04/12/2026):** as 19 abas da configuração ficavam numa fileira só, e para ligar uma parte e
+  ajustar o que ela pede era preciso ir de aba em aba. Agora as abas conexas ficam em **6 grupos**, escolhidos por
+  cartões no alto (ícone, nome, abas que contém e situação):
+  - *Início*: Módulo (ligar com o termo, partes, quem usa) e a **Situação da implantação** (ligar o módulo,
+    provedor e chave, modelos marcados, orçamento do mês; Acervo e Assistente como opcionais), com barra de progresso
+    e *Configurar*/*Ajustar* em cada passo.
+  - *IA e custos*: Provedores e chaves, Modelos, Orçamento, Uso. A situação do cartão diz quantos passos essenciais
+    faltam ou *Pronto*.
+  - *Acervo* (nome do acervo na plataforma): Acervo, IA do acervo, Fontes internas, Pastas da rede.
+  - *Assistente*: Assistente, Agentes e skills, Memória e retenção, Agente na tela.
+  - *Ações e integrações*: Ações do assistente, Conectores, Automação.
+  - *Qualidade e governança*: Avaliação, Qualidade, Governança e, no órgão concedido, Análise preliminar.
+- **Ligar no lugar:** os grupos Acervo e Assistente têm o liga/desliga da parte no cabeçalho. Uma aba que pede parte
+  desligada mostra o motivo e o botão *Ligar …* ali mesmo (o Agente na tela pede o Assistente antes; com o módulo
+  desligado, o botão leva a Início, porque ligar o módulo exige o termo). Usa a mesma ação `submodulos` do servidor,
+  que confere de novo a atribuição.
+- **Procurar configuração:** a caixa no alto acha a aba pelo nome ou pelo que ela faz (texto do Guia), sem acento;
+  Enter abre o primeiro resultado (ex.: "cpf" abre Assistente; "lixeira" abre Acervo).
+- **Cada aba** mostra, acima do conteúdo, o texto do Guia sobre o que se configura nela. Voltar a um grupo reabre a
+  aba em que se estava.
+- **Endereço:** a aba segue em `&aba=` com os mesmos ids de antes (links do Guia, da Análise preliminar e da página
+  do Laboratório continuam valendo); id desconhecido abre Início.
+- **Código:** grupos, requisito de cada aba, busca e passos da implantação em `src/lib/labConfigGrupos.js`
+  (teste `labConfigGrupos.test.js`); tela em `ConfigLaboratorio.jsx`. O Guia lista os passos na ordem dos grupos e
+  diz o grupo de cada um. Sem mudança no servidor nem no banco.
+- **Limites:** a situação da implantação não confere os modelos do orquestrador e do redator (isso continua no aviso
+  do assistente); o passeio `e2e-usabilidade-laboratorio.mjs` abre cada aba pelo endereço e confere busca e volta ao
+  grupo.
 
 ## 7. Piloto
 

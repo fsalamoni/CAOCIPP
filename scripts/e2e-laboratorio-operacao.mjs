@@ -212,7 +212,7 @@ try {
     await page.keyboard.press('Escape');
 
     // Configuração: retenção.
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=memoria`);
     await page.getByRole('tab', { name: 'Memória e retenção' }).click();
     await page.locator('#retencao-dias').waitFor();
     assert.equal(await page.locator('#retencao-dias').inputValue(), '90');

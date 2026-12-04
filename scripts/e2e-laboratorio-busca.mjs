@@ -197,7 +197,7 @@ try {
     await page.getByText('Por relevância: palavras e sentido', { exact: false }).waitFor();
     await foto(page, 'resultado');
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo_ia`);
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#busca-modelo').waitFor();
     assert.equal(await page.locator('#busca-modelo').getAttribute('data-valor'), 'openai::text-embedding-3-large');
