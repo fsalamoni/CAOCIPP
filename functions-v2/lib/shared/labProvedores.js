@@ -12,7 +12,7 @@
  * Preços em US$ por milhão de tokens.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.diaDe = exports.mesDe = exports.modeloDoCadastro = exports.custoBrl = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.residenciaDe = exports.NOME_RESIDENCIA = exports.RESIDENCIAS = exports.servidorDoOrgao = exports.NOME_PAIS = exports.TRATAMENTO = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = exports.RECURSOS = void 0;
+exports.diaDe = exports.mesDe = exports.modeloDoCadastro = exports.idDireto = exports.soLote = exports.custoBrl = exports.custoUsd = exports.fatoresCache = exports.finalDaChave = exports.DONO_PLATAFORMA = exports.CAPACIDADES = exports.residenciaDe = exports.NOME_RESIDENCIA = exports.RESIDENCIAS = exports.servidorDoOrgao = exports.NOME_PAIS = exports.TRATAMENTO = exports.ORDEM_PROVEDORES = exports.PROVEDORES = exports.Invalido = exports.RECURSOS = void 0;
 exports.noBrasil = noBrasil;
 exports.recusaResidencia = recusaResidencia;
 exports.limparChave = limparChave;
@@ -580,6 +580,14 @@ exports.custoUsd = custoUsd;
 const custoBrl = (m, tokensEntrada, tokensSaida, cotacao, cache = {}) => (0, exports.custoUsd)(m, tokensEntrada, tokensSaida, cache) * (m.moeda === 'BRL' ? 1 : cotacao);
 exports.custoBrl = custoBrl;
 /** B3: o modelo do cadastro (com `pais`), se existir; o catálogo do órgão não declara país. */
+/**
+ * 6.63: variante "só em lote" de um modelo (id terminado em ":batch", como nos agregadores): o provedor recusa a
+ * chamada direta (404). Na chamada direta o SIGO usa o mesmo modelo sem o sufixo.
+ */
+const soLote = (id) => /:batch$/i.test(String(id || ''));
+exports.soLote = soLote;
+const idDireto = (id) => String(id || '').replace(/:batch$/i, '');
+exports.idDireto = idDireto;
 const modeloDoCadastro = (prov, id) => { var _a; return (_a = exports.PROVEDORES[prov]) === null || _a === void 0 ? void 0 : _a.modelos.find((m) => m.id === id); };
 exports.modeloDoCadastro = modeloDoCadastro;
 const partesSP = (d) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
