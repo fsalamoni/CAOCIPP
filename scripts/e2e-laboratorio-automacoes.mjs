@@ -374,7 +374,7 @@ try {
     assert.ok(await cel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem lateral no celular');
 
     const adm = await browser.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(adm, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(adm, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=automacao');
     await adm.getByRole('tab', { name: 'Automação', exact: true }).click();
     await adm.getByRole('heading', { name: 'Ações automáticas' }).waitFor();
     await adm.getByText('PC da sala').waitFor();

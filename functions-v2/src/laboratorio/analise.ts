@@ -428,7 +428,7 @@ export async function enfileirar(db: admin.firestore.Firestore, ids: string[], q
 export const ORIGENS_TAREFA = { envio: 'Análise dos envios', fonte: 'Fontes internas', pasta: 'Pastas da rede', vetores: 'Busca por sentido' } as const;
 
 /**
- * 6.66: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
+ * 6.67: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
  * (horário de Brasília): novos documentos no mesmo dia somam no total da mesma tarefa, em vez de abrir uma por envio.
  * Sem pessoa (regra antiga sem autor), só enfileira.
  */

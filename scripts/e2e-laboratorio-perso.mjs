@@ -300,7 +300,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=perso');
     await page.getByRole('tab', { name: 'Agentes e skills' }).click();
     await page.getByRole('tab', { name: /^Agentes \(/ }).waitFor();
     await page.getByText('Analista de Contratos', { exact: true }).first().waitFor();
@@ -359,7 +359,7 @@ try {
     await foto(page, 'perfil-quem');
     await page.keyboard.press('Escape');
     // C4: aba Avaliação — rota esperada marcada no caso e "Rota seguida" na rodada.
-    await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
+    await page.getByRole('button', { name: /^Qualidade e governança/ }).click();
     await page.locator('[data-rota="analista"][aria-pressed="true"]').waitFor();
     assert.equal(await page.locator('[data-rota][aria-pressed="true"]').count(), 2, 'analista e resumo marcados');
     assert.equal((await page.locator('[data-rota-media]').first().textContent()).trim(), '67%');

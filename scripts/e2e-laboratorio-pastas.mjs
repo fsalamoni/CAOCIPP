@@ -613,7 +613,7 @@ await pa('organizar_regras', { id: R, regras: {} });
         // 6.61: barra de tarefas da IA, por cima de qualquer página; abre, mostra o andamento e minimiza.
         await page.keyboard.press('Escape');
         await page.locator('#barra-tarefas-botao').waitFor();
-        assert.match(await page.locator('#barra-tarefas-botao').innerText(), /IA: 1 tarefa\(s\)/, '6.66: a leitura da pasta também é tarefa (os do lote do provedor ainda esperam)');
+        assert.match(await page.locator('#barra-tarefas-botao').innerText(), /IA: 1 tarefa\(s\)/, '6.67: a leitura da pasta também é tarefa (os do lote do provedor ainda esperam)');
         await page.locator('#barra-tarefas-botao').click();
         await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).waitFor();
         assert.match(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).innerText(), /100%/);

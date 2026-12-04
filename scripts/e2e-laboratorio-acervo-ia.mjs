@@ -86,7 +86,7 @@ const idImagem = r.criados[0].id;
 assert.equal(r.na_fila, 1);
 let f = await ac('processar_fila');
 assert.equal(f.restantes, 0);
-// 6.66: a análise automática do envio entra na barra de tarefas de quem enviou (uma tarefa por dia, que soma os envios).
+// 6.67: a análise automática do envio entra na barra de tarefas de quem enviou (uma tarefa por dia, que soma os envios).
 {
     const ts = (await db.collection('labTarefas').where('origem', '==', 'envio').get()).docs;
     assert.equal(ts.length, 1);
@@ -220,7 +220,7 @@ try {
     await page.keyboard.press('Escape');
 
     // 12) Configuração no Painel Administrativo.
-    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo_ia`);
     await page.getByRole('tab', { name: 'IA do acervo' }).click();
     await page.locator('#ia-analise').waitFor();
     assert.equal(await page.locator('#ia-analise').getAttribute('data-valor'), 'openai::gpt-4o');

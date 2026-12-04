@@ -139,7 +139,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(page, '/Organization?id=org1&tab=admin&secao=laboratorio&aba=provedores');
 
     // 6) Provedores e chaves: configurados, da plataforma e não configurados; ciência no diálogo.
     await page.getByRole('tab', { name: 'Provedores e chaves' }).click();

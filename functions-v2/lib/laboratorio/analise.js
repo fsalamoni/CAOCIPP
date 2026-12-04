@@ -486,7 +486,7 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
 /** Origens que abrem tarefa sozinhas (sem pedido na tela), e o nome que a barra mostra. */
 exports.ORIGENS_TAREFA = { envio: 'Análise dos envios', fonte: 'Fontes internas', pasta: 'Pastas da rede', vetores: 'Busca por sentido' };
 /**
- * 6.66: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
+ * 6.67: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
  * (horário de Brasília): novos documentos no mesmo dia somam no total da mesma tarefa, em vez de abrir uma por envio.
  * Sem pessoa (regra antiga sem autor), só enfileira.
  */

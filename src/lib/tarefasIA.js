@@ -44,7 +44,7 @@ export function duracao(msTotal) {
 
 /**
  * Tarefas para mostrar: as que faltam e as terminadas nos últimos 2 dias, mais novas primeiro.
- * 6.66: a automática (envio, pasta, fonte: tem `origem`) que ficou 2 dias sem movimento também sai da barra.
+ * 6.67: a automática (envio, pasta, fonte: tem `origem`) que ficou 2 dias sem movimento também sai da barra.
  */
 export function visiveis(tarefas, agora = Date.now()) {
     return (tarefas || [])
