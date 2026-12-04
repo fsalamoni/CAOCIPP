@@ -835,6 +835,10 @@ experiência em vez de falhar visivelmente.
   real da origem e do destino), nunca sobrescreve (nome ocupado ganha " (2)") e não apaga nada. Só o computador da
   pasta recebe e conclui o movimento (`acervo_movido` confere computador e órgão). `labPastaMovimentos` negada ao
   navegador; pedido e desfazer auditados (`LABORATORIO_PASTA_ORGANIZADA`, `LABORATORIO_PASTA_ORGANIZACAO_DESFEITA`).
+- **Descarte no Organizar (6.57):** "descartar" nunca apaga: o servidor calcula o destino
+  (`_Descartados SIGO/<caminho de antes>`; recusa destino manual ali) e o conector só move dentro da pasta autorizada e
+  não lê essa subpasta. O item vai para a lixeira do acervo e `restaurar` é recusado (só Desfazer traz de volta). As
+  regras guardadas (`organizar_regras`) são saneadas no servidor e só quem tem `configure_laboratorio` grava.
 - **Engenheiro de prompts (6.53):** as evidências que vão ao modelo são só números agregados por item
   (`labPersoUso`, negada ao navegador) e casos de teste do próprio conjunto de avaliação; nenhum texto de conversa de
   ninguém. Só quem configura pede; a proposta não é salva sozinha; cada pedido é auditado.

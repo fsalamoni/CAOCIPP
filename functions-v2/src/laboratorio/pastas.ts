@@ -9,8 +9,8 @@ import { lerCota } from '../shared/cotas';
 import { categoria, mimeDoNome, paraTexto } from '../shared/labAcervo';
 import { modeloParaVetorizar } from '../shared/labTrechos';
 import {
-    ENTRADA, InvalidoPasta, LIMITES_PASTA, ORGANIZAR, ORIGINAL_HORAS, nomeDeEntrada, ORIGINAL_MAX_BYTES, RegraPasta, caminhoCompleto, destinoAceito, idPasta, origemLimpa, propostaOrganizada,
-    regraPastaLimpa, relLimpo, semRepetir, subpastaDe, textoRecebido, tituloDoArquivo,
+    DESCARTE, ENTRADA, InvalidoPasta, LIMITES_PASTA, ORGANIZAR, ORIGINAL_HORAS, nomeDeEntrada, ORIGINAL_MAX_BYTES, RegraPasta, caminhoCompleto, destinoAceito, idPasta, origemLimpa, propostaOrganizada,
+    emDescarte, regraPastaLimpa, regrasOrganizar, relLimpo, semRepetir, subpastaDe, textoRecebido, tituloDoArquivo,
 } from '../shared/labPastas';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
 import { gravarOriginal, lerOriginal } from '../secretaria/arquivos';
@@ -21,6 +21,10 @@ import { enfileirar } from './analise';
 import { apagarItem } from './fontes';
 import { COL_DISP, motivoAgirParado } from './automacoes';
 import { LIMITES_DRIVE } from '../shared/labDrive';
+
+/** Cópia do item sem as marcas da lixeira (o set do item novo não aceita FieldValue.delete). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const semExclusao = ({ excluido_em, excluido_por, ...resto }: Record<string, any>) => resto;
 
 /**
  * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). A regra (labPastas)
@@ -125,6 +129,8 @@ async function gravarUm(c: Ctx, it: Dados, extraPasta: Dados) {
     const { db, orgId, regraId, r } = c;
     {
         const rel = relLimpo(it?.rel);
+        // 6.57: a subpasta de descartados não volta ao acervo (conector antigo ainda a lê).
+        if (rel && emDescarte(rel)) { c.gravados.push(rel); return; }
         if (!rel) { c.recusados.push({ rel: String(it?.rel ?? '').slice(0, 200), erro: 'Caminho ou tipo de arquivo não aceito pelo acervo.' }); return; }
         const ass = String(it.ass ?? '').slice(0, 80);
         const id = idPasta(regraId, rel);
@@ -469,32 +475,58 @@ async function apagarEntradasVencidas(db: Db) {
 export const COL_MOV = 'labPastaMovimentos';
 
 /** Proposta para os arquivos da pasta (ou de uma subpasta dela). Nada muda até aplicar. */
-export async function proporOrganizacao(db: Db, regraId: string, origemBruta: unknown) {
+export async function proporOrganizacao(db: Db, regraId: string, origemBruta: unknown, r: Dados = {}) {
     const origem = origemLimpa(origemBruta);
     const pendentes = new Set((await db.collection(COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
-    const itens: Array<{ doc_id: string; de: string; para: string; situacao: string; tipo: string | null; assunto: string }> = [];
+    const itens: Dados[] = [];
+    // 6.57: provável duplicado = mesmo texto (tamanho do texto + começo) ou, sem texto, mesmo nome e tamanho; vale a
+    // pasta toda, então o arquivo novo que repete um já organizado fora da origem é o duplicado, não o antigo.
+    const primeiro = new Map<string, { rel: string; fora: boolean }>();
+    const chaves = new Map<string, string>();
     let cursor: string | null = null; let lidos = 0;
-    while (lidos < ORGANIZAR.max_itens) {
+    for (let vistos = 0; vistos < ORGANIZAR.max_itens * 10;) {
         let q = db.collection(COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(FieldPath.documentId()).limit(500);
         if (cursor) q = q.startAfter(cursor);
-        const pg = await q.select('pasta.rel', 'classificacao', 'ementa', 'excluido').get();
+        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento').get();
+        vistos += pg.size;
         for (const x of pg.docs) {
             const d = x.data();
             const de = String(d.pasta?.rel || '');
-            if (d.excluido || !de || (origem && !de.startsWith(`${origem}/`))) continue;
+            if (d.excluido || !de || emDescarte(de)) continue;
+            const nome = de.split('/').at(-1)!.toLowerCase();
+            const chave = d.caracteres > 0 ? `t:${d.caracteres}:${createHash('sha1').update(String(d.inicio || '')).digest('hex')}` : `n:${nome}:${Number(d.arquivo?.tamanho) || 0}`;
+            const fora = !!origem && !de.startsWith(`${origem}/`);
+            const ja = primeiro.get(chave);
+            if (!ja || (fora && !ja.fora) || (fora === ja.fora && de.localeCompare(ja.rel) < 0)) primeiro.set(chave, { rel: de, fora });
+            if (fora || lidos >= ORGANIZAR.max_itens) continue;
             lidos++;
+            chaves.set(x.id, chave);
             const para = propostaOrganizada(de, d.classificacao, d.ementa);
             const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
-            itens.push({ doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao, tipo: d.classificacao?.tipo || null, assunto: String(d.ementa?.assunto || '').slice(0, 200) });
+            const c = d.classificacao || {};
+            itens.push({
+                doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao,
+                tipo: c.tipo || d.ementa?.tipo_documento || null, area: c.area || null, tema: c.assunto || null,
+                assunto: String(d.ementa?.assunto || '').slice(0, 200),
+                data: /^\d{4}-\d{2}-\d{2}$/.test(String(d.ementa?.data || '')) ? String(d.ementa.data) : d.data_documento || null,
+                tamanho: Number(d.arquivo?.tamanho) || 0, sem_texto: !!d.sem_texto,
+            });
         }
         cursor = pg.size === 500 ? pg.docs.at(-1)!.id : null;
         if (!cursor) break;
+    }
+    for (const it of itens) {
+        const p = primeiro.get(chaves.get(it.doc_id)!);
+        it.duplicado_de = p && p.rel !== it.de ? p.rel : null;
     }
     const prontos = itens.filter((x) => x.situacao === 'pronto');
     semRepetir(prontos.map((x) => x.para)).forEach((p, i) => { prontos[i].para = p; });
     itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
     const conta = (s: string) => itens.filter((x) => x.situacao === s).length;
-    return { origem, itens, limitado: lidos >= ORGANIZAR.max_itens, resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') } };
+    return {
+        origem, itens, limitado: lidos >= ORGANIZAR.max_itens, descarte: DESCARTE, regras: regrasOrganizar(r.organizar),
+        resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') },
+    };
 }
 
 /** Agenda os movimentos revisados para o computador da pasta. */
@@ -503,7 +535,7 @@ export async function aplicarOrganizacao(db: Db, regraId: string, r: Dados, iten
     if (!disp?.ativo) throw new InvalidoPasta('O computador desta pasta foi revogado: escolha outro na pasta.');
     const lista = (Array.isArray(itensBrutos) ? itensBrutos : []).slice(0, ORGANIZAR.max_aplicar)
         .filter((x: any) => /^[A-Za-z0-9_-]{1,100}$/.test(String(x?.doc_id || '')));
-    if (!lista.length) throw new InvalidoPasta('Marque ao menos um arquivo para organizar.');
+    if (!lista.length) throw new InvalidoPasta('Marque ao menos um arquivo para organizar ou descartar.');
     const pendentes = new Set((await db.collection(COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
     const docs = await db.getAll(...lista.map((x: any) => db.collection(COL_DOCS).doc(String(x.doc_id))));
     const lote = db.collection(COL_MOV).doc().id;
@@ -514,8 +546,12 @@ export async function aplicarOrganizacao(db: Db, regraId: string, r: Dados, iten
     docs.forEach((s, i) => {
         const d = s.data();
         const de = String(d?.pasta?.rel || '');
-        const para = destinoAceito(de, (lista[i] as any).para);
-        const motivo = !d || d.pasta?.regra_id !== regraId || d.excluido ? 'o arquivo não está mais nesta pasta'
+        // 6.57: descartar = mover para a subpasta de descartados (o servidor monta o destino); desfazer traz de volta.
+        const descartar = (lista[i] as any).acao === 'descartar';
+        const para = descartar ? (emDescarte(de) ? '' : relLimpo(`${DESCARTE}/${de}`)) : destinoAceito(de, (lista[i] as any).para);
+        const volta = !!desfaz && emDescarte(de);
+        const motivo = !d || d.pasta?.regra_id !== regraId || (d.excluido && !volta) ? 'o arquivo não está mais nesta pasta'
+            : !descartar && emDescarte(para) && !volta ? 'para descartar, escolha a ação Descartar'
             : pendentes.has(s.id) ? 'já há um movimento pendente para ele'
                 : !para ? 'destino inválido (use Pasta/nome com a mesma extensão)'
                     : para === de ? 'o destino é o lugar atual' : usados.has(para.toLowerCase()) ? 'destino repetido nesta lista' : '';
@@ -523,7 +559,7 @@ export async function aplicarOrganizacao(db: Db, regraId: string, r: Dados, iten
         usados.add(para.toLowerCase());
         batch.set(db.collection(COL_MOV).doc(), {
             organization_id: r.organization_id, regra_id: regraId, dispositivo_id: String(r.dispositivo_id), doc_id: s.id, de, para, lote,
-            situacao: 'pendente', por: quem.nome, por_uid: quem.uid, em: Date.now(), ...(desfaz ? { desfaz } : {}),
+            situacao: 'pendente', por: quem.nome, por_uid: quem.uid, em: Date.now(), ...(desfaz ? { desfaz } : {}), ...(descartar ? { descarte: true } : {}),
         });
         agendados++;
     });
@@ -603,12 +639,16 @@ export async function fimMovimento(db: Db, dispId: string, orgId: string, p: Dad
         const textoNovo = `laboratorio/${orgId}/acervo/${novoId}/pasta/texto.json.gz`;
         if (d.arquivo?.texto_path) await bucket().file(String(d.arquivo.texto_path)).copy(bucket().file(textoNovo));
         await novo.set({
-            ...d,
+            ...semExclusao(d),
             titulo: d.titulo === tituloDoArquivo(String(d.pasta?.rel || '')) ? tituloDoArquivo(rel) : d.titulo,
             arquivo: { ...d.arquivo, nome: rel.split('/').at(-1)!.slice(0, 200), texto_path: d.arquivo?.texto_path ? textoNovo : null },
             pasta: { ...d.pasta, rel, caminho: caminhoCompleto(String(r.caminho || ''), rel) },
             ...(await daRegra(db, orgId, r, rel, new Map())),
             atualizado_em: FieldValue.serverTimestamp(),
+            // 6.57: descartado vai para a lixeira do acervo; o que volta do descarte (Desfazer) sai dela.
+            ...(emDescarte(rel)
+                ? { excluido: true, excluido_em: FieldValue.serverTimestamp(), excluido_por: `Organizar com IA: descartado por ${m.por}` }
+                : { excluido: false }),
         });
         // Os trechos (vetores) seguem o item: só muda o id do documento.
         for (;;) {
@@ -778,7 +818,13 @@ export const laboratorioPastas = onCall<Dados>({ region: REGION, timeoutSeconds:
             const s = await lerRegra();
             const r = s.data()!;
             if ((r.origem || 'rede') !== 'rede') throw new InvalidoPasta('Pastas do Google Drive são só leitura para o SIGO: organize no próprio Drive.');
-            if (p.action === 'organizar_propor') return await proporOrganizacao(db, s.id, p.origem);
+            if (p.action === 'organizar_propor') return await proporOrganizacao(db, s.id, p.origem, r);
+            // 6.57: filtros, prioridade e descarte guardados na pasta para a próxima vez.
+            if (p.action === 'organizar_regras') {
+                const organizar = regrasOrganizar(p.regras);
+                await s.ref.update({ organizar });
+                return { regras: organizar };
+            }
             if (p.action === 'organizar_lotes') return { lotes: await lotesOrganizacao(db, s.id) };
             if (!r.ativa) throw new InvalidoPasta('Ligue a pasta antes de organizar.');
             if (p.action === 'organizar_aplicar') {

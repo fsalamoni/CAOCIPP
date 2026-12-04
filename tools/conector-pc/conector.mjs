@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.6.0';
+const VERSAO = '1.7.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -29,7 +29,9 @@ const MAX_SAIDA = 45_000;
 
 // Caminhos e arquivos que o conector nunca toca, mesmo dentro de uma pasta autorizada.
 const PROIBIDOS = [/^\/(etc|bin|sbin|usr|boot|dev|proc|sys|var|root)(\/|$)/i, /^[a-z]:\\(windows|program files|program files \(x86\)|programdata)(\\|$)/i];
-const PARTES_PROIBIDAS = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.git', '.sigo-conector', 'appdata']);
+/** Organizar com IA (6.57): subpasta da raiz para onde vão os descartados; o acervo não a lê. */
+const DESCARTE = '_Descartados SIGO';
+const PARTES_PROIBIDAS =new Set(['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.git', '.sigo-conector', 'appdata']);
 const SENSIVEIS = [/^\.env(\..*)?$/i, /\.(pem|key|p12|pfx|kdbx|keystore|jks|ovpn)$/i, /^id_(rsa|dsa|ecdsa|ed25519)/i, /^(credentials|secrets?)(\..*)?$/i, /^\.(npmrc|netrc|pgpass)$/i];
 
 const log = (...m) => console.log(new Date().toLocaleString('pt-BR'), ...m);
@@ -200,7 +202,7 @@ async function varrer(raiz) {
         for (const d of itens) {
             if (IGNORAR.test(d.name) || d.isSymbolicLink()) continue;
             const r = rel ? `${rel}/${d.name}` : d.name;
-            if (d.isDirectory()) { if (!PARTES_PROIBIDAS.has(d.name.toLowerCase())) pilha.push(r); continue; }
+            if (d.isDirectory()) { if (!PARTES_PROIBIDAS.has(d.name.toLowerCase()) && r !== DESCARTE) pilha.push(r); continue; }
             if (!d.isFile() || !mimeDoNome(d.name) || SENSIVEIS.some((x) => x.test(d.name))) continue;
             const st = await fs.stat(path.join(raiz, r)).catch(() => null);
             if (st) achados.set(r, { ass: `${st.size}:${Math.floor(st.mtimeMs)}`, tamanho: st.size, modificado: Math.floor(st.mtimeMs) });
@@ -345,7 +347,8 @@ async function moverOrganizados(cfg) {
             }
             if (!caches.has(m.pasta)) caches.set(m.pasta, await fs.readFile(arqAcervo(m.pasta), 'utf8').then(JSON.parse).catch(() => null));
             const cache = caches.get(m.pasta);
-            if (cache?.itens?.[m.de] !== undefined) { cache.itens[res.rel] = cache.itens[m.de]; delete cache.itens[m.de]; }
+            // Descartado (6.57): sai da lista local, porque a subpasta de descartados não é lida.
+            if (cache?.itens?.[m.de] !== undefined) { if (!res.rel.startsWith(`${DESCARTE}/`)) cache.itens[res.rel] = cache.itens[m.de]; delete cache.itens[m.de]; }
             log(`Movido: ${m.de} -> ${res.rel}`);
         } catch (x) { res = { erro: x.message }; log(`Não movido (${m.de}): ${x.message}`); }
         await chamar(cfg, doDisp(cfg, { action: 'acervo_movido', id: m.id, ...res })).catch((x) => log('Organizar:', x.message));

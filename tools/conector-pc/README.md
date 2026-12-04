@@ -11,7 +11,7 @@ quando a pasta permite *Buscar o original* (seção 6.47) e alguém pede um arqu
 arquivo (até 20 MB, de dentro da pasta autorizada), que fica 24 horas no SIGO. Se a pasta *recebe envios pelo SIGO*
 (seção 6.50), o conector grava o que alguém enviou pelo acervo na subpasta `Entrada SIGO` (só arquivo novo, nunca
 sobrescreve nem apaga; o computador precisa poder escrever na pasta). Quem cura pode pedir *Organizar com IA* (seção 6.55): o conector
-(1.6.0 ou mais novo) renomeia e move os arquivos para as subpastas revisadas, sempre dentro da mesma pasta
+(1.6.0 ou mais novo) renomeia e move os arquivos para as subpastas revisadas (1.7.0: e não lê a subpasta `_Descartados SIGO`), sempre dentro da mesma pasta
 autorizada, sem sobrescrever nem apagar.
 
 Arquivos desta pasta: `conector.mjs` (fonte), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com

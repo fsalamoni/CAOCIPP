@@ -2047,6 +2047,36 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `functions-v2/test/labAcervo.test.js` (6.56: revista do pedido, PDF de verdade e paginação) e o passo 10b
   de `scripts/e2e-laboratorio-acervo.mjs` (páginas pela API e pela tela, revista em PDF sem cabeçalho e rodapé).
 
+### 6.57 Organizar com IA: filtros, prioridade e descarte
+
+- **Pedido:** escolher o que organizar primeiro (tipo, assunto, tamanho, data) e ter pontos de não organizar,
+  desconsiderar ou eliminar.
+- **Proposta:** `organizar_propor` passa a devolver, por arquivo, tipo, área e tema da classificação, assunto e data da
+  ementa, tamanho, se tem texto e `duplicado_de` (mesmo nº de caracteres e mesmo início de texto; sem texto, mesmo nome
+  e tamanho). O duplicado é procurado na pasta toda; fica o que já está fora da subpasta de origem (o já organizado) e,
+  entre os demais, o primeiro em ordem alfabética.
+- **Filtros (na tela, na hora, sem ir ao servidor):** tipos, áreas, assuntos e extensões (botões com a contagem), data
+  do documento de/até, tamanho mínimo/máximo, "com alguma destas palavras" e "sem estas palavras" (nome, assunto, tipo
+  e tema; sem diferença de acento). Quem fica fora do filtro é **mantido** onde está.
+- **Prioridade e limite:** pelo caminho, mais recentes, mais antigos, maiores, menores ou por tipo; "quantos neste
+  pedido" (até 500). O que passa do limite fica para o próximo pedido.
+- **Descarte:** duplicados prováveis, sem texto legível, menores que X KB, tipos escolhidos e nome com certas palavras.
+  Vale também para arquivo sem análise. Descartar **não apaga**: o computador move para a subpasta
+  `_Descartados SIGO/<caminho de antes>` da mesma pasta, que o conector (1.7.0) não lê, e o item vai para a lixeira do
+  acervo ("Organizar com IA: descartado por …"). Restaurar pela lixeira é recusado nesse caso; **Desfazer** o pedido
+  devolve o arquivo e tira o item da lixeira. Para apagar de vez, a pessoa apaga a subpasta no próprio computador.
+- **Ação por arquivo:** cada linha tem Organizar / Manter onde está / Descartar, sugerida pelas regras e trocável à mão;
+  o destino de "Organizar" segue editável. A lista é paginada (50, 100, 200) e filtrável por ação.
+- **Regras guardadas:** "Guardar regras na pasta" (`organizar_regras`) grava em `labPastas.organizar`, saneado no
+  servidor (`regrasOrganizar`); a próxima proposta já vem com elas.
+- **Servidor:** confere cada movimento como antes; destino manual dentro de `_Descartados SIGO` é recusado ("escolha a
+  ação Descartar"); a proposta ignora o que já está descartado.
+- **Limites:** duplicado é provável, não certo (mesmo tamanho de texto e mesmo início); a proposta lê até 2.000
+  arquivos; o computador precisa reiniciar o conector para pegar a versão 1.7.0 (antes disso, a pasta de descartados
+  seria lida como arquivos novos).
+- **Teste:** `src/lib/organizarPasta.test.js` e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs` (regras guardadas,
+  duplicado, descarte sem apagar, lixeira, restaurar recusado, Desfazer e a tela).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

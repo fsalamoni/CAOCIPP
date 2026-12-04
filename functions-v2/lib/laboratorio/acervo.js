@@ -272,7 +272,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
     return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
 }
 exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -671,6 +671,10 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo mexe na lixeira.');
             const { id, d } = await carregar(p.id, { lixeira: true });
             if (p.action === 'restaurar') {
+                // 6.57: o arquivo descartado está na subpasta de descartados, que o computador não lê: volta pelo Desfazer.
+                if (String(((_d = d.pasta) === null || _d === void 0 ? void 0 : _d.rel) || '').startsWith('_Descartados SIGO/')) {
+                    throw new https_1.HttpsError('failed-precondition', 'Este arquivo foi descartado pelo Organizar com IA: para trazê-lo de volta, use Desfazer no pedido (Pastas da rede › Organizar com IA).');
+                }
                 await docs.doc(id).update({ excluido: false, excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() });
                 await historico(id, 'restaurado');
             }
@@ -685,7 +689,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo cria e altera coleções.');
             const id = (0, labAcervo_1.idsLimpos)([p.id])[0];
             const ref = id ? db.collection(acervoDados_1.COL_COLECOES).doc(id) : db.collection(acervoDados_1.COL_COLECOES).doc();
-            if (id && ((_d = (await ref.get()).data()) === null || _d === void 0 ? void 0 : _d.organization_id) !== orgId)
+            if (id && ((_e = (await ref.get()).data()) === null || _e === void 0 ? void 0 : _e.organization_id) !== orgId)
                 throw new https_1.HttpsError('not-found', 'Coleção não encontrada.');
             if (p.action === 'colecao_excluir') {
                 if (!id)
@@ -723,14 +727,14 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const cot = await (0, motor_1.dolar)(db);
             let total = 0;
             for (const { d } of lista) {
-                const chars = Number((_e = d.caracteres) !== null && _e !== void 0 ? _e : String(d.inicio || '').length) || 0;
-                const imagem = String((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.mime).startsWith('image/');
-                const digitalizado = ((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_h = d.arquivo) === null || _h === void 0 ? void 0 : _h.paginas) || 1);
-                total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_j = d.arquivo) === null || _j === void 0 ? void 0 : _j.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
+                const chars = Number((_f = d.caracteres) !== null && _f !== void 0 ? _f : String(d.inicio || '').length) || 0;
+                const imagem = String((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.mime).startsWith('image/');
+                const digitalizado = ((_h = d.arquivo) === null || _h === void 0 ? void 0 : _h.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_j = d.arquivo) === null || _j === void 0 ? void 0 : _j.paginas) || 1);
+                total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_k = d.arquivo) === null || _k === void 0 ? void 0 : _k.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
                 if (vet)
-                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * (0, labTrechos_1.margemVetores)(cfgV.contexto), ((_k = preco(vet)) === null || _k === void 0 ? void 0 : _k.entrada) || 0, cot);
+                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * (0, labTrechos_1.margemVetores)(cfgV.contexto), ((_l = preco(vet)) === null || _l === void 0 ? void 0 : _l.entrada) || 0, cot);
             }
-            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !((_l = preco(vet)) === null || _l === void 0 ? void 0 : _l.entrada)) };
+            return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !((_m = preco(vet)) === null || _m === void 0 ? void 0 : _m.entrada)) };
         }
         if (p.action === 'processar_fila') {
             if (!eu.enviar && !eu.curador && !eu.configurar)
@@ -751,7 +755,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const plano = await (0, acervoDados_1.textoGuardado)(d.arquivo).then((t) => (t ? (0, labAcervo_1.paraTexto)(t) : ''));
             const c = tipo === 'classificacao' ? valor : d.classificacao;
             const e = tipo === 'ementa' ? valor : d.ementa;
-            await docs.doc(id).update({ [tipo]: valor, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_m = d.arquivo) === null || _m === void 0 ? void 0 : _m.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(c, e)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
+            await docs.doc(id).update({ [tipo]: valor, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({}, d), { nome: (_o = d.arquivo) === null || _o === void 0 ? void 0 : _o.nome }), `${plano} ${(0, labAnalise_1.textoDaAnalise)(c, e)}`), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
             await historico(id, 'revisado', { parte: tipo });
             return { success: true };
         }
@@ -785,8 +789,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const m = novo ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
             if (novo && !m)
                 throw new labAcervo_1.InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
-            if (novo && !['openai', 'ollama'].includes(((_o = labProvedores_1.PROVEDORES[novo.provedor]) === null || _o === void 0 ? void 0 : _o.formato) || ''))
-                throw new labAcervo_1.InvalidoAcervo(`${((_p = labProvedores_1.PROVEDORES[novo.provedor]) === null || _p === void 0 ? void 0 : _p.nome) || 'Este provedor'} não gera vetores de busca.`);
+            if (novo && !['openai', 'ollama'].includes(((_p = labProvedores_1.PROVEDORES[novo.provedor]) === null || _p === void 0 ? void 0 : _p.formato) || ''))
+                throw new labAcervo_1.InvalidoAcervo(`${((_q = labProvedores_1.PROVEDORES[novo.provedor]) === null || _q === void 0 ? void 0 : _q.nome) || 'Este provedor'} não gera vetores de busca.`);
             const atual = await (0, vetores_1.lerVetores)(db, orgId);
             const { config, troca } = (0, labTrechos_1.trocarModelo)(atual, novo);
             // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".

@@ -623,6 +623,10 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo mexe na lixeira.');
             const { id, d } = await carregar(p.id, { lixeira: true });
             if (p.action === 'restaurar') {
+                // 6.57: o arquivo descartado está na subpasta de descartados, que o computador não lê: volta pelo Desfazer.
+                if (String(d.pasta?.rel || '').startsWith('_Descartados SIGO/')) {
+                    throw new HttpsError('failed-precondition', 'Este arquivo foi descartado pelo Organizar com IA: para trazê-lo de volta, use Desfazer no pedido (Pastas da rede › Organizar com IA).');
+                }
                 await docs.doc(id).update({ excluido: false, excluido_em: FieldValue.delete(), excluido_por: FieldValue.delete() });
                 await historico(id, 'restaurado');
             } else {
