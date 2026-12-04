@@ -357,12 +357,21 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
         if (!eu.curador)
             throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo analisa em lote.');
+        const livre = (d) => { var _a, _b; return !d.sem_ia && (p.escopo !== 'pendentes' || ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao); };
+        if (p.escopo === 'ids') {
+            // 6.58: os arquivos escolhidos no Organizar com IA (filtros e prioridade), até 500 por pedido; só os ainda sem análise.
+            const ids = (0, labAcervo_1.idsLimpos)(p.ids, 500);
+            if (!ids.length)
+                return [];
+            return (await db.getAll(...ids.map((id) => docs.doc(id)))).map((x) => ({ id: x.id, d: x.data() }))
+                .filter(({ d }) => { var _a; return d && d.organization_id === orgId && !d.excluido && ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido' && livre(d); });
+        }
         let q = docs.where('organization_id', '==', orgId).where('excluido', '==', false);
         if (p.escopo === 'colecao')
             q = q.where('colecoes', 'array-contains', (0, labAcervo_1.idsLimpos)([p.colecao])[0] || '-');
         const snap = await q.select('arquivo', 'caracteres', 'inicio', 'ia', 'sem_ia', 'acesso', 'enviado_por_uid').limit(5000).get();
         return snap.docs.map((x) => ({ id: x.id, d: x.data() }))
-            .filter(({ d }) => { var _a, _b; return !d.sem_ia && (p.escopo !== 'pendentes' || ((_a = d.ia) === null || _a === void 0 ? void 0 : _a.situacao) !== 'concluido') && !['na_fila', 'processando', 'em_lote'].includes((_b = d.ia) === null || _b === void 0 ? void 0 : _b.situacao); });
+            .filter(({ d }) => livre(d));
     };
     try {
         if (p.action === 'estado') {

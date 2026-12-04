@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Organizar com IA: o filtro escolhe o que a IA analisa primeiro
+- Extensão e tamanho filtram já na leitura da pasta, antes do corte de 2.000 arquivos.
+- Botão "Analisar estes com IA": manda para a análise os arquivos sem análise do filtro, na ordem da prioridade, com
+  estimativa de custo antes de confirmar.
+
 ### 04/12/2026 — Organizar com IA: filtros, prioridade e descarte
 - Filtros por tipo, área, assunto, extensão, data, tamanho e palavras; prioridade (recentes, antigos, maiores, menores,
   tipo) e limite por pedido.

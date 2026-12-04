@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classificar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
+import { classificar, paraAnalisar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
 
 const item = (de, x = {}) => ({ doc_id: de, de, para: `Parecer/${de.split('/').at(-1)}`, situacao: 'pronto', tipo: 'Parecer', area: 'Patrimônio', tema: 'Licitação', assunto: 'contrato emergencial', data: '2025-03-01', tamanho: 50_000, sem_texto: false, duplicado_de: null, ...x });
 
@@ -43,6 +43,14 @@ test('6.57 prioridade e limite: os primeiros pela ordem escolhida, o resto fica 
     assert.deepEqual(r.map((x) => [x.de, x.acao]), [['a/2.pdf', 'organizar'], ['a/4.pdf', 'organizar'], ['a/1.pdf', 'manter'], ['a/3.pdf', 'manter']]);
     assert.match(r[2].motivo, /limite de 2/);
     assert.deepEqual(classificar(itens, { prioridade: 'antigos' }).map((x) => x.de), ['a/1.pdf', 'a/4.pdf', 'a/2.pdf', 'a/3.pdf'], 'sem data por último');
+});
+
+test('6.58 analisar primeiro: sem análise, no filtro de extensão e palavras, na ordem da prioridade, até o limite', () => {
+    const sem = (de, x = {}) => item(de, { situacao: 'sem_analise', tipo: null, data: null, ...x });
+    const linhas = classificar([sem('a/1.docx', { tamanho: 10 }), sem('a/2.pdf'), sem('a/3.doc', { tamanho: 900_000 }), sem('a/rascunho.docx'), item('a/4.docx')],
+        { prioridade: 'maiores', descarte: { nomes: 'rascunho' } });
+    const regras = { prioridade: 'maiores', limite: 2, filtros: { extensoes: ['.docx', '.doc'], tipos: ['Parecer'], de: '2020-01-01' }, descarte: { nomes: 'rascunho' } };
+    assert.deepEqual(paraAnalisar(linhas, regras).map((x) => x.de), ['a/3.doc', 'a/1.docx'], 'tipo e data não barram quem ainda não tem análise');
 });
 
 test('6.57 facetas e itens do pedido', () => {

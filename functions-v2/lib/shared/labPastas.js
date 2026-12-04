@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.origemLimpa = exports.emDescarte = exports.DESCARTE = exports.parteDeNome = exports.ORGANIZAR = exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
+exports.origemLimpa = exports.emDescarte = exports.DESCARTE = exports.extensao = exports.parteDeNome = exports.ORGANIZAR = exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
 exports.nomeDeEntrada = nomeDeEntrada;
 exports.regraPastaLimpa = regraPastaLimpa;
 exports.relLimpo = relLimpo;
@@ -124,6 +124,7 @@ const parteDeNome = (v, max) => String(v !== null && v !== void 0 ? v : '')
     .trim().slice(0, max).replace(/[. -]+$/, '').trim();
 exports.parteDeNome = parteDeNome;
 const extensao = (rel) => { var _a; return (((_a = rel.match(/\.[^./]+$/)) === null || _a === void 0 ? void 0 : _a[0]) || '').toLowerCase(); };
+exports.extensao = extensao;
 /**
  * Descarte (6.57): o arquivo descartado vai para esta subpasta da raiz, que o conector não lê, e o item vai para a
  * lixeira do acervo. Nada é apagado do disco; quem cuida da pasta apaga a subpasta quando quiser.
@@ -165,13 +166,13 @@ function propostaOrganizada(rel, c, e) {
     const numero = (0, exports.parteDeNome)(e === null || e === void 0 ? void 0 : e.numero, 40).replace(/^n[º°o.]*\s*/i, '');
     const data = /^\d{4}-\d{2}-\d{2}$/.test(String((e === null || e === void 0 ? void 0 : e.data) || '')) ? String(e.data) : '';
     const nome = (0, exports.parteDeNome)([data, [tipo, numero ? `nº ${numero}` : ''].filter(Boolean).join(' '), assunto].filter(Boolean).join(' - '), 150);
-    return relLimpo(`${tipo || 'Outros'}/${nome || (0, exports.tituloDoArquivo)(rel)}${extensao(rel)}`);
+    return relLimpo(`${tipo || 'Outros'}/${nome || (0, exports.tituloDoArquivo)(rel)}${(0, exports.extensao)(rel)}`);
 }
 /** Destino digitado por quem revisa: caminho aceito pelo acervo e com a mesma extensão do arquivo. '' = recusado. */
 function destinoAceito(de, para) {
     const partes = String(para !== null && para !== void 0 ? para : '').replace(/\\/g, '/').split('/');
     const limpo = relLimpo(partes.map((p, i) => (0, exports.parteDeNome)(p, i === partes.length - 1 ? 160 : 80)).join('/'));
-    return limpo && extensao(limpo) === extensao(de) ? limpo : '';
+    return limpo && (0, exports.extensao)(limpo) === (0, exports.extensao)(de) ? limpo : '';
 }
 /** Nomes repetidos na mesma proposta (sem diferença de maiúscula) ganham " (2)", " (3)"... antes da extensão. */
 function semRepetir(destinos) {

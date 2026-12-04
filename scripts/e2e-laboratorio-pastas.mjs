@@ -475,6 +475,21 @@ await conector('acervo');
 assert.equal(await readFile(path.join(rede, 'A organizar', 'zz copia.txt'), 'utf8'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
 org = await itensDa(R);
 assert.equal(porRel(org, 'A organizar/zz copia.txt').excluido, false, 'Desfazer tira da lixeira');
+// 6.58: extensão e tamanho filtram já na leitura (antes do corte de 2.000); as extensões da origem voltam contadas;
+// os arquivos escolhidos vão para a fila da IA pela lista de ids.
+p2 = await pa('organizar_propor', { id: R, origem: 'A organizar', regras: { filtros: { extensoes: ['.md'] } } });
+assert.equal(p2.itens.length, 0, 'extensão filtrada já na leitura');
+assert.deepEqual(p2.regras.filtros.extensoes, ['.md'], 'as regras da tela valem nesta proposta');
+assert.ok(p2.extensoes_origem.some((x) => x.valor === '.txt' && x.n >= 3));
+const idsIA = (await pa('organizar_propor', { id: R, origem: 'A organizar' })).itens.map((x) => x.doc_id);
+await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
+const estIA = await ac('estimar', { escopo: 'ids', ids: [...idsIA, 'pasta_de_outro_orgao'] });
+assert.equal(estIA.documentos, idsIA.length - (await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).get()))).filter((x) => x.data().ia?.situacao === 'concluido').length, 'só os ainda sem análise, do próprio órgão');
+assert.equal((await ac('enfileirar', { escopo: 'ids', ids: idsIA })).na_fila, estIA.documentos);
+await como('leitor@teste.dev');
+await recusa(ac('enfileirar', { escopo: 'ids', ids: idsIA }), /cura o acervo/);
+await como('admin@teste.dev');
+await ac('processar_fila');
 await pa('organizar_regras', { id: R, regras: {} });
 // Tela: proposta e pedidos.
 {
@@ -487,6 +502,7 @@ await pa('organizar_regras', { id: R, regras: {} });
         await page.locator('#organizar-propor').click();
         await page.locator('#organizar-resumo').waitFor();
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 0 descartar · 1 manter · 0 aguardando/);
+        assert.match(await page.locator('#organizar-analisar-info').innerText(), /os 1 que entram no filtro/, 'o sem análise pode ir para a IA daqui');
         // Regra de descarte por nome: a cópia passa a "Descartar" na hora, sem ir ao servidor.
         await page.locator('#org-nomes').fill('copia');
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 1 descartar/);
