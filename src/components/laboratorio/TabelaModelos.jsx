@@ -63,6 +63,12 @@ export function TabelaModelos({ linhas, ordem, ordenar, uso, primeira, preco, ab
                                         {comProvedor && m.provedor_nome && <span className="block text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{m.provedor_nome}</span>}
                                         <span className="font-medium text-slate-900 dark:text-white">{m.nome || m.id}</span>
                                         {m.nome && m.nome !== m.id && <span className="block text-xs text-slate-500">{m.id}</span>}
+                                        {/:batch$/i.test(m.id) && (
+                                            <span data-so-lote className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                                                title={'Variante "só em lote" do provedor: não aceita chamada direta. Nas chamadas diretas o SIGO usa o mesmo modelo sem ":batch", ao preço normal dele.'}>
+                                                só em lote: em uso direto vale o modelo sem ":batch", a preço normal
+                                            </span>
+                                        )}
                                         {(m.pais === 'BR' || m.moeda === 'BRL') && <span className="block text-xs text-emerald-700 dark:text-emerald-300">{[m.pais === 'BR' && 'tratamento declarado no Brasil', m.moeda === 'BRL' && 'preço em R$'].filter(Boolean).join(' · ')}</span>}
                                         {marca?.(l)}
                                     </td>

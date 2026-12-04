@@ -10,6 +10,11 @@ cada mudança está nas mensagens de commit (`git log`).
   aparece. Abre e fecha o painel; se a pessoa tinha escondido o personagem, ele volta. Ao esconder, um aviso diz onde
   chamar de novo.
 
+### 04/12/2026 — Modelo "só em lote" não derruba mais a análise
+- Causa dos erros em série na análise: o modelo escolhido era uma variante ":batch", que o provedor só aceita em lote.
+  Agora, em uso direto, o SIGO chama o mesmo modelo sem ":batch" (a preço normal), em qualquer tarefa de IA, e a
+  escolha de modelo marca "só em lote".
+
 ### 04/12/2026 — Análise que para e diz o motivo
 - Quando a IA recusa por orçamento, limite da pessoa, chave ou modelo, os arquivos ficam na fila (não viram erro) e a
   barra "Tarefas da IA" mostra o motivo; corrigido o motivo, a análise volta sozinha. O mesmo erro em 3 arquivos

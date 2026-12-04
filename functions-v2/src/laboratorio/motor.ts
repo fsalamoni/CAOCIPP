@@ -7,7 +7,7 @@ import { sendEmail } from '../shared/email';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
 import {
     Autorizacao, DONO_PLATAFORMA, Modelo, Orcamento, PROVEDORES, Provedor, UsoMes,
-    avisosCruzados, custoBrl, diaDe, modeloDoCadastro, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
+    avisosCruzados, custoBrl, diaDe, modeloDoCadastro, idDireto, soLote, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
 import * as NM from '../shared/labNotasModelos';
@@ -177,16 +177,16 @@ export interface Pedido extends PedidoBase {
  * simultâneas podem passar do limite pelo valor das que estavam em curso.
  */
 export async function executarIA(db: admin.firestore.Firestore, p: Pedido, buscar?: Buscar): Promise<Resposta & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
-    return porta(db, p, (dest, b) => chamarTexto(dest, { modelo: p.modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo, ...(typeof p.temperatura === 'number' ? { temperatura: p.temperatura } : {}) }, b), buscar);
+    return porta(db, p, (dest, b, modelo) => chamarTexto(dest, { modelo, mensagens: p.mensagens, sistema: p.sistema, max_tokens: p.max_tokens, json: p.json, aoVivo: p.aoVivo, ...(typeof p.temperatura === 'number' ? { temperatura: p.temperatura } : {}) }, b), buscar);
 }
 
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 export async function executarEmbedding(db: admin.firestore.Firestore, p: PedidoBase & { textos: string[]; dimensao?: number }, buscar?: Buscar) {
-    return porta(db, p, (dest, b) => chamarEmbedding(dest, { modelo: p.modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
+    return porta(db, p, (dest, b, modelo) => chamarEmbedding(dest, { modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
 
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
-async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOrcamento = true) {
+async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOrcamento = true, direto = false) {
     const prov = provedorOuErro(p.provedor);
     const { motivo } = await bloqueioDoOrgao(db, p.orgId);
     if (motivo) throw new Recusa(motivo);
@@ -195,7 +195,15 @@ async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOr
     const dia = diaDe(agora);
     const refMes = db.collection(COL.mensal).doc(`${p.orgId}_${mes}`);
     const [cfgOrg, cfgPlat, usoSnap, cotacao] = await Promise.all([lerConfig(db, p.orgId), lerConfig(db, DONO_PLATAFORMA), refMes.get(), dolar(db)]);
-    const { fonte, modelo, autorizacao } = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const escolhido = escolher(cfgOrg, cfgPlat, p.orgId, prov, p.modelo);
+    const { fonte, autorizacao } = escolhido;
+    // 6.63: modelo "só em lote" (":batch") numa chamada direta: chama o mesmo modelo sem o sufixo. O preço é o do
+    // modelo direto no catálogo; sem ele, o do lote desfeito o desconto (estimativa).
+    const chamado = direto && soLote(p.modelo) ? idDireto(p.modelo) : p.modelo;
+    const lote = escolhido.modelo;
+    const modelo: Modelo = chamado === p.modelo ? lote
+        : ((fonte === 'orgao' ? cfgOrg : cfgPlat).catalogo[prov.id] || []).find((m) => m.id === chamado)
+            || { ...lote, entrada: (lote.entrada || 0) / FATOR_LOTE, saida: (lote.saida || 0) / FATOR_LOTE };
     // B3: regra do órgão de tratamento no Brasil (vale para a chave do órgão e para a da plataforma).
     const provCfg = (fonte === 'orgao' ? cfgOrg : cfgPlat).provedores[prov.id];
     const recRes = recusaResidencia(cfgOrg.residencia || 'livre', p.sensivel === true, noBrasil(prov.id, modeloDoCadastro(prov.id, p.modelo), provCfg?.no_brasil), modelo.nome || p.modelo);
@@ -203,16 +211,16 @@ async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOr
     const semOrc = conferirOrcamento && motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
     if (semOrc) throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
-    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest };
+    return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest, chamado };
 }
 type Preparo = Awaited<ReturnType<typeof preparar>>;
 
-async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: PedidoBase, chamar: (d: Destino, b?: Buscar) => Promise<R>, buscar?: Buscar): Promise<R & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
-    const pr = await preparar(db, p);
+async function porta<R extends Resposta>(db: admin.firestore.Firestore, p: PedidoBase, chamar: (d: Destino, b: Buscar | undefined, modelo: string) => Promise<R>, buscar?: Buscar): Promise<R & { custo_brl: number; fonte: 'orgao' | 'plataforma' }> {
+    const pr = await preparar(db, p, true, true);
     const { prov, mes, fonte, dest } = pr;
     let r: R;
     try {
-        r = await chamar(dest, buscar ?? await provedorSimulado(db));
+        r = await chamar(dest, buscar ?? await provedorSimulado(db), pr.chamado);
     } catch (e) {
         await db.collection(COL.uso).add({
             organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte,
@@ -248,6 +256,7 @@ async function contabilizar(db: admin.firestore.Firestore, p: PedidoBase, pr: Pr
         ...(cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {}),
         ...(cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {}),
         ...(lote ? { lote: true } : {}),
+        ...(pr.chamado !== p.modelo ? { modelo_chamado: pr.chamado } : {}),
         sem_preco: !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
     });
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });
@@ -364,6 +373,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
             return new Response(JSON.stringify({ id, status: 'validating' }), { status: 200 });
         }
         const corpo = JSON.parse(String(init.body || '{}'));
+        // 6.63: como nos agregadores, a variante ":batch" não aceita chamada direta.
+        if (/:batch$/.test(String(corpo.model))) return new Response(JSON.stringify({ error: { message: `${corpo.model} cannot be used with the chat/completions endpoint`, code: 404 } }), { status: 404 });
         if (url.endsWith('/embeddings')) {
             // Vetor por palavras (768 posições, sem acento): textos com palavras em comum ficam próximos.
             const vetor = (t: string) => {

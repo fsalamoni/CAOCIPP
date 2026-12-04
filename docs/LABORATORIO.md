@@ -2225,6 +2225,24 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `src/lib/tarefasIA.test.js` (situação `pausada`) e `scripts/e2e-laboratorio-pastas.mjs` (orçamento
   esgotado pausa sem erro e retoma; provedor simulado com `falha` para na terceira repetição).
 
+### 6.63 Modelo "só em lote" (":batch") em chamada direta
+
+- **Causa do erro de 04/12/2026** (vista na barra depois da 6.62): o modelo escolhido para a IA do acervo era
+  `openai/gpt-6-luna-pro:batch`, pelo OpenRouter. Essa variante só aceita o lote do provedor; na chamada direta o
+  provedor responde 404 ("cannot be used with the chat/completions endpoint"). O nome do modelo na tela não mostrava
+  o sufixo, então a escolha parecia igual à do modelo comum.
+- **Correção na porta única** (`motor.ts`, `preparar`/`porta`): toda chamada direta (texto e vetores, de qualquer
+  tarefa: acervo, assistente, agentes, avaliação) com modelo terminado em `:batch` chama o mesmo modelo sem o sufixo
+  (`soLote`/`idDireto` em `shared/labProvedores.ts`). O custo usa o preço do modelo direto, se ele está no catálogo;
+  senão, o preço do lote sem o desconto (dividido por `FATOR_LOTE`, estimativa). O uso (`labUso`) guarda `modelo`
+  (o escolhido) e `modelo_chamado` (o que foi ao provedor). O caminho de lote (`enviarLoteIA`) não muda.
+- **Tela:** a tabela de escolha de modelo marca "só em lote" nos modelos `:batch`, com a explicação.
+- **Limites:** o modelo sem sufixo pode não estar no catálogo do órgão; ele é chamado mesmo assim, por ser o mesmo
+  modelo que o órgão escolheu (orçamento, residência e registro de uso seguem valendo). A estimativa de custo antes
+  do pedido ainda usa o preço da variante de lote (fica abaixo do real). Só o sufixo `:batch` é reconhecido.
+- **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (o provedor simulado recusa `:batch` com 404, como o real; a
+  análise conclui, o uso registra `modelo_chamado` e o preço direto).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda
