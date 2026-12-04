@@ -139,12 +139,13 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
 | `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47) |
-| `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46) |
+| `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46); `drive_iniciar`, `drive_concluir`, `drive_desconectar`, `drive_pasta` (Google Drive do órgão, seção 6.49) |
+| `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
-| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
+| `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: lê as pastas do Google Drive vencidas ou pedidas (seção 6.49); roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `laboratorioApoio`, `laboratorioFilaApoio` | função reservada da análise preliminar (configuração, pedido, motor e rotina de 5 em 5 minutos): ver [ANALISE_PRELIMINAR.md](ANALISE_PRELIMINAR.md) |
 | `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
 | `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
@@ -198,6 +199,9 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labAutomacoes/{id}/execucoes/{e}` | uma execução: quando, gatilho, quem disparou, `simulacao`, `status` (`preparando`, `aguardando_pc`, `rodando`, `concluido`, `aguardando_aprovacao`, `erro`), conversa e turno da responsável, custo, ações (situação de cada uma), erro, script usado | só Functions (a tela recebe pelo `auto_execucoes`) |
 | `labScripts/{id}` | script: órgão, nome, descrição, `rascunho` (versão em edição, autor e data), `atual` (versão publicada: tipo `web` ou `pc`, passos, domínios, entradas), `publicada` (número), quem publicou, `excluido` | só Functions |
 | `labScripts/{id}/versoes/{n}` | cada versão publicada, com quem escreveu e quem publicou | só Functions |
+| `labChaves/{orgId}__google_drive` | Google Drive do órgão (6.49): refresh token cifrado, e-mail da conta, quem conectou e quando, `erro` quando o Google revogou | só Functions |
+| `labChaves/plataforma__google_oauth` | cliente OAuth do Google da plataforma (6.49): `client_id` e segredo cifrado | só Functions |
+| `labDriveEstados/{state}` | pedido de conexão ao Google em andamento (6.49): órgão, pessoa, verificador PKCE, endereço de retorno; vale 10 minutos e é apagado ao concluir | só Functions |
 | `labChaves/{orgId}__cofre` | cofre de credenciais: por nome, o valor cifrado, os 4 últimos caracteres, quem e quando | só Functions |
 | `labConfig/{orgId}.automacao` | `emergencia` (ativa, motivo, quem, quando), `pc_ligado` | só Functions |
 | `platformConfig/laboratorio.agir` | `parado`, `motivo`, `irreversiveis_automaticas` | só super-admin |
@@ -986,8 +990,8 @@ Nos arquivos baixados, o gráfico vira tabela.
 `resource` = endereço do servidor (RFC 8707) e o escopo, se houver. O token fica na memória da instância até perto de
 vencer; um 401 do servidor faz pedir outro uma vez. Credencial errada aparece como "recusou as credenciais".
 
-**Limites conhecidos:** Google Drive e outros serviços com login institucional da pessoa (OAuth com tela de login) não
-entram nesta versão: exigem um cliente OAuth criado pelo órgão no console do provedor; o OAuth do A9 é só entre
+**Limites conhecidos:** serviços com login institucional da pessoa (OAuth com tela de login) não entram como conector do
+assistente (o Google Drive entra pelo acervo, com conexão do órgão: seção 6.49): exigem um cliente OAuth criado pelo órgão no console do provedor; o OAuth do A9 é só entre
 máquinas (credenciais do cliente). Geração de imagens e ferramentas MCP que alteram dados também
 não. O DNS é conferido antes da chamada, não no socket (janela pequena para um servidor que muda de endereço no meio).
 A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo; pastas da rede, seção 6.46). O nome do arquivo baixado vem do título da conversa.
@@ -1663,7 +1667,7 @@ distância (`LIMIAR_TESE_PARECIDA`) **que a pessoa pode ver**, `tese_guardar` de
 
 Para não enviar ao SIGO milhares de arquivos (GB ou TB), o acervo pode indexar uma pasta da rede **no lugar**: o original
 fica na pasta, e só o texto extraído e os metadados entram no SIGO. Pedido do Flavio de 03/12/2026 (opção A do estudo
-"Acervo sem upload"; a opção B, Google Drive, vem numa etapa seguinte).
+"Acervo sem upload"; a opção B, Google Drive, está na seção 6.49).
 
 - **Configuração** (*Painel Administrativo › Laboratório › Pastas da rede*, `configure_laboratorio`, até 20 por órgão):
   nome, **computador pareado** que lê a pasta (Conector de PC, 6.17), **caminho** completo nesse computador
@@ -1769,6 +1773,52 @@ pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço 
 - **Teste:** `src/lib/instaladorConector.test.js` e `scripts/e2e-laboratorio-instalador.mjs` (Linux sem Node.js: baixa e
   confere o Node.js, pareia, autoriza a pasta da rede pedida pelo SIGO, liga, reinstala sem duplicar, remove; tela
   com o `.cmd` baixado e a linha do Mac).
+
+### 6.49 Pastas do Google Drive no acervo
+
+Uma pasta do Google Drive entra no acervo como uma pasta da rede (6.46), sem computador nem conector: o **servidor do
+SIGO** lê a pasta pela conta do Google que o órgão conectou. Só leitura (escopo `drive.readonly`): o SIGO não cria,
+muda, move nem apaga nada no Drive.
+
+- **Uma vez, na plataforma** (*Administração da plataforma › Laboratório › Google Drive*, `platformLaboratorioGoogle`):
+  o super-admin cadastra o **cliente OAuth** do Google (ID terminado em `.apps.googleusercontent.com` e a chave
+  secreta, cifrada no cofre e nunca devolvida à tela). A tela mostra os passos no Google Cloud e o **endereço de
+  retorno** a cadastrar: `{site}/laboratorio/google-retorno.html`. Sem esse cadastro, o órgão vê "Ainda não disponível".
+- **No órgão** (*Painel Administrativo › Laboratório › Pastas da rede*, quem tem `configure_laboratorio`): *Conectar com o
+  Google* abre a janela de login do Google (PKCE; `access_type=offline`). A página de retorno devolve o código à tela
+  do SIGO (`BroadcastChannel`, pois a página do Google corta o vínculo entre as janelas, e `postMessage` como reserva),
+  e o servidor troca o código: exige o acesso permanente (`refresh_token`) e a permissão de ver o Drive, guarda o
+  refresh token **cifrado** em `labChaves/{org}__google_drive`, com o e-mail da conta e quem conectou (D5). O pedido de
+  conexão (`labDriveEstados`) vale uma vez, por 10 minutos, só para quem o iniciou. *Desconectar* revoga no Google e
+  apaga a conexão. Acesso revogado ou vencido aparece em vermelho com *Conectar de novo*.
+- **Pasta:** *Nova pasta › Google Drive*, cola o link da pasta (ou o id) e *Conferir* mostra o nome da pasta que a conta
+  conectada vê; o resto da regra é igual ao da pasta da rede (coleções por subpasta, acesso, etiquetas, fora da IA,
+  análise). A origem de uma pasta não muda depois de salva.
+- **Leitura** (`varrerDrive` em `laboratorio/pastas.ts`; Drive em `laboratorio/drive.ts`, regras puras em
+  `shared/labDrive.ts`): a rotina `laboratorioFilaAcervo` lê cada pasta a cada 15 minutos (e logo depois de salvar, ou
+  na hora com *Ler agora*). Lista a pasta e as subpastas (até 20 níveis e 20.000 arquivos), baixa **só o que é novo ou
+  mudou** (data, tamanho, conteúdo ou versão), extrai o texto no servidor (`extrair.ts`, o mesmo do envio) e grava o
+  item como os da pasta da rede, com o link do arquivo no Drive. Documentos, Planilhas e Apresentações do Google são
+  exportados em `.docx`, `.xlsx` e `.pptx` (até 10 MB); arquivo comum até 50 MB (maior entra só pelo nome).
+  Formulários, desenhos, `.zip` e tipos que o acervo não aceita ficam de fora. Nome repetido na mesma pasta ganha o
+  começo do id. Arquivo que saiu da pasta vai para a lixeira do acervo (só com a lista completa). Uma leitura por vez
+  por pasta; o que não couber no tempo fica para a próxima rodada. Cada leitura com mudança é registrada na auditoria
+  em nome de quem conectou.
+- **Original:** nada do arquivo fica guardado no SIGO. *Original* baixa o arquivo do Drive **na hora**, pela conexão do
+  órgão, para quem pode ver o item (auditado: `LABORATORIO_DRIVE_ORIGINAL_BAIXADO`); *Abrir no Google Drive* abre o
+  arquivo no Drive (lá vale a permissão da própria pessoa no Google).
+- **Auditoria:** `PLATFORM_LABORATORIO_GOOGLE_SALVO`, `PLATFORM_LABORATORIO_GOOGLE_REMOVIDO`,
+  `LABORATORIO_DRIVE_CONECTADO`, `LABORATORIO_DRIVE_DESCONECTADO`, `LABORATORIO_PASTA_VARRIDA` (com `origem: drive`).
+- **Limites:** `drive.readonly` é escopo **restrito** do Google. Com o app em "Teste" no Google Cloud, só as contas de
+  teste cadastradas conectam e a conexão **vence em 7 dias** (é preciso conectar de novo); publicado sem a verificação
+  do Google, a tela de login avisa "app não verificado" e aceita até 100 contas. Com Google Workspace, o app do tipo
+  "Interno" dispensa a verificação para as contas do domínio. A conta conectada precisa ver a pasta
+  (pasta compartilhada com ela ou de um Drive compartilhado em que ela está). O login real com o Google **não roda no
+  ambiente de testes**: o teste usa um Google falso que segue a mesma API.
+- **Teste:** `functions-v2/test/labDrive.test.js`, `functions-v2/test/labPastas.test.js` e
+  `scripts/e2e-laboratorio-drive.mjs` (cliente OAuth, conexão com PKCE e recusas, conferência da pasta, leitura de PDF,
+  Documento do Google e texto, mudança e remoção, original na hora, revogação, desconexão; telas da plataforma, da
+  conexão pela janela do Google, da nova pasta e do item).
 
 ## 7. Piloto
 

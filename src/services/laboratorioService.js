@@ -76,3 +76,7 @@ export const mimeAcervo = (nome) => TIPOS_ACERVO[String(nome || '').split('.').p
 /** IA da plataforma: chaves, catálogo e autorização de órgãos (platformLaboratorioIA). */
 export const platformLabIA = (action, extra = {}) =>
     call('platformLaboratorioIA', { action, ...extra });
+
+/** Cliente OAuth do Google da plataforma, para os órgãos conectarem o Google Drive (platformLaboratorioGoogle). */
+export const platformLabGoogle = (action, extra = {}) =>
+    call('platformLaboratorioGoogle', { action, ...extra });

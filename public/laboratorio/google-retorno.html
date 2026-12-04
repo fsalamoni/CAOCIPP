@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectando o Google Drive</title>
+<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#1e293b;background:#fff}@media (prefers-color-scheme:dark){body{color:#e2e8f0;background:#0f172a}}</style>
+</head>
+<body>
+<p id="msg">Concluindo a conexão com o Google Drive…</p>
+<script>
+// Volta do login do Google (docs/LABORATORIO.md 6.49): entrega o código à tela do SIGO que abriu esta janela e fecha.
+// O código só vale com o verificador PKCE guardado no servidor para esta pessoa, por 10 minutos.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var dados = { tipo: 'sigo-google-drive', code: q.get('code') || '', state: q.get('state') || '', erro: q.get('error') || '' };
+  // A página do Google corta o vínculo com a janela que abriu (COOP): o canal do mesmo site entrega mesmo assim.
+  try { var c = new BroadcastChannel('sigo-google-drive'); c.postMessage(dados); c.close(); } catch (e) { /* navegador antigo */ }
+  try { if (window.opener && !window.opener.closed) window.opener.postMessage(dados, location.origin); } catch (e) { /* sem vínculo */ }
+  setTimeout(function () { window.close(); }, 300);
+  document.getElementById('msg').textContent = dados.erro
+    ? 'A conexão foi cancelada. Pode fechar esta janela.'
+    : 'Pode fechar esta janela e voltar ao SIGO.';
+})();
+</script>
+</body>
+</html>

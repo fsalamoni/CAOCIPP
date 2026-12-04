@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import LaboratorioIAPlataforma from './LaboratorioIAPlataforma';
+import LaboratorioGooglePlataforma from './LaboratorioGooglePlataforma';
 import LaboratorioBiblioteca from './LaboratorioBiblioteca';
 import LaboratorioOperacao from './LaboratorioOperacao';
 import LaboratorioReservadas from './LaboratorioReservadas';
@@ -148,6 +149,7 @@ export default function LaboratorioPanel() {
             </Card>
 
             <LaboratorioIAPlataforma orgs={q.data.orgs} />
+            <LaboratorioGooglePlataforma />
             <LaboratorioReservadas orgs={q.data.orgs} ocupado={ocupado} executar={executar} />
             <LaboratorioOperacao />
             <LaboratorioBiblioteca />

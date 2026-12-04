@@ -824,6 +824,15 @@ experiência em vez de falhar visivelmente.
   (vale 10 minutos, uma vez) e só entram valores com forma conhecida (teste de unidade contra injeção). Pastas pedidas
   pelo SIGO só são autorizadas com o sim da pessoa no próprio computador. O `iniciar` baixa o conector do site a cada
   início: quem controla o site controla o conector (o mesmo de antes, quando a pessoa baixava o arquivo).
+- **Google Drive no acervo (6.49):** só o escopo `drive.readonly` (o SIGO não escreve no Drive; o teste confere que só
+  há leituras). Cliente OAuth cadastrado só pelo super-admin, segredo cifrado e nunca devolvido. Conexão com PKCE
+  (S256): o pedido (`labDriveEstados`, negado ao navegador) vale uma vez, 10 minutos, para a mesma pessoa e órgão; o
+  endereço de retorno é montado no servidor a partir de origem `https` (ou `localhost`) e precisa estar cadastrado no
+  Google. O refresh token fica cifrado em `labChaves/{org}__google_drive` (negado ao navegador) e nunca vai à tela;
+  *Desconectar* revoga no Google. O acervo usa a conta conectada do órgão: quem cadastra a pasta decide o que entra,
+  e o acesso no SIGO segue a regra da pasta (como as pastas da rede). O original é baixado na hora, sem cópia, por
+  `entregar` (sem `firebasestorage.googleapis.com` no navegador); download auditado. Endereço do Google falso só nos
+  emuladores (`labTeste/google`).
 - **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
   sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
   acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos

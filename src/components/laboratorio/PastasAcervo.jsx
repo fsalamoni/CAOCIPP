@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { FolderSync, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Cloud, FolderSync, Loader2, Plus, RefreshCw } from 'lucide-react';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,29 +22,63 @@ const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-s
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, ativa: true };
 
-function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
-    const [r, setR] = useState(() => ({ ...VAZIA, dispositivo_id: dispositivos[0]?.id || '', ...inicial }));
+function EditorPasta({ organization, inicial, dispositivos, driveConectado, fechar, salvo }) {
+    const [r, setR] = useState(() => ({ ...VAZIA, origem: dispositivos.length || !driveConectado ? 'rede' : 'drive', dispositivo_id: dispositivos[0]?.id || '', ...inicial }));
     const [etiquetas, setEtiquetas] = useState((inicial?.etiquetas || []).join(', '));
     const [ocupado, setOcupado] = useState(false);
+    const [pastaDrive, setPastaDrive] = useState(null);
     const mudar = (campos) => setR((x) => ({ ...x, ...campos }));
+    const drive = r.origem === 'drive';
+    const conferir = async () => {
+        setOcupado(true);
+        try {
+            const p = await labPastas(organization.id, 'drive_pasta', { link: r.caminho });
+            setPastaDrive(p);
+            if (!r.nome.trim()) mudar({ nome: p.nome.slice(0, 80) });
+        } catch (e) { setPastaDrive(null); toast.error(e?.message || 'Não foi possível conferir a pasta.'); } finally { setOcupado(false); }
+    };
     const salvar = async () => {
         setOcupado(true);
         try {
             const res = await labPastas(organization.id, 'salvar', { id: inicial?.id, regra: { ...r, etiquetas: etiquetas.split(',').map((x) => x.trim()).filter(Boolean) } });
-            salvo(res.id);
+            salvo(res.id, r.origem);
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); setOcupado(false); }
     };
     return (
         <Dialog open onOpenChange={(v) => !v && !ocupado && fechar()}>
             <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>{inicial?.id ? 'Editar pasta' : 'Nova pasta da rede'}</DialogTitle>
-                    <DialogDescription>Os arquivos continuam na pasta. O computador escolhido lê a pasta, extrai o texto e manda ao SIGO só o texto, para a busca e a IA.</DialogDescription>
+                    <DialogTitle>{inicial?.id ? 'Editar pasta' : 'Nova pasta'}</DialogTitle>
+                    <DialogDescription>{drive
+                        ? 'Os arquivos continuam no Google Drive. O SIGO lê a pasta pela conta conectada, extrai o texto e guarda só o texto, para a busca e a IA.'
+                        : 'Os arquivos continuam na pasta. O computador escolhido lê a pasta, extrai o texto e manda ao SIGO só o texto, para a busca e a IA.'}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
+                    {!inicial?.id && (
+                        <fieldset>
+                            <legend className="text-sm font-medium text-slate-900 dark:text-white">Onde está a pasta</legend>
+                            <div className="mt-1 flex flex-wrap gap-2">
+                                <Button id="pasta-origem-rede" type="button" size="sm" variant={drive ? 'outline' : 'default'} aria-pressed={!drive} disabled={!dispositivos.length} onClick={() => mudar({ origem: 'rede', caminho: '' })}>Rede ou computador</Button>
+                                <Button id="pasta-origem-drive" type="button" size="sm" variant={drive ? 'default' : 'outline'} aria-pressed={drive} disabled={!driveConectado} onClick={() => mudar({ origem: 'drive', caminho: '', permitir_original: false })}><Cloud className="mr-1 h-4 w-4" aria-hidden />Google Drive</Button>
+                            </div>
+                            {!driveConectado && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Google Drive: conecte a conta do órgão acima.</span>}
+                        </fieldset>
+                    )}
+                    {drive && (
+                        <label className="block text-sm font-medium text-slate-900 dark:text-white">Link da pasta no Google Drive
+                            <div className="mt-1 flex gap-2">
+                                <Input id="pasta-drive-link" className="font-mono" value={r.caminho} disabled={!!inicial?.id} onChange={(e) => { setPastaDrive(null); mudar({ caminho: e.target.value }); }} placeholder="https://drive.google.com/drive/folders/..." />
+                                {!inicial?.id && <Button id="pasta-drive-conferir" type="button" variant="outline" disabled={ocupado || !r.caminho.trim()} onClick={conferir}>Conferir</Button>}
+                            </div>
+                            <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+                                {pastaDrive ? <span className="text-emerald-700 dark:text-emerald-400">Pasta encontrada: {pastaDrive.nome}</span> : 'No Drive, abra a pasta e copie o endereço da barra do navegador. A conta conectada precisa ver a pasta.'}
+                            </span>
+                        </label>
+                    )}
                     <label className="block text-sm font-medium text-slate-900 dark:text-white">Nome (como aparece no acervo)
                         <Input id="pasta-nome" className="mt-1" value={r.nome} maxLength={80} onChange={(e) => mudar({ nome: e.target.value })} placeholder="Ex.: Pareceres antigos" />
                     </label>
+                    {!drive && <>
                     <label className="block text-sm font-medium text-slate-900 dark:text-white">Computador que lê a pasta
                         <select id="pasta-dispositivo" className={`${SEL} mt-1`} value={r.dispositivo_id} onChange={(e) => mudar({ dispositivo_id: e.target.value })}>
                             {dispositivos.map((d) => <option key={d.id} value={d.id}>{d.nome} ({d.pessoa}){d.ultimo_contato ? ` · visto em ${dataHora(d.ultimo_contato)}` : ''}</option>)}
@@ -57,6 +91,7 @@ function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
                             {inicial?.id ? 'O caminho não muda depois de criada: crie outra pasta e exclua esta.' : 'Copie da barra de endereço do Explorador de Arquivos. A pessoa do computador precisa autorizar a mesma pasta no conector.'}
                         </span>
                     </label>
+                    </>}
                     <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
                         <Checkbox id="pasta-colecoes" checked={r.colecoes_por_subpasta} onCheckedChange={(v) => mudar({ colecoes_por_subpasta: !!v })} />
                         <span>Cada subpasta (do primeiro nível) vira uma coleção do acervo
@@ -86,12 +121,12 @@ function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
                             </span>
                         </label>
                     )}
-                    <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+                    {!drive && <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
                         <Checkbox id="pasta-permitir-original" checked={r.permitir_original} onCheckedChange={(v) => mudar({ permitir_original: !!v })} />
                         <span>Permitir buscar o original pelo SIGO
                             <span className="block text-xs text-slate-500 dark:text-slate-400">Quem vê o documento pode pedir o arquivo (até 20 MB) ao computador da pasta. A cópia fica no SIGO por 24 horas e depois é apagada.</span>
                         </span>
-                    </label>
+                    </label>}
                     <label className="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
                         <Switch id="pasta-ativa" checked={r.ativa} onCheckedChange={(v) => mudar({ ativa: v })} /> Pasta ligada
                     </label>
@@ -99,17 +134,79 @@ function EditorPasta({ organization, inicial, dispositivos, fechar, salvo }) {
                 </div>
                 <DialogFooter>
                     <Button variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button>
-                    <Button id="pasta-salvar" disabled={ocupado || !r.nome.trim() || !r.caminho.trim() || !r.dispositivo_id} onClick={salvar}>{ocupado && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+                    <Button id="pasta-salvar" disabled={ocupado || !r.nome.trim() || !r.caminho.trim() || (!drive && !r.dispositivo_id)} onClick={salvar}>{ocupado && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
     );
 }
 
+/**
+ * Google Drive do órgão (6.49): "Conectar com o Google" abre o login do Google numa janela; a volta
+ * (/laboratorio/google-retorno.html) devolve o código por BroadcastChannel/postMessage e o servidor guarda o acesso.
+ */
+function ConexaoDrive({ organization, drive, recarregar }) {
+    const [ocupado, setOcupado] = useState(false);
+    const conectar = async () => {
+        // A janela abre já no clique (o navegador bloqueia janela aberta depois de uma espera).
+        const janela = window.open('about:blank', 'sigo-google-drive', 'width=520,height=680');
+        setOcupado(true);
+        try {
+            const { url } = await labPastas(organization.id, 'drive_iniciar', { origem: window.location.origin });
+            const state = new URL(url).searchParams.get('state');
+            if (janela) janela.location.href = url; else window.location.assign(url);
+            const dados = await new Promise((ok, falha) => {
+                let canal = null;
+                const fim = (x) => { window.removeEventListener('message', porMensagem); canal?.close(); clearInterval(vigia); ok(x); };
+                const tratar = (d) => { if (d?.tipo === 'sigo-google-drive' && d.state === state) fim(d); };
+                const porMensagem = (e) => { if (e.origin === window.location.origin) tratar(e.data); };
+                window.addEventListener('message', porMensagem);
+                try { canal = new BroadcastChannel('sigo-google-drive'); canal.onmessage = (e) => tratar(e.data); } catch { /* navegador antigo */ }
+                const inicio = Date.now();
+                const vigia = setInterval(() => { if (Date.now() - inicio > 10 * 60_000) { fim(null); falha(new Error('O tempo para entrar no Google acabou.')); } }, 5000);
+            });
+            if (!dados) return;
+            if (dados.erro || !dados.code) { toast.error('A conexão com o Google foi cancelada.'); return; }
+            const r = await labPastas(organization.id, 'drive_concluir', { state: dados.state, code: dados.code });
+            toast.success(`Google Drive conectado${r.email ? ` (${r.email})` : ''}.`);
+            await recarregar();
+        } catch (e) {
+            janela?.close();
+            toast.error(e?.message || 'Não foi possível conectar.');
+        } finally { setOcupado(false); }
+    };
+    const desconectar = async () => {
+        setOcupado(true);
+        try { await labPastas(organization.id, 'drive_desconectar'); toast.success('Google Drive desconectado. As pastas do Drive param de ser lidas.'); await recarregar(); } catch (e) { toast.error(e?.message || 'Não foi possível desconectar.'); } finally { setOcupado(false); }
+    };
+    const c = drive?.conexao;
+    return (
+        <div id="drive-conexao" className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="max-w-3xl space-y-1 text-sm">
+                    <h4 className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><Cloud className="h-4 w-4" aria-hidden /> Google Drive</h4>
+                    {!drive?.configurado ? (
+                        <p className="text-slate-600 dark:text-slate-300">Ainda não disponível: o administrador da plataforma precisa cadastrar o acesso ao Google (Administração da plataforma › Laboratório › Google Drive).</p>
+                    ) : c ? (
+                        <p className="text-slate-700 dark:text-slate-200">Conectado{c.email ? <> como <strong>{c.email}</strong></> : ''}{c.por ? ` por ${c.por}` : ''}{c.em ? ` em ${dataHora(c.em)}` : ''}. O SIGO só lê (não muda nada no Drive) as pastas que você cadastrar abaixo.</p>
+                    ) : (
+                        <p className="text-slate-600 dark:text-slate-300">Conecte uma conta do Google do órgão para pôr pastas do Drive no acervo, sem baixar nem enviar nada à mão. O SIGO só lê.</p>
+                    )}
+                    {c?.erro && <p role="alert" className="text-red-700 dark:text-red-400">{c.erro}</p>}
+                </div>
+                {drive?.configurado && (c
+                    ? <Button id="drive-desconectar" variant="outline" disabled={ocupado} onClick={desconectar}>{ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Desconectar</Button>
+                    : <Button id="drive-conectar" disabled={ocupado} onClick={conectar}>{ocupado ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Cloud className="mr-2 h-4 w-4" aria-hidden />}Conectar com o Google</Button>)}
+            </div>
+            {c?.erro && drive?.configurado && <Button className="mt-2" size="sm" variant="outline" disabled={ocupado} onClick={conectar}>Conectar de novo</Button>}
+        </div>
+    );
+}
+
 function Situacao({ p }) {
     const s = p.situacao;
     if (p.pendente && !p.ativa) return <span className="text-slate-600 dark:text-slate-300">Tirando os arquivos do acervo…</span>;
-    if (!s?.varrida_em && !s?.erro) return <span className="text-slate-600 dark:text-slate-300">Aguardando o computador (a primeira leitura começa quando ele estiver ligado).</span>;
+    if (!s?.varrida_em && !s?.erro) return <span className="text-slate-600 dark:text-slate-300">{p.origem === 'drive' ? 'Aguardando a primeira leitura (em até 5 minutos, ou use Ler agora).' : 'Aguardando o computador (a primeira leitura começa quando ele estiver ligado).'}</span>;
     return (
         <>
             {s.arquivos != null && <span className="block text-slate-900 dark:text-white">{s.arquivos.toLocaleString('pt-BR')} arquivo(s) na pasta</span>}
@@ -126,7 +223,15 @@ export function ConfigPastas({ organization }) {
     const [ocupado, setOcupado] = useState(null);
     const varrer = async (id) => {
         setOcupado(id);
-        try { await labPastas(organization.id, 'varrer', { id }); toast.success('Pedido enviado: o computador lê a pasta em até um minuto, se estiver ligado.'); } catch (e) { toast.error(e?.message || 'Não foi possível pedir'); } finally { setOcupado(null); }
+        try {
+            const r = await labPastas(organization.id, 'varrer', { id });
+            const d = r?.drive;
+            if (!d) toast.success('Pedido enviado: o computador lê a pasta em até um minuto, se estiver ligado.');
+            else if (d.ocupada) toast.success('A pasta já está sendo lida. Atualize em instantes.');
+            else if (d.erro) toast.error(d.erro);
+            else toast.success(`Pasta lida: ${d.arquivos} arquivo(s), ${d.enviados_varredura} novo(s) ou mudado(s), ${d.removidos_varredura} removido(s)${d.incompleta ? '. O resto entra nos próximos minutos.' : '.'}`);
+            await q.refetch();
+        } catch (e) { toast.error(e?.message || 'Não foi possível pedir'); } finally { setOcupado(null); }
     };
     const excluir = async () => {
         const id = excluindo.id;
@@ -136,28 +241,30 @@ export function ConfigPastas({ organization }) {
     };
     if (q.isLoading) return <p role="status" className="text-sm text-slate-600 dark:text-slate-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Carregando…</p>;
     if (q.isError) return <ErroQuery q={q} />;
-    const { pastas, dispositivos, pc_ligado: pcLigado } = q.data;
+    const { pastas, dispositivos, pc_ligado: pcLigado, drive } = q.data;
     const nomeDisp = (id) => dispositivos.find((d) => d.id === id)?.nome || 'computador revogado';
+    const driveConectado = !!drive?.conexao;
     return (
         <section className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="max-w-3xl space-y-1">
-                    <h4 className="font-semibold text-slate-900 dark:text-white">Pastas da rede</h4>
+                    <h4 className="font-semibold text-slate-900 dark:text-white">Pastas da rede e do Google Drive</h4>
                     <p className="text-sm text-slate-600 dark:text-slate-300">
-                        Ponha no acervo os arquivos de uma pasta da rede sem enviá-los ao SIGO. Um computador com acesso à pasta lê os arquivos,
-                        extrai o texto ali mesmo e manda só o texto, para a busca e a IA. Arquivo novo ou mudado entra; arquivo que sai da pasta vai para a lixeira do acervo.
-                        A leitura é a cada 15 minutos, ou na hora com o botão.
+                        Ponha no acervo os arquivos de uma pasta sem enviá-los à mão. Pasta da rede: um computador com acesso à pasta lê os arquivos,
+                        extrai o texto ali mesmo e manda só o texto. Google Drive: o SIGO lê a pasta pela conta conectada. Arquivo novo ou mudado entra;
+                        arquivo que sai da pasta vai para a lixeira do acervo. A leitura é a cada 15 minutos, ou na hora com o botão.
                     </p>
                 </div>
-                <Button id="pasta-nova" disabled={!dispositivos.length} onClick={() => setEditando({})}><Plus className="w-4 h-4 mr-2" aria-hidden />Nova pasta</Button>
+                <Button id="pasta-nova" disabled={!dispositivos.length && !driveConectado} onClick={() => setEditando({})}><Plus className="w-4 h-4 mr-2" aria-hidden />Nova pasta</Button>
             </div>
-            {!pcLigado && <Alert><AlertDescription>O Conector de PC está desligado no órgão. Ligue em Painel Administrativo › Laboratório › Automação para os computadores lerem as pastas.</AlertDescription></Alert>}
+            <ConexaoDrive organization={organization} drive={drive} recarregar={() => q.refetch()} />
+            {!pcLigado && !!dispositivos.length && <Alert><AlertDescription>O Conector de PC está desligado no órgão. Ligue em Painel Administrativo › Laboratório › Automação para os computadores lerem as pastas da rede.</AlertDescription></Alert>}
             {!dispositivos.length && (
                 <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">
-                    Nenhum computador pareado no órgão. Na máquina que tem acesso à pasta, abra Laboratório › Automação › Meus computadores e instale o Conector de PC.
+                    Para pastas da rede: nenhum computador pareado no órgão. Na máquina que tem acesso à pasta, abra Laboratório › Automação › Meus computadores e instale o Conector de PC.
                 </p>
             )}
-            {!!dispositivos.length && !pastas.length && <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhuma pasta. O acervo tem só o que for enviado e as fontes internas.</p>}
+            {(!!dispositivos.length || driveConectado) && !pastas.length && <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhuma pasta. O acervo tem só o que for enviado e as fontes internas.</p>}
             {!!pastas.length && (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                     <table className="w-full text-sm">
@@ -171,7 +278,7 @@ export function ConfigPastas({ organization }) {
                                         <p className="font-medium text-slate-900 dark:text-white">{p.nome}{!p.ativa && <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">desligada</span>}</p>
                                         <p className="break-all font-mono text-xs text-slate-600 dark:text-slate-300">{p.caminho}</p>
                                         <p className="text-xs text-slate-600 dark:text-slate-300">
-                                            Lida por {nomeDisp(p.dispositivo_id)} · {p.acesso === 'restrito' ? 'só quem cura' : 'todo o órgão'}
+                                            {p.origem === 'drive' ? `Google Drive${drive?.conexao?.email ? ` (${drive.conexao.email})` : ''}` : `Lida por ${nomeDisp(p.dispositivo_id)}`} · {p.acesso === 'restrito' ? 'só quem cura' : 'todo o órgão'}
                                             {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}
                                         </p>
                                     </td>
@@ -194,11 +301,11 @@ export function ConfigPastas({ organization }) {
             <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={`w-4 h-4 mr-1 ${q.isFetching ? 'animate-spin' : ''}`} aria-hidden />Atualizar</Button></div>
             <Alert><AlertDescription>
                 Os arquivos da pasta não se editam no acervo: mude, mova ou apague na pasta e o acervo acompanha. Imagens e PDFs digitalizados (sem texto) entram só pelo nome.
-                O original nunca sai da rede. Quem configura a pasta paga a IA (vetores e, se marcada, a análise) pelo orçamento.
+                O original fica na rede ou no Drive (do Drive, quem vê o item baixa o original na hora). Quem configura a pasta paga a IA (vetores e, se marcada, a análise) pelo orçamento.
             </AlertDescription></Alert>
             {editando && (
-                <EditorPasta organization={organization} inicial={editando.id ? editando : null} dispositivos={dispositivos} fechar={() => setEditando(null)}
-                    salvo={async () => { setEditando(null); toast.success('Pasta salva. O computador começa a ler em até um minuto, se estiver ligado.'); await q.refetch(); }} />
+                <EditorPasta organization={organization} inicial={editando.id ? editando : null} dispositivos={dispositivos} driveConectado={driveConectado} fechar={() => setEditando(null)}
+                    salvo={async (_, origem) => { setEditando(null); toast.success(origem === 'drive' ? 'Pasta salva. O SIGO começa a ler em até 5 minutos (ou use Ler agora).' : 'Pasta salva. O computador começa a ler em até um minuto, se estiver ligado.'); await q.refetch(); }} />
             )}
             {excluindo && (
                 <Dialog open onOpenChange={(v) => !v && setExcluindo(null)}>
