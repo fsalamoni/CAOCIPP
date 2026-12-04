@@ -445,6 +445,37 @@ await rm(path.join(rede, 'A organizar', 'sem analise.txt'));
 saida = await conector('acervo');
 assert.match(saida, /Não movido \(A organizar\/sem analise\.txt\): O arquivo não está mais na pasta/, saida);
 assert.equal((await pa('organizar_lotes', { id: R })).lotes[0].erros, 1);
+// 6.57: regras guardadas, duplicado provável e descarte para "_Descartados SIGO" (nada é apagado); Desfazer traz de volta.
+await writeFile(path.join(rede, 'A organizar', 'zz copia.txt'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
+await conector('acervo');
+await ac('processar_fila');
+await pa('organizar_regras', { id: R, regras: { prioridade: 'recentes', limite: 9999, descarte: { duplicados: true, nomes: 'copia' }, filtros: { tipos: ['Parecer', 7] } } });
+let p2 = await pa('organizar_propor', { id: R, origem: 'A organizar' });
+assert.equal(p2.descarte, '_Descartados SIGO');
+assert.deepEqual([p2.regras.prioridade, p2.regras.limite, p2.regras.descarte.duplicados, p2.regras.filtros.tipos], ['recentes', 500, true, ['Parecer']], 'regras guardadas e saneadas');
+const copia = p2.itens.find((x) => x.de === 'A organizar/zz copia.txt');
+assert.equal(copia.duplicado_de, 'A organizar/scan 01.txt', 'o mesmo texto aponta o que fica');
+assert.equal(p2.itens.find((x) => x.de === 'A organizar/scan 01.txt').duplicado_de, null);
+assert.ok(Number.isFinite(copia.tamanho) && 'tipo' in copia && 'data' in copia && 'sem_texto' in copia);
+await recusa(pa('organizar_aplicar', { id: R, itens: [{ doc_id: copia.doc_id, para: '_Descartados SIGO/x.txt' }] }).then((x) => { if (x.recusados.length) throw new Error(x.recusados[0].motivo); }), /escolha a ação Descartar/);
+r = await pa('organizar_aplicar', { id: R, itens: [{ doc_id: copia.doc_id, acao: 'descartar' }] });
+assert.equal(r.agendados, 1);
+saida = await conector('acervo');
+assert.equal(await readFile(path.join(rede, '_Descartados SIGO', 'A organizar', 'zz copia.txt'), 'utf8'), 'Parecer sobre o aditivo do contrato de merenda escolar.', 'descartar move, não apaga');
+org = await itensDa(R);
+const desc = org.filter((x) => x.pasta.rel.startsWith('_Descartados SIGO/'));
+assert.equal(desc.length, 1, 'o computador não lê a pasta de descartados como novos arquivos');
+assert.equal(desc[0].excluido, true, 'o item vai para a lixeira do acervo');
+await recusa(ac('restaurar', { id: desc[0].id }), /Desfazer/);
+assert.equal((await pa('organizar_propor', { id: R, origem: '' })).itens.some((x) => x.de.startsWith('_Descartados')), false, 'descartados ficam fora da proposta');
+lotes = (await pa('organizar_lotes', { id: R })).lotes;
+r = await pa('organizar_desfazer', { id: R, lote: lotes[0].lote });
+assert.equal(r.agendados, 1);
+await conector('acervo');
+assert.equal(await readFile(path.join(rede, 'A organizar', 'zz copia.txt'), 'utf8'), 'Parecer sobre o aditivo do contrato de merenda escolar.');
+org = await itensDa(R);
+assert.equal(porRel(org, 'A organizar/zz copia.txt').excluido, false, 'Desfazer tira da lixeira');
+await pa('organizar_regras', { id: R, regras: {} });
 // Tela: proposta e pedidos.
 {
     const b = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
@@ -455,7 +486,12 @@ assert.equal((await pa('organizar_lotes', { id: R })).lotes[0].erros, 1);
         await page.getByText('Organizações pedidas').waitFor();
         await page.locator('#organizar-propor').click();
         await page.locator('#organizar-resumo').waitFor();
-        assert.match(await page.locator('#organizar-resumo').innerText(), /^2 para mover · 0 sem análise/);
+        assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 0 descartar · 1 manter · 0 aguardando/);
+        // Regra de descarte por nome: a cópia passa a "Descartar" na hora, sem ir ao servidor.
+        await page.locator('#org-nomes').fill('copia');
+        assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 1 descartar/);
+        assert.equal(await page.locator('[data-acao="descartar"]').count(), 1);
+        assert.match(await page.locator('#organizar-aplicar').innerText(), /mover 2, descartar 1/);
         await page.locator('[data-lote]').first().waitFor();
         await tirar(page, 'organizar');
     } finally { await b.close(); }

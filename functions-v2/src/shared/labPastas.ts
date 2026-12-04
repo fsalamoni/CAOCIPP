@@ -128,6 +128,33 @@ export const parteDeNome = (v: unknown, max: number) => String(v ?? '')
 
 const extensao = (rel: string) => (rel.match(/\.[^./]+$/)?.[0] || '').toLowerCase();
 
+/**
+ * Descarte (6.57): o arquivo descartado vai para esta subpasta da raiz, que o conector não lê, e o item vai para a
+ * lixeira do acervo. Nada é apagado do disco; quem cuida da pasta apaga a subpasta quando quiser.
+ */
+export const DESCARTE = '_Descartados SIGO';
+export const emDescarte = (rel: string) => rel === DESCARTE || rel.startsWith(`${DESCARTE}/`);
+
+const PRIORIDADES = ['recentes', 'antigos', 'maiores', 'menores', 'tipo', 'caminho'] as const;
+const lista = (v: unknown, max = 50) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, max);
+const kb = (v: unknown) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.min(10_000_000, Math.round(Number(v))));
+const dia = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+const palavras = (v: unknown) => String(v ?? '').slice(0, 300);
+
+/** Regras do Organizar com IA guardadas na pasta (6.57): filtros, prioridade, limite e descarte. A tela aplica; o servidor guarda limpas. */
+export function regrasOrganizar(v: any) {
+    const f = v?.filtros || {}; const d = v?.descarte || {};
+    return {
+        filtros: {
+            tipos: lista(f.tipos), areas: lista(f.areas), temas: lista(f.temas), extensoes: lista(f.extensoes, 20).map((x) => x.toLowerCase().replace(/^\.?/, '.')),
+            de: dia(f.de), ate: dia(f.ate), min_kb: kb(f.min_kb), max_kb: kb(f.max_kb), contem: palavras(f.contem), nao_contem: palavras(f.nao_contem),
+        },
+        prioridade: (PRIORIDADES as readonly string[]).includes(v?.prioridade) ? String(v.prioridade) : 'caminho',
+        limite: Math.min(ORGANIZAR.max_aplicar, Math.max(1, Math.round(Number(v?.limite)) || ORGANIZAR.max_aplicar)),
+        descarte: { duplicados: !!d.duplicados, sem_texto: !!d.sem_texto, menor_kb: kb(d.menor_kb), tipos: lista(d.tipos), nomes: palavras(d.nomes) },
+    };
+}
+
 /** Subpasta de origem digitada (rel sem barras nas pontas); '' = a pasta toda. */
 export const origemLimpa = (v: unknown) => String(v ?? '').replace(/\\/g, '/').split('/').map((p) => p.trim()).filter((p) => p && p !== '.' && p !== '..').join('/').slice(0, 200);
 

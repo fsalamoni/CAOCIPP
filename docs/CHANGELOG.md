@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Organizar com IA: filtros, prioridade e descarte
+- Filtros por tipo, área, assunto, extensão, data, tamanho e palavras; prioridade (recentes, antigos, maiores, menores,
+  tipo) e limite por pedido.
+- Regras de descarte (duplicados, sem texto, pequenos, tipos, nomes): o arquivo vai para "_Descartados SIGO" na própria
+  pasta e o item para a lixeira; nada é apagado; Desfazer traz de volta. Conector 1.7.0.
+- Ação por arquivo (organizar, manter, descartar) e regras guardadas na pasta.
+
 ### 04/12/2026 — Acervo: lista paginada e texto do PDF em leitura contínua
 - A lista do acervo deixa de parar em 500/200: paginação de 20, 50, 100 ou 200 por página.
 - O texto extraído do PDF (Markdown e texto simples) sai sem cabeçalho, rodapé, número de página e quebra de página;

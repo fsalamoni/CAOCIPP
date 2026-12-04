@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.origemLimpa = exports.parteDeNome = exports.ORGANIZAR = exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
+exports.origemLimpa = exports.emDescarte = exports.DESCARTE = exports.parteDeNome = exports.ORGANIZAR = exports.tituloDoArquivo = exports.subpastaDe = exports.idPasta = exports.LIMITES_PASTA = exports.ENTRADA = exports.ORIGINAL_HORAS = exports.ORIGINAL_MAX_BYTES = exports.InvalidoPasta = void 0;
 exports.nomeDeEntrada = nomeDeEntrada;
 exports.regraPastaLimpa = regraPastaLimpa;
 exports.relLimpo = relLimpo;
 exports.caminhoCompleto = caminhoCompleto;
 exports.textoRecebido = textoRecebido;
+exports.regrasOrganizar = regrasOrganizar;
 exports.propostaOrganizada = propostaOrganizada;
 exports.destinoAceito = destinoAceito;
 exports.semRepetir = semRepetir;
@@ -123,6 +124,32 @@ const parteDeNome = (v, max) => String(v !== null && v !== void 0 ? v : '')
     .trim().slice(0, max).replace(/[. -]+$/, '').trim();
 exports.parteDeNome = parteDeNome;
 const extensao = (rel) => { var _a; return (((_a = rel.match(/\.[^./]+$/)) === null || _a === void 0 ? void 0 : _a[0]) || '').toLowerCase(); };
+/**
+ * Descarte (6.57): o arquivo descartado vai para esta subpasta da raiz, que o conector não lê, e o item vai para a
+ * lixeira do acervo. Nada é apagado do disco; quem cuida da pasta apaga a subpasta quando quiser.
+ */
+exports.DESCARTE = '_Descartados SIGO';
+const emDescarte = (rel) => rel === exports.DESCARTE || rel.startsWith(`${exports.DESCARTE}/`);
+exports.emDescarte = emDescarte;
+const PRIORIDADES = ['recentes', 'antigos', 'maiores', 'menores', 'tipo', 'caminho'];
+const lista = (v, max = 50) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, max);
+const kb = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Math.min(10000000, Math.round(Number(v))));
+const dia = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+const palavras = (v) => String(v !== null && v !== void 0 ? v : '').slice(0, 300);
+/** Regras do Organizar com IA guardadas na pasta (6.57): filtros, prioridade, limite e descarte. A tela aplica; o servidor guarda limpas. */
+function regrasOrganizar(v) {
+    const f = (v === null || v === void 0 ? void 0 : v.filtros) || {};
+    const d = (v === null || v === void 0 ? void 0 : v.descarte) || {};
+    return {
+        filtros: {
+            tipos: lista(f.tipos), areas: lista(f.areas), temas: lista(f.temas), extensoes: lista(f.extensoes, 20).map((x) => x.toLowerCase().replace(/^\.?/, '.')),
+            de: dia(f.de), ate: dia(f.ate), min_kb: kb(f.min_kb), max_kb: kb(f.max_kb), contem: palavras(f.contem), nao_contem: palavras(f.nao_contem),
+        },
+        prioridade: PRIORIDADES.includes(v === null || v === void 0 ? void 0 : v.prioridade) ? String(v.prioridade) : 'caminho',
+        limite: Math.min(exports.ORGANIZAR.max_aplicar, Math.max(1, Math.round(Number(v === null || v === void 0 ? void 0 : v.limite)) || exports.ORGANIZAR.max_aplicar)),
+        descarte: { duplicados: !!d.duplicados, sem_texto: !!d.sem_texto, menor_kb: kb(d.menor_kb), tipos: lista(d.tipos), nomes: palavras(d.nomes) },
+    };
+}
 /** Subpasta de origem digitada (rel sem barras nas pontas); '' = a pasta toda. */
 const origemLimpa = (v) => String(v !== null && v !== void 0 ? v : '').replace(/\\/g, '/').split('/').map((p) => p.trim()).filter((p) => p && p !== '.' && p !== '..').join('/').slice(0, 200);
 exports.origemLimpa = origemLimpa;
