@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_REORDENAR = exports.REORDENAR_QUANTOS = exports.modeloParaVetorizar = exports.CONFIG_VETORES_PADRAO = exports.dimensaoPedida = exports.chaveModelo = exports.tokensDe = exports.LOTE_EMBEDDING = exports.MAX_TRECHOS_DOC = exports.SOBREPOSICAO = exports.PALAVRAS_TRECHO = exports.DIMENSOES = exports.InvalidoVetores = void 0;
+exports.SISTEMA_REORDENAR = exports.REORDENAR_QUANTOS = exports.modeloParaVetorizar = exports.LIMIAR_TESE_PARECIDA = exports.margemVetores = exports.MAX_CONTEXTO = exports.CONFIG_VETORES_PADRAO = exports.dimensaoPedida = exports.chaveModelo = exports.tokensDe = exports.LOTE_EMBEDDING = exports.MAX_TRECHOS_DOC = exports.SOBREPOSICAO = exports.PALAVRAS_TRECHO = exports.DIMENSOES = exports.InvalidoVetores = void 0;
 exports.trechosDe = trechosDe;
 exports.ajustarVetor = ajustarVetor;
 exports.configVetoresLimpa = configVetoresLimpa;
+exports.textoParaVetor = textoParaVetor;
 exports.trocarModelo = trocarModelo;
 exports.fundir = fundir;
 exports.pedidoReordenar = pedidoReordenar;
@@ -79,7 +80,7 @@ function ajustarVetor(v, modelo) {
 /** Pede a dimensão no provedor quando o modelo aceita (OpenAI text-embedding-3). */
 const dimensaoPedida = (modelo) => (/text-embedding-3/i.test(modelo) ? 1536 : undefined);
 exports.dimensaoPedida = dimensaoPedida;
-exports.CONFIG_VETORES_PADRAO = { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 1, reordenar: null };
+exports.CONFIG_VETORES_PADRAO = { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 1, reordenar: null, contexto: false };
 const escolhaOk = (v) => {
     const provedor = String((v === null || v === void 0 ? void 0 : v.provedor) || '').trim();
     const modelo = String((v === null || v === void 0 ? void 0 : v.modelo) || '').trim();
@@ -90,8 +91,24 @@ const peso = (v, padrao) => {
     return Number.isFinite(n) && n >= 0 && n <= 10 ? n : padrao;
 };
 function configVetoresLimpa(v) {
-    return { ativo: escolhaOk(v === null || v === void 0 ? void 0 : v.ativo), alvo: escolhaOk(v === null || v === void 0 ? void 0 : v.alvo), peso_palavras: peso(v === null || v === void 0 ? void 0 : v.peso_palavras, 1), peso_sentido: peso(v === null || v === void 0 ? void 0 : v.peso_sentido, 1), reordenar: escolhaOk(v === null || v === void 0 ? void 0 : v.reordenar) };
+    return { ativo: escolhaOk(v === null || v === void 0 ? void 0 : v.ativo), alvo: escolhaOk(v === null || v === void 0 ? void 0 : v.alvo), peso_palavras: peso(v === null || v === void 0 ? void 0 : v.peso_palavras, 1), peso_sentido: peso(v === null || v === void 0 ? void 0 : v.peso_sentido, 1), reordenar: escolhaOk(v === null || v === void 0 ? void 0 : v.reordenar), contexto: (v === null || v === void 0 ? void 0 : v.contexto) === true };
 }
+/** F1: quanto do resumo do documento acompanha cada trecho. */
+exports.MAX_CONTEXTO = 600;
+/**
+ * Texto que vira vetor: título, resumo do documento (se o órgão ligou e a análise existe) e o trecho.
+ * ponytail: o contexto é o do documento inteiro, igual em todos os trechos; um contexto escrito por IA para cada
+ * trecho acha mais, mas custa uma chamada de texto por trecho.
+ */
+function textoParaVetor(titulo, contexto, trecho) {
+    const c = String(contexto || '').replace(/\s+/g, ' ').trim().slice(0, exports.MAX_CONTEXTO);
+    return [titulo, c, trecho].filter(Boolean).join('\n');
+}
+/** Margem da estimativa sobre os caracteres do documento: sobreposição e título; com contexto, mais o resumo em cada trecho. */
+const margemVetores = (contexto) => (contexto ? 1.3 : 1.15);
+exports.margemVetores = margemVetores;
+/** F2: distância (cosseno) até a qual uma tese guardada é "parecida" com a nova. ponytail: corte fixo, igual para todo modelo. */
+exports.LIMIAR_TESE_PARECIDA = 0.25;
 /** Modelo com que se vetoriza agora: o da troca, se houver; senão o ativo. */
 const modeloParaVetorizar = (c) => c.alvo || c.ativo;
 exports.modeloParaVetorizar = modeloParaVetorizar;

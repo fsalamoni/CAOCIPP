@@ -41,7 +41,7 @@ test('troca de modelo: primeiro vale na hora; outro vira alvo; remover zera', ()
     assert.equal(T.modeloParaVetorizar(r.config), b, 'vetoriza com o novo durante a troca');
     assert.deepEqual(T.trocarModelo(r.config, a).config.alvo, null, 'voltar ao ativo cancela a troca');
     assert.deepEqual(T.trocarModelo(r.config, null).config.ativo, null);
-    assert.deepEqual(T.configVetoresLimpa({ peso_palavras: 50, peso_sentido: '2' }), { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 2, reordenar: null });
+    assert.deepEqual(T.configVetoresLimpa({ peso_palavras: 50, peso_sentido: '2' }), { ativo: null, alvo: null, peso_palavras: 1, peso_sentido: 2, reordenar: null, contexto: false });
 });
 
 test('fusão (RRF): quem aparece nas duas listas sobe; peso zero ignora a lista', () => {
@@ -77,4 +77,13 @@ test('A4: reordenação — pedido com resultados delimitados e leitura das nota
     // A configuração guarda o modelo da reordenação.
     assert.deepEqual(T.configVetoresLimpa({ reordenar: { provedor: 'openai', modelo: 'gpt-4.1-mini' } }).reordenar, { provedor: 'openai', modelo: 'gpt-4.1-mini' });
     assert.equal(T.configVetoresLimpa({}).reordenar, null);
+});
+
+test('F1: texto que vira vetor leva título, resumo do documento (cortado) e o trecho; sem resumo, só título e trecho', () => {
+    assert.equal(T.textoParaVetor('Parecer 12', '', 'corpo do trecho'), 'Parecer 12\ncorpo do trecho');
+    assert.equal(T.textoParaVetor('Parecer 12', '  Parecer   Licitações\ntransporte escolar ', 'corpo'), 'Parecer 12\nParecer Licitações transporte escolar\ncorpo');
+    assert.equal(T.textoParaVetor('T', 'x'.repeat(T.MAX_CONTEXTO + 50), 'c').split('\n')[1].length, T.MAX_CONTEXTO);
+    assert.equal(T.configVetoresLimpa({ contexto: true }).contexto, true);
+    assert.equal(T.configVetoresLimpa({ contexto: 'sim' }).contexto, false);
+    assert.ok(T.margemVetores(true) > T.margemVetores(false));
 });

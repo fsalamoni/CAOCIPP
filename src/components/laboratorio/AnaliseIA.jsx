@@ -366,7 +366,7 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
     const vt = estado.vetores;
     const modelos = (estado.modelos || []).filter((m) => (m.capacidades || []).includes('embedding') || /embed/i.test(m.id));
     const textos = (estado.modelos || []).filter((m) => (m.capacidades || ['texto']).includes('texto'));
-    const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido), reordenar: vt.reordenar ? `${vt.reordenar.provedor}::${vt.reordenar.modelo}` : '' };
+    const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido), reordenar: vt.reordenar ? `${vt.reordenar.provedor}::${vt.reordenar.modelo}` : '', contexto: !!vt.contexto };
     const [form, setForm] = useState(null);
     const [est, setEst] = useState(null);
     const [ocupado, setOcupado] = useState(false);
@@ -375,7 +375,7 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
     const escolha = (x) => (x ? { provedor: x.split('::')[0], modelo: x.split('::').slice(1).join('::') } : null);
     const pedido = () => ({
         modelo: escolha(v.modelo), reordenar: escolha(v.reordenar),
-        peso_palavras: Number(v.peso_palavras), peso_sentido: Number(v.peso_sentido),
+        peso_palavras: Number(v.peso_palavras), peso_sentido: Number(v.peso_sentido), contexto: !!v.contexto,
     });
     const estimar = async () => {
         setOcupado(true);
@@ -423,6 +423,12 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
                     {textos.map((m) => <option key={`${m.provedor}::${m.id}`} value={`${m.provedor}::${m.id}`}>{m.provedor_nome}: {m.nome || m.id}</option>)}
                 </select>
                 <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">Um modelo de texto lê os 20 primeiros resultados e os põe em ordem de relevância. Melhora a busca e as respostas do assistente; custa uma chamada pequena por busca (prefira um modelo rápido).</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm font-medium text-slate-900 dark:text-white">
+                <input id="busca-contexto" type="checkbox" className="mt-1 h-4 w-4" checked={!!v.contexto} onChange={(e) => { setForm({ ...v, contexto: e.target.checked }); setEst(null); }} />
+                <span>Incluir o resumo do documento em cada trecho
+                    <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">A classificação e a ementa da análise acompanham cada trecho na busca por sentido, e um trecho solto passa a ser achado pelo assunto do documento. Vale para documentos já analisados. Ligar refaz os vetores desses documentos (custo estimado antes de salvar) e gasta cerca de 15% a mais em cada vetorização.</span>
+                </span>
             </label>
             {est && (
                 <div className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">

@@ -1621,8 +1621,39 @@ acervo, e o assistente encontra a tese em pedidos parecidos pelo `buscar_acervo`
 - **Extração assistida:** o agente "Curador de teses" e a skill "Ficha de tese" (6.42) produzem a ficha no formato do
   banco; a pessoa revisa e guarda. Nada é guardado sozinho (D6).
 
-**Ficou de fora:** tela própria de teses (a coleção "Teses" do Acervo já lista, busca, edita e exclui); aviso de tese
-parecida por sentido (só o texto idêntico é barrado); contagem de uso por tese.
+**Ficou de fora:** tela própria de teses (a coleção "Teses" do Acervo já lista, busca, edita e exclui); contagem de uso
+por tese. O aviso de tese parecida veio na rodada 6 (6.45).
+
+### 6.44 Resumo do documento em cada trecho (rodada 6, F1)
+
+Da recuperação contextual (*contextual retrieval*), na forma que não custa chamada de texto: com a opção ligada, o
+texto que vira vetor é **título + resumo do documento + trecho**. O resumo é o que a análise já produziu
+(classificação e ementa, `textoDaAnalise`, até 600 caracteres). Um trecho do meio de um relatório, que não repete o
+assunto, passa a ser achado pelo assunto do documento.
+
+- **Onde liga:** Painel Administrativo › Laboratório › IA do acervo › Busca por sentido, "Incluir o resumo do documento
+  em cada trecho" (`labConfig/{órgão}.vetores.contexto`, desligado por padrão). Quem tem "Configurar o Laboratório".
+- **Custo:** nenhuma chamada nova; cada vetorização gasta cerca de 15% a mais de tokens de entrada (a estimativa usa
+  margem 1,3 em vez de 1,15, `margemVetores`). Ao ligar, os documentos já vetorizados **que têm análise** voltam à
+  fila só para os vetores, com a estimativa de custo antes de salvar (a mesma confirmação da troca de modelo).
+  Desligar não refaz nada: os vetores com resumo continuam valendo.
+- **Servidor:** `textoParaVetor` (`shared/labTrechos.ts`); `vetorizarDoc` recebe `contexto`; o documento guarda
+  `vetores.contexto: true` quando foi vetorizado com resumo. A consulta da busca não muda.
+- **Limites:** documento sem análise (sem analista configurado, ou análise em lote ainda não colhida) é vetorizado sem
+  resumo e só ganha o resumo quando a opção for salva de novo depois da análise. O resumo é o do documento inteiro,
+  igual em todos os trechos; o contexto escrito por IA para cada trecho ficou de fora (uma chamada de texto por trecho).
+  Ganho não medido no SIGO: use os casos de teste da aba Avaliação para comparar antes e depois.
+
+### 6.45 Aviso de tese parecida (rodada 6, F2)
+
+Ao guardar uma tese (6.43) com a busca por sentido ligada, o servidor compara o texto com o acervo
+(`buscarSentido`, uma chamada de vetor, cobrada de quem guarda). Se houver tese (etiqueta `tese`) a até 0,25 de
+distância (`LIMIAR_TESE_PARECIDA`) **que a pessoa pode ver**, `tese_guardar` devolve `{parecidas: [{id, titulo}]}` (até
+3) e não guarda. A tela mostra os títulos e o botão vira "Guardar mesmo assim" (`mesmo_assim: true`).
+
+- Sem modelo de busca por sentido, sem orçamento ou com falha do provedor, não há aviso e a tese é guardada.
+- Tese restrita que a pessoa não vê nunca aparece no aviso.
+- Só compara com teses já vetorizadas (a recém-guardada entra depois de passar pela fila).
 
 ## 7. Piloto
 
