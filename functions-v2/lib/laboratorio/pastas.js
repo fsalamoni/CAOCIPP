@@ -1,15 +1,4 @@
 "use strict";
-var __rest = (this && this.__rest) || function (s, e) {
-    var t = {};
-    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
-        t[p] = s[p];
-    if (s != null && typeof Object.getOwnPropertySymbols === "function")
-        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
-            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
-                t[p[i]] = s[p[i]];
-        }
-    return t;
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioPastas = exports.COL_MOV = exports.COL_ENTRADAS = exports.COL_PASTAS = void 0;
 exports.pastasDoDispositivo = pastasDoDispositivo;
@@ -55,9 +44,10 @@ const fontes_1 = require("./fontes");
 const automacoes_1 = require("./automacoes");
 const labDrive_1 = require("../shared/labDrive");
 /** Cópia do item sem as marcas da lixeira (o set do item novo não aceita FieldValue.delete). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const semExclusao = (_a) => {
-    var { excluido_em, excluido_por } = _a, resto = __rest(_a, ["excluido_em", "excluido_por"]);
+const semExclusao = (d) => {
+    const resto = Object.assign({}, d);
+    delete resto.excluido_em;
+    delete resto.excluido_por;
     return resto;
 };
 /**

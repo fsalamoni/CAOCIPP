@@ -23,8 +23,12 @@ import { COL_DISP, motivoAgirParado } from './automacoes';
 import { LIMITES_DRIVE } from '../shared/labDrive';
 
 /** Cópia do item sem as marcas da lixeira (o set do item novo não aceita FieldValue.delete). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const semExclusao = ({ excluido_em, excluido_por, ...resto }: Record<string, any>) => resto;
+const semExclusao = (d: Record<string, any>) => {
+    const resto = { ...d };
+    delete resto.excluido_em;
+    delete resto.excluido_por;
+    return resto;
+};
 
 /**
  * Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46). A regra (labPastas)
