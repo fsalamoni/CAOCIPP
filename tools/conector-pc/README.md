@@ -41,7 +41,19 @@ dependências da raiz e de `functions-v2` instaladas).
   (do órgão ou da plataforma) e se a pessoa continua no órgão com a atribuição *Usar o assistente*. Se não, o conector
   fica em pausa.
 
-## Instalar e usar
+## Instalar sem administrador (recomendado)
+
+Em *Laboratório › Automação › Meus computadores › Instalar em um computador*: no Windows, baixe e abra
+`Instalar Conector do SIGO.cmd`; no Mac e no Linux, cole no Terminal a linha mostrada. O instalador
+(`public/laboratorio/instalar.ps1` e `instalar.sh`) usa o Node.js do computador ou baixa o portátil oficial conferido
+pelo SHA-256, pareia, pergunta as pastas e liga o conector ao entrar na sessão, tudo na pasta da pessoa. Detalhes e
+limites: `docs/LABORATORIO.md`, seção 6.48. Ao atualizar a versão do Node.js nos dois scripts, troque também os
+SHA-256 (de `https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt`).
+
+`node conector-pc.mjs pastas pedidas` lista as pastas da rede que o SIGO deu a este computador e ainda não foram
+autorizadas (o instalador usa para perguntar).
+
+## Instalar à mão (TI)
 
 Precisa do [Node.js](https://nodejs.org) 18 ou mais novo. O programa é um arquivo só, `conector-pc.mjs`
 (no repositório em `public/laboratorio/conector-pc.mjs`; o SIGO o serve em `/laboratorio/conector-pc.mjs` e a tela

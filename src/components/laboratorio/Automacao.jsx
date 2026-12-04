@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labAutomacoes } from '@/services/laboratorioService';
 import { createPageUrl } from '@/utils';
+import { sistemaDoNavegador, linhaUnix, arquivoWindows } from '@/lib/instaladorConector';
 
 /**
  * Laboratório › Automação (etapa 14, docs/LABORATORIO.md 6.17): as ações automáticas da pessoa
@@ -427,26 +428,59 @@ function Pareamento({ orgId, fechar }) {
     const { ocupado, chamar } = useChamar(orgId);
     const [c, setC] = useState(null);
     useEffect(() => { chamar('cod', 'pc_codigo', {}).then((r) => (r ? setC(r) : fechar())); }, []);
+    const [so, setSo] = useState(() => sistemaDoNavegador(navigator.userAgent, navigator.platform));
+    const dados = c ? { site: window.location.origin, codigo: c.codigo, servidor: c.endereco } : null;
     const cmd = c ? `node conector-pc.mjs parear ${c.codigo} --servidor ${c.endereco}` : '';
+    const baixarWindows = () => {
+        const url = URL.createObjectURL(new Blob([arquivoWindows(dados)], { type: 'application/octet-stream' }));
+        const a = Object.assign(document.createElement('a'), { href: url, download: 'Instalar Conector do SIGO.cmd' });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    };
+    const SO_NOME = { windows: 'Windows', mac: 'Mac', linux: 'Linux' };
     return (
         <Dialog open onOpenChange={(o) => !o && fechar()}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Parear um computador</DialogTitle>
-                    <DialogDescription>O código vale 10 minutos e uma vez só. O conector só mexe nas pastas que você autorizar nele.</DialogDescription>
+                    <DialogTitle>Instalar o conector neste computador</DialogTitle>
+                    <DialogDescription>Não precisa de administrador. O instalador já leva o código deste computador, que vale 10 minutos e uma vez só. O conector só mexe nas pastas que você autorizar nele.</DialogDescription>
                 </DialogHeader>
                 {!c || ocupado ? carregando : (
-                    <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-800 dark:text-slate-100">
-                        <li>Instale o <a className="underline" href="https://nodejs.org" target="_blank" rel="noopener noreferrer">Node.js</a> (18 ou mais novo) e baixe o conector:
-                            <a className="ml-2 inline-flex items-center gap-1 font-medium text-indigo-700 underline dark:text-indigo-300" href="/laboratorio/conector-pc.mjs" download="conector-pc.mjs"><Download className="h-3.5 w-3.5" aria-hidden /> Baixar o conector</a>
-                        </li>
-                        <li>Na pasta onde salvou, rode no terminal:
-                            <div className="mt-1 flex items-start gap-1"><code className="block flex-1 break-all rounded bg-slate-100 p-2 text-xs dark:bg-slate-800">{cmd}</code><Copiar texto={cmd} rotulo="o comando de pareamento" /></div>
-                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Código: <span className="font-mono text-base font-semibold tracking-widest" data-codigo={c.codigo}>{c.codigo}</span> · vence {dataHora(c.expira_em)}</p>
-                        </li>
-                        <li>Autorize a pasta de trabalho: <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">node conector-pc.mjs pastas adicionar "CAMINHO"</code></li>
-                        <li>Deixe rodando: <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">node conector-pc.mjs</code>. O computador aparece aqui em seguida.</li>
-                    </ol>
+                    <div className="space-y-4 text-sm text-slate-800 dark:text-slate-100">
+                        <div role="group" aria-label="Sistema do computador" className="flex flex-wrap gap-2">
+                            {Object.entries(SO_NOME).map(([k, n]) => (
+                                <Button key={k} id={`pc-so-${k}`} size="sm" variant={so === k ? 'default' : 'outline'} aria-pressed={so === k} onClick={() => setSo(k)}>{n}</Button>
+                            ))}
+                        </div>
+                        {so === 'windows' ? (
+                            <ol className="list-decimal space-y-3 pl-5">
+                                <li>
+                                    <Button id="pc-baixar-instalador" className="gap-1.5" onClick={baixarWindows}><Download className="h-4 w-4" aria-hidden /> Baixar o instalador</Button>
+                                </li>
+                                <li>Abra o arquivo <strong>Instalar Conector do SIGO</strong> (na barra de downloads ou na pasta Downloads). Se o Windows avisar, clique em <em>Mais informações › Executar assim mesmo</em> ou <em>Executar</em>.</li>
+                                <li>Escolha a pasta de trabalho na janela que abrir (ou cancele para pular). Pronto: o conector fica ligado e volta sozinho quando você entra no Windows.</li>
+                            </ol>
+                        ) : (
+                            <ol className="list-decimal space-y-3 pl-5">
+                                <li>Abra o <strong>Terminal</strong>{so === 'mac' ? ' (Command + Espaço, digite Terminal e Enter)' : ''}.</li>
+                                <li>Cole esta linha e tecle Enter:
+                                    <div className="mt-1 flex items-start gap-1"><code id="pc-linha-unix" className="block flex-1 break-all rounded bg-slate-100 p-2 text-xs dark:bg-slate-800">{linhaUnix(dados)}</code><Copiar texto={linhaUnix(dados)} rotulo="a linha de instalação" /></div>
+                                </li>
+                                <li>Escolha a pasta de trabalho quando ele perguntar. Pronto: o conector fica ligado e volta sozinho quando você entra no computador.</li>
+                            </ol>
+                        )}
+                        <p className="text-xs text-slate-600 dark:text-slate-300">Código: <span className="font-mono text-base font-semibold tracking-widest" data-codigo={c.codigo}>{c.codigo}</span> · vence {dataHora(c.expira_em)}. O computador aparece nesta lista em seguida. Para autorizar outra pasta depois: menu Iniciar › SIGO › <em>Conector do SIGO - autorizar pasta</em> (no Mac e no Linux, o comando que o instalador mostra no fim).</p>
+                        <details className="rounded border border-slate-200 p-2 text-xs dark:border-slate-700">
+                            <summary className="cursor-pointer font-medium">Instalação manual (TI)</summary>
+                            <ol className="mt-2 list-decimal space-y-2 pl-5">
+                                <li>Com o <a className="underline" href="https://nodejs.org" target="_blank" rel="noopener noreferrer">Node.js</a> 18 ou mais novo, baixe o conector:
+                                    <a className="ml-2 inline-flex items-center gap-1 font-medium text-indigo-700 underline dark:text-indigo-300" href="/laboratorio/conector-pc.mjs" download="conector-pc.mjs"><Download className="h-3.5 w-3.5" aria-hidden /> Baixar o conector</a>
+                                </li>
+                                <li>Pareie: <div className="mt-1 flex items-start gap-1"><code className="block flex-1 break-all rounded bg-slate-100 p-2 dark:bg-slate-800">{cmd}</code><Copiar texto={cmd} rotulo="o comando de pareamento" /></div></li>
+                                <li>Autorize a pasta: <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">node conector-pc.mjs pastas adicionar "CAMINHO"</code> e deixe rodando: <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">node conector-pc.mjs</code>.</li>
+                            </ol>
+                        </details>
+                    </div>
                 )}
                 <DialogFooter><Button onClick={fechar}>Pronto</Button></DialogFooter>
             </DialogContent>
@@ -496,7 +530,7 @@ function MeusComputadores({ orgId }) {
             {!ligado && <Alert><AlertDescription>O Conector de PC está desligado no órgão. Quem configura o Laboratório liga em Painel Administrativo › Laboratório › Automação.</AlertDescription></Alert>}
             <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm text-slate-600 dark:text-slate-300">O Conector de PC roda scripts de PC no seu computador, só nas pastas que você autorizar nele, e pede sua aprovação para alterar arquivos.</p>
-                <Button size="sm" className="ml-auto gap-1.5" disabled={!ligado} onClick={() => setParear(true)}><Laptop className="h-4 w-4" aria-hidden /> Parear um computador</Button>
+                <Button size="sm" className="ml-auto gap-1.5" disabled={!ligado} onClick={() => setParear(true)} id="pc-parear"><Laptop className="h-4 w-4" aria-hidden /> Instalar em um computador</Button>
             </div>
             {!dispositivos.length ? vazio('Nenhum computador pareado.') : (
                 <ul className="space-y-3">

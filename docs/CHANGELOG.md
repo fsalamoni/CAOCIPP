@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Conector de PC: instalador sem administrador (etapa 3 de 5)
+- *Instalar em um computador* entrega um arquivo de duplo clique no Windows e uma linha para o Terminal no Mac e no
+  Linux, já com o código: baixa o Node.js portátil se faltar (conferido), pareia, pergunta as pastas (inclusive as
+  pastas da rede que o SIGO deu ao computador) e liga o conector ao entrar na sessão. Sem senha de administrador
+  (`docs/LABORATORIO.md`, 6.48).
+- Conector de PC 1.3.0: pasta autorizada vale sem reiniciar; `pastas pedidas`.
+
 ### 04/12/2026 — Acervo: buscar o original de uma pasta da rede (etapa 2 de 5)
 - Nova opção por pasta, *Permitir buscar o original pelo SIGO*: no item, **Buscar o original** pede o arquivo ao
   computador da pasta, que o manda em segundos; a cópia fica 24 h no SIGO e depois é apagada (`docs/LABORATORIO.md`, 6.47).

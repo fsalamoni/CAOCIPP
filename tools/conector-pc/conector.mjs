@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -185,7 +185,7 @@ async function sincronizarPasta(cfg, pasta) {
     const real = await fs.realpath(pasta.caminho).catch(() => { throw new Error(`Pasta inacessível neste computador: ${pasta.caminho}`); });
     const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
     if (!raizes.some((r) => r && (real === r || real.startsWith(r + path.sep)))) {
-        throw new Error(`Autorize a pasta neste computador: node conector-pc.mjs pastas adicionar "${pasta.caminho}"`);
+        throw new Error(`Autorize a pasta neste computador: menu Iniciar › SIGO › "Conector do SIGO - autorizar pasta" (ou: node conector-pc.mjs pastas adicionar "${pasta.caminho}")`);
     }
     let cache = await fs.readFile(arqAcervo(pasta.id), 'utf8').then(JSON.parse).catch(() => null);
     if (!cache || cache.geracao !== pasta.geracao) {
@@ -295,6 +295,17 @@ async function principal() {
         return;
     }
     if (cmd === 'pastas') {
+        // Pastas da rede que o SIGO deu a este computador e ainda não foram autorizadas aqui (o instalador pergunta uma a uma).
+        if (sub === 'pedidas') {
+            if (!cfg.token) return;
+            const r = await chamar(cfg, { action: 'acervo_pastas', dispositivo: cfg.dispositivo, token: cfg.token });
+            const raizes = await Promise.all((cfg.pastas || []).map((p) => fs.realpath(p).catch(() => null)));
+            for (const p of r?.pastas || []) {
+                const real = await fs.realpath(p.caminho).catch(() => p.caminho);
+                if (!raizes.some((x) => x && (real === x || real.startsWith(x + path.sep)))) console.log(p.caminho);
+            }
+            return;
+        }
         if (sub === 'adicionar' || sub === 'remover') {
             const real = await fs.realpath(path.resolve(alvo || '')).catch(() => null);
             if (!real || !(await fs.stat(real)).isDirectory()) throw new Error(`Pasta não encontrada: ${alvo}`);
@@ -315,6 +326,8 @@ async function principal() {
     let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null; let originalVisto = 0; let mandando = null;
     for (;;) {
         try {
+            // Pasta autorizada depois de ligar (instalador, "Autorizar pasta") vale sem reiniciar.
+            cfg.pastas = (await lerConfig()).pastas || [];
             const r = await rodada(cfg);
             const pedido = Number(r?.acervo_pedido_em) || 0;
             const original = Number(r?.original_pedido_em) || 0;

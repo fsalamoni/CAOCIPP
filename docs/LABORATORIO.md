@@ -1040,9 +1040,10 @@ ao resultado nem à trilha (é trocado por "•••"). Scripts de PC não usam
 fica em `tools/conector-pc/conector.mjs`; `tools/conector-pc/build.mjs` (roda no `prebuild` e no `predev`) empacota com
 esbuild a fonte e o extrator de texto do servidor (6.46) nesse arquivo único, que não vai ao Git:
 
-1. *Parear um computador* mostra um código de 8 caracteres (vale 10 minutos, uma vez) e o comando pronto para copiar.
-2. No computador, `pastas adicionar <pasta>` autoriza as pastas (pastas amplas ou do sistema são recusadas) e `rodar`
-   deixa o conector buscando comandos a cada 10 segundos.
+1. *Instalar em um computador* gera um código de 8 caracteres (vale 10 minutos, uma vez) e entrega o **instalador sem
+   administrador** com o código dentro (seção 6.48); a instalação manual (TI) segue na mesma tela.
+2. No computador, `pastas adicionar <pasta>` autoriza as pastas (pastas amplas ou do sistema são recusadas; o
+   instalador abre a janela de escolher pasta) e `rodar` deixa o conector buscando comandos a cada 10 segundos.
 3. Criar pasta, mover e renomear pedem **aprovação** em *Meus computadores* (*Aprovar só desta vez*, *Aprovar sempre*,
    *Recusar*); a política fica por computador. Ler e listar não pedem.
 4. Mover e renomear têm **Desfazer** (nunca sobrescrevem). Nada é apagado: o conector não tem passo de excluir.
@@ -1728,6 +1729,46 @@ desligada por padrão) no editor da pasta (6.46). Sem ela, o item só mostra o c
 - **Limites:** o computador da pasta precisa estar ligado (o pedido espera; não vence sozinho); arquivo acima de 20 MB
   só pelo caminho.
 - **Teste:** `scripts/e2e-laboratorio-pastas.mjs` (passo 9b e a tela: pedido, envio, download, erro, vencimento).
+
+### 6.48 Instalador do Conector de PC sem administrador
+
+Para qualquer pessoa instalar o Conector de PC (6.17) sem a TI e sem senha de administrador. Tudo fica na pasta da
+pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço do sistema.
+
+- **Na tela** (*Laboratório › Automação › Meus computadores › Instalar em um computador*): o SIGO gera o código e
+  reconhece o sistema pelo navegador (`src/lib/instaladorConector.js`; dá para trocar entre Windows, Mac e Linux).
+  - **Windows:** botão *Baixar o instalador* entrega `Instalar Conector do SIGO.cmd`, montado no navegador com o
+    endereço do site, o código e o endereço do `laboratorioPC`. Duplo clique: o `.cmd` baixa
+    `/laboratorio/instalar.ps1` do próprio SIGO e o roda com `-ExecutionPolicy Bypass` (vale só para aquele processo,
+    sem administrador).
+  - **Mac e Linux:** uma linha para colar no Terminal (`curl … /laboratorio/instalar.sh | sh -s -- --site … --codigo …
+    --servidor …`). No Mac, a linha evita o bloqueio do Gatekeeper a arquivos `.command` baixados.
+  - Só entram no instalador valores com forma conhecida (código de 8 letras e números, endereços sem aspas nem espaços).
+- **O que o instalador faz** (`public/laboratorio/instalar.ps1` e `instalar.sh`, servidos pelo site):
+  1. usa o Node.js do computador (18 ou mais novo) ou baixa o **Node.js portátil oficial** (24.23.0, de
+     `nodejs.org`), **conferido pelo SHA-256** fixado no script; arquivo que não confere é apagado e nada é instalado;
+  2. baixa o conector do site do SIGO para `%LOCALAPPDATA%\SIGO\Conector` (Windows), `~/Library/Application
+     Support/SIGO Conector` (Mac) ou `~/.local/share/sigo-conector` (Linux);
+  3. pareia com o código (vencido: a mensagem pede outro código, e rodar de novo reaproveita o Node.js baixado);
+  4. pergunta, uma a uma, as **pastas da rede que o SIGO deu a este computador** (`pastas pedidas`, 6.46) e abre a janela
+     de escolher a pasta de trabalho (Windows e Mac; no Linux, `zenity` ou o teclado);
+  5. liga o conector **escondido**, agora e ao entrar na sessão: atalho em *Inicializar* (Windows), LaunchAgent do
+     usuário (Mac), serviço `systemd --user` ou, sem ele, autostart da sessão (Linux). O `iniciar` atualiza o conector
+     do site a cada início, religa em 30 s se ele cair, roda uma vez só (Windows) e para de vez se o computador for
+     revogado (saída 2). Registro em `conector.log`.
+- **Depois:** Windows ganha no menu Iniciar a pasta *SIGO* com *autorizar pasta*, *ligar* e *remover*; Mac e Linux
+  usam o instalador salvo (`sh …/instalar.sh --pastas` ou `--remover`, o caminho aparece no fim da instalação).
+  Pasta autorizada vale sem reiniciar (o conector relê a lista a cada busca). *Remover* para o conector e apaga a
+  pasta do programa e a configuração; o computador também deve ser revogado no SIGO.
+- **Limites:** se a rede bloquear `nodejs.org`, o computador precisa de Node.js 18+ instalado (a TI pode liberar o
+  endereço). Política de grupo do Windows que proíbe PowerShell ou scripts acima do processo (`MachinePolicy`)
+  impede o instalador. O SmartScreen pode avisar ao abrir o `.cmd` baixado. No Mac, o macOS pode pedir permissão para o
+  Node.js ler pastas protegidas (Documentos, rede). No Linux, `systemd --user` para quando a pessoa sai da sessão.
+  O `instalar.ps1` **não roda no ambiente de testes** (sem Windows): conferido o arquivo `.cmd` gerado (teste de
+  unidade e tela); o `instalar.sh` roda de verdade no teste.
+- **Teste:** `src/lib/instaladorConector.test.js` e `scripts/e2e-laboratorio-instalador.mjs` (Linux sem Node.js: baixa e
+  confere o Node.js, pareia, autoriza a pasta da rede pedida pelo SIGO, liga, reinstala sem duplicar, remove; tela
+  com o `.cmd` baixado e a linha do Mac).
 
 ## 7. Piloto
 
