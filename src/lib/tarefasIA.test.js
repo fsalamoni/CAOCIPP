@@ -28,3 +28,18 @@ test('6.61 duração e tarefas visíveis', () => {
     ], agora);
     assert.deepEqual(v.map((t) => t.id), ['b', 'a'], 'a terminada há dias some; mais nova primeiro');
 });
+
+test('6.65 etapas da tarefa e de cada arquivo', async () => {
+    const { etapaDaTarefa, etapasDoArquivo } = await import('./tarefasIA.js');
+    assert.equal(etapaDaTarefa({ total: 3, criado_em: agora, atualizado_em: agora }), 1);
+    assert.equal(etapaDaTarefa({ total: 3, criado_em: agora - MIN, atualizado_em: agora }), 2);
+    assert.equal(etapaDaTarefa({ total: 3, feitos: 3, criado_em: agora }), 3);
+    const estados = (it) => etapasDoArquivo(it).map((e) => e.estado);
+    assert.deepEqual(estados({ situacao: 'na_fila' }), ['agora', 'espera', 'espera', 'espera']);
+    assert.deepEqual(estados({ situacao: 'processando' }), ['feito', 'agora', 'agora', 'agora']);
+    assert.deepEqual(estados({ situacao: 'erro' }), ['feito', 'pulado', 'erro', 'pulado']);
+    const pronto = etapasDoArquivo({ situacao: 'concluido', passos: { analise: { situacao: 'feito', modelo: 'm', reserva: true }, vetores: { situacao: 'nao_configurado' } } });
+    assert.deepEqual(pronto.map((e) => e.estado), ['feito', 'pulado', 'feito', 'pulado']);
+    assert.equal(pronto[2].detalhe, 'm · modelo reserva');
+    assert.equal(pronto[3].detalhe, 'sem modelo escolhido');
+});
