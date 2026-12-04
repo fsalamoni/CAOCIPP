@@ -818,6 +818,12 @@ experiência em vez de falhar visivelmente.
   refeito no formato do acervo e cortado em 3 milhões de caracteres. O original só sobe sob pedido (6.47), se a pasta
   permitir (opção do admin, desligada por padrão): o pedido fica com o computador da pasta, que só responde pelos pedidos
   dele, dentro da pasta autorizada, até 20 MB; a cópia vale 24 h e é apagada pela rotina; pedido e download auditados.
+- **Instalador do Conector sem administrador (6.48):** roda só no perfil da pessoa (sem elevação, sem serviço do
+  sistema). O Node.js portátil vem de `nodejs.org` com o SHA-256 fixado no script (não confere = nada instalado); o
+  conector vem do próprio site do SIGO por HTTPS. O código de pareamento vai dentro do arquivo/linha gerada no navegador
+  (vale 10 minutos, uma vez) e só entram valores com forma conhecida (teste de unidade contra injeção). Pastas pedidas
+  pelo SIGO só são autorizadas com o sim da pessoa no próprio computador. O `iniciar` baixa o conector do site a cada
+  início: quem controla o site controla o conector (o mesmo de antes, quando a pessoa baixava o arquivo).
 - **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
   sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
   acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos
