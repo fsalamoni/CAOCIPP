@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Assistente: verificar e replanejar (rodada 7, G2)
+- Opção nova, desligada por padrão: quando o crítico dá completude abaixo da nota mínima, o orquestrador recebe as
+  lacunas (e as declaradas pelos agentes) e faz até 2 passos de pesquisa antes da reescrita, dentro do teto do esforço
+  (`docs/LABORATORIO.md`, 6.52).
+
 ### 04/12/2026 — Assistente: busca dirigida e contexto enxuto (rodada 7, G1)
 - O orquestrador filtra a busca pela taxonomia do órgão (tipo, área, assunto, natureza) e pelo período, só com itens
   que existem na taxonomia; sem resultado, busca de novo sem o filtro e avisa. Faz até 3 consultas num passo.

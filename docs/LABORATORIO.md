@@ -48,7 +48,7 @@ D1, checagem da peça sem IA e skill da peça final no pipeline (seção 6.34); 
 D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.36).
 
 **Aprimoramentos, rodada 7** (04/12/2026, G1 a G4, orquestração, prompts, agentes e skills): G1, busca dirigida e
-contexto enxuto do orquestrador, **no ar** (seção 6.51).
+contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e replanejar, **no ar** (seção 6.52).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -1878,6 +1878,26 @@ do agente (*context editing*).
   tokens não medida no SIGO: depende do número de passos e de fontes.
 - **Teste:** `functions-v2/test/labAssistente.test.js` (G1) e o passo da busca dirigida em
   `scripts/e2e-laboratorio-assistente.mjs`.
+
+### 6.52 Verificar e replanejar (rodada 7, G2)
+
+Do ciclo planejar → executar → verificar → replanejar: quando a revisão mostra que falta conteúdo, reescrever só com o
+que já foi achado não resolve. O assistente pesquisa um pouco mais antes de reescrever.
+
+- **Desligado por padrão.** Em *Assistente › Esforço*, "Quando o crítico apontar que falta conteúdo, pesquisar mais
+  antes de reescrever" (`config.replanejar`). Vale só nos esforços com crítico e fora do cache de respostas.
+- **Quando age:** a nota de **completude** do crítico (6.10, eixos da E5) fica abaixo da nota mínima. Sem eixos, a nota
+  geral vale como completude. As lacunas são as observações de completude ou de conteúdo ("faltou", "não trata"…)
+  (`lacunasDoCritico`). Fidelidade ou citação baixas continuam levando só à reescrita de sempre.
+- **Rodada de complemento:** o orquestrador recebe o estado de sempre, as lacunas e até 3 lacunas declaradas pelos
+  agentes (contrato de saída, C2), e faz até 2 ações de pesquisa: busca (com filtros, 6.51), leitura ou agente
+  (`MAX_COMPLEMENTO`, `blocoLacunas`). Ação repetida, `finalizar`, outra ação, teto de custo, tempo acabando ou *Parar*
+  encerram. Se vierem fontes, leituras ou notas novas, a reescrita usa o conteúdo atualizado (e acontece mesmo com a
+  nota geral acima da mínima); se não, segue a reescrita de sempre.
+- **Trilha:** evento `replanejar` com as lacunas e com o que o complemento trouxe; as buscas aparecem como sempre.
+- **Custo:** até 2 chamadas a mais ao orquestrador, mais a pesquisa e os agentes que ele chamar, dentro do teto do esforço.
+- **Limites:** uma rodada só (sem nova crítica depois da reescrita); a lacuna vem do crítico de IA, que pode errar.
+- **Teste:** `functions-v2/test/labAssistente.test.js` (G2) e o passo 5c de `scripts/e2e-laboratorio-assistente.mjs`.
 
 ## 7. Piloto
 

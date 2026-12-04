@@ -158,6 +158,27 @@ g1 = await perguntar('transporte escolar e também licitação', { esforco: 'med
 evg = await eventos(g1.conversa, g1.turno);
 assert.deepEqual(evg.filter((x) => x.tipo === 'busca').map((x) => /buscando "(.*)"/.exec(x.texto)[1]), ['transporte escolar', 'licitação'], 'duas consultas num passo');
 
+// 5c) G2: verificar e replanejar (desligado por padrão). Com nota mínima 9, a completude 8 do crítico ("Faltou…") vira
+// lacuna: uma busca de complemento, nota nova e reescrita com ela; desligado, nada disso.
+const cfgG2 = (await cv('estado')).config;
+assert.equal(cfgG2.replanejar, false, 'replanejar desligado por padrão');
+await cv('config_salvar', { config: { ...cfgG2, replanejar: true, nota_minima: 9 } });
+const idEdital = await enviar('edital-licitacao.txt', `Edital de licitação do transporte. ${'Cláusulas do edital e prazos da licitação. '.repeat(40)}`);
+await ac('processar_fila');
+g1 = await perguntar('transporte escolar do município', { esforco: 'profundo' });
+assert.equal(g1.t.status, 'concluido', g1.t.erro);
+evg = await eventos(g1.conversa, g1.turno);
+assert.ok(evg.some((x) => x.tipo === 'replanejar' && /lacunas: Faltou citar a página/.test(x.texto)), 'lacuna levada ao complemento');
+assert.ok(evg.some((x) => x.tipo === 'busca' && /licitação do transporte/.test(x.texto)), 'busca de complemento');
+assert.ok(evg.some((x) => x.tipo === 'replanejar' && /trouxe \d+ item/.test(x.texto)));
+assert.match(g1.t.resposta, /^Resposta revisada\./);
+assert.ok(g1.t.fontes.some((f) => f.doc_id === idEdital), 'fonte do complemento entra na resposta');
+await cv('config_salvar', { config: { ...cfgG2, replanejar: false, nota_minima: 9 } });
+g1 = await perguntar('transporte escolar do município', { esforco: 'profundo' });
+assert.ok(!(await eventos(g1.conversa, g1.turno)).some((x) => x.tipo === 'replanejar'), 'desligado: sem complemento');
+await cv('config_salvar', { config: cfgG2 });
+await db.collection('labDocs').doc(idEdital).update({ excluido: true });
+
 // 6) Uma resposta por vez; parar; o turno largado é retomado pela rotina.
 const fila = await cv('enviar', { conversa: conv, pergunta: 'Quem é você?' });
 await recusa(cv('enviar', { conversa: conv, pergunta: 'outra' }), /Espere/);
@@ -452,6 +473,7 @@ try {
     await page.locator('#asst-cache-limiar').waitFor();
     await foto(page, 'config');
     await page.locator('#asst-cache-semantico').click();
+    assert.equal(await page.locator('#asst-replanejar').getAttribute('data-state'), 'unchecked', 'G2: desligado por padrão');
     // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
     await page.getByRole('tab', { name: 'Avaliação', exact: true }).click();
     await page.locator('#aval-pergunta-1').waitFor();

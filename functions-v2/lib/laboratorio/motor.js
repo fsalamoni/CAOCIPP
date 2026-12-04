@@ -440,6 +440,9 @@ async function provedorSimulado(db) {
                 return null;
             } })();
             // E1: pedido com a palavra "ambíguo" vira pergunta de esclarecimento, quando o orquestrador conhece a ação.
+            // G2: na rodada de complemento, busca "licitação do transporte" uma vez; depois finaliza.
+            if (pedido.includes('LACUNAS:'))
+                return responder(JSON.stringify(pedido.includes('"licitação do transporte"') ? { acao: 'finalizar' } : { acao: 'buscar_acervo', consulta: 'licitação do transporte' }));
             const acao = sistema.includes('"acao":"perguntar"') && /PEDIDO: .*ambíguo/i.test(pedido) ? { acao: 'perguntar', pergunta: 'Qual peça você quer?', opcoes: ['Parecer', 'Ofício'] }
                 : prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
                     : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
