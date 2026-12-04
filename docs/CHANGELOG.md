@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Análises automáticas na barra de tarefas da IA
+- A análise automática dos envios, das fontes internas e das pastas da rede e a reindexação da busca por sentido passam
+  a aparecer na barra de tarefas, com etapas e arquivo por arquivo. Uma tarefa por pessoa, origem e dia.
+
 ### 04/12/2026 — Configuração do Laboratório em grupos
 - As 19 abas da configuração do Laboratório viraram 6 grupos (Início, IA e custos, Acervo, Assistente, Ações e
   integrações, Qualidade e governança), com situação em cada cartão, situação da implantação em Início, liga/desliga

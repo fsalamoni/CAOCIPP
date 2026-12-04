@@ -345,7 +345,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
         if (!ia.automatico || (!ia.leitura && !ia.analise && !(0, labTrechos_1.modeloParaVetorizar)(v)) || !ids.length)
             return 0;
-        return IA.enfileirar(db, ids, eu, { lote: true });
+        return IA.enfileirarComTarefa(db, orgId, ids, eu, 'envio', { lote: true });
     };
     /** Documentos de um escopo, para estimar e pôr na fila (só os que a pessoa vê, fora da lixeira e sem "fora da IA"). */
     const escopo = async () => {
@@ -881,8 +881,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                     await b.commit();
                 }
             }
-            if (pendentes.length)
-                await IA.enfileirar(db, pendentes.map((x) => x.id), eu, { soVetores: true });
+            await IA.enfileirarComTarefa(db, orgId, pendentes.map((x) => x.id), eu, 'vetores', { soVetores: true });
             await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar, contexto: pedido.contexto });
             return { success: true, troca, na_fila: pendentes.length };
         }

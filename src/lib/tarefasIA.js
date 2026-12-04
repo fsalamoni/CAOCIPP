@@ -42,11 +42,14 @@ export function duracao(msTotal) {
     return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
-/** Tarefas para mostrar: as que faltam e as terminadas nos últimos 2 dias, mais novas primeiro. */
+/**
+ * Tarefas para mostrar: as que faltam e as terminadas nos últimos 2 dias, mais novas primeiro.
+ * 6.67: a automática (envio, pasta, fonte: tem `origem`) que ficou 2 dias sem movimento também sai da barra.
+ */
 export function visiveis(tarefas, agora = Date.now()) {
     return (tarefas || [])
         .map((t) => ({ ...t, a: andamento(t, agora) }))
-        .filter((t) => t.a.faltam > 0 || agora - (ms(t.atualizado_em) || 0) < 2 * 86_400_000)
+        .filter((t) => (t.a.faltam > 0 && !t.origem) || agora - (ms(t.atualizado_em) || 0) < 2 * 86_400_000)
         .sort((x, y) => ms(y.criado_em) - ms(x.criado_em));
 }
 

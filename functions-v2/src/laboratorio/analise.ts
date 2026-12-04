@@ -424,6 +424,30 @@ export async function enfileirar(db: admin.firestore.Firestore, ids: string[], q
     return ids.length;
 }
 
+/** Origens que abrem tarefa sozinhas (sem pedido na tela), e o nome que a barra mostra. */
+export const ORIGENS_TAREFA = { envio: 'Análise dos envios', fonte: 'Fontes internas', pasta: 'Pastas da rede', vetores: 'Busca por sentido' } as const;
+
+/**
+ * 6.67: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
+ * (horário de Brasília): novos documentos no mesmo dia somam no total da mesma tarefa, em vez de abrir uma por envio.
+ * Sem pessoa (regra antiga sem autor), só enfileira.
+ */
+export async function enfileirarComTarefa(db: admin.firestore.Firestore, orgId: string, ids: string[], quem: { uid: string; nome: string }, origem: keyof typeof ORIGENS_TAREFA, opcoes: { soVetores?: boolean; lote?: boolean } = {}): Promise<number> {
+    if (!ids.length) return 0;
+    if (!quem.uid || quem.uid === 'fonte' || quem.uid === 'pasta') return enfileirar(db, ids, quem, opcoes);
+    const dia = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+    const ref = db.collection(COL_TAREFAS).doc(`${origem}_${orgId}_${quem.uid}_${dia}`);
+    await db.runTransaction(async (tx) => {
+        const agora = FieldValue.serverTimestamp();
+        if ((await tx.get(ref)).exists) tx.update(ref, { total: FieldValue.increment(ids.length), oculta: false, lote: !!opcoes.lote, cancelada_em: FieldValue.delete(), atualizado_em: agora });
+        else tx.set(ref, {
+            organization_id: orgId, uid: quem.uid, por: quem.nome, tipo: 'analise', origem, nome: `${ORIGENS_TAREFA[origem]} de ${dia.slice(8)}/${dia.slice(5, 7)}`,
+            total: ids.length, feitos: 0, erros: 0, lote: !!opcoes.lote, oculta: false, criado_em: agora, atualizado_em: agora,
+        });
+    });
+    return enfileirar(db, ids, quem, { ...opcoes, tarefa: ref.id });
+}
+
 /** Documentos analisados ao mesmo tempo pela fila. */
 const PARALELO = 6;
 /** 6.62: tantos erros iguais em seguida, sem nenhum acerto, e a fila do órgão para nesta rodada. */

@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.COL_LOTES = exports.COL_TAREFAS = void 0;
+exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.ORIGENS_TAREFA = exports.COL_LOTES = exports.COL_TAREFAS = void 0;
 exports.imagensDoArquivo = imagensDoArquivo;
 exports.contarNaTarefa = contarNaTarefa;
 exports.comReserva = comReserva;
 exports.processarDoc = processarDoc;
 exports.rodarLotes = rodarLotes;
 exports.enfileirar = enfileirar;
+exports.enfileirarComTarefa = enfileirarComTarefa;
 exports.processarFila = processarFila;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
@@ -481,6 +482,32 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
         await lote.commit();
     }
     return ids.length;
+}
+/** Origens que abrem tarefa sozinhas (sem pedido na tela), e o nome que a barra mostra. */
+exports.ORIGENS_TAREFA = { envio: 'Análise dos envios', fonte: 'Fontes internas', pasta: 'Pastas da rede', vetores: 'Busca por sentido' };
+/**
+ * 6.67: enfileira e põe na barra de tarefas de quem responde pelo pedido. Uma tarefa por pessoa, origem e dia
+ * (horário de Brasília): novos documentos no mesmo dia somam no total da mesma tarefa, em vez de abrir uma por envio.
+ * Sem pessoa (regra antiga sem autor), só enfileira.
+ */
+async function enfileirarComTarefa(db, orgId, ids, quem, origem, opcoes = {}) {
+    if (!ids.length)
+        return 0;
+    if (!quem.uid || quem.uid === 'fonte' || quem.uid === 'pasta')
+        return enfileirar(db, ids, quem, opcoes);
+    const dia = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const ref = db.collection(exports.COL_TAREFAS).doc(`${origem}_${orgId}_${quem.uid}_${dia}`);
+    await db.runTransaction(async (tx) => {
+        const agora = firestore_1.FieldValue.serverTimestamp();
+        if ((await tx.get(ref)).exists)
+            tx.update(ref, { total: firestore_1.FieldValue.increment(ids.length), oculta: false, lote: !!opcoes.lote, cancelada_em: firestore_1.FieldValue.delete(), atualizado_em: agora });
+        else
+            tx.set(ref, {
+                organization_id: orgId, uid: quem.uid, por: quem.nome, tipo: 'analise', origem, nome: `${exports.ORIGENS_TAREFA[origem]} de ${dia.slice(8)}/${dia.slice(5, 7)}`,
+                total: ids.length, feitos: 0, erros: 0, lote: !!opcoes.lote, oculta: false, criado_em: agora, atualizado_em: agora,
+            });
+    });
+    return enfileirar(db, ids, quem, Object.assign(Object.assign({}, opcoes), { tarefa: ref.id }));
 }
 /** Documentos analisados ao mesmo tempo pela fila. */
 const PARALELO = 6;
