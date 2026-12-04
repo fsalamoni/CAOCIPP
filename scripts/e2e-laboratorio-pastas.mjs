@@ -486,6 +486,7 @@ await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
 const estIA = await ac('estimar', { escopo: 'ids', ids: [...idsIA, 'pasta_de_outro_orgao'] });
 assert.equal(estIA.documentos, idsIA.length - (await Promise.all(idsIA.map((i) => db.doc(`labDocs/${i}`).get()))).filter((x) => x.data().ia?.situacao === 'concluido').length, 'só os ainda sem análise, do próprio órgão');
 assert.equal((await ac('enfileirar', { escopo: 'ids', ids: idsIA })).na_fila, estIA.documentos);
+assert.equal((await db.doc(`labDocs/${idsIA[0]}`).get()).data().ia.lote, undefined, 'o pedido do Organizar vai pela fila comum, não pelo lote do provedor');
 await como('leitor@teste.dev');
 await recusa(ac('enfileirar', { escopo: 'ids', ids: idsIA }), /cura o acervo/);
 await como('admin@teste.dev');

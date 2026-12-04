@@ -728,7 +728,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (p.action === 'enfileirar') {
                 if (!lista.length)
                     return { na_fila: 0 };
-                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' });
+                // 6.59: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
+                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' && p.escopo !== 'ids' });
                 return { na_fila: lista.length };
             }
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);

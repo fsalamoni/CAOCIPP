@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Fila da IA do acervo mais rápida e sem cortes
+- A rotina de 5 minutos não é mais encerrada no meio (prazo único); os lotes do provedor passam a ser enviados e colhidos.
+- A fila analisa 6 documentos ao mesmo tempo.
+- O pedido do Organizar com IA vai direto (sem o lote de até 24 h) e a tela mostra o andamento da IA.
+
 ### 04/12/2026 — Organizar com IA: o filtro escolhe o que a IA analisa primeiro
 - Extensão e tamanho filtram já na leitura da pasta, antes do corte de 2.000 arquivos.
 - Botão "Analisar estes com IA": manda para a análise os arquivos sem análise do filtro, na ordem da prioridade, com

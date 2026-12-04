@@ -413,6 +413,8 @@ async function enfileirar(db, ids, quem, opcoes = {}) {
     }
     return ids.length;
 }
+/** Documentos analisados ao mesmo tempo pela fila. */
+const PARALELO = 6;
 /** Processa a fila (de um órgão ou de todos) até o prazo. */
 async function processarFila(db, a) {
     let processados = 0;
@@ -422,19 +424,25 @@ async function processarFila(db, a) {
             q = q.where('organization_id', '==', a.orgId);
         return q;
     };
+    // 6.59: vários documentos ao mesmo tempo (a espera é a resposta do provedor). `pegar` trava cada um numa transação,
+    // então duas rodadas não processam o mesmo documento.
+    // ponytail: o orçamento é conferido por chamada; com chamadas em paralelo pode passar um pouco do teto.
     while (Date.now() < a.ate) {
-        const lote = await base().select().limit(5).get();
-        if (lote.empty)
+        const ids = (await base().select().limit(PARALELO * 3).get()).docs.map((x) => x.id);
+        if (!ids.length)
             break;
         let algum = false;
-        for (const x of lote.docs) {
-            if (Date.now() >= a.ate)
-                break;
-            if (await processarDoc(db, x.id)) {
-                processados++;
-                algum = true;
+        let i = 0;
+        await Promise.all(Array.from({ length: PARALELO }, async () => {
+            while (i < ids.length && Date.now() < a.ate) {
+                const id = ids[i++];
+                const ok = await processarDoc(db, id).catch((e) => { console.error('laboratorio: fila do acervo', id, e); return false; });
+                if (ok) {
+                    processados++;
+                    algum = true;
+                }
             }
-        }
+        }));
         if (!algum)
             break;
     }
@@ -447,28 +455,35 @@ async function processarFila(db, a) {
 exports.laboratorioFilaAcervo = (0, scheduler_1.onSchedule)({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, (0, rotinas_1.comRegistro)('laboratorioFilaAcervo', async () => {
     var _a, _b, _c;
     const db = admin.firestore();
+    // 6.59: um prazo só para a rodada inteira (o limite da function é 9 min). Antes, cada etapa tinha o seu prazo
+    // contado de quando começava; somados passavam de 9 min, a function era encerrada no meio da fila e os lotes
+    // (que vinham por último) quase nunca eram enviados nem colhidos.
+    const inicio = Date.now();
+    const fimRodada = inicio + 8 * 60000;
+    const antes = (ms) => Math.min(Date.now() + ms, inicio + 3 * 60000);
     // Fontes internas vencidas (de hora em hora) antes da fila: o que entrar já é analisado nesta rodada.
     const { sincronizarFontes } = require('./fontes');
-    await sincronizarFontes(db, Date.now() + 2 * 60000);
+    await sincronizarFontes(db, antes(2 * 60000));
     // Pastas da rede: limpar regras desligadas/excluídas e reaplicar regras mudadas.
     const { manterPastas } = require('./pastas');
-    await manterPastas(db, Date.now() + 60000).catch((e) => console.error('laboratorio: pastas da rede', e));
+    await manterPastas(db, antes(60000)).catch((e) => console.error('laboratorio: pastas da rede', e));
     // Pastas do Google Drive (6.49): o servidor lê as vencidas ou pedidas.
     const { manterDrive } = require('./pastas');
-    await manterDrive(db, Date.now() + 2 * 60000).catch((e) => console.error('laboratorio: google drive', e));
+    await manterDrive(db, antes(2 * 60000)).catch((e) => console.error('laboratorio: google drive', e));
     // Turnos do assistente largados (tela fechada antes de rodar; function interrompida).
     const { retomarTurnos } = require('./assistente');
-    await retomarTurnos(db, Date.now() + 3 * 60000);
+    await retomarTurnos(db, antes(3 * 60000));
     // Etapa 14: ações automáticas por agenda e por evento.
     const { rodarAutomacoes } = require('./automacoes');
-    await rodarAutomacoes(db, Date.now() + 2 * 60000).catch((e) => console.error('laboratorio: ações automáticas', e));
+    await rodarAutomacoes(db, antes(2 * 60000)).catch((e) => console.error('laboratorio: ações automáticas', e));
     const largados = await db.collection(acervoDados_1.COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
     for (const x of largados.docs) {
         if (Date.now() - (((_c = (_b = (_a = x.data().ia) === null || _a === void 0 ? void 0 : _a.desde) === null || _b === void 0 ? void 0 : _b.toMillis) === null || _c === void 0 ? void 0 : _c.call(_b)) || 0) > PRAZO_PROCESSANDO_MS)
             await x.ref.update({ 'ia.situacao': 'na_fila' });
     }
-    await processarFila(db, { ate: Date.now() + 6 * 60000 });
-    await rodarLotes(db, { ate: Date.now() + 60000 }).catch((e) => console.error('laboratorio: lotes', e));
+    // Lotes antes da fila (são rápidos: enviar e consultar), para não ficarem sem vez.
+    await rodarLotes(db, { ate: Math.min(Date.now() + 60000, fimRodada) }).catch((e) => console.error('laboratorio: lotes', e));
+    await processarFila(db, { ate: fimRodada - 60000 });
     const trocas = await db.collection('labConfig').where('vetores.alvo.modelo', '>', '').select().limit(50).get();
     for (const c of trocas.docs)
         await (0, vetores_1.concluirTroca)(db, c.id);

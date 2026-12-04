@@ -498,7 +498,7 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
     for (let vistos = 0; vistos < ORGANIZAR.max_itens * 10;) {
         let q = db.collection(COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(FieldPath.documentId()).limit(500);
         if (cursor) q = q.startAfter(cursor);
-        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento').get();
+        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao').get();
         vistos += pg.size;
         for (const x of pg.docs) {
             const d = x.data();
@@ -522,7 +522,7 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
                 tipo: c.tipo || d.ementa?.tipo_documento || null, area: c.area || null, tema: c.assunto || null,
                 assunto: String(d.ementa?.assunto || '').slice(0, 200),
                 data: /^\d{4}-\d{2}-\d{2}$/.test(String(d.ementa?.data || '')) ? String(d.ementa.data) : d.data_documento || null,
-                tamanho: Number(d.arquivo?.tamanho) || 0, sem_texto: !!d.sem_texto,
+                tamanho: Number(d.arquivo?.tamanho) || 0, sem_texto: !!d.sem_texto, ia: d.ia?.situacao || null,
             });
         }
         cursor = pg.size === 500 ? pg.docs.at(-1)!.id : null;

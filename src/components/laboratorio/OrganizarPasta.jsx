@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import JurimetriaPagination, { usePagedRows } from '@/components/organization/jurimetria/JurimetriaPagination';
 import { labAcervo, labPastas } from '@/services/laboratorioService';
-import { MAX_PEDIDO, PRIORIDADES, classificar, facetas, itensDoPedido, paraAnalisar, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
+import { MAX_PEDIDO, PRIORIDADES, andamentoIA, classificar, facetas, itensDoPedido, paraAnalisar, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
 
 /**
  * Organizar com IA (docs/LABORATORIO.md, seções 6.55 e 6.57). A análise do acervo (classificação e ementa) propõe a
@@ -216,6 +216,7 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     }, [proposta, regras, manual]);
     const conta = (a) => linhas.filter((x) => x.acao === a).length;
     const analisar = useMemo(() => paraAnalisar(linhas, regras), [linhas, regras]);
+    const naIA = useMemo(() => andamentoIA(proposta?.itens), [proposta]);
     const [estimativa, setEstimativa] = useState(null);
     useEffect(() => setEstimativa(null), [analisar]);
     const pedirAnalise = async (confirmar) => {
@@ -278,6 +279,14 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
                             <Alert>
                                 <AlertDescription className="space-y-2">
                                     <p>{proposta.resumo.sem_analise} arquivo(s) sem análise ficam onde estão (salvo se uma regra de descarte os pegar): sem a análise não há tipo, data nem nome para propor. A prioridade e o filtro de tipo, assunto e data só valem depois dela.</p>
+                                    {(naIA.na_fila + naIA.processando + naIA.em_lote + naIA.erro) > 0 && (
+                                        <p id="organizar-andamento-ia" className="font-medium">
+                                            Na IA agora: {naIA.processando} em análise, {naIA.na_fila} na fila
+                                            {naIA.em_lote ? `, ${naIA.em_lote} no lote do provedor (mais barato, até 24 h)` : ''}
+                                            {naIA.erro ? `, ${naIA.erro} com erro (podem ser pedidos de novo)` : ''}.
+                                            {' '}A fila anda a cada 5 minutos, vários por vez; clique em "Propor de novo" para ver o andamento.
+                                        </p>
+                                    )}
                                     {analisar.length > 0 && (
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span id="organizar-analisar-info">Analisar primeiro os {analisar.length} que entram no filtro de extensão, tamanho e palavras, na ordem da prioridade.</span>

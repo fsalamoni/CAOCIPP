@@ -123,7 +123,17 @@ export function paraAnalisar(linhas, regrasBrutas) {
     const r = regrasCompletas(regrasBrutas);
     const f = { ...REGRAS_PADRAO.filtros, extensoes: r.filtros.extensoes, min_kb: r.filtros.min_kb, max_kb: r.filtros.max_kb, contem: r.filtros.contem, nao_contem: r.filtros.nao_contem };
     const limite = Math.min(MAX_PEDIDO, Math.max(1, Number(r.limite) || MAX_PEDIDO));
-    return (linhas || []).filter((x) => x.situacao === 'sem_analise' && x.acao !== 'descartar' && !motivoFiltro(x, f)).slice(0, limite);
+    return (linhas || []).filter((x) => x.situacao === 'sem_analise' && x.acao !== 'descartar' && !NA_IA.includes(x.ia) && !motivoFiltro(x, f)).slice(0, limite);
+}
+
+/** 6.59: situações da IA de quem já foi pedido e ainda não terminou. */
+export const NA_IA = ['na_fila', 'processando', 'em_lote'];
+
+/** Quantos arquivos sem análise estão na fila, sendo analisados, no lote do provedor ou com erro. */
+export function andamentoIA(itens) {
+    const c = { na_fila: 0, processando: 0, em_lote: 0, erro: 0 };
+    for (const it of itens || []) if (it.situacao === 'sem_analise' && it.ia in c) c[it.ia]++;
+    return c;
 }
 
 /** Itens a mandar ao servidor, na ordem da lista: organizar leva o destino revisado; descartar, só a ação. */

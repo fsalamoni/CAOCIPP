@@ -2093,6 +2093,25 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   pedido); o corte de 2.000 continua valendo depois do filtro de extensão e tamanho.
 - **Teste:** `src/lib/organizarPasta.test.js` (6.58) e o passo 13 de `scripts/e2e-laboratorio-pastas.mjs`.
 
+### 6.59 Fila da IA do acervo: rodada sem corte, vários por vez e andamento no Organizar
+
+- **Pedido:** "não está fazendo as análises, e quando faz é muito lento".
+- **Causas achadas:** (1) a rotina de 5 em 5 minutos (`laboratorioFilaAcervo`, limite de 9 min) dava a cada etapa um
+  prazo contado do próprio começo; somados passavam de 9 min, a function era encerrada no meio da fila (documentos
+  presos em "processando" por 15 min) e os lotes do provedor, que vinham por último, quase nunca eram enviados nem
+  colhidos; (2) a fila analisava um documento por vez; (3) o pedido em massa ia para o lote do provedor (metade do
+  preço, mas até 24 h).
+- **Correções:** prazo único da rodada (8 min; as etapas de antes da fila param aos 3 min); lotes antes da fila;
+  `processarFila` analisa 6 documentos ao mesmo tempo (cada um travado numa transação, como antes); o pedido do
+  Organizar (`escopo: 'ids'`) vai pela fila comum, sem lote. A análise em massa pelo Acervo continua podendo usar o
+  lote, se ligado.
+- **Andamento:** a proposta traz a situação da IA de cada arquivo; a tela mostra quantos estão em análise, na fila, no
+  lote do provedor e com erro, e não pede de novo quem já está na IA.
+- **Limites:** com chamadas em paralelo, o orçamento pode passar um pouco do teto (é conferido por chamada); o provedor
+  pode limitar chamadas por minuto (a chamada recusada volta para a fila).
+- **Teste:** `src/lib/organizarPasta.test.js` (6.59), `scripts/e2e-laboratorio-pastas.mjs` e
+  `scripts/e2e-laboratorio-acervo.mjs`.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda
