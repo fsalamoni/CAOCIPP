@@ -341,6 +341,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         const skillsEmUso = [];
         let plano = [];
         const buscas = [];
+        // G1: a taxonomia do órgão dá os filtros que o orquestrador pode pedir na busca.
+        const taxonomia = podeBuscar ? (await (0, acervoDados_1.lerIAdoAcervo)(db, orgId)).taxonomia : null;
         const leituras = {};
         const vistas = new Set();
         const feitas = new Set();
@@ -447,26 +449,35 @@ async function executarTurno(db, convId, turnoId, ate) {
         }
         await ev('entendimento', `Pedido recebido. Esforço: ${A.NOME_ESFORCO[esforcoId]} (até ${esf.iteracoes} passos e ${brl(esf.teto_brl)} na pesquisa).`);
         /** Busca híbrida com o acesso de quem pergunta; novas fontes entram numeradas. */
-        const buscar = async (consulta, quem) => {
+        const buscar = async (consulta, quem, filtros = null) => {
             var _a, _b;
             if (!leitor || !podeBuscar) {
                 buscas.push({ consulta, achou: 0 });
                 return 0;
             }
-            await ev('busca', `${quem}: buscando "${consulta}".`);
+            await ev('busca', `${quem}: buscando "${consulta}"${filtros ? ` (filtros: ${A.textoFiltros(filtros)})` : ''}.`);
             // Etapa 12: as coleções do projeto vêm primeiro; depois o acervo todo (sempre com o acesso de quem pergunta).
             const achados = [];
-            for (const l of [...leitoresProjeto, leitor]) {
-                try {
-                    const r = await l.buscarHibrido(consulta);
-                    if (r.aviso && l === leitor)
-                        await ev('aviso', r.aviso);
-                    achados.push(...r.itens);
+            const rodar = async (f) => {
+                for (const l of [...leitoresProjeto, leitor]) {
+                    try {
+                        const r = await l.buscarHibrido(consulta, f || undefined);
+                        if (r.aviso && l === leitor)
+                            await ev('aviso', r.aviso);
+                        achados.push(...r.itens);
+                    }
+                    catch (e) {
+                        if (!(e instanceof labAcervo_1.InvalidoAcervo))
+                            throw e;
+                    }
                 }
-                catch (e) {
-                    if (!(e instanceof labAcervo_1.InvalidoAcervo))
-                        throw e;
-                }
+            };
+            await rodar(filtros);
+            // G1: filtro que não acha nada é tentado de novo sem filtro, uma vez.
+            if (filtros && !achados.length) {
+                await ev('aviso', 'Nada com esses filtros: refiz a busca sem eles.');
+                filtros = null;
+                await rodar(null);
             }
             let novas = 0;
             for (const it of achados) {
@@ -483,7 +494,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                     trecho: ((t === null || t === void 0 ? void 0 : t.texto) || it.trecho || it.ementa_assunto || it.descricao || '').slice(0, 1200), rotulo: ((_b = it.fonte) === null || _b === void 0 ? void 0 : _b.rotulo) || null,
                 });
             }
-            buscas.push({ consulta, achou: novas });
+            buscas.push(Object.assign({ consulta, achou: novas }, (filtros ? { filtros: A.textoFiltros(filtros) } : {})));
             await ev('fonte', novas ? `Encontrei ${novas} fonte(s): ${fontes.slice(-novas).map((f) => `[${f.n}] ${f.titulo}`).join('; ')}` : 'A busca não trouxe fontes novas.');
             return novas;
         };
@@ -877,10 +888,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 break;
             }
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
-            const sistema = A.sistemaOrquestrador({
-                nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer,
-                agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador, esclarecer: podeEsclarecer && i === 1,
-            });
+            const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador, esclarecer: podeEsclarecer && i === 1 }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
                 acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
@@ -916,7 +924,12 @@ async function executarTurno(db, convId, turnoId, ate) {
             }
             await marcarPasso(acao.passo);
             if (acao.acao === 'buscar_acervo') {
-                await buscar(acao.consulta, 'Pesquisador do acervo');
+                const filtros = taxonomia ? A.filtrosDaTaxonomia(acao.filtros, taxonomia) : null;
+                for (const c of [acao.consulta, ...(acao.mais || [])]) {
+                    if (custo >= esf.teto_brl || await parou())
+                        break;
+                    await buscar(c, 'Pesquisador do acervo', filtros);
+                }
                 continue;
             }
             if (acao.acao === 'delegar') {

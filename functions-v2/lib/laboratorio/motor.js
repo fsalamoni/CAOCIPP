@@ -289,7 +289,7 @@ async function provedorSimulado(db) {
     if (!((_a = (await db.collection('labTeste').doc('ia_simulada').get()).data()) === null || _a === void 0 ? void 0 : _a.ligada))
         return undefined;
     const simular = async (url, init) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await init.body.get('file').text());
@@ -443,10 +443,17 @@ async function provedorSimulado(db) {
             const acao = sistema.includes('"acao":"perguntar"') && /PEDIDO: .*ambíguo/i.test(pedido) ? { acao: 'perguntar', pergunta: 'Qual peça você quer?', opcoes: ['Parecer', 'Ofício'] }
                 : prop && propArgs && !pedido.includes('Ações nos módulos') && !pedido.includes('PLANO: (nenhum)') ? { acao: 'propor', ferramenta: prop[1], args: propArgs }
                     : pedido.includes('PLANO: (nenhum)') ? { acao: 'plano', passos: ['Buscar no acervo', 'Ler a fonte principal', 'Responder'] }
-                        : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? { acao: 'buscar_acervo', consulta: (((_p = /PEDIDO: (.*)/.exec(pedido)) === null || _p === void 0 ? void 0 : _p[1]) || '').slice(0, 120), passo: 1 }
+                        // G1: "filtro tipo X" no pedido vira filtro (se a taxonomia foi oferecida); "e também Y" vira segunda consulta.
+                        : pedido.includes('BUSCAS: (nenhuma)') && sistema.includes('buscar_acervo') ? (() => {
+                            var _a;
+                            const p = (((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '');
+                            const f = /filtro (tipo|area|assunto|natureza) ([^;.]+)/.exec(p);
+                            const [c1, c2] = p.replace(/ ?filtro .*$/, '').split(' e também ');
+                            return Object.assign(Object.assign(Object.assign({ acao: 'buscar_acervo' }, (c2 ? { consultas: [c1.slice(0, 120), c2.slice(0, 120)] } : { consulta: c1.slice(0, 120) })), (f && sistema.includes('FILTROS POSSÍVEIS') ? { filtros: { [f[1]]: f[2].trim() } } : {})), { passo: 1 });
+                        })()
                             : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
                                 : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
-                                    : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_q = /texto (\S+)/.exec(pedido)) === null || _q === void 0 ? void 0 : _q[1]) || '', registro: ((_r = /registro (\S+)/.exec(pedido)) === null || _r === void 0 ? void 0 : _r[1]) || '', documento: ((_s = /documento (\S+)/.exec(pedido)) === null || _s === void 0 ? void 0 : _s[1]) || '' } }
+                                    : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_p = /texto (\S+)/.exec(pedido)) === null || _p === void 0 ? void 0 : _p[1]) || '', registro: ((_q = /registro (\S+)/.exec(pedido)) === null || _q === void 0 ? void 0 : _q[1]) || '', documento: ((_r = /documento (\S+)/.exec(pedido)) === null || _r === void 0 ? void 0 : _r[1]) || '' } }
                                         // A9: "em paralelo" no pedido delega aos dois primeiros agentes ao mesmo tempo.
                                         : ag && pedido.includes('NOTAS: (nenhuma)') && /PEDIDO: .*em paralelo/.test(pedido) && sistema.includes('delegar_varios')
                                             ? { acao: 'delegar_varios', tarefas: [...(sistema.split('AGENTES DISPONÍVEIS:\n')[1] || '').matchAll(/^- ([a-z0-9_-]+):/gm)].slice(0, 2).map((m) => ({ agente: m[1], tarefa: 'Analise as fontes encontradas.' })) }
@@ -468,12 +475,12 @@ async function provedorSimulado(db) {
                 + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
             return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${sistema.includes('Responda só o que o gabarito pede.') ? '(versão otimizada) ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${/PEDIDO: .*prazo/.test(pedido) && temFonte ? ' O prazo é de 45 dias [1].' : ''}${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
                 // E3: devolve a marca recebida (o servidor restaura) e denuncia CPF que chegou em claro.
-                + `${((_t = /Temperatura [\d.]+\./.exec(pedido)) === null || _t === void 0 ? void 0 : _t[0]) ? ` Agente com ${/Temperatura [\d.]+\./.exec(pedido)[0].toLowerCase()}` : ''}${pedido.includes('[CPF_1]') ? ' O CPF informado é [CPF_1].' : ''}${/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(pedido) ? ' (CPF em claro chegou ao provedor.)' : ''}`
+                + `${((_s = /Temperatura [\d.]+\./.exec(pedido)) === null || _s === void 0 ? void 0 : _s[0]) ? ` Agente com ${/Temperatura [\d.]+\./.exec(pedido)[0].toLowerCase()}` : ''}${pedido.includes('[CPF_1]') ? ' O CPF informado é [CPF_1].' : ''}${/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(pedido) ? ' (CPF em claro chegou ao provedor.)' : ''}`
                 // Etapa 13: pedido com "gráfico" devolve tabela e bloco de gráfico (tela, .docx, .pdf e .xlsx).
                 + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }
         let texto;
-        if (Array.isArray(ultima) || ((_u = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _u === void 0 ? void 0 : _u.type))
+        if (Array.isArray(ultima) || ((_t = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _t === void 0 ? void 0 : _t.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };

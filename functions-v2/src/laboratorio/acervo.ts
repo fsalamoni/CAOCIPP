@@ -164,8 +164,13 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
     };
 
     /** Busca híbrida: palavras + sentido (vetores), fundidas por RRF; acesso conferido em cada documento. */
-    const buscarHibrido = async (q: unknown) => {
-        p = { ...p, q };
+    /** G1: `filtros` (do orquestrador) valem só nesta busca; as buscas do mesmo leitor rodam uma de cada vez. */
+    const buscarHibrido = async (q: unknown, filtros?: Partial<Pedido>) => {
+        const antes = p;
+        try { return await hibrido(q, filtros); } finally { if (filtros) p = { ...antes, q }; }
+    };
+    const hibrido = async (q: unknown, filtros?: Partial<Pedido>) => {
+        p = { ...p, ...(filtros || {}), q };
         // Busca híbrida: palavras (lista acima) + sentido (vetores), fundidas por RRF; acesso conferido em cada documento.
         const consulta = String(p.q || '').trim().slice(0, 500);
         if (!consulta) throw new InvalidoAcervo('Escreva o que procura.');

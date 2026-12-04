@@ -53,6 +53,28 @@ test('orquestrador: lê a ação em JSON (com cerca e texto em volta), recusa o 
     assert.match(e, /PASSO 1 de 4/);
 });
 
+test('G1: busca com várias consultas e filtros da taxonomia; estado enxuto do orquestrador', () => {
+    assert.deepEqual(A.lerAcao('{"acao":"buscar_acervo","consultas":["a","b","a","c","d"],"filtros":{"tipo":"parecer","area":"","de":"2020","ate":"2024","x":"y"}}'),
+        { acao: 'buscar_acervo', consulta: 'a', mais: ['b', 'c'], filtros: { tipo: 'parecer', de: '2020-01-01', ate: '2024-12-31' } });
+    assert.deepEqual(A.lerAcao('{"acao":"buscar_acervo","consulta":"x","filtros":{"de":"ontem"}}'), { acao: 'buscar_acervo', consulta: 'x' });
+    assert.equal(A.lerAcao('{"acao":"buscar_acervo","consultas":[]}'), null);
+    const tax = { tipos: ['Parecer', 'Ofício'], areas: ['Saúde'], assuntos: [], naturezas: [] };
+    assert.deepEqual(A.filtrosDaTaxonomia({ tipo: 'oficio', area: 'Educação', de: '2020-01-01' }, tax), { tipo: 'Ofício', de: '2020-01-01' });
+    assert.equal(A.filtrosDaTaxonomia({ area: 'Educação' }, tax), null);
+    assert.equal(A.textoFiltros({ tipo: 'Ofício', de: '2020-01-01' }), 'tipo Ofício, de 2020-01-01');
+    const s = A.sistemaOrquestrador({ nome: 'Lia', acervo: true, anexos: 0, taxonomia: A.blocoTaxonomia(tax) });
+    assert.match(s, /"consultas"/);
+    assert.match(s, /FILTROS POSSÍVEIS .*tipo: Parecer; Ofício/);
+    assert.ok(!A.sistemaOrquestrador({ nome: 'Lia', acervo: true, anexos: 0 }).includes('FILTROS POSSÍVEIS'));
+    // Só as 10 fontes mais novas ainda não lidas levam trecho; lidas e antigas vão como referência.
+    const fontes = Array.from({ length: 13 }, (_, i) => ({ n: i + 1, doc_id: `d${i}`, titulo: `Doc ${i + 1}`, pag_ini: 0, pag_fim: 0, trecho: `trecho ${i + 1}`, rotulo: null }));
+    const e = A.estadoParaOrquestrador({ pergunta: 'p', historico: '', plano: [], buscas: [{ consulta: 'q', achou: 13, filtros: 'tipo Parecer' }], fontes, lidas: ['[13]'], anexos: [], passo: 2, total: 4 });
+    assert.match(e, /"q" \[tipo Parecer\] → 13/);
+    assert.match(e, /\[1\] Doc 1 — trecho já visto/);
+    assert.match(e, /\[13\] Doc 13 — lida/);
+    assert.ok(e.includes('trecho 3') && !e.includes('trecho 2\n'), 'a partir da 3ª (10 mais novas não lidas) vai trecho');
+});
+
 test('crítico, citações, fontes e exportação', () => {
     assert.deepEqual(A.lerNota('```json\n{"nota":12,"problemas":["a"]}\n```'), { nota: 10, problemas: ['a'] });
     assert.equal(A.lerNota('nota boa'), null);

@@ -175,8 +175,19 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
         return { lista, termos, limitado: snap.size >= 500 };
     };
     /** Busca híbrida: palavras + sentido (vetores), fundidas por RRF; acesso conferido em cada documento. */
-    const buscarHibrido = async (q) => {
-        p = Object.assign(Object.assign({}, p), { q });
+    /** G1: `filtros` (do orquestrador) valem só nesta busca; as buscas do mesmo leitor rodam uma de cada vez. */
+    const buscarHibrido = async (q, filtros) => {
+        const antes = p;
+        try {
+            return await hibrido(q, filtros);
+        }
+        finally {
+            if (filtros)
+                p = Object.assign(Object.assign({}, antes), { q });
+        }
+    };
+    const hibrido = async (q, filtros) => {
+        p = Object.assign(Object.assign(Object.assign({}, p), (filtros || {})), { q });
         // Busca híbrida: palavras (lista acima) + sentido (vetores), fundidas por RRF; acesso conferido em cada documento.
         const consulta = String(p.q || '').trim().slice(0, 500);
         if (!consulta)

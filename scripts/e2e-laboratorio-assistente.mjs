@@ -139,6 +139,25 @@ assert.ok(await usos() > antes);
 // O admin vê a nota restrita; a outra pessoa não (busca com o acesso de quem pergunta).
 assert.ok(r.t.fontes.some((f) => f.doc_id === idSigilo), 'admin (quem enviou) vê a nota restrita');
 
+// 5b) G1: busca dirigida. Filtro da taxonomia (só o parecer está classificado), filtro sem resultado refeito sem ele,
+// duas consultas num passo e estado enxuto.
+await db.collection('labDocs').doc(idParecer).update({ classificacao: { tipo: 'Parecer', area: null, assunto: null, natureza: null } });
+let g1 = await perguntar('transporte escolar filtro tipo parecer', { esforco: 'medio' });
+assert.equal(g1.t.status, 'concluido', g1.t.erro);
+assert.deepEqual(g1.t.fontes.map((f) => f.doc_id), [idParecer], 'só o documento do tipo Parecer');
+let evg = await eventos(g1.conversa, g1.turno);
+assert.ok(evg.some((x) => x.tipo === 'busca' && /filtros: tipo Parecer/.test(x.texto)), 'trilha mostra o filtro na grafia da taxonomia');
+g1 = await perguntar('transporte escolar filtro tipo Ofício', { esforco: 'medio' });
+evg = await eventos(g1.conversa, g1.turno);
+assert.ok(evg.some((x) => x.tipo === 'aviso' && /refiz a busca sem eles/.test(x.texto)), 'sem resultado, busca de novo sem filtro');
+assert.ok(g1.t.fontes.some((f) => f.doc_id === idSigilo) && g1.t.fontes.some((f) => f.doc_id === idParecer));
+g1 = await perguntar('transporte escolar filtro tipo Inexistente', { esforco: 'medio' });
+evg = await eventos(g1.conversa, g1.turno);
+assert.ok(evg.some((x) => x.tipo === 'busca' && /buscando "transporte escolar"\.$/.test(x.texto)), 'filtro fora da taxonomia é ignorado');
+g1 = await perguntar('transporte escolar e também licitação', { esforco: 'medio' });
+evg = await eventos(g1.conversa, g1.turno);
+assert.deepEqual(evg.filter((x) => x.tipo === 'busca').map((x) => /buscando "(.*)"/.exec(x.texto)[1]), ['transporte escolar', 'licitação'], 'duas consultas num passo');
+
 // 6) Uma resposta por vez; parar; o turno largado é retomado pela rotina.
 const fila = await cv('enviar', { conversa: conv, pergunta: 'Quem é você?' });
 await recusa(cv('enviar', { conversa: conv, pergunta: 'outra' }), /Espere/);
