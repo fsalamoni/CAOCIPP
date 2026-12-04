@@ -2342,6 +2342,33 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (envio automático abre a tarefa do dia e o detalhe lista o
   arquivo), `e2e-laboratorio-pastas.mjs` e `e2e-laboratorio-fontes.mjs`; `src/lib/tarefasIA.test.js`.
 
+### 6.68 Assistente, apoio à decisão e avaliação na barra de tarefas
+
+- **Pedido (04/12/2026):** o acompanhamento vale para qualquer ação de IA; faltavam as três que só mostravam o
+  andamento na própria tela.
+- **Servidor** (`tarefasAcao.ts`, `tarefaDaAcao`): grava em `labTarefas` os mesmos campos da tarefa de análise, mais
+  `etapa` (o que está sendo feito agora) e `abre` (de onde se acompanha). Uma falha nessa gravação nunca derruba a ação.
+  - **Assistente** (`executarTurno`): tarefa `turno_{id}` de quem perguntou. Total = passos do plano + a resposta;
+    avança a cada passo do plano; fecha como concluída, parada ou com erro (inclusive o turno interrompido que a rotina
+    de limpeza encerra). Os turnos dos casos de avaliação não abrem tarefa.
+  - **Apoio à decisão** (`seloNoRegistro`, chamado a cada mudança de estado): tarefa `apoio_{id}` de quem pediu, com os
+    10 passos do motor e o nome do passo atual. O ensaio não entra.
+  - **Avaliação** (`aval_iniciar`, `aval_rodar`, `aval_parar`): tarefa `aval_{rodada}` de quem iniciou, um caso por vez.
+- **Tela** (`BarraTarefas.jsx`, `tarefasIA.js`): o mesmo cartão, com a unidade certa (etapas do plano, passos, casos),
+  a linha "Agora: …" e o atalho "Abrir a conversa", "Abrir a avaliação" ou "Abrir o módulo" (`destinoDaTarefa`).
+  "Ver arquivo por arquivo" e "Cancelar o que está na fila" seguem só na análise do acervo; parar um turno, uma análise
+  preliminar ou uma rodada continua na tela de origem. A barra passou para dentro do roteador (`App.jsx`) por causa dos
+  atalhos. Resposta do assistente concluída sai da barra em 10 minutos; as demais, após 2 dias sem movimento.
+- **Custo:** uma escrita por mudança de etapa (assistente: 2 + passos do plano por pergunta; apoio: cerca de 12 por
+  análise; avaliação: 1 por caso). Nenhuma leitura a mais no servidor.
+- **Limites:** a rodada de avaliação só anda com a tela da avaliação aberta (é a tela que chama caso a caso); a barra
+  mostra onde parou e avisa. O atalho do apoio abre o módulo, não o registro. As rodadas internas da otimização de
+  instruções e as execuções de automações e scripts não abrem tarefa.
+- **Teste:** `e2e-laboratorio-assistente.mjs` (tarefa do turno e da rodada), `e2e-apoio.mjs` (tarefa da análise e do
+  cancelamento), `e2e-laboratorio-pastas.mjs` (cartões na barra, atalhos, sem cancelar nem ampliar),
+  `src/lib/tarefasIA.test.js`. O `e2e-apoio.mjs` já falhava antes desta mudança num ponto posterior e sem relação
+  (linha 336: a conferência por IA da análise profunda não encontra frases na minuta simulada).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

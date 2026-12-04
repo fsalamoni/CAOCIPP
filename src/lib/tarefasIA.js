@@ -42,14 +42,30 @@ export function duracao(msTotal) {
     return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
+/** 6.68: a tarefa é da fila do acervo (análise) ou de outra ação de IA (assistente, apoio, avaliação)? */
+export const ehAnalise = (t) => !t?.tipo || t.tipo === 'analise';
+/** O que a contagem da tarefa conta, por tipo. */
+export const UNIDADE_TAREFA = { analise: 'analisado(s)', assistente: 'etapa(s) do plano', apoio: 'passo(s)', avaliacao: 'caso(s) avaliado(s)' };
+/** Endereço da tela onde a ação é acompanhada, a partir de `abre` (gravado pelo servidor). `base` é a página do órgão. */
+export function destinoDaTarefa(t, base) {
+    const a = t?.abre;
+    const org = `${base}?id=${encodeURIComponent(t?.organization_id || '')}`;
+    if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=laboratorio&conversa=${a.id}`;
+    if (a?.tipo === 'avaliacao') return `${org}&tab=admin&secao=laboratorio&aba=avaliacao`;
+    if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}`;
+    return null;
+}
+
 /**
+ * 6.68: a resposta do assistente concluída sai da barra em 10 minutos (são muitas por dia), e as tarefas que não são
+ * da fila do acervo saem depois de 2 dias sem movimento.
  * Tarefas para mostrar: as que faltam e as terminadas nos últimos 2 dias, mais novas primeiro.
  * 6.67: a automática (envio, pasta, fonte: tem `origem`) que ficou 2 dias sem movimento também sai da barra.
  */
 export function visiveis(tarefas, agora = Date.now()) {
     return (tarefas || [])
         .map((t) => ({ ...t, a: andamento(t, agora) }))
-        .filter((t) => (t.a.faltam > 0 && !t.origem) || agora - (ms(t.atualizado_em) || 0) < 2 * 86_400_000)
+        .filter((t) => (t.a.faltam > 0 && !t.origem && ehAnalise(t)) || agora - (ms(t.atualizado_em) || 0) < (t.tipo === 'assistente' && t.a.faltam === 0 ? 10 * 60_000 : 2 * 86_400_000))
         .sort((x, y) => ms(y.criado_em) - ms(x.criado_em));
 }
 

@@ -53,6 +53,7 @@ const governanca_1 = require("./governanca");
 const qualidade_1 = require("./qualidade");
 const labQualidade_1 = require("../shared/labQualidade");
 const vetores_1 = require("./vetores");
+const tarefasAcao_1 = require("./tarefasAcao");
 const motor_2 = require("./motor");
 const labTrechos_1 = require("../shared/labTrechos");
 /**
@@ -120,7 +121,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -150,7 +151,12 @@ async function executarTurno(db, convId, turnoId, ate) {
     const au = turno.automacao;
     // C4: rota do turno (agentes, skills e pipelines usados), para a avaliação do roteamento.
     const rota = new Set();
+    // 6.68: o turno aparece na barra "IA" (menos os casos de avaliação, que têm a tarefa da rodada).
+    let etapasBarra = 1;
+    const naBarra = (extra) => (turno.avaliacao ? Promise.resolve() : (0, tarefasAcao_1.tarefaDaAcao)(db, `turno_${turnoId}`, Object.assign({ organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`, total: etapasBarra, feitos: 0, abre: { tipo: 'conversa', id: convId } }, extra)));
+    await naBarra({ etapa: 'Entendendo o pedido', nova: true });
     const fechar = async (status, extra) => {
+        await naBarra(status === 'concluido' ? { fim: 'ok' } : status === 'parado' ? { fim: 'parada' } : { fim: 'erro', motivo: String(extra.erro || '') });
         await tRef.update(Object.assign(Object.assign({ status, custo_brl: +custo.toFixed(6), ms: Date.now() - inicio, concluido_em: firestore_1.FieldValue.serverTimestamp(), parcial: firestore_1.FieldValue.delete() }, (rota.size ? { rota: [...rota] } : {})), extra));
         await cRef.update(Object.assign({ status_turno: null, atualizada_em: firestore_1.FieldValue.serverTimestamp(), custo_brl: firestore_1.FieldValue.increment(+custo.toFixed(6)) }, (status === 'concluido' ? { texto_busca: PJ.textoBuscaCom(conv.texto_busca || '', String(turno.pergunta || ''), String(extra.resposta || '')) } : {})));
         if (au) {
@@ -618,10 +624,12 @@ async function executarTurno(db, convId, turnoId, ate) {
             return ultima;
         };
         const marcarPasso = async (passo) => {
+            var _a;
             if (!passo || !plano.length)
                 return;
             plano = plano.map((p, i) => (Object.assign(Object.assign({}, p), { feito: p.feito || i < passo - 1 })));
             await tRef.update({ plano });
+            await naBarra({ feitos: plano.filter((x) => x.feito).length, etapa: ((_a = plano.find((x) => !x.feito)) === null || _a === void 0 ? void 0 : _a.texto) || 'Escrevendo a resposta' });
         };
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
@@ -993,6 +1001,8 @@ async function executarTurno(db, convId, turnoId, ate) {
                     continue;
                 plano = acao.passos.map((texto) => ({ texto, feito: false }));
                 await tRef.update({ plano });
+                etapasBarra = plano.length + 1;
+                await naBarra({ etapa: ((_m = plano[0]) === null || _m === void 0 ? void 0 : _m.texto) || 'Pesquisando' });
                 await ev('plano', `Plano: ${acao.passos.map((p, k) => `${k + 1}. ${p}`).join('; ')}`);
                 continue;
             }
@@ -1095,9 +1105,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
         const guardado = refCache ? (await refCache.get()).data() : undefined;
         let resposta = '';
-        if (guardado && guardado.uid === uid && (((_o = (_m = guardado.expira_em) === null || _m === void 0 ? void 0 : _m.toMillis) === null || _o === void 0 ? void 0 : _o.call(_m)) || 0) > Date.now() && guardado.resposta) {
+        if (guardado && guardado.uid === uid && (((_p = (_o = guardado.expira_em) === null || _o === void 0 ? void 0 : _o.toMillis) === null || _p === void 0 ? void 0 : _p.call(_o)) || 0) > Date.now() && guardado.resposta) {
             resposta = String(guardado.resposta);
-            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_q = (_p = guardado.criado_em) === null || _p === void 0 ? void 0 : _p.toMillis) === null || _q === void 0 ? void 0 : _q.call(_p)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_r = (_q = guardado.criado_em) === null || _q === void 0 ? void 0 : _q.toMillis) === null || _r === void 0 ? void 0 : _r.call(_q)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
         }
         else {
             // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.
@@ -1201,6 +1211,8 @@ async function retomarTurnos(db, ate) {
         else if (d.status === 'rodando' && Date.now() - (((_d = (_c = d.pulso) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0) > PRAZO_PULSO_MS) {
             const erro = 'O turno foi interrompido no servidor antes de terminar. Envie a pergunta de novo.';
             await t.ref.update({ status: 'interrompido', erro, concluido_em: firestore_1.FieldValue.serverTimestamp() });
+            if (!d.avaliacao)
+                await (0, tarefasAcao_1.tarefaDaAcao)(db, `turno_${tId}`, { organization_id: String(c.data().organization_id), uid: String(c.data().uid), por: String(c.data().nome || ''), tipo: 'assistente', nome: `Assistente: ${String(d.pergunta || '').slice(0, 80)}`, total: 1, feitos: 0, fim: 'erro', motivo: erro });
             await c.ref.update({ status_turno: null });
         }
     }

@@ -839,6 +839,9 @@ experiência em vez de falhar visivelmente.
   (`_Descartados SIGO/<caminho de antes>`; recusa destino manual ali) e o conector só move dentro da pasta autorizada e
   não lê essa subpasta. O item vai para a lixeira do acervo e `restaurar` é recusado (só Desfazer traz de volta). As
   regras guardadas (`organizar_regras`) são saneadas no servidor e só quem tem `configure_laboratorio` grava.
+- **Tarefas das outras ações (6.68):** turno do assistente, análise preliminar e rodada de avaliação abrem `labTarefas`
+  em nome de quem perguntou, pediu ou iniciou; guardam o começo da pergunta (80 caracteres), o número do registro e o
+  nome da rodada, nunca a resposta. O atalho é montado na tela a partir de `abre`, com formato conferido.
 - **Tarefas automáticas (6.67):** envio, fonte interna, pasta da rede e reindexação abrem `labTarefas` em nome de quem
   enviou, pediu ou salvou a regra; gravadas só pelo servidor e lidas só pela dona (mesma regra do Firestore).
 - **Detalhe da tarefa (6.65):** `tarefa_detalhe` confere dona e órgão como `tarefa_ocultar`; devolve nome do arquivo,

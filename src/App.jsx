@@ -87,8 +87,9 @@ function App() {
                     <AuthenticatedApp />
                   </TermosGate>
                 </TwoFactorGate>
+                {/* Dentro do Router: os cartões das tarefas têm atalho para a tela de origem (6.68). */}
+                <BarraTarefas />
               </Router>
-              <BarraTarefas />
               <Toaster />
               {/* Avisos de `toast` do sonner, usados em todo o app: sem isto, nenhum aparecia. */}
               <Avisos position="top-right" offset={{ top: 72, right: 16 }} mobileOffset={{ top: 64 }} closeButton style={{ pointerEvents: 'auto' }} />

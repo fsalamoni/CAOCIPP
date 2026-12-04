@@ -123,6 +123,15 @@ assert.ok(r.t.fontes.length >= 1 && r.t.fontes[0].usada, 'fonte [1] citada');
 assert.ok(r.t.fontes.some((f) => f.doc_id === idParecer));
 assert.ok(r.t.custo_brl > 0 && r.t.ms >= 0);
 assert.ok(r.t.plano.length === 3 && r.t.plano.every((p) => p.feito), 'plano concluído');
+// 6.68: o turno do assistente também fica na barra "IA" de quem perguntou: plano + resposta, com o atalho da conversa.
+const tarefaIA = async (id) => (await db.doc(`labTarefas/${id}`).get()).data();
+{
+    const tb = await tarefaIA(`turno_${r.turno}`);
+    assert.deepEqual([tb.tipo, tb.total, tb.feitos, tb.erros, tb.oculta], ['assistente', 4, 4, 0, false]);
+    assert.deepEqual(tb.abre, { tipo: 'conversa', id: conv });
+    assert.match(tb.nome, /^Assistente: /);
+    assert.equal(tb.etapa, undefined, 'terminada, não tem etapa atual');
+}
 const ev = await eventos(conv, r.turno);
 const tipos = new Set(ev.map((x) => x.tipo));
 for (const t of ['entendimento', 'plano', 'busca', 'fonte', 'leitura', 'fallback', 'chamada', 'redacao', 'critica', 'fim']) assert.ok(tipos.has(t), `evento ${t}`);
@@ -365,6 +374,12 @@ let ro;
 do { ro = await cv('aval_rodar', { rodada: ini.rodada }); } while (ro.restantes > 0);
 assert.equal(ro.rodada.status, 'concluida');
 assert.deepEqual(ro.rodada.casos.map((c) => [c.status, c.nota]), [['concluido', 8], ['concluido', 3]]);
+// 6.68: a rodada de avaliação na barra "IA"; os turnos dos casos não viram tarefa.
+{
+    const tb = await tarefaIA(`aval_${ini.rodada}`);
+    assert.deepEqual([tb.tipo, tb.total, tb.feitos, tb.erros, tb.abre.tipo], ['avaliacao', 2, 2, 0, 'avaliacao']);
+    assert.equal((await db.collection('labTarefas').where('tipo', '==', 'assistente').get()).docs.filter((x) => /Avalia/.test(x.data().nome)).length, 0);
+}
 assert.equal(ro.rodada.casos[0].recall, 1, 'a fonte esperada foi encontrada');
 assert.equal(ro.rodada.casos[1].recall, null);
 assert.deepEqual([ro.rodada.resumo.feitos, ro.rodada.resumo.nota_media], [2, 5.5]);
