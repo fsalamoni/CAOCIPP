@@ -522,11 +522,18 @@ async function apagarEntradasVencidas(db) {
 // da pasta MOVE o arquivo (nunca sobrescreve nem apaga) e o SIGO leva o item, a análise e os trechos para o caminho novo.
 exports.COL_MOV = 'labPastaMovimentos';
 /** Proposta para os arquivos da pasta (ou de uma subpasta dela). Nada muda até aplicar. */
-async function proporOrganizacao(db, regraId, origemBruta, r = {}) {
-    var _a, _b, _c, _d, _e, _f;
+async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
+    var _a, _b, _c, _d, _e, _f, _g;
     const origem = (0, labPastas_1.origemLimpa)(origemBruta);
     const pendentes = new Set((await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
     const itens = [];
+    // 6.58: extensão e tamanho valem já na leitura (antes do corte de 2.000), porque não dependem da análise; as
+    // extensões da origem toda voltam contadas, para a tela poder trocar o filtro.
+    const regras = (0, labPastas_1.regrasOrganizar)(regrasTela && typeof regrasTela === 'object' ? regrasTela : r.organizar);
+    const { extensoes: exts, min_kb: minKb, max_kb: maxKb } = regras.filtros;
+    const extsOrigem = new Map();
+    const passa = (de, tamanho) => (!exts.length || exts.includes((0, labPastas_1.extensao)(de)))
+        && (minKb === null || tamanho >= minKb * 1024) && (maxKb === null || tamanho <= maxKb * 1024);
     // 6.57: provável duplicado = mesmo texto (tamanho do texto + começo) ou, sem texto, mesmo nome e tamanho; vale a
     // pasta toda, então o arquivo novo que repete um já organizado fora da origem é o duplicado, não o antigo.
     const primeiro = new Map();
@@ -550,7 +557,10 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}) {
             const ja = primeiro.get(chave);
             if (!ja || (fora && !ja.fora) || (fora === ja.fora && de.localeCompare(ja.rel) < 0))
                 primeiro.set(chave, { rel: de, fora });
-            if (fora || lidos >= labPastas_1.ORGANIZAR.max_itens)
+            if (fora)
+                continue;
+            extsOrigem.set((0, labPastas_1.extensao)(de) || '(sem)', (extsOrigem.get((0, labPastas_1.extensao)(de) || '(sem)') || 0) + 1);
+            if (lidos >= labPastas_1.ORGANIZAR.max_itens || !passa(de, Number((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.tamanho) || 0))
                 continue;
             lidos++;
             chaves.set(x.id, chave);
@@ -559,10 +569,10 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}) {
             const c = d.classificacao || {};
             itens.push({
                 doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao,
-                tipo: c.tipo || ((_c = d.ementa) === null || _c === void 0 ? void 0 : _c.tipo_documento) || null, area: c.area || null, tema: c.assunto || null,
-                assunto: String(((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.assunto) || '').slice(0, 200),
-                data: /^\d{4}-\d{2}-\d{2}$/.test(String(((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.data) || '')) ? String(d.ementa.data) : d.data_documento || null,
-                tamanho: Number((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.tamanho) || 0, sem_texto: !!d.sem_texto,
+                tipo: c.tipo || ((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.tipo_documento) || null, area: c.area || null, tema: c.assunto || null,
+                assunto: String(((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.assunto) || '').slice(0, 200),
+                data: /^\d{4}-\d{2}-\d{2}$/.test(String(((_f = d.ementa) === null || _f === void 0 ? void 0 : _f.data) || '')) ? String(d.ementa.data) : d.data_documento || null,
+                tamanho: Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.tamanho) || 0, sem_texto: !!d.sem_texto,
             });
         }
         cursor = pg.size === 500 ? pg.docs.at(-1).id : null;
@@ -578,7 +588,8 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}) {
     itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
     const conta = (s) => itens.filter((x) => x.situacao === s).length;
     return {
-        origem, itens, limitado: lidos >= labPastas_1.ORGANIZAR.max_itens, descarte: labPastas_1.DESCARTE, regras: (0, labPastas_1.regrasOrganizar)(r.organizar),
+        origem, itens, limitado: lidos >= labPastas_1.ORGANIZAR.max_itens, descarte: labPastas_1.DESCARTE, regras,
+        extensoes_origem: [...extsOrigem].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([valor, n]) => ({ valor, n })),
         resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') },
     };
 }
@@ -899,7 +910,7 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if ((r.origem || 'rede') !== 'rede')
                 throw new labPastas_1.InvalidoPasta('Pastas do Google Drive são só leitura para o SIGO: organize no próprio Drive.');
             if (p.action === 'organizar_propor')
-                return await proporOrganizacao(db, s.id, p.origem, r);
+                return await proporOrganizacao(db, s.id, p.origem, r, p.regras);
             // 6.57: filtros, prioridade e descarte guardados na pasta para a próxima vez.
             if (p.action === 'organizar_regras') {
                 const organizar = (0, labPastas_1.regrasOrganizar)(p.regras);

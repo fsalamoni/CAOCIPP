@@ -115,6 +115,17 @@ export function facetas(itens) {
     };
 }
 
+/**
+ * 6.58: arquivos ainda sem análise que entram no filtro, na ordem da prioridade e até o limite: são os que a IA analisa
+ * primeiro. Sem análise não há tipo, área, assunto nem data; valem extensão, tamanho e palavras (no nome).
+ */
+export function paraAnalisar(linhas, regrasBrutas) {
+    const r = regrasCompletas(regrasBrutas);
+    const f = { ...REGRAS_PADRAO.filtros, extensoes: r.filtros.extensoes, min_kb: r.filtros.min_kb, max_kb: r.filtros.max_kb, contem: r.filtros.contem, nao_contem: r.filtros.nao_contem };
+    const limite = Math.min(MAX_PEDIDO, Math.max(1, Number(r.limite) || MAX_PEDIDO));
+    return (linhas || []).filter((x) => x.situacao === 'sem_analise' && x.acao !== 'descartar' && !motivoFiltro(x, f)).slice(0, limite);
+}
+
 /** Itens a mandar ao servidor, na ordem da lista: organizar leva o destino revisado; descartar, só a ação. */
 export function itensDoPedido(linhas, destinos) {
     return linhas.filter((x) => x.acao === 'organizar' || x.acao === 'descartar').slice(0, MAX_PEDIDO)

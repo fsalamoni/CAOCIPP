@@ -126,7 +126,7 @@ export const parteDeNome = (v: unknown, max: number) => String(v ?? '')
     .replace(/[\u0000-\u001f<>:"/\\|?*]/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-')
     .trim().slice(0, max).replace(/[. -]+$/, '').trim();
 
-const extensao = (rel: string) => (rel.match(/\.[^./]+$/)?.[0] || '').toLowerCase();
+export const extensao = (rel: string) => (rel.match(/\.[^./]+$/)?.[0] || '').toLowerCase();
 
 /**
  * Descarte (6.57): o arquivo descartado vai para esta subpasta da raiz, que o conector não lê, e o item vai para a

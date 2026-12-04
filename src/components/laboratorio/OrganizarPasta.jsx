@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Filter, Loader2, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
@@ -8,8 +8,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import JurimetriaPagination, { usePagedRows } from '@/components/organization/jurimetria/JurimetriaPagination';
-import { labPastas } from '@/services/laboratorioService';
-import { MAX_PEDIDO, PRIORIDADES, classificar, facetas, itensDoPedido, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
+import { labAcervo, labPastas } from '@/services/laboratorioService';
+import { MAX_PEDIDO, PRIORIDADES, classificar, facetas, itensDoPedido, paraAnalisar, regrasCompletas, tamanhoLegivel } from '@/lib/organizarPasta';
 
 /**
  * Organizar com IA (docs/LABORATORIO.md, seções 6.55 e 6.57). A análise do acervo (classificação e ementa) propõe a
@@ -197,19 +197,37 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const propor = async () => {
         setOcupado(true);
         try {
-            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem });
+            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem, ...(regras ? { regras } : {}) });
             setProposta(r);
+            setEstimativa(null);
             setRegras(regrasCompletas(r.regras));
             setManual({});
             setDestinos({});
         } catch (e) { toast.error(e?.message || 'Não foi possível montar a proposta'); } finally { setOcupado(false); }
     };
-    const fac = useMemo(() => facetas(proposta?.itens), [proposta]);
+    // Extensões contadas na origem toda (o servidor já filtra extensão e tamanho na leitura), para poder trocar o filtro.
+    const fac = useMemo(() => {
+        const f = facetas(proposta?.itens);
+        return proposta?.extensoes_origem ? { ...f, extensoes: proposta.extensoes_origem } : f;
+    }, [proposta]);
     const linhas = useMemo(() => {
         if (!proposta || !regras) return [];
         return classificar(proposta.itens, regras).map((x) => (manual[x.doc_id] && x.acao !== 'nenhuma' ? { ...x, acao: manual[x.doc_id] } : x));
     }, [proposta, regras, manual]);
     const conta = (a) => linhas.filter((x) => x.acao === a).length;
+    const analisar = useMemo(() => paraAnalisar(linhas, regras), [linhas, regras]);
+    const [estimativa, setEstimativa] = useState(null);
+    useEffect(() => setEstimativa(null), [analisar]);
+    const pedirAnalise = async (confirmar) => {
+        setOcupado(true);
+        try {
+            const ids = analisar.map((x) => x.doc_id);
+            if (!confirmar) { setEstimativa(await labAcervo(organization.id, 'estimar', { escopo: 'ids', ids })); return; }
+            const r = await labAcervo(organization.id, 'enfileirar', { escopo: 'ids', ids });
+            toast.success(`${r.na_fila} arquivo(s) na fila da IA. Quando a análise terminar, clique em "Propor de novo".`);
+            setEstimativa(null);
+        } catch (e) { toast.error(e?.message || 'Não foi possível pedir a análise'); } finally { setOcupado(false); }
+    };
     const pedido = itensDoPedido(linhas, destinos);
     const passou = conta('organizar') + conta('descartar') > MAX_PEDIDO;
     const guardar = async () => {
@@ -256,7 +274,23 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
                             </div>
                         </div>
                         {verRegras && <Regras regras={regras} setRegras={setRegras} fac={fac} />}
-                        {!!proposta.resumo.sem_analise && <Alert><AlertDescription>{proposta.resumo.sem_analise} arquivo(s) sem análise ficam onde estão, salvo se uma regra de descarte os pegar. Em Laboratório › Acervo, use "Analisar com IA" na coleção e proponha de novo.</AlertDescription></Alert>}
+                        {!!proposta.resumo.sem_analise && (
+                            <Alert>
+                                <AlertDescription className="space-y-2">
+                                    <p>{proposta.resumo.sem_analise} arquivo(s) sem análise ficam onde estão (salvo se uma regra de descarte os pegar): sem a análise não há tipo, data nem nome para propor. A prioridade e o filtro de tipo, assunto e data só valem depois dela.</p>
+                                    {analisar.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span id="organizar-analisar-info">Analisar primeiro os {analisar.length} que entram no filtro de extensão, tamanho e palavras, na ordem da prioridade.</span>
+                                            {estimativa
+                                                ? <Button id="organizar-analisar-confirmar" size="sm" disabled={ocupado || !estimativa.documentos} onClick={() => pedirAnalise(true)}>
+                                                    Confirmar: {estimativa.documentos} arquivo(s), cerca de {estimativa.estimativa_brl.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}{estimativa.sem_preco ? ' (modelo sem preço cadastrado)' : ''}
+                                                </Button>
+                                                : <Button id="organizar-analisar" size="sm" variant="outline" disabled={ocupado} onClick={() => pedirAnalise(false)}><Sparkles className="mr-1 h-4 w-4" aria-hidden />Analisar estes com IA</Button>}
+                                        </div>
+                                    )}
+                                </AlertDescription>
+                            </Alert>
+                        )}
                         {passou && <Alert><AlertDescription>Um pedido leva até {MAX_PEDIDO} arquivos: vão os {MAX_PEDIDO} primeiros da lista; proponha de novo para o resto.</AlertDescription></Alert>}
                         {!proposta.itens.length
                             ? <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhum arquivo nessa subpasta no acervo. Confira o nome e se a pasta já foi lida (Ler agora).</p>
