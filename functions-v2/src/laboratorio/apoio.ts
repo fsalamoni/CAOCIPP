@@ -14,6 +14,7 @@ import { numeroDe, restrito } from '../shared/labFontes';
 import { mesDe } from '../shared/labProvedores';
 import * as A from '../shared/labApoio';
 import * as M from '../shared/labApoioMotor';
+import * as AG from '../shared/labApoioAgentes';
 import * as SG from '../shared/labSeguranca';
 import { Recusa, dolar, executarIA, lerConfig, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
@@ -33,6 +34,8 @@ import { COL_APOIO, COL_APOIO_MES, historicoDoRegistro, rodarApoio, seloNoRegist
  *  - config_obter:  configuração, diagnóstico e as listas para escolher (membros, unidades, coleções).
  *  - config_salvar: grava `labConfig/{org}.apoio` (auditado `ANALISE_PRELIMINAR_CONFIG`).
  *  - config_gerar_guia: lê até 8 pareceres e propõe um guia de estilo; não grava (auditado `ANALISE_PRELIMINAR_GUIA`).
+ *  - config_propor_licoes: lê os problemas que o juiz apontou nos últimos ensaios e propõe incluir, trocar ou tirar
+ *    lições do órgão; não grava (auditado `ANALISE_PRELIMINAR_LICOES`).
  * Análise de um registro (etapa 2; módulo ligado; motor em apoioMotor.ts):
  *  - estimar / pedir: quem está em "quem pede"; pedir cria `labApoio/{id}` na fila (uma em andamento por consulta).
  *  - obter: versões e a análise que a pessoa vê (M.podeVerAnalise); rodar: roda até ~8 min.
@@ -44,12 +47,14 @@ type Dados = Record<string, any>;
 
 interface Pedido {
     organizationId?: string;
-    action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'formulario' | 'estimar' | 'pedir' | 'refazer_minuta' | 'obter' | 'rodar' | 'cancelar' | 'retomar'
+    action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'config_propor_licoes' | 'formulario' | 'estimar' | 'pedir' | 'refazer_minuta' | 'obter' | 'rodar' | 'cancelar' | 'retomar'
         | 'marcar' | 'ensaio_candidatos' | 'ensaio_iniciar' | 'ensaio_listar';
     /** marcar: 'sim' | 'nao' | null; ensaio_iniciar: ids das consultas. */
     valor?: unknown;
     registros?: unknown;
     docs?: unknown;
+    /** config_propor_licoes: as lições como estão na tela (ainda não salvas). */
+    licoes?: unknown;
     /** Estimar no cadastro: a consulta vai ter restrição de acesso? Quantos arquivos vão anexados? */
     restrita?: boolean;
     anexos_qtd?: number;
@@ -448,6 +453,10 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
                 .map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             colecoes: colecoes.docs.map((d) => ({ id: d.id, nome: String(d.data().nome || 'Coleção') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             estilo_candidatos: estilo,
+            // Rodada 2: o catálogo dos agentes do motor e a peça padrão de cada módulo (o órgão ajusta em `config.motor`).
+            agentes: AG.AGENTES_APOIO,
+            pecas: A.MODULOS_APOIO.map((m) => ({ modulo: m, nome: AG.SKILLS_APOIO[m].nome, estrutura: AG.SKILLS_APOIO[m].estrutura, checagem: AG.SKILLS_APOIO[m].checagem })),
+            limites_motor: AG.LIMITES_AGENTES,
             atualizado: labDoc.apoio?.por_nome ? { por: String(labDoc.apoio.por_nome), em: labDoc.apoio.em?.toDate?.()?.toISOString() || null } : null,
         };
     }
@@ -478,6 +487,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
                 quem_pede: c.quem_pede.modo, pessoas: c.quem_pede.pessoas.length, unidades: c.quem_pede.unidades.length,
                 quem_ve: c.quem_ve, base_padrao: c.base_padrao, permitir_geral: c.permitir_geral, permitir_web: c.permitir_web,
                 teto_analise_brl: c.teto_analise_brl, teto_mes_brl: c.teto_mes_brl,
+                agentes_ajustados: Object.keys(c.motor.agentes), pecas_do_orgao: A.MODULOS_APOIO.filter((m) => c.motor.pecas[m].estrutura), licoes: c.motor.licoes.length, reordenar: c.motor.reordenar,
             },
             timestamp: FieldValue.serverTimestamp(),
         });
@@ -485,6 +495,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
     }
 
     if (p.action === 'config_gerar_guia') return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
+    if (p.action === 'config_propor_licoes') return proporLicoes(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.licoes);
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');
 });
@@ -542,7 +553,8 @@ async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.
         try {
             const r = await executarIA(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
-                sistema: M.SISTEMA_GUIA, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 1500, json: false,
+                sistema: AG.comAjustes(M.SISTEMA_GUIA, c.motor, 'estilista'), mensagens: [{ role: 'user', content: conteudo }], max_tokens: AG.agenteApoio('estilista').max_tokens, json: false,
+                temperatura: AG.temperaturaDe(c.motor, 'estilista'),
             });
             await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl) }, { merge: true });
             await db.collection('auditLogs').add({
@@ -550,6 +562,51 @@ async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.
                 details: { documentos: amostras.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: FieldValue.serverTimestamp(),
             });
             return { guia: (pseud ? SG.restaurar(r.texto, pseud) : r.texto).trim().slice(0, A.LIMITES.guia), lidos: amostras.map((a) => a.titulo), custo_brl: +r.custo_brl.toFixed(4) };
+        } catch (e) {
+            ultimo = e;
+            if (e instanceof ErroIA && e.temporario) continue;
+            break;
+        }
+    }
+    if (ultimo instanceof Recusa || ultimo instanceof ErroIA) throw new HttpsError('failed-precondition', ultimo.message);
+    throw ultimo;
+}
+
+/**
+ * Rodada 2, memória do órgão: "Propor lições". O aprendiz lê os problemas que o juiz apontou nos últimos ensaios (já
+ * gravados; nenhum documento é relido) e propõe incluir, trocar ou tirar lições. Não grava: quem configura aceita cada
+ * uma na tela e salva.
+ */
+async function proporLicoes(db: Db, orgId: string, uid: string, nome: string, c: A.ConfigApoio, daTela: unknown) {
+    const cfgAs = await lerConfigAssistente(db, orgId);
+    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    const refMes = db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`);
+    if ((Number((await refMes.get()).data()?.custo_brl) || 0) >= c.teto_mes_brl) throw new HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
+    const ensaios = (await db.collection(COL_APOIO).where('organization_id', '==', orgId).where('ensaio', '==', true).get()).docs
+        .sort((x, y) => (y.data().criado_em?.toMillis?.() || 0) - (x.data().criado_em?.toMillis?.() || 0))
+        .map((s) => s.data().ensaio_resultado).filter((r) => r && (typeof r.nota === 'number' || (r.problemas || []).length)).slice(0, 20)
+        .map((r) => ({ nota: typeof r.nota === 'number' ? r.nota : null, problemas: (Array.isArray(r.problemas) ? r.problemas : []).map(String).slice(0, 8) }));
+    if (ensaios.length < 2) throw new HttpsError('failed-precondition', 'Faça ao menos 2 ensaios antes de pedir lições: é dos problemas apontados neles que as lições saem.');
+    const licoes = Array.isArray(daTela) ? AG.licoesLimpas(daTela) : c.motor.licoes;
+    const ag = AG.agenteApoio('aprendiz');
+    const lista = cfgAs.modelos.critico.length ? cfgAs.modelos.critico : cfgAs.modelos.orquestrador;
+    const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    const pedido = AG.pedidoAprendiz(licoes, ensaios);
+    let ultimo: unknown = null;
+    for (const m of lista) {
+        try {
+            const r = await executarIA(db, {
+                orgId, uid, nome, finalidade: 'analise_preliminar:licoes', provedor: m.provedor, modelo: m.modelo,
+                sistema: AG.comAjustes(AG.SISTEMA_APRENDIZ, c.motor, 'aprendiz'), mensagens: [{ role: 'user', content: pseud ? SG.pseudonimizar(pedido, pseud) : pedido }],
+                max_tokens: ag.max_tokens, json: ag.json, temperatura: AG.temperaturaDe(c.motor, 'aprendiz'),
+            });
+            await refMes.set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl) }, { merge: true });
+            const operacoes = AG.lerOperacoes(pseud ? SG.restaurar(r.texto, pseud) : r.texto, licoes);
+            await db.collection('auditLogs').add({
+                organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_LICOES',
+                details: { ensaios: ensaios.length, propostas: operacoes.length, custo_brl: +r.custo_brl.toFixed(6) }, timestamp: FieldValue.serverTimestamp(),
+            });
+            return { licoes, operacoes, ensaios: ensaios.length, custo_brl: +r.custo_brl.toFixed(4) };
         } catch (e) {
             ultimo = e;
             if (e instanceof ErroIA && e.temporario) continue;

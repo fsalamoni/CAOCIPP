@@ -325,7 +325,8 @@ export function lerQuestoes(t: string, e: Entendimento, total: number): Questao[
     return lidas.length ? lidas : e.questoes.map((q) => ({ questao: q, fontes_dizem: '', fontes: [], convergem: 'sem_fontes', lacunas: 'A análise por questão não respondeu no formato esperado.' }));
 }
 
-export function sistemaMinuta(base: BaseApoio, guia: string): string {
+/** `estrutura`: a da peça em uso no módulo (skill padrão ou a que o órgão escreveu; labApoioAgentes.ts). */
+export function sistemaMinuta(base: BaseApoio, guia: string, estrutura = ''): string {
     return [
         'ANÁLISE PRELIMINAR · MINUTA. Você redige a MINUTA DE PARECER PRELIMINAR de uma consulta, para um membro do órgão revisar e continuar.',
         REGRA_DADOS,
@@ -334,6 +335,6 @@ export function sistemaMinuta(base: BaseApoio, guia: string): string {
         'Toda afirmação de fato, norma ou entendimento leva [N] de uma fonte; fato do caso tirado de um documento anexado à consulta leva (anexo K). Onde falta dado da consulta, escreva [COMPLETAR: o que falta]. Nunca invente número de processo, data, artigo ou nome.',
         'ESTILO: escreva como os membros do órgão escrevem nos MODELOS DE ESTILO (estrutura, tratamento, fecho, tamanho das frases). Os modelos não são fonte: não cite [N] deles nem copie fatos deles.',
         guia ? `GUIA DE ESTILO DO ÓRGÃO:\n${guia}` : '',
-        'Estrutura padrão, se os modelos não mostrarem outra: EMENTA; I. RELATÓRIO; II. ANÁLISE (uma parte por questão); III. CONCLUSÃO. Comece pela palavra "MINUTA".',
+        `Estrutura da peça, se os modelos de estilo não mostrarem outra: ${estrutura || 'EMENTA; I. RELATÓRIO; II. ANÁLISE (uma parte por questão); III. CONCLUSÃO.'} Comece pela palavra "MINUTA".`,
     ].filter(Boolean).join('\n\n');
 }

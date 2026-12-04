@@ -12,6 +12,8 @@ import { mesDe, residenciaDe } from '../shared/labProvedores';
 import * as A from '../shared/labAssistente';
 import * as AP from '../shared/labApoio';
 import * as M from '../shared/labApoioMotor';
+import * as AG from '../shared/labApoioAgentes';
+import * as CH from '../shared/labChecagem';
 import * as CF from '../shared/labConferencia';
 import * as AV from '../shared/labAvaliacao';
 import * as SG from '../shared/labSeguranca';
@@ -169,6 +171,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
         if (!A.pronto(cfgAs)) throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Laboratório › Assistente).');
 
         const pedido = a.pedido as M.PedidoApoio;
+        const peca = AG.pecaEmUso(cfg.motor, a.modulo as AP.ModuloApoio);
         const teto = Number(a.teto_brl) || cfg.teto_analise_brl;
         const refMes = db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`);
         const eu: Pessoa = {
@@ -182,7 +185,12 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
         const ps = (t: string) => (pseud ? SG.pseudonimizar(t, pseud) : t);
 
         /** Uma chamada com o modelo reserva do papel; confere o teto antes. `pesquisa`: passo que pode ser cortado. */
-        const chamar = async (papel: A.Papel, finalidade: M.Passo, sistema: string, conteudo: string, max_tokens: number, json: boolean, pesquisa: boolean): Promise<string> => {
+        // Rodada 2: quem chama é um agente do catálogo (papel, temperatura e limite de saída dele; instruções e lições do
+        // órgão). `estavel`: contexto igual em várias chamadas (as fontes), no fim das instruções para o cache do provedor.
+        const chamar = async (agente: AG.AgenteApoioId, finalidade: M.Passo, sistemaBase: string, conteudo: string, pesquisa: boolean, estavel = ''): Promise<string> => {
+            const { papel, max_tokens, json } = AG.agenteApoio(agente);
+            const sistema = [AG.comAjustes(sistemaBase, cfg.motor, agente), estavel].filter(Boolean).join('\n\n');
+            const temperatura = AG.temperaturaDe(cfg.motor, agente);
             const mes = Number((await refMes.get()).data()?.custo_brl) || 0;
             if (mes >= cfg.teto_mes_brl) throw new Teto(`O teto do mês da análise preliminar (${brl(cfg.teto_mes_brl)}) foi atingido.`, true);
             if (custo >= (pesquisa ? teto * (1 - M.RESERVA_MINUTA) : teto)) throw new Teto(`O teto desta análise (${brl(teto)}) foi atingido.`, false);
@@ -192,7 +200,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await executarIA(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps([AP.notaDoModulo(a.modulo), sistema].filter(Boolean).join('\n\n')), mensagens, max_tokens, json, sensivel });
+                    const r = await executarIA(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps([AP.notaDoModulo(a.modulo), sistema].filter(Boolean).join('\n\n')), mensagens, max_tokens, json, temperatura, sensivel });
                     custo += r.custo_brl;
                     await refMes.set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl), analises: FieldValue.increment(0) }, { merge: true });
                     await ref.update({ custo_brl: +custo.toFixed(6), pulso: FieldValue.serverTimestamp() });
@@ -245,7 +253,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             },
             entendimento: async () => {
                 const { consulta, anexos = [] } = await lerSaida('preparo');
-                return M.lerEntendimento(await chamar('orquestrador', 'entendimento', M.SISTEMA_ENTENDIMENTO, M.pedidoEntendimento(String(consulta || ''), pedido, anexos), 1200, true, true), pedido);
+                return M.lerEntendimento(await chamar('entendimento', 'entendimento', M.SISTEMA_ENTENDIMENTO, M.pedidoEntendimento(String(consulta || ''), pedido, anexos), true), pedido);
             },
             semelhantes: async () => {
                 const e = (await lerSaida('entendimento')) as M.Entendimento;
@@ -278,28 +286,66 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     (await db.getAll(...faltam.slice(i, i + 100).map((id) => db.collection(a.modulo).doc(id)))).forEach((s) => s.exists && dados.set(s.id, s.data()!));
                 }
                 let restritasFora = 0;
-                const lista = M.fundirListas(listas).filter(({ id }) => {
+                const candidatas = M.fundirListas(listas).filter(({ id }) => {
                     const d = dados.get(id);
                     if (!d || d.organization_id !== orgId || id === a.registro_id) return false;
                     if (restrito(perfil.fonte, d) && !pedido.incluir_restritos) { restritasFora++; return false; }
                     const ent = d[perfil.entrada];
                     const entrada = String((typeof ent === 'string' ? ent : ent?.toDate?.()?.toISOString?.()) || d.created_at?.toDate?.()?.toISOString?.() || '').slice(0, 10);
                     return !desde || !entrada || entrada >= desde;
-                }).slice(0, cfg.max_semelhantes).map(({ id, nota }) => {
+                }).slice(0, AG.MAX_CANDIDATAS).map(({ id, nota }) => {
                     const d = dados.get(id)!;
                     const numero = numeroDe(perfil.fonte, d);
-                    return { registro_id: id, numero: numero === 'sem número' ? '' : numero, titulo: String(d[perfil.objeto] || maiuscula(perfil.singular)).slice(0, 200), nota: +nota.toFixed(4), no_acervo: porAcervo.has(id) };
+                    return { registro_id: id, numero: numero === 'sem número' ? '' : numero, titulo: String(d[perfil.objeto] || maiuscula(perfil.singular)).slice(0, 200), nota: +nota.toFixed(4), no_acervo: porAcervo.has(id), relacao: null as AG.Relacao | null };
                 });
+                // Memória das marcações: o que já foi marcado nas versões anteriores da análise deste registro.
+                const marcas: Record<string, 'sim' | 'nao'> = {};
+                if (!a.ensaio) {
+                    const versoes = (await db.collection(COL_APOIO).where('organization_id', '==', orgId).where('registro_id', '==', a.registro_id).get()).docs
+                        .filter((s) => s.id !== id && !s.data().ensaio && (s.data().modulo || 'processes') === a.modulo)
+                        .sort((x, y) => (Number(x.data().versao) || 0) - (Number(y.data().versao) || 0));
+                    for (const s of versoes) for (const [rid, m] of Object.entries((s.data().marcas || {}) as Record<string, Dados>)) {
+                        if (m?.valor === 'sim' || m?.valor === 'nao') marcas[rid] = m.valor;
+                    }
+                }
+                const marcadas = AG.aplicarMarcas(candidatas, marcas);
+                let ordenadas = marcadas.lista;
+                if (marcadas.tiradas) avisos.push(`${marcadas.tiradas} ${perfil.singular}(s) marcada(s) "não pertinente" numa versão anterior ficaram de fora.`);
+                // Reordenador: uma chamada barata sobre as capas decide quais candidatas merecem ficha (cada ficha lê o
+                // registro inteiro). Sem resposta no formato, ou no teto, vale a ordem da busca.
+                let reordenada = false;
+                let descartadas = 0;
+                if (cfg.motor.reordenar && ordenadas.length > 3) {
+                    try {
+                        const ano = (rid: string) => { const d = dados.get(rid)!; const ent = d[perfil.entrada]; return String((typeof ent === 'string' ? ent : ent?.toDate?.()?.toISOString?.()) || '').slice(0, 4); };
+                        const t = await chamar('reordenador', 'semelhantes', AG.SISTEMA_REORDENADOR,
+                            AG.pedidoReordenar(e.resumo, e.questoes, ordenadas.map((c, i) => ({ k: i + 1, numero: c.numero, titulo: c.titulo, categoria: String(dados.get(c.registro_id)?.[perfil.categoria] || ''), ano: ano(c.registro_id) }))), true);
+                        const ordem = AG.lerOrdem(t, ordenadas.length);
+                        if (ordem) {
+                            const nova = ordem.map((o) => ({ ...ordenadas[o.k - 1], relacao: o.relacao }));
+                            // O que alguém marcou "pertinente" fica, mesmo que o reordenador diga que não tem relação.
+                            const fica = nova.filter((c) => c.relacao !== 'nenhuma' || marcas[c.registro_id] === 'sim');
+                            descartadas = nova.length - fica.length;
+                            ordenadas = [...fica.filter((c) => marcas[c.registro_id] === 'sim'), ...fica.filter((c) => marcas[c.registro_id] !== 'sim')];
+                            reordenada = true;
+                        }
+                    } catch (x) {
+                        if (!(x instanceof Teto) || x.doMes) throw x;
+                    }
+                }
+                const lista = ordenadas.slice(0, cfg.max_semelhantes);
                 if (restritasFora) avisos.push(`${restritasFora} consulta(s) parecida(s) com restrição de acesso ficaram de fora (sem a marcação "incluir restritos").`);
                 if (!lista.length) avisos.push(`Não achei ${perfil.plural} anteriores semelhantes.`);
-                return { itens: lista };
+                return { itens: lista, candidatas: candidatas.length, reordenada, descartadas, fixadas: marcadas.fixadas, tiradas: marcadas.tiradas };
             },
             fichas: async () => {
                 const e = (await lerSaida('entendimento')) as M.Entendimento;
                 const { itens = [] } = await lerSaida('semelhantes');
                 const fichas: Dados[] = [];
                 let fichasDoCache = 0;
-                for (const g of itens as Array<{ registro_id: string; numero: string; titulo: string }>) {
+                type Item = { registro_id: string; numero: string; titulo: string };
+                /** A ficha de um registro: `null` = ficou de fora; `teto` = o teto da análise chegou antes dela. */
+                const fichar = async (g: Item): Promise<Dados | null | 'teto'> => {
                     // Lê a capa e os documentos da consulta que estão no acervo (o parecer aprovado é o que mais importa).
                     const doAcervo = (await db.collection(COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', g.registro_id).select('fonte', 'excluido', 'sem_ia').get())
                         .docs.filter((d) => d.data().fonte?.modulo === perfil.fonte && !d.data().excluido)
@@ -311,7 +357,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     // Fora do acervo (achada pela busca estruturada): a capa do registro, que todo membro do órgão lê.
                     if (!lidos.length) {
                         const s = await db.collection(a.modulo).doc(g.registro_id).get();
-                        if (!s.exists || s.data()?.organization_id !== orgId) continue;
+                        if (!s.exists || s.data()?.organization_id !== orgId) return null;
                         lidos.push({ titulo: `Capa ${perfil.da} ${g.numero}`, texto: capaDe(perfil.fonte, s.id, s.data()!).slice(0, 4000) });
                     }
                     const texto = lidos.map((l) => `## ${l.titulo}\n${l.texto}`).join('\n\n').slice(0, MAX_LEITURA);
@@ -326,18 +372,26 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                             f = guardada.ficha as M.Ficha;
                             fichasDoCache++;
                         } else {
-                            f = M.lerFicha(await chamar('pesquisador', 'fichas', M.SISTEMA_FICHA, M.pedidoFicha(e, g.titulo, texto), 1500, true, true));
+                            f = M.lerFicha(await chamar('fichador', 'fichas', M.SISTEMA_FICHA, M.pedidoFicha(e, g.titulo, texto), true));
                             if (f) await refCache.set({ organization_id: orgId, ficha: f, criado_em: FieldValue.serverTimestamp(), expira_em: Timestamp.fromMillis(Date.now() + 90 * 86_400_000) });
                         }
                     } catch (x) {
-                        if (x instanceof Teto && !x.doMes) { parcial = true; avisos.push(`${x.message} As fichas pararam em ${fichas.length} de ${itens.length}.`); break; }
+                        if (x instanceof Teto && !x.doMes) { tetoMsg = x.message; return 'teto'; }
                         throw x;
                     }
-                    if (!f) { avisos.push(`A ficha ${perfil.da} ${g.numero || g.titulo} não veio no formato esperado e ficou de fora.`); continue; }
+                    if (!f) { avisos.push(`A ficha ${perfil.da} ${g.numero || g.titulo} não veio no formato esperado e ficou de fora.`); return null; }
                     // T10 (primeira versão): o trecho "exato" tem de estar no texto lido; o que não está fica marcado.
                     const pontos = f.pontos.map((p) => ({ ...p, literal: !!p.trecho && M.trechoLiteral(p.trecho, texto) }));
-                    fichas.push({ ...g, docs, modelo_id, ...f, pontos, texto });
+                    return { ...g, docs, modelo_id, ...f, pontos, texto };
+                };
+                // Três fichas por vez (o plano já previa em paralelo): a análise espera menos; a ordem das fontes é a da lista.
+                // ponytail: o teto é conferido antes de cada chamada, então um lote pode passar dele por até 2 fichas.
+                let tetoMsg = '';
+                const lista = itens as Item[];
+                for (let i = 0; i < lista.length && !tetoMsg; i += 3) {
+                    for (const r of await Promise.all(lista.slice(i, i + 3).map(fichar))) if (r && r !== 'teto') fichas.push(r);
                 }
+                if (tetoMsg) { parcial = true; avisos.push(`${tetoMsg} As fichas pararam em ${fichas.length} de ${lista.length}.`); }
                 return { fichas, do_cache: fichasDoCache };
             },
             outros: async () => {
@@ -354,8 +408,8 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 const fontes = await fontesNumeradas();
                 if (!e.questoes.length) return { questoes: [] };
                 try {
-                    const t = await chamar('orquestrador', 'questoes', M.SISTEMA_QUESTOES,
-                        `QUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\n${blocoFontes(fontes, false)}`, 2500, true, true);
+                    const t = await chamar('analista', 'questoes', M.SISTEMA_QUESTOES,
+                        `QUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\n${blocoFontes(fontes, false)}`, true);
                     return { questoes: M.lerQuestoes(t, e, fontes.length) };
                 } catch (x) {
                     if (x instanceof Teto && !x.doMes) { parcial = true; avisos.push(x.message); return { questoes: [] }; }
@@ -387,16 +441,21 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     M.blocoAnexos(anexos, 6000),
                     `ENTENDIMENTO: ${e.resumo}\nQUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') || '(nenhuma)'}\nLACUNAS: ${e.lacunas.join('; ') || 'nenhuma'}`,
                     (questoes as M.Questao[]).length ? `ANÁLISE POR QUESTÃO (trabalho intermediário):\n${(questoes as M.Questao[]).map((q) => `- ${q.questao}: ${q.fontes_dizem || '(sem fontes)'}${q.lacunas ? ` Lacunas: ${q.lacunas}` : ''}`).join('\n')}` : '',
-                    blocoFontes(fontes, true),
                     (modelos as Array<{ titulo: string; texto: string }>).length ? `MODELOS DE ESTILO (não são fonte):\n${(modelos as Array<{ titulo: string; texto: string }>).map((m, i) => SG.emDocumento(`estilo ${i + 1}`, 'acervo', `${m.titulo}\n${m.texto}`)).join('\n')}` : '',
                     parcial ? 'AVISO: a pesquisa parou no teto de custo; escreva com o que há e diga no relatório que a análise é parcial.' : '',
                 ].filter(Boolean).join('\n\n');
-                const texto = (await chamar('redator', 'minuta', M.sistemaMinuta(pedido.base, String(guia || '')), conteudo, 4000, false, false)).trim();
-                return { texto };
+                // As fontes vão no fim das instruções: a minuta e as correções da conferência repetem esse começo, que o
+                // provedor guarda em cache (entrada mais barata nas chamadas seguintes).
+                const texto = (await chamar('redator', 'minuta', M.sistemaMinuta(pedido.base, String(guia || ''), peca.estrutura), conteudo, false, blocoFontes(fontes, true))).trim();
+                return { texto, peca: peca.nome };
             },
             conferencia: async () => {
                 let { texto = '' } = await lerSaida('minuta');
+                const { guia = '' } = await lerSaida('estilo');
                 const fontes = await fontesNumeradas();
+                /** A mesma instrução e as mesmas fontes da minuta (cache do provedor); só o pedido muda. */
+                const corrigir = async (pontos: string) => (await chamar('redator', 'conferencia', M.sistemaMinuta(pedido.base, String(guia || ''), peca.estrutura),
+                    `Corrija a minuta abaixo só nos pontos apontados, mantendo o resto igual.\n${pontos}\n\nMINUTA:\n${texto}`, false, blocoFontes(fontes, true))).trim();
                 const textos: Record<number, string> = {};
                 fontes.forEach((f) => { textos[f.n] = f.texto; });
                 let corrigida = false;
@@ -404,8 +463,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 const t10 = M.conferirTranscricoes(texto, textos);
                 if (t10.problemas.length) {
                     try {
-                        const nova = (await chamar('redator', 'conferencia', M.sistemaMinuta(pedido.base, ''),
-                            `Corrija a minuta abaixo só nos pontos apontados, mantendo o resto igual.\n${M.pedidoCorrecaoTranscricao(t10.problemas)}\n\n${blocoFontes(fontes, true)}\n\nMINUTA:\n${texto}`, 4000, false, false)).trim();
+                        const nova = await corrigir(M.pedidoCorrecaoTranscricao(t10.problemas));
                         if (nova) { texto = nova; corrigida = true; }
                     } catch (x) {
                         if (!(x instanceof Teto) || x.doMes) throw x;
@@ -417,11 +475,10 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 let ia: { conferidas: number; problemas: CF.ProblemaConferencia[] } | null = null;
                 if (pedido.profundidade === 'profunda' && afs.length) {
                     try {
-                        ia = CF.lerVerificador(await chamar('critico', 'conferencia', CF.SISTEMA_VERIFICADOR, CF.pedidoVerificador(afs.slice(0, CF.MAX_FRASES_IA), blocoFontes(fontes, true)), 1500, true, false), afs);
+                        ia = CF.lerVerificador(await chamar('verificador', 'conferencia', CF.SISTEMA_VERIFICADOR, CF.pedidoVerificador(afs.slice(0, CF.MAX_FRASES_IA), blocoFontes(fontes, true)), false), afs);
                         const c = CF.juntar('ia', afs.length, regras, ia);
                         if (c.problemas.length) {
-                            const nova = (await chamar('redator', 'conferencia', M.sistemaMinuta(pedido.base, ''),
-                                `Corrija a minuta abaixo só nos pontos apontados, mantendo o resto igual.\nPROBLEMAS: ${CF.pedidoCorrecao(c)}\n\n${blocoFontes(fontes, true)}\n\nMINUTA:\n${texto}`, 4000, false, false)).trim();
+                            const nova = await corrigir(`PROBLEMAS: ${CF.pedidoCorrecao(c)}`);
                             if (nova) {
                                 texto = nova; corrigida = true;
                                 regras = CF.conferirRegras(CF.afirmacoes(texto), textos, fontes.length);
@@ -437,8 +494,11 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 const transcricao = M.conferirTranscricoes(texto, textos);
                 if (conferencia.problemas.length) avisos.push(`A conferência apontou ${conferencia.problemas.length} ponto(s) para revisar na minuta.`);
                 if (transcricao.problemas.length) avisos.push(`${transcricao.problemas.length} trecho(s) entre aspas não conferem palavra por palavra com a fonte.`);
+                // Checagem da peça sem IA: as regras da skill do módulo e as do órgão, e o aviso de norma revogada (D1).
+                const checagem = CH.checar(texto, [{ nome: peca.nome, checagem: peca.checagem }]);
+                if (checagem.falhas.length || checagem.avisos.length) avisos.push(`A checagem da peça apontou ${checagem.falhas.length + checagem.avisos.length} ponto(s) para revisar.`);
                 if (corrigida) await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
-                return { ...conferencia, transcricao, transcricao_antes: t10.problemas.length, corrigida };
+                return { ...conferencia, transcricao, transcricao_antes: t10.problemas.length, corrigida, checagem };
             },
             entrega: async () => {
                 const fontes = (await fontesNumeradas()).map(({ texto: _t, ...f }) => f);
@@ -450,8 +510,8 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 if (real) {
                     const { texto = '' } = await lerSaida('minuta');
                     try {
-                        const n = A.lerNota(await chamar('critico', 'entrega', AV.SISTEMA_JUIZ,
-                            AV.pedidoJuiz({ pergunta: [pedido.contexto, ...pedido.questoes].join('\n'), esperado: real.texto, resposta: String(texto) }), 600, true, false));
+                        const n = A.lerNota(await chamar('juiz', 'entrega', AV.SISTEMA_JUIZ,
+                            AV.pedidoJuiz({ pergunta: [pedido.contexto, ...pedido.questoes].join('\n'), esperado: real.texto, resposta: String(texto) }), false));
                         ensaio = { nota: n?.nota ?? null, problemas: n ? n.problemas : ['O juiz não deu uma nota legível.'], parecer_id: real.id };
                     } catch (x) {
                         if (!(x instanceof Teto) || x.doMes) throw x;
@@ -492,7 +552,9 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             return `FONTES:\n\n${fontes.map((f) => {
                 const fi = f.ficha as M.Ficha | undefined;
                 const resumo = fi ? `Resumo: ${fi.resumo}\nConclusão: ${fi.conclusao}\nPontos: ${fi.pontos.map((p) => `${p.texto}${p.trecho ? ` — "${p.trecho}"${p.pagina ? ` (p. ${p.pagina})` : ''}` : ''}`).join(' | ')}` : '';
-                return `[${f.n}] ${f.titulo}\n${SG.emDocumento(f.n, 'acervo', completo ? `${resumo}\n\n${f.texto}`.trim() : resumo || f.texto.slice(0, 1500))}`;
+                // Semelhança baixa: só a ficha (resumo, conclusão e trechos copiados) vai ao redator; o texto inteiro, não.
+                const inteiro = completo && fi?.semelhanca !== 'baixa';
+                return `[${f.n}] ${f.titulo}\n${SG.emDocumento(f.n, 'acervo', inteiro ? `${resumo}\n\n${f.texto}`.trim() : resumo || f.texto.slice(0, 1500))}`;
             }).join('\n\n')}`;
         }
 
