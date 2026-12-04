@@ -22,8 +22,12 @@ const semCitacao = (s: string) => s.replace(/\[(\d{1,3})\](\([^)]*\))?/g, ' ').r
 /** Frases da resposta que citam fontes [N] (as que não citam ficam de fora: não há com o que conferir). */
 export function afirmacoes(resposta: string): Afirmacao[] {
     const linhas = String(resposta || '').replace(/```[\s\S]*?```/g, ' ').split(/\n+/);
+    // Trecho entre aspas não se divide: "Objeto: Prorrogação" dentro de uma transcrição deixaria o [N] numa sobra curta,
+    // descartada, e a frase sairia da conferência (docs/LABORATORIO.md 6.69).
     const frases = linhas.flatMap((l) => l.replace(/^\s*(?:[-*+>]|\d{1,3}[.)]|#{1,6})\s+/, '')
-        .split(/(?<=[.!?;:])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“(])/));
+        .replace(/"[^"]*"|“[^”]*”/g, (q) => q.replace(/\s/g, '\u0000'))
+        .split(/(?<=[.!?;:])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"“(])/)
+        .map((f) => f.replace(/\u0000/g, ' ')));
     const out: Afirmacao[] = [];
     for (const f of frases) {
         const fontes = [...new Set([...f.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1])))];

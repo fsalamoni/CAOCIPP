@@ -8,6 +8,14 @@ test('frases: só as que citam [N], sem marcadores de lista e sem blocos de cód
     assert.deepEqual(a.map((x) => [x.frase, x.fontes]), [['O prazo é de 30 dias [1].', [1]], ['O art. 37 trata da moralidade [2][1].', [2, 1]]]);
 });
 
+test('frases: trecho entre aspas com dois-pontos ou ponto não se divide (a citação fica na frase)', () => {
+    const a = C.afirmacoes('Como já assentado, "Número PGEA: 00010/2025 Situação: Pendentes Objeto: Pro" [1]. Diz o parecer: “Art. 75. Vedada a prorrogação. Fica mantido” [2].');
+    assert.deepEqual(a.map((x) => [x.frase, x.fontes]), [
+        ['Como já assentado, "Número PGEA: 00010/2025 Situação: Pendentes Objeto: Pro" [1].', [1]],
+        ['“Art. 75. Vedada a prorrogação. Fica mantido” [2].', [2]],
+    ]);
+});
+
 test('extenso de 0 a 999', () => {
     assert.deepEqual([0, 1, 15, 20, 30, 45, 100, 101, 120, 365, 999].map(C.extenso),
         ['zero', 'um', 'quinze', 'vinte', 'trinta', 'quarenta e cinco', 'cem', 'cento e um', 'cento e vinte', 'trezentos e sessenta e cinco', 'novecentos e noventa e nove']);
