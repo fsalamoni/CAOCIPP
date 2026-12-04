@@ -39,7 +39,8 @@ const acervoDados_2 = require("./acervoDados");
  *  - "Configurar o Laboratório": limites e padrões do acervo
  */
 const MAX_ZIP_ARQUIVOS = 200;
-const MAX_LISTA = 200;
+/** 6.56: candidatos lidos por busca (antes, 500). */
+const MAX_CANDIDATOS = 20000;
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 const novoId = () => (0, crypto_1.randomBytes)(10).toString('hex');
 const semExtensao = (n) => n.replace(/\.[^.]+$/, '').trim() || n;
@@ -154,7 +155,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
             && (!de || (d.data_documento || '') >= de) && (!ate || (d.data_documento || '9999') <= ate);
     };
     const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte', 'pasta'];
-    /** Busca por palavras e filtros (até 500 candidatos). */
+    /** Busca por palavras e filtros (6.56: lê os candidatos em lotes de 1.000, até 20.000). */
     const porPalavras = async (naLixeira) => {
         const termos = naLixeira ? [] : (0, labAcervo_1.termosDaBusca)(String(p.q || ''));
         const colecao = (0, labAcervo_1.idsLimpos)([p.colecao])[0];
@@ -166,13 +167,21 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
             q = q.where('colecoes', 'array-contains', colecao);
         else if (etiqueta)
             q = q.where('etiquetas', 'array-contains', etiqueta);
-        // ponytail: até 500 candidatos por busca; a busca por sentido (etapa 5) cobre acervos maiores.
-        const snap = await q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
-        const candidatos = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+        // ponytail: lê tudo o que passa no filtro do Firestore e confere acesso e filtros aqui (o acesso é por documento);
+        // acima de MAX_CANDIDATOS, índice por pessoa e cursor do Firestore.
+        q = q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : []));
+        const lidos = [];
+        for (;;) {
+            const lote = await (lidos.length ? q.startAfter(lidos[lidos.length - 1]) : q).limit(1000).get();
+            lidos.push(...lote.docs);
+            if (lote.size < 1000 || lidos.length >= MAX_CANDIDATOS)
+                break;
+        }
+        const candidatos = lidos.map((x) => ({ id: x.id, d: x.data() }))
             .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)));
         await conferirFontes(candidatos);
         const lista = candidatos.filter(({ id, d }) => passaFiltros(id, d));
-        return { lista, termos, limitado: snap.size >= 500 };
+        return { lista, termos, limitado: lidos.length >= MAX_CANDIDATOS };
     };
     /** Busca híbrida: palavras + sentido (vetores), fundidas por RRF; acesso conferido em cada documento. */
     /** G1: `filtros` (do orquestrador) valem só nesta busca; as buscas do mesmo leitor rodam uma de cada vez. */
@@ -256,8 +265,9 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
         }
         const porPalavra = new Set(palavras.map((x) => x.id));
         const porSentido = new Set(sentido);
-        const itens = fundidos.slice(0, 50).map(({ id }) => (Object.assign(Object.assign({}, resumo(id, dados.get(id), termos)), { achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null } })));
-        return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso, reordenado };
+        const { pagina, por_pagina, ini } = (0, labAcervo_1.paginaPedida)(p, fundidos.length);
+        const itens = fundidos.slice(ini, ini + por_pagina).map(({ id }) => (Object.assign(Object.assign({}, resumo(id, dados.get(id), termos)), { achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null } })));
+        return { itens, total: fundidos.length, pagina, por_pagina, aviso, sentido: !!cfgV.ativo && !aviso, reordenado };
     };
     return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
 }
@@ -522,7 +532,8 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             itens.sort((a, b) => (ordem === 'titulo' ? a.titulo.localeCompare(b.titulo, 'pt-BR')
                 : ordem === 'data' ? String(b.data_documento || '').localeCompare(String(a.data_documento || ''))
                     : String(b.criado_em || '').localeCompare(String(a.criado_em || ''))));
-            return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado };
+            const { pagina, por_pagina, ini } = (0, labAcervo_1.paginaPedida)(p, itens.length);
+            return { itens: itens.slice(ini, ini + por_pagina), total: itens.length, pagina, por_pagina, limitado };
         }
         if (p.action === 'buscar')
             return await buscarHibrido(p.q);

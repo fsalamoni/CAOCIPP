@@ -10,7 +10,7 @@ import { conteudoConfere } from '../shared/arquivo';
 import { labDoOrgao } from '../shared/laboratorio';
 import {
     CONFIG_ACERVO_PADRAO, ConfigAcervo, ETIQUETA_TESE, InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, NOME_COLECAO_TESES, TextoEstruturado, acessoLimpo, categoria, configAcervo,
-    dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paraMarkdown, paraTexto, podeVer, termosDaBusca, teseLimpa, trechoCom,
+    dataLimpa, etiquetasLimpas, idsLimpos, lixeiraVencida, mimeDoNome, nomeSeguro, paginaPedida, paraMarkdown, paraTexto, podeVer, termosDaBusca, teseLimpa, trechoCom,
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
 import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao } from './motor';
@@ -40,7 +40,8 @@ import { lerIAdoAcervo } from './acervoDados';
  */
 
 const MAX_ZIP_ARQUIVOS = 200;
-const MAX_LISTA = 200;
+/** 6.56: candidatos lidos por busca (antes, 500). */
+const MAX_CANDIDATOS = 20_000;
 
 const iso = (v: any): string | null => v?.toDate?.()?.toISOString?.() || null;
 const novoId = () => randomBytes(10).toString('hex');
@@ -145,7 +146,7 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
     };
     const CAMPOS_LISTA = ['titulo', 'descricao', 'arquivo', 'data_documento', 'colecoes', 'etiquetas', 'enviado_por', 'enviado_por_uid', 'criado_em', 'atualizado_em', 'acesso', 'sem_texto', 'versao', 'inicio', 'excluido_em', 'excluido_por', 'ia', 'sem_ia', 'classificacao', 'ementa.assunto', 'excluido', 'organization_id', 'fonte', 'pasta'];
 
-    /** Busca por palavras e filtros (até 500 candidatos). */
+    /** Busca por palavras e filtros (6.56: lê os candidatos em lotes de 1.000, até 20.000). */
     const porPalavras = async (naLixeira: boolean) => {
         const termos = naLixeira ? [] : termosDaBusca(String(p.q || ''));
         const colecao = idsLimpos([p.colecao])[0];
@@ -154,13 +155,20 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
         if (termos.length) q = q.where('termos', 'array-contains', termos[0]);
         else if (colecao) q = q.where('colecoes', 'array-contains', colecao);
         else if (etiqueta) q = q.where('etiquetas', 'array-contains', etiqueta);
-        // ponytail: até 500 candidatos por busca; a busca por sentido (etapa 5) cobre acervos maiores.
-        const snap = await q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : [])).limit(500).get();
-        const candidatos = snap.docs.map((x) => ({ id: x.id, d: x.data() }))
+        // ponytail: lê tudo o que passa no filtro do Firestore e confere acesso e filtros aqui (o acesso é por documento);
+        // acima de MAX_CANDIDATOS, índice por pessoa e cursor do Firestore.
+        q = q.select(...CAMPOS_LISTA, ...(termos.length > 1 ? ['termos'] : []));
+        const lidos: admin.firestore.QueryDocumentSnapshot[] = [];
+        for (;;) {
+            const lote = await (lidos.length ? q.startAfter(lidos[lidos.length - 1]) : q).limit(1000).get();
+            lidos.push(...lote.docs);
+            if (lote.size < 1000 || lidos.length >= MAX_CANDIDATOS) break;
+        }
+        const candidatos = lidos.map((x) => ({ id: x.id, d: x.data() }))
             .filter(({ d }) => termos.slice(1).every((t) => (d.termos || []).includes(t)));
         await conferirFontes(candidatos);
         const lista = candidatos.filter(({ id, d }) => passaFiltros(id, d));
-        return { lista, termos, limitado: snap.size >= 500 };
+        return { lista, termos, limitado: lidos.length >= MAX_CANDIDATOS };
     };
 
     /** Busca híbrida: palavras + sentido (vetores), fundidas por RRF; acesso conferido em cada documento. */
@@ -231,11 +239,12 @@ export function leitorDoAcervo(db: admin.firestore.Firestore, orgId: string, vin
         }
         const porPalavra = new Set(palavras.map((x) => x.id));
         const porSentido = new Set(sentido);
-        const itens = fundidos.slice(0, 50).map(({ id }) => ({
+        const { pagina, por_pagina, ini } = paginaPedida(p, fundidos.length);
+        const itens = fundidos.slice(ini, ini + por_pagina).map(({ id }) => ({
             ...resumo(id, dados.get(id)!, termos),
             achado: { palavras: porPalavra.has(id), sentido: porSentido.has(id), trecho: trechoDe.get(id) || null },
         }));
-        return { itens, total: fundidos.length, aviso, sentido: !!cfgV.ativo && !aviso, reordenado };
+        return { itens, total: fundidos.length, pagina, por_pagina, aviso, sentido: !!cfgV.ativo && !aviso, reordenado };
     };
     return { conferirFontes, ve, passaFiltros, porPalavras, buscarHibrido };
 }
@@ -482,7 +491,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             itens.sort((a, b) => (ordem === 'titulo' ? a.titulo.localeCompare(b.titulo, 'pt-BR')
                 : ordem === 'data' ? String(b.data_documento || '').localeCompare(String(a.data_documento || ''))
                     : String(b.criado_em || '').localeCompare(String(a.criado_em || ''))));
-            return { itens: itens.slice(0, MAX_LISTA), total: itens.length, limitado };
+            const { pagina, por_pagina, ini } = paginaPedida(p, itens.length);
+            return { itens: itens.slice(ini, ini + por_pagina), total: itens.length, pagina, por_pagina, limitado };
         }
 
         if (p.action === 'buscar') return await buscarHibrido(p.q);

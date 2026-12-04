@@ -74,6 +74,7 @@ As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba a
 - Com a troca de dados pessoais ligada, CPF, CNPJ, e-mail e telefone vão ao provedor como marcas ([CPF_1]) e voltam na resposta. Nomes de pessoas e imagens não são trocados.
 - Fontes internas são vínculos ao vivo: se o registro muda ou a pessoa perde o acesso, o acervo acompanha.
 - Pastas da rede: o original fica na rede. No acervo, "Copiar o caminho" leva ao arquivo; imagem e PDF digitalizado entram só pelo nome. Se a pasta tiver "Permitir buscar o original pelo SIGO", o botão "Buscar o original" traz o arquivo (até 20 MB) do computador da pasta, que precisa estar ligado; a cópia fica 24 horas. Pastas do Google Drive: *Original* baixa o arquivo do Drive na hora e *Abrir no Google Drive* abre o arquivo lá (vale o seu acesso no Google).
+- Lista do acervo: escolha 20, 50, 100 ou 200 por página embaixo da lista. O texto extraído de PDF (Markdown e texto simples) sai corrido: sem cabeçalho, rodapé e número de página, com o parágrafo que a página cortou reunido e as notas de rodapé no fim; o JSON guarda as páginas para citação.
 - Parar tudo (no órgão ou na plataforma) suspende automações, scripts e o modo automático, sem apagar nada.
 
 ## 7. Quando algo não funciona

@@ -157,6 +157,29 @@ await ac('colecao_salvar', { nome: 'Contratos' });
 await ac('config_salvar', { config: { max_mb: 10, acesso_padrao: 'restrito', lixeira_dias: 60 } });
 assert.deepEqual((await ac('estado')).config, { max_mb: 10, acesso_padrao: 'restrito', lixeira_dias: 60 });
 
+// 10b) 6.56: paginação da lista (20, 50, 100 ou 200 por página) e texto do PDF em leitura contínua.
+for (let i = 1; i <= 23; i++) await ac('enviar', { base64: b64(`Nota de serviço ${i} sobre a rotina do órgão.`), mime: 'text/plain', nome_arquivo: `nota-${String(i).padStart(2, '0')}.txt` });
+let pg = await ac('listar', { por_pagina: 20 });
+assert.deepEqual([pg.pagina, pg.por_pagina, pg.itens.length], [1, 20, 20]);
+const totalLista = pg.total;
+assert.ok(totalLista > 20, 'mais de uma página');
+pg = await ac('listar', { por_pagina: 20, pagina: 2 });
+assert.equal(pg.itens.length, totalLista - 20, 'segunda página com o resto');
+assert.equal((await ac('listar', { por_pagina: 20, pagina: 99 })).pagina, 2, 'página fora do fim vai para a última');
+assert.equal((await ac('listar', { por_pagina: 7 })).por_pagina, 50, 'tamanho fora da lista: 50');
+const livro = await PDFDocument.create();
+const fonteLivro = await livro.embedFont(StandardFonts.Helvetica);
+for (const [i, linhas] of [['Na primeira página o parágrafo começa e', 'ainda não terminou quando a página acaba'], ['no meio da frase, e segue aqui até o ponto final.']].entries()) {
+    const p = livro.addPage([595, 842]);
+    p.drawText(`REVISTA DE TESTE - PARTE GERAL - DOUTRINA ...................... ${10 + i}`, { x: 50, y: 800, font: fonteLivro, size: 9 });
+    linhas.forEach((l, k) => p.drawText(l, { x: 50, y: 700 - k * 14, font: fonteLivro, size: 11 }));
+    p.drawText(`Aviso: reproducao proibida. Arquivo revista.indd ${10 + i}`, { x: 50, y: 40, font: fonteLivro, size: 7 });
+}
+r = await ac('enviar', { base64: Buffer.from(await livro.save()).toString('base64'), mime: 'application/pdf', nome_arquivo: 'revista.pdf' });
+const respTexto = await ac('texto', { id: r.criados[0].id, formato: 'markdown' });
+const md = respTexto.conteudo;
+assert.equal(md, 'Na primeira página o parágrafo começa e ainda não terminou quando a página acaba no meio da frase, e segue aqui até o ponto final.', 'sem cabeçalho, rodapé e quebra de página');
+
 const entrar = async (page, url) => {
     await page.goto(`${SITE}/`);
     await page.waitForLoadState('load');
@@ -179,6 +202,21 @@ try {
     // 11) Lista, busca e documento aberto (visor, texto, dados, histórico).
     await page.getByRole('button', { name: /Parecer ANPC 12\/2026/ }).waitFor();
     await foto(page, 'lista');
+    // 6.56: 20 por página e a segunda página.
+    await page.getByRole('combobox', { name: 'documentos por página' }).click();
+    await page.getByRole('option', { name: '20 por página' }).click();
+    await page.getByText(`1–20 de ${totalLista + 1} documentos`).waitFor();
+    await page.getByRole('button', { name: '2', exact: true }).click();
+    await page.getByText(`21–${totalLista + 1} de ${totalLista + 1} documentos`).waitFor();
+    await foto(page, 'paginacao');
+    await page.getByRole('combobox', { name: 'documentos por página' }).click();
+    await page.getByRole('option', { name: '50 por página' }).click();
+    await page.getByRole('button', { name: /Parecer ANPC 12\/2026/ }).waitFor();
+    await page.getByRole('button', { name: /^revista/ }).click();
+    await page.getByRole('tab', { name: 'Texto extraído' }).click();
+    await page.getByRole('dialog').locator('pre').getByText(/até o ponto final/).waitFor();
+    await foto(page, 'texto-continuo');
+    await page.keyboard.press('Escape');
     await page.getByLabel('Palavras').fill('ressarcimento');
     await page.getByRole('button', { name: 'Buscar' }).click();
     await page.getByText(/ressarcimento integral/).first().waitFor();

@@ -20,6 +20,7 @@ import { TIPOS_ACERVO, labAcervo, mimeAcervo } from '@/services/laboratorioServi
 import { AbaAnalise, AnaliseLoteDialog, SeloIA, useProcessarFila } from './AnaliseIA';
 import { createPageUrl } from '@/utils';
 import { abaDoRegistro } from '@/lib/camposProcesso';
+import JurimetriaPagination from '@/components/organization/jurimetria/JurimetriaPagination';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const CATEGORIAS = { pdf: 'PDF', texto: 'Texto', planilha: 'Planilha', apresentacao: 'Apresentação', imagem: 'Imagem', outro: 'Outro' };
@@ -326,7 +327,7 @@ export function DocumentoDialog({ orgId, estado, id, lixeira, fechar, aoMudar, a
                                 <TabsTrigger value="historico">Versões e histórico</TabsTrigger>
                             </TabsList>
                             <TabsContent value="documento">
-                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta?.drive ? 'O original está no Google Drive: veja o texto na aba Texto extraído, baixe o Original acima ou abra no Google Drive.' : d.pasta ? `O original está na pasta da rede: veja o texto naaba Texto extraído${d.arquivo.tem_original ? ', baixe o Original acima' : d.pasta.pode_buscar ? ', use "Buscar o original"' : ''} ou abra o arquivo pelo caminho, num computador com acesso à pasta.` : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
+                                {!d.arquivo.tem_leitura && <p className="text-sm text-slate-600 dark:text-slate-300">{d.fonte ? <>Este item vem de {d.fonte.rotulo}: veja o texto na aba Texto extraído ou <a className="text-indigo-700 underline dark:text-indigo-300" href={linkDaFonte(orgId, d.fonte)}>abra no módulo de origem</a>.</> : d.pasta?.drive ? 'O original está no Google Drive: veja o texto na aba Texto extraído, baixe o Original acima ou abra no Google Drive.' : d.pasta ? `O original está na pasta da rede: veja o texto na aba Texto extraído${d.arquivo.tem_original ? ', baixe o Original acima' : d.pasta.pode_buscar ? ', use "Buscar o original"' : ''} ou abra o arquivo pelo caminho, num computador com acesso à pasta.` : 'Este arquivo não tem versão de leitura. Baixe o original.'}</p>}
                                 {visor.isLoading && <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Abrindo o documento…</div>}
                                 {visor.isError && <ErroQuery q={visor} />}
                                 {visor.data && <VisorPdf fonte={visor.data} titulo={d.titulo} onBaixar={() => baixar('leitura')} className="h-[65vh]" pagina={pagina} />}
@@ -452,6 +453,19 @@ function ColecoesDialog({ orgId, estado, aberto, fechar, aoMudar }) {
     );
 }
 
+/** 6.56: tamanhos de página da lista (os mesmos do servidor, paginaPedida em shared/labAcervo.ts). */
+const TAMANHOS_PAGINA = [20, 50, 100, 200];
+/** A barra de paginação da Jurimetria, com a página e o total que o servidor devolveu. */
+const paginador = (d, setPagina, setPorPagina) => {
+    const por = d.por_pagina || 50;
+    const pagina = d.pagina || 1;
+    return {
+        page: pagina, pageSize: por, total: d.total, totalPages: Math.max(1, Math.ceil(d.total / por)),
+        from: d.total ? (pagina - 1) * por + 1 : 0, to: Math.min(pagina * por, d.total),
+        setPage: (v) => setPagina(typeof v === 'function' ? v(pagina) : v), setPageSize: setPorPagina,
+    };
+};
+
 /**
  * Acervo do Laboratório (docs/LABORATORIO.md, etapa 3): biblioteca do órgão
  * com IA opcional (etapa 4). Busca por palavras e filtros; o servidor confere acesso de cada documento.
@@ -462,17 +476,25 @@ export default function Acervo({ organization, nomeAcervo }) {
     const estado = useQuery({ queryKey: ['lab-acervo-estado', orgId], queryFn: () => labAcervo(orgId, 'estado'), enabled: !!orgId, retry: false });
     const [filtros, setFiltros] = useState({ q: '', colecao: '', etiqueta: '', categoria: '', de: '', ate: '', tipo: '', area: '', assunto: '', natureza: '', situacao_ia: '', origem: '', ordem: 'recentes' });
     const [lote, setLote] = useState(false);
-    const [busca, setBusca] = useState(filtros);
-    const [lixeira, setLixeira] = useState(false);
+    const [busca, setBuscaEstado] = useState(filtros);
+    const [lixeira, setLixeiraEstado] = useState(false);
+    const setBusca = (b) => { setBuscaEstado(b); setPagina(1); };
+    const setLixeira = (v) => { setLixeiraEstado(v); setPagina(1); };
     const [aberto, setAberto] = useState(null);
     const [enviando, setEnviando] = useState(false);
     const [colecoes, setColecoes] = useState(false);
     const [apagar, setApagar] = useState(null);
     // Com palavras e a busca por sentido ligada, a busca é híbrida (palavras + sentido, por relevância).
     const hibrida = !lixeira && !!busca.q.trim() && !!estado.data?.vetores?.ativo;
+    // 6.56: paginação no servidor; o tamanho escolhido fica guardado neste navegador.
+    const [pagina, setPagina] = useState(1);
+    const [porPagina, setPorPaginaEstado] = useState(() => {
+        try { return Number(localStorage.getItem('sigo.acervo.porPagina')) || 50; } catch { return 50; }
+    });
+    const setPorPagina = (n) => { setPorPaginaEstado(n); setPagina(1); try { localStorage.setItem('sigo.acervo.porPagina', String(n)); } catch { /* sem armazenamento */ } };
     const lista = useQuery({
-        queryKey: ['lab-acervo', orgId, lixeira, busca, hibrida],
-        queryFn: () => labAcervo(orgId, lixeira ? 'lixeira' : hibrida ? 'buscar' : 'listar', busca),
+        queryKey: ['lab-acervo', orgId, lixeira, busca, hibrida, pagina, porPagina],
+        queryFn: () => labAcervo(orgId, lixeira ? 'lixeira' : hibrida ? 'buscar' : 'listar', { ...busca, pagina, por_pagina: porPagina }),
         enabled: !!orgId && estado.isSuccess, retry: false, placeholderData: (ant) => ant,
     });
     const recarregar = () => qc.invalidateQueries({ queryKey: ['lab-acervo', orgId] });
@@ -583,7 +605,7 @@ export default function Acervo({ organization, nomeAcervo }) {
             ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                     <p className="px-3 pt-2 text-xs text-slate-500 dark:text-slate-400">
-                        {lista.data.total} documento(s){lista.data.itens.length < lista.data.total ? `, mostrando ${lista.data.itens.length}` : ''}{lista.data.limitado ? '. Refine a busca para ver todos.' : ''}{hibrida ? '. Por relevância: palavras e sentido.' : ''}
+                        {lista.data.total} documento(s){lista.data.limitado ? ' (o limite da busca: refine para ver o resto)' : ''}{hibrida ? '. Por relevância: palavras e sentido.' : ''}
                     </p>
                     <table className="w-full text-sm">
                         <thead className="text-left text-xs uppercase text-slate-500 dark:text-slate-400">
@@ -630,10 +652,12 @@ export default function Acervo({ organization, nomeAcervo }) {
                             ))}
                         </tbody>
                     </table>
+                    <JurimetriaPagination className="border-t border-slate-100 px-3 pb-3 dark:border-slate-800" label="documentos" sizes={TAMANHOS_PAGINA}
+                        pager={paginador(lista.data, setPagina, setPorPagina)} />
                 </div>
             ))}
 
-            {enviando && <EnviarDialog orgId={orgId} estado={e} aberto={enviando} fechar={() => setEnviando(false)} aoEnviar={(n) => { recarregar(); if (n) fila.processar(); }} />}
+            {enviando &&<EnviarDialog orgId={orgId} estado={e} aberto={enviando} fechar={() => setEnviando(false)} aoEnviar={(n) => { recarregar(); if (n) fila.processar(); }} />}
             {aberto && <DocumentoDialog orgId={orgId} estado={e} id={aberto} lixeira={lixeira} fechar={() => setAberto(null)} aoMudar={recarregar} aoFila={fila.processar} />}
             {lote && <AnaliseLoteDialog orgId={orgId} estado={e} aberto={lote} fechar={() => setLote(false)} aoMudar={() => { recarregar(); qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] }); }} />}
             <ColecoesDialog orgId={orgId} estado={e} aberto={colecoes} fechar={() => setColecoes(false)} aoMudar={() => qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] })} />

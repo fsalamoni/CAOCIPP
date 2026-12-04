@@ -7,8 +7,10 @@
  * parágrafo ou tabela. Markdown e texto simples saem dele na hora.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.nomeSeguro = exports.lixeiraVencida = exports.CONFIG_ACERVO_PADRAO = exports.idsLimpos = exports.etiquetasLimpas = exports.MAX_TESE = exports.ETIQUETA_TESE = exports.NOME_COLECAO_TESES = exports.termosDaBusca = exports.normalizar = exports.paraTexto = exports.textoVazio = exports.mimeDoNome = exports.MIME_ZIP = exports.MIMES_ACERVO = exports.TIPOS_ACERVO = exports.InvalidoAcervo = void 0;
+exports.nomeSeguro = exports.lixeiraVencida = exports.CONFIG_ACERVO_PADRAO = exports.idsLimpos = exports.etiquetasLimpas = exports.MAX_TESE = exports.ETIQUETA_TESE = exports.NOME_COLECAO_TESES = exports.termosDaBusca = exports.normalizar = exports.paraTexto = exports.textoVazio = exports.TAMANHOS_PAGINA = exports.mimeDoNome = exports.MIME_ZIP = exports.MIMES_ACERVO = exports.TIPOS_ACERVO = exports.InvalidoAcervo = void 0;
 exports.categoria = categoria;
+exports.paginaPedida = paginaPedida;
+exports.limparTexto = limparTexto;
 exports.paraMarkdown = paraMarkdown;
 exports.textoEmBlocos = textoEmBlocos;
 exports.rtfParaTexto = rtfParaTexto;
@@ -65,12 +67,203 @@ function categoria(mime) {
         return 'texto';
     return 'outro';
 }
+/** 6.56: tamanhos de página da lista do acervo; página fora do fim vai para a última. */
+exports.TAMANHOS_PAGINA = [20, 50, 100, 200];
+function paginaPedida(p, total) {
+    const por_pagina = exports.TAMANHOS_PAGINA.includes(Number(p.por_pagina)) ? Number(p.por_pagina) : 50;
+    const ultima = Math.max(1, Math.ceil(total / por_pagina));
+    const pagina = Math.min(ultima, Math.max(1, Math.floor(Number(p.pagina)) || 1));
+    return { pagina, por_pagina, ini: (pagina - 1) * por_pagina };
+}
 const textoVazio = (t) => !t || t.paginas.every((p) => p.blocos.every((b) => !b.texto.trim()));
 exports.textoVazio = textoVazio;
-function paraMarkdown(t) {
-    return t.paginas.map((p) => `<!-- página ${p.n} -->\n\n${p.blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.texto)).join('\n\n')}`).join('\n\n');
+/*
+ * Leitura contínua do PDF (6.56). O PDF chega linha por linha, uma página por bloco. Aqui, só com o texto (vale também
+ * para o que já foi extraído antes): sai o cabeçalho e o rodapé que se repetem nas páginas (título do livro, número da
+ * página, aviso de direitos, nome do arquivo), as linhas viram parágrafos, a palavra partida com hífen no fim da linha
+ * volta inteira, o parágrafo que a página cortou é marcado para continuar e a nota de rodapé de conteúdo vira bloco
+ * `nota`, que o Markdown e o texto simples põem no fim. Texto que não tem esse formato (Word, planilha, já limpo) passa igual.
+ */
+const TERMINA = /[.!?:;…"”»)\]]$/;
+/** Chave para achar a linha que se repete: só as letras (número da página e pontilhado mudam de lado), ou com # nos números se tem poucas letras. */
+const chaveLinha = (s) => {
+    const n = (0, exports.normalizar)(s);
+    const letras = n.replace(/[^a-z]/g, '');
+    return letras.length >= 6 ? letras : n.replace(/[.…·_]{4,}/g, '…').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+};
+const ehNumeroDePagina = (s) => /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(s) || /^(p[áa]g(ina)?\.?|p\.|fls?\.)\s*\d+(\s*(de|\/)\s*\d+)?$/i.test(s) || /^\d{1,4}\s*(de|\/)\s*\d{1,4}$/i.test(s);
+const ehPontilhado = (s) => /[.…·_]{6,}/.test(s) && s.replace(/[.…·_\s\d]/g, '').length < 25;
+const ehTitulo = (s) => {
+    const letras = s.replace(/[^\p{L}]/gu, '');
+    return s.length <= 120 && letras.length >= 4 && letras === letras.toLocaleUpperCase('pt-BR') && !TERMINA.test(s.replace(/[)\]]$/, ''));
+};
+const juntar = (a, b) => (/\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
+/** Notas do fim da página: a partir da linha "k texto", com k citado no corpo, seguidas de k+1, k+2… até o fim. */
+function notasDaPagina(linhas) {
+    for (let s = Math.floor(linhas.length * 0.4); s < linhas.length; s++) {
+        const m = /^(\d{1,3})\s+(\S.*)$/.exec(linhas[s]);
+        if (!m || ehTitulo(m[2]))
+            continue;
+        const k = Number(m[1]);
+        const corpo = linhas.slice(0, s);
+        const citada = (n) => corpo.some((l) => l === String(n) || new RegExp(`[\\p{Ll}.,;:)"”]${n}(?=\\s|[.,;:]|$)`, 'u').test(l));
+        if (!citada(k))
+            continue;
+        const notas = [{ k, texto: m[2] }];
+        for (const l of linhas.slice(s + 1)) {
+            const x = /^(\d{1,3})\s+(\S.*)$/.exec(l);
+            if (x && Number(x[1]) === notas[notas.length - 1].k + 1)
+                notas.push({ k: Number(x[1]), texto: x[2] });
+            else
+                notas[notas.length - 1].texto = juntar(notas[notas.length - 1].texto, l);
+        }
+        return { corpo, notas };
+    }
+    return { corpo: linhas, notas: [] };
 }
-const paraTexto = (t) => t.paginas.map((p) => p.blocos.map((b) => b.texto).join('\n\n')).join('\n\n\f\n\n');
+/** Põe a marca `[g]` da nota onde o número aparece: linha só com o número (sobrescrito) vai para a linha seguinte. */
+function marcarNotas(corpo, mapa) {
+    const out = [];
+    let pendente = [];
+    for (const l of corpo) {
+        const k = /^\d{1,3}$/.test(l) ? Number(l) : NaN;
+        if (mapa.has(k)) {
+            pendente.push(`[${mapa.get(k)}]`);
+            continue;
+        }
+        let linha = l;
+        for (const [n, g] of mapa)
+            linha = linha.replace(new RegExp(`([\\p{Ll}.,;:)"”])${n}(?=\\s|[.,;:]|$)`, 'u'), `$1[${g}]`);
+        if (pendente.length) {
+            const marca = pendente.join('');
+            // O vão antes da pontuação é onde estava o sobrescrito; sem vão, vai no fim da linha (ou depois da palavra partida).
+            if (/ [.,;:]/.test(linha)) {
+                linha = linha.replace(/ ([.,;:])/, `${marca}$1`);
+                pendente = [];
+            }
+            else if (out.length && /\p{L}-$/u.test(out[out.length - 1])) {
+                linha = linha.replace(/^(\S+)/, `$1${marca}`);
+                pendente = [];
+            }
+            else if (!/\p{L}-$/u.test(linha)) {
+                linha = `${linha}${marca}`;
+                pendente = [];
+            }
+        }
+        out.push(linha);
+    }
+    if (pendente.length && out.length)
+        out[out.length - 1] += pendente.join('');
+    return out;
+}
+/** Linhas viram parágrafos: fecha no fim de frase em linha curta, título em maiúsculas fica sozinho. */
+function paragrafos(linhas, media) {
+    const blocos = [];
+    let atual = '';
+    const fechar = () => { if (atual)
+        blocos.push({ t: 'p', texto: atual }); atual = ''; };
+    for (const l of linhas) {
+        if (ehTitulo(l) && !(atual && /\p{L}-$/u.test(atual))) {
+            fechar();
+            blocos.push({ t: 'h', texto: l, nivel: 3 });
+            continue;
+        }
+        atual = atual ? juntar(atual, l) : l;
+        if (TERMINA.test(l) && l.length < media * 0.85)
+            fechar();
+    }
+    fechar();
+    return blocos;
+}
+function limparTexto(t) {
+    var _a;
+    // Só o formato do PDF lido por linha: uma página, no máximo um parágrafo, e ao menos uma página com várias linhas.
+    if (!((_a = t === null || t === void 0 ? void 0 : t.paginas) === null || _a === void 0 ? void 0 : _a.length) || !t.paginas.every((p) => p.blocos.length <= 1 && p.blocos.every((b) => b.t === 'p'))
+        || !t.paginas.some((p) => { var _a; return (_a = p.blocos[0]) === null || _a === void 0 ? void 0 : _a.texto.includes('\n'); }))
+        return t;
+    const paginas = t.paginas.map((p) => { var _a; return (((_a = p.blocos[0]) === null || _a === void 0 ? void 0 : _a.texto) || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean); });
+    const comTexto = paginas.filter((l) => l.length).length;
+    // Cabeçalho e rodapé: linha das bordas que se repete (números trocados por #) em boa parte das páginas.
+    const conta = (borda) => {
+        const c = new Map();
+        for (const ls of paginas)
+            new Set(borda(ls).map(chaveLinha)).forEach((k) => c.set(k, (c.get(k) || 0) + 1));
+        return c;
+    };
+    const topo = conta((l) => l.slice(0, 4));
+    const base = conta((l) => l.slice(-6));
+    const limiar = comTexto <= 3 ? 2 : Math.max(2, Math.ceil(comTexto * 0.25));
+    const fixas = (c) => [...c].filter(([k, n]) => n >= limiar && k.length >= 12).map(([k]) => k);
+    const [topoFixo, baseFixa] = [fixas(topo), fixas(base)];
+    // Também sai o pedaço de uma linha fixa (o cabeçalho quebrado em duas linhas numa das páginas).
+    const repete = (c, l) => {
+        if (comTexto < 2)
+            return false;
+        const k = chaveLinha(l);
+        return (c.get(k) || 0) >= limiar || (k.length >= 12 && (c === topo ? topoFixo : baseFixa).some((f) => f.includes(k)));
+    };
+    // Número sozinho que abre uma nota na mesma página ("1" e depois "1 STF, …") é a marca do sobrescrito: fica.
+    const marca = (ls, l) => /^\d{1,3}$/.test(l) && ls.some((x) => x.startsWith(`${l} `) && x.length > l.length + 8);
+    const fora = (c, ls, l) => !marca(ls, l) && (ehNumeroDePagina(l) || ehPontilhado(l) || repete(c, l));
+    const limpas = paginas.map((ls) => {
+        const l = [...ls];
+        while (l.length && fora(topo, ls, l[0]))
+            l.shift();
+        while (l.length && fora(base, ls, l[l.length - 1]))
+            l.pop();
+        return l;
+    });
+    const tamanhos = limpas.flat().map((l) => l.length).filter((n) => n > 20).sort((a, b) => a - b);
+    const media = tamanhos[Math.floor(tamanhos.length / 2)] || 80;
+    let proxima = 1;
+    const saida = t.paginas.map((p, i) => {
+        const { corpo, notas } = notasDaPagina(limpas[i]);
+        const mapa = new Map(notas.map((x) => [x.k, proxima++]));
+        const blocos = paragrafos(marcarNotas(corpo, mapa), media);
+        return { n: p.n, blocos, notas: notas.map((x) => ({ t: 'nota', n: mapa.get(x.k), texto: x.texto })) };
+    });
+    // O último parágrafo da página continua na seguinte se não fechou a frase ou se a seguinte começa em minúscula.
+    saida.forEach((p, i) => {
+        var _a;
+        const ult = p.blocos[p.blocos.length - 1];
+        const seg = (_a = saida.slice(i + 1).find((x) => x.blocos.length)) === null || _a === void 0 ? void 0 : _a.blocos[0];
+        if ((ult === null || ult === void 0 ? void 0 : ult.t) === 'p' && (seg === null || seg === void 0 ? void 0 : seg.t) === 'p' && (!TERMINA.test(ult.texto) || /^\p{Ll}/u.test(seg.texto)))
+            ult.continua = true;
+    });
+    return { versao: 2, paginas: saida.map((p) => ({ n: p.n, blocos: [...p.blocos, ...p.notas] })) };
+}
+/** Blocos em leitura contínua: sem separação de página, parágrafo cortado pela página reunido, notas no fim. */
+function corrido(t) {
+    const blocos = [];
+    const notas = [];
+    let junta = false;
+    for (const p of limparTexto(t).paginas) {
+        for (const b of p.blocos) {
+            if (b.t === 'nota') {
+                notas.push(b);
+                continue;
+            }
+            const ant = blocos[blocos.length - 1];
+            if (junta && ant && b.t === 'p')
+                ant.texto = juntar(ant.texto, b.texto);
+            else
+                blocos.push(Object.assign({}, b));
+            junta = false;
+            if (b.continua)
+                junta = true;
+        }
+    }
+    return { blocos, notas };
+}
+function paraMarkdown(t) {
+    const { blocos, notas } = corrido(t);
+    const corpo = blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.texto));
+    return [...corpo, ...(notas.length ? ['## Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
+}
+const paraTexto = (t) => {
+    const { blocos, notas } = corrido(t);
+    return [...blocos.map((b) => b.texto), ...(notas.length ? ['Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
+};
 exports.paraTexto = paraTexto;
 /** Texto corrido em blocos (txt, md, csv, html já limpo): um parágrafo por linha em branco; "#" vira título. */
 function textoEmBlocos(s) {

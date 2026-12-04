@@ -1,4 +1,4 @@
-import { TextoEstruturado } from './labAcervo';
+import { TextoEstruturado, limparTexto } from './labAcervo';
 import { Escolha } from './labAnalise';
 
 /**
@@ -26,7 +26,7 @@ export const tokensDe = (caracteres: number) => Math.ceil(caracteres / 4);
 /** Divide o texto em trechos de ~700 palavras com 100 de sobreposição, cortando em fim de parágrafo quando dá. */
 export function trechosDe(t: TextoEstruturado, alvo = PALAVRAS_TRECHO, sobra = SOBREPOSICAO): Trecho[] {
     const palavras: Array<{ w: string; pag: number; fim: boolean }> = [];
-    for (const p of t.paginas) {
+    for (const p of limparTexto(t).paginas) {
         for (const b of p.blocos) {
             const ws = String(b.texto || '').split(/\s+/).filter(Boolean);
             ws.forEach((w, i) => palavras.push({ w, pag: p.n, fim: i === ws.length - 1 }));

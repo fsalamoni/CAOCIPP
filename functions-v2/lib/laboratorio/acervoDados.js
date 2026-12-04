@@ -20,7 +20,8 @@ async function textoGuardado(arquivo) {
     if (!(arquivo === null || arquivo === void 0 ? void 0 : arquivo.texto_path))
         return null;
     const [buf] = await (0, exports.bucket)().file(arquivo.texto_path).download();
-    return JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8'));
+    // 6.56: o PDF guardado linha por linha sai em leitura limpa (sem cabeçalho e rodapé, parágrafos, notas).
+    return (0, labAcervo_1.limparTexto)(JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8')));
 }
 async function guardarTexto(path, t) {
     await (0, exports.bucket)().file(path).save((0, zlib_1.gzipSync)(Buffer.from(JSON.stringify(t), 'utf8')), { resumable: false, contentType: 'application/gzip' });
