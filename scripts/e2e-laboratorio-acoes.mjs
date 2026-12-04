@@ -202,7 +202,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=acoes');
     await page.getByRole('tab', { name: 'Ações do assistente' }).click();
     await page.locator('[data-acao="consultas_preencher"]').waitFor();
     await foto(page, 'config');

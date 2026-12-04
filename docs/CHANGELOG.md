@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Configuração do Laboratório em grupos
+- As 19 abas da configuração do Laboratório viraram 6 grupos (Início, IA e custos, Acervo, Assistente, Ações e
+  integrações, Qualidade e governança), com situação em cada cartão, situação da implantação em Início, liga/desliga
+  da parte no próprio grupo, botão *Ligar* na aba que pede parte desligada e busca de configuração. Links antigos
+  (`?aba=`) continuam valendo.
+
 ### 04/12/2026 — Organizar com IA em passos e andamento ao vivo
 - A janela do Organizar ganhou quatro passos, resumo em cartões que filtram a lista e filtros recolhidos. A análise
   pedida aparece ao vivo dentro da janela e a lista se atualiza sozinha, sem "Propor de novo". Toda tarefa da IA mostra

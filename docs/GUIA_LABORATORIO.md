@@ -6,7 +6,23 @@ O nome "Laboratório" pode ter sido trocado pelo super-admin; o guia usa o nome 
 
 ## 1. Implantação, passo a passo
 
-As abas de **Painel Administrativo › Laboratório** seguem esta ordem. A aba aberta fica no endereço (`?aba=`), então voltar, recarregar ou mandar o link abre a mesma aba.
+Em **Painel Administrativo › Laboratório**, as configurações ficam em 6 grupos, escolhidos pelos cartões no alto. Cada cartão mostra as abas que contém e a situação (Ligado, Desligado, Pronto ou quantos passos faltam):
+
+| Grupo | Abas |
+|---|---|
+| Início | Módulo, com a *Situação da implantação* (o que falta, com *Configurar* em cada passo) |
+| IA e custos | Provedores e chaves, Modelos, Orçamento, Uso |
+| Acervo | Acervo, IA do acervo, Fontes internas, Pastas da rede |
+| Assistente | Assistente, Agentes e skills, Memória e retenção, Agente na tela |
+| Ações e integrações | Ações do assistente, Conectores, Automação |
+| Qualidade e governança | Avaliação, Qualidade, Governança (e Análise preliminar, no órgão concedido) |
+
+- Os grupos Acervo e Assistente têm o liga/desliga da parte no próprio cabeçalho. Se uma aba pede uma parte desligada, ela diz o que falta e tem o botão *Ligar* ali mesmo; com o módulo desligado, o botão leva a Início (ligar o módulo exige o termo).
+- *Procurar configuração*, no alto, acha a aba pelo nome ou pelo que ela faz (por exemplo "CPF", "lixeira", "embedding"); Enter abre o primeiro resultado.
+- Cada aba explica, acima do conteúdo, o que se configura nela. Voltar a um grupo reabre a aba em que você estava.
+- A aba aberta fica no endereço (`?aba=`), então voltar, recarregar ou mandar o link abre a mesma aba.
+
+Os passos abaixo seguem a ordem da implantação; a coluna *Aba* diz onde fica cada um.
 
 | # | Passo | Aba | O que fazer |
 |---|---|---|---|
