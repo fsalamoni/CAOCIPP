@@ -57,7 +57,7 @@ async function julgarDia(db, orgId, intervalo, quem) {
                 break;
             }
             catch (e) {
-                if (e instanceof ia_1.ErroIA && e.temporario && i < lista.length - 1)
+                if (e instanceof ia_1.ErroIA && i < lista.length - 1)
                     continue;
                 if (e instanceof motor_1.Recusa || e instanceof ia_1.ErroIA) {
                     parou = e.message;

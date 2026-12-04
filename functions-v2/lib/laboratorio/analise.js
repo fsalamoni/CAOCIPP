@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioRetencao = exports.laboratorioFilaAcervo = exports.COL_LOTES = exports.COL_TAREFAS = void 0;
 exports.imagensDoArquivo = imagensDoArquivo;
 exports.contarNaTarefa = contarNaTarefa;
+exports.comReserva = comReserva;
 exports.processarDoc = processarDoc;
 exports.rodarLotes = rodarLotes;
 exports.enfileirar = enfileirar;
@@ -122,6 +123,25 @@ async function pegar(db, id) {
         return Object.assign(Object.assign({}, d), { ia: Object.assign(Object.assign({}, ia), { tentativas: (Number(ia.tentativas) || 0) + 1 }) });
     });
 }
+/**
+ * 6.64: chama com o principal e, se falhar, com as reservas na ordem. Vale trocar em qualquer erro do provedor
+ * (fora do ar, limite, modelo não encontrado, sem crédito, chave recusada) e na regra de tratamento no Brasil;
+ * recusa do órgão (orçamento, módulo) não troca. O erro que sobe é o do último modelo tentado.
+ */
+async function comReserva(lista, chamar) {
+    for (let i = 0;; i++) {
+        try {
+            return { r: await chamar(lista[i]), m: lista[i] };
+        }
+        catch (e) {
+            if (i < lista.length - 1 && (e instanceof ia_1.ErroIA || e instanceof motor_1.RecusaResidencia))
+                continue;
+            throw e;
+        }
+    }
+}
+/** Erro do provedor que vale para a conta toda (chave recusada, sem crédito): não adianta tentar o próximo documento. */
+const daConta = (e) => e instanceof ia_1.ErroIA && [401, 402, 403].includes(Number(e.status));
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
     var _a, _b, _c, _d, _e;
@@ -172,9 +192,11 @@ async function processarDoc(db, id) {
                 passos.leitura = { situacao: 'sem_imagem', motivo: 'Não foi possível tirar imagens legíveis do arquivo.' };
             else {
                 const paginas = [];
+                let leitor = cfg.leitura;
                 for (const img of imagens) {
                     const conteudo = [{ tipo: 'texto', texto: 'Transcreva esta página.' }, { tipo: 'imagem', mime: 'image/jpeg', base64: img }];
-                    const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura' }, cfg.leitura), { sensivel, sistema: labAnalise_1.SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] }));
+                    const { r, m } = await comReserva((0, labAnalise_2.filaDeModelos)(cfg.leitura, cfg.leitura_reservas), (e) => (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura' }, e), { sensivel, sistema: labAnalise_1.SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] })));
+                    leitor = m;
                     custo += r.custo_brl;
                     paginas.push(r.texto);
                 }
@@ -186,7 +208,7 @@ async function processarDoc(db, id) {
                     'arquivo.texto_path': path, 'arquivo.paginas': paginas.length, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length,
                     'arquivo.aviso': imagens.length < (Number(arq.paginas) || imagens.length) ? 'Algumas páginas não tinham imagem legível e ficaram sem texto.' : null,
                 });
-                passos.leitura = Object.assign(Object.assign({ situacao: 'feito' }, cfg.leitura), { paginas: paginas.length, em: new Date() });
+                passos.leitura = Object.assign(Object.assign({ situacao: 'feito' }, leitor), { paginas: paginas.length, em: new Date() });
             }
         }
         // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
@@ -203,13 +225,17 @@ async function processarDoc(db, id) {
             passos.analise = Object.assign(Object.assign({ situacao: 'em_lote' }, cfg.analise), { em: new Date() });
         }
         else {
-            const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, cfg.analise);
-            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, cfg.analise), pedido.item), { sensivel }));
+            // O pedido depende do modelo (quanto texto cabe), então é montado para cada um da fila de modelos.
+            const { r: feita, m: analista } = await comReserva((0, labAnalise_2.filaDeModelos)(cfg.analise, cfg.analise_reservas), async (e) => {
+                const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, e);
+                return { pedido, r: await (0, motor_1.executarIA)(db, Object.assign(Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, e), pedido.item), { sensivel })) };
+            });
+            const { pedido, r } = feita;
             custo += r.custo_brl;
-            Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, Object.assign(Object.assign({}, cfg.analise), { em: new Date(), cortado: pedido.cortado })));
+            Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, Object.assign(Object.assign({}, analista), { em: new Date(), cortado: pedido.cortado })));
             classificacao = campos.classificacao;
             ementa = campos.ementa;
-            passos.analise = Object.assign(Object.assign({ situacao: 'feito' }, cfg.analise), { em: new Date(), cortado: pedido.cortado });
+            passos.analise = Object.assign(Object.assign(Object.assign({ situacao: 'feito' }, analista), { em: new Date(), cortado: pedido.cortado }), (analista !== cfg.analise ? { reserva: true } : {}));
         }
         // 3. Vetores da busca por sentido.
         if (!vet)
@@ -240,7 +266,8 @@ async function processarDoc(db, id) {
         // 6.62: recusa da porta de IA (módulo, chave, catálogo, orçamento) vale para todos os documentos do órgão, não
         // para este: o documento volta para a fila sem gastar tentativa e a fila do órgão pausa nesta rodada, em vez
         // de marcar todos com erro. A recusa de residência é do documento (restrito) e segue como erro.
-        if (e instanceof motor_1.Recusa && !(e instanceof motor_1.RecusaResidencia)) {
+        // 6.64: o mesmo vale para o provedor que recusa a chave ou diz que a conta está sem crédito.
+        if ((e instanceof motor_1.Recusa && !(e instanceof motor_1.RecusaResidencia)) || daConta(e)) {
             await ref.update({ 'ia.situacao': 'na_fila', 'ia.desde': firestore_1.FieldValue.delete(), 'ia.tentativas': Math.max(0, d.ia.tentativas - 1), 'ia.motivo': msg, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp() });
             await pausarTarefa(db, (_c = d.ia) === null || _c === void 0 ? void 0 : _c.tarefa_id, msg);
             return { fim: 'pausa', orgId, msg, tarefa: (_d = d.ia) === null || _d === void 0 ? void 0 : _d.tarefa_id };

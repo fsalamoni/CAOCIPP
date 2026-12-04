@@ -2237,6 +2237,26 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (o provedor simulado recusa `:batch` com 404, como o real; a
   análise conclui, o uso registra `modelo_chamado` e o preço direto).
 
+### 6.64 Modelos reserva na IA do acervo e parada por crédito ou chave
+
+- **Pedido:** "deveria ter modelos de fallback também para configurar" (o assistente já tinha principal e reservas
+  por papel; a IA do acervo, não). No mesmo dia a conta do provedor ficou sem crédito (402) e os arquivos viraram erro.
+- **Configuração:** `labConfig.acervo_ia` ganha `leitura_reservas` e `analise_reservas` (até 2 cada, `MAX_RESERVAS`;
+  sem repetir o principal; todas do catálogo do órgão). Tela: IA do acervo › Modelos, dois seletores "reserva" abaixo
+  do leitor e do analista (aparecem com o principal escolhido).
+- **Uso** (`comReserva` em `analise.ts`): a chamada vai ao principal e, se falhar, às reservas na ordem. Troca em
+  qualquer erro do provedor (fora do ar, limite, modelo não encontrado, sem crédito, chave recusada) e na regra de
+  tratamento no Brasil; recusa do órgão (orçamento, módulo) não troca. O pedido da análise é montado de novo para
+  cada modelo (o texto que cabe depende dele). `ia.passos` guarda o modelo que respondeu e `reserva: true`.
+- **Nas outras tarefas** (assistente, Avaliação, Qualidade) a reserva já existia, mas só entrava em falha passageira;
+  agora entra em qualquer erro do provedor.
+- **Crédito e chave pausam a fila:** resposta 401, 402 ou 403 do último modelo tentado vale para a conta toda; o
+  documento volta para a fila sem gastar tentativa e a fila do órgão para na rodada com o motivo (como na 6.62).
+- **Limites:** a busca por sentido não tem reserva (os vetores precisam vir do mesmo modelo). A análise em lote do
+  provedor usa só o analista principal. A estimativa de custo considera só o principal.
+- **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (principal sem crédito: sai pela reserva; sem reserva: pausa
+  sem erro; reservas repetidas ou fora do catálogo).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

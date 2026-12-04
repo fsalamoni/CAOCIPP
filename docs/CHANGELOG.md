@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 04/12/2026 — Modelos reserva na IA do acervo
+- Leitor de imagens e analista do acervo aceitam até 2 modelos reserva, usados na ordem quando o anterior falha
+  (fora do ar, sem crédito, modelo recusado). No assistente, na Avaliação e na Qualidade a reserva passa a entrar em
+  qualquer erro do provedor. Conta sem crédito ou chave recusada param a fila com o motivo, sem marcar erro.
+
 ### 04/12/2026 — Modelo "só em lote" não derruba mais a análise
 - Causa dos erros em série na análise: o modelo escolhido era uma variante ":batch", que o provedor só aceita em lote.
   Agora, em uso direto, o SIGO chama o mesmo modelo sem ":batch" (a preço normal), em qualquer tarefa de IA, e a

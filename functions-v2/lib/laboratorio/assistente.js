@@ -241,7 +241,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                     return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
                 }
                 catch (e) {
-                    if (e instanceof ia_1.ErroIA && e.temporario && i < lista.length - 1) {
+                    if (e instanceof ia_1.ErroIA && i < lista.length - 1) {
                         await ev('fallback', `O modelo ${m.modelo} não respondeu agora; continuei com ${lista[i + 1].modelo}.`, e.message);
                         continue;
                     }
@@ -1385,7 +1385,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                         return { gerado: g, custo_brl: r.custo_brl, modelo: m.modelo, evidencias };
                     }
                     catch (e) {
-                        if (e instanceof ia_1.ErroIA && e.temporario && i < cfgA.modelos.redator.length - 1)
+                        if (e instanceof ia_1.ErroIA && i < cfgA.modelos.redator.length - 1)
                             continue;
                         if (e instanceof motor_1.Recusa || e instanceof ia_1.ErroIA)
                             throw new https_1.HttpsError('failed-precondition', e.message);

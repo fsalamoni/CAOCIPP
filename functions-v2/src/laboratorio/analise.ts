@@ -11,7 +11,7 @@ import { lerOriginal } from '../secretaria/arquivos';
 import { COL_DOCS, guardarTexto, lerIAdoAcervo, termosDoDoc, textoGuardado } from './acervoDados';
 import { ErroIA, ItemLote, Parte } from './ia';
 import { Recusa, RecusaResidencia, aceitaLoteIA, enviarLoteIA, executarIA, lerConfig, lerLoteIA, registrarUsoLote } from './motor';
-import { InvalidoAnalise, Taxonomia } from '../shared/labAnalise';
+import { InvalidoAnalise, Taxonomia, filaDeModelos } from '../shared/labAnalise';
 import { modeloParaVetorizar } from '../shared/labTrechos';
 import { concluirTroca, lerVetores, limparTrechos, vetorizarDoc } from './vetores';
 
@@ -102,6 +102,22 @@ async function pegar(db: admin.firestore.Firestore, id: string): Promise<Record<
     });
 }
 
+/**
+ * 6.64: chama com o principal e, se falhar, com as reservas na ordem. Vale trocar em qualquer erro do provedor
+ * (fora do ar, limite, modelo não encontrado, sem crédito, chave recusada) e na regra de tratamento no Brasil;
+ * recusa do órgão (orçamento, módulo) não troca. O erro que sobe é o do último modelo tentado.
+ */
+export async function comReserva<T>(lista: Escolha[], chamar: (m: Escolha) => Promise<T>): Promise<{ r: T; m: Escolha }> {
+    for (let i = 0; ; i++) {
+        try { return { r: await chamar(lista[i]), m: lista[i] }; } catch (e) {
+            if (i < lista.length - 1 && (e instanceof ErroIA || e instanceof RecusaResidencia)) continue;
+            throw e;
+        }
+    }
+}
+/** Erro do provedor que vale para a conta toda (chave recusada, sem crédito): não adianta tentar o próximo documento. */
+const daConta = (e: unknown) => e instanceof ErroIA && [401, 402, 403].includes(Number(e.status));
+
 /** Como terminou um documento da fila: analisado, erro, de volta à fila (falha passageira) ou pausa (recusa do órgão). */
 export interface FimDoc { fim: 'ok' | 'erro' | 'fila' | 'pausa'; orgId: string; msg?: string; tarefa?: unknown }
 
@@ -145,9 +161,11 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
             if (!imagens.length) passos.leitura = { situacao: 'sem_imagem', motivo: 'Não foi possível tirar imagens legíveis do arquivo.' };
             else {
                 const paginas: string[] = [];
+                let leitor: Escolha = cfg.leitura;
                 for (const img of imagens) {
                     const conteudo: Parte[] = [{ tipo: 'texto', texto: 'Transcreva esta página.' }, { tipo: 'imagem', mime: 'image/jpeg', base64: img }];
-                    const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura', ...cfg.leitura, sensivel, sistema: SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] });
+                    const { r, m } = await comReserva(filaDeModelos(cfg.leitura, cfg.leitura_reservas), (e) => executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_leitura', ...e, sensivel, sistema: SISTEMA_LEITURA, max_tokens: 4000, mensagens: [{ role: 'user', content: conteudo }] }));
+                    leitor = m;
                     custo += r.custo_brl;
                     paginas.push(r.texto);
                 }
@@ -159,7 +177,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
                     'arquivo.texto_path': path, 'arquivo.paginas': paginas.length, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length,
                     'arquivo.aviso': imagens.length < (Number(arq.paginas) || imagens.length) ? 'Algumas páginas não tinham imagem legível e ficaram sem texto.' : null,
                 });
-                passos.leitura = { situacao: 'feito', ...cfg.leitura, paginas: paginas.length, em: new Date() };
+                passos.leitura = { situacao: 'feito', ...leitor, paginas: paginas.length, em: new Date() };
             }
         }
 
@@ -173,13 +191,17 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
             emLote = true;
             passos.analise = { situacao: 'em_lote', ...cfg.analise, em: new Date() };
         } else {
-            const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, cfg.analise);
-            const r = await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...cfg.analise, ...pedido.item, sensivel });
+            // O pedido depende do modelo (quanto texto cabe), então é montado para cada um da fila de modelos.
+            const { r: feita, m: analista } = await comReserva(filaDeModelos(cfg.analise, cfg.analise_reservas), async (e) => {
+                const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, e);
+                return { pedido, r: await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...e, ...pedido.item, sensivel }) };
+            });
+            const { pedido, r } = feita;
             custo += r.custo_brl;
-            Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, { ...cfg.analise, em: new Date(), cortado: pedido.cortado }));
+            Object.assign(campos, camposDaAnalise(d, r.texto, taxonomia, cfg.pontos, { ...analista, em: new Date(), cortado: pedido.cortado }));
             classificacao = campos.classificacao;
             ementa = campos.ementa;
-            passos.analise = { situacao: 'feito', ...cfg.analise, em: new Date(), cortado: pedido.cortado };
+            passos.analise = { situacao: 'feito', ...analista, em: new Date(), cortado: pedido.cortado, ...(analista !== cfg.analise ? { reserva: true } : {}) };
         }
         // 3. Vetores da busca por sentido.
         if (!vet) passos.vetores = { situacao: 'nao_configurado', motivo: 'Sem modelo de busca por sentido: a busca fica só por palavras.' };
@@ -203,7 +225,8 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         // 6.62: recusa da porta de IA (módulo, chave, catálogo, orçamento) vale para todos os documentos do órgão, não
         // para este: o documento volta para a fila sem gastar tentativa e a fila do órgão pausa nesta rodada, em vez
         // de marcar todos com erro. A recusa de residência é do documento (restrito) e segue como erro.
-        if (e instanceof Recusa && !(e instanceof RecusaResidencia)) {
+        // 6.64: o mesmo vale para o provedor que recusa a chave ou diz que a conta está sem crédito.
+        if ((e instanceof Recusa && !(e instanceof RecusaResidencia)) || daConta(e)) {
             await ref.update({ 'ia.situacao': 'na_fila', 'ia.desde': FieldValue.delete(), 'ia.tentativas': Math.max(0, d.ia.tentativas - 1), 'ia.motivo': msg, 'ia.atualizado_em': FieldValue.serverTimestamp() });
             await pausarTarefa(db, d.ia?.tarefa_id, msg);
             return { fim: 'pausa', orgId, msg, tarefa: d.ia?.tarefa_id };

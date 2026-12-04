@@ -30,7 +30,7 @@ async function chamarLista(ctx: CtxAvaliacao, lista: A.Escolha[], finalidade: st
         try {
             return await executarIA(ctx.db, { orgId: ctx.orgId, uid: ctx.uid, nome: ctx.nome, finalidade, provedor: lista[i].provedor, modelo: lista[i].modelo, sistema, mensagens: [{ role: 'user', content: pedido }], max_tokens, json: true });
         } catch (e) {
-            if (e instanceof ErroIA && e.temporario && i < lista.length - 1) continue;
+            if (e instanceof ErroIA && i < lista.length - 1) continue;
             throw e;
         }
     }
