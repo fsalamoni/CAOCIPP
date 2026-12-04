@@ -353,7 +353,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             ]);
             const faltamTroca = vetores.alvo && vetores.ativo
                 ? (await docs.where('organization_id', '==', orgId).where('vetores.chave', '==', (0, labTrechos_1.chaveModelo)(vetores.ativo)).count().get()).data().count : 0;
-            return Object.assign(Object.assign({ config: cfg, pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar }, ia: Object.assign(Object.assign({}, ia.ia), { taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: labAnalise_1.SITUACOES_IA }), vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, faltam_troca: faltamTroca } }, (eu.configurar ? { modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {})), { eu: uid, colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
+            return Object.assign(Object.assign({ config: cfg, pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar }, ia: Object.assign(Object.assign({}, ia.ia), { taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: labAnalise_1.SITUACOES_IA }), vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca } }, (eu.configurar ? { modelos: await (0, motor_1.modelosDoOrgao)(db, orgId) } : {})), { eu: uid, colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), membros: membros.docs.filter((m) => !(0, vinculo_1.vinculoBloqueado)(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
                     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
         }
         // E6: banco de teses. A tese entra como documento de texto na coleção "Teses" e segue o caminho do envio comum
@@ -364,6 +364,23 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             if (!eu.enviar && !eu.curador)
                 throw new https_1.HttpsError('permission-denied', 'Sua conta não tem a atribuição "Enviar ao acervo".');
             const t = (0, labAcervo_1.teseLimpa)(p.titulo, p.texto);
+            // F2: com a busca por sentido ligada, avisa de teses parecidas que a pessoa vê antes de guardar outra.
+            const cfgV = p.mesmo_assim === true ? null : await (0, vetores_1.lerVetores)(db, orgId);
+            if (cfgV === null || cfgV === void 0 ? void 0 : cfgV.ativo) {
+                try {
+                    const { achados } = await (0, vetores_1.buscarSentido)(db, { orgId, escolha: cfgV.ativo, consulta: t.md.slice(0, 2000), quem: eu, limite: 20 });
+                    const perto = [...new Set(achados.filter((a) => a.distancia <= labTrechos_1.LIMIAR_TESE_PARECIDA).map((a) => a.doc_id))].slice(0, 10);
+                    const parecidas = (perto.length ? await db.getAll(...perto.map((i) => docs.doc(i))) : [])
+                        .filter((s) => { const d = s.data(); return !!d && d.organization_id === orgId && !d.excluido && (d.etiquetas || []).includes(labAcervo_1.ETIQUETA_TESE) && (0, labAcervo_1.podeVer)(d, eu); })
+                        .slice(0, 3).map((s) => ({ id: s.id, titulo: String(s.data().titulo) }));
+                    if (parecidas.length)
+                        return { parecidas };
+                }
+                catch (e) {
+                    if (!(e instanceof motor_1.Recusa || e instanceof ia_1.ErroIA || e instanceof labTrechos_1.InvalidoVetores))
+                        throw e;
+                }
+            }
             const cols = db.collection(acervoDados_1.COL_COLECOES);
             let colecao = (_a = (await cols.where('organization_id', '==', orgId).where('banco_teses', '==', true).limit(1).get()).docs[0]) === null || _a === void 0 ? void 0 : _a.id;
             if (!colecao) {
@@ -627,7 +644,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 const digitalizado = ((_e = d.arquivo) === null || _e === void 0 ? void 0 : _e.mime) === 'application/pdf' && (0, labAnalise_1.pdfSemTexto)(chars, Number((_f = d.arquivo) === null || _f === void 0 ? void 0 : _f.paginas) || 1);
                 total += (0, labAnalise_1.estimarBrl)({ caracteres: chars, paginasImagem: imagem ? 1 : digitalizado ? Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.paginas) || 1 : 0, analise: preco(ia.analise), leitura: preco(ia.leitura), pontos: ia.pontos, dolar: cot });
                 if (vet)
-                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * 1.15, ((_h = preco(vet)) === null || _h === void 0 ? void 0 : _h.entrada) || 0, cot);
+                    total += (0, labTrechos_1.estimarVetoresBrl)((chars || (imagem ? 2000 : 0)) * (0, labTrechos_1.margemVetores)(cfgV.contexto), ((_h = preco(vet)) === null || _h === void 0 ? void 0 : _h.entrada) || 0, cot);
             }
             return { documentos: lista.length, estimativa_brl: +total.toFixed(2), sem_preco: [preco(ia.analise), preco(ia.leitura)].some((x) => x && !x.entrada && !x.saida) || (!!vet && !((_j = preco(vet)) === null || _j === void 0 ? void 0 : _j.entrada)) };
         }
@@ -673,7 +690,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
             if (!eu.configurar)
                 throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a busca por sentido.');
-            const pedido = (0, labTrechos_1.configVetoresLimpa)({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar });
+            const pedido = (0, labTrechos_1.configVetoresLimpa)({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar, contexto: p.contexto });
             const novo = pedido.ativo;
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
             if (pedido.reordenar) {
@@ -689,18 +706,23 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const atual = await (0, vetores_1.lerVetores)(db, orgId);
             const { config, troca } = (0, labTrechos_1.trocarModelo)(atual, novo);
             // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".
+            // F1: ao ligar o contexto, também os já vetorizados sem ele que têm análise (desligar não refaz nada).
             const chaveNova = novo ? (0, labTrechos_1.chaveModelo)(novo) : '';
-            const pendentes = novo ? (await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('caracteres', 'sem_ia', 'sem_texto', 'vetores', 'ia').get()).docs
-                .filter((x) => { var _a, _b; return !x.data().sem_ia && !x.data().sem_texto && ((_a = x.data().vetores) === null || _a === void 0 ? void 0 : _a.chave) !== chaveNova && !['na_fila', 'processando'].includes((_b = x.data().ia) === null || _b === void 0 ? void 0 : _b.situacao); }) : [];
+            const pendentes = novo ? (await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('caracteres', 'sem_ia', 'sem_texto', 'vetores', 'ia.situacao', 'ementa.assunto', 'ementa.sintese').get()).docs
+                .filter((x) => {
+                var _a, _b, _c, _d, _e;
+                return !x.data().sem_ia && !x.data().sem_texto && !['na_fila', 'processando'].includes((_a = x.data().ia) === null || _a === void 0 ? void 0 : _a.situacao)
+                    && (((_b = x.data().vetores) === null || _b === void 0 ? void 0 : _b.chave) !== chaveNova || (pedido.contexto && !((_c = x.data().vetores) === null || _c === void 0 ? void 0 : _c.contexto) && !!(((_d = x.data().ementa) === null || _d === void 0 ? void 0 : _d.assunto) || ((_e = x.data().ementa) === null || _e === void 0 ? void 0 : _e.sintese))));
+            }) : [];
             if (p.action === 'vetores_estimar') {
                 const cot = await (0, motor_1.dolar)(db);
                 const chars = pendentes.reduce((s, x) => s + (Number(x.data().caracteres) || 0), 0);
-                return { documentos: pendentes.length, estimativa_brl: +(0, labTrechos_1.estimarVetoresBrl)(chars * 1.15, (m === null || m === void 0 ? void 0 : m.entrada) || 0, cot).toFixed(2), sem_preco: !!m && !m.entrada, troca };
+                return { documentos: pendentes.length, estimativa_brl: +(0, labTrechos_1.estimarVetoresBrl)(chars * (0, labTrechos_1.margemVetores)(pedido.contexto), (m === null || m === void 0 ? void 0 : m.entrada) || 0, cot).toFixed(2), sem_preco: !!m && !m.entrada, troca };
             }
             const antes = [atual.ativo, atual.alvo].filter(Boolean).map((e) => (0, labTrechos_1.chaveModelo)(e));
             const saem = antes.filter((k) => ![config.ativo, config.alvo].filter(Boolean).map((e) => (0, labTrechos_1.chaveModelo)(e)).includes(k));
             await db.collection('labConfig').doc(orgId).set({
-                vetores: Object.assign({ ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar }, (saem.length ? { limpar: firestore_1.FieldValue.arrayUnion(...saem), limpar_pendente: true } : {})),
+                vetores: Object.assign({ ativo: config.ativo, alvo: config.alvo, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar, contexto: pedido.contexto }, (saem.length ? { limpar: firestore_1.FieldValue.arrayUnion(...saem), limpar_pendente: true } : {})),
             }, { merge: true });
             if (!novo) {
                 // Sem modelo: os documentos deixam de apontar vetores (os trechos saem aos poucos pela rotina).
@@ -713,7 +735,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             }
             if (pendentes.length)
                 await IA.enfileirar(db, pendentes.map((x) => x.id), eu, { soVetores: true });
-            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar });
+            await auditar('LABORATORIO_ACERVO_BUSCA', { modelo: novo, troca, documentos: pendentes.length, peso_palavras: pedido.peso_palavras, peso_sentido: pedido.peso_sentido, reordenar: pedido.reordenar, contexto: pedido.contexto });
             return { success: true, troca, na_fila: pendentes.length };
         }
         if (p.action === 'config_salvar') {

@@ -157,9 +157,11 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         if (!vet) passos.vetores = { situacao: 'nao_configurado', motivo: 'Sem modelo de busca por sentido: a busca fica só por palavras.' };
         else if (!texto || !plano.trim()) passos.vetores = { situacao: 'sem_texto', motivo: 'Sem texto, o documento não entra na busca por sentido.' };
         else {
-            const v = await vetorizarDoc(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel });
+            // F1: com a opção ligada, o resumo do documento (classificação e ementa) acompanha cada trecho.
+            const contexto = cfgV.contexto ? textoDaAnalise(classificacao, ementa) : '';
+            const v = await vetorizarDoc(db, { id, orgId, titulo: d.titulo, texto, escolha: vet, quem, sensivel, contexto });
             custo += v.custo_brl;
-            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, em: new Date() };
+            campos.vetores = { chave: `${vet.provedor}::${vet.modelo}`, trechos: v.trechos, dim: v.dim, contexto: !!contexto.trim(), em: new Date() };
             passos.vetores = { situacao: 'feito', ...vet, trechos: v.trechos, em: new Date() };
         }
         if (soVetores) delete passos.analise;

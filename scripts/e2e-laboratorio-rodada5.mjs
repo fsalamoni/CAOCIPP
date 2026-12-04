@@ -187,7 +187,28 @@ try {
     await semRolagem(page);
     await page.locator('#tese-guardar').click();
     await page.getByText('Tese guardada no Acervo, coleção Teses.').waitFor();
-    assert.equal((await db.collection('labDocs').where('titulo', '==', 'Tese guardada pela tela').get()).size, 1);
+    const teseTela = (await db.collection('labDocs').where('titulo', '==', 'Tese guardada pela tela').get()).docs;
+    assert.equal(teseTela.length, 1);
+
+    // F2 (rodada 6): com a busca por sentido ligada, a tela avisa da tese parecida e só guarda com a confirmação.
+    await ia('salvar_catalogo', { provedor: 'openai', modelos: [
+        { id: 'gpt-4o-mini', nome: 'Mini', entrada: 0.15, saida: 0.6, capacidades: ['texto'], nivel: 'rapido' },
+        { id: 'text-embedding-3-small', nome: 'Embedding', entrada: 0.02, capacidades: ['embedding'] },
+    ] });
+    await ac('vetores_salvar', { modelo: { provedor: 'openai', modelo: 'text-embedding-3-small' }, peso_palavras: 1, peso_sentido: 1 });
+    await teseTela[0].ref.update({ 'ia.situacao': 'na_fila', 'ia.so_vetores': true, 'ia.pedido_por_uid': uid, 'ia.pedido_por': 'Admin' });
+    await ac('processar_fila');
+    await page.locator('[data-guardar-tese]').last().click();
+    await page.locator('#tese-titulo').fill('Tese guardada pela tela, outra');
+    await page.locator('#tese-guardar').click();
+    await page.locator('#tese-parecidas').getByText('Tese guardada pela tela', { exact: false }).waitFor();
+    await page.screenshot({ path: `${SHOTS}/laboratorio-r6-tese-parecida.png` });
+    await semRolagem(page);
+    assert.equal((await db.collection('labDocs').where('titulo', '==', 'Tese guardada pela tela, outra').get()).size, 0, 'nada guardado antes da confirmação');
+    await page.getByRole('button', { name: 'Guardar mesmo assim' }).click();
+    await page.locator('#tese-titulo').waitFor({ state: 'detached' });
+    assert.equal((await db.collection('labDocs').where('titulo', '==', 'Tese guardada pela tela, outra').get()).size, 1);
+    await ac('vetores_salvar', { modelo: null, peso_palavras: 1, peso_sentido: 1 });
 
     // Configuração: a seção nova salva e volta; a temperatura aparece no editor de agente.
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
