@@ -674,7 +674,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (!ia.leitura && !ia.analise && !vet) throw new InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
             if (p.action === 'enfileirar') {
                 if (!lista.length) return { na_fila: 0 };
-                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' });
+                // 6.60: o pedido do Organizar com IA (ids) é para já: vai pela fila comum, não pelo lote do provedor (até 24 h).
+                await IA.enfileirar(db, lista.map((x) => x.id), eu, { lote: p.escopo !== 'doc' && p.escopo !== 'ids' });
                 return { na_fila: lista.length };
             }
             const modelos = await modelosDoOrgao(db, orgId);

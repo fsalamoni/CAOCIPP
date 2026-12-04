@@ -523,7 +523,7 @@ async function apagarEntradasVencidas(db) {
 exports.COL_MOV = 'labPastaMovimentos';
 /** Proposta para os arquivos da pasta (ou de uma subpasta dela). Nada muda até aplicar. */
 async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const origem = (0, labPastas_1.origemLimpa)(origemBruta);
     const pendentes = new Set((await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
     const itens = [];
@@ -544,7 +544,7 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
         let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(firestore_1.FieldPath.documentId()).limit(500);
         if (cursor)
             q = q.startAfter(cursor);
-        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento').get();
+        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao').get();
         vistos += pg.size;
         for (const x of pg.docs) {
             const d = x.data();
@@ -572,7 +572,7 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
                 tipo: c.tipo || ((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.tipo_documento) || null, area: c.area || null, tema: c.assunto || null,
                 assunto: String(((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.assunto) || '').slice(0, 200),
                 data: /^\d{4}-\d{2}-\d{2}$/.test(String(((_f = d.ementa) === null || _f === void 0 ? void 0 : _f.data) || '')) ? String(d.ementa.data) : d.data_documento || null,
-                tamanho: Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.tamanho) || 0, sem_texto: !!d.sem_texto,
+                tamanho: Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.tamanho) || 0, sem_texto: !!d.sem_texto, ia: ((_h = d.ia) === null || _h === void 0 ? void 0 : _h.situacao) || null,
             });
         }
         cursor = pg.size === 500 ? pg.docs.at(-1).id : null;

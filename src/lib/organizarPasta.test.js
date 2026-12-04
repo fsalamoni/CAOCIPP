@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classificar, paraAnalisar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
+import { andamentoIA, classificar, paraAnalisar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
 
 const item = (de, x = {}) => ({ doc_id: de, de, para: `Parecer/${de.split('/').at(-1)}`, situacao: 'pronto', tipo: 'Parecer', area: 'Patrimônio', tema: 'Licitação', assunto: 'contrato emergencial', data: '2025-03-01', tamanho: 50_000, sem_texto: false, duplicado_de: null, ...x });
 
@@ -51,6 +51,13 @@ test('6.58 analisar primeiro: sem análise, no filtro de extensão e palavras, n
         { prioridade: 'maiores', descarte: { nomes: 'rascunho' } });
     const regras = { prioridade: 'maiores', limite: 2, filtros: { extensoes: ['.docx', '.doc'], tipos: ['Parecer'], de: '2020-01-01' }, descarte: { nomes: 'rascunho' } };
     assert.deepEqual(paraAnalisar(linhas, regras).map((x) => x.de), ['a/3.doc', 'a/1.docx'], 'tipo e data não barram quem ainda não tem análise');
+});
+
+test('6.60 quem já está na IA não é pedido de novo e aparece no andamento', () => {
+    const sem = (de, ia) => item(de, { situacao: 'sem_analise', ia });
+    const itens = [sem('a/1.pdf', 'na_fila'), sem('a/2.pdf', 'processando'), sem('a/3.pdf', 'em_lote'), sem('a/4.pdf', 'erro'), sem('a/5.pdf', null)];
+    assert.deepEqual(paraAnalisar(classificar(itens), {}).map((x) => x.de), ['a/4.pdf', 'a/5.pdf']);
+    assert.deepEqual(andamentoIA(itens), { na_fila: 1, processando: 1, em_lote: 1, erro: 1 });
 });
 
 test('6.57 facetas e itens do pedido', () => {
