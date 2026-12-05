@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Copy, Download, Eye, FileDown, FileText, FileUp, ImagePlus, Loader2, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
+import { Copy, Download, Eye, FileDown, Files, FileText, FileUp, ImagePlus, Loader2, Paperclip, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +19,7 @@ import { variaveisDisponiveis } from '@/lib/exigencias';
 import { PAGINAS_FAIXA, POSICOES_NUMERO, folhaCm, margensDe, resumoPagina, textoNumero } from '@/lib/layoutDocumento';
 import ConfigurarPagina from './LayoutDocumento';
 import ImportarModelo, { EditorOriginal, rotuloFormatoOriginal } from './ImportarModelo';
+import ModelosEmBloco from './ModelosEmBloco';
 import VersoesDialog from './VersoesDialog';
 import { CartaoComMenu, ConfirmarExclusao, Excluidos } from './Lixeira';
 
@@ -296,6 +297,7 @@ export function ListaModelos({ orgId, estado, unidadeId, orgaoId = null, semCart
     const qc = useQueryClient();
     const [modelo, setModelo] = useState(null);
     const [importando, setImportando] = useState(false);
+    const [emBloco, setEmBloco] = useState(false);
     const [excluir, setExcluir] = useState(null);
     const desta = (m) => (unidadeId ? m.unidade_id === unidadeId : !m.unidade_id && (m.orgao_id || null) === orgaoId);
     const lista = (estado.modelos || []).filter(desta);
@@ -355,6 +357,7 @@ export function ListaModelos({ orgId, estado, unidadeId, orgaoId = null, semCart
     const novo = (
         <div className="flex flex-wrap gap-2 shrink-0">
             <Button size="sm" variant="outline" className="gap-1" onClick={() => setImportando(true)}><FileUp className="w-4 h-4" /> Importar de arquivo</Button>
+            <Button size="sm" variant="outline" className="gap-1" onClick={() => setEmBloco(true)}><Files className="w-4 h-4" /> Importar vários</Button>
             <Button size="sm" className="gap-1" onClick={() => abrirModelo(null)}><Plus className="w-4 h-4" /> Novo modelo</Button>
         </div>
     );
@@ -366,6 +369,8 @@ export function ListaModelos({ orgId, estado, unidadeId, orgaoId = null, semCart
                 : <EditorModelo modelo={modelo} setModelo={setModelo} orgId={orgId} estado={estado} onSalvo={recarregar} />}
             <ImportarModelo aberto={importando} orgId={orgId} estado={estado} unidadeId={unidadeId} orgaoId={orgaoId} onSalvo={recarregar}
                 onEditar={(m) => setModelo({ ...m, _k: Date.now() })} onFechar={() => setImportando(false)} />
+            <ModelosEmBloco aberto={emBloco} orgId={orgId} unidadeId={unidadeId} orgaoId={orgaoId} onSalvo={recarregar}
+                onEditar={(m) => setModelo({ ...m, _k: Date.now() })} onFechar={() => setEmBloco(false)} />
         </>
     );
     if (semCartao) return <div className="space-y-3"><div className="flex justify-end">{novo}</div>{corpo}{editor}</div>;
