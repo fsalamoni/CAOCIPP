@@ -56,6 +56,7 @@ export const SECOES_LABORATORIO = [
         'Marque "não enviar à IA" no que não deve ir ao provedor. Escolha quem vê cada documento: todos do órgão, unidades ou pessoas.',
         'Quem cura revisa a classificação, a ementa e os pontos relevantes que a IA sugeriu, organiza coleções e cuida da lixeira.',
         'Sem IA e sem custo, todo documento com texto entra com os "Campos encontrados no texto" (aba Análise): tipo e número do cabeçalho, data, números de processo, CNPJ, valores e normas citadas. Dá para buscar pelo número do processo, com ou sem pontuação. Para os documentos antigos, quem cura usa "Analisar com IA" › "Extrair dos documentos antigos".',
+        'Para classificar sem gastar IA em cada documento, quem configura cria "Regras de classificação (sem IA)" em Painel Administrativo › Laboratório › IA do acervo. "Sugerir regras com IA" faz uma chamada só e propõe regras para revisar; "Testar sem gravar" mostra o efeito antes de salvar. A análise com IA e a revisão de uma pessoa sempre valem mais que a regra.',
         'Toda ação da IA (análise do acervo pedida ou automática, pergunta ao assistente, análise preliminar e avaliação) aparece no botão "IA" do cabeçalho, no alto da tela, com as etapas; "Ver arquivo por arquivo" mostra em que etapa cada um está e o motivo de qualquer erro.',
     ]],
     ['Para quem cria scripts e automações', [

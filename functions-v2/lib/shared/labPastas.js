@@ -149,6 +149,8 @@ function regrasOrganizar(v) {
         prioridade: PRIORIDADES.includes(v === null || v === void 0 ? void 0 : v.prioridade) ? String(v.prioridade) : 'caminho',
         limite: Math.min(exports.ORGANIZAR.max_aplicar, Math.max(1, Math.round(Number(v === null || v === void 0 ? void 0 : v.limite)) || exports.ORGANIZAR.max_aplicar)),
         descarte: { duplicados: !!d.duplicados, sem_texto: !!d.sem_texto, menor_kb: kb(d.menor_kb), tipos: lista(d.tipos), nomes: palavras(d.nomes) },
+        /** 6.76: arquivo sem análise da IA entra com a proposta por regra (tipo, número e data do cabeçalho). */
+        usar_regra: (v === null || v === void 0 ? void 0 : v.usar_regra) === true,
     };
 }
 /** Subpasta de origem digitada (rel sem barras nas pontas); '' = a pasta toda. */

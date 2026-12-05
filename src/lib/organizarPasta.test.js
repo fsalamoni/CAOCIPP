@@ -79,3 +79,14 @@ test('6.74 o botão principal evolui: iniciar, confirmar, atualizar, aplicar, fe
     assert.equal(p({ acabou: true, paraAnalisar: 1 }), 'iniciar', 'análise terminada sem nada pronto: pedir de novo');
     assert.equal(p({}), 'fechar');
 });
+
+test('6.76 proposta por regra: só com a opção marcada o sem análise reconhecido organiza, sem ir à IA', () => {
+    const itens = [item('A organizar/a.pdf', { situacao: 'sem_analise', para: '', para_regra: 'Ofício/2024-03-12 - Ofício nº 15.pdf' }), item('A organizar/b.pdf', { situacao: 'sem_analise', para: '', para_regra: '' })];
+    assert.deepEqual(classificar(itens).map((x) => x.acao), ['manter', 'manter']);
+    assert.equal(paraAnalisar(classificar(itens), {}).length, 2);
+    const com = classificar(itens, { usar_regra: true });
+    assert.deepEqual(com.map((x) => [x.acao, x.para]), [['organizar', 'Ofício/2024-03-12 - Ofício nº 15.pdf'], ['manter', '']]);
+    assert.match(com[0].motivo, /por regra, sem IA/);
+    assert.deepEqual(paraAnalisar(com, { usar_regra: true }).map((x) => x.de), ['A organizar/b.pdf']);
+    assert.deepEqual(itensDoPedido(com, {}), [{ doc_id: 'A organizar/a.pdf', para: 'Ofício/2024-03-12 - Ofício nº 15.pdf' }]);
+});

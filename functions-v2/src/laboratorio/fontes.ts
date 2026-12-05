@@ -16,7 +16,8 @@ import {
 import { estimarBrl } from '../shared/labAnalise';
 import { extrairCampos } from '../shared/labCampos';
 import { estimarVetoresBrl, modeloParaVetorizar } from '../shared/labTrechos';
-import { COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { livreParaRegra } from '../shared/labRegras';
 import { apagarTrechosDoDoc, lerVetores } from './vetores';
 import { bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
 import { enfileirarComTarefa } from './analise';
@@ -103,10 +104,12 @@ async function gravarItem(db: Db, a: {
         enviado_por: `Fonte interna: ${a.regra.nome}`, enviado_por_uid: 'fonte', atualizado_em: FieldValue.serverTimestamp(),
         fonte: { ...a.fonte, regra_id: a.regra.id, modulo: a.regra.modulo },
     };
-    if (a.existente) await ref.update({ ...comum, vetores: FieldValue.delete() });
+    // 6.76: classificação por regra, sem IA, só onde não há a da IA nem a revisada.
+    const porRegra = livreParaRegra(a.existente?.classificacao) ? await classificacaoPorRegra(db, a.orgId, { nome: `${a.titulo} ${a.arquivo.nome}`, texto: plano, tipo_documento: campos.tipo_documento }) : {};
+    if (a.existente) await ref.update({ ...comum, ...porRegra, vetores: FieldValue.delete() });
     else {
         await ref.set({
-            ...comum, descricao: '', colecoes: [], etiquetas: [], acesso: { modo: 'fonte', uids: [] }, sem_ia: false, versao: 1,
+            ...comum, ...porRegra, descricao: '', colecoes: [], etiquetas: [], acesso: { modo: 'fonte', uids: [] }, sem_ia: false, versao: 1,
             criado_em: FieldValue.serverTimestamp(), excluido: false,
         });
     }

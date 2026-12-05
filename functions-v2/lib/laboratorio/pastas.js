@@ -36,6 +36,7 @@ const labCampos_1 = require("../shared/labCampos");
 const labTrechos_1 = require("../shared/labTrechos");
 const labPastas_1 = require("../shared/labPastas");
 const acervoDados_1 = require("./acervoDados");
+const labRegras_1 = require("../shared/labRegras");
 const arquivos_1 = require("../secretaria/arquivos");
 const crypto_1 = require("crypto");
 const vetores_1 = require("./vetores");
@@ -192,10 +193,12 @@ async function gravarUm(c, it, extraPasta) {
                 original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso,
                 por: `Pasta: ${r.nome}`, em: new Date(),
             }, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length, termos: (0, acervoDados_1.termosDoDoc)({ titulo, nome, etiquetas: r.etiquetas || [] }, plano), enviado_por: `Pasta: ${r.nome}`, enviado_por_uid: 'pasta', atualizado_em: firestore_1.FieldValue.serverTimestamp(), pasta: Object.assign({ regra_id: regraId, nome: r.nome, rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho), rel), assinatura: ass, dispositivo_id: null, modificado_em: modificado || null }, extraPasta) }, (await daRegra(db, orgId, r, rel, c.cache))), { excluido: false });
+        // 6.76: classificação por regra, sem IA, só onde não há a da IA nem a revisada.
+        const porRegra = (0, labRegras_1.livreParaRegra)(ex === null || ex === void 0 ? void 0 : ex.classificacao) ? await (0, acervoDados_1.classificacaoPorRegra)(db, orgId, { nome: `${titulo} ${nome}`, pasta: rel.split('/').slice(0, -1).join('/'), texto: plano, tipo_documento: campos.tipo_documento }) : {};
         if (ex)
-            await ref.update(Object.assign(Object.assign({}, comum), { vetores: firestore_1.FieldValue.delete(), excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() }));
+            await ref.update(Object.assign(Object.assign(Object.assign({}, comum), porRegra), { vetores: firestore_1.FieldValue.delete(), excluido_em: firestore_1.FieldValue.delete(), excluido_por: firestore_1.FieldValue.delete() }));
         else {
-            await ref.set(Object.assign(Object.assign({}, comum), { descricao: '', versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp() }));
+            await ref.set(Object.assign(Object.assign(Object.assign({}, comum), porRegra), { descricao: '', versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp() }));
             c.ocupados++;
         }
         c.gravados.push(rel);
@@ -525,7 +528,7 @@ async function apagarEntradasVencidas(db) {
 exports.COL_MOV = 'labPastaMovimentos';
 /** Proposta para os arquivos da pasta (ou de uma subpasta dela). Nada muda até aplicar. */
 async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
     const origem = (0, labPastas_1.origemLimpa)(origemBruta);
     const pendentes = new Set((await db.collection(exports.COL_MOV).where('regra_id', '==', regraId).where('situacao', '==', 'pendente').select('doc_id').get()).docs.map((x) => String(x.data().doc_id)));
     const itens = [];
@@ -546,7 +549,7 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
         let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(firestore_1.FieldPath.documentId()).limit(500);
         if (cursor)
             q = q.startAfter(cursor);
-        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao').get();
+        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao', 'campos').get();
         vistos += pg.size;
         for (const x of pg.docs) {
             const d = x.data();
@@ -566,15 +569,19 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
                 continue;
             lidos++;
             chaves.set(x.id, chave);
-            const para = (0, labPastas_1.propostaOrganizada)(de, d.classificacao, d.ementa);
-            const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
+            // 6.76: sem análise da IA, o que a regra achou (classificação por regra, tipo, número e data do cabeçalho) vira
+            // uma proposta à parte (`para_regra`), que só vale se quem revisa marcar "usar a proposta por regra".
             const c = d.classificacao || {};
+            const soRegra = !d.ementa && c.por_regra === true;
+            const para = (0, labPastas_1.propostaOrganizada)(de, soRegra ? null : d.classificacao, d.ementa);
+            const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
+            const paraRegra = situacao === 'sem_analise' ? (0, labPastas_1.propostaOrganizada)(de, d.classificacao, ((_d = d.campos) === null || _d === void 0 ? void 0 : _d.tipo_documento) ? d.campos : null) : '';
             itens.push({
-                doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao,
-                tipo: c.tipo || ((_d = d.ementa) === null || _d === void 0 ? void 0 : _d.tipo_documento) || null, area: c.area || null, tema: c.assunto || null,
-                assunto: String(((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.assunto) || '').slice(0, 200),
-                data: /^\d{4}-\d{2}-\d{2}$/.test(String(((_f = d.ementa) === null || _f === void 0 ? void 0 : _f.data) || '')) ? String(d.ementa.data) : d.data_documento || null,
-                tamanho: Number((_g = d.arquivo) === null || _g === void 0 ? void 0 : _g.tamanho) || 0, sem_texto: !!d.sem_texto, ia: ((_h = d.ia) === null || _h === void 0 ? void 0 : _h.situacao) || null,
+                doc_id: x.id, de, para: situacao === 'pronto' ? para : '', para_regra: paraRegra && paraRegra !== de ? paraRegra : '', situacao,
+                tipo: c.tipo || ((_e = d.ementa) === null || _e === void 0 ? void 0 : _e.tipo_documento) || ((_f = d.campos) === null || _f === void 0 ? void 0 : _f.tipo_documento) || null, area: c.area || null, tema: c.assunto || null,
+                assunto: String(((_g = d.ementa) === null || _g === void 0 ? void 0 : _g.assunto) || '').slice(0, 200),
+                data: /^\d{4}-\d{2}-\d{2}$/.test(String(((_h = d.ementa) === null || _h === void 0 ? void 0 : _h.data) || '')) ? String(d.ementa.data) : d.data_documento || null,
+                tamanho: Number((_j = d.arquivo) === null || _j === void 0 ? void 0 : _j.tamanho) || 0, sem_texto: !!d.sem_texto, ia: ((_k = d.ia) === null || _k === void 0 ? void 0 : _k.situacao) || null,
             });
         }
         cursor = pg.size === 500 ? pg.docs.at(-1).id : null;
@@ -585,8 +592,8 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
         const p = primeiro.get(chaves.get(it.doc_id));
         it.duplicado_de = p && p.rel !== it.de ? p.rel : null;
     }
-    const prontos = itens.filter((x) => x.situacao === 'pronto');
-    (0, labPastas_1.semRepetir)(prontos.map((x) => x.para)).forEach((p, i) => { prontos[i].para = p; });
+    const prontos = itens.filter((x) => x.situacao === 'pronto' || x.para_regra);
+    (0, labPastas_1.semRepetir)(prontos.map((x) => x.para || x.para_regra)).forEach((p, i) => { prontos[i][prontos[i].para ? 'para' : 'para_regra'] = p; });
     itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
     const conta = (s) => itens.filter((x) => x.situacao === s).length;
     return {

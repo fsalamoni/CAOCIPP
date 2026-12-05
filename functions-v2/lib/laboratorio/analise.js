@@ -18,6 +18,7 @@ const labAcervo_1 = require("../shared/labAcervo");
 const labAnalise_1 = require("../shared/labAnalise");
 const arquivos_1 = require("../secretaria/arquivos");
 const acervoDados_1 = require("./acervoDados");
+const labRegras_1 = require("../shared/labRegras");
 const ia_1 = require("./ia");
 const motor_1 = require("./motor");
 const labAnalise_2 = require("../shared/labAnalise");
@@ -146,7 +147,7 @@ async function comReserva(lista, chamar) {
 const daConta = (e) => e instanceof ia_1.ErroIA && [401, 402, 403].includes(Number(e.status));
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     const d = await pegar(db, id);
     if (!d)
         return false;
@@ -223,9 +224,12 @@ async function processarDoc(db, id) {
             campos.campos = d.campos;
             if (!d.data_documento && d.campos.data)
                 campos.data_documento = d.campos.data;
+            // 6.76: sem classificação da IA ou de pessoa, vale a das regras do órgão (o analista, se houver, troca abaixo).
+            if ((0, labRegras_1.livreParaRegra)(d.classificacao))
+                Object.assign(campos, await (0, acervoDados_1.classificacaoPorRegra)(db, orgId, { nome: `${d.titulo || ''} ${arq.nome || ''}`, pasta: String(((_d = d.pasta) === null || _d === void 0 ? void 0 : _d.rel) || '').split('/').slice(0, -1).join('/'), texto: plano, tipo_documento: d.campos.tipo_documento }));
         }
         // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
-        let classificacao = d.classificacao || null;
+        let classificacao = campos.classificacao || d.classificacao || null;
         let ementa = d.ementa || null;
         let emLote = false;
         if (soVetores) { /* só os vetores */ }
@@ -297,14 +301,14 @@ async function processarDoc(db, id) {
         // 6.64: o mesmo vale para o provedor que recusa a chave ou diz que a conta está sem crédito.
         if ((e instanceof motor_1.Recusa && !(e instanceof motor_1.RecusaResidencia)) || daConta(e)) {
             await ref.update({ 'ia.situacao': 'na_fila', 'ia.desde': firestore_1.FieldValue.delete(), 'ia.tentativas': Math.max(0, d.ia.tentativas - 1), 'ia.motivo': msg, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp() });
-            await pausarTarefa(db, (_d = d.ia) === null || _d === void 0 ? void 0 : _d.tarefa_id, msg);
-            return { fim: 'pausa', orgId, msg, tarefa: (_e = d.ia) === null || _e === void 0 ? void 0 : _e.tarefa_id };
+            await pausarTarefa(db, (_e = d.ia) === null || _e === void 0 ? void 0 : _e.tarefa_id, msg);
+            return { fim: 'pausa', orgId, msg, tarefa: (_f = d.ia) === null || _f === void 0 ? void 0 : _f.tarefa_id };
         }
         const temporario = e instanceof ia_1.ErroIA && e.temporario && d.ia.tentativas < MAX_TENTATIVAS;
         if (!(e instanceof motor_1.Recusa) && !(e instanceof ia_1.ErroIA))
             console.error('laboratorio: análise do acervo falhou', id, e);
         await fim(temporario ? 'na_fila' : 'erro', Object.assign(Object.assign({}, (temporario ? {} : { 'ia.so_vetores': firestore_1.FieldValue.delete() })), { 'ia.erro': msg, 'ia.custo_brl': custo }));
-        return { fim: temporario ? 'fila' : 'erro', orgId, msg, tarefa: (_f = d.ia) === null || _f === void 0 ? void 0 : _f.tarefa_id };
+        return { fim: temporario ? 'fila' : 'erro', orgId, msg, tarefa: (_g = d.ia) === null || _g === void 0 ? void 0 : _g.tarefa_id };
     }
     return { fim: 'ok', orgId };
 }

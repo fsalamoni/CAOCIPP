@@ -20,7 +20,8 @@ import { fontesVisiveis } from './fontes';
 import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, LIMIAR_TESE_PARECIDA, margemVetores, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
-import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, termosDoDoc, textoGuardado } from './acervoDados';
+import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, esquecerRegras, termosDoDoc, textoGuardado } from './acervoDados';
+import { AMOSTRA_REGRAS, ONDE, SISTEMA_REGRAS, classificarPorRegras, lerRegras, livreParaRegra, pedidoRegras, regrasLimpas } from '../shared/labRegras';
 import * as IA from './analise';
 import { VERSAO_CAMPOS, extrairCampos } from '../shared/labCampos';
 import { CAMPOS_TAXONOMIA, InvalidoAnalise, SITUACOES_IA, configIALimpa, estimarBrl, pdfSemTexto, revisaoLimpa, taxonomiaLimpa, textoDaAnalise } from '../shared/labAnalise';
@@ -369,6 +370,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             return {
                 config: cfg,
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
+                ...(eu.curador || eu.configurar ? { regras: ia.regras, regras_onde: ONDE } : {}),
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
                 vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca },
                 ...(eu.configurar ? { modelos: await modelosParaEscolha(db, orgId) } : {}),
@@ -437,6 +439,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 await apagarTrechosDoDoc(db, id);
                 await docs.doc(id).update({
                     vetores: FieldValue.delete(),
+                    ...(livreParaRegra(d.classificacao) ? await classificacaoPorRegra(db, orgId, { nome: `${d.titulo} ${nomeArquivo}`, texto: g.plano, tipo_documento: g.campos.tipo_documento }) : {}),
                     campos: g.campos, arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length,
                     termos: termosDoDoc({ ...d, nome: nomeArquivo }, `${g.plano} ${textoDaAnalise(d.classificacao, d.ementa)}`), atualizado_em: FieldValue.serverTimestamp(),
                 });
@@ -488,6 +491,8 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 await docs.doc(id).set({
                     // 6.75: sem data informada, vale a que a regra achou no texto.
                     organization_id: orgId, titulo, ...meta, data_documento: meta.data_documento || g.campos.data || null, campos: g.campos,
+                    // 6.76: classificação pelas regras do órgão e pelo tipo do cabeçalho, sem IA.
+                    ...(await classificacaoPorRegra(db, orgId, { nome: `${titulo} ${a.nome}`, texto: g.plano, tipo_documento: g.campos.tipo_documento })),
                     arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1,
                     sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length, termos: termosDoDoc({ titulo, ...meta, nome: a.nome }, g.plano),
                     enviado_por: eu.nome, enviado_por_uid: uid, criado_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp(), excluido: false,
@@ -744,6 +749,79 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             }
             const acabou = snap.docs.length < 300 && ultimo === (snap.docs.at(-1)?.id || null);
             return { feitos, proximo: acabou ? null : ultimo };
+        }
+
+        // 6.76: regras de classificação ("a IA escreve a regra, o script executa").
+        if (p.action === 'regras_salvar') {
+            if (!eu.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera as regras de classificação.');
+            const { taxonomia } = await lerIAdoAcervo(db, orgId);
+            const regras = regrasLimpas(p.regras, taxonomia);
+            await db.collection('labConfig').doc(orgId).set({ regras_classificacao: regras }, { merge: true });
+            esquecerRegras(orgId);
+            await auditar('LABORATORIO_ACERVO_REGRAS', { regras: regras.length, da_ia: regras.filter((r) => r.origem === 'ia').length });
+            return { regras };
+        }
+
+        // Uma chamada de IA olha uma amostra e propõe regras; nada é salvo aqui: a pessoa revisa e salva.
+        if (p.action === 'regras_sugerir') {
+            if (!eu.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" pede regras à IA.');
+            const { ia, taxonomia, regras } = await lerIAdoAcervo(db, orgId);
+            if (!ia.analise) throw new InvalidoAcervo('Escolha o analista em Painel Administrativo › Laboratório › IA do acervo: é ele quem propõe as regras.');
+            // Documento restrito ou marcado para não ir à IA fica fora da amostra.
+            const snap = await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('titulo', 'arquivo.nome', 'pasta.rel', 'inicio', 'classificacao', 'sem_ia', 'acesso.modo').limit(600).get();
+            const todos = snap.docs.map((s) => s.data()).filter((d) => !d.sem_ia && d.acesso?.modo !== 'restrito' && String(d.inicio || '').trim());
+            const comGabarito = todos.filter((d) => d.classificacao && !d.classificacao.por_regra);
+            const sem = todos.filter((d) => !d.classificacao || d.classificacao.por_regra);
+            const metade = Math.floor(AMOSTRA_REGRAS / 2);
+            const amostra = [...comGabarito.slice(0, Math.max(metade, AMOSTRA_REGRAS - sem.length)), ...sem.slice(0, Math.max(metade, AMOSTRA_REGRAS - comGabarito.length))].slice(0, AMOSTRA_REGRAS);
+            if (amostra.length < 3) throw new InvalidoAcervo('O acervo precisa de ao menos 3 documentos com texto (fora os restritos e os marcados para não ir à IA) para a IA propor regras.');
+            const r = await executarIA(db, {
+                orgId, uid, nome: eu.nome, finalidade: 'acervo_regras', ...ia.analise, json: true, sistema: SISTEMA_REGRAS, max_tokens: 3000,
+                mensagens: [{ role: 'user', content: pedidoRegras({ taxonomia, existentes: regras, amostra: amostra.map((d) => ({ nome: `${d.titulo || ''} (${d.arquivo?.nome || ''})`, pasta: String(d.pasta?.rel || '').split('/').slice(0, -1).join('/'), inicio: String(d.inicio || ''), classificacao: d.classificacao?.por_regra ? null : d.classificacao })) }) }],
+            });
+            return { propostas: lerRegras(r.texto, taxonomia, regras), amostra: amostra.length, custo_brl: r.custo_brl, modelo: ia.analise.modelo };
+        }
+
+        // O script: aplica as regras a todos os documentos sem classificação da IA nem de pessoa. `simular` só conta.
+        // `regras` no pedido (quem configura) testa a lista da tela antes de salvar. Em partes, como `campos_regra`.
+        if (p.action === 'regras_aplicar') {
+            if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo aplica as regras de classificação.');
+            const cfgR = await lerIAdoAcervo(db, orgId);
+            const simular = p.simular === true;
+            const regras = simular && Array.isArray(p.regras) && eu.configurar ? regrasLimpas(p.regras, cfgR.taxonomia) : cfgR.regras;
+            let q = docs.where('organization_id', '==', orgId).orderBy(FieldPath.documentId()).select('titulo', 'arquivo.nome', 'pasta.rel', 'inicio', 'classificacao', 'campos.tipo_documento', 'excluido');
+            if (p.depois) q = q.startAfter(String(p.depois));
+            const snap = await q.limit(simular ? 2000 : 400).get();
+            let lote = db.batch();
+            let noLote = 0;
+            const r = { vistos: 0, livres: 0, classificados: 0, sem_regra: 0, exemplos: [] as Array<{ titulo: string; tipo: string | null; area: string | null; assunto: string | null; regras: string[] }> };
+            for (const s of snap.docs) {
+                const d = s.data();
+                if (d.excluido) continue;
+                r.vistos++;
+                if (!livreParaRegra(d.classificacao)) continue;
+                r.livres++;
+                const c = classificarPorRegras(regras, { nome: `${d.titulo || ''} ${d.arquivo?.nome || ''}`, pasta: String(d.pasta?.rel || '').split('/').slice(0, -1).join('/'), texto: String(d.inicio || ''), tipo_documento: d.campos?.tipo_documento }, cfgR.taxonomia);
+                if (!c) {
+                    r.sem_regra++;
+                    // Regra apagada: a classificação que ela tinha dado sai.
+                    if (!simular && d.classificacao) { lote.update(s.ref, { classificacao: FieldValue.delete() }); noLote++; }
+                } else {
+                    r.classificados++;
+                    if (r.exemplos.length < 8) r.exemplos.push({ titulo: String(d.titulo || ''), tipo: c.classificacao.tipo, area: c.classificacao.area, assunto: c.classificacao.assunto, regras: c.regras });
+                    const igual = d.classificacao && (['tipo', 'area', 'assunto', 'natureza'] as const).every((k) => d.classificacao[k] === c.classificacao[k]);
+                    if (!simular && !igual) {
+                        lote.update(s.ref, { classificacao: { ...c.classificacao, por_regra: true, regra: c.regras, em: new Date() }, termos: FieldValue.arrayUnion(...termosDoDoc({}, textoDaAnalise(c.classificacao, null))) });
+                        noLote++;
+                    }
+                }
+                if (noLote >= 400) { await lote.commit(); lote = db.batch(); noLote = 0; }
+            }
+            if (noLote) await lote.commit();
+            const cheio = snap.docs.length === (simular ? 2000 : 400);
+            // Auditado uma vez, na última parte (a contagem é a dessa parte).
+            if (!simular && !cheio) await auditar('LABORATORIO_ACERVO_REGRAS_APLICADAS', { classificados_ultima_parte: r.classificados, regras: regras.length });
+            return { ...r, proximo: cheio ? snap.docs.at(-1)!.id : null };
         }
 
         if (p.action === 'estimar' || p.action === 'enfileirar') {

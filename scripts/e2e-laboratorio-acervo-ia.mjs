@@ -115,7 +115,7 @@ assert.deepEqual([d.campos.tipo_documento, d.campos.numero], ['Ofício', '45/202
     const texto = 'RECOMENDAÇÃO Nº 7/2025\nPorto Alegre, 3 de fevereiro de 2025.\n\nNo processo 0000001-83.2024.8.21.0001 (e no inválido 1234567-00.2024.8.21.0001), a empresa de CNPJ 11.222.333/0001-81 recebeu R$ 1.234,56, em desacordo com a Lei nº 14.133/2021. CPF 529.982.247-25.\n\nDocumento assinado digitalmente por Fulano.';
     r = await ac('enviar', { base64: b64(texto), mime: 'text/plain', nome_arquivo: 'rec.txt', sem_ia: true });
     const idRec = r.criados[0].id;
-    let c = (await ac('abrir', { id: idRec }));
+    let c = await ac('abrir', { id: idRec });
     assert.deepEqual([c.campos.tipo_documento, c.campos.numero, c.campos.data, c.data_documento], ['Recomendação', '7/2025', '2025-02-03', '2025-02-03']);
     assert.deepEqual([c.campos.processos, c.campos.cnpjs, c.campos.valores, c.campos.normas, c.campos.cpfs], [['0000001-83.2024.8.21.0001'], ['11.222.333/0001-81'], ['R$ 1.234,56'], ['Lei nº 14.133/2021'], 1]);
     assert.ok(!JSON.stringify((await db.doc(`labDocs/${idRec}`).get()).data().campos).includes('529'), 'CPF não é guardado nos campos');
@@ -134,6 +134,42 @@ assert.deepEqual([d.campos.tipo_documento, d.campos.numero], ['Ofício', '45/202
     c = await ac('abrir', { id: idRec });
     assert.equal(c.campos.numero, '7/2025', 'abrir preenche o documento antigo');
     await ac('excluir', { id: idRec });
+
+    // 3c) 6.76: "a IA escreve a regra, o script executa". Uma chamada propõe regras a partir da amostra; nada é
+    // gravado até salvar; aplicar classifica sem IA só o que não tem classificação da IA nem de pessoa.
+    await recusa(ac('regras_salvar', { regras: [{ contem: ['transporte'], tipo: 'Inexistente' }] }), /taxonomia/);
+    r = await ac('enviar', { base64: b64('Anotações sobre o transporte escolar rural e as rotas.'), mime: 'text/plain', nome_arquivo: 'anotacoes.txt', sem_ia: true });
+    const idNota = r.criados[0].id;
+    assert.ok(!(await ac('abrir', { id: idNota })).analise.classificacao, 'sem cabeçalho e sem regra, fica sem classificação');
+    r = await ac('enviar', { base64: b64('Comunicado interno sobre as férias coletivas.'), mime: 'text/plain', nome_arquivo: 'interno.txt' });
+    const idInterno = r.criados[0].id;
+    assert.equal((await ac('processar_fila')).restantes, 0);
+    const usoRegras = async () => (await db.collection('labUso').where('finalidade', '==', 'acervo_regras').get()).size;
+    const s = await ac('regras_sugerir', {});
+    assert.deepEqual(s.propostas.map((x) => [x.assunto, x.area, x.tipo, x.origem]), [['Transporte escolar', 'Educação', null, 'ia']], 'a regra com valor fora da taxonomia é descartada');
+    assert.ok(s.amostra >= 3 && s.custo_brl > 0);
+    assert.equal(await usoRegras(), 1, 'uma chamada de IA para o lote todo');
+    const sim = await ac('regras_aplicar', { simular: true, regras: s.propostas });
+    assert.ok(sim.classificados >= 1 && sim.exemplos.some((x) => x.assunto === 'Transporte escolar'));
+    assert.ok(!(await ac('abrir', { id: idNota })).analise.classificacao, 'testar não grava');
+    await como('envia@teste.dev');
+    await recusa(ac('regras_salvar', { regras: s.propostas }), /Configurar/);
+    await recusa(ac('regras_sugerir', {}), /Configurar/);
+    await recusa(ac('regras_aplicar', {}), /cura o acervo/);
+    await como('admin@teste.dev');
+    await ac('regras_salvar', { regras: s.propostas });
+    assert.equal((await ac('estado')).regras.length, 1);
+    const ap = await ac('regras_aplicar', {});
+    assert.ok(ap.classificados >= 1 && ap.proximo === null);
+    c = await ac('abrir', { id: idNota });
+    assert.deepEqual([c.analise.classificacao.assunto, c.analise.classificacao.area, c.analise.classificacao.por_regra, c.analise.classificacao.regra], ['Transporte escolar', 'Educação', true, ['Transporte escolar']]);
+    const img = (await ac('abrir', { id: idImagem })).analise.classificacao;
+    assert.ok(img.modelo && !img.por_regra, 'a classificação da IA não é trocada pela regra');
+    r = await ac('enviar', { base64: b64('RECOMENDAÇÃO Nº 9/2025\n\nRotas do transporte escolar.'), mime: 'text/plain', nome_arquivo: 'rotas.txt', sem_ia: true });
+    c = await ac('abrir', { id: r.criados[0].id });
+    assert.deepEqual([c.analise.classificacao.tipo, c.analise.classificacao.assunto, c.analise.classificacao.regra], ['Recomendação', 'Transporte escolar', ['Transporte escolar', 'Tipo do cabeçalho']], 'documento novo entra classificado, sem IA');
+    assert.equal(await usoRegras(), 1, 'aplicar e classificar na entrada não chamam a IA');
+    for (const id of [idNota, idInterno, r.criados[0].id]) await ac('excluir', { id });
     await como('envia@teste.dev');
 }
 
@@ -256,6 +292,16 @@ try {
     assert.equal(await page.locator('#ia-analise').getAttribute('data-valor'), 'openai::gpt-4o');
     assert.match(await page.locator('#tax-tipos').inputValue(), /Ofício\nParecer/);
     await foto(page, 'config');
+    // 6.76: a regra salva aparece na configuração; "Testar sem gravar" mostra quantos seriam classificados.
+    const regrasTela = page.locator('[data-regras-acervo]');
+    await regrasTela.scrollIntoViewIfNeeded();
+    assert.equal(await regrasTela.locator('[data-regra]').count(), 1);
+    assert.match(await regrasTela.locator('[data-regra]').innerText(), /Proposta pela IA/);
+    await regrasTela.locator('[data-testar-regras]').click();
+    await regrasTela.locator('[data-teste-regras]').waitFor();
+    assert.match(await regrasTela.locator('[data-teste-regras]').innerText(), /seriam classificados por regra/);
+    assert.equal(await regrasTela.locator('[data-salvar-regras]').isDisabled(), true, 'sem mudança, não há o que salvar');
+    await regrasTela.screenshot({ path: `${SHOTS}/laboratorio-acervo-ia-regras.png` });
 
     // 13) Quem só lê, no escuro: vê a análise, sem botão de lote nem de revisar.
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
