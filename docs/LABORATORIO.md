@@ -121,7 +121,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Memória e retenção*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15); por quanto tempo as conversas ficam guardadas (seção 6.18).
   - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
-  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar), cofre de credenciais e o Conector de PC (liga/desliga e computadores pareados; seção 6.17).
+  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar; pedido ao assistente ou relatório agendado sem IA, seção 6.78), cofre de credenciais e o Conector de PC (liga/desliga e computadores pareados; seção 6.17).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -2722,6 +2722,41 @@ OCR depende do leitor e da digitalização; manuscrito e foto torta saem ruins. 
 exemplo, só o timbre) são tratadas como cabeçalho repetido e somem do texto. Sem coleção nova.
 
 Testes: `functions-v2/test/labEmail.test.js`, `test/labPastas.test.js`; e2e `scripts/e2e-laboratorio-ocr.mjs`.
+
+### 6.78 Relatório agendado: a ação automática entrega o relatório sem IA
+
+- **O que é:** uma ação automática (6.17) pode rodar um **relatório do órgão** (6.72) no lugar do pedido ao
+  assistente. Não há chamada a modelo: não custa nada, não conta na cota de perguntas e funciona mesmo sem provedor
+  de IA configurado.
+- **Onde:** *Painel Administrativo › Laboratório › Automação › Nova ação automática*, em "O que roda" escolha
+  "Relatório do órgão". Campos: sobre (os 8 temas do 6.72), período (tudo, último dia, 7, 30, 90 dias, 12 meses),
+  filtros opcionais (situação, responsável, palavras), agrupar por uma coluna e a entrega (notificação, e-mail ou os
+  dois). Roda por agenda ou pelo botão; por evento não. Pedido, perfil, script, modo e tetos de custo não se aplicam.
+- **Dados:** campo `relatorio` em `labAutomacoes` (`{ spec, periodo_dias, entrega }`, limpo por `relatorioLimpo` em
+  `shared/labAutomacoes.ts`). O período é contado em cada rodada (`specDaRodada`: hoje menos N dias vira o "desde",
+  sobre a data do tema). Sem coleção nova.
+- **Entrega** (`entregarRelatorio` em `laboratorio/automacoes.ts`): o relatório é montado com o **acesso da pessoa
+  responsável** (a mesma regra do 6.72: módulo desligado, sigilo, desempenho de todos só para quem tem a atribuição)
+  e vira uma conversa dela no Assistente, já concluída, "Relatório agendado: nome", com o resumo (total,
+  agrupamentos e amostra) e o cartão "Relatório" (Excel, CSV, Word, PDF). O arquivo é refeito quando ela baixa, com
+  os dados e o acesso daquele momento.
+  - **Notificação:** aviso no sino da responsável, que abre a conversa.
+  - **E-mail:** só para o e-mail da conta da responsável, com o total, os três primeiros agrupamentos e o link da
+    conversa. **Nenhuma linha de registro vai por e-mail.** Se o envio falhar (sem provedor de e-mail configurado na
+    plataforma, sem endereço), a execução registra `email: nao_enviado` e, na entrega só por e-mail, o aviso vai ao sino.
+- **Quem pode:** criar e editar, quem tem "Configurar o Laboratório". Rodar agora e simular, quem configura, a
+  responsável e quem foi autorizado a disparar; quem dispara sem ser a responsável recebe só o total de linhas, sem
+  agrupamentos nem a conversa. A responsável precisa da atribuição "Usar o assistente". A simulação gera a conversa
+  e não avisa ninguém.
+- **Travas que continuam valendo:** parada de emergência do órgão e da plataforma, ação pausada ou desligada, 3
+  falhas seguidas pausam. Tema que a responsável não alcança falha com o motivo no histórico.
+- **Limites:** o relatório é entregue só à pessoa responsável (para outra pessoa receber, crie outra ação com ela
+  como responsável). Não há anexo no e-mail. O envio de e-mail não foi testado com o provedor real (o emulador não
+  tem provedor: o teste confere o caminho "não enviado"). Fuso fixo de Brasília, a rotina passa a cada 5 minutos.
+  Cada rodada cria uma conversa nova (não há limpeza automática das antigas). Os limites de leitura são os do 6.72
+  (3.000 registros por módulo; 1.000 processos mais recentes).
+
+Testes: `functions-v2/test/labAutomacoes.test.js`; e2e `scripts/e2e-laboratorio-relatorio-agendado.mjs`.
 
 ## 7. Piloto
 

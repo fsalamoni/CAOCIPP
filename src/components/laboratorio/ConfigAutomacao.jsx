@@ -89,6 +89,14 @@ function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
     const g = a.gatilho;
     const mudarG = (patch) => setA({ ...a, gatilho: { ...g, ...patch } });
     const mudarL = (k, v) => setA({ ...a, limites: { ...a.limites, [k]: v } });
+    // 6.78: relatório agendado (sem IA) no lugar do pedido ao assistente.
+    const rel = a.relatorio;
+    const mudarR = (patch) => setA({ ...a, relatorio: { ...rel, ...patch } });
+    const mudarS = (patch) => mudarR({ spec: { ...rel.spec, ...patch } });
+    const comRelatorio = (sim) => setA({
+        ...a, relatorio: sim ? { spec: { sobre: 'consultas', texto: '', situacao: '', responsavel: '', agrupar: '' }, periodo_dias: 0, entrega: 'notificacao' } : null,
+        gatilho: sim && g.tipo === 'evento' ? { ...g, tipo: 'agenda' } : g,
+    });
     const salvar = async () => {
         const r = await chamar('salvar', 'auto_salvar', { automacao: { ...a, limites: Object.fromEntries(Object.entries(a.limites).map(([k, v]) => [k, Number(v)])) } }, 'Ação automática salva.');
         if (r) { setA({ ...a, id: r.automacao.id }); salvo(); }
@@ -113,7 +121,7 @@ function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
             <fieldset className="space-y-2">
                 <legend className="text-sm font-semibold text-slate-900 dark:text-white">Quando roda</legend>
                 <select aria-label="Gatilho" className={`${SEL} max-w-md`} value={g.tipo} onChange={(e) => mudarG({ tipo: e.target.value })}>
-                    {meta.gatilhos.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+                    {meta.gatilhos.filter((x) => !rel || x.id !== 'evento').map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
                 </select>
                 {g.tipo === 'agenda' && (
                     <div className="flex flex-wrap items-center gap-3">
@@ -136,6 +144,57 @@ function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
                 )}
             </fieldset>
 
+            <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold text-slate-900 dark:text-white">O que roda</legend>
+                <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
+                    <input type="radio" name="auto-oque" className="mt-1" checked={!rel} onChange={() => comRelatorio(false)} /> Pedido ao assistente (usa IA e pode propor ações)
+                </label>
+                <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-100">
+                    <input type="radio" name="auto-oque" className="mt-1" checked={!!rel} onChange={() => comRelatorio(true)} /> Relatório do órgão (sem IA e sem custo: totais, agrupamentos e planilha para baixar)
+                </label>
+            </fieldset>
+
+            {rel && (
+                <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" data-auto-relatorio>
+                    <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-white">Relatório</legend>
+                    <div className="grid gap-3 md:grid-cols-3">
+                        <label htmlFor="rel-sobre" className="text-sm font-medium text-slate-900 dark:text-white">Sobre
+                            <select id="rel-sobre" className={`${SEL} mt-1`} value={rel.spec.sobre} onChange={(e) => mudarS({ sobre: e.target.value })}>
+                                {meta.temas.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                            </select>
+                        </label>
+                        <label htmlFor="rel-periodo" className="text-sm font-medium text-slate-900 dark:text-white">Período
+                            <select id="rel-periodo" className={`${SEL} mt-1`} value={rel.periodo_dias} onChange={(e) => mudarR({ periodo_dias: Number(e.target.value) })}>
+                                <option value={0}>Tudo</option><option value={1}>Último dia</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option><option value={365}>Últimos 12 meses</option>
+                                {![0, 1, 7, 30, 90, 365].includes(rel.periodo_dias) && <option value={rel.periodo_dias}>Últimos {rel.periodo_dias} dias</option>}
+                            </select>
+                        </label>
+                        <label htmlFor="rel-entrega" className="text-sm font-medium text-slate-900 dark:text-white">Entrega
+                            <select id="rel-entrega" className={`${SEL} mt-1`} value={rel.entrega} onChange={(e) => mudarR({ entrega: e.target.value })}>
+                                {meta.entregas.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                            </select>
+                        </label>
+                        <label htmlFor="rel-situacao" className="text-sm text-slate-800 dark:text-slate-100">Só a situação (opcional)
+                            <Input id="rel-situacao" className="mt-1" value={rel.spec.situacao} onChange={(e) => mudarS({ situacao: e.target.value })} />
+                        </label>
+                        <label htmlFor="rel-resp" className="text-sm text-slate-800 dark:text-slate-100">Só o responsável (opcional)
+                            <Input id="rel-resp" className="mt-1" value={rel.spec.responsavel} onChange={(e) => mudarS({ responsavel: e.target.value })} />
+                        </label>
+                        <label htmlFor="rel-texto" className="text-sm text-slate-800 dark:text-slate-100">Só com as palavras (opcional)
+                            <Input id="rel-texto" className="mt-1" value={rel.spec.texto} onChange={(e) => mudarS({ texto: e.target.value })} />
+                        </label>
+                        <label htmlFor="rel-agrupar" className="text-sm text-slate-800 dark:text-slate-100">Agrupar também por (nome de uma coluna, opcional)
+                            <Input id="rel-agrupar" className="mt-1" placeholder="Ex.: Tipo" value={rel.spec.agrupar} onChange={(e) => mudarS({ agrupar: e.target.value })} />
+                        </label>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                        O relatório é montado com o acesso da pessoa responsável e entregue só a ela, numa conversa do Assistente com os botões Excel, CSV, Word e PDF.
+                        O período conta sobre a data do tema (entrada, autuação). O e-mail leva o total e os agrupamentos, nunca os registros.
+                    </p>
+                </fieldset>
+            )}
+
+            {!rel && (<>
             <label htmlFor="auto-pedido" className="block text-sm font-medium text-slate-900 dark:text-white">O que o assistente deve fazer
                 <Textarea id="auto-pedido" rows={4} className="mt-1" placeholder="Ex.: Para cada processo novo, marque urgência se o assunto envolver prazo judicial e explique o motivo." value={a.pedido} onChange={(e) => setA({ ...a, pedido: e.target.value })} />
             </label>
@@ -176,9 +235,10 @@ function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
                     </>
                 )}
             </fieldset>
+            </>)}
 
             <div className="grid gap-3 md:grid-cols-2">
-                <label htmlFor="auto-resp" className="text-sm font-medium text-slate-900 dark:text-white">Pessoa responsável (age em nome dela, com o acesso e as ações dela)
+                <label htmlFor="auto-resp" className="text-sm font-medium text-slate-900 dark:text-white">{rel ? 'Pessoa responsável (recebe o relatório, com o acesso dela)' : 'Pessoa responsável (age em nome dela, com o acesso e as ações dela)'}
                     <select id="auto-resp" className={`${SEL} mt-1`} value={a.responsavel} onChange={(e) => setA({ ...a, responsavel: e.target.value })}>
                         <option value="">Escolha…</option>
                         {meta.pessoas.map((p) => <option key={p.uid} value={p.uid}>{p.nome}</option>)}
@@ -197,7 +257,7 @@ function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
                 </fieldset>
             </div>
 
-            <fieldset className="grid gap-3 md:grid-cols-3">
+            <fieldset className={rel ? 'hidden' : 'grid gap-3 md:grid-cols-3'}>
                 <legend className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Limites (passou, pausa e avisa)</legend>
                 <label htmlFor="auto-teto" className="text-sm text-slate-800 dark:text-slate-100">Teto por execução (R$)<Input id="auto-teto" type="number" min="0.05" step="0.05" className="mt-1" value={a.limites.teto_execucao_brl} onChange={(e) => mudarL('teto_execucao_brl', e.target.value)} /></label>
                 <label htmlFor="auto-mes" className="text-sm text-slate-800 dark:text-slate-100">Teto do mês (R$)<Input id="auto-mes" type="number" min="0.1" step="1" className="mt-1" value={a.limites.teto_mes_brl} onChange={(e) => mudarL('teto_mes_brl', e.target.value)} /></label>
@@ -241,7 +301,9 @@ function Automacoes({ orgId, estado }) {
                                 <SituacaoAuto a={a} />
                             </div>
                             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                                {descreverGatilho(a.gatilho)} · {m.modos.find((x) => x.id === a.modo)?.nome.split(' (')[0]} · responsável: {a.responsavel_nome || '—'} · mês: {brl(a.gasto_mes)} de {brl(a.limites.teto_mes_brl)}{a.ultima ? ` · última: ${dataHora(a.ultima.em)}` : ''}
+                                {descreverGatilho(a.gatilho)} · {a.relatorio
+                                    ? `Relatório sem IA: ${m.temas.find((x) => x.id === a.relatorio.spec.sobre)?.nome || a.relatorio.spec.sobre} · ${m.entregas.find((x) => x.id === a.relatorio.entrega)?.nome || ''} · para: ${a.responsavel_nome || '—'}`
+                                    : `${m.modos.find((x) => x.id === a.modo)?.nome.split(' (')[0]} · responsável: ${a.responsavel_nome || '—'} · mês: ${brl(a.gasto_mes)} de ${brl(a.limites.teto_mes_brl)}`}{a.ultima ? ` · última: ${dataHora(a.ultima.em)}` : ''}
                             </p>
                             <div className="mt-2 flex flex-wrap gap-2">
                                 <BotoesExecutar orgId={orgId} a={a} ocupado={ocupado} chamar={chamar} depois={recarregar} />

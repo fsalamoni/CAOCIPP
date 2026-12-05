@@ -139,7 +139,7 @@ function MinhasAutomacoes({ orgId }) {
                         {a.sou_responsavel && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">Você é a responsável</span>}
                     </div>
                     {a.finalidade && <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{a.finalidade}</p>}
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{descreverGatilho(a.gatilho)} · gasto no mês {brl(a.gasto_mes)} de {brl(a.limites.teto_mes_brl)}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{descreverGatilho(a.gatilho)} · {a.relatorio ? 'relatório sem IA, entregue à pessoa responsável' : `gasto no mês ${brl(a.gasto_mes)} de ${brl(a.limites.teto_mes_brl)}`}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                         <BotoesExecutar orgId={orgId} a={a} ocupado={ocupado} chamar={chamar} depois={() => q.refetch()} />
                         <Button size="sm" variant="ghost" className="gap-1.5" aria-expanded={aberta === a.id} onClick={() => setAberta(aberta === a.id ? '' : a.id)}>

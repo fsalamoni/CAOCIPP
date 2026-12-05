@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Relatório agendado no Laboratório
+- A ação automática pode rodar um relatório do órgão no lugar do pedido ao assistente: sem IA e sem custo, por agenda ou pelo botão.
+- Entrega à pessoa responsável por notificação, e-mail ou os dois; a planilha fica na conversa "Relatório agendado" e o e-mail leva só os totais.
+- Detalhe em `docs/LABORATORIO.md`, seção 6.78.
+
 ### 05/12/2026 — Modelos em bloco e modelo a partir de documentos prontos
 - Em Modelos, "Importar vários" recebe até 20 arquivos: um modelo por arquivo, ou um modelo só do que de 2 a 10 documentos parecidos têm em comum (o que muda vira campo). Sem IA.
 - O modelo comparado é revisado no editor antes de salvar; os campos recebem nome na tela.

@@ -6,6 +6,7 @@
 
 import { createHmac } from 'crypto';
 import { dominioPermitido } from './labConectores';
+import { Spec, specLimpa } from './labRelatorios';
 
 export class InvalidoAutomacao extends Error {}
 
@@ -34,7 +35,26 @@ export const NOME_MODO_AUTO: Record<ModoAuto, string> = {
     propor: 'Só propor (a pessoa responsável aprova)', reversiveis: 'Executar as reversíveis e propor o resto', tudo: 'Executar tudo (irreversíveis só com justificativa e a chave da plataforma)',
 };
 
+/** Relatório agendado (6.78): em vez do pedido ao assistente, a ação monta um relatório do 6.72, sem IA, e entrega. */
+export const ENTREGAS = ['notificacao', 'email', 'ambos'] as const;
+export type Entrega = typeof ENTREGAS[number];
+export const NOME_ENTREGA: Record<Entrega, string> = { notificacao: 'Notificação no SIGO', email: 'E-mail', ambos: 'Notificação e e-mail' };
+export interface RelatorioAuto { spec: Spec; periodo_dias: number; entrega: Entrega }
+
+/** Relatório limpo da ação (sem datas fixas: o período é "os últimos N dias", contado em cada rodada; 0 = tudo). */
+export function relatorioLimpo(v: any): RelatorioAuto | null {
+    const spec = specLimpa({ ...(v?.spec || {}), desde: '', ate: '' });
+    if (!spec) return null;
+    return { spec, periodo_dias: Math.round(num(v?.periodo_dias, 0, 3650, 0)), entrega: (ENTREGAS as readonly string[]).includes(v?.entrega) ? v.entrega : 'notificacao' };
+}
+/** O pedido de relatório desta rodada: `hoje` (AAAA-MM-DD, Brasília) menos o período vira o "desde". */
+export function specDaRodada(r: RelatorioAuto, hoje: string): Spec {
+    if (!r.periodo_dias) return r.spec;
+    return { ...r.spec, desde: new Date(Date.parse(`${hoje}T00:00:00Z`) - r.periodo_dias * 86_400_000).toISOString().slice(0, 10) };
+}
+
 export interface Automacao {
+    relatorio: RelatorioAuto | null;
     id: string; nome: string; finalidade: string; ativa: boolean;
     gatilho: { tipo: Gatilho; dias: number[]; hora: string; evento: Evento };
     pedido: string; perfil: string; esforco: string; modo: ModoAuto; justificativa: string;
@@ -51,8 +71,11 @@ const num = (v: unknown, min: number, max: number, padrao: number) => { const n 
 export function automacaoLimpa(v: any, idNovo: string): Automacao {
     const nome = linha(v?.nome, 80);
     if (!nome) throw new InvalidoAutomacao('Dê um nome à ação automática.');
+    const relatorio = v?.relatorio ? relatorioLimpo(v.relatorio) : null;
+    if (v?.relatorio && !relatorio) throw new InvalidoAutomacao('Escolha sobre o que é o relatório.');
+    if (relatorio && v?.gatilho?.tipo === 'evento') throw new InvalidoAutomacao('Relatório roda por agenda ou pelo botão, não por evento.');
     const pedido = txt(v?.pedido, LIMITES.pedido);
-    if (!pedido) throw new InvalidoAutomacao('Escreva o que o assistente deve fazer (o pedido).');
+    if (!pedido && !relatorio) throw new InvalidoAutomacao('Escreva o que o assistente deve fazer (o pedido).');
     const responsavel = idOk(v?.responsavel);
     if (!responsavel) throw new InvalidoAutomacao('Escolha a pessoa responsável (em nome de quem a ação roda).');
     const tipo: Gatilho = (GATILHOS as readonly string[]).includes(v?.gatilho?.tipo) ? v.gatilho.tipo : 'comando';
@@ -62,13 +85,15 @@ export function automacaoLimpa(v: any, idNovo: string): Automacao {
     const evento: Evento = (EVENTOS as readonly string[]).includes(v?.gatilho?.evento) ? v.gatilho.evento : 'pe_autuado';
     const modo: ModoAuto = (MODOS_AUTO as readonly string[]).includes(v?.modo) ? v.modo : 'propor';
     const justificativa = txt(v?.justificativa, 500);
-    if (modo === 'tudo' && justificativa.length < 20) throw new InvalidoAutomacao('No modo "Executar tudo", escreva a justificativa (ao menos 20 caracteres).');
+    if (modo === 'tudo' && !relatorio && justificativa.length < 20) throw new InvalidoAutomacao('No modo "Executar tudo", escreva a justificativa (ao menos 20 caracteres).');
     return {
+        // Relatório: sem pedido, perfil, script nem ações (nada passa por modelo de IA).
+        relatorio,
         id: idOk(v?.id) || idNovo, nome, finalidade: txt(v?.finalidade, 500), ativa: v?.ativa === true,
-        gatilho: { tipo, dias, hora, evento }, pedido, perfil: idOk(v?.perfil), esforco: ['rapido', 'padrao', 'profundo'].includes(v?.esforco) ? v.esforco : 'padrao',
-        modo, justificativa, responsavel,
+        gatilho: { tipo, dias, hora, evento }, pedido: relatorio ? '' : pedido, perfil: relatorio ? '' : idOk(v?.perfil), esforco: ['rapido', 'padrao', 'profundo'].includes(v?.esforco) ? v.esforco : 'padrao',
+        modo: relatorio ? 'propor' : modo, justificativa: relatorio ? '' : justificativa, responsavel,
         disparam: [...new Set((Array.isArray(v?.disparam) ? v.disparam : []).map(idOk).filter(Boolean))].slice(0, 200) as string[],
-        script: idOk(v?.script),
+        script: relatorio ? '' : idOk(v?.script),
         limites: {
             teto_execucao_brl: num(v?.limites?.teto_execucao_brl, 0.05, 50, 1),
             teto_mes_brl: num(v?.limites?.teto_mes_brl, 0.1, 5000, 20),

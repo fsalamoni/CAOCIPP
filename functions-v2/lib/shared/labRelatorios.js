@@ -15,6 +15,7 @@ exports.filtrar = filtrar;
 exports.grupos = grupos;
 exports.desempenho = desempenho;
 exports.textoResumo = textoResumo;
+exports.htmlResumo = htmlResumo;
 exports.abas = abas;
 exports.csv = csv;
 exports.markdown = markdown;
@@ -172,6 +173,16 @@ function textoResumo(titulo, linhas, gs, notas) {
         amostra.length ? `Amostra (${amostra.length} de ${linhas.length}):\n${amostra.join('\n')}` : '',
         ...notas,
     ].filter(Boolean).join('\n\n');
+}
+const escHtml = (v) => String(v !== null && v !== void 0 ? v : '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** E-mail do relatório agendado (6.78): só o total e os três primeiros agrupamentos. Nenhuma linha de registro vai por e-mail. */
+function htmlResumo(titulo, total, gs, notas, link) {
+    return [
+        `<h2>${escHtml(titulo)}</h2>`, `<p>Total: <strong>${total}</strong> linha(s).</p>`,
+        ...gs.slice(0, 3).map((g) => `<p><strong>${escHtml(g.titulo)}</strong></p><ul>${g.itens.slice(0, 12).map(([k, n]) => `<li>${escHtml(k)}: ${n}</li>`).join('')}</ul>`),
+        ...notas.map((n) => `<p>${escHtml(n)}</p>`),
+        `<p><a href="${escHtml(link)}">Abrir no SIGO para baixar a planilha completa</a> (Excel, CSV, Word ou PDF). Os registros não vão por e-mail.</p>`,
+    ].join('\n');
 }
 /** Abas da planilha: Resumo (pedido, total e agrupamentos) e Dados (todas as linhas). */
 function abas(titulo, linhas, gs, notas, geradoEm) {

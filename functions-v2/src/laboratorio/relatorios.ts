@@ -124,7 +124,7 @@ async function montar(c: CtxFerramentas, s: R.Spec, a: Acesso): Promise<Montado>
     }
 }
 
-async function pronto(c: CtxFerramentas, s: R.Spec, a: Acesso) {
+export async function pronto(c: CtxFerramentas, s: R.Spec, a: Acesso) {
     const m = await montar(c, s, a);
     // No desempenho o período já foi aplicado por registro; os demais filtros valem nas linhas somadas.
     const linhas = R.filtrar(m.linhas, s.sobre === 'desempenho' ? { ...s, desde: '', ate: '' } : s, m.colData);

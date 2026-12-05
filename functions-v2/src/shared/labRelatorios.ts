@@ -152,6 +152,17 @@ export function textoResumo(titulo: string, linhas: Linha[], gs: Grupo[], notas:
     ].filter(Boolean).join('\n\n');
 }
 
+const escHtml = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** E-mail do relatório agendado (6.78): só o total e os três primeiros agrupamentos. Nenhuma linha de registro vai por e-mail. */
+export function htmlResumo(titulo: string, total: number, gs: Grupo[], notas: string[], link: string): string {
+    return [
+        `<h2>${escHtml(titulo)}</h2>`, `<p>Total: <strong>${total}</strong> linha(s).</p>`,
+        ...gs.slice(0, 3).map((g) => `<p><strong>${escHtml(g.titulo)}</strong></p><ul>${g.itens.slice(0, 12).map(([k, n]) => `<li>${escHtml(k)}: ${n}</li>`).join('')}</ul>`),
+        ...notas.map((n) => `<p>${escHtml(n)}</p>`),
+        `<p><a href="${escHtml(link)}">Abrir no SIGO para baixar a planilha completa</a> (Excel, CSV, Word ou PDF). Os registros não vão por e-mail.</p>`,
+    ].join('\n');
+}
+
 type Celula = string | number;
 /** Abas da planilha: Resumo (pedido, total e agrupamentos) e Dados (todas as linhas). */
 export function abas(titulo: string, linhas: Linha[], gs: Grupo[], notas: string[], geradoEm: string): Array<{ nome: string; aoa: Celula[][] }> {
