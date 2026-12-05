@@ -555,6 +555,9 @@ async function provedorSimulado(db) {
                 pontos: { pessoas: [{ nome: 'Fulano de Tal', papel: 'Prefeito' }], citacoes: ['Lei 8.429/1992, art. 10'], pontos: [{ ponto: 'Dano ao erário', tratamento: 'Afastado' }] },
             }) + '\n```';
         }
+        // 6.74: `cortar_abaixo` corta a resposta em JSON quando o limite de saída pedido é menor (resposta truncada, como nos modelos que raciocinam).
+        if (typeof sim.cortar_abaixo === 'number' && corpo.response_format && Number(corpo.max_tokens) < sim.cortar_abaixo)
+            texto = texto.slice(0, 40);
         return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 });
     };
     return simular;

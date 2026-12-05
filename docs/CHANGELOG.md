@@ -5,7 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
-<<<<<<< HEAD
+### 05/12/2026 — Organizar com IA: botão que evolui e dois erros da análise
+- A janela mostra o que o pedido está fazendo desde o primeiro clique (lendo, calculando o custo, pondo na fila).
+- Um botão principal no rodapé evolui: Iniciar análise de organização, Confirmar, Atualizar e, no fim, Aplicar; ao
+  lado, Deixar para depois e Cancelar a análise.
+- Imagem e PDF digitalizado de pasta da rede deixam de dar o erro "No such object .../null".
+- Resposta do modelo fora do formato ganha nova tentativa com mais limite de saída e, se repetir, o modelo reserva.
+- Docs: `LABORATORIO.md` 6.74.
+
 ### 05/12/2026 — Preço real dos modelos de IA
 - O custo de cada chamada passa a ser o valor que o provedor informa ter cobrado, quando ele informa (hoje o
   OpenRouter); a conta pela tabela de preços fica guardada ao lado e a diferença grande vira ocorrência.
@@ -14,14 +21,13 @@ cada mudança está nas mensagens de commit (`git log`).
   aumento ou saída de modelo em uso.
 - Aba Uso mostra a origem do custo (cobrado pelo provedor ou calculado pela tabela).
 - Docs: `LABORATORIO.md` 6.73. Testes: `labCatalogo.test.js`, e2e `e2e-laboratorio-catalogo.mjs`.
-=======
+
 ### 05/12/2026 — Relatórios e planilhas pelo assistente
 - O assistente monta relatório completo de Consultas, Expedientes, Parcerias, Processo Eletrônico, Fluxo Recursal,
   membros, uso da IA e desempenho por responsável, e a pessoa baixa em Excel, CSV, Word ou PDF no cartão da resposta.
 - As linhas não vão ao modelo (só totais e amostra); o arquivo é montado ao baixar, com os acessos de quem baixa.
 - A cor da barra do painel do chat pode ser diferente da cor do personagem.
 - Docs: `LABORATORIO.md` 6.72. Testes: `labRelatorios.test.js`, e2e `e2e-laboratorio-central.mjs`.
->>>>>>> origin/main
 
 ### 05/12/2026 — Assistente como IA central do órgão
 - O assistente lê ao vivo as tarefas da IA, a fila do acervo, os erros e o uso: responde se uma análise anda, pausou
