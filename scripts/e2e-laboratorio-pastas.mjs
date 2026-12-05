@@ -602,6 +602,13 @@ await pa('organizar_regras', { id: R, regras: {} });
         assert.equal(await page.locator('[data-resumo="organizar"]').locator('span').first().innerText(), '2');
         assert.equal(await page.locator('[data-resumo="sem_analise"]').locator('span').first().innerText(), '1');
         assert.match(await page.locator('#organizar-analisar-info').innerText(), /os 1 que entram no filtro/, 'o sem análise pode ir para a IA daqui');
+        // 6.76: o sem análise tem o tipo no cabeçalho; marcando a opção, entra com a proposta por regra, sem IA.
+        await page.locator('#organizar-usar-regra').check();
+        assert.match(await page.locator('#organizar-resumo').innerText(), /^3 organizar · 0 descartar · 0 manter/);
+        assert.equal(await page.getByText('Proposta por regra, sem IA: confira o nome').count(), 1);
+        assert.equal(await page.locator('#organizar-analisar-info').count(), 0, 'nada mais para a IA');
+        await page.locator('#organizar-usar-regra').uncheck();
+        assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 0 descartar · 1 manter/);
         // O cartão do resumo filtra a lista; clicar de novo mostra todos.
         await page.locator('[data-resumo="sem_analise"]').click();
         assert.equal(await page.locator('[data-organizar]').count(), 1);

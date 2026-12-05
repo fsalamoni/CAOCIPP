@@ -150,7 +150,7 @@ function Regras({ regras, setRegras, fac }) {
 const NA_IA_TEXTO = { na_fila: 'Na fila da IA', processando: 'Em análise agora', em_lote: 'No lote do provedor', erro: 'A análise deu erro: peça de novo' };
 
 function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte, mostrar, setMostrar }) {
-    const vistas = useMemo(() => (mostrar === 'todos' ? linhas : linhas.filter((x) => (mostrar === 'sem_analise' ? x.situacao === 'sem_analise' : x.acao === mostrar))), [linhas, mostrar]);
+    const vistas = useMemo(() => (mostrar === 'todos' ? linhas : linhas.filter((x) => (mostrar === 'sem_analise' ? x.situacao === 'sem_analise' && !x.por_regra : x.acao === mostrar))), [linhas, mostrar]);
     const pager = usePagedRows(vistas, { defaultSize: 50 });
     return (
         <div className="space-y-2">
@@ -172,7 +172,7 @@ function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte, mo
                                     {x.acao === 'nenhuma' ? <span className={`text-xs ${COR.nenhuma}`}>Aguardando</span> : (
                                         <select aria-label={`Ação para ${x.de}`} className={`${SEL} w-full ${COR[x.acao]}`} value={x.acao}
                                             onChange={(e) => setManual((m) => ({ ...m, [x.doc_id]: e.target.value }))}>
-                                            {Object.entries(ACOES).filter(([v]) => v !== 'organizar' || x.situacao === 'pronto').map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                                            {Object.entries(ACOES).filter(([v]) => v !== 'organizar' || x.situacao === 'pronto' || x.por_regra).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                                         </select>
                                     )}
                                 </td>
@@ -183,7 +183,7 @@ function Tabela({ linhas, destinos, setDestinos, manual, setManual, descarte, mo
                                 <td className="p-2">
                                     {x.acao === 'organizar' && <Input aria-label={`Destino de ${x.de}`} className="font-mono text-xs" value={destinos[x.doc_id] ?? x.para} onChange={(e) => setDestinos((d) => ({ ...d, [x.doc_id]: e.target.value }))} />}
                                     {x.acao === 'descartar' && <span className="block break-all font-mono text-xs text-red-700 dark:text-red-400">{descarte}/{x.de}</span>}
-                                    {x.motivo && <span className={`block text-xs ${COR[x.acao]}`}>{manual[x.doc_id] ? 'Escolhido por você' : x.situacao === 'sem_analise' && NA_IA_TEXTO[x.ia] ? NA_IA_TEXTO[x.ia] : x.motivo}</span>}
+                                    {x.motivo && <span className={`block text-xs ${COR[x.acao]}`}>{manual[x.doc_id] ? 'Escolhido por você' : x.situacao === 'sem_analise' && !x.por_regra && NA_IA_TEXTO[x.ia] ? NA_IA_TEXTO[x.ia] : x.motivo}</span>}
                                 </td>
                             </tr>
                         ))}
@@ -327,7 +327,9 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const conta = (a) => linhas.filter((x) => x.acao === a).length;
     const analisar = useMemo(() => paraAnalisar(linhas, regras), [linhas, regras]);
     const naIA = useMemo(() => andamentoIA(proposta?.itens), [proposta]);
-    const semAnalise = proposta?.resumo?.sem_analise || 0;
+    // 6.76: os sem análise que a regra reconheceu; com a opção marcada, saem da conta dos sem análise.
+    const comRegra = useMemo(() => (proposta?.itens || []).filter((x) => x.situacao === 'sem_analise' && x.para_regra).length, [proposta]);
+    const semAnalise = (proposta?.resumo?.sem_analise || 0) - (regras?.usar_regra ? comRegra : 0);
     const chaveAnalisar = analisar.map((x) => x.doc_id).join(',');
     useEffect(() => setEstimativa(null), [chaveAnalisar]);
     const pedirAnalise = async (confirmar) => {
@@ -412,6 +414,12 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
                             </p>
                         </section>
 
+                        {comRegra > 0 && (
+                            <label className="flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                                <input id="organizar-usar-regra" type="checkbox" className="mt-0.5" checked={!!regras.usar_regra} onChange={(e) => setRegras({ ...regras, usar_regra: e.target.checked })} />
+                                <span>Usar a proposta por regra, sem IA e sem custo, em {comRegra} arquivo(s) sem análise em que o tipo foi reconhecido (cabeçalho do documento ou regras de classificação do órgão). O nome sai com data, tipo e número, sem o assunto: confira antes de aplicar.</span>
+                            </label>
+                        )}
                         {(semAnalise > 0 || tarefa || fase) && (
                             <section aria-labelledby="org-p2" className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
                                 <h3 id="org-p2" className={TITULO}><Num n={2} />Analisar com IA</h3>

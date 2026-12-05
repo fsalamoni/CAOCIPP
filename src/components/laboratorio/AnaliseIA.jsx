@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { labAcervo } from '@/services/laboratorioService';
 import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
 import { TAREFAS } from '@/lib/labModelos';
+import RegrasAcervo from './RegrasAcervo';
 
 /**
  * IA no acervo (docs/LABORATORIO.md, etapa 4): aba Análise do documento,
@@ -133,6 +134,7 @@ export function AnaliseLoteDialog({ orgId, estado, aberto, fechar, aoMudar }) {
 
 function Revisado({ v }) {
     if (v?.revisado) return <span className="text-xs text-emerald-700 dark:text-emerald-300">Revisado por {v.revisado.por} em {dataHora(v.revisado.em)}</span>;
+    if (v?.por_regra) return <span className="text-xs text-slate-500 dark:text-slate-400">Por regra, sem IA{v.regra?.length ? ` (${v.regra.join(', ')})` : ''}</span>;
     if (v?.modelo) return <span className="text-xs text-slate-500 dark:text-slate-400">Pela IA ({v.modelo}) em {dataHora(v.em)}{v.cortado ? '; só o começo do texto coube no modelo' : ''}{v.tipo_por_regra ? '; o tipo veio do cabeçalho, por regra' : ''}</span>;
     return null;
 }
@@ -418,6 +420,7 @@ export function ConfigIAAcervo({ organization }) {
                 </div>
             </section>
             <BarraSalvar sujo={!!form}><Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button></BarraSalvar>
+            <RegrasAcervo organization={organization} estado={estado} recarregar={recarregar} />
             <ConfigBuscaSentido organization={organization} estado={estado} recarregar={recarregar} />
         </div>
     );

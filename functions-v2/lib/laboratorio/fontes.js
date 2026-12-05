@@ -22,6 +22,7 @@ const labAnalise_1 = require("../shared/labAnalise");
 const labCampos_1 = require("../shared/labCampos");
 const labTrechos_1 = require("../shared/labTrechos");
 const acervoDados_1 = require("./acervoDados");
+const labRegras_1 = require("../shared/labRegras");
 const vetores_1 = require("./vetores");
 const motor_1 = require("./motor");
 const analise_1 = require("./analise");
@@ -74,7 +75,7 @@ async function apagarItem(db, orgId, id) {
 }
 /** Grava (ou refaz) um item da fonte no acervo e devolve se precisa de IA. */
 async function gravarItem(db, a) {
-    var _a, _b;
+    var _a, _b, _c;
     const ref = db.collection(acervoDados_1.COL_DOCS).doc(a.id);
     const plano = a.texto ? (0, labAcervo_1.paraTexto)(a.texto) : '';
     const campos = (0, labCampos_1.extrairCampos)(plano, a.titulo);
@@ -98,10 +99,12 @@ async function gravarItem(db, a) {
         enviado_por: `Fonte interna: ${a.regra.nome}`, enviado_por_uid: 'fonte', atualizado_em: firestore_1.FieldValue.serverTimestamp(),
         fonte: Object.assign(Object.assign({}, a.fonte), { regra_id: a.regra.id, modulo: a.regra.modulo }),
     };
+    // 6.76: classificação por regra, sem IA, só onde não há a da IA nem a revisada.
+    const porRegra = (0, labRegras_1.livreParaRegra)((_c = a.existente) === null || _c === void 0 ? void 0 : _c.classificacao) ? await (0, acervoDados_1.classificacaoPorRegra)(db, a.orgId, { nome: `${a.titulo} ${a.arquivo.nome}`, texto: plano, tipo_documento: campos.tipo_documento }) : {};
     if (a.existente)
-        await ref.update(Object.assign(Object.assign({}, comum), { vetores: firestore_1.FieldValue.delete() }));
+        await ref.update(Object.assign(Object.assign(Object.assign({}, comum), porRegra), { vetores: firestore_1.FieldValue.delete() }));
     else {
-        await ref.set(Object.assign(Object.assign({}, comum), { descricao: '', colecoes: [], etiquetas: [], acesso: { modo: 'fonte', uids: [] }, sem_ia: false, versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
+        await ref.set(Object.assign(Object.assign(Object.assign({}, comum), porRegra), { descricao: '', colecoes: [], etiquetas: [], acesso: { modo: 'fonte', uids: [] }, sem_ia: false, versao: 1, criado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
     }
 }
 /** Sincroniza uma regra até o prazo. Devolve se terminou. */

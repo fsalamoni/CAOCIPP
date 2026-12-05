@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Regras de classificação: a IA escreve a regra, o script executa
+- O órgão guarda regras ("se o nome, a pasta ou o começo do texto contém X, o tipo é Y") que classificam os documentos
+  sem IA e sem custo, na entrada (envio, fonte interna, pasta da rede e Drive) e nos que já estão no acervo.
+- "Sugerir regras com IA": uma chamada olha até 40 documentos e propõe regras; nada vale sem a pessoa adicionar e salvar.
+- "Testar sem gravar" mostra quantos documentos seriam classificados antes de salvar ou aplicar.
+- A análise com IA e a revisão de uma pessoa sempre valem mais que a regra. No Organizar, a opção "Usar a
+  proposta por regra, sem IA" organiza, sem análise, os arquivos em que o tipo foi reconhecido.
+- Docs: `LABORATORIO.md` 6.76. Testes: `labRegras.test.js`, e2e `e2e-laboratorio-acervo-ia.mjs`.
+
 ### 05/12/2026 — Campos do documento por regra, sem IA
 - Todo documento que entra no acervo (envio, fonte interna, pasta da rede e Drive) ganha, sem IA e sem custo, os campos
   de padrão fixo achados no texto: tipo e número do cabeçalho, data, números de processo (dígito conferido), CNPJ,

@@ -490,6 +490,15 @@ export async function provedorSimulado(db: admin.firestore.Firestore): Promise<B
         // B5: resposta escrita com a versão "otimizada" (segunda tentativa do otimizador) leva nota 9.
         if (sistema.includes('JUIZ DA AVALIAÇÃO')) return responder(JSON.stringify(pedido.includes('(versão otimizada)') ? { nota: 9, problemas: [] } : pedido.includes('napoleão') ? { nota: 3, problemas: ['Não usou o acervo.'] } : { nota: 8, problemas: [] }));
         if (sistema.includes('OTIMIZADOR DE INSTRUÇÕES')) return responder(JSON.stringify({ instrucoes: `Sempre busque no acervo antes de responder e cite as fontes [N].${pedido.includes('TENTATIVAS ANTERIORES') ? ' Responda só o que o gabarito pede.' : ''}`, mudancas: [`Corrige ${(pedido.match(/CASO \d+/g) || []).length} caso(s) sem fonte.`] }));
+        // 6.76: regras de classificação — uma boa (assunto "Transporte escolar" se o órgão tem), uma com valor fora da taxonomia.
+        if (sistema.includes('regras simples de classificação')) {
+            const lista = (rotulo: string): string[] => { try { return JSON.parse(new RegExp(`${rotulo}: (\\[.*\\])`).exec(pedido)?.[1] || '[]'); } catch { return []; } };
+            const assuntos = lista('ASSUNTOS');
+            return responder(JSON.stringify({ regras: [
+                { nome: 'Transporte escolar', onde: 'qualquer', contem: ['transporte escolar'], todas: false, tipo: '', area: lista('ÁREAS')[0] || '', assunto: assuntos.find((x) => /transporte/i.test(x)) || assuntos[0] || '', natureza: '' },
+                { nome: 'Inventada', onde: 'nome', contem: ['qualquer coisa'], tipo: 'Tipo que não existe' },
+            ] }));
+        }
         // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;

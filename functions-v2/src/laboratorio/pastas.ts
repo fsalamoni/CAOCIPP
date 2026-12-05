@@ -13,7 +13,8 @@ import {
     DESCARTE, ENTRADA, InvalidoPasta, LIMITES_PASTA, ORGANIZAR, ORIGINAL_HORAS, nomeDeEntrada, ORIGINAL_MAX_BYTES, RegraPasta, caminhoCompleto, destinoAceito, idPasta, origemLimpa, propostaOrganizada,
     emDescarte, extensao, regraPastaLimpa, regrasOrganizar, relLimpo, semRepetir, subpastaDe, textoRecebido, tituloDoArquivo,
 } from '../shared/labPastas';
-import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { livreParaRegra } from '../shared/labRegras';
 import { gravarOriginal, lerOriginal } from '../secretaria/arquivos';
 import { createHash } from 'crypto';
 import { COL_TRECHOS, apagarTrechosDoDoc, lerVetores } from './vetores';
@@ -173,9 +174,11 @@ async function gravarUm(c: Ctx, it: Dados, extraPasta: Dados) {
             ...(await daRegra(db, orgId, r, rel, c.cache)),
             excluido: false,
         };
-        if (ex) await ref.update({ ...comum, vetores: FieldValue.delete(), excluido_em: FieldValue.delete(), excluido_por: FieldValue.delete() });
+        // 6.76: classificação por regra, sem IA, só onde não há a da IA nem a revisada.
+        const porRegra = livreParaRegra(ex?.classificacao) ? await classificacaoPorRegra(db, orgId, { nome: `${titulo} ${nome}`, pasta: rel.split('/').slice(0, -1).join('/'), texto: plano, tipo_documento: campos.tipo_documento }) : {};
+        if (ex) await ref.update({ ...comum, ...porRegra, vetores: FieldValue.delete(), excluido_em: FieldValue.delete(), excluido_por: FieldValue.delete() });
         else {
-            await ref.set({ ...comum, descricao: '', versao: 1, criado_em: FieldValue.serverTimestamp() });
+            await ref.set({ ...comum, ...porRegra, descricao: '', versao: 1, criado_em: FieldValue.serverTimestamp() });
             c.ocupados++;
         }
         c.gravados.push(rel);
@@ -500,7 +503,7 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
     for (let vistos = 0; vistos < ORGANIZAR.max_itens * 10;) {
         let q = db.collection(COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(FieldPath.documentId()).limit(500);
         if (cursor) q = q.startAfter(cursor);
-        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao').get();
+        const pg = await q.select('pasta.rel', 'pasta.modificado_em', 'classificacao', 'ementa', 'excluido', 'arquivo.tamanho', 'sem_texto', 'caracteres', 'inicio', 'data_documento', 'ia.situacao', 'campos').get();
         vistos += pg.size;
         for (const x of pg.docs) {
             const d = x.data();
@@ -516,12 +519,16 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
             if (lidos >= ORGANIZAR.max_itens || !passa(de, Number(d.arquivo?.tamanho) || 0)) continue;
             lidos++;
             chaves.set(x.id, chave);
-            const para = propostaOrganizada(de, d.classificacao, d.ementa);
-            const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
+            // 6.76: sem análise da IA, o que a regra achou (classificação por regra, tipo, número e data do cabeçalho) vira
+            // uma proposta à parte (`para_regra`), que só vale se quem revisa marcar "usar a proposta por regra".
             const c = d.classificacao || {};
+            const soRegra = !d.ementa && c.por_regra === true;
+            const para = propostaOrganizada(de, soRegra ? null : d.classificacao, d.ementa);
+            const situacao = pendentes.has(x.id) ? 'movendo' : !para ? 'sem_analise' : para === de ? 'igual' : 'pronto';
+            const paraRegra = situacao === 'sem_analise' ? propostaOrganizada(de, d.classificacao, d.campos?.tipo_documento ? d.campos : null) : '';
             itens.push({
-                doc_id: x.id, de, para: situacao === 'pronto' ? para : '', situacao,
-                tipo: c.tipo || d.ementa?.tipo_documento || null, area: c.area || null, tema: c.assunto || null,
+                doc_id: x.id, de, para: situacao === 'pronto' ? para : '', para_regra: paraRegra && paraRegra !== de ? paraRegra : '', situacao,
+                tipo: c.tipo || d.ementa?.tipo_documento || d.campos?.tipo_documento || null, area: c.area || null, tema: c.assunto || null,
                 assunto: String(d.ementa?.assunto || '').slice(0, 200),
                 data: /^\d{4}-\d{2}-\d{2}$/.test(String(d.ementa?.data || '')) ? String(d.ementa.data) : d.data_documento || null,
                 tamanho: Number(d.arquivo?.tamanho) || 0, sem_texto: !!d.sem_texto, ia: d.ia?.situacao || null,
@@ -534,8 +541,8 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
         const p = primeiro.get(chaves.get(it.doc_id)!);
         it.duplicado_de = p && p.rel !== it.de ? p.rel : null;
     }
-    const prontos = itens.filter((x) => x.situacao === 'pronto');
-    semRepetir(prontos.map((x) => x.para)).forEach((p, i) => { prontos[i].para = p; });
+    const prontos = itens.filter((x) => x.situacao === 'pronto' || x.para_regra);
+    semRepetir(prontos.map((x) => x.para || x.para_regra)).forEach((p, i) => { prontos[i][prontos[i].para ? 'para' : 'para_regra'] = p; });
     itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
     const conta = (s: string) => itens.filter((x) => x.situacao === s).length;
     return {

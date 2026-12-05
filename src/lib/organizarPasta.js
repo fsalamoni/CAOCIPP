@@ -23,6 +23,8 @@ export const REGRAS_PADRAO = {
     prioridade: 'caminho',
     limite: MAX_PEDIDO,
     descarte: { duplicados: false, sem_texto: false, menor_kb: null, tipos: [], nomes: '' },
+    // 6.76: arquivo sem análise da IA entra com a proposta por regra (tipo, número e data do cabeçalho), sem IA.
+    usar_regra: false,
 };
 
 /** Regras vindas do servidor (ou nenhuma) completadas com o padrão. */
@@ -87,14 +89,16 @@ const ORDEM = {
 /** Ação sugerida para cada arquivo: organizar, descartar, manter ou nenhuma (aguardando o computador). */
 export function classificar(itens, regrasBrutas) {
     const r = regrasCompletas(regrasBrutas);
-    const out = (itens || []).map((it) => {
+    const out = (itens || []).map((bruto) => {
+        // 6.76: com "usar a proposta por regra", o sem análise que a regra reconheceu entra como pronto, sem IA.
+        const it = r.usar_regra && bruto.situacao === 'sem_analise' && bruto.para_regra ? { ...bruto, para: bruto.para_regra, por_regra: true } : bruto;
         if (it.situacao === 'movendo') return { ...it, acao: 'nenhuma', motivo: 'Aguardando o computador' };
         const desc = motivoDescarte(it, r.descarte);
         if (desc) return { ...it, acao: 'descartar', motivo: desc };
-        if (it.situacao === 'sem_analise') return { ...it, acao: 'manter', motivo: 'Sem análise: peça em "Analisar com IA", no passo 2' };
+        if (it.situacao === 'sem_analise' && !it.por_regra) return { ...it, acao: 'manter', motivo: 'Sem análise: peça em "Analisar com IA", no passo 2' };
         if (it.situacao === 'igual') return { ...it, acao: 'manter', motivo: 'Já está no lugar proposto' };
         const fora = motivoFiltro(it, r.filtros);
-        return fora ? { ...it, acao: 'manter', motivo: fora } : { ...it, acao: 'organizar', motivo: '' };
+        return fora ? { ...it, acao: 'manter', motivo: fora } : { ...it, acao: 'organizar', motivo: it.por_regra ? 'Proposta por regra, sem IA: confira o nome' : '' };
     });
     const cmp = ORDEM[r.prioridade] || ORDEM.caminho;
     out.sort((a, b) => cmp(a, b) || ORDEM.caminho(a, b));
@@ -131,7 +135,7 @@ export function paraAnalisar(linhas, regrasBrutas) {
     const r = regrasCompletas(regrasBrutas);
     const f = { ...REGRAS_PADRAO.filtros, extensoes: r.filtros.extensoes, min_kb: r.filtros.min_kb, max_kb: r.filtros.max_kb, contem: r.filtros.contem, nao_contem: r.filtros.nao_contem };
     const limite = Math.min(MAX_PEDIDO, Math.max(1, Number(r.limite) || MAX_PEDIDO));
-    return (linhas || []).filter((x) => x.situacao === 'sem_analise' && x.acao !== 'descartar' && !NA_IA.includes(x.ia) && !motivoFiltro(x, f)).slice(0, limite);
+    return (linhas || []).filter((x) => x.situacao === 'sem_analise' && !x.por_regra && x.acao !== 'descartar' && !NA_IA.includes(x.ia) && !motivoFiltro(x, f)).slice(0, limite);
 }
 
 /** 6.60: situações da IA de quem já foi pedido e ainda não terminou. */

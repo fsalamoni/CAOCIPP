@@ -149,7 +149,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo` (6.73), `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioCatalogoDiario` | rotina diária (4h15): confere o catálogo de modelos com cada provedor, atualiza preço e contexto, trata o que saiu e avisa (seção 6.73) |
-| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.75) |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.75), `regras_salvar`, `regras_sugerir`, `regras_aplicar` (6.76) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: lê as pastas do Google Drive vencidas ou pedidas (seção 6.49); roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
@@ -180,7 +180,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `labCacheRespostas/{sha256}` | A7: resposta guardada do assistente: órgão, pessoa, resposta, `criado_em`, `expira_em` (TTL de 24 h) | só Functions |
 | `labLotes/{id}` | A5: lote de análises enviado ao provedor: órgão, pessoa, provedor, modelo, `lote_id` do provedor, `docs` (id → texto cortado), `pontos`, `situacao` (`preparando`, `enviado`, `colhendo`, `concluido`, `falhou`), datas, custo | só Functions |
 | `labConfig/{orgId}.acervo` | `max_mb`, `acesso_padrao`, `lixeira_dias` | só Functions |
-| `labConfig/{orgId}.acervo_ia`, `.taxonomia` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas | só Functions |
+| `labConfig/{orgId}.acervo_ia`, `.taxonomia`, `.regras_classificacao` | modelos (leitor, analista), `pontos`, `automatico`; listas de tipos, áreas, assuntos e naturezas; regras de classificação sem IA (6.76) | só Functions |
 | `labDocs/{id}.ia`, `.classificacao`, `.ementa`, `.pontos`, `.sem_ia` | situação na fila e passos; resultado da análise com modelo, data e `revisado` quando uma pessoa corrigiu | só Functions |
 | `labConfig/{orgId}.vetores` | `ativo` (modelo de busca em uso), `alvo` (modelo em troca), `peso_palavras`, `peso_sentido`, `reordenar` (modelo de texto da reordenação, ou nulo), `limpar` (modelos cujos trechos ainda serão apagados) | só Functions |
 | `labDocs/{id}.vetores` | `chave` (provedor::modelo), `trechos`, `dim`, `em` | só Functions |
@@ -2621,6 +2621,62 @@ acervo real quanto a limpeza reduz de tokens. Sem coleção nova; o campo `campo
 chamada) e o texto guardado só dos que ainda não têm os campos.
 
 Testes: `functions-v2/test/labCampos.test.js`; e2e `scripts/e2e-laboratorio-acervo-ia.mjs` (passo 3b).
+
+### 6.76 Regras de classificação: a IA escreve a regra, o script executa
+
+Segunda etapa do plano "script no lugar da IA". Em vez de uma chamada de IA por documento, o órgão guarda regras
+("se o nome, a pasta ou o começo do texto contém X, o tipo é Y") e elas classificam os documentos sem IA. A IA entra
+uma vez, para propor regras a partir de uma amostra; nada vale sem uma pessoa adicionar e salvar. Regra pura em
+`shared/labRegras.ts`.
+
+**A regra** (`labConfig/{orgId}.regras_classificacao`, até 80, `MAX_REGRAS`): `contem` (até 12 palavras ou expressões,
+3 letras ou mais, sem diferença de maiúscula e acento), `todas` (precisa de todas ou basta uma), `onde` (nome do
+arquivo ou título, caminho da pasta, primeiros 1.500 caracteres do texto, ou qualquer um) e o efeito: tipo, área,
+assunto e natureza, só com valores da taxonomia do órgão. `origem` diz se veio de pessoa ou da IA.
+
+**Como classifica** (`classificarPorRegras`): as regras valem na ordem; a primeira que casa preenche cada campo ainda
+vazio. Por último, sem tipo, entra o tipo do cabeçalho (6.75) quando ele existe na taxonomia. O resultado é gravado em
+`classificacao` com `por_regra: true` e `regra` (nomes das regras usadas, até 6), e os valores entram nos termos da
+busca por palavras.
+
+**Quem ganha de quem.** A regra só preenche ou troca classificação que não existe ou que veio de regra
+(`livreParaRegra`). A análise com IA substitui a da regra; a revisão de uma pessoa nunca é trocada.
+
+**Onde entra.** Em todo documento que chega: envio e nova versão, fonte interna, pasta da rede e Drive, e na análise
+quando não há analista ou o documento não tem classificação. A configuração fica 60 segundos na memória da instância
+(`classificacaoPorRegra`): regra recém-salva pode levar até um minuto para valer em documento novo. **No Organizar com IA.** O arquivo sem análise em que a regra reconheceu o tipo (regra do órgão ou cabeçalho) ganha
+uma proposta à parte (`para_regra`: subpasta do tipo e nome com data, tipo e número, sem o assunto). Ela só vale se
+quem revisa marcar "Usar a proposta por regra, sem IA" (`organizar.usar_regra`, guardada com as regras da pasta,
+desligada por padrão): o arquivo passa a "Organizar" com o aviso "Proposta por regra, sem IA: confira o nome" e sai
+da lista do que iria para a análise com IA. Desmarcada, nada muda no fluxo da 6.74.
+
+**Ações de `laboratorioAcervo`.**
+
+| Ação | Quem | O que faz |
+|---|---|---|
+| `regras_salvar` | Configurar o Laboratório | valida contra a taxonomia e grava; auditoria `LABORATORIO_ACERVO_REGRAS` |
+| `regras_sugerir` | Configurar o Laboratório | uma chamada ao analista (finalidade `acervo_regras`) com nome, pasta e começo do texto de até 40 documentos; devolve propostas, tamanho da amostra e custo; não grava nada |
+| `regras_aplicar` | quem cura o acervo | aplica as regras salvas aos documentos sem classificação da IA nem de pessoa, em partes de 400 (`proximo`); com `simular`, só conta (até 2.000 documentos) e aceita a lista ainda não salva de quem configura; auditoria `LABORATORIO_ACERVO_REGRAS_APLICADAS` na última parte |
+
+`estado` devolve `regras` e `regras_onde` a quem cura ou configura.
+
+**Privacidade.** A amostra da sugestão não inclui documento restrito nem marcado para não ir à IA, e o pedido orienta
+o modelo a não usar nome de pessoa nem CPF como palavra de regra. Proposta com valor fora da taxonomia, sem palavra
+válida ou repetida é descartada.
+
+**Tela.** Painel Administrativo › Laboratório › IA do acervo › "Regras de classificação (sem IA)": lista editável,
+"Sugerir regras com IA", "Testar sem gravar" (quantos seriam classificados e exemplos), "Salvar regras" e "Aplicar aos
+documentos". Na aba Análise do documento, a classificação mostra "Por regra, sem IA" e as regras usadas.
+
+**Limites.** É busca de palavra, não leitura: palavra genérica classifica errado, por isso o teste antes de salvar.
+Regra apagada tira a classificação que só ela dava quando se aplica de novo. A regra olha só o começo do texto. A
+qualidade das propostas depende do analista e da amostra (os primeiros documentos lidos, não um sorteio); não medi em
+acervo real quantos documentos as regras cobrem. Sem coleção nova.
+
+**Leituras do Firestore.** Na entrada do documento, uma leitura de `labConfig` por instância a cada 60 segundos.
+`regras_sugerir` lê até 600 documentos (campos escolhidos); `regras_aplicar`, 400 por parte.
+
+Testes: `functions-v2/test/labRegras.test.js`; e2e `scripts/e2e-laboratorio-acervo-ia.mjs` (passo 3c e tela).
 
 ## 7. Piloto
 

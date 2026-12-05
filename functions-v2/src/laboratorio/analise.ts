@@ -8,7 +8,8 @@ import {
     Escolha, MAX_PAGINAS_LEITURA, SISTEMA_ANALISE, SISTEMA_LEITURA, lerAnalise, limiteCaracteres, manterRevisado, pdfSemTexto, pedidoAnalise, textoDaAnalise,
 } from '../shared/labAnalise';
 import { lerOriginal } from '../secretaria/arquivos';
-import { COL_DOCS, guardarTexto, lerIAdoAcervo, termosDoDoc, textoGuardado } from './acervoDados';
+import { COL_DOCS, guardarTexto, classificacaoPorRegra, lerIAdoAcervo, termosDoDoc, textoGuardado } from './acervoDados';
+import { livreParaRegra } from '../shared/labRegras';
 import { ErroIA, ItemLote, Parte } from './ia';
 import { Recusa, RecusaResidencia, aceitaLoteIA, enviarLoteIA, executarIA, lerConfig, lerLoteIA, registrarUsoLote } from './motor';
 import { InvalidoAnalise, Taxonomia, filaDeModelos } from '../shared/labAnalise';
@@ -189,10 +190,12 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
             d.campos = extrairCampos(plano, String(d.titulo || ''));
             campos.campos = d.campos;
             if (!d.data_documento && d.campos.data) campos.data_documento = d.campos.data;
+            // 6.76: sem classificação da IA ou de pessoa, vale a das regras do órgão (o analista, se houver, troca abaixo).
+            if (livreParaRegra(d.classificacao)) Object.assign(campos, await classificacaoPorRegra(db, orgId, { nome: `${d.titulo || ''} ${arq.nome || ''}`, pasta: String(d.pasta?.rel || '').split('/').slice(0, -1).join('/'), texto: plano, tipo_documento: d.campos.tipo_documento }));
         }
 
         // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
-        let classificacao = d.classificacao || null;
+        let classificacao = campos.classificacao || d.classificacao || null;
         let ementa = d.ementa || null;
         let emLote = false;
         if (soVetores) { /* só os vetores */ } else if (!cfg.analise) passos.analise = { situacao: 'nao_configurado', motivo: 'Sem analista configurado: sem classificação nem ementa automáticas.' };
