@@ -27,6 +27,7 @@ import { consultarCentral } from './central';
 import * as CT from '../shared/labCentral';
 import * as RL from '../shared/labRelatorios';
 import { arquivoRelatorio, consultarRelatorio } from './relatorios';
+import { ETIQUETA_WIKI } from '../shared/labWiki';
 import * as L from '../shared/labAcoes';
 import { Proposta, desfazerProposta, executarProposta, lerConfigAcoes, membrosDo, prepararProposta, resumoProposta, unidadesDa } from './acoes';
 import * as PJ from '../shared/labProjetos';
@@ -478,6 +479,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 filtros = null;
                 await rodar(null);
             }
+            // 6.79: páginas da wiki do órgão (revistas por quem cura) vêm antes dos demais achados da mesma busca.
+            const daWiki = (it: (typeof achados)[number]) => (it.etiquetas || []).includes(ETIQUETA_WIKI);
+            achados.sort((a, b) => Number(daWiki(b)) - Number(daWiki(a)));
             let novas = 0;
             for (const it of achados) {
                 if (novas >= esf.fontes) break;
@@ -488,7 +492,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 novas++;
                 fontes.push({
                     n: fontes.length + 1, doc_id: it.id, titulo: it.titulo, pag_ini: t?.pag_ini || 0, pag_fim: t?.pag_fim || 0,
-                    trecho: (t?.texto || it.trecho || it.ementa_assunto || it.descricao || '').slice(0, 1200), rotulo: it.fonte?.rotulo || null,
+                    trecho: (t?.texto || it.trecho || it.ementa_assunto || it.descricao || '').slice(0, 1200), rotulo: it.fonte?.rotulo || (daWiki(it) ? 'Wiki do órgão' : null),
                 });
             }
             buscas.push({ consulta, achou: novas, ...(filtros ? { filtros: A.textoFiltros(filtros) } : {}) });

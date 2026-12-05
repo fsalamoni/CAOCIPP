@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Wiki do órgão no Acervo
+- Quem cura o acervo escolhe um tema e até 12 documentos; a IA escreve o rascunho de uma página de consulta e a pessoa revê e publica. Nada é guardado antes da publicação.
+- Cada parágrafo e cada item de lista precisa citar a fonte ([1], [2]...): o servidor recusa a publicação enquanto houver trecho sem fonte.
+- Fonte restrita deixa a página restrita; o custo entra no orçamento de IA do órgão; o assistente põe as páginas da wiki na frente das outras fontes.
+- Detalhe em `docs/LABORATORIO.md`, seção 6.79.
+
 ### 05/12/2026 — Relatório agendado no Laboratório
 - A ação automática pode rodar um relatório do órgão no lugar do pedido ao assistente: sem IA e sem custo, por agenda ou pelo botão.
 - Entrega à pessoa responsável por notificação, e-mail ou os dois; a planilha fica na conversa "Relatório agendado" e o e-mail leva só os totais.

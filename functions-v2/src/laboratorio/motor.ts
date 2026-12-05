@@ -423,6 +423,18 @@ export async function provedorSimulado(db: admin.firestore.Firestore): Promise<B
         if (String(corpo.model || '').includes('sem-credito')) return new Response(JSON.stringify({ error: { message: 'This request requires more credits', code: 402 } }), { status: 402 });
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
         // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
+        // 6.79: rascunho de página da wiki. Cita cada documento recebido e deixa uma frase sem fonte, para o e2e
+        // conferir o aviso da tela e a recusa na publicação.
+        if (sistema.includes('páginas da wiki interna')) {
+            const docs = [...pedido.matchAll(/<documento n="(\d+)" titulo="([^"]*)">/g)];
+            return responder([
+                `# ${/Tema da página: (.*)/.exec(pedido)?.[1] || 'Página'}`,
+                `Resumo simulado do tema com base nos documentos ${docs.map((d) => `[${d[1]}]`).join('')}.`,
+                '## O que os documentos dizem',
+                docs.map((d) => `- Ponto tirado de "${d[2]}" [${d[1]}]`).join('\n'),
+                'Frase simulada que a IA escreveu sem indicar a fonte.',
+            ].join('\n\n'));
+        }
         if (sistema.includes('Você é o AGENTE «')) {
             const nomeAg = /AGENTE «([^»]+)»/.exec(sistema)?.[1] || '';
             const passo = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)?.[1];
