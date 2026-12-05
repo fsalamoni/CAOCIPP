@@ -1,6 +1,6 @@
 import { exigirDentroDaCota } from '../shared/cotas';
 import * as admin from 'firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
@@ -22,6 +22,7 @@ import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, termosDoDoc, textoGuardado } from './acervoDados';
 import * as IA from './analise';
+import { VERSAO_CAMPOS, extrairCampos } from '../shared/labCampos';
 import { CAMPOS_TAXONOMIA, InvalidoAnalise, SITUACOES_IA, configIALimpa, estimarBrl, pdfSemTexto, revisaoLimpa, taxonomiaLimpa, textoDaAnalise } from '../shared/labAnalise';
 import { lerIAdoAcervo } from './acervoDados';
 
@@ -77,6 +78,7 @@ async function guardarArquivo(orgId: string, docId: string, buf: Buffer, mime: s
             paginas: texto?.paginas.length || null, aviso, por, em: new Date(),
         },
         plano,
+        campos: extrairCampos(plano, titulo),
     };
 }
 
@@ -309,6 +311,18 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
     };
 
     /** Análise automática ao enviar, se o órgão ligou e há modelo (cobrada de quem enviou). */
+    /** 6.74: extrai e grava os campos por regra de um documento já guardado (e a data, se não havia). */
+    const camposDoGuardado = async (id: string, d: admin.firestore.DocumentData) => {
+        const t = await textoGuardado(d.arquivo).catch(() => null);
+        const plano = t ? paraTexto(t) : '';
+        const campos = extrairCampos(plano, String(d.titulo || ''));
+        await docs.doc(id).update({
+            campos, ...(!d.data_documento && campos.data ? { data_documento: campos.data } : {}),
+            termos: termosDoDoc({ ...d, nome: d.arquivo?.nome }, `${plano} ${textoDaAnalise(d.classificacao, d.ementa)}`),
+        });
+        return campos;
+    };
+
     const filaAutomatica = async (lista: Array<{ id: string; sem_ia: boolean }>) => {
         const [{ ia }, v] = await Promise.all([lerIAdoAcervo(db, orgId), lerVetores(db, orgId)]);
         const ids = lista.filter((x) => !x.sem_ia).map((x) => x.id);
@@ -423,7 +437,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 await apagarTrechosDoDoc(db, id);
                 await docs.doc(id).update({
                     vetores: FieldValue.delete(),
-                    arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length,
+                    campos: g.campos, arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: (d.versao || 1) + 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length,
                     termos: termosDoDoc({ ...d, nome: nomeArquivo }, `${g.plano} ${textoDaAnalise(d.classificacao, d.ementa)}`), atualizado_em: FieldValue.serverTimestamp(),
                 });
                 await historico(id, 'nova_versao', { versao: (d.versao || 1) + 1, nome: nomeArquivo });
@@ -472,7 +486,9 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const id = docs.doc().id;
                 const g = await guardarArquivo(orgId, id, a.buf, a.mime, a.nome, titulo, eu.nome);
                 await docs.doc(id).set({
-                    organization_id: orgId, titulo, ...meta, arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1,
+                    // 6.74: sem data informada, vale a que a regra achou no texto.
+                    organization_id: orgId, titulo, ...meta, data_documento: meta.data_documento || g.campos.data || null, campos: g.campos,
+                    arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1,
                     sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length, termos: termosDoDoc({ titulo, ...meta, nome: a.nome }, g.plano),
                     enviado_por: eu.nome, enviado_por_uid: uid, criado_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp(), excluido: false,
                 });
@@ -514,8 +530,13 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             // Pasta da rede (6.46/6.47): se a pasta permite "Buscar o original" e em que pé está o pedido.
             const regraPasta = d.pasta ? (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data() : null;
             const originalVale = !!d.pasta && !!d.arquivo.original_path && Number(d.pasta.original_expira_em) > Date.now();
+            // 6.74: documento de antes dos campos por regra ganha os seus na primeira vez que é aberto.
+            if (d.campos?.v !== VERSAO_CAMPOS && d.arquivo?.texto_path) {
+                d.campos = await camposDoGuardado(id, d);
+            }
             return {
                 ...resumo(id, d),
+                campos: d.campos?.v === VERSAO_CAMPOS ? d.campos : null,
                 pasta: d.pasta ? {
                     nome: d.pasta.nome, caminho: d.pasta.caminho, pode_buscar: !!regraPasta?.ativa && !!regraPasta?.permitir_original,
                     original_ate: originalVale ? new Date(Number(d.pasta.original_expira_em)).toISOString() : null,
@@ -701,6 +722,28 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             }
             await ref.update({ cancelados: fila.size, cancelada_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp() });
             return { cancelados: fila.size };
+        }
+
+        // 6.74: campos por regra dos documentos antigos, sem IA. Em partes: a tela chama de novo enquanto houver `proximo`.
+        if (p.action === 'campos_regra') {
+            if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo extrai os campos em bloco.');
+            let q = docs.where('organization_id', '==', orgId).orderBy(FieldPath.documentId()).select('campos.v', 'arquivo', 'titulo', 'excluido', 'descricao', 'etiquetas', 'classificacao', 'ementa', 'data_documento');
+            if (p.depois) q = q.startAfter(String(p.depois));
+            const snap = await q.limit(300).get();
+            const ini = Date.now();
+            let feitos = 0;
+            let ultimo: string | null = null;
+            for (const s of snap.docs) {
+                // ponytail: 40 s por chamada; a tela continua do último.
+                if (Date.now() - ini > 40_000) break;
+                ultimo = s.id;
+                const d = s.data();
+                if (d.excluido || d.campos?.v === VERSAO_CAMPOS || !d.arquivo?.texto_path) continue;
+                await camposDoGuardado(s.id, d);
+                feitos++;
+            }
+            const acabou = snap.docs.length < 300 && ultimo === (snap.docs.at(-1)?.id || null);
+            return { feitos, proximo: acabou ? null : ultimo };
         }
 
         if (p.action === 'estimar' || p.action === 'enfileirar') {

@@ -149,7 +149,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo` (6.73), `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioCatalogoDiario` | rotina diária (4h15): confere o catálogo de modelos com cada provedor, atualiza preço e contexto, trata o que saiu e avisa (seção 6.73) |
-| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.74) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: lê as pastas do Google Drive vencidas ou pedidas (seção 6.49); roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
@@ -2543,6 +2543,51 @@ grava só o que foi conferido. A tela não ganhou leitura nova: o estado vem no 
 
 Testes: `functions-v2/test/labCatalogo.test.js`; e2e `scripts/e2e-laboratorio-catalogo.mjs` (provedor simulado com
 `lista_modelos` e `custo_usd` em `labTeste/ia_simulada`).
+
+### 6.74 Campos por regra: o que tem padrão fixo sai do texto sem IA
+
+Primeira etapa do plano "script no lugar da IA" (o que é mecânico não gasta token). Regra pura em
+`shared/labCampos.ts`, sem Firestore e sem rede.
+
+**O que é extraído** (`extrairCampos(texto, titulo)`, gravado em `labDocs/{id}.campos`, com `v` = `VERSAO_CAMPOS`):
+
+| Campo | Regra |
+|---|---|
+| `tipo_documento`, `numero` | linha do começo do texto (ou o título) que começa pelo nome de um tipo conhecido (ofício, parecer, portaria, recomendação, nota técnica e outros), com o número que a segue; sem número, só vale em linha curta de cabeçalho |
+| `data` | a data por extenso do começo ou do fim ("Cidade, 12 de março de 2024"); sem ela, a primeira data do começo. Data impossível é ignorada |
+| `processos` | número único do CNJ com o dígito conferido (módulo 97); até 30 |
+| `cnpjs` | CNPJ com os dois dígitos conferidos; até 30 |
+| `cpfs` | só a quantidade de CPF válidos no texto. O número não é guardado (dado pessoal) |
+| `valores` | valores em reais ("R$ 1.234,56"); até 20 |
+| `normas` | lei, lei complementar, decreto, medida provisória, emenda, resolução, súmula, instrução normativa e provimento com número; até 40 |
+
+**Onde entra.** Em todo documento que chega com texto: envio e nova versão (`laboratorio/acervo.ts`), fonte interna
+(`fontes.ts`), pasta da rede e Drive (`pastas.ts`) e depois da leitura de imagem pela IA (`analise.ts`). Sem data
+informada, `data_documento` recebe a data do texto (na pasta da rede, ela vale mais que a data de modificação do
+arquivo). `termosDoDoc` acrescenta à busca por palavras o número do processo e do CNPJ só com os dígitos.
+
+**Na análise com IA.** O texto enviado ao analista passa por `limparParaAnalise`: saem as linhas de assinatura
+digital, código de verificação, endereço de conferência e sequência longa de letras e números, e a linha idêntica
+repetida três vezes ou mais fica uma vez. O que a regra achou completa o que o analista deixou vazio na ementa (tipo,
+número e data) e, se ele não classificou o tipo, o tipo do cabeçalho que existe na taxonomia do órgão
+(`classificacao.tipo_por_regra`). O que uma pessoa revisou nunca é trocado.
+
+**Documentos antigos.** `laboratorioAcervo` `campos_regra` (quem cura o acervo): extrai em partes de até 300
+documentos ou 40 segundos, devolve `feitos` e `proximo`; a tela ("Analisar com IA" › "Extrair dos documentos antigos")
+chama de novo até acabar. `abrir` também preenche o documento que ainda não tem.
+
+**Tela.** Aba Análise do documento: quadro "Campos encontrados no texto", marcado "Por regra, sem IA e sem custo".
+Quem vê o documento vê os campos (vêm do texto que a pessoa já pode ler).
+
+**Limites.** É padrão, não leitura: cabeçalho fora do padrão fica sem tipo ou número; a data do texto pode ser a de
+um fato citado, não a do documento, quando não há fecho com cidade e data; norma citada sem número não entra; valor
+escrito por extenso não entra. A limpeza para o analista não muda o texto guardado nem o que a pessoa lê. Não medi em
+acervo real quanto a limpeza reduz de tokens. Sem coleção nova; o campo `campos` é opcional.
+
+**Leituras do Firestore.** Nenhuma a mais no envio. `campos_regra` lê os documentos do órgão uma vez (300 por
+chamada) e o texto guardado só dos que ainda não têm os campos.
+
+Testes: `functions-v2/test/labCampos.test.js`; e2e `scripts/e2e-laboratorio-acervo-ia.mjs` (passo 3b).
 
 ## 7. Piloto
 

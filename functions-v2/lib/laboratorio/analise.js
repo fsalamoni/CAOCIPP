@@ -21,6 +21,7 @@ const acervoDados_1 = require("./acervoDados");
 const ia_1 = require("./ia");
 const motor_1 = require("./motor");
 const labAnalise_2 = require("../shared/labAnalise");
+const labCampos_1 = require("../shared/labCampos");
 const labTrechos_1 = require("../shared/labTrechos");
 const vetores_1 = require("./vetores");
 /**
@@ -145,7 +146,7 @@ async function comReserva(lista, chamar) {
 const daConta = (e) => e instanceof ia_1.ErroIA && [401, 402, 403].includes(Number(e.status));
 /** Processa um documento da fila. Devolve false se não era para processar. */
 async function processarDoc(db, id) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     const d = await pegar(db, id);
     if (!d)
         return false;
@@ -212,6 +213,13 @@ async function processarDoc(db, id) {
                 passos.leitura = Object.assign(Object.assign({ situacao: 'feito' }, leitor), { paginas: paginas.length, em: new Date() });
             }
         }
+        // 6.74: campos por regra do texto (o lido agora por imagem, ou o de documento antigo que ainda não os tinha).
+        if (plano.trim() && (passos.leitura || ((_c = d.campos) === null || _c === void 0 ? void 0 : _c.v) !== labCampos_1.VERSAO_CAMPOS)) {
+            d.campos = (0, labCampos_1.extrairCampos)(plano, String(d.titulo || ''));
+            campos.campos = d.campos;
+            if (!d.data_documento && d.campos.data)
+                campos.data_documento = d.campos.data;
+        }
         // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
         let classificacao = d.classificacao || null;
         let ementa = d.ementa || null;
@@ -270,28 +278,32 @@ async function processarDoc(db, id) {
         // 6.64: o mesmo vale para o provedor que recusa a chave ou diz que a conta está sem crédito.
         if ((e instanceof motor_1.Recusa && !(e instanceof motor_1.RecusaResidencia)) || daConta(e)) {
             await ref.update({ 'ia.situacao': 'na_fila', 'ia.desde': firestore_1.FieldValue.delete(), 'ia.tentativas': Math.max(0, d.ia.tentativas - 1), 'ia.motivo': msg, 'ia.atualizado_em': firestore_1.FieldValue.serverTimestamp() });
-            await pausarTarefa(db, (_c = d.ia) === null || _c === void 0 ? void 0 : _c.tarefa_id, msg);
-            return { fim: 'pausa', orgId, msg, tarefa: (_d = d.ia) === null || _d === void 0 ? void 0 : _d.tarefa_id };
+            await pausarTarefa(db, (_d = d.ia) === null || _d === void 0 ? void 0 : _d.tarefa_id, msg);
+            return { fim: 'pausa', orgId, msg, tarefa: (_e = d.ia) === null || _e === void 0 ? void 0 : _e.tarefa_id };
         }
         const temporario = e instanceof ia_1.ErroIA && e.temporario && d.ia.tentativas < MAX_TENTATIVAS;
         if (!(e instanceof motor_1.Recusa) && !(e instanceof ia_1.ErroIA))
             console.error('laboratorio: análise do acervo falhou', id, e);
         await fim(temporario ? 'na_fila' : 'erro', Object.assign(Object.assign({}, (temporario ? {} : { 'ia.so_vetores': firestore_1.FieldValue.delete() })), { 'ia.erro': msg, 'ia.custo_brl': custo }));
-        return { fim: temporario ? 'fila' : 'erro', orgId, msg, tarefa: (_e = d.ia) === null || _e === void 0 ? void 0 : _e.tarefa_id };
+        return { fim: temporario ? 'fila' : 'erro', orgId, msg, tarefa: (_f = d.ia) === null || _f === void 0 ? void 0 : _f.tarefa_id };
     }
     return { fim: 'ok', orgId };
 }
 /** Pedido da análise de um documento (o mesmo na chamada direta e no lote). */
 async function pedidoDoDoc(db, orgId, d, plano, taxonomia, pontos, escolha) {
     const modelo = await doCatalogo(db, orgId, escolha);
-    const { conteudo, cortado } = (0, labAnalise_1.pedidoAnalise)({ titulo: d.titulo, texto: plano, taxonomia, pontos, limite: (0, labAnalise_1.limiteCaracteres)(modelo === null || modelo === void 0 ? void 0 : modelo.contexto) });
+    const { conteudo, cortado } = (0, labAnalise_1.pedidoAnalise)({ titulo: d.titulo, texto: (0, labCampos_1.limparParaAnalise)(plano), taxonomia, pontos, limite: (0, labAnalise_1.limiteCaracteres)(modelo === null || modelo === void 0 ? void 0 : modelo.contexto) });
     const item = { json: true, sistema: labAnalise_1.SISTEMA_ANALISE, max_tokens: pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] };
     return { item, cortado };
 }
 /** Campos do documento a partir da resposta do analista; o que uma pessoa revisou fica. */
 function camposDaAnalise(d, texto, taxonomia, pontos, meta) {
+    var _a;
     const lido = (0, labAnalise_1.lerAnalise)(texto, taxonomia, pontos);
-    return Object.assign({ classificacao: (0, labAnalise_1.manterRevisado)(d.classificacao, Object.assign(Object.assign({}, lido.classificacao), meta)), ementa: (0, labAnalise_1.manterRevisado)(d.ementa, Object.assign(Object.assign({}, lido.ementa), meta)) }, (lido.pontos ? { pontos: (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta)) } : {}));
+    // 6.74: o que a regra achou no texto completa o que o analista deixou vazio (tipo, número e data).
+    const regra = ((_a = d.campos) === null || _a === void 0 ? void 0 : _a.v) === labCampos_1.VERSAO_CAMPOS ? d.campos : null;
+    const tipoRegra = regra && !lido.classificacao.tipo ? (0, labCampos_1.tipoDaTaxonomia)(regra.tipo_documento, taxonomia.tipos) : null;
+    return Object.assign({ classificacao: (0, labAnalise_1.manterRevisado)(d.classificacao, Object.assign(Object.assign(Object.assign({}, lido.classificacao), (tipoRegra ? { tipo: tipoRegra, tipo_por_regra: true } : {})), meta)), ementa: (0, labAnalise_1.manterRevisado)(d.ementa, Object.assign(Object.assign({}, (regra ? (0, labCampos_1.completarEmenta)(lido.ementa, regra) : lido.ementa)), meta)) }, (lido.pontos ? { pontos: (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta)) } : {}));
 }
 // ── A5: análise em lote ─────────────────────────────────────────────────────
 // labDocs.ia: em_lote (lote_id null) → em_lote (lote_id = labLotes/{id}) → concluido | erro.

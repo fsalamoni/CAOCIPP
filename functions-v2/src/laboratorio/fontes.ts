@@ -14,6 +14,7 @@ import {
     assinatura, capaDe, documentoEntra, fichaDe, idFonte, numeroDe, regraLimpa, registroEntra, restrito,
 } from '../shared/labFontes';
 import { estimarBrl } from '../shared/labAnalise';
+import { extrairCampos } from '../shared/labCampos';
 import { estimarVetoresBrl, modeloParaVetorizar } from '../shared/labTrechos';
 import { COL_DOCS, bucket, guardarTexto, lerIAdoAcervo, termosDoDoc } from './acervoDados';
 import { apagarTrechosDoDoc, lerVetores } from './vetores';
@@ -83,12 +84,13 @@ async function gravarItem(db: Db, a: {
 }): Promise<void> {
     const ref = db.collection(COL_DOCS).doc(a.id);
     const plano = a.texto ? paraTexto(a.texto) : '';
+    const campos = extrairCampos(plano, a.titulo);
     const path = `laboratorio/${a.orgId}/acervo/${a.id}/fonte/texto.json.gz`;
     if (a.texto) await guardarTexto(path, a.texto);
     if (a.existente?.vetores) await apagarTrechosDoDoc(db, a.id);
     const imagem = a.arquivo.mime.startsWith('image/');
     const comum = {
-        organization_id: a.orgId, titulo: a.titulo.slice(0, 300), data_documento: a.data || null,
+        organization_id: a.orgId, titulo: a.titulo.slice(0, 300), data_documento: a.data || campos.data || null, campos,
         arquivo: {
             id: 'fonte', nome: a.arquivo.nome.slice(0, 200), mime: a.arquivo.mime, tamanho: a.arquivo.tamanho, sha256: null,
             // Vínculo: o original continua no módulo; o caminho serve à leitura de imagem e ao "baixar original" (acesso conferido ao vivo).

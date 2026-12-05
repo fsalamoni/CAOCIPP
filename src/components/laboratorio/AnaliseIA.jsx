@@ -118,6 +118,7 @@ export function AnaliseLoteDialog({ orgId, estado, aberto, fechar, aoMudar }) {
                         <p className="text-xs text-slate-500 dark:text-slate-400">Estimativa pelo tamanho do texto e pelo preço do catálogo; o valor real aparece em Uso.{est.sem_preco ? ' Um dos modelos está sem preço no catálogo: a estimativa sai zero para ele.' : ''}</p>
                     </div>
                 )}
+                <CamposAntigos orgId={orgId} aoMudar={aoMudar} />
                 {restantes !== null && <p role="status" className="text-sm text-indigo-700 dark:text-indigo-300"><Loader2 className="mr-2 inline w-4 h-4 animate-spin" aria-hidden />Analisando… faltam {restantes}. Pode fechar: a fila continua sozinha.</p>}
                 <DialogFooter>
                     <Button variant="outline" onClick={fechar}>{ocupado ? 'Fechar' : 'Cancelar'}</Button>
@@ -132,8 +133,60 @@ export function AnaliseLoteDialog({ orgId, estado, aberto, fechar, aoMudar }) {
 
 function Revisado({ v }) {
     if (v?.revisado) return <span className="text-xs text-emerald-700 dark:text-emerald-300">Revisado por {v.revisado.por} em {dataHora(v.revisado.em)}</span>;
-    if (v?.modelo) return <span className="text-xs text-slate-500 dark:text-slate-400">Pela IA ({v.modelo}) em {dataHora(v.em)}{v.cortado ? '; só o começo do texto coube no modelo' : ''}</span>;
+    if (v?.modelo) return <span className="text-xs text-slate-500 dark:text-slate-400">Pela IA ({v.modelo}) em {dataHora(v.em)}{v.cortado ? '; só o começo do texto coube no modelo' : ''}{v.tipo_por_regra ? '; o tipo veio do cabeçalho, por regra' : ''}</span>;
     return null;
+}
+
+/** 6.74: o que saiu do texto por regra, sem IA (tipo, número, data, processos, CNPJ, valores e normas). */
+function CamposPorRegra({ campos: c }) {
+    if (!c) return null;
+    const linhas = [
+        ['Tipo', c.tipo_documento], ['Número', c.numero], ['Data', c.data ? c.data.split('-').reverse().join('/') : ''],
+        ['Processos', (c.processos || []).join('; ')], ['CNPJ', (c.cnpjs || []).join('; ')], ['Valores', (c.valores || []).join('; ')], ['Normas citadas', (c.normas || []).join('; ')],
+        ['CPF', c.cpfs ? `${c.cpfs} no texto (não são guardados)` : ''],
+    ].filter(([, v]) => v);
+    return (
+        <section data-campos-regra className="rounded-md border border-slate-200 p-3 dark:border-slate-700">
+            <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-semibold text-slate-900 dark:text-white">Campos encontrados no texto</h4>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Por regra, sem IA e sem custo</span>
+            </div>
+            {linhas.length ? (
+                <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                    {linhas.map(([r, v]) => <React.Fragment key={r}><dt className="text-slate-500 dark:text-slate-400">{r}</dt><dd className="break-words text-slate-900 dark:text-white">{v}</dd></React.Fragment>)}
+                </dl>
+            ) : <p className="mt-1 text-slate-500 dark:text-slate-400">Nenhum campo de padrão fixo (número, data, processo, CNPJ, valor, norma) foi encontrado neste texto.</p>}
+        </section>
+    );
+}
+
+/** 6.74: extrai os campos por regra dos documentos que entraram antes; em partes, até acabar. */
+function CamposAntigos({ orgId, aoMudar }) {
+    const [andando, setAndando] = useState(null);
+    const rodar = async () => {
+        let feitos = 0;
+        let depois = null;
+        setAndando(0);
+        try {
+            do {
+                const r = await labAcervo(orgId, 'campos_regra', { depois });
+                feitos += r.feitos;
+                depois = r.proximo;
+                setAndando(feitos);
+            } while (depois);
+            toast.success(feitos ? `Campos extraídos de ${feitos} documento(s), sem IA.` : 'Todos os documentos já têm os campos.');
+            aoMudar?.();
+        } catch (e) { toast.error(e?.message || 'Não foi possível extrair os campos'); } finally { setAndando(null); }
+    };
+    return (
+        <div className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <p className="font-medium text-slate-900 dark:text-white">Sem IA: campos por regra</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Tipo, número, data, processos, CNPJ, valores e normas saem do texto por regra, sem custo. Documento novo já entra com eles; use o botão para os que entraram antes.</p>
+            <Button size="sm" variant="outline" className="mt-2" data-campos-antigos disabled={andando !== null} onClick={rodar}>
+                {andando !== null && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}{andando !== null ? `Extraindo… ${andando}` : 'Extrair dos documentos antigos'}
+            </Button>
+        </div>
+    );
 }
 
 /** Aba Análise do documento aberto. */
@@ -199,6 +252,8 @@ export function AbaAnalise({ orgId, estado, doc, aoMudar }) {
                     </div>
                 )}
             </section>
+
+            <CamposPorRegra campos={doc.campos} />
 
             {edicao ? (
                 <section className="space-y-3 rounded-md border border-indigo-200 p-3 dark:border-indigo-800">
