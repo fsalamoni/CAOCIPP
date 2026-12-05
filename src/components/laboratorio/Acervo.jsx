@@ -143,7 +143,7 @@ function EnviarDialog({ orgId, estado, aberto, fechar, aoEnviar }) {
             <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Enviar ao acervo</DialogTitle>
-                    <DialogDescription>PDF, Word, LibreOffice, RTF, texto, Markdown, HTML, planilhas, apresentações, imagens ou ZIP. Até {limite} MB por arquivo. O original fica intacto.</DialogDescription>
+                    <DialogDescription>PDF, Word, LibreOffice, RTF, texto, Markdown, HTML, planilhas, apresentações, e-mail (.eml e .msg), imagens ou ZIP. Até {limite} MB por arquivo. O original fica intacto.</DialogDescription>
                 </DialogHeader>
                 {resultado ? (
                     <div className="space-y-3 text-sm">

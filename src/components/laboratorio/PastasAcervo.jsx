@@ -21,7 +21,7 @@ import { labPastas } from '@/services/laboratorioService';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
-const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, receber_envios: false, ativa: true };
+const VAZIA = { nome: '', dispositivo_id: '', caminho: '', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: [], sem_ia: false, analisar: false, permitir_original: false, receber_envios: false, ocr_local: false, ativa: true };
 
 function EditorPasta({ organization, inicial, dispositivos, driveConectado, fechar, salvo }) {
     const [r, setR] = useState(() => ({ ...VAZIA, origem: dispositivos.length || !driveConectado ? 'rede' : 'drive', dispositivo_id: dispositivos[0]?.id || '', ...inicial }));
@@ -60,7 +60,7 @@ function EditorPasta({ organization, inicial, dispositivos, driveConectado, fech
                             <legend className="text-sm font-medium text-slate-900 dark:text-white">Onde está a pasta</legend>
                             <div className="mt-1 flex flex-wrap gap-2">
                                 <Button id="pasta-origem-rede" type="button" size="sm" variant={drive ? 'outline' : 'default'} aria-pressed={!drive} disabled={!dispositivos.length} onClick={() => mudar({ origem: 'rede', caminho: '' })}>Rede ou computador</Button>
-                                <Button id="pasta-origem-drive" type="button" size="sm" variant={drive ? 'default' : 'outline'} aria-pressed={drive} disabled={!driveConectado} onClick={() => mudar({ origem: 'drive', caminho: '', permitir_original: false, receber_envios: false })}><Cloud className="mr-1 h-4 w-4" aria-hidden />Google Drive</Button>
+                                <Button id="pasta-origem-drive" type="button" size="sm" variant={drive ? 'default' : 'outline'} aria-pressed={drive} disabled={!driveConectado} onClick={() => mudar({ origem: 'drive', caminho: '', permitir_original: false, receber_envios: false, ocr_local: false })}><Cloud className="mr-1 h-4 w-4" aria-hidden />Google Drive</Button>
                             </div>
                             {!driveConectado && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Google Drive: conecte a conta do órgão acima.</span>}
                         </fieldset>
@@ -132,6 +132,12 @@ function EditorPasta({ organization, inicial, dispositivos, driveConectado, fech
                         <Checkbox id="pasta-receber-envios" checked={r.receber_envios} onCheckedChange={(v) => mudar({ receber_envios: !!v })} />
                         <span>Receber envios pelo SIGO (subpasta "Entrada SIGO")
                             <span className="block text-xs text-slate-500 dark:text-slate-400">Quem envia ao acervo pode escolher esta pasta: o computador grava o arquivo na subpasta Entrada SIGO (cria arquivo novo, nunca substitui nem apaga) e ele entra no acervo pela leitura da pasta. O SIGO guarda o arquivo só até o computador gravar (no máximo 7 dias).</span>
+                        </span>
+                    </label>}
+                    {!drive && <label className="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+                        <Checkbox id="pasta-ocr-local" checked={!!r.ocr_local} onCheckedChange={(v) => mudar({ ocr_local: !!v })} />
+                        <span>Ler imagens e PDF digitalizado no próprio computador (OCR, sem IA)
+                            <span className="block text-xs text-slate-500 dark:text-slate-400">Sem custo e sem o arquivo sair da rede. Usa o leitor que o computador já tem: o do Windows 10 ou 11, ou o Tesseract, se estiver instalado; nada é instalado pelo SIGO. Lê até 50 páginas por arquivo e pode errar letras: o texto entra marcado como lido por OCR. Precisa do Conector 1.8.0 ou mais novo.</span>
                         </span>
                     </label>}
                     <label className="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
@@ -217,7 +223,8 @@ function Situacao({ p }) {
     return (
         <>
             {s.arquivos != null && <span className="block text-slate-900 dark:text-white">{s.arquivos.toLocaleString('pt-BR')} arquivo(s) na pasta</span>}
-            {s.varrida_em && <span className="block text-xs text-slate-600 dark:text-slate-300">Lida em {dataHora(s.varrida_em)}{s.ultima ? ` · ${s.ultima.enviados_varredura} novo(s) ou mudado(s), ${s.ultima.removidos_varredura} removido(s)${s.ultima.sem_texto_varredura ? `, ${s.ultima.sem_texto_varredura} sem texto` : ''}` : ''}</span>}
+            {s.varrida_em && <span className="block text-xs text-slate-600 dark:text-slate-300">Lida em {dataHora(s.varrida_em)}{s.ultima ? ` · ${s.ultima.enviados_varredura} novo(s) ou mudado(s), ${s.ultima.removidos_varredura} removido(s)${s.ultima.sem_texto_varredura ? `, ${s.ultima.sem_texto_varredura} sem texto` : ''}${s.ultima.ocr_varredura ? `, ${s.ultima.ocr_varredura} lido(s) por OCR no computador` : ''}` : ''}</span>}
+            {p.ocr_local && s.ultima?.ocr_sem_leitor && <span data-ocr-sem-leitor className="block text-xs text-amber-800 dark:text-amber-300">OCR ligado, mas o computador não tem leitor de imagens (Windows 10 ou 11, ou o Tesseract instalado): imagens e PDF digitalizado seguem só pelo nome.</span>}
             {s.erro && <span className="block text-xs text-red-700 dark:text-red-400">{s.erro}</span>}
             {p.ultima_entrada && <span className={`block text-xs ${p.ultima_entrada.erro ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
                 {p.ultima_entrada.erro ? `Envio de ${p.ultima_entrada.por} não gravado (${p.ultima_entrada.nome}): ${p.ultima_entrada.erro}` : `Último envio gravado: ${p.ultima_entrada.rel} (${p.ultima_entrada.por}, ${dataHora(p.ultima_entrada.em)})`}
@@ -290,7 +297,7 @@ export function ConfigPastas({ organization }) {
                                         <p className="break-all font-mono text-xs text-slate-600 dark:text-slate-300">{p.caminho}</p>
                                         <p className="text-xs text-slate-600 dark:text-slate-300">
                                             {p.origem === 'drive' ? `Google Drive${drive?.conexao?.email ? ` (${drive.conexao.email})` : ''}` : `Lida por ${nomeDisp(p.dispositivo_id)}`} · {p.acesso === 'restrito' ? 'só quem cura' : 'todo o órgão'}
-                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}{p.receber_envios ? ' · recebe envios (Entrada SIGO)' : ''}
+                                            {p.colecoes_por_subpasta ? ' · subpastas viram coleções' : ''}{p.sem_ia ? ' · fora da IA' : p.analisar ? ' · com análise da IA' : ''}{p.permitir_original ? ' · original pelo SIGO (24 h)' : ''}{p.receber_envios ? ' · recebe envios (Entrada SIGO)' : ''}{p.ocr_local ? ' · OCR no computador' : ''}
                                         </p>
                                     </td>
                                     <td className="p-3"><Situacao p={p} /></td>
@@ -316,7 +323,7 @@ export function ConfigPastas({ organization }) {
             )}
             <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={`w-4 h-4 mr-1 ${q.isFetching ? 'animate-spin' : ''}`} aria-hidden />Atualizar</Button></div>
             <Alert><AlertDescription>
-                Os arquivos da pasta não se editam no acervo: mude, mova ou apague na pasta e o acervo acompanha. Para padronizar nomes e subpastas pela análise da IA, use Organizar com IA. Imagens e PDFs digitalizados (sem texto) entram só pelo nome.
+                Os arquivos da pasta não se editam no acervo: mude, mova ou apague na pasta e o acervo acompanha. Para padronizar nomes e subpastas pela análise da IA, use Organizar com IA. Imagens e PDFs digitalizados (sem texto) entram só pelo nome, a não ser que a pasta da rede tenha a leitura no próprio computador (OCR) ligada.
                 O original fica na rede ou no Drive (do Drive, quem vê o item baixa o original na hora). Quem configura a pasta paga a IA (vetores e, se marcada, a análise) pelo orçamento.
             </AlertDescription></Alert>
             {editando && (

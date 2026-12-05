@@ -53,7 +53,7 @@ function regraPastaLimpa(v) {
         const drive_pasta_id = (0, labDrive_1.idDaPastaDrive)((v === null || v === void 0 ? void 0 : v.drive_pasta_id) || (v === null || v === void 0 ? void 0 : v.caminho));
         if (!drive_pasta_id)
             throw new InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
-        return Object.assign(Object.assign({ origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: (0, labDrive_1.linkDaPasta)(drive_pasta_id) }, comum), { permitir_original: false, receber_envios: false });
+        return Object.assign(Object.assign({ origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: (0, labDrive_1.linkDaPasta)(drive_pasta_id) }, comum), { permitir_original: false, receber_envios: false, ocr_local: false });
     }
     const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String((v === null || v === void 0 ? void 0 : v.dispositivo_id) || '')) ? String(v.dispositivo_id) : '';
     if (!dispositivo_id)
@@ -62,7 +62,7 @@ function regraPastaLimpa(v) {
     // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
     if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho))
         throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
-    return Object.assign(Object.assign({ origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho }, comum), { permitir_original: (v === null || v === void 0 ? void 0 : v.permitir_original) === true, receber_envios: (v === null || v === void 0 ? void 0 : v.receber_envios) === true });
+    return Object.assign(Object.assign({ origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho }, comum), { permitir_original: (v === null || v === void 0 ? void 0 : v.permitir_original) === true, receber_envios: (v === null || v === void 0 ? void 0 : v.receber_envios) === true, ocr_local: (v === null || v === void 0 ? void 0 : v.ocr_local) === true });
 }
 /**
  * Caminho relativo vindo do computador: barras normais, sem "..", sem começar
@@ -106,7 +106,7 @@ function textoRecebido(v) {
             if (!s.trim())
                 continue;
             resta -= s.length;
-            blocos.push(t === 'h' ? { t, texto: s, nivel: Math.min(6, Math.max(1, Number(b.nivel) || 2)) } : { t, texto: s });
+            blocos.push(t === 'h' ? { t, texto: s, nivel: Math.min(6, Math.max(1, Number(b.nivel) || 2)) } : t === 'p' && b.lista === true ? { t, texto: s, lista: true } : { t, texto: s });
         }
         paginas.push({ n: i + 1, blocos });
     }

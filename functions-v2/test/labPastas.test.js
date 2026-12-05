@@ -5,7 +5,7 @@ const P = require('../lib/shared/labPastas');
 
 test('regra: nome, computador e caminho absoluto são exigidos; o resto tem padrão', () => {
     const r = P.regraPastaLimpa({ nome: ' Acervo ', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', etiquetas: ['a', 'a'] });
-    assert.deepEqual(r, { origem: 'rede', drive_pasta_id: '', nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true, permitir_original: false, receber_envios: false });
+    assert.deepEqual(r, { origem: 'rede', drive_pasta_id: '', nome: 'Acervo', dispositivo_id: 'd1', caminho: '\\\\servidor\\acervo', colecoes_por_subpasta: true, acesso: 'orgao', etiquetas: ['a'], sem_ia: false, analisar: false, ativa: true, permitir_original: false, receber_envios: false, ocr_local: false });
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', receber_envios: true }).receber_envios, true);
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', receber_envios: 'sim' }).receber_envios, false, 'só true liga');
     assert.equal(P.regraPastaLimpa({ nome: 'x', dispositivo_id: 'd', caminho: '/a', permitir_original: 'sim' }).permitir_original, false, 'só true liga');

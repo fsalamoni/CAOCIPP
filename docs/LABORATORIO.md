@@ -2678,6 +2678,51 @@ acervo real quantos documentos as regras cobrem. Sem coleção nova.
 
 Testes: `functions-v2/test/labRegras.test.js`; e2e `scripts/e2e-laboratorio-acervo-ia.mjs` (passo 3c e tela).
 
+### 6.77 E-mail no acervo, Markdown de verdade e OCR no computador da pasta
+
+Terceira etapa do plano "script no lugar da IA": três conversões que não chamam IA.
+
+**E-mail (.eml e .msg).** O acervo aceita `message/rfc822` (.eml) e `application/vnd.ms-outlook` (.msg) no envio à
+mão, nas fontes, nas pastas da rede e no Drive (`TIPOS_ACERVO`; `conteudoConfere` exige o cabeçalho de e-mail no .eml
+e o cabeçalho OLE no .msg). A leitura é regra pura em `shared/labEmail.ts`: o assunto vira título, seguem "De", "Para",
+"Cc", "Data" e "Anexos" (só os nomes) e depois o corpo. No .eml lê partes MIME, quoted-printable, base64 e o
+conjunto de caracteres declarado; quando só há HTML, tira as marcas. No .msg lê os fluxos do arquivo composto com a
+biblioteca de planilhas que já existia (`XLSX.CFB`), sem dependência nova. O conteúdo dos anexos não é lido nem
+guardado. Os campos por regra (6.75) saem desse texto.
+
+**Markdown.** `paraMarkdown` passou a escrever listas como listas (`- ` e `1. `; o extrator de .docx e HTML marca o
+bloco com `lista`) e tabelas como tabelas Markdown. O arquivo baixado em Markdown (`acervo.baixar`) leva um cabeçalho
+YAML com título, arquivo, tipo, número, data, área, assunto, processos e normas, só os que existem. O texto mostrado
+na tela não leva o cabeçalho.
+
+**OCR no computador (opção por pasta da rede).** *Pastas da rede › Editar › Ler imagens e PDF digitalizado no
+próprio computador* (`labPastas.ocr_local`, desligado por padrão; não existe para Drive). Com a opção, o Conector de
+PC 1.8.0 (`tools/conector-pc/ocr.mjs`) lê a imagem ou o PDF sem texto com o leitor que o computador já tem, e manda
+só o texto: o arquivo não sai da rede e não há chamada de IA. O conector não instala nada.
+
+- Leitores, nesta ordem: o Tesseract, se o comando `tesseract` existir (idioma `por`, senão `eng`; para PDF precisa
+  também do `pdftoppm` do Poppler); no Windows 10 ou 11, o leitor do próprio sistema (`Windows.Media.Ocr`, pelo
+  PowerShell). `SIGO_OCR=nenhum|tesseract|windows` força a escolha.
+- Até 50 páginas por PDF (`MAX_PAGINAS_OCR`), 3 minutos por chamada do leitor.
+- O servidor só aceita `ocr` do conector se a pasta tem a opção ligada e o motor é `tesseract` ou `windows`. O
+  documento guarda `arquivo.ocr` (`motor`, `paginas` ou `falhou`, `em`) e o aviso "Texto lido por OCR no computador da
+  pasta, sem IA: pode ter erros de leitura.". Documento com `arquivo.ocr` não vai para a leitura de imagem pela IA.
+- Ligar a opção aumenta a `geracao` da pasta e a lista de conhecidos devolve assinatura vazia para imagem e PDF sem
+  texto ainda não tentados: o conector relê só esses. O que o leitor tentou e não leu fica marcado (`falhou`) e não
+  volta à fila.
+- A situação da pasta mostra quantos foram lidos por OCR na varredura (`ocr_varredura`) e avisa quando o computador
+  não tem leitor (`ocr_sem_leitor`).
+
+**Limites.** O leitor do Windows não foi testado: o código foi escrito pela documentação da API e os testes rodam em
+Linux, com um `tesseract` e um `pdftoppm` de mentira; nem o Tesseract real foi medido em documento digitalizado. O
+.msg foi testado com arquivo montado pelo próprio teste, não com um arquivo salvo pelo Outlook. E-mail .msg só com
+corpo em RTF ou HTML fica sem corpo (só cabeçalho e nomes de anexos). Depois de instalar um leitor num computador
+que não tinha, é preciso desligar e ligar a opção da pasta para os arquivos já vistos voltarem à fila. A qualidade do
+OCR depende do leitor e da digitalização; manuscrito e foto torta saem ruins. Páginas com texto idêntico (por
+exemplo, só o timbre) são tratadas como cabeçalho repetido e somem do texto. Sem coleção nova.
+
+Testes: `functions-v2/test/labEmail.test.js`, `test/labPastas.test.js`; e2e `scripts/e2e-laboratorio-ocr.mjs`.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

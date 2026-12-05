@@ -69,6 +69,8 @@ export const TIPOS_ACERVO = {
     tif: 'image/tiff',
     tiff: 'image/tiff',
     heic: 'image/heic',
+    eml: 'message/rfc822',
+    msg: 'application/vnd.ms-outlook',
     zip: 'application/zip',
 };
 export const mimeAcervo = (nome) => TIPOS_ACERVO[String(nome || '').split('.').pop().toLowerCase()] || '';

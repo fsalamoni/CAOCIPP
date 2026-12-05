@@ -24,6 +24,8 @@ export interface RegraPasta {
     permitir_original: boolean;
     /** "Entrada SIGO" (6.50): o envio pelo acervo é gravado pelo computador na subpasta Entrada SIGO. Desligado por padrão. */
     receber_envios: boolean;
+    /** OCR local (6.77): imagem e PDF digitalizado são lidos pelo leitor do próprio computador, sem IA. Desligado por padrão. */
+    ocr_local: boolean;
 }
 
 /** Original buscado sob pedido: tamanho máximo e por quanto tempo fica no SIGO. */
@@ -58,14 +60,14 @@ export function regraPastaLimpa(v: any): RegraPasta {
         // O original segue no Drive e é baixado na hora por quem vê o item: "Buscar o original" (6.47) não se aplica.
         const drive_pasta_id = idDaPastaDrive(v?.drive_pasta_id || v?.caminho);
         if (!drive_pasta_id) throw new InvalidoPasta('Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).');
-        return { origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: linkDaPasta(drive_pasta_id), ...comum, permitir_original: false, receber_envios: false };
+        return { origem: 'drive', drive_pasta_id, nome, dispositivo_id: '', caminho: linkDaPasta(drive_pasta_id), ...comum, permitir_original: false, receber_envios: false, ocr_local: false };
     }
     const dispositivo_id = /^[A-Za-z0-9_-]{1,64}$/.test(String(v?.dispositivo_id || '')) ? String(v.dispositivo_id) : '';
     if (!dispositivo_id) throw new InvalidoPasta('Escolha o computador que lê a pasta.');
     const caminho = texto(v?.caminho, LIMITES_PASTA.caminho);
     // Caminho absoluto: unidade do Windows (Z:\...), rede (\\servidor\...) ou Mac/Linux (/...).
     if (!/^([A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(caminho)) throw new InvalidoPasta('Informe o caminho completo da pasta, como \\\\servidor\\acervo, Z:\\Acervo ou /mnt/acervo.');
-    return { origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho, ...comum, permitir_original: v?.permitir_original === true, receber_envios: v?.receber_envios === true };
+    return { origem: 'rede', drive_pasta_id: '', nome, dispositivo_id, caminho, ...comum, permitir_original: v?.permitir_original === true, receber_envios: v?.receber_envios === true, ocr_local: v?.ocr_local === true };
 }
 
 /**
@@ -106,7 +108,7 @@ export function textoRecebido(v: any): TextoEstruturado | null {
             const s = String(b?.texto ?? '').slice(0, resta);
             if (!s.trim()) continue;
             resta -= s.length;
-            blocos.push(t === 'h' ? { t, texto: s, nivel: Math.min(6, Math.max(1, Number(b.nivel) || 2)) } : { t, texto: s });
+            blocos.push(t === 'h' ? { t, texto: s, nivel: Math.min(6, Math.max(1, Number(b.nivel) || 2)) } : t === 'p' && b.lista === true ? { t, texto: s, lista: true } : { t, texto: s });
         }
         paginas.push({ n: i + 1, blocos });
     }

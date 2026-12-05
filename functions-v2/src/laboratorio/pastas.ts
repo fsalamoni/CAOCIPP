@@ -55,8 +55,11 @@ const avisar = (db: Db, dispId: string) => db.collection(COL_DISP).doc(dispId).u
 export async function pastasDoDispositivo(db: Db, dispId: string, orgId: string) {
     const s = await db.collection(COL_PASTAS).where('dispositivo_id', '==', dispId).get();
     return s.docs.filter((x) => x.data().organization_id === orgId && x.data().ativa && !x.data().excluida)
-        .map((x) => ({ id: x.id, nome: String(x.data().nome), caminho: String(x.data().caminho), geracao: Number(x.data().geracao) || 0 }));
+        .map((x) => ({ id: x.id, nome: String(x.data().nome), caminho: String(x.data().caminho), geracao: Number(x.data().geracao) || 0, ocr: x.data().ocr_local === true }));
 }
+
+/** 6.77: com o OCR local ligado, imagem e PDF sem texto que o leitor do computador ainda não tentou voltam à fila do conector. */
+const esperaOcr = (r: Dados, d: Dados) => r.ocr_local === true && d.sem_texto === true && !d.arquivo?.ocr && /^(image\/|application\/pdf$)/.test(String(d.arquivo?.mime || ''));
 
 /** A regra, conferido que é deste computador e está ligada. */
 async function regraDoDispositivo(db: Db, dispId: string, orgId: string, pastaId: unknown) {
@@ -71,12 +74,13 @@ async function regraDoDispositivo(db: Db, dispId: string, orgId: string, pastaId
 
 /** O que o acervo já tem da pasta (o conector refaz a lista local quando a perdeu). */
 export async function conhecidos(db: Db, dispId: string, orgId: string, pastaId: unknown, apos: unknown) {
-    const { id } = await regraDoDispositivo(db, dispId, orgId, pastaId);
+    const { id, r } = await regraDoDispositivo(db, dispId, orgId, pastaId);
     let q = db.collection(COL_DOCS).where('pasta.regra_id', '==', id).orderBy(FieldPath.documentId()).limit(1000);
     if (typeof apos === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(apos)) q = q.startAfter(apos);
-    const s = await q.select('pasta.rel', 'pasta.assinatura', 'excluido').get();
+    const s = await q.select('pasta.rel', 'pasta.assinatura', 'excluido', 'sem_texto', 'arquivo.mime', 'arquivo.ocr').get();
     return {
-        itens: s.docs.filter((x) => !x.data().excluido).map((x) => ({ rel: x.data().pasta?.rel, ass: x.data().pasta?.assinatura })),
+        // Assinatura vazia = o conector trata como arquivo mudado e manda de novo (agora com o OCR).
+        itens: s.docs.filter((x) => !x.data().excluido).map((x) => ({ rel: x.data().pasta?.rel, ass: esperaOcr(r, x.data()) ? '' : x.data().pasta?.assinatura })),
         proximo: s.size === 1000 ? s.docs.at(-1)!.id : null,
     };
 }
@@ -142,7 +146,10 @@ async function gravarUm(c: Ctx, it: Dados, extraPasta: Dados) {
         const id = idPasta(regraId, rel);
         const ref = db.collection(COL_DOCS).doc(id);
         const ex = (await ref.get()).data();
-        if (ex && ex.pasta?.assinatura === ass && !ex.excluido) { c.gravados.push(rel); return; }
+        // 6.77: o que o leitor do computador (OCR) leu ou tentou, conferido como dado de fora.
+        const lido: { motor: string; em: Date; falhou?: boolean; paginas?: number } | null = it.ocr && typeof it.ocr === 'object' && ['tesseract', 'windows'].includes(it.ocr.motor) && r.ocr_local === true
+            ? { motor: String(it.ocr.motor), ...(it.ocr.falhou === true ? { falhou: true } : { paginas: Math.max(1, Math.min(LIMITES_PASTA.paginas, Math.floor(Number(it.ocr.paginas)) || 1)) }), em: new Date() } : null;
+        if (ex && ex.pasta?.assinatura === ass && !ex.excluido && !(lido && esperaOcr(r, ex))) { c.gravados.push(rel); return; }
         if (!ex && c.ocupados >= c.cota) { c.recusados.push({ rel, erro: `Limite da plataforma atingido: ${c.cota.toLocaleString('pt-BR')} documentos no acervo do órgão.` }); return; }
         const mime = mimeDoNome(rel);
         const nome = rel.split('/').at(-1)!;
@@ -153,7 +160,9 @@ async function gravarUm(c: Ctx, it: Dados, extraPasta: Dados) {
         if (ex?.vetores) await apagarTrechosDoDoc(db, id);
         // Arquivo mudou: a cópia temporária do original (6.47) ficou velha.
         if (ex?.arquivo?.original_path) await bucket().file(String(ex.arquivo.original_path)).delete().catch(() => undefined);
-        const aviso = plano ? null
+        const porOcr = !!plano && !!lido && !lido.falhou;
+        const aviso = plano ? (porOcr ? 'Texto lido por OCR no computador da pasta, sem IA: pode ter erros de leitura.' : null)
+            : lido?.falhou ? String(it.aviso || 'O leitor de imagens do computador não conseguiu ler: entra só pelo nome.').slice(0, 300)
             : categoria(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
                 : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
                     : String(it.aviso || 'O computador não conseguiu extrair o texto: entra só pelo nome.').slice(0, 300);
@@ -164,7 +173,7 @@ async function gravarUm(c: Ctx, it: Dados, extraPasta: Dados) {
             organization_id: orgId, titulo, campos, data_documento: campos.data || (modificado ? new Date(modificado).toISOString().slice(0, 10) : null),
             arquivo: {
                 id: 'pasta', nome: nome.slice(0, 200), mime, tamanho: Math.max(0, Number(it.tamanho) || 0), sha256: null,
-                original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: t?.paginas.length || null, aviso,
+                original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: t?.paginas.length || null, aviso, ocr: lido && (porOcr || lido.falhou) ? lido : null,
                 por: `Pasta: ${r.nome}`, em: new Date(),
             },
             sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length,
@@ -208,7 +217,7 @@ export async function removerDaPasta(db: Db, dispId: string, orgId: string, past
 export async function fimVarredura(db: Db, disp: Dados & { id: string }, orgId: string, pastaId: unknown, p: Dados) {
     const { id, ref } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
     const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
-    const resumo = { arquivos: n(p.arquivos), enviados_varredura: n(p.enviados), removidos_varredura: n(p.removidos), sem_texto_varredura: n(p.sem_texto), erro: p.erro ? String(p.erro).slice(0, 500) : null };
+    const resumo = { arquivos: n(p.arquivos), enviados_varredura: n(p.enviados), removidos_varredura: n(p.removidos), sem_texto_varredura: n(p.sem_texto), ocr_varredura: n(p.ocr), ocr_sem_leitor: p.ocr_sem_leitor === true, erro: p.erro ? String(p.erro).slice(0, 500) : null };
     await ref.update({ 'situacao.arquivos': resumo.arquivos, 'situacao.erro': resumo.erro, 'situacao.varrida_em': FieldValue.serverTimestamp(), 'situacao.ultima': resumo });
     if (resumo.enviados_varredura || resumo.removidos_varredura || resumo.erro) {
         await db.collection('auditLogs').add({
@@ -804,7 +813,9 @@ export const laboratorioPastas = onCall<Dados>({ region: REGION, timeoutSeconds:
             await ref.set({
                 organization_id: orgId, ...regra, atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: FieldValue.serverTimestamp(),
                 ...(antes ? {} : { criado_em: FieldValue.serverTimestamp(), geracao: 1 }),
-                ...(desligou ? { pendente: true, limpar: true, geracao: FieldValue.increment(1) } : {}),
+                // 6.77: ligar o OCR local troca a geração, para o conector refazer a lista e reler o que ficou sem texto.
+                ...(desligou || (!!antes && !antes.ocr_local && regra.ocr_local) ? { geracao: FieldValue.increment(1) } : {}),
+                ...(desligou ? { pendente: true, limpar: true } : {}),
                 ...(regra.ativa ? { limpar: false, pendente: mudouMeta || (!!antes?.pendente && !antes?.limpar), cursor: FieldValue.delete() } : {}),
                 ...(regra.origem === 'drive' && regra.ativa ? { drive_pedido_em: Date.now() } : {}),
             }, { merge: true });

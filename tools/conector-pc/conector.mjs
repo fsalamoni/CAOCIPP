@@ -18,8 +18,9 @@ import { promises as fs, constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
+import { ocr } from './ocr.mjs';
 
-const VERSAO = '1.7.0';
+const VERSAO = '1.8.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -237,7 +238,7 @@ async function sincronizarPasta(cfg, pasta) {
     const mudados = [...atuais].filter(([rel, a]) => cache.itens[rel] !== a.ass);
     const removidos = Object.keys(cache.itens).filter((rel) => !atuais.has(rel));
     log(`Pasta "${pasta.nome}": ${atuais.size} arquivo(s), ${mudados.length} novo(s) ou mudado(s), ${removidos.length} removido(s).`);
-    let lote = []; let bytes = 0; let enviados = 0; let semTexto = 0;
+    let lote = []; let bytes = 0; let enviados = 0; let semTexto = 0; let comOcr = 0; let semLeitor = false;
     const despachar = async () => {
         if (!lote.length) return;
         const r = await chamar(cfg, doDisp(cfg, { action: 'acervo_enviar', pasta: pasta.id, itens: lote }), 300_000);
@@ -253,8 +254,16 @@ async function sincronizarPasta(cfg, pasta) {
         else {
             try { texto = await extrair(await fs.readFile(path.join(real, rel)), rel); } catch (e) { aviso = `O computador não conseguiu extrair o texto: ${e.message}`.slice(0, 300); }
         }
+        // OCR local (6.77): só se a pasta pede e o arquivo é imagem ou PDF sem texto. O que o leitor não resolve entra só pelo nome.
+        let lido = null;
+        if (!texto && pasta.ocr && a.tamanho <= MAX_EXTRAIR && /^(image\/|application\/pdf$)/.test(mimeDoNome(rel))) {
+            const r = await ocr(path.join(real, rel));
+            if (r.texto) { texto = r.texto; aviso = null; lido = { motor: r.motor, paginas: r.texto.paginas.length }; comOcr++; }
+            else if (r.motor) { lido = { motor: r.motor, falhou: true }; aviso = r.erro; }
+            else if (!semLeitor) { semLeitor = true; log(`Pasta "${pasta.nome}": ${r.erro}`); }
+        }
         if (!texto) semTexto++;
-        const item = { rel, ass: a.ass, tamanho: a.tamanho, modificado: a.modificado, texto, aviso };
+        const item = { rel, ass: a.ass, tamanho: a.tamanho, modificado: a.modificado, texto, aviso, ...(lido ? { ocr: lido } : {}) };
         const n = JSON.stringify(item).length;
         if (lote.length && (lote.length >= LOTE_ITENS || bytes + n > LOTE_BYTES)) await despachar();
         lote.push(item); bytes += n;
@@ -267,7 +276,7 @@ async function sincronizarPasta(cfg, pasta) {
         await guardar();
     }
     await guardar();
-    await chamar(cfg, doDisp(cfg, { action: 'acervo_fim', pasta: pasta.id, arquivos: atuais.size, enviados, removidos: removidos.length, sem_texto: semTexto }));
+    await chamar(cfg, doDisp(cfg, { action: 'acervo_fim', pasta: pasta.id, arquivos: atuais.size, enviados, removidos: removidos.length, sem_texto: semTexto, ocr: comOcr, ocr_sem_leitor: semLeitor }));
 }
 
 // "Buscar o original" (6.47): alguém que vê o item pediu o arquivo; ele vai ao SIGO e fica lá por 24 horas.

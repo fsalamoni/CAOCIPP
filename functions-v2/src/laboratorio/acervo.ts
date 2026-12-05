@@ -618,7 +618,12 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const t = await textoGuardado(arq);
             if (!t) throw new HttpsError('failed-precondition', 'Este documento não tem texto extraído.');
             if (formato === 'json') return entregar(Buffer.from(JSON.stringify(t, null, 2), 'utf8'), `${base}.json`, 'application/json', uid);
-            if (formato === 'markdown') return entregar(Buffer.from(paraMarkdown(t), 'utf8'), `${base}.md`, 'text/markdown', uid);
+            // 6.77: o Markdown baixado leva no cabeçalho o que a regra e a análise acharam (documento reconstruído).
+            if (formato === 'markdown') {
+                const c = d.classificacao || {}; const k = (!p.versao_id && d.campos) || {};
+                const meta = { titulo: d.titulo, arquivo: arq.nome, tipo: c.tipo || d.ementa?.tipo_documento || k.tipo_documento, numero: d.ementa?.numero || k.numero, data: d.data_documento || k.data, area: c.area, assunto: c.assunto, processos: k.processos, normas: k.normas };
+                return entregar(Buffer.from(paraMarkdown(t, meta), 'utf8'), `${base}.md`, 'text/markdown', uid);
+            }
             return entregar(Buffer.from(paraTexto(t), 'utf8'), `${base}.txt`, 'text/plain', uid);
         }
 
