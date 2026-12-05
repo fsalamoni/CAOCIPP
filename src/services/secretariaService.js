@@ -28,7 +28,11 @@ export const secConfig = (organizationId, action, extra = {}, options) =>
 export const secProcesso = (organizationId, action, extra = {}) =>
     call('secretariaProcesso', { organizationId, action, ...extra });
 
-export const secDocumento = (organizationId, processoId, action, extra = {}) =>
+/** Mala direta: `previa`, `gerar` (ZIP com um Word por linha) e `processos` (número → processo). */
+export const secMalaDireta = (organizationId, action, extra = {}) =>
+    call('secretariaMalaDireta', { organizationId, action, ...extra }, { timeout: 300000 });
+
+export const secDocumento =(organizationId, processoId, action, extra = {}) =>
     call('secretariaDocumento', { organizationId, processoId, action, ...extra }, { timeout: 120000 });
 
 /** `selecao`: `{ modo: 'integral' | 'apenas' | 'exceto' | 'intervalo', eventos, folha_de, folha_a, capa, indice }`. */
