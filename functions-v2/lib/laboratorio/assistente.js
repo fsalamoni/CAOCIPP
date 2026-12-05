@@ -31,6 +31,8 @@ const CK = require("../shared/labChecagem");
 const BS = require("../shared/labBibliotecaSigo");
 const F = require("../shared/labFerramentas");
 const ferramentas_1 = require("./ferramentas");
+const central_1 = require("./central");
+const CT = require("../shared/labCentral");
 const L = require("../shared/labAcoes");
 const acoes_1 = require("./acoes");
 const PJ = require("../shared/labProjetos");
@@ -678,7 +680,8 @@ async function executarTurno(db, convId, turnoId, ate) {
             const desc = Object.entries(a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
             await ev('ferramenta', `${quem}: ${op}${desc ? ` (${desc})` : ''}.`);
             try {
-                const r = await (0, ferramentas_1.consultarModulo)(ctxF, op, a, R.ferramentas, ativosMod);
+                // 6.71: as operações da central (andamento da IA, erros, uso, situação) valem em qualquer perfil.
+                const r = CT.OP_OPERACAO.has(op) ? await (0, central_1.consultarCentral)(ctxF, op, a, bruto) : await (0, ferramentas_1.consultarModulo)(ctxF, op, a, R.ferramentas, ativosMod);
                 const n = fontes.length + 1;
                 fontes.push({ n, doc_id: '', titulo: r.titulo, pag_ini: 0, pag_fim: 0, trecho: r.texto.slice(0, 2000), rotulo: null, link: r.link });
                 leituras[String(n)] = r.texto;
@@ -796,6 +799,11 @@ async function executarTurno(db, convId, turnoId, ate) {
         if (ctx && F.OPERACAO.get(ferramentas_1.ABRIR_DO_MODULO[ctx.modulo] || '') && ops.some((o) => o.id === ferramentas_1.ABRIR_DO_MODULO[ctx.modulo])) {
             await consultar(ferramentas_1.ABRIR_DO_MODULO[ctx.modulo], { registro: ctx.id }, 'Tela aberta');
         }
+        // 6.71: pergunta sobre o andamento da IA já chega ao orquestrador com a leitura ao vivo (nunca "não sei").
+        const labAgora = (0, laboratorio_1.labDoOrgao)(org);
+        const mapa = CT.mapaSigo(ativosMod, { acervo: labAgora.acervo.ativo, assistente: labAgora.assistente.ativo, agente: labAgora.agente_tela.ativo });
+        if (CT.perguntaSobreAndamento(pergunta))
+            await consultar('ia_andamento', {}, 'IA do órgão');
         // Etapa 12: registros fixos do projeto, lidos ao vivo pela função da tela com o acesso de quem pergunta.
         for (const r of ((projeto === null || projeto === void 0 ? void 0 : projeto.d.registros) || [])) {
             if (await parou())
@@ -970,7 +978,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 break;
             }
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
-            const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...opsCon], acoes: blocoAcoes, roteador, esclarecer: podeEsclarecer && i === 1 }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
+            const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...CT.OPS_OPERACAO, ...opsCon], acoes: blocoAcoes, central: `${CT.REGRA_OPERACAO}\n${mapa}`, roteador, esclarecer: podeEsclarecer && i === 1 }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
                 acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
@@ -1083,7 +1091,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             return novos > 0;
         };
         const pedidoFinal = (texto) => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill),
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill), mapa, CT.REGRA_REDATOR,
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
         // A3: o texto do redator aparece na tela enquanto é escrito (campo `parcial` do turno, gravado no máximo a cada

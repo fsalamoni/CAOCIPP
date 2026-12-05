@@ -28,13 +28,13 @@ const ABA = { consultas: 'processes', expedientes: 'expedientes', parcerias: 'pa
 const UM = { consultas: 'Consulta', expedientes: 'Expediente', parcerias: 'Parceria' };
 /** Grupos que valem no órgão agora (mesmas regras das abas). */
 async function gruposAtivos(db, org) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f;
     const flags = await (0, modulos_1.lerFlags)(db);
     const m = (0, modulos_1.modulosAtivos)(org, flags);
     const cfg = org === null || org === void 0 ? void 0 : org.moduleConfig;
     const legado = !cfg || typeof cfg !== 'object';
     const pe = ((_a = org === null || org === void 0 ? void 0 : org.secretariaConfig) === null || _a === void 0 ? void 0 : _a.enabled) === true && !(0, vinculo_1.peSuspensoPlataforma)(org);
-    return {
+    const grupos = {
         processo_eletronico: pe,
         fluxo_recursal: pe && (0, fluxoRecursal_1.ativoNoOrgao)(org),
         consultas: m.consultas,
@@ -46,6 +46,8 @@ async function gruposAtivos(db, org) {
         estrutura: true,
         modelos: pe,
     };
+    // 6.71: as ações sobre a IA do órgão (módulo "laboratorio" de labAcoes) valem com o Acervo ligado.
+    return Object.assign(Object.assign({}, grupos), { laboratorio: ((_d = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _d === void 0 ? void 0 : _d.ativo) === true && ((_f = (_e = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _e === void 0 ? void 0 : _e.acervo) === null || _f === void 0 ? void 0 : _f.ativo) === true });
 }
 /** Chama uma function da tela com a identidade de quem perguntou. */
 async function chamarTela(c, fn, data) {

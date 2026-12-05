@@ -43,6 +43,7 @@ const FNS = {
     updateProcess: async () => (await import('../processes/update')).updateProcess,
     updateExpediente: async () => (await import('../expedientes/update')).updateExpediente,
     updateParceria: async () => (await import('../parcerias/update')).updateParceria,
+    laboratorioAcervo: async () => (await import('./acervo')).laboratorioAcervo,
 };
 type Fn = keyof typeof FNS;
 const FN_QUADRO: Record<Quadro, Fn> = { consultas: 'updateProcess', expedientes: 'updateExpediente', parcerias: 'updateParceria' };
@@ -178,6 +179,29 @@ async function itemQuadro(c: CtxFerramentas, q: Quadro, a: L.ArgsAcao, ref: stri
     return it;
 }
 
+/**
+ * 6.71: ações sobre a IA do órgão. A prévia diz quantos documentos entram e a estimativa de custo; executar chama a
+ * mesma ação do botão do acervo (`enfileirar`, `tarefa_cancelar`), que confere de novo quem pode.
+ */
+async function itemLab(c: CtxFerramentas, acao: L.Acao, a: L.ArgsAcao): Promise<ItemProposta> {
+    const { previaRetomar, tarefaParaCancelar } = await import('./central');
+    const link = `/Organization?id=${encodeURIComponent(c.orgId)}&tab=laboratorio&lab=acervo`;
+    if (acao.id === 'ia_cancelar') {
+        const t = await tarefaParaCancelar(c, a.tarefa);
+        const it = item(t.id, `Análise «${t.nome || t.id}»`, link);
+        const faltam = Math.max(0, (Number(t.total) || 0) - (Number(t.feitos) || 0) - (Number(t.erros) || 0) - (Number(t.cancelados) || 0));
+        it.mudancas.push({ campo: 'Documentos que ainda esperam', antes: `${faltam} na fila ou em análise`, depois: 'cancelados (o que já está em análise termina)' });
+        it.chamada = { fn: 'laboratorioAcervo', data: { action: 'tarefa_cancelar', id: t.id } };
+        return it;
+    }
+    const p = await previaRetomar(c, a.escopo);
+    const it = item(a.escopo, a.escopo === 'erros' ? 'Documentos do acervo com erro' : 'Documentos do acervo sem análise', link);
+    it.mudancas.push({ campo: 'Fila da IA', antes: `${p.documentos} documento(s) parado(s)`, depois: 'de volta à fila de análise' });
+    it.mudancas.push({ campo: 'Custo estimado', antes: '', depois: p.sem_preco ? 'sem preço cadastrado para o modelo (não dá para estimar)' : `R$ ${p.estimativa.toFixed(2).replace('.', ',')}` });
+    it.chamada = { fn: 'laboratorioAcervo', data: { action: 'enfileirar', ...p.data } };
+    return it;
+}
+
 /** Monta a proposta: um item por registro, com o que muda. Registro que não dá vira item inválido (fica fora da execução). */
 export async function prepararProposta(c: CtxFerramentas, acao: L.Acao, a: L.ArgsAcao): Promise<Proposta> {
     let cache: Array<{ uid: string; nome: string }> | null = null;
@@ -185,7 +209,7 @@ export async function prepararProposta(c: CtxFerramentas, acao: L.Acao, a: L.Arg
     const itens: ItemProposta[] = [];
     for (const ref of a.registros) {
         try {
-            itens.push(acao.modulo === 'processo_eletronico' ? await itemPE(c, acao, a, ref, membros) : await itemQuadro(c, acao.modulo, a, ref, membros));
+            itens.push(acao.modulo === 'laboratorio' ? await itemLab(c, acao, a) : acao.modulo === 'processo_eletronico' ? await itemPE(c, acao, a, ref, membros) : await itemQuadro(c, acao.modulo, a, ref, membros));
         } catch (e) {
             if (!(e instanceof L.InvalidoAcao || e instanceof AvisoFerramenta)) throw e;
             if (a.registros.length === 1) throw e;

@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Assistente como IA central do órgão
+- O assistente lê ao vivo as tarefas da IA, a fila do acervo, os erros e o uso: responde se uma análise anda, pausou
+  ou travou, e por quê. Pergunta sobre andamento nunca mais volta "não há informações".
+- Novas ações, desligadas por padrão e com aprovação: retomar a análise (documentos com erro ou pendentes, com prévia
+  de quantidade e custo) e cancelar a análise que a pessoa pediu.
+- O assistente conhece os módulos ligados no órgão e as partes do Laboratório.
+- Chat: passo atual dentro da resposta, opções recolhidas no painel flutuante, atalho do andamento na tela inicial.
+- Docs: `LABORATORIO.md` 6.71. Testes: `labCentral.test.js`, e2e `e2e-laboratorio-central.mjs`.
+
 ### 05/12/2026 — Laboratório com menos movimentos
 - O botão das tarefas da IA foi para o cabeçalho e não cobre mais a caixa de pergunta nem as abas.
 - A aba Implantação deu lugar a um aviso no alto que diz o que falta para a IA, com "Configurar agora".
