@@ -185,6 +185,7 @@ export default function Help() {
                 "Atalhos: N novo documento, T enviar, J juntar; Ler em sequência lê os autos sem cliques",
                 "Editor como o Word: fontes Times, Arial, Calibri, Cambria e Courier com as mesmas medidas, espaço antes e depois do parágrafo, imagem centralizada, tabela sem bordas",
                 "Abrir arquivo traz um Word, LibreOffice, PDF ou texto para dentro do editor; Word baixa a minuta em .docx",
+                "Importar vários (em Modelos, para gestor ou administrador): até 20 arquivos de uma vez. Cada um vira um modelo, ou de 2 a 10 documentos parecidos viram um modelo só, com campo no lugar do que muda de um para o outro. Sem IA; confira no editor antes de salvar",
                 "Mala direta (botão no alto da página): um modelo e uma planilha de até 100 linhas viram um documento por linha, sem IA. A coluna \"Nome do servidor\" preenche o campo {{nome_do_servidor}}; com a coluna \"Número\" do processo, a minuta é criada dentro de cada processo que está com a sua unidade. Confira antes de gerar e baixe tudo em Word (ZIP)",
               ]}
             />

@@ -3345,6 +3345,34 @@ que mudam só nos dados de cada destinatário ou de cada processo.
 
 Testes: `functions-v2/test/malaDireta.test.js`, `src/lib/malaDireta.test.js`; e2e `scripts/e2e-mala-direta.mjs`.
 
+## Modelos em bloco (dez/2026)
+
+Em Modelos (do órgão, de um órgão interno ou da unidade), o botão **Importar vários** fica ao lado de "Importar de
+arquivo" e recebe até 20 arquivos de uma vez (Word .docx, PDF, HTML ou TXT, até 5 MB cada). Sem IA.
+
+- **Um modelo por arquivo:** cada arquivo é lido como na importação de um só e aparece numa lista com o nome (editável),
+  os campos automáticos encontrados e os avisos da leitura. "Criar N modelos" grava um modelo editável por arquivo. O
+  arquivo que não pôde ser lido (tipo não aceito, acima de 5 MB, sem texto) fica de fora, com o motivo na linha.
+- **Um modelo do que os arquivos têm em comum:** de 2 a 10 documentos do mesmo tipo (dez ofícios já emitidos, por
+  exemplo). O texto que se repete em todos fica; o que muda de um para o outro vira campo. A tela mostra cada campo com
+  o valor que ele tem em cada documento e pede um nome ("Nome do servidor" vira `{{nome_do_servidor}}`). "Revisar no
+  editor" abre o modelo no editor de sempre; nada é gravado antes do Salvar.
+- **Como compara** (`src/lib/modeloDeDocumentos.js`, no navegador): o primeiro arquivo é a base. Parágrafos são casados
+  na ordem quando ao menos metade das palavras do menor aparece no outro; dentro do parágrafo, a comparação é palavra a
+  palavra. O mesmo conjunto de valores em dois lugares vira o mesmo campo (o nome que se repete na assinatura). Palavra
+  de ligação sozinha entre dois trechos que mudam ("João **da** Silva") entra no campo.
+- **Acesso:** as mesmas ações de sempre no servidor, sem nada novo: `importarModelo` para ler e `salvarModelo` para
+  gravar, só para gestor da unidade ou administrador do órgão. Sem coleção nem campo novo no banco.
+- **Limites:** é comparação de palavras, não de sentido: um trecho que por acaso é igual em todos os documentos
+  enviados (o mesmo ano, a mesma cidade) fica como texto fixo, e dois documentos com redação muito diferente geram
+  campos demais. Parágrafo que não existe em todos os documentos fica como está no primeiro, sem campo. Os campos saem
+  como `campo_1`, `campo_2` até receberem nome. Só a formatação do primeiro arquivo é mantida. Os arquivos são lidos um
+  a um (uma chamada ao servidor por arquivo). Em "um modelo por arquivo", o arquivo vira sempre modelo editável (o
+  arquivo original não é guardado; para isso, "Importar de arquivo"). Testado com arquivos de texto; com Word e PDF a
+  leitura é a mesma da importação de um arquivo, mas a comparação não foi conferida com documentos reais do órgão.
+
+Testes: `src/lib/modeloDeDocumentos.test.js`; e2e `scripts/e2e-modelos-em-bloco.mjs`.
+
 ## Comunicações às partes (nov/2026)
 
 Intimação, notificação, citação, ciência e comunicação. Lógica pura em
