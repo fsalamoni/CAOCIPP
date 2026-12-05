@@ -75,6 +75,7 @@ Os passos abaixo seguem a ordem da implantação; a coluna *Aba* diz onde fica c
 - Envie um arquivo, vários ou um ZIP. O original fica intacto; o SIGO gera uma versão de leitura e o texto para busca.
 - Marque "não enviar à IA" no que não deve ir ao provedor. Escolha quem vê cada documento: todos do órgão, unidades ou pessoas.
 - Quem cura revisa a classificação, a ementa e os pontos relevantes que a IA sugeriu, organiza coleções e cuida da lixeira.
+- Relatórios e planilhas: peça "faça uma planilha das consultas", "relatório de desempenho por responsável" ou "quantas parcerias por situação". A resposta traz os números principais e um cartão "Relatório" com o arquivo completo em Excel, CSV, Word ou PDF. Entra só o que você pode ver; registros restritos ficam de fora se o órgão não liberou.
 - O assistente acompanha a IA do órgão: pergunte "como estão as análises?" ou "a análise do acervo travou?" e ele responde com o que leu na hora (andando, pausada, travada, erros e motivo). Com as ações "Retomar ou pedir a análise do acervo" e "Cancelar análise em andamento" ligadas para você em Ações do assistente, ele também retoma ou cancela, sempre mostrando antes quantos documentos e o custo estimado.
 - Toda ação da IA (análise do acervo pedida ou automática, pergunta ao assistente, análise preliminar e avaliação) aparece no botão "IA" do cabeçalho, no alto da tela, com as etapas; "Ver arquivo por arquivo" mostra em que etapa cada um está e o motivo de qualquer erro.
 

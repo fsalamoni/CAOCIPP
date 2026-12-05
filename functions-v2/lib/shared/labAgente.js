@@ -31,7 +31,7 @@ const IMAGEM_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const PAGINA_RE = /^[A-Za-z0-9_:-]{1,60}$/;
 exports.AGENTE_PADRAO = Object.freeze({
-    formato: 'circulo', cor: '#4338ca', tamanho: 'm', posicao: 'direita', animacao: true,
+    formato: 'circulo', cor: '#4338ca', cor_barra: '', tamanho: 'm', posicao: 'direita', animacao: true,
     balao: { texto: '', quando: 'nunca' }, paginas: 'todas', imagens: {},
 });
 /** Contraste WCAG entre a cor e o branco (o ícone e o texto do cabeçalho são brancos). */
@@ -51,6 +51,7 @@ function agenteDe(salvo) {
     return {
         formato: um(exports.FORMATOS, s.formato, P.formato),
         cor: HEX_RE.test(String(s.cor)) ? String(s.cor) : P.cor,
+        cor_barra: HEX_RE.test(String(s.cor_barra)) ? String(s.cor_barra) : '',
         tamanho: um(['p', 'm', 'g'], s.tamanho, P.tamanho),
         posicao: s.posicao === 'esquerda' ? 'esquerda' : 'direita',
         animacao: typeof s.animacao === 'boolean' ? s.animacao : P.animacao,
@@ -71,6 +72,11 @@ function agenteLimpo(p) {
         throw new InvalidoAgente('Cor: use o formato #RRGGBB.');
     if (contrasteComBranco(cor) < 4.5)
         throw new InvalidoAgente('Cor clara demais: o ícone branco fica ilegível. Escolha um tom mais escuro.');
+    const barra = String((p === null || p === void 0 ? void 0 : p.cor_barra) || '').trim();
+    if (barra && !HEX_RE.test(barra))
+        throw new InvalidoAgente('Cor da barra: use o formato #RRGGBB.');
+    if (barra && contrasteComBranco(barra) < 4.5)
+        throw new InvalidoAgente('Cor da barra clara demais: o texto branco fica ilegível. Escolha um tom mais escuro.');
     const texto = String(((_a = p === null || p === void 0 ? void 0 : p.balao) === null || _a === void 0 ? void 0 : _a.texto) || '').replace(/\s+/g, ' ').trim();
     if (texto.length > 140)
         throw new InvalidoAgente('Balão de saudação: até 140 caracteres.');
@@ -78,7 +84,7 @@ function agenteLimpo(p) {
         throw new InvalidoAgente('Balão de saudação: use só texto, sem os sinais < >.');
     if ((p === null || p === void 0 ? void 0 : p.paginas) !== 'todas' && (!Array.isArray(p === null || p === void 0 ? void 0 : p.paginas) || !p.paginas.length))
         throw new InvalidoAgente('Escolha em que páginas o agente aparece.');
-    const base = agenteDe(Object.assign(Object.assign({}, p), { cor, balao: { texto, quando: (_b = p === null || p === void 0 ? void 0 : p.balao) === null || _b === void 0 ? void 0 : _b.quando } }));
+    const base = agenteDe(Object.assign(Object.assign({}, p), { cor, cor_barra: barra, balao: { texto, quando: (_b = p === null || p === void 0 ? void 0 : p.balao) === null || _b === void 0 ? void 0 : _b.quando } }));
     const novas = {};
     const tirar = [];
     for (const k of ['principal', ...exports.ESTADOS_IMAGEM]) {

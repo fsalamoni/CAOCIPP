@@ -1,4 +1,5 @@
-// E2E do Laboratório, seção 6.71 (docs/LABORATORIO.md): o assistente enxerga e comanda a IA do órgão.
+// E2E do Laboratório, seções 6.71 e 6.72 (docs/LABORATORIO.md): o assistente enxerga e comanda a IA do órgão e monta
+// relatórios e planilhas dos módulos (dados lidos com a identidade de quem pede; o arquivo é refeito ao baixar).
 //   npx firebase emulators:exec --only auth,firestore,functions,storage --project demo-sigo "node scripts/e2e-laboratorio-central.mjs"
 // (com o site no ar: sh scripts/vite-emulador.sh &). Sem rede: provedor simulado (labTeste/ia_simulada).
 import { createRequire } from 'module';
@@ -135,6 +136,59 @@ ex = await cv('acao_executar', { conversa: r.conversa, turno: r.turno, proposta:
 assert.equal(ex.resultado[0].situacao, 'executada');
 assert.equal((await db.doc(`labDocs/${comErro}`).get()).data().ia.situacao, 'cancelado');
 
+// 5b) Relatórios e planilhas (6.72): todos os registros que a pessoa vê, restrito de fora, arquivo refeito ao baixar.
+const XLSX = req('xlsx');
+const ts = admin.firestore.FieldValue.serverTimestamp();
+await db.doc('processes/c1').set({ organization_id: 'org1', process_number: '00123/2026', matter_object: 'Contratação de merenda escolar', consultant: 'Prefeitura X', entry_date: '2026-03-02', archived_date: '2026-03-12', responsible_user_name: 'Admin', created_at: ts, updated_at: ts });
+await db.doc('processes/c2').set({ organization_id: 'org1', process_number: '00999/2026', matter_object: 'Denúncia sigilosa', consultant: 'Anônimo', access_restriction: 'Sim', entry_date: '2026-03-05', responsible_user_name: 'Admin', created_at: ts, updated_at: ts });
+await db.doc('processes/c3').set({ organization_id: 'org1', process_number: '00456/2026', matter_object: 'Transporte escolar', consultant: 'Câmara Y', entry_date: '2026-04-01', responsible_user_name: 'Usa Lotada', created_at: ts, updated_at: ts });
+r = await perguntar('Faça uma planilha das consultas do órgão');
+assert.equal(r.t.relatorios.length, 1, r.avisos);
+assert.deepEqual([r.t.relatorios[0].id, r.t.relatorios[0].linhas, r.t.relatorios[0].spec.sobre], ['r1', 2, 'consultas']);
+assert.match(r.texto, /Relatório: Consultas[\s\S]*Total: 2 linha/);
+assert.match(r.texto, /1 registro\(s\) com sigilo/);
+assert.doesNotMatch(r.texto, /Denúncia sigilosa/);
+const baixar = (formato, x = r) => cv('relatorio', { conversa: x.conversa, turno: x.turno, relatorio: 'r1', formato });
+let arq = await baixar('xlsx');
+assert.match(arq.nome, /^Relatório Consultas\.xlsx$/);
+const wb = XLSX.read(Buffer.from(arq.base64, 'base64'));
+assert.deepEqual(wb.SheetNames, ['Resumo', 'Dados']);
+const dados = XLSX.utils.sheet_to_json(wb.Sheets.Dados);
+assert.deepEqual(dados.map((l) => l['Número PGEA']).sort(), ['00123/2026', '00456/2026']);
+assert.ok(!JSON.stringify(dados).includes('Registro no SIGO'));
+arq = await baixar('csv');
+assert.match(Buffer.from(arq.base64, 'base64').toString('utf8'), /Número PGEA;Situação/);
+assert.ok((await baixar('docx')).base64.length > 2000);
+assert.equal(Buffer.from((await baixar('pdf')).base64, 'base64').subarray(0, 4).toString(), '%PDF');
+await recusa(baixar('exe'), /Formato/);
+await recusa(cv('relatorio', { conversa: r.conversa, turno: r.turno, relatorio: 'r9', formato: 'csv' }), /não encontrado/);
+// Filtro pelo modelo (ferramenta nomeada no pedido) e desempenho de todos para quem gere o órgão.
+r = await perguntar('use relatorio {"sobre":"ia"}');
+assert.equal(r.t.relatorios[0].spec.sobre, 'ia', r.avisos);
+assert.match(r.texto, /Por finalidade/);
+r = await perguntar('Relatório de desempenho por responsável');
+assert.equal(r.t.relatorios[0].spec.sobre, 'desempenho');
+assert.match(r.texto, /Admin/);
+assert.match(r.texto, /Usa Lotada/);
+r = await perguntar('use relatorio {"sobre":"membros"}');
+assert.match(r.texto, /Usa Lotada/);
+assert.doesNotMatch(r.texto, /@teste\.dev/);
+// Quem só usa: vê a própria linha no desempenho; o uso da IA é de quem configura; não baixa relatório de conversa alheia.
+const doAdmin = r;
+await como('usa@teste.dev');
+await recusa(baixar('csv', doAdmin), /./);
+r = await perguntar('Relatório de desempenho por responsável');
+assert.match(r.texto, /Você vê só a sua linha/);
+assert.doesNotMatch(r.texto, /Responsável: Admin/);
+r = await perguntar('use relatorio {"sobre":"ia"}');
+assert.equal((r.t.relatorios || []).length, 0);
+assert.match(r.avisos, /Configurar o Laboratório|atribuição/);
+await como('admin@teste.dev');
+// Cor da barra do painel (6.72): opcional, separada da cor do personagem.
+const ag = (await cfg('estado')).agente;
+await recusa(cfg('agente_salvar', { agente: { ...ag, imagens: {}, cor_barra: '#fde047' } }), /barra clara demais/);
+assert.equal((await cfg('agente_salvar', { agente: { ...ag, imagens: {}, cor_barra: '#0f766e' } })).agente.cor_barra, '#0f766e');
+
 // 6) Telas: atalho do andamento, passo atual na resposta, opções recolhidas no painel flutuante, ações na configuração.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);
@@ -161,11 +215,23 @@ try {
     await page.getByText('IA do órgão: o que está em andamento').first().waitFor({ timeout: 60_000 });
     await foto(page, 'andamento');
 
+    // Relatório: o cartão na resposta e o arquivo baixado.
+    await page.getByRole('button', { name: 'Nova conversa' }).click();
+    await page.locator('#assistente-pergunta').fill('Faça uma planilha das consultas do órgão');
+    await page.getByRole('button', { name: 'Enviar' }).click();
+    const cartao = page.locator('[data-relatorio="r1"]');
+    await cartao.waitFor({ timeout: 60_000 });
+    await cartao.getByText('2 linha(s)').waitFor();
+    const [dl] = await Promise.all([page.waitForEvent('download'), cartao.getByRole('button', { name: /em Excel$/ }).click()]);
+    assert.ok(dl, "o arquivo foi baixado");
+    await foto(page, 'relatorio');
+
     await page.goto(`${SITE}/Organization?id=org1&tab=processes`);
     await page.locator('[data-agente]').waitFor();
     await page.keyboard.press('Alt+l');
     const painel = page.locator('[data-agente-painel]');
     await painel.locator('#assistente-opcoes').waitFor();
+    assert.equal(await painel.locator('div.cursor-move').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(15, 118, 110)', 'barra com a cor do órgão');
     assert.equal(await painel.locator('#assistente-esforco').isVisible(), false, 'opções recolhidas');
     await painel.locator('#assistente-pergunta').fill('A análise do acervo travou?');
     await foto(page, 'painel');
@@ -180,6 +246,11 @@ try {
     await page.locator('[data-acao="ia_retomar"]').waitFor();
     await page.locator('[data-acao="ia_retomar"]').scrollIntoViewIfNeeded();
     await foto(page, 'config-acoes');
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=agente`);
+    await page.locator('#agente-cor-barra').waitFor();
+    assert.equal(await page.locator('#agente-cor-barra').inputValue(), '#0f766e');
+    await page.locator('[data-previa-barra]').scrollIntoViewIfNeeded();
+    await foto(page, 'config-cor-barra');
     console.log('E2E Laboratório (6.71, central): ok');
 } catch (err) {
     for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha-${i}.png`, fullPage: true }).catch(() => undefined);

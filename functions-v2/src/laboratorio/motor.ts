@@ -501,7 +501,7 @@ export async function provedorSimulado(db: admin.firestore.Firestore): Promise<B
             const item = (rotulo: string) => new RegExp(`${rotulo}:\\n- ([a-z0-9_-]+):`).exec(sistema)?.[1];
             const ag = item('AGENTES DISPONÍVEIS'); const sk = item('SKILLS DISPONÍVEIS'); const pl = item('PIPELINES DISPONÍVEIS');
             // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
-            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos|mcp) \{/g)].map((m) => m[1]).find((id) => new RegExp(`\\b${id}\\b`).test((/PEDIDO: (.*)/.exec(pedido)?.[1] || '')));
+            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos|relatorio|mcp) \{/g)].map((m) => m[1]).find((id) => new RegExp(`\\b${id}\\b`).test((/PEDIDO: (.*)/.exec(pedido)?.[1] || '')));
             // Etapa 13: conector com argumentos em JSON logo após o nome ("use web_buscar {"consulta":"x"}").
             const argsCon = (() => { try { return ferr ? JSON.parse(new RegExp(`PEDIDO: .*?\\b${ferr} (\\{.*\\})`).exec(pedido)?.[1] || 'null') : null; } catch { return null; } })();
             // Etapa 11: "propor <ação> {json}" no PEDIDO vira a proposta, uma vez (a nota "Ações nos módulos" volta no estado).

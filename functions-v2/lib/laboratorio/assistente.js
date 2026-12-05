@@ -33,6 +33,8 @@ const F = require("../shared/labFerramentas");
 const ferramentas_1 = require("./ferramentas");
 const central_1 = require("./central");
 const CT = require("../shared/labCentral");
+const RL = require("../shared/labRelatorios");
+const relatorios_1 = require("./relatorios");
 const L = require("../shared/labAcoes");
 const acoes_1 = require("./acoes");
 const PJ = require("../shared/labProjetos");
@@ -672,16 +674,28 @@ async function executarTurno(db, convId, turnoId, ate) {
                 await ev('aviso', e.message);
             }
         };
+        // 6.72: relatórios pedidos neste turno (só o pedido; o arquivo é refeito quando a pessoa baixa).
+        const relatorios = [];
         /** Uma consulta a um módulo: o resultado vira fonte numerada com o link da tela; falta de acesso vira aviso. */
         const consultar = async (op, bruto, quem) => {
             if (K.OPS_CONECTORES.has(op))
                 return conectar(op, bruto, quem);
             const a = F.argsLimpos(bruto);
-            const desc = Object.entries(a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
+            const spec = op === 'relatorio' ? RL.specLimpa(bruto) : null;
+            const desc = Object.entries(spec || a).filter(([k, v]) => v && !(k === 'dias' && v === 30)).map(([k, v]) => `${k}=${v}`).join(', ');
             await ev('ferramenta', `${quem}: ${op}${desc ? ` (${desc})` : ''}.`);
             try {
                 // 6.71: as operações da central (andamento da IA, erros, uso, situação) valem em qualquer perfil.
-                const r = CT.OP_OPERACAO.has(op) ? await (0, central_1.consultarCentral)(ctxF, op, a, bruto) : await (0, ferramentas_1.consultarModulo)(ctxF, op, a, R.ferramentas, ativosMod);
+                if (op === 'relatorio' && relatorios.length >= 4)
+                    throw new ferramentas_1.AvisoFerramenta('Até 4 relatórios por resposta: peça o resto em seguida.');
+                const r = op === 'relatorio' ? await (0, relatorios_1.consultarRelatorio)(ctxF, bruto, { permitidos: R.ferramentas, ativos: ativosMod })
+                    : CT.OP_OPERACAO.has(op) ? await (0, central_1.consultarCentral)(ctxF, op, a, bruto) : await (0, ferramentas_1.consultarModulo)(ctxF, op, a, R.ferramentas, ativosMod);
+                const rel = r.relatorio;
+                // O mesmo pedido duas vezes (a pré-consulta e o modelo) vira um cartão só.
+                if (rel && !relatorios.some((x) => JSON.stringify(x.spec) === JSON.stringify(rel.spec))) {
+                    relatorios.push(Object.assign({ id: `r${relatorios.length + 1}` }, rel));
+                    await tRef.update({ relatorios });
+                }
                 const n = fontes.length + 1;
                 fontes.push({ n, doc_id: '', titulo: r.titulo, pag_ini: 0, pag_fim: 0, trecho: r.texto.slice(0, 2000), rotulo: null, link: r.link });
                 leituras[String(n)] = r.texto;
@@ -804,6 +818,12 @@ async function executarTurno(db, convId, turnoId, ate) {
         const mapa = CT.mapaSigo(ativosMod, { acervo: labAgora.acervo.ativo, assistente: labAgora.assistente.ativo, agente: labAgora.agente_tela.ativo });
         if (CT.perguntaSobreAndamento(pergunta))
             await consultar('ia_andamento', {}, 'IA do órgão');
+        // 6.72: pedido de relatório ou planilha de um tema já chega com os números lidos (o modelo não copia registros).
+        else {
+            const pr = RL.pedidoDeRelatorio(pergunta);
+            if (pr)
+                await consultar('relatorio', pr, 'Relatório');
+        }
         // Etapa 12: registros fixos do projeto, lidos ao vivo pela função da tela com o acesso de quem pergunta.
         for (const r of ((projeto === null || projeto === void 0 ? void 0 : projeto.d.registros) || [])) {
             if (await parou())
@@ -978,7 +998,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 break;
             }
             const estado = A.estadoParaOrquestrador(Object.assign({ pergunta: perguntaComTela, historico, plano: plano.map((p) => p.texto), buscas, fontes, lidas: Object.keys(leituras).map((n) => `[${n}]`), anexos: anexos.map((a) => ({ n: a.n, nome: a.nome })), passo: i, total: esf.iteracoes }, (comPerso || propostas.length ? { notas, skills: skillsEmUso.map((k) => k.nome) } : {})));
-            const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...CT.OPS_OPERACAO, ...opsCon], acoes: blocoAcoes, central: `${CT.REGRA_OPERACAO}\n${mapa}`, roteador, esclarecer: podeEsclarecer && i === 1 }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
+            const sistema = A.sistemaOrquestrador(Object.assign({ nome: cfg.identidade.nome, acervo: podeBuscar, anexos: anexos.length + imagens.length, ler: podeLer, agentes: R.agentes, skills: R.skills.filter((k) => !skillsEmUso.includes(k)), pipelines: R.pipelines, ferramentas: [...ops, ...CT.OPS_OPERACAO, RL.OP_RELATORIO, ...opsCon], acoes: blocoAcoes, central: `${CT.REGRA_OPERACAO}\n${RL.REGRA_RELATORIO}\n${mapa}`, roteador, esclarecer: podeEsclarecer && i === 1 }, (taxonomia ? { taxonomia: A.blocoTaxonomia(taxonomia) } : {})));
             let acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: estado }], 600, true));
             if (!acao)
                 acao = A.lerAcao(await chamar('orquestrador', sistema, [{ role: 'user', content: `${estado}\n\nLEMBRETE: responda APENAS com um objeto JSON de uma das ações.` }], 600, true));
@@ -1091,7 +1111,7 @@ async function executarTurno(db, convId, turnoId, ate) {
             return novos > 0;
         };
         const pedidoFinal = (texto) => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill), mapa, CT.REGRA_REDATOR,
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill), mapa, CT.REGRA_REDATOR, relatorios.length ? RL.REGRA_REDATOR_RELATORIO : '',
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
         // A3: o texto do redator aparece na tela enquanto é escrito (campo `parcial` do turno, gravado no máximo a cada
@@ -1227,7 +1247,7 @@ async function retomarTurnos(db, ate) {
 }
 // ---------------------------------------------------------------- a função
 exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -1773,6 +1793,39 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             return { nome: `${(0, labAcervo_1.nomeSeguro)(c.d.titulo || 'conversa').slice(0, 80)}.md`, markdown };
         }
         // ---- Etapa 13: a resposta como arquivo (.docx e .pdf com o timbre do órgão, .xlsx com as tabelas, .md).
+        // 6.72: baixar um relatório do turno. Os dados são lidos de novo, com a identidade e os acessos de agora.
+        if (p.action === 'relatorio') {
+            const c = await conversa(p.conversa);
+            const t = (await c.ref.collection('turnos').doc(idValido(p.turno) || '-').get()).data();
+            const rel = ((t === null || t === void 0 ? void 0 : t.relatorios) || []).find((x) => x.id === p.relatorio);
+            const spec = rel ? RL.specLimpa(rel.spec) : null;
+            if (!spec)
+                throw new A.InvalidoAssistente('Relatório não encontrado nesta resposta.');
+            const formato = RL.FORMATOS_RELATORIO.includes(p.formato) ? p.formato : null;
+            if (!formato)
+                throw new A.InvalidoAssistente('Formato não aceito.');
+            const ctx = { db, orgId, uid, nome, org, restrito: ((_h = (_g = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _g === void 0 ? void 0 : _g.ferramentas) === null || _h === void 0 ? void 0 : _h.restrito) === true };
+            let arq;
+            try {
+                arq = await (0, relatorios_1.arquivoRelatorio)(ctx, spec, formato, { permitidos: F.GRUPOS, ativos: await (0, ferramentas_1.gruposAtivos)(db, org) });
+            }
+            catch (e) {
+                if (e instanceof ferramentas_1.AvisoFerramenta)
+                    throw new A.InvalidoAssistente(e.message);
+                throw e;
+            }
+            const base = arq.titulo.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || 'relatorio';
+            const sai = (mime, buf) => ({ nome: `${base}.${formato}`, mime, base64: buf.toString('base64') });
+            if (formato === 'csv')
+                return sai('text/csv;charset=utf-8', arq.buffer);
+            if (formato === 'xlsx')
+                return sai('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', arq.buffer);
+            const doc = AR.markdownParaDoc(arq.markdown, arq.titulo);
+            const cfgDoc = await (0, autos_1.lerConfigDocumento)(db, orgId);
+            if (formato === 'docx')
+                return sai('application/vnd.openxmlformats-officedocument.wordprocessingml.document', await (0, docxExportar_1.docParaDocx)(doc, cfgDoc, { titulo: arq.titulo }));
+            return sai('application/pdf', (await (0, pdfDocumento_1.renderizarDocumento)(doc, cfgDoc, {})).buffer);
+        }
         if (p.action === 'artefato') {
             const c = await conversa(p.conversa);
             const t = (await c.ref.collection('turnos').doc(idValido(p.turno) || '-').get()).data();
