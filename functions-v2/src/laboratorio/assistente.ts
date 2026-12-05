@@ -971,7 +971,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             return novos > 0;
         };
         const pedidoFinal = (texto: string): Mensagem => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill), mapa, CT.REGRA_REDATOR, relatorios.length ? RL.REGRA_REDATOR_RELATORIO : '',
+        // 6.80 (cache de prompt): do que menos muda para o que mais muda. Regras fixas e do órgão, mapa do órgão, memória
+        // (órgão, depois pessoa), e só então o que é do turno (skills em uso, relatório, ações).
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), CT.REGRA_REDATOR, mapa, blocoMem, ...skillsEmUso.map(P.blocoSkill), relatorios.length ? RL.REGRA_REDATOR_RELATORIO : '',
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
         // A3: o texto do redator aparece na tela enquanto é escrito (campo `parcial` do turno, gravado no máximo a cada
