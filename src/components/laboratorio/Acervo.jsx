@@ -18,6 +18,7 @@ import VisorPdf from '@/components/secretaria/VisorPdf';
 import { baixarResposta, prepararEnvio } from '@/services/secretariaService';
 import { TIPOS_ACERVO, labAcervo, mimeAcervo } from '@/services/laboratorioService';
 import { AbaAnalise, AnaliseLoteDialog, SeloIA, useProcessarFila } from './AnaliseIA';
+import WikiDialog from './WikiAcervo';
 import { createPageUrl } from '@/utils';
 import { abaDoRegistro } from '@/lib/camposProcesso';
 import JurimetriaPagination from '@/components/organization/jurimetria/JurimetriaPagination';
@@ -483,6 +484,7 @@ export default function Acervo({ organization, nomeAcervo }) {
     const [aberto, setAberto] = useState(null);
     const [enviando, setEnviando] = useState(false);
     const [colecoes, setColecoes] = useState(false);
+    const [wiki, setWiki] = useState(false);
     const [apagar, setApagar] = useState(null);
     // Com palavras e a busca por sentido ligada, a busca é híbrida (palavras + sentido, por relevância).
     const hibrida = !lixeira && !!busca.q.trim() && !!estado.data?.vetores?.ativo;
@@ -505,6 +507,7 @@ export default function Acervo({ organization, nomeAcervo }) {
     if (estado.isError) return <ErroQuery q={estado} />;
     const e = estado.data;
     const filtrando = Object.entries(busca).some(([k, v]) => k !== 'ordem' && v);
+    const colecaoWiki = e.colecoes.find((c) => c.wiki);
 
     const naLixeira = async (acao, id) => {
         try {
@@ -520,6 +523,8 @@ export default function Acervo({ organization, nomeAcervo }) {
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-white">{lixeira ? 'Lixeira do acervo' : nomeAcervo}</h3>
                 <div className="ml-auto flex flex-wrap gap-2">
                     {e.pode.curar && !lixeira && (e.ia.leitura || e.ia.analise || e.vetores.ativo) && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLote(true)}><Sparkles className="w-4 h-4" aria-hidden /> Analisar com IA</Button>}
+                    {colecaoWiki && !lixeira && <Button variant="outline" size="sm" className="gap-1.5" aria-pressed={busca.colecao === colecaoWiki.id} onClick={() => { const f = { ...filtros, colecao: busca.colecao === colecaoWiki.id ? '' : colecaoWiki.id }; setFiltros(f); setBusca(f); }}><BookOpen className="w-4 h-4" aria-hidden /> {busca.colecao === colecaoWiki.id ? 'Ver tudo' : 'Ver a wiki'}</Button>}
+                    {e.pode.curar && !lixeira && e.ia.analise && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setWiki(true)}><Sparkles className="w-4 h-4" aria-hidden /> Nova página da wiki</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setColecoes(true)}><FolderPlus className="w-4 h-4" aria-hidden /> Coleções</Button>}
                     {e.pode.curar && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLixeira(!lixeira)}>{lixeira ? <BookOpen className="w-4 h-4" aria-hidden /> : <Trash2 className="w-4 h-4" aria-hidden />}{lixeira ? 'Voltar ao acervo' : 'Lixeira'}</Button>}
                     {(e.pode.enviar || e.pode.curar) && !lixeira && <Button size="sm" className="gap-1.5" onClick={() => setEnviando(true)}><Upload className="w-4 h-4" aria-hidden /> Enviar documentos</Button>}
@@ -660,6 +665,7 @@ export default function Acervo({ organization, nomeAcervo }) {
             {enviando &&<EnviarDialog orgId={orgId} estado={e} aberto={enviando} fechar={() => setEnviando(false)} aoEnviar={(n) => { recarregar(); if (n) fila.processar(); }} />}
             {aberto && <DocumentoDialog orgId={orgId} estado={e} id={aberto} lixeira={lixeira} fechar={() => setAberto(null)} aoMudar={recarregar} aoFila={fila.processar} />}
             {lote && <AnaliseLoteDialog orgId={orgId} estado={e} aberto={lote} fechar={() => setLote(false)} aoMudar={() => { recarregar(); qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] }); }} />}
+            {wiki && <WikiDialog orgId={orgId} aberto={wiki} fechar={() => setWiki(false)} aoPublicar={(r) => { recarregar(); qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] }); if (r.na_fila) fila.processar(); }} />}
             <ColecoesDialog orgId={orgId} estado={e} aberto={colecoes} fechar={() => setColecoes(false)} aoMudar={() => qc.invalidateQueries({ queryKey: ['lab-acervo-estado', orgId] })} />
             <AlertDialog open={!!apagar} onOpenChange={(v) => { if (!v) setApagar(null); }}>
                 <AlertDialogContent>

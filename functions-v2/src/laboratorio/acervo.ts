@@ -26,6 +26,7 @@ import * as IA from './analise';
 import { VERSAO_CAMPOS, extrairCampos } from '../shared/labCampos';
 import { CAMPOS_TAXONOMIA, InvalidoAnalise, SITUACOES_IA, configIALimpa, estimarBrl, pdfSemTexto, revisaoLimpa, taxonomiaLimpa, textoDaAnalise } from '../shared/labAnalise';
 import { lerIAdoAcervo } from './acervoDados';
+import { ETIQUETA_WIKI, FonteWiki, MAX_CHARS_FONTE, MAX_FONTES_WIKI, NOME_COLECAO_WIKI, SISTEMA_WIKI, afirmacoesSemFonte, paginaWiki, pedidoWiki, rascunhoLimpo } from '../shared/labWiki';
 
 /**
  * laboratorioAcervo — biblioteca de documentos do órgão (docs/LABORATORIO.md,
@@ -377,7 +378,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 // Entrada SIGO (6.50): pastas da rede para onde quem envia pode mandar o arquivo em vez de guardá-lo no SIGO.
                 destinos_pasta: (eu.enviar || eu.curador) ? await (require('./pastas') as typeof import('./pastas')).destinosEntrada(db, orgId) : [],
                 eu: uid,
-                colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+                colecoes: cols.docs.map((c) => ({ id: c.id, nome: c.data().nome, descricao: c.data().descricao || '', ...(c.data().wiki ? { wiki: true } : {}) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
                 membros: membros.docs.filter((m) => !vinculoBloqueado(m.data())).map((m) => ({ uid: m.data().user_id, nome: m.data().user_name || 'Sem nome' }))
                     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             };
@@ -418,6 +419,67 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             Object.assign(p as any, {
                 action: 'enviar', mime: 'text/markdown', base64: Buffer.from(t.md, 'utf8').toString('base64'), envio: undefined, doc_id: undefined, forcar: false,
                 nome_arquivo: t.nome_arquivo, titulo: t.titulo, colecoes: [colecao], etiquetas: [ETIQUETA_TESE], descricao: 'Tese guardada a partir do assistente.',
+                data_documento: undefined, sem_ia: false, acesso: restrita ? { modo: 'restrito', uids: [] } : undefined,
+            });
+        }
+
+        // 6.79: wiki do órgão. A IA compila um RASCUNHO a partir de documentos escolhidos por quem cura o acervo; nada é
+        // guardado aqui. A publicação (abaixo) é da pessoa, e só passa com fonte em cada afirmação.
+        let wiki: { colecao: string; restrita: boolean } | null = null;
+        if (p.action === 'wiki_compilar' || p.action === 'wiki_publicar') {
+            if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Curar o acervo" compila e publica páginas da wiki.');
+            const ids = idsLimpos((p as any).fontes, MAX_FONTES_WIKI + 1);
+            if (!ids.length) throw new InvalidoAcervo('Escolha ao menos um documento do acervo como fonte.');
+            if (ids.length > MAX_FONTES_WIKI) throw new InvalidoAcervo(`Até ${MAX_FONTES_WIKI} documentos por página.`);
+            // Só documentos que a pessoa vê (carregar recusa os demais); página da wiki não é fonte de outra página.
+            const origem: Array<{ id: string; d: Record<string, any> }> = [];
+            for (const i of ids) origem.push(await carregar(i));
+            const naoServe = origem.find((x) => (x.d.etiquetas || []).includes(ETIQUETA_WIKI));
+            if (naoServe) throw new InvalidoAcervo(`"${naoServe.d.titulo}" é uma página da wiki: use os documentos de origem como fonte.`);
+            const restrita = origem.some((x) => x.d.acesso?.modo === 'restrito');
+            const fontes: FonteWiki[] = origem.map((x, k) => ({ n: k + 1, id: x.id, titulo: String(x.d.titulo || x.d.arquivo?.nome || 'Documento') }));
+
+            if (p.action === 'wiki_compilar') {
+                const tema = String((p as any).tema || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+                if (tema.length < 5) throw new InvalidoAcervo('Escreva o tema da página (ao menos 5 letras).');
+                const foraDaIA = origem.find((x) => x.d.sem_ia);
+                if (foraDaIA) throw new InvalidoAcervo(`"${foraDaIA.d.titulo}" está marcado para não ir à IA: tire-o das fontes.`);
+                const { ia } = await lerIAdoAcervo(db, orgId);
+                if (!ia.analise) throw new InvalidoAcervo('Escolha o analista em Painel Administrativo › Laboratório › IA do acervo: é ele quem escreve o rascunho.');
+                const textos: Array<{ n: number; titulo: string; texto: string }> = [];
+                for (const [k, x] of origem.entries()) {
+                    const t = await textoGuardado(x.d.arquivo).catch(() => null);
+                    const texto = (t ? paraTexto(t) : '').trim();
+                    if (!texto) throw new InvalidoAcervo(`"${x.d.titulo}" não tem texto lido: tire-o das fontes.`);
+                    textos.push({ n: k + 1, titulo: fontes[k].titulo, texto });
+                }
+                const r = await executarIA(db, {
+                    orgId, uid, nome: eu.nome, finalidade: 'acervo_wiki', ...ia.analise, sistema: SISTEMA_WIKI, max_tokens: 2500, sensivel: restrita,
+                    mensagens: [{ role: 'user', content: pedidoWiki(tema, textos) }],
+                });
+                const texto = rascunhoLimpo(r.texto);
+                await auditar('LABORATORIO_WIKI_COMPILADA', { tema, fontes: ids, custo_brl: r.custo_brl, modelo: ia.analise.modelo });
+                return {
+                    titulo: tema, texto, fontes: fontes.map((f, k) => ({ ...f, restrito: origem[k].d.acesso?.modo === 'restrito', cortado: textos[k].texto.length > MAX_CHARS_FONTE })),
+                    sem_fonte: afirmacoesSemFonte(texto, fontes.length), restrita, custo_brl: r.custo_brl, modelo: ia.analise.modelo,
+                };
+            }
+
+            const pag = paginaWiki((p as any).titulo, (p as any).texto, fontes);
+            const cols = db.collection(COL_COLECOES);
+            let colecao = (await cols.where('organization_id', '==', orgId).where('wiki', '==', true).limit(1).get()).docs[0]?.id;
+            if (!colecao) {
+                const ref = cols.doc();
+                await ref.set({ organization_id: orgId, nome: NOME_COLECAO_WIKI, descricao: 'Wiki do órgão: páginas compiladas pela IA a partir do acervo, revistas e publicadas por quem cura.', wiki: true, criado_por: eu.nome, criado_em: FieldValue.serverTimestamp() });
+                await auditar('LABORATORIO_ACERVO_COLECAO_SALVA', { id: ref.id, nome: NOME_COLECAO_WIKI, wiki: true });
+                colecao = ref.id;
+            }
+            wiki = { colecao, restrita };
+            await auditar('LABORATORIO_WIKI_PUBLICADA', { titulo: pag.titulo, fontes: ids, restrita });
+            // Sigilo herdado: fonte restrita deixa a página restrita (quem publicou e quem cura o acervo).
+            Object.assign(p as any, {
+                action: 'enviar', mime: 'text/markdown', base64: Buffer.from(pag.md, 'utf8').toString('base64'), envio: undefined, doc_id: undefined, forcar: false,
+                nome_arquivo: pag.nome_arquivo, titulo: pag.titulo, colecoes: [colecao], etiquetas: [ETIQUETA_WIKI], descricao: `Página da wiki compilada de ${fontes.length} documento(s) do acervo e revista por ${eu.nome}.`,
                 data_documento: undefined, sem_ia: false, acesso: restrita ? { modo: 'restrito', uids: [] } : undefined,
             });
         }
@@ -501,7 +563,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 criados.push({ id, titulo });
             }
             const naFila = await filaAutomatica(criados.map((c) => ({ id: c.id, sem_ia: meta.sem_ia })));
-            return { criados, duplicados, recusados, na_fila: naFila, ...(tese ? { tese } : {}) };
+            return { criados, duplicados, recusados, na_fila: naFila, ...(tese ? { tese } : {}), ...(wiki ? { wiki } : {}) };
         }
 
         if (p.action === 'listar' || p.action === 'lixeira') {

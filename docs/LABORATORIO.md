@@ -113,7 +113,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   integrações (Ações do assistente, Conectores, Automação); Qualidade e governança (Avaliação, Qualidade, Governança,
   Análise preliminar no órgão concedido). `GRUPOS_CONFIG` em `src/lib/labConfigGrupos.js`. A aba aberta fica no
   endereço (`&aba=`), há busca de configuração no alto, e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
-  - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6).
+  - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6). A wiki do órgão não tem
+    configuração própria: fica na tela do Acervo, para quem cura (seção 6.79).
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
   - *Fontes internas*: regras que põem no acervo processos e registros do órgão, por vínculo (seção 6.9).
   - *Assistente*: identidade, modelos por papel com reservas e níveis de esforço (seção 6.10).
@@ -2757,6 +2758,49 @@ Testes: `functions-v2/test/labEmail.test.js`, `test/labPastas.test.js`; e2e `scr
   (3.000 registros por módulo; 1.000 processos mais recentes).
 
 Testes: `functions-v2/test/labAutomacoes.test.js`; e2e `scripts/e2e-laboratorio-relatorio-agendado.mjs`.
+
+### 6.79 Wiki do órgão: a IA compila, a pessoa revê e publica
+
+- **O que é:** páginas de consulta escritas pela IA a partir de documentos do acervo escolhidos por quem cura, sobre
+  um tema ("Dispensa de licitação por valor: requisitos e passo a passo"). A IA só escreve o **rascunho**; a página
+  só existe depois que uma pessoa revê e publica. A wiki **não substitui** a busca do acervo (6.8): é mais um
+  documento que a busca encontra.
+- **Onde:** *Laboratório › Acervo*, botão "Nova página da wiki" (só para quem tem "Curar o acervo" e com o analista
+  escolhido em *IA do acervo*). Passo 1: tema e até 12 documentos, achados pela busca por palavras; o que não serve
+  aparece com o motivo (já é página da wiki, marcado para não ir à IA, sem texto lido). Passo 2: título e texto em
+  Markdown para rever, a lista de fontes numeradas e o aviso dos trechos que a IA deixou sem fonte. O botão "Ver a
+  wiki" (todos que veem o acervo) filtra a lista pela coleção.
+- **Fonte obrigatória:** cada parágrafo e cada item de lista precisa citar ao menos uma fonte válida, como `[1]`
+  (`afirmacoesSemFonte` em `shared/labWiki.ts`; títulos e réguas não contam). O servidor **recusa a publicação**
+  enquanto houver trecho sem fonte ou com número que não existe na lista, e diz quais são. Ao publicar, o servidor
+  acrescenta a seção "Fontes" com o título de cada documento.
+- **Dados:** a página é um documento de texto (`text/markdown`) do acervo, na coleção "Wiki" (`labColecoes` com
+  `wiki: true`, criada na primeira publicação) e com a etiqueta `wiki`. Não há coleção nova no banco: busca, citação,
+  acesso, histórico, edição e lixeira são os do acervo (o mesmo desenho do banco de teses, 6.43). O rascunho **não é
+  gravado no servidor**: fica no navegador de quem compilou (`sessionStorage`) até publicar.
+- **Servidor** (`laboratorioAcervo`): `wiki_compilar` `{ tema, fontes }` devolve o rascunho, as fontes numeradas, os
+  trechos sem fonte e o custo; `wiki_publicar` `{ titulo, texto, fontes }` confere (`paginaWiki`) e segue pelo envio
+  comum do acervo (texto repetido é avisado, sem criar). As duas ações exigem "Curar o acervo" e só aceitam
+  documentos que a pessoa vê. Página da wiki não é fonte de outra página.
+- **Sigilo herdado:** se alguma fonte tem acesso restrito, a página nasce restrita (quem publicou e quem cura) e a
+  chamada de IA é marcada como sensível (vale a regra do órgão para provedores, 6.4). Documento marcado "não enviar
+  à IA" não entra como fonte.
+- **Custo:** uma chamada ao analista do acervo por rascunho (finalidade `acervo_wiki`, até 6.000 caracteres por
+  documento), dentro do orçamento de IA do órgão e do registro de uso (6.4). Publicar não usa IA.
+- **Assistente:** na pesquisa do acervo, as páginas da wiki que a busca encontrou vão para a frente das outras
+  fontes, com o rótulo "Wiki do órgão" (`buscar` em `laboratorio/assistente.ts`). A busca continua a mesma; o que
+  muda é a ordem.
+- **Histórico:** `LABORATORIO_WIKI_COMPILADA` (tema, fontes, custo, modelo) e `LABORATORIO_WIKI_PUBLICADA` (título,
+  fontes, restrita).
+- **Limites:** a conferência de fontes vale na publicação; quem **edita depois** a página pelo acervo não passa por
+  ela de novo. A página **não se atualiza sozinha** quando uma fonte muda, é substituída ou vai para a lixeira, e
+  não há aviso de página desatualizada. O servidor confere que há citação, não que a citação sustenta a frase: essa
+  conferência é da pessoa que revê. Documento longo é lido só no começo (6.000 caracteres), com aviso na tela. O
+  rascunho se perde se a pessoa fechar o navegador antes de publicar. Página restrita não muda de acesso sozinha se
+  a fonte deixar de ser restrita. A qualidade do rascunho com provedor real não foi medida: os testes usam o
+  provedor simulado do emulador.
+
+Testes: `functions-v2/test/labWiki.test.js`; e2e `scripts/e2e-laboratorio-wiki.mjs`.
 
 ## 7. Piloto
 
