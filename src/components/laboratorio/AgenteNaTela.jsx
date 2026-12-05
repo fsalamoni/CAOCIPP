@@ -223,7 +223,7 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
                     onKeyDown={(ev) => { if (ev.key === 'Escape' && painel.current?.contains(ev.target)) { ev.stopPropagation(); fechar(); } }}
                     className="fixed z-50 flex resize flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
                     style={{ ...pos, width: largura, height: altura, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }}>
-                    <div className="flex cursor-move select-none items-center gap-2 px-3 py-2 text-white" style={{ background: agente.cor }} onPointerDown={arrastar}>
+                    <div className="flex cursor-move select-none items-center gap-2 px-3 py-2 text-white" style={{ background: agente.cor_barra || agente.cor }} onPointerDown={arrastar}>
                         <Personagem agente={{ ...agente, tamanho: 'p', animacao: false }} situacao={situacao} nome="" className="!h-7 !w-7 !ring-0 !shadow-none" />
                         <span className="min-w-0 flex-1 truncate font-semibold">{nomeIA}</span>
                         <Button size="icon" variant="ghost" className="h-7 w-7 text-white hover:bg-white/20 hover:text-white" title={`Esconder o personagem (chame de novo pelo botão "${nomeIA}" no topo da tela)`} aria-label="Esconder o personagem" onClick={esconder}><EyeOff className="h-4 w-4" /></Button>

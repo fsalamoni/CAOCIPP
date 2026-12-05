@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, Trash2, Upload } from 'lucide-react';
+import { Bot, Loader2, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,6 +44,7 @@ export function ConfigAgente({ organization, estado }) {
     const imgsPrevia = { ...salvo.imagens };
     Object.entries(imagens).forEach(([k, v]) => { if (v === null) delete imgsPrevia[k]; else imgsPrevia[k] = v; });
     const ctr = contraste(f.cor);
+    const ctrBarra = f.cor_barra ? contraste(f.cor_barra) : 0;
     const escolhidas = f.paginas === 'todas' ? null : f.paginas;
 
     const lerImagem = (k, file) => {
@@ -79,12 +80,20 @@ export function ConfigAgente({ organization, estado }) {
                 </fieldset>
                 <div className="flex flex-wrap items-end gap-4">
                     <label className="space-y-1 text-sm text-slate-800 dark:text-slate-100">
-                        <span className="block font-medium">Cor</span>
+                        <span className="block font-medium">Cor do personagem</span>
                         <span className="flex items-center gap-2">
                             <input type="color" aria-label="Escolher a cor" value={/^#[0-9a-f]{6}$/i.test(f.cor) ? f.cor : '#4338ca'} onChange={(ev) => mudar('cor', ev.target.value)} className="h-9 w-12 cursor-pointer rounded border border-slate-300 dark:border-slate-600" />
                             <Input id="agente-cor" value={f.cor} maxLength={7} onChange={(ev) => mudar('cor', ev.target.value.trim())} className="w-28" aria-describedby="agente-cor-ajuda" />
                         </span>
                     </label>
+                    <div className="space-y-1 text-sm text-slate-800 dark:text-slate-100">
+                        <label htmlFor="agente-cor-barra" className="block font-medium">Cor da barra do painel</label>
+                        <span className="flex items-center gap-2">
+                            <input type="color" aria-label="Escolher a cor da barra do painel" value={/^#[0-9a-f]{6}$/i.test(f.cor_barra || '') ? f.cor_barra : (/^#[0-9a-f]{6}$/i.test(f.cor) ? f.cor : '#4338ca')} onChange={(ev) => mudar('cor_barra', ev.target.value)} className="h-9 w-12 cursor-pointer rounded border border-slate-300 dark:border-slate-600" />
+                            <Input id="agente-cor-barra" value={f.cor_barra || ''} maxLength={7} placeholder="igual à do personagem" onChange={(ev) => mudar('cor_barra', ev.target.value.trim())} className="w-44" aria-describedby="agente-cor-ajuda" />
+                            {f.cor_barra && <Button type="button" size="sm" variant="ghost" onClick={() => mudar('cor_barra', '')}>Usar a do personagem</Button>}
+                        </span>
+                    </div>
                     <label className="space-y-1 text-sm text-slate-800 dark:text-slate-100">
                         <span className="block font-medium">Tamanho</span>
                         <select id="agente-tamanho" className={SEL} value={f.tamanho} onChange={(ev) => mudar('tamanho', ev.target.value)}>
@@ -101,8 +110,10 @@ export function ConfigAgente({ organization, estado }) {
                         <Checkbox checked={f.animacao} onCheckedChange={(v) => mudar('animacao', v === true)} /> Animar enquanto pensa
                     </label>
                 </div>
-                <p id="agente-cor-ajuda" className={`text-xs ${ctr && ctr < 4.5 ? 'text-red-700 dark:text-red-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                    {ctr && ctr < 4.5 ? `Contraste com o branco: ${ctr.toFixed(1)}:1. Precisa de 4,5:1; escolha um tom mais escuro.` : 'A cor é o fundo do personagem e do cabeçalho do painel, com ícone e texto brancos.'}
+                <p id="agente-cor-ajuda" className={`text-xs ${(ctr && ctr < 4.5) || (ctrBarra && ctrBarra < 4.5) ? 'text-red-700 dark:text-red-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {ctr && ctr < 4.5 ? `Contraste com o branco: ${ctr.toFixed(1)}:1. Precisa de 4,5:1; escolha um tom mais escuro.`
+                        : ctrBarra && ctrBarra < 4.5 ? `Cor da barra: contraste com o branco de ${ctrBarra.toFixed(1)}:1. Precisa de 4,5:1; escolha um tom mais escuro.`
+                        : 'A cor é o fundo do personagem; a barra do painel do chat pode ter outra cor. Ícone e texto são brancos.'}
                 </p>
 
                 <fieldset className="space-y-2">
@@ -152,13 +163,16 @@ export function ConfigAgente({ organization, estado }) {
                     </ul>
                 </fieldset>
 
-                <Button id="agente-salvar" onClick={salvar} disabled={salvando || (ctr > 0 && ctr < 4.5)} className="gap-1.5">
+                <Button id="agente-salvar" onClick={salvar} disabled={salvando || (ctr > 0 && ctr < 4.5) || (ctrBarra > 0 && ctrBarra < 4.5)} className="gap-1.5">
                     {salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar
                 </Button>
             </div>
 
             <aside aria-label="Prévia" className="space-y-3 lg:sticky lg:top-4 lg:self-start">
                 <h3 className="font-semibold text-slate-900 dark:text-white">Prévia</h3>
+                <div data-previa-barra className="flex items-center gap-2 rounded-t-lg px-3 py-2 text-sm font-semibold text-white" style={{ background: f.cor_barra || f.cor }}>
+                    <Bot className="h-4 w-4" aria-hidden /> Barra do painel
+                </div>
                 <div className="flex min-h-[12rem] flex-col items-center justify-end gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-600 dark:bg-slate-950" style={{ alignItems: f.posicao === 'esquerda' ? 'flex-start' : 'flex-end' }}>
                     {f.balao.texto && f.balao.quando !== 'nunca' && <div className="max-w-[14rem] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{f.balao.texto}</div>}
                     <Personagem agente={{ ...f, imagens: imgsPrevia }} situacao={previa} nome="Prévia do personagem" />

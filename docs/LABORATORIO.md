@@ -2458,6 +2458,43 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   leitura considera até 300 tarefas e amostra de 200 documentos com erro. Retomar não corrige a causa do erro (sem
   crédito ou limite do provedor, os documentos voltam a falhar).
 
+### 6.72 Relatórios e planilhas do órgão pelo assistente; cor da barra do painel
+
+- **Pedido do Flavio (05/12/2026):** o assistente deve gerar documentos, planilhas e relatórios sobre qualquer ponto
+  do órgão (processos, consultas, expedientes, parcerias, membros, desempenho), desde que quem pede tenha
+  atribuição; e a cor da barra do painel do chat deve ser configurável pelo órgão.
+- **Antes:** a resposta já saía em Word, PDF, planilha (só as tabelas escritas na resposta) e Markdown (6.16), mas as
+  ferramentas de leitura devolviam até 15 registros: não havia relatório do módulo inteiro.
+- **Ferramenta `relatorio`** (`shared/labRelatorios.ts`, `laboratorio/relatorios.ts`), temas: `consultas`,
+  `expedientes`, `parcerias`, `processo_eletronico`, `fluxo_recursal`, `desempenho`, `membros`, `ia`. Filtros:
+  texto, situação, responsável, período (`desde`/`ate` sobre a data do tema) e `agrupar` por uma coluna.
+  - Lê **todos** os registros que a pessoa vê (Consultas, Expedientes e Parcerias: até 3.000; Processo Eletrônico:
+    os 1.000 mais recentes; Fluxo Recursal: os casos do painel), com as mesmas colunas do Panorama.
+  - **O modelo não recebe as linhas:** recebe total, agrupamentos (situação, responsável, tipo, fase, mês) e 8 linhas
+    de amostra. Menos tokens e resposta mais rápida, qualquer que seja o tamanho do módulo.
+  - **Desempenho por responsável:** recebidos, concluídos (com arquivamento), em aberto, urgentes em aberto, tempo
+    médio da entrada ao arquivamento e o mais antigo em aberto, por módulo.
+  - **Membros:** nome, função, unidades e onde é gestor (nunca e-mail).
+- **Cartão "Relatório" na resposta:** botões Excel (abas Resumo e Dados), CSV (ponto e vírgula, pronto para o Excel,
+  com fórmulas neutralizadas), Word e PDF (timbre do órgão, resumo e os 200 primeiros registros). O turno guarda só
+  o **pedido** (`relatorios[]`); o arquivo é montado de novo, com os dados e os acessos do momento, quando a pessoa
+  baixa (action `relatorio` de `laboratorioConversa`, só a dona da conversa). Até 4 relatórios por resposta.
+- **Sem depender do modelo:** pedido com "relatório", "planilha", "levantamento", "desempenho", "quantos…" e o nome
+  de um tema roda a ferramenta antes do orquestrador (`pedidoDeRelatorio`); o modelo pode pedir outro com filtros.
+- **Quem pode (no servidor):** a mesma regra das ferramentas (6.13). Módulo desligado no órgão ou fora do perfil é
+  recusado; Processo Eletrônico, Fluxo Recursal e estrutura vêm das functions das telas com a identidade de quem
+  pede; registro com sigilo ou acesso restrito fica de fora se o órgão não liberou (e o relatório diz quantos).
+  Desempenho de todos: quem tem a atribuição de métricas (`manage_metrics`) ou de estrutura (`manage_structure`); os demais veem a própria linha. Uso
+  da IA: quem configura o Laboratório.
+- **Cor da barra do painel:** `agente_tela.cor_barra` (`labAgente.ts`), opcional; vazia, vale a cor do personagem.
+  Mesma exigência de contraste 4,5:1 com o branco. Campo e prévia em *Assistente › Agente na tela*.
+- **Sem coleção nova.** Testes: `labRelatorios.test.js` e `scripts/e2e-laboratorio-central.mjs` (planilha conferida
+  célula a célula, restrito de fora, quem só usa, formatos, cartão na tela, cor da barra).
+- **Limites:** relatório só lê (mudar registros continua nas ações, 6.14). Não há relatório do acervo, da jurimetria
+  nem do Panorama (use as ferramentas próprias e *Baixar* a resposta). O desempenho casa o responsável pelo nome
+  gravado no registro. A pré-consulta não entende filtros (traz o módulo inteiro; o filtro vem do modelo). O
+  relatório não é guardado: baixar depois reflete os dados daquele momento.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

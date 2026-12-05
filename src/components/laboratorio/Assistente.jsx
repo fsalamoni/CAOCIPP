@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
-    BookMarked, Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
+    BookMarked, Bot, Brain, Check, Circle, Copy, Download, Eye, FileSpreadsheet, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
     Plus, Send, Share2, ShieldCheck, SlidersHorizontal, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
@@ -87,6 +87,36 @@ function TrechoMd({ texto, fontes, abrir }) {
 const FORMATOS = [
     { id: 'docx', nome: 'Word (.docx)' }, { id: 'pdf', nome: 'PDF' }, { id: 'xlsx', nome: 'Planilha (.xlsx), com as tabelas' }, { id: 'md', nome: 'Markdown (.md)' },
 ];
+/** 6.72: relatórios da resposta. O arquivo é montado na hora, com os dados e os acessos de agora. */
+const FORMATOS_REL = [{ id: 'xlsx', nome: 'Excel' }, { id: 'csv', nome: 'CSV' }, { id: 'docx', nome: 'Word' }, { id: 'pdf', nome: 'PDF' }];
+function Relatorios({ orgId, conversa, turno, itens }) {
+    const [ocupado, setOcupado] = useState('');
+    const baixar = async (rel, formato) => {
+        setOcupado(`${rel}:${formato}`);
+        try {
+            const r = await labConversa(orgId, 'relatorio', { conversa, turno, relatorio: rel, formato });
+            baixarBase64(r.base64, r.nome, r.mime);
+        } catch (err) { toast.error(err?.message || 'Não foi possível gerar o relatório.'); } finally { setOcupado(''); }
+    };
+    return (
+        <ul className="mt-3 space-y-2" aria-label="Relatórios desta resposta">
+            {itens.map((x) => (
+                <li key={x.id} data-relatorio={x.id} className="rounded-md border border-sky-200 bg-sky-50 p-2.5 dark:border-sky-800 dark:bg-sky-950">
+                    <p className="flex items-start gap-1.5 text-sm font-medium text-slate-900 dark:text-white"><FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> <span className="min-w-0 break-words">{x.titulo} <span className="font-normal text-slate-600 dark:text-slate-300">· {x.linhas} linha(s)</span></span></p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs text-slate-600 dark:text-slate-300">Baixar completo:</span>
+                        {FORMATOS_REL.map((f) => (
+                            <Button key={f.id} size="sm" variant="outline" className="h-7 gap-1 bg-white px-2 text-xs dark:bg-slate-900" disabled={!!ocupado} onClick={() => baixar(x.id, f.id)} aria-label={`Baixar ${x.titulo} em ${f.nome}`}>
+                                {ocupado === `${x.id}:${f.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Download className="h-3.5 w-3.5" aria-hidden />} {f.nome}
+                            </Button>
+                        ))}
+                    </div>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 function BaixarResposta({ orgId, conversa, turno }) {
     const [ocupado, setOcupado] = useState('');
     const baixar = async (formato) => {
@@ -222,6 +252,7 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                 )}
                 {MENSAGEM_STATUS[t.status] && <p className="text-sm text-slate-600 dark:text-slate-300">{MENSAGEM_STATUS[t.status]}{t.erro ? ` ${t.erro}` : ''}</p>}
                 {t.status === 'erro' && <Alert variant="destructive"><AlertDescription>{t.erro || 'Não foi possível responder.'}</AlertDescription></Alert>}
+                {!!t.relatorios?.length && !leitura && <Relatorios orgId={orgId} conversa={conversa} turno={t.id} itens={t.relatorios} />}
                 {!!ordenadas.length && t.status === 'concluido' && (
                     <div className="mt-3 border-t border-slate-200 pt-2 dark:border-slate-700">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Fontes</p>
@@ -397,7 +428,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (e.politica && !e.politica_aceita) return <PoliticaAceite orgId={orgId} politica={e.politica} nomeIA={nomeIA} />;
     const esforcoAtual = esforco || e.esforco_padrao;
     // 6.71: além das sugestões do órgão, o atalho para o andamento da IA (o assistente lê as tarefas e a fila ao vivo).
-    const sugestoes = [...e.identidade.sugestoes, 'Como estão as análises da IA do órgão?'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 6);
+    const sugestoes = [...e.identidade.sugestoes, 'Como estão as análises da IA do órgão?', 'Faça um relatório de desempenho por responsável'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 6);
     // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.
     const perfis = e.perfis || [];
     const perfilAtual = perfis.some((f) => f.id === perfil) ? perfil : (perfis.find((f) => f.padrao)?.id || '');
@@ -553,7 +584,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                 <p className="font-semibold text-slate-900 dark:text-white">{nomeIA}</p>
                                 <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{e.identidade.saudacao}</p>
                                 {!e.acervo && <p className="text-xs text-slate-500 dark:text-slate-400">O acervo está desligado neste órgão: as respostas não terão fontes do acervo.</p>}
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Pesquiso o acervo, consulto os módulos do órgão, acompanho o que a IA está fazendo (análises, fila, erros){e.acoes?.length > 0 ? ' e, com a sua aprovação, ajo nos módulos' : ''}.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Pesquiso o acervo, consulto os módulos do órgão, monto relatórios e planilhas (processos, consultas, expedientes, parcerias, desempenho, membros), acompanho o que a IA está fazendo{e.acoes?.length > 0 ? ' e, com a sua aprovação, ajo nos módulos' : ''}.</p>
                                 {sugestoes.length > 0 && (
                                     <ul className="flex flex-wrap justify-center gap-2">
                                         {sugestoes.map((s) => <li key={s}><Button size="sm" variant="outline" disabled={!e.pronto || !!ocupado} onClick={() => enviar(s)}>{s}</Button></li>)}

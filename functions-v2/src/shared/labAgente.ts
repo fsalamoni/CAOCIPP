@@ -16,6 +16,8 @@ const PAGINA_RE = /^[A-Za-z0-9_:-]{1,60}$/;
 export interface Agente {
     formato: typeof FORMATOS[number];
     cor: string;
+    /** 6.72: cor da barra do painel do chat; vazio = a mesma do personagem. */
+    cor_barra: string;
     tamanho: keyof typeof TAMANHOS;
     posicao: 'direita' | 'esquerda';
     animacao: boolean;
@@ -27,7 +29,7 @@ export interface Agente {
 }
 
 export const AGENTE_PADRAO: Agente = Object.freeze({
-    formato: 'circulo', cor: '#4338ca', tamanho: 'm', posicao: 'direita', animacao: true,
+    formato: 'circulo', cor: '#4338ca', cor_barra: '', tamanho: 'm', posicao: 'direita', animacao: true,
     balao: { texto: '', quando: 'nunca' }, paginas: 'todas', imagens: {},
 }) as Agente;
 
@@ -49,6 +51,7 @@ export function agenteDe(salvo: any): Agente {
     return {
         formato: um(FORMATOS, s.formato, P.formato),
         cor: HEX_RE.test(String(s.cor)) ? String(s.cor) : P.cor,
+        cor_barra: HEX_RE.test(String(s.cor_barra)) ? String(s.cor_barra) : '',
         tamanho: um(['p', 'm', 'g'] as const, s.tamanho, P.tamanho),
         posicao: s.posicao === 'esquerda' ? 'esquerda' : 'direita',
         animacao: typeof s.animacao === 'boolean' ? s.animacao : P.animacao,
@@ -67,11 +70,14 @@ export function agenteLimpo(p: any): { agente: Omit<Agente, 'imagens'>; novas: R
     const cor = String(p?.cor || '').trim();
     if (!HEX_RE.test(cor)) throw new InvalidoAgente('Cor: use o formato #RRGGBB.');
     if (contrasteComBranco(cor) < 4.5) throw new InvalidoAgente('Cor clara demais: o ícone branco fica ilegível. Escolha um tom mais escuro.');
+    const barra = String(p?.cor_barra || '').trim();
+    if (barra && !HEX_RE.test(barra)) throw new InvalidoAgente('Cor da barra: use o formato #RRGGBB.');
+    if (barra && contrasteComBranco(barra) < 4.5) throw new InvalidoAgente('Cor da barra clara demais: o texto branco fica ilegível. Escolha um tom mais escuro.');
     const texto = String(p?.balao?.texto || '').replace(/\s+/g, ' ').trim();
     if (texto.length > 140) throw new InvalidoAgente('Balão de saudação: até 140 caracteres.');
     if (/[<>]/.test(texto)) throw new InvalidoAgente('Balão de saudação: use só texto, sem os sinais < >.');
     if (p?.paginas !== 'todas' && (!Array.isArray(p?.paginas) || !p.paginas.length)) throw new InvalidoAgente('Escolha em que páginas o agente aparece.');
-    const base = agenteDe({ ...p, cor, balao: { texto, quando: p?.balao?.quando } });
+    const base = agenteDe({ ...p, cor, cor_barra: barra, balao: { texto, quando: p?.balao?.quando } });
     const novas: Record<string, Buffer> = {};
     const tirar: string[] = [];
     for (const k of ['principal', ...ESTADOS_IMAGEM]) {
