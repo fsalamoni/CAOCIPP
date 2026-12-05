@@ -24,6 +24,24 @@ test('automação: limpa, exige nome, pedido, responsável, dia na agenda e just
     assert.equal(U.automacaoLimpa({ ...base, gatilho: { tipo: 'evento', evento: 'nada' } }, 'x').gatilho.evento, 'pe_autuado');
 });
 
+test('relatório agendado: sem pedido nem IA, período em dias contado na rodada, e-mail sem linhas', () => {
+    const RL = require('../lib/shared/labRelatorios');
+    const a = U.automacaoLimpa({ ...base, pedido: '', perfil: 'p1', script: 's1', modo: 'tudo', relatorio: { spec: { sobre: 'Consultas', situacao: 'Em análise', desde: '2020-01-01' }, periodo_dias: 7.4, entrega: 'pombo' } }, 'x');
+    assert.deepEqual(a.relatorio, { spec: { sobre: 'consultas', texto: '', situacao: 'Em análise', responsavel: '', agrupar: '', desde: '', ate: '' }, periodo_dias: 7, entrega: 'notificacao' });
+    assert.deepEqual([a.pedido, a.perfil, a.script, a.modo], ['', '', '', 'propor'], 'nada passa por modelo nem age');
+    assert.equal(U.specDaRodada(a.relatorio, '2026-12-05').desde, '2026-11-28');
+    assert.equal(U.specDaRodada({ ...a.relatorio, periodo_dias: 0 }, '2026-12-05').desde, '');
+    assert.equal(U.automacaoLimpa({ ...base }, 'x').relatorio, null);
+    assert.throws(() => U.automacaoLimpa({ ...base, relatorio: { spec: { sobre: 'nada disso' } } }, 'x'), /sobre o que/);
+    assert.throws(() => U.automacaoLimpa({ ...base, gatilho: { tipo: 'evento' }, relatorio: { spec: { sobre: 'consultas' } } }, 'x'), /não por evento/);
+    assert.equal(U.relatorioLimpo({ spec: { sobre: 'membros' }, entrega: 'ambos' }).entrega, 'ambos');
+    const html = RL.htmlResumo('Relatório: <Consultas>', 3, [{ titulo: 'Por situação', itens: [['Em <análise>', 2], ['Arquivada', 1]] }, { titulo: 'b', itens: [] }, { titulo: 'c', itens: [] }, { titulo: 'quarto', itens: [] }], ['Nota & tal'], 'https://x/?a=1&b=2');
+    assert.match(html, /Relat&#243;rio|Relatório: &#60;Consultas&#62;/);
+    assert.match(html, /Em &#60;an/);
+    assert.match(html, /href="https:\/\/x\/\?a=1&#38;b=2"/);
+    assert.ok(!html.includes('quarto') && !html.includes('<Consultas>'));
+});
+
 test('agenda: próxima rodada no horário de Brasília', () => {
     // Quinta 03/12/2026 10:00 em Brasília = 13:00 UTC.
     const agora = Date.UTC(2026, 11, 3, 13, 0);

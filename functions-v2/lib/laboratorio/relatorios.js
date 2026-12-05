@@ -11,6 +11,7 @@ var __rest = (this && this.__rest) || function (s, e) {
     return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.pronto = pronto;
 exports.consultarRelatorio = consultarRelatorio;
 exports.arquivoRelatorio = arquivoRelatorio;
 const XLSX = require("xlsx");

@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Relatório agendado no Laboratório
+- A ação automática pode rodar um relatório do órgão no lugar do pedido ao assistente: sem IA e sem custo, por agenda ou pelo botão.
+- Entrega à pessoa responsável por notificação, e-mail ou os dois; a planilha fica na conversa "Relatório agendado" e o e-mail leva só os totais.
+- Detalhe em `docs/LABORATORIO.md`, seção 6.78.
+
 ### 05/12/2026 — Início repaginado: Meu Início, início do órgão e visão geral da plataforma
 - Meu Início mostra primeiro o que pede a pessoa: prazos vencidos, os que vencem em 7 dias, urgentes, o que espera
   sua decisão e a fila de trabalho de todos os órgãos, cada número filtrando a fila; próximos 14 dias e atalhos das

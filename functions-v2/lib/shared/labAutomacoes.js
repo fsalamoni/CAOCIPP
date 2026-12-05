@@ -5,7 +5,9 @@
 // (laboratorio/automacoes.ts e conectorPC.ts) e o teste chamam.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.VALIDADE_COMANDO_MS = exports.PRAZO_CODIGO_MS = exports.ALFABETO_CODIGO = exports.SITUACOES_COMANDO = exports.precisaAprovar = exports.nomeCofre = exports.credenciaisUsadas = exports.PASSOS_PC_ALTERAM = exports.NOME_PASSO = exports.PASSOS_PC = exports.PASSOS_WEB = exports.NOME_TIPO_SCRIPT = exports.TIPOS_SCRIPT = exports.mesDe = exports.NOME_MODO_AUTO = exports.MODOS_AUTO = exports.FONTE_EVENTO = exports.NOME_EVENTO = exports.EVENTOS = exports.NOME_GATILHO = exports.GATILHOS = exports.LIMITES = exports.InvalidoAutomacao = void 0;
+exports.VALIDADE_COMANDO_MS = exports.PRAZO_CODIGO_MS = exports.ALFABETO_CODIGO = exports.SITUACOES_COMANDO = exports.precisaAprovar = exports.nomeCofre = exports.credenciaisUsadas = exports.PASSOS_PC_ALTERAM = exports.NOME_PASSO = exports.PASSOS_PC = exports.PASSOS_WEB = exports.NOME_TIPO_SCRIPT = exports.TIPOS_SCRIPT = exports.mesDe = exports.NOME_ENTREGA = exports.ENTREGAS = exports.NOME_MODO_AUTO = exports.MODOS_AUTO = exports.FONTE_EVENTO = exports.NOME_EVENTO = exports.EVENTOS = exports.NOME_GATILHO = exports.GATILHOS = exports.LIMITES = exports.InvalidoAutomacao = void 0;
+exports.relatorioLimpo = relatorioLimpo;
+exports.specDaRodada = specDaRodada;
 exports.automacaoLimpa = automacaoLimpa;
 exports.proximaAgenda = proximaAgenda;
 exports.rodaNaAutomacao = rodaNaAutomacao;
@@ -17,6 +19,7 @@ exports.politicaLimpa = politicaLimpa;
 exports.assinarComando = assinarComando;
 const crypto_1 = require("crypto");
 const labConectores_1 = require("./labConectores");
+const labRelatorios_1 = require("./labRelatorios");
 class InvalidoAutomacao extends Error {
 }
 exports.InvalidoAutomacao = InvalidoAutomacao;
@@ -39,42 +42,65 @@ exports.MODOS_AUTO = ['propor', 'reversiveis', 'tudo'];
 exports.NOME_MODO_AUTO = {
     propor: 'Só propor (a pessoa responsável aprova)', reversiveis: 'Executar as reversíveis e propor o resto', tudo: 'Executar tudo (irreversíveis só com justificativa e a chave da plataforma)',
 };
+/** Relatório agendado (6.78): em vez do pedido ao assistente, a ação monta um relatório do 6.72, sem IA, e entrega. */
+exports.ENTREGAS = ['notificacao', 'email', 'ambos'];
+exports.NOME_ENTREGA = { notificacao: 'Notificação no SIGO', email: 'E-mail', ambos: 'Notificação e e-mail' };
+/** Relatório limpo da ação (sem datas fixas: o período é "os últimos N dias", contado em cada rodada; 0 = tudo). */
+function relatorioLimpo(v) {
+    const spec = (0, labRelatorios_1.specLimpa)(Object.assign(Object.assign({}, ((v === null || v === void 0 ? void 0 : v.spec) || {})), { desde: '', ate: '' }));
+    if (!spec)
+        return null;
+    return { spec, periodo_dias: Math.round(num(v === null || v === void 0 ? void 0 : v.periodo_dias, 0, 3650, 0)), entrega: exports.ENTREGAS.includes(v === null || v === void 0 ? void 0 : v.entrega) ? v.entrega : 'notificacao' };
+}
+/** O pedido de relatório desta rodada: `hoje` (AAAA-MM-DD, Brasília) menos o período vira o "desde". */
+function specDaRodada(r, hoje) {
+    if (!r.periodo_dias)
+        return r.spec;
+    return Object.assign(Object.assign({}, r.spec), { desde: new Date(Date.parse(`${hoje}T00:00:00Z`) - r.periodo_dias * 86400000).toISOString().slice(0, 10) });
+}
 const txt = (v, max) => (typeof v === 'string' ? v : '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 const linha = (v, max) => txt(v, max).replace(/\s+/g, ' ');
 const idOk = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 const num = (v, min, max, padrao) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao; };
 /** Automação limpa. `ids` = ids já usados (o novo recebe um id livre). Sem responsável ou pedido, recusa. */
 function automacaoLimpa(v, idNovo) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const nome = linha(v === null || v === void 0 ? void 0 : v.nome, 80);
     if (!nome)
         throw new InvalidoAutomacao('Dê um nome à ação automática.');
+    const relatorio = (v === null || v === void 0 ? void 0 : v.relatorio) ? relatorioLimpo(v.relatorio) : null;
+    if ((v === null || v === void 0 ? void 0 : v.relatorio) && !relatorio)
+        throw new InvalidoAutomacao('Escolha sobre o que é o relatório.');
+    if (relatorio && ((_a = v === null || v === void 0 ? void 0 : v.gatilho) === null || _a === void 0 ? void 0 : _a.tipo) === 'evento')
+        throw new InvalidoAutomacao('Relatório roda por agenda ou pelo botão, não por evento.');
     const pedido = txt(v === null || v === void 0 ? void 0 : v.pedido, exports.LIMITES.pedido);
-    if (!pedido)
+    if (!pedido && !relatorio)
         throw new InvalidoAutomacao('Escreva o que o assistente deve fazer (o pedido).');
     const responsavel = idOk(v === null || v === void 0 ? void 0 : v.responsavel);
     if (!responsavel)
         throw new InvalidoAutomacao('Escolha a pessoa responsável (em nome de quem a ação roda).');
-    const tipo = exports.GATILHOS.includes((_a = v === null || v === void 0 ? void 0 : v.gatilho) === null || _a === void 0 ? void 0 : _a.tipo) ? v.gatilho.tipo : 'comando';
-    const dias = [...new Set((Array.isArray((_b = v === null || v === void 0 ? void 0 : v.gatilho) === null || _b === void 0 ? void 0 : _b.dias) ? v.gatilho.dias : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
-    const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String((_c = v === null || v === void 0 ? void 0 : v.gatilho) === null || _c === void 0 ? void 0 : _c.hora)) ? String(v.gatilho.hora) : '08:00';
+    const tipo = exports.GATILHOS.includes((_b = v === null || v === void 0 ? void 0 : v.gatilho) === null || _b === void 0 ? void 0 : _b.tipo) ? v.gatilho.tipo : 'comando';
+    const dias = [...new Set((Array.isArray((_c = v === null || v === void 0 ? void 0 : v.gatilho) === null || _c === void 0 ? void 0 : _c.dias) ? v.gatilho.dias : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+    const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String((_d = v === null || v === void 0 ? void 0 : v.gatilho) === null || _d === void 0 ? void 0 : _d.hora)) ? String(v.gatilho.hora) : '08:00';
     if (tipo === 'agenda' && !dias.length)
         throw new InvalidoAutomacao('Escolha ao menos um dia da semana na agenda.');
-    const evento = exports.EVENTOS.includes((_d = v === null || v === void 0 ? void 0 : v.gatilho) === null || _d === void 0 ? void 0 : _d.evento) ? v.gatilho.evento : 'pe_autuado';
+    const evento = exports.EVENTOS.includes((_e = v === null || v === void 0 ? void 0 : v.gatilho) === null || _e === void 0 ? void 0 : _e.evento) ? v.gatilho.evento : 'pe_autuado';
     const modo = exports.MODOS_AUTO.includes(v === null || v === void 0 ? void 0 : v.modo) ? v.modo : 'propor';
     const justificativa = txt(v === null || v === void 0 ? void 0 : v.justificativa, 500);
-    if (modo === 'tudo' && justificativa.length < 20)
+    if (modo === 'tudo' && !relatorio && justificativa.length < 20)
         throw new InvalidoAutomacao('No modo "Executar tudo", escreva a justificativa (ao menos 20 caracteres).');
     return {
+        // Relatório: sem pedido, perfil, script nem ações (nada passa por modelo de IA).
+        relatorio,
         id: idOk(v === null || v === void 0 ? void 0 : v.id) || idNovo, nome, finalidade: txt(v === null || v === void 0 ? void 0 : v.finalidade, 500), ativa: (v === null || v === void 0 ? void 0 : v.ativa) === true,
-        gatilho: { tipo, dias, hora, evento }, pedido, perfil: idOk(v === null || v === void 0 ? void 0 : v.perfil), esforco: ['rapido', 'padrao', 'profundo'].includes(v === null || v === void 0 ? void 0 : v.esforco) ? v.esforco : 'padrao',
-        modo, justificativa, responsavel,
+        gatilho: { tipo, dias, hora, evento }, pedido: relatorio ? '' : pedido, perfil: relatorio ? '' : idOk(v === null || v === void 0 ? void 0 : v.perfil), esforco: ['rapido', 'padrao', 'profundo'].includes(v === null || v === void 0 ? void 0 : v.esforco) ? v.esforco : 'padrao',
+        modo: relatorio ? 'propor' : modo, justificativa: relatorio ? '' : justificativa, responsavel,
         disparam: [...new Set((Array.isArray(v === null || v === void 0 ? void 0 : v.disparam) ? v.disparam : []).map(idOk).filter(Boolean))].slice(0, 200),
-        script: idOk(v === null || v === void 0 ? void 0 : v.script),
+        script: relatorio ? '' : idOk(v === null || v === void 0 ? void 0 : v.script),
         limites: {
-            teto_execucao_brl: num((_e = v === null || v === void 0 ? void 0 : v.limites) === null || _e === void 0 ? void 0 : _e.teto_execucao_brl, 0.05, 50, 1),
-            teto_mes_brl: num((_f = v === null || v === void 0 ? void 0 : v.limites) === null || _f === void 0 ? void 0 : _f.teto_mes_brl, 0.1, 5000, 20),
-            max_itens: Math.round(num((_g = v === null || v === void 0 ? void 0 : v.limites) === null || _g === void 0 ? void 0 : _g.max_itens, 1, 50, 10)),
+            teto_execucao_brl: num((_f = v === null || v === void 0 ? void 0 : v.limites) === null || _f === void 0 ? void 0 : _f.teto_execucao_brl, 0.05, 50, 1),
+            teto_mes_brl: num((_g = v === null || v === void 0 ? void 0 : v.limites) === null || _g === void 0 ? void 0 : _g.teto_mes_brl, 0.1, 5000, 20),
+            max_itens: Math.round(num((_h = v === null || v === void 0 ? void 0 : v.limites) === null || _h === void 0 ? void 0 : _h.max_itens, 1, 50, 10)),
         },
     };
 }

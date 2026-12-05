@@ -13,6 +13,13 @@ import { Cifrado, cifrar, decifrar } from './cofre';
 import { buscarSeguro } from './conectores';
 import { AvisoFerramenta, numeroDo } from './ferramentas';
 import { executarTurno, lerPerso } from './assistente';
+import { gruposAtivos } from './ferramentas';
+import { pronto } from './relatorios';
+import * as RL from '../shared/labRelatorios';
+import { GRUPOS } from '../shared/labFerramentas';
+import { hojeBrasil } from '../shared/secretaria';
+import { resolveUserEmail, sendEmail } from '../shared/email';
+import { APP_URL } from '../secretaria/autos';
 
 /**
  * Laboratório, etapa 14 (D6; docs/LABORATORIO.md 6.17): ações automáticas, scripts,
@@ -216,6 +223,8 @@ export async function disparar(db: Db, aRef: admin.firestore.DocumentReference, 
     await aRef.update({ ultima: { em: FieldValue.serverTimestamp(), status: 'preparando', exec: execRef.id }, responsavel_nome: String(vinc.user_name || 'Responsável') });
     a.responsavel_nome = String(vinc.user_name || 'Responsável');
 
+    if (a.relatorio) return entregarRelatorio(db, aRef, execRef, a, gat);
+
     let ctx = contexto;
     if (a.script) {
         const s = (await db.collection(COL_SCRIPTS).doc(a.script).get()).data();
@@ -246,6 +255,59 @@ export async function disparar(db: Db, aRef: admin.firestore.DocumentReference, 
     }
     const t = await criarTurno(db, aRef, a, execRef.id, simular, ctx, gat);
     return { exec: execRef.id, ...t, status: 'rodando' };
+}
+
+/**
+ * 6.78: relatório agendado. Sem modelo de IA: monta o relatório do 6.72 com o acesso da pessoa responsável e entrega a
+ * ela numa conversa já concluída (o cartão "Relatório" refaz o arquivo quando ela baixa), com aviso no sino e/ou e-mail.
+ * O e-mail leva só o total e os agrupamentos; nenhuma linha de registro sai do SIGO. Na simulação, nada é avisado.
+ */
+async function entregarRelatorio(db: Db, aRef: admin.firestore.DocumentReference, execRef: admin.firestore.DocumentReference, a: Dados, gat: Gatilho) {
+    const orgId = a.organization_id as string;
+    const simular = gat.tipo === 'simulacao';
+    const rel = U.relatorioLimpo(a.relatorio);
+    if (!rel) return falhaExec(db, aRef, execRef, a, 'O relatório desta ação automática não está mais configurado.');
+    const spec = U.specDaRodada(rel, hojeBrasil());
+    let p;
+    try {
+        const [orgSnap, cfg] = await Promise.all([db.collection('organizations').doc(orgId).get(), db.collection('labConfig').doc(orgId).get()]);
+        const org = orgSnap.data() || {};
+        p = await pronto({ db, orgId, uid: a.responsavel, nome: a.responsavel_nome, org, restrito: cfg.data()?.ferramentas?.restrito === true }, spec, { permitidos: GRUPOS, ativos: await gruposAtivos(db, org) });
+    } catch (e) {
+        // Aviso da ferramenta ou recusa da function da tela (módulo desligado, sem acesso): a execução falha com o motivo.
+        if (!(e instanceof AvisoFerramenta || e instanceof HttpsError)) throw e;
+        return falhaExec(db, aRef, execRef, a, e.message);
+    }
+    const conv = db.collection('labConversas').doc();
+    const turno = conv.collection('turnos').doc();
+    const resposta = RL.textoResumo(p.titulo, p.linhas, p.grupos, p.notas);
+    const batch = db.batch();
+    batch.set(conv, {
+        organization_id: orgId, uid: a.responsavel, nome: a.responsavel_nome || 'Responsável', titulo: `${simular ? 'Simulação' : 'Relatório agendado'}: ${a.nome}`.slice(0, 120),
+        fixada: false, anexos: [], turnos: 1, custo_brl: 0, projeto: null, texto_busca: '', automacao: aRef.id,
+        status_turno: null, turno_atual: turno.id, criada_em: FieldValue.serverTimestamp(), atualizada_em: FieldValue.serverTimestamp(),
+    });
+    batch.set(turno, {
+        pergunta: `Relatório agendado «${a.nome}», gerado ${NOME_DISPARO[gat.tipo]}, sem IA.`, esforco: 'rapido', contexto: null, perfil: null, pipeline: null, modo: 'perguntar', propostas: [],
+        status: 'concluido', seq: 0, resposta, fontes: [], plano: [], custo_brl: 0, ms: 0, parar: false, criado_em: FieldValue.serverTimestamp(), concluido_em: FieldValue.serverTimestamp(),
+        relatorios: [{ id: 'r1', titulo: p.titulo, linhas: p.linhas.length, spec }],
+    });
+    // O resumo da execução leva só o total: quem dispara pelo botão sem ser a responsável não vê os números por grupo.
+    batch.update(execRef, { status: 'concluido', conversa: conv.id, turno: turno.id, fim: FieldValue.serverTimestamp(), resumo: `${p.titulo}: ${p.linhas.length} linha(s).` });
+    batch.update(aRef, { falhas_seguidas: 0, ultima: { em: FieldValue.serverTimestamp(), status: 'concluido', exec: execRef.id } });
+    await batch.commit();
+    if (!simular) {
+        if (rel.entrega !== 'email') await avisar(db, orgId, [a.responsavel], `Relatório agendado: ${a.nome}`, `${p.titulo}: ${p.linhas.length} linha(s). Abra a conversa "Relatório agendado: ${a.nome}" no Assistente para ver o resumo e baixar a planilha.`, conv.id);
+        if (rel.entrega !== 'notificacao') {
+            const para = await resolveUserEmail(a.responsavel);
+            const link = `${APP_URL}/Organization?id=${encodeURIComponent(orgId)}&tab=laboratorio&conversa=${conv.id}`;
+            const enviado = !!para && await sendEmail({ to: para, subject: `Relatório agendado: ${a.nome}`, html: RL.htmlResumo(p.titulo, p.linhas.length, p.grupos, p.notas, link) }).catch(() => false);
+            await execRef.update({ email: enviado ? 'enviado' : 'nao_enviado' });
+            // E-mail que não saiu (sem endereço ou sem provedor configurado) vira aviso no sino, para o relatório não se perder.
+            if (!enviado && rel.entrega === 'email') await avisar(db, orgId, [a.responsavel], `Relatório agendado: ${a.nome}`, `O e-mail não pôde ser enviado. ${p.titulo}: ${p.linhas.length} linha(s). Abra a conversa "Relatório agendado: ${a.nome}" no Assistente.`, conv.id);
+        }
+    }
+    return { exec: execRef.id, conversa: conv.id, status: 'concluido' };
 }
 
 async function falhaExec(db: Db, aRef: admin.firestore.DocumentReference, execRef: admin.firestore.DocumentReference, a: Dados, erro: string) {
@@ -354,7 +416,7 @@ interface Pedido { organizationId?: string; action?: string; [k: string]: unknow
 
 const resumoAuto = (id: string, a: Dados) => ({
     id, nome: a.nome, finalidade: a.finalidade, ativa: !!a.ativa, gatilho: a.gatilho, pedido: a.pedido, perfil: a.perfil, esforco: a.esforco, modo: a.modo,
-    justificativa: a.justificativa, responsavel: a.responsavel, responsavel_nome: a.responsavel_nome || '', disparam: a.disparam || [], script: a.script || '',
+    relatorio: a.relatorio || null, justificativa: a.justificativa, responsavel: a.responsavel, responsavel_nome: a.responsavel_nome || '', disparam: a.disparam || [], script: a.script || '',
     limites: a.limites, pausada: a.pausada ? { motivo: a.pausada.motivo, em: iso(a.pausada.em) } : null, proxima_em: a.proxima_em ? iso(a.proxima_em) : null,
     gasto_mes: a.gasto?.mes === U.mesDe(Date.now()) ? Number(a.gasto.brl) || 0 : 0, falhas_seguidas: a.falhas_seguidas || 0,
     ultima: a.ultima ? { em: iso(a.ultima.em), status: a.ultima.status } : null, atualizado_em: iso(a.atualizado_em),
@@ -440,6 +502,8 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
                 gatilhos: U.GATILHOS.map((id) => ({ id, nome: U.NOME_GATILHO[id] })),
                 eventos: U.EVENTOS.map((id) => ({ id, nome: U.NOME_EVENTO[id] })),
                 modos: U.MODOS_AUTO.map((id) => ({ id, nome: U.NOME_MODO_AUTO[id] })),
+                temas: RL.TEMAS.map((id) => ({ id, nome: RL.NOME_TEMA[id] })),
+                entregas: U.ENTREGAS.map((id) => ({ id, nome: U.NOME_ENTREGA[id] })),
             };
         }
         if (p.action === 'auto_salvar') {
@@ -469,6 +533,7 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             }, { merge: true });
             await auditar(db, orgId, uid, nome, antes ? 'LABORATORIO_AUTOMACAO_ALTERADA' : 'LABORATORIO_AUTOMACAO_CRIADA', {
                 automacao: a.id, nome: a.nome, ativa: a.ativa, gatilho: a.gatilho.tipo, modo: a.modo, responsavel: a.responsavel, script: a.script || null, limites: a.limites,
+                ...(a.relatorio ? { relatorio: a.relatorio.spec.sobre, entrega: a.relatorio.entrega } : {}),
             });
             return { success: true, automacao: resumoAuto(a.id, (await ref.get()).data()!) };
         }
