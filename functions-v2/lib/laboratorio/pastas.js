@@ -32,6 +32,7 @@ const vinculo_1 = require("../shared/vinculo");
 const laboratorio_1 = require("../shared/laboratorio");
 const cotas_1 = require("../shared/cotas");
 const labAcervo_1 = require("../shared/labAcervo");
+const labCampos_1 = require("../shared/labCampos");
 const labTrechos_1 = require("../shared/labTrechos");
 const labPastas_1 = require("../shared/labPastas");
 const acervoDados_1 = require("./acervoDados");
@@ -185,7 +186,8 @@ async function gravarUm(c, it, extraPasta) {
                     : String(it.aviso || 'O computador não conseguiu extrair o texto: entra só pelo nome.').slice(0, 300);
         const titulo = (0, labPastas_1.tituloDoArquivo)(rel);
         const modificado = Number(it.modificado) || 0;
-        const comum = Object.assign(Object.assign({ organization_id: orgId, titulo, data_documento: modificado ? new Date(modificado).toISOString().slice(0, 10) : null, arquivo: {
+        const campos = (0, labCampos_1.extrairCampos)(plano, titulo);
+        const comum = Object.assign(Object.assign({ organization_id: orgId, titulo, campos, data_documento: campos.data || (modificado ? new Date(modificado).toISOString().slice(0, 10) : null), arquivo: {
                 id: 'pasta', nome: nome.slice(0, 200), mime, tamanho: Math.max(0, Number(it.tamanho) || 0), sha256: null,
                 original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso,
                 por: `Pasta: ${r.nome}`, em: new Date(),

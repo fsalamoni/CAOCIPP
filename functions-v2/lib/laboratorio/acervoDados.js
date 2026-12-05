@@ -7,6 +7,7 @@ exports.lerIAdoAcervo = lerIAdoAcervo;
 const admin = require("firebase-admin");
 const zlib_1 = require("zlib");
 const labAcervo_1 = require("../shared/labAcervo");
+const labCampos_1 = require("../shared/labCampos");
 const labAnalise_1 = require("../shared/labAnalise");
 /** Peças do acervo usadas pelo envio (acervo.ts) e pela IA (analise.ts). */
 exports.COL_DOCS = 'labDocs';
@@ -14,7 +15,9 @@ exports.COL_COLECOES = 'labColecoes';
 const bucket = () => admin.storage().bucket();
 exports.bucket = bucket;
 /** Palavras de busca de um documento: metadados, nome do arquivo, texto e o que a análise preencheu. */
-const termosDoDoc = (d, plano) => (0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, plano].filter(Boolean).join(' '));
+const termosDoDoc = (d, plano) => 
+// 6.75: os números achados por regra (processo, CNPJ) entram também só com os dígitos.
+(0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, (0, labCampos_1.textoDosCampos)((0, labCampos_1.extrairCampos)(plano, d.titulo)), plano].filter(Boolean).join(' '));
 exports.termosDoDoc = termosDoDoc;
 async function textoGuardado(arquivo) {
     if (!(arquivo === null || arquivo === void 0 ? void 0 : arquivo.texto_path))

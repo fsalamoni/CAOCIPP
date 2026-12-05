@@ -19,6 +19,7 @@ const status_1 = require("../shared/status");
 const labAcervo_1 = require("../shared/labAcervo");
 const labFontes_1 = require("../shared/labFontes");
 const labAnalise_1 = require("../shared/labAnalise");
+const labCampos_1 = require("../shared/labCampos");
 const labTrechos_1 = require("../shared/labTrechos");
 const acervoDados_1 = require("./acervoDados");
 const vetores_1 = require("./vetores");
@@ -76,6 +77,7 @@ async function gravarItem(db, a) {
     var _a, _b;
     const ref = db.collection(acervoDados_1.COL_DOCS).doc(a.id);
     const plano = a.texto ? (0, labAcervo_1.paraTexto)(a.texto) : '';
+    const campos = (0, labCampos_1.extrairCampos)(plano, a.titulo);
     const path = `laboratorio/${a.orgId}/acervo/${a.id}/fonte/texto.json.gz`;
     if (a.texto)
         await (0, acervoDados_1.guardarTexto)(path, a.texto);
@@ -83,7 +85,7 @@ async function gravarItem(db, a) {
         await (0, vetores_1.apagarTrechosDoDoc)(db, a.id);
     const imagem = a.arquivo.mime.startsWith('image/');
     const comum = {
-        organization_id: a.orgId, titulo: a.titulo.slice(0, 300), data_documento: a.data || null,
+        organization_id: a.orgId, titulo: a.titulo.slice(0, 300), data_documento: a.data || campos.data || null, campos,
         arquivo: {
             id: 'fonte', nome: a.arquivo.nome.slice(0, 200), mime: a.arquivo.mime, tamanho: a.arquivo.tamanho, sha256: null,
             // Vínculo: o original continua no módulo; o caminho serve à leitura de imagem e ao "baixar original" (acesso conferido ao vivo).

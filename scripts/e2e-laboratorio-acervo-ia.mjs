@@ -107,6 +107,36 @@ await recusa(ac('revisar', { id: idImagem, tipo: 'classificacao', valor: { tipo:
 assert.deepEqual((await ac('listar', { q: 'transporte escolar' })).itens.map((i) => i.id).includes(idImagem), true, 'texto lido entra na busca');
 assert.equal((await ac('listar', { tipo: 'Ofício' })).itens.length, 1);
 
+// 3b) 6.75: campos por regra, sem IA. O texto lido da imagem já tem os seus; o documento de texto entra com tipo,
+// número, data, processo (dígito conferido), CNPJ, valores e normas; CPF só é contado; a busca acha pelos dígitos.
+assert.deepEqual([d.campos.tipo_documento, d.campos.numero], ['Ofício', '45/2026']);
+{
+    const usoAntes = (await db.collection('labUso').get()).size;
+    const texto = 'RECOMENDAÇÃO Nº 7/2025\nPorto Alegre, 3 de fevereiro de 2025.\n\nNo processo 0000001-83.2024.8.21.0001 (e no inválido 1234567-00.2024.8.21.0001), a empresa de CNPJ 11.222.333/0001-81 recebeu R$ 1.234,56, em desacordo com a Lei nº 14.133/2021. CPF 529.982.247-25.\n\nDocumento assinado digitalmente por Fulano.';
+    r = await ac('enviar', { base64: b64(texto), mime: 'text/plain', nome_arquivo: 'rec.txt', sem_ia: true });
+    const idRec = r.criados[0].id;
+    let c = (await ac('abrir', { id: idRec }));
+    assert.deepEqual([c.campos.tipo_documento, c.campos.numero, c.campos.data, c.data_documento], ['Recomendação', '7/2025', '2025-02-03', '2025-02-03']);
+    assert.deepEqual([c.campos.processos, c.campos.cnpjs, c.campos.valores, c.campos.normas, c.campos.cpfs], [['0000001-83.2024.8.21.0001'], ['11.222.333/0001-81'], ['R$ 1.234,56'], ['Lei nº 14.133/2021'], 1]);
+    assert.ok(!JSON.stringify((await db.doc(`labDocs/${idRec}`).get()).data().campos).includes('529'), 'CPF não é guardado nos campos');
+    assert.deepEqual((await ac('listar', { q: '00000018320248210001' })).itens.map((i) => i.id), [idRec], 'acha pelo número só com dígitos');
+    assert.equal((await db.collection('labUso').get()).size, usoAntes, 'nenhuma chamada de IA');
+    // Documento de antes da regra: quem cura extrai em bloco; quem só envia, não; abrir também preenche.
+    await db.doc(`labDocs/${idRec}`).update({ campos: admin.firestore.FieldValue.delete(), data_documento: null });
+    await recusa(ac('campos_regra', {}), /cura o acervo/);
+    await como('admin@teste.dev');
+    const cr = await ac('campos_regra', {});
+    assert.equal(cr.proximo, null);
+    assert.ok(cr.feitos >= 1);
+    assert.equal((await db.doc(`labDocs/${idRec}`).get()).data().campos.numero, '7/2025');
+    assert.equal((await ac('campos_regra', {})).feitos, 0, 'quem já tem não é refeito');
+    await db.doc(`labDocs/${idRec}`).update({ campos: admin.firestore.FieldValue.delete() });
+    c = await ac('abrir', { id: idRec });
+    assert.equal(c.campos.numero, '7/2025', 'abrir preenche o documento antigo');
+    await ac('excluir', { id: idRec });
+    await como('envia@teste.dev');
+}
+
 // 4) Quem só lê não pede análise nem roda a fila.
 await como('le@teste.dev');
 await recusa(ac('processar_fila'), /atribuição/);
@@ -235,6 +265,7 @@ try {
     await p2.getByRole('button', { name: /oficio-digitalizado/ }).click();
     await p2.getByRole('tab', { name: 'Análise' }).click();
     await p2.getByRole('dialog').getByText('Síntese simulada para teste.').waitFor();
+    assert.match(await p2.locator('[data-campos-regra]').innerText(), /Por regra, sem IA[\s\S]*45\/2026/);
     assert.equal(await p2.getByRole('dialog').getByRole('button', { name: 'Revisar' }).count(), 0);
     await p2.screenshot({ path: `${SHOTS}/laboratorio-acervo-ia-leitor-escuro.png`, fullPage: true });
     // 6.63: modelo "só em lote" (":batch") escolhido para a análise: a chamada direta usa o mesmo modelo sem o sufixo

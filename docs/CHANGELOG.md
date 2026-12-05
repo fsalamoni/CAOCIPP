@@ -5,6 +5,16 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Campos do documento por regra, sem IA
+- Todo documento que entra no acervo (envio, fonte interna, pasta da rede e Drive) ganha, sem IA e sem custo, os campos
+  de padrão fixo achados no texto: tipo e número do cabeçalho, data, números de processo (dígito conferido), CNPJ,
+  valores em reais e normas citadas. CPF só é contado, não é guardado.
+- A busca acha o documento pelo número do processo ou do CNPJ só com os dígitos; sem data informada, vale a do texto.
+- O texto que vai ao analista sai sem assinatura digital, código de verificação e linha repetida (menos tokens), e o
+  que a regra achou completa o que o analista deixou vazio.
+- "Analisar com IA" ganhou "Extrair dos documentos antigos" para os que entraram antes.
+- Docs: `LABORATORIO.md` 6.75. Testes: `labCampos.test.js`, e2e `e2e-laboratorio-acervo-ia.mjs`.
+
 ### 05/12/2026 — Organizar com IA: botão que evolui e dois erros da análise
 - A janela mostra o que o pedido está fazendo desde o primeiro clique (lendo, calculando o custo, pondo na fila).
 - Um botão principal no rodapé evolui: Iniciar análise de organização, Confirmar, Atualizar e, no fim, Aplicar; ao

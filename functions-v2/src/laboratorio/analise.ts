@@ -12,6 +12,7 @@ import { COL_DOCS, guardarTexto, lerIAdoAcervo, termosDoDoc, textoGuardado } fro
 import { ErroIA, ItemLote, Parte } from './ia';
 import { Recusa, RecusaResidencia, aceitaLoteIA, enviarLoteIA, executarIA, lerConfig, lerLoteIA, registrarUsoLote } from './motor';
 import { InvalidoAnalise, Taxonomia, filaDeModelos } from '../shared/labAnalise';
+import { Campos, VERSAO_CAMPOS, completarEmenta, extrairCampos, limparParaAnalise, tipoDaTaxonomia } from '../shared/labCampos';
 import { modeloParaVetorizar } from '../shared/labTrechos';
 import { concluirTroca, lerVetores, limparTrechos, vetorizarDoc } from './vetores';
 
@@ -183,6 +184,12 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
                 passos.leitura = { situacao: 'feito', ...leitor, paginas: paginas.length, em: new Date() };
             }
         }
+        // 6.75: campos por regra do texto (o lido agora por imagem, ou o de documento antigo que ainda não os tinha).
+        if (plano.trim() && (passos.leitura || d.campos?.v !== VERSAO_CAMPOS)) {
+            d.campos = extrairCampos(plano, String(d.titulo || ''));
+            campos.campos = d.campos;
+            if (!d.data_documento && d.campos.data) campos.data_documento = d.campos.data;
+        }
 
         // 2. Análise (A5: pedida em massa e com lote ligado, fica para o lote; leitura e vetores seguem agora).
         let classificacao = d.classificacao || null;
@@ -256,7 +263,7 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
 /** Pedido da análise de um documento (o mesmo na chamada direta e no lote). */
 async function pedidoDoDoc(db: admin.firestore.Firestore, orgId: string, d: Record<string, any>, plano: string, taxonomia: Taxonomia, pontos: boolean, escolha: Escolha) {
     const modelo = await doCatalogo(db, orgId, escolha);
-    const { conteudo, cortado } = pedidoAnalise({ titulo: d.titulo, texto: plano, taxonomia, pontos, limite: limiteCaracteres(modelo?.contexto) });
+    const { conteudo, cortado } = pedidoAnalise({ titulo: d.titulo, texto: limparParaAnalise(plano), taxonomia, pontos, limite: limiteCaracteres(modelo?.contexto) });
     const item: Omit<ItemLote, 'id'> = { json: true, sistema: SISTEMA_ANALISE, max_tokens: pontos ? 4000 : 2500, mensagens: [{ role: 'user', content: conteudo }] };
     return { item, cortado };
 }
@@ -264,9 +271,12 @@ async function pedidoDoDoc(db: admin.firestore.Firestore, orgId: string, d: Reco
 /** Campos do documento a partir da resposta do analista; o que uma pessoa revisou fica. */
 function camposDaAnalise(d: Record<string, any>, texto: string, taxonomia: Taxonomia, pontos: boolean, meta: Record<string, unknown>): Record<string, any> {
     const lido = lerAnalise(texto, taxonomia, pontos);
+    // 6.75: o que a regra achou no texto completa o que o analista deixou vazio (tipo, número e data).
+    const regra: Campos | null = d.campos?.v === VERSAO_CAMPOS ? d.campos : null;
+    const tipoRegra = regra && !lido.classificacao.tipo ? tipoDaTaxonomia(regra.tipo_documento, taxonomia.tipos) : null;
     return {
-        classificacao: manterRevisado(d.classificacao, { ...lido.classificacao, ...meta }),
-        ementa: manterRevisado(d.ementa, { ...lido.ementa, ...meta }),
+        classificacao: manterRevisado(d.classificacao, { ...lido.classificacao, ...(tipoRegra ? { tipo: tipoRegra, tipo_por_regra: true } : {}), ...meta }),
+        ementa: manterRevisado(d.ementa, { ...(regra ? completarEmenta(lido.ementa, regra) : lido.ementa), ...meta }),
         ...(lido.pontos ? { pontos: manterRevisado(d.pontos, { ...lido.pontos, ...meta }) } : {}),
     };
 }
