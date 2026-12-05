@@ -38,11 +38,38 @@ import { Label } from '@/components/ui/label';
 import { logger } from '@/utils/logger';
 import { formatPersonName } from '@/utils/nameUtils';
 import { getExpedienteField } from '@/utils/expedienteUtils';
+import { hasAnyAdminPermission } from '@/constants/orgPermissions';
+import { useTrabalhoDoOrgao } from '@/hooks/useTrabalhoDoOrgao';
+import { agenda, maisUsados, ordenarFila } from '@/lib/inicio';
+import { Agenda, Atalhos, FilaDeTrabalho, ResumoDoDia } from '@/components/inicio/PainelInicio';
+import ModulosDoOrgao from '@/components/inicio/ModulosDoOrgao';
 
 
 
-export default function GeneralInfo({ organization, members, processes = [], expedientes = [], parcerias = [], juris = [], userRole, userId, membersLoading, membersError, processesLoading, parceriasLoading, userNameMap = {} }) {
+export default function GeneralInfo({ organization, members, processes = [], expedientes = [], parcerias = [], juris = [], userRole, membership, userId, membersLoading, membersError, processesLoading, parceriasLoading, userNameMap = {} }) {
   const [isRemoving, setIsRemoving] = useState(false);
+  // Início do órgão (docs/INICIO.md): o trabalho da pessoa aqui, a partir das
+  // listas que a página do órgão já carregou (sem leitura nova do banco), mais
+  // a caixa do Processo Eletrônico, que vem da Function dele.
+  const [filtro, setFiltro] = useState('todos');
+  const orgDaPessoa = React.useMemo(() => ({
+    ...organization, userRole, userFunction: membership?.function, userPermissions: membership?.permissions || {},
+  }), [organization, userRole, membership?.function, membership?.permissions]);
+  const dadosCarregados = React.useMemo(() => ({ processes, expedientes, parcerias }), [processes, expedientes, parcerias]);
+  const trabalho = useTrabalhoDoOrgao(orgDaPessoa, userId, dadosCarregados);
+  const fila = React.useMemo(() => ordenarFila(trabalho.itens), [trabalho.itens]);
+  const carregandoFila = trabalho.isLoading || processesLoading;
+  const podeAdmin = userRole === 'creator' || hasAnyAdminPermission({ role: userRole, permissions: membership?.permissions });
+  const atalhos = maisUsados(userId, organization.id, trabalho.tabs.filter((t) => t.key !== 'info' && t.key !== 'admin'), 6)
+    .map((a) => ({ ...a, org: organization }));
+  const abertas = (lista) => lista.filter((x) => x.status !== 'Na pasta').length;
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const contagens = {
+    processes: plural(abertas(processes), 'aberta', 'abertas'),
+    expedientes: plural(abertas(expedientes), 'aberto', 'abertos'),
+    parcerias: plural(parcerias.filter((p) => p.extinguished !== true).length, 'vigente', 'vigentes'),
+    secretaria: trabalho.peLigado ? `${fila.filter((i) => i.modulo === 'pe').length} para você` : undefined,
+  };
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   // Anos descobertos nas páginas personalizadas (reportados pelo DashboardMetrics).
@@ -93,11 +120,27 @@ export default function GeneralInfo({ organization, members, processes = [], exp
 
   return (
     <div className="space-y-6">
-      {/* Header with Year Selector */}
+      {/* 1. Seu trabalho aqui: exceção primeiro, fila, agenda e atalhos. */}
+      <section aria-label="Seu trabalho neste órgão" className="space-y-5">
+        <ResumoDoDia itens={fila} hoje={trabalho.hoje} filtro={filtro} onFiltro={setFiltro} isLoading={carregandoFila && fila.length === 0} />
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
+          <FilaDeTrabalho itens={fila} hoje={trabalho.hoje} filtro={filtro} onFiltro={setFiltro} isLoading={carregandoFila} falhas={trabalho.falhas} onRecarregar={trabalho.recarregar}
+            vazio="Suas Consultas e Expedientes abertos, Parcerias com aviso perto, processos eletrônicos da sua unidade e o que espera sua decisão aparecem aqui." />
+          <div className="space-y-5">
+            <Agenda grupos={agenda(fila, trabalho.hoje)} hoje={trabalho.hoje} isLoading={carregandoFila} />
+            <Atalhos atalhos={atalhos} />
+          </div>
+        </div>
+      </section>
+
+      {/* 2. O que o órgão tem ligado (e, para quem administra, o que dá para ligar). */}
+      <ModulosDoOrgao org={organization} tabs={trabalho.tabs} contagens={contagens} podeAdmin={podeAdmin} />
+
+      {/* 3. Saúde e métricas do órgão por ano. */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
         <div>
-          <h2 className="text-lg font-bold text-slate-800 dark:text-white">Saúde e Métricas</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Visão geral do desempenho do órgão por período.</p>
+          <h2 className="text-lg font-bold text-slate-800 dark:text-white">Saúde e métricas do órgão</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Números do órgão inteiro no ano escolhido, como o administrador definiu em Métricas das páginas.</p>
         </div>
         <div className="flex items-center gap-3">
           <Label htmlFor="year-filter" className="text-sm font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">

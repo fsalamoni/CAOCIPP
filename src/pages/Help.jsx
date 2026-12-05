@@ -97,12 +97,13 @@ export default function Help() {
         />
         <FeatureCard
           icon={BarChart3}
-          title="Dashboards"
+          title="Início"
           items={[
-            "Métricas em tempo real",
-            "Gráficos de distribuição",
-            "Análise de performance",
-            "Tempo médio de resposta"
+            "Meu Início: prazos vencidos, os que vencem em 7 dias, urgentes e o que espera sua decisão, de todos os seus órgãos",
+            "Sua fila de trabalho: primeiro o que venceu e o urgente, depois o que espera você; cada linha abre o registro",
+            "Próximos 14 dias e Atalhos (as páginas que você mais abre neste navegador)",
+            "Início do órgão: a mesma fila só daquele órgão, o que o órgão tem ligado e as métricas de saúde",
+            "Personalizar escolhe as seções do Meu Início (com Painel personalizável ligado)"
           ]}
         />
         <FeatureCard
