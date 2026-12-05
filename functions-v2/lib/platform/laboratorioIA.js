@@ -9,6 +9,7 @@ const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("../laboratorio/ia");
 const motor_1 = require("../laboratorio/motor");
 const provedores_1 = require("../laboratorio/provedores");
+const catalogo_1 = require("../laboratorio/catalogo");
 const cofre_1 = require("../laboratorio/cofre");
 const NM = require("../shared/labNotasModelos");
 exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120 }, async (request) => {
@@ -31,6 +32,7 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
                 provedores: (0, provedores_1.cadastro)(),
                 configurados: (0, provedores_1.visaoProvedores)(cfg),
                 catalogo: Object.fromEntries(Object.entries(cfg.catalogo || {}).map(([k, v]) => [k, NM.comEstimadas(v)])),
+                catalogo_estado: cfg.catalogo_estado || {},
                 autorizacoes: ids.map((id, i) => {
                     var _a, _b, _c, _d, _e, _f, _g, _h;
                     const a = cfg.autorizacoes[id];
@@ -81,6 +83,20 @@ exports.platformLaboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, 
         const cfg = await (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA);
         if (p.action === 'buscar_modelos')
             return { modelos: NM.comEstimadas(await (0, ia_1.listarModelos)(await (0, motor_1.destino)(db, labProvedores_1.DONO_PLATAFORMA, prov, cfg))) };
+        if (p.action === 'atualizar_catalogo') {
+            if (!(cfg.catalogo[prov.id] || []).length)
+                throw new motor_1.Recusa('Marque e salve os modelos deste provedor antes de atualizar.');
+            let r;
+            try {
+                r = await (0, catalogo_1.conferirCatalogo)(db, labProvedores_1.DONO_PLATAFORMA, prov, ator.name);
+            }
+            catch (e) {
+                if (e instanceof ia_1.ErroIA || e instanceof motor_1.Recusa)
+                    throw e;
+                throw new motor_1.Recusa(e instanceof Error ? e.message : 'Não foi possível atualizar o catálogo.');
+            }
+            return { success: true, modelos: NM.comEstimadas(r.catalogo), mudancas: r.mudancas, fora: r.fora, publica_preco: r.publica_preco, conferidos: r.conferidos };
+        }
         if (p.action === 'salvar_catalogo') {
             const modelos = (0, provedores_1.catalogoDoPedido)(p.modelos);
             await ref.set({ catalogo: { [prov.id]: modelos } }, { merge: true });

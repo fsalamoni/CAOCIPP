@@ -702,7 +702,10 @@ experiência em vez de falhar visivelmente.
   `labUso` não têm regra, então a regra padrão nega leitura e escrita ao navegador,
   até ao criador do órgão (teste em `scripts/test-rules.mjs`). Tudo passa por
   `laboratorioIA` (exige `configure_laboratorio` e vínculo ativo) e
-  `platformLaboratorioIA` (super-admin).
+  `platformLaboratorioIA` (super-admin). A conferência do catálogo com o provedor
+  (`atualizar_catalogo` e a rotina `laboratorioCatalogoDiario`, LABORATORIO.md 6.73)
+  segue a mesma guarda, usa a chave já cifrada do dono e só busca a lista de modelos no
+  endereço cadastrado do provedor; nenhum conteúdo do órgão sai nessa chamada.
 - Chaves de IA cifradas com AES-256-GCM; chave-mestra no secret `LAB_CHAVE_MESTRA` ou,
   sem ele, em `labCofre/mestra` (protege contra vazamento isolado de `labChaves`, não
   contra quem lê o banco inteiro; o secret protege). Nunca voltam ao navegador (só os

@@ -1,3 +1,4 @@
+import { diverge } from '../shared/labCatalogo';
 import { registrarOcorrencia } from '../platform/ocorrencias';
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -33,6 +34,8 @@ export interface ProvConfig { final: string; base_url: string; por: string; por_
 export interface LabConfig {
     provedores: Record<string, ProvConfig>;
     catalogo: Record<string, Modelo[]>;
+    /** 6.73: última conferência do catálogo com o provedor, por provedor (catalogo.ts). */
+    catalogo_estado?: Record<string, Record<string, unknown>>;
     orcamento?: Orcamento;
     autorizacoes?: Record<string, Autorizacao & { por?: string; em?: unknown }>;
     /** B3: exigência de tratamento no Brasil (só no órgão). */
@@ -45,7 +48,7 @@ export class RecusaResidencia extends Recusa {}
 
 export async function lerConfig(db: admin.firestore.Firestore, dono: string): Promise<LabConfig> {
     const d = (await db.collection(COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: residenciaDe(d.residencia?.modo) };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: residenciaDe(d.residencia?.modo) };
 }
 
 export const provedorOuErro = (id: unknown): Provedor => {
@@ -246,7 +249,10 @@ async function contabilizar(db: admin.firestore.Firestore, p: PedidoBase, pr: Pr
     const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
     const fator = lote ? FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const brl = +(custoBrl(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    const estimado = +(custoBrl(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    // 6.73: quando o provedor diz quanto cobrou, vale o cobrado (não a conta pela tabela de preços do catálogo).
+    const cobrado = !lote && r.custo_usd_provedor !== undefined;
+    const brl = cobrado ? +(r.custo_usd_provedor! * cotacao).toFixed(6) : estimado;
     const usd = brl / cotacao;
     // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
     const cheioBrl = +custoBrl(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida, cotacao).toFixed(6);
@@ -257,8 +263,17 @@ async function contabilizar(db: admin.firestore.Firestore, p: PedidoBase, pr: Pr
         ...(cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {}),
         ...(lote ? { lote: true } : {}),
         ...(pr.chamado !== p.modelo ? { modelo_chamado: pr.chamado } : {}),
-        sem_preco: !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
+        ...(cobrado ? { custo_origem: 'provedor', custo_estimado_brl: estimado } : {}),
+        sem_preco: !cobrado && !(modelo.entrada || modelo.saida), em: FieldValue.serverTimestamp(),
     });
+    // O cobrado ficou longe do estimado: o preço do catálogo está errado para este modelo (a rotina diária corrige; aqui avisa).
+    if (cobrado && diverge(brl, estimado)) {
+        await registrarOcorrencia({
+            chave: `laboratorio:preco:${prov.id}:${p.modelo}`, categoria: 'custos', gravidade: 'media',
+            titulo: `Laboratório: ${prov.nome} cobrou diferente do preço do catálogo no modelo ${p.modelo}`,
+            detalhe: `Órgão ${p.orgId}. Cobrado R$ ${brl.toFixed(4)}, estimado pela tabela R$ ${estimado.toFixed(4)} (${r.tokens_entrada} tokens de entrada, ${r.tokens_saida} de saída). O gasto registrado é o cobrado. Atualize o catálogo em IA e custos › Modelos.`,
+        }).catch((e) => console.error('laboratorio: ocorrência de preço', e));
+    }
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number(cfgOrg.orcamento?.mensal_brl) || 0 : Number(autorizacao?.orcamento_brl) || 0 });
     if (avisos.length) await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
     // Etapa 15: orçamento esgotado vira ocorrência (a da plataforma é dinheiro da plataforma: gravidade alta).
@@ -346,13 +361,15 @@ export async function notificarConfiguradores(db: admin.firestore.Firestore, org
  * Responde como um provedor compatível com OpenAI: transcrição fixa para imagem,
  * análise em JSON com o primeiro item de cada lista da taxonomia para texto.
  */
-async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
+export async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar | undefined> {
     if (process.env.FUNCTIONS_EMULATOR !== 'true') return undefined;
     const sim = (await db.collection('labTeste').doc('ia_simulada').get()).data();
     if (!sim?.ligada) return undefined;
     const simular: Buscar = async (url, init) => {
         // 6.62: `falha` faz o provedor simulado recusar tudo (erro 400), para testar a parada por erro repetido.
         if (sim.falha) return new Response(JSON.stringify({ error: { message: String(sim.falha) } }), { status: 400 });
+        // 6.73: a lista de modelos do provedor (`lista_modelos`, no formato dele), para conferir a atualização do catálogo.
+        if (/\/models$/.test(url) && (!init.method || init.method === 'GET')) return new Response(JSON.stringify(sim.lista_modelos || { data: [] }), { status: 200 });
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await (init.body.get('file') as Blob).text());
@@ -393,7 +410,8 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
         const ultima = corpo.messages?.[corpo.messages.length - 1]?.content;
         const sistema = String(corpo.messages?.find((m: any) => m.role === 'system')?.content || '');
         const pedido = Array.isArray(ultima) ? String(ultima.find((x: any) => x.type === 'text')?.text || '') : String(ultima || '');
-        const usage = { prompt_tokens: 1000, completion_tokens: 500 };
+        // 6.73: `custo_usd` faz o provedor simulado informar o valor cobrado, como o OpenRouter (`usage.cost`).
+        const usage = { prompt_tokens: 1000, completion_tokens: 500, ...(typeof sim.custo_usd === 'number' ? { cost: sim.custo_usd } : {}) };
         // A3: com stream, responde em eventos (pedaços de 12 caracteres e o uso no fim), como os provedores.
         const responder = (texto: string) => (corpo.stream
             ? new Response([...(texto.match(/[\s\S]{1,12}/g) || []).map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
@@ -538,7 +556,7 @@ async function provedorSimulado(db: admin.firestore.Firestore): Promise<Buscar |
                 pontos: { pessoas: [{ nome: 'Fulano de Tal', papel: 'Prefeito' }], citacoes: ['Lei 8.429/1992, art. 10'], pontos: [{ ponto: 'Dano ao erário', tratamento: 'Afastado' }] },
             }) + '\n```';
         }
-        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 });
     };
     return simular;
 }

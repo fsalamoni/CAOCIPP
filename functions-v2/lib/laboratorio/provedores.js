@@ -12,6 +12,7 @@ const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("./ia");
+const catalogo_1 = require("./catalogo");
 const NM = require("../shared/labNotasModelos");
 const labApoio_1 = require("../shared/labApoio");
 const motor_1 = require("./motor");
@@ -44,6 +45,8 @@ async function usoDoMes(db, orgId, mes) {
                 em: iso(x.em), nome: x.nome, finalidade: x.finalidade, provedor: x.provedor, modelo: x.modelo, fonte: x.fonte,
                 tokens_entrada: x.tokens_entrada, tokens_saida: x.tokens_saida, custo_brl: x.custo_brl, ms: x.ms, erro: x.erro || null, sem_preco: !!x.sem_preco,
                 tokens_cache_leitura: Number(x.tokens_cache_leitura) || 0, tokens_cache_escrita: Number(x.tokens_cache_escrita) || 0, economia_brl: Number(x.economia_brl) || 0,
+                // 6.73: o custo é o que o provedor disse ter cobrado (e quanto a tabela de preços estimava).
+                cobrado: x.custo_origem === 'provedor', custo_estimado_brl: x.custo_origem === 'provedor' ? Number(x.custo_estimado_brl) || 0 : null,
             };
         }).sort((a, b) => String(b.em).localeCompare(String(a.em))) });
 }
@@ -78,6 +81,7 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
                 provedores: (0, exports.cadastro)(),
                 configurados: (0, exports.visaoProvedores)(cfg),
                 catalogo: estimar(cfg.catalogo),
+                catalogo_estado: cfg.catalogo_estado || {},
                 // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
                 medidas,
                 orcamento: cfg.orcamento || null,
@@ -143,6 +147,21 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             if ((_c = (_b = plat.autorizacoes) === null || _b === void 0 ? void 0 : _b[orgId]) === null || _c === void 0 ? void 0 : _c.provedores.includes(prov.id))
                 return { fonte: 'plataforma', modelos: NM.comEstimadas(plat.catalogo[prov.id] || []) };
             throw new motor_1.Recusa('Cadastre a chave do órgão para este provedor antes de buscar modelos.');
+        }
+        // 6.73: confere o catálogo com o provedor agora (preço, contexto, o que saiu). A rotina diária faz o mesmo.
+        if (p.action === 'atualizar_catalogo' && prov) {
+            if (!(cfg.catalogo[prov.id] || []).length)
+                throw new motor_1.Recusa('Marque e salve os modelos deste provedor antes de atualizar.');
+            let r;
+            try {
+                r = await (0, catalogo_1.conferirCatalogo)(db, orgId, prov, nome);
+            }
+            catch (e) {
+                if (e instanceof ia_1.ErroIA || e instanceof motor_1.Recusa)
+                    throw e;
+                throw new motor_1.Recusa(e instanceof Error ? e.message : 'Não foi possível atualizar o catálogo.');
+            }
+            return { success: true, modelos: NM.comEstimadas(r.catalogo), mudancas: r.mudancas, fora: r.fora, publica_preco: r.publica_preco, conferidos: r.conferidos };
         }
         if (p.action === 'salvar_catalogo' && prov) {
             let modelos = catalogoDoPedido(p.modelos);

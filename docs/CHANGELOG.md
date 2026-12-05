@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Preço real dos modelos de IA
+- O custo de cada chamada passa a ser o valor que o provedor informa ter cobrado, quando ele informa (hoje o
+  OpenRouter); a conta pela tabela de preços fica guardada ao lado e a diferença grande vira ocorrência.
+- Botão "Atualizar preços e modelos agora" na aba Modelos (órgão e plataforma) e rotina diária às 4h15: preço e
+  contexto voltam a valer o que o provedor publica, modelo que saiu é tirado ou marcado, e quem configura é avisado de
+  aumento ou saída de modelo em uso.
+- Aba Uso mostra a origem do custo (cobrado pelo provedor ou calculado pela tabela).
+- Docs: `LABORATORIO.md` 6.73. Testes: `labCatalogo.test.js`, e2e `e2e-laboratorio-catalogo.mjs`.
+
 ### 05/12/2026 — Assistente como IA central do órgão
 - O assistente lê ao vivo as tarefas da IA, a fila do acervo, os erros e o uso: responde se uma análise anda, pausou
   ou travou, e por quê. Pergunta sobre andamento nunca mais volta "não há informações".

@@ -261,6 +261,16 @@ export function CatalogoIA({ dados, modo, chamar, recarregar }) {
     );
 }
 
+const usd = (n) => `US$ ${Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}`;
+/** 6.73: a mudança do catálogo em uma linha (o mesmo texto do aviso, em shared/labCatalogo.ts). */
+function textoMudanca(m) {
+    if (m.tipo === 'saiu') return `${m.nome} saiu da lista do provedor e ainda está escolhido numa configuração.`;
+    if (m.tipo === 'removido') return `${m.nome} saiu da lista do provedor e foi tirado do catálogo (não estava em uso).`;
+    if (m.tipo === 'voltou') return `${m.nome} voltou à lista do provedor.`;
+    const f = m.fator === undefined || m.fator === null ? '' : m.fator >= 1 ? ` (${Number(m.fator).toLocaleString('pt-BR')} vezes o preço anterior)` : ` (${Math.round((1 - m.fator) * 100)}% mais barato)`;
+    return `${m.nome}: entrada de ${usd(m.de?.[0])} para ${usd(m.para?.[0])}, saída de ${usd(m.de?.[1])} para ${usd(m.para?.[1])} por milhão de tokens${f}.`;
+}
+
 function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
     const [uso, setUso] = useState('geral');
     const [ordem, setOrdem] = useState(null);
@@ -305,6 +315,20 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
         setManual({ id: '', nome: '', entrada: '', saida: '', embedding: false });
     };
     const salvar = () => rodar('catalogo', () => chamar('salvar_catalogo', { provedor: prov.id, modelos: [...marcados.values()] }), (r) => `Catálogo salvo: ${r?.modelos?.length ?? marcados.size} modelo(s).`);
+    // 6.73: confere o catálogo salvo com o provedor (preço, contexto, o que saiu) e mostra o que mudou.
+    const estado = dados.catalogo_estado?.[prov.id] || null;
+    const [resumo, setResumo] = useState(null);
+    const atualizar = () => rodar('atualizar', () => chamar('atualizar_catalogo', { provedor: prov.id }), null).then((r) => {
+        if (!r?.modelos) return;
+        setMarcados(new Map(r.modelos.map((m) => [m.id, m])));
+        setCandidatos((old) => { const novos = new Map(r.modelos.map((m) => [m.id, m])); return old.filter((m) => !r.mudancas.some((x) => x.id === m.id && x.tipo === 'removido')).map((m) => novos.get(m.id) || m); });
+        setResumo(r);
+        const n = r.mudancas.length;
+        (n ? toast.warning : toast.success)(n ? `${n} mudança(s) no catálogo de ${prov.nome}. Veja abaixo.` : `Catálogo de ${prov.nome} conferido: nada mudou.`);
+    });
+    const mudancas = resumo?.mudancas?.length ? resumo.mudancas : (estado?.mudancas || []);
+    const fora = resumo?.fora || estado?.fora || [];
+    const publica = resumo?.publica_preco ?? estado?.publica_preco ?? (daPlataforma || prov.lista_formato === 'openrouter');
 
     return (
         <div className={`${caixa} space-y-3`}>
@@ -320,6 +344,45 @@ function ListaModelos({ prov, dados, modo, ocupado, rodar, chamar }) {
                 </label>
             </div>
             {daPlataforma && <p className="text-xs text-slate-500 dark:text-slate-400">Chave da plataforma: só os modelos que ela liberou, com o preço que ela definiu.</p>}
+            {atual.length > 0 && (
+                <section id="catalogo-conferencia" aria-label="Conferência com o provedor" className={`rounded-lg border p-3 text-sm ${fora.length ? 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50'}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                            <p className="font-medium text-slate-900 dark:text-white">
+                                {publica ? 'Preços conferidos com o provedor' : 'Este provedor não informa preço pela API'}
+                            </p>
+                            <p id="catalogo-conferido-em" className="text-xs text-slate-600 dark:text-slate-300">
+                                {estado?.em || resumo
+                                    ? `Última conferência: ${new Date(resumo ? Date.now() : estado.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${resumo ? '' : `, por ${estado.por}`}. `
+                                    : 'Ainda não conferido. '}
+                                O SIGO confere sozinho todo dia às 4h15.
+                                {publica
+                                    ? ' O preço abaixo é o que o provedor publica; ele vale no lugar do que foi digitado.'
+                                    : ' A conferência tira o que saiu do provedor, mas o preço abaixo é o da tabela do SIGO ou o que você digitou: confira na página de preços do provedor.'}
+                            </p>
+                            {estado?.erro && !resumo && <p className="text-xs text-red-700 dark:text-red-300">A última conferência automática falhou: {estado.erro}</p>}
+                        </div>
+                        <Button id="catalogo-atualizar" size="sm" variant="outline" disabled={!!ocupado} onClick={atualizar}><Girando on={ocupado === 'atualizar'} />Atualizar preços e modelos agora</Button>
+                    </div>
+                    {fora.length > 0 && (
+                        <p id="catalogo-fora" role="alert" className="mt-2 text-xs font-medium text-amber-900 dark:text-amber-200">
+                            Saíram da lista do provedor e ainda estão escolhidos em alguma configuração: {fora.join(', ')}. Troque o modelo onde ele é usado; até lá vale o modelo reserva, se houver.
+                        </p>
+                    )}
+                    {mudancas.length > 0 && (
+                        <details className="mt-2" open={!!resumo}>
+                            <summary className="cursor-pointer text-xs font-medium text-slate-800 dark:text-slate-100">{resumo ? 'O que mudou agora' : 'Últimas mudanças'} ({mudancas.length})</summary>
+                            <ul id="catalogo-mudancas" className="mt-1 space-y-1 text-xs text-slate-700 dark:text-slate-200">
+                                {mudancas.map((m, i) => (
+                                    <li key={`${m.id}-${i}`} data-mudanca={m.tipo} className={m.tipo === 'preco' && (m.fator ?? 2) >= 1.2 ? 'text-red-800 dark:text-red-300' : ''}>
+                                        {m.em ? `${new Date(m.em).toLocaleDateString('pt-BR')}: ` : ''}{textoMudanca(m)}{m.em_uso && m.tipo === 'preco' ? ' Está em uso.' : ''}
+                                    </li>
+                                ))}
+                            </ul>
+                        </details>
+                    )}
+                </section>
+            )}
             {!todos.length && <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum modelo ainda. {daPlataforma ? 'A plataforma ainda não liberou modelos deste provedor.' : 'Busque no provedor ou cadastre à mão.'}</p>}
             {todos.length > 0 && (
                 <TabelaModelos
@@ -481,6 +544,23 @@ export function UsoIA({ chamar }) {
                                 Cache dos provedores: {lidos.toLocaleString('pt-BR')} tokens reaproveitados, economia estimada de {reais(economia)} no mês.
                             </p>
                         ) : null;
+                    })()}
+                    {(() => {
+                        // 6.73: quanto do gasto é o valor que o provedor informou ter cobrado e quanto é conta pela tabela.
+                        const ok = dados.linhas.filter((l) => !l.erro);
+                        const cobradas = ok.filter((l) => l.cobrado);
+                        if (!ok.length) return null;
+                        const real = cobradas.reduce((t, l) => t + (l.custo_brl || 0), 0);
+                        const tabela = cobradas.reduce((t, l) => t + (l.custo_estimado_brl || 0), 0);
+                        const estimado = ok.filter((l) => !l.cobrado).reduce((t, l) => t + (l.custo_brl || 0), 0);
+                        const longe = Math.abs(real - tabela) > 0.01 && (real >= tabela * 1.5 || real <= tabela / 1.5);
+                        return (
+                            <p id="uso-origem-custo" className={`text-sm ${longe ? 'font-medium text-red-800 dark:text-red-300' : 'text-slate-700 dark:text-slate-200'}`}>
+                                Origem do custo: {reais(real)} pelo valor que o provedor informou ter cobrado ({cobradas.length} chamada(s)) e {reais(estimado)} calculados pela tabela de preços do catálogo ({ok.length - cobradas.length}).
+                                {cobradas.length > 0 && ` Nas chamadas com valor do provedor, a tabela estimava ${reais(tabela)}.`}
+                                {longe && ' A tabela está longe do cobrado: atualize os preços em Modelos.'}
+                            </p>
+                        );
                     })()}
                     {!dados.linhas.length
                         ? <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma chamada de IA neste mês.</p>
