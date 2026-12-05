@@ -450,6 +450,8 @@ passos do orquestrador e entre as perguntas da mesma conversa.
   (quanto a chamada custaria com toda a entrada a preço cheio, menos o custo real). A aba *Uso* mostra os tokens
   reaproveitados e a economia do mês, e a planilha leva as duas colunas.
 
+A ordem das instruções do redator e do orquestrador (fixo primeiro, o que é do turno por último) está na seção 6.80.
+
 **Limites conhecidos:** o estado do orquestrador muda a cada passo, então só as instruções entram no cache dele; a
 Anthropic guarda o cache por 5 minutos (perguntas espaçadas pagam a gravação de novo); a economia é estimada pelos
 preços do catálogo.
@@ -1357,6 +1359,9 @@ Ciclo de melhoria no estilo do GEPA (otimização reflexiva de prompts), sobre o
 - **Nada é aplicado sozinho (D6):** no fim, "Revisar e aplicar a melhor versão" abre a proposta, que a pessoa pode editar,
   testar numa rodada A/B e aplicar (`aval_aplicar`, auditado). Uma otimização por vez no órgão; dá para parar e
   continuar depois.
+
+Desde dez/2026 cada ciclo é uma **candidata por um caminho diferente** e o fim mostra o **antes e depois caso a
+caso**: seção 6.80.
 
 **Limites conhecidos:** otimiza só as instruções do assistente (não as de agentes e skills); a nota vem do juiz de IA,
 que pode errar; com poucos casos, a versão pode se ajustar demais a eles: mantenha casos variados.
@@ -2801,6 +2806,52 @@ Testes: `functions-v2/test/labAutomacoes.test.js`; e2e `scripts/e2e-laboratorio-
   provedor simulado do emulador.
 
 Testes: `functions-v2/test/labWiki.test.js`; e2e `scripts/e2e-laboratorio-wiki.mjs`.
+
+### 6.80 Otimizador com candidatas por caminhos diferentes e começo fixo das instruções
+
+Duas mudanças sobre o que já existia (otimização automática, 6.25; cache de prompt, 5.7). Não há dado novo no banco
+além de dois campos em `labAvalRodadas.otimizacao`.
+
+**Candidatas (a ideia do GEPA, sem a biblioteca).** A otimização automática já testava uma versão nova por ciclo,
+sempre pelo mesmo caminho (corrigir os erros). Agora cada candidata segue um caminho diferente
+(`ESTRATEGIAS` e `estrategiaDoCiclo` em `shared/labAvaliacao.ts`), na ordem:
+
+1. **Corrigir os erros:** mexe o mínimo, só nos padrões de erro dos casos.
+2. **Enxugar:** reescreve mais curto, com o mais importante primeiro.
+3. **Regras explícitas:** troca orientação vaga por regras numeradas de fonte, formato e quando dizer que não sabe.
+4. **Combinar as duas melhores:** junta a melhor versão com a segunda melhor, informando em quais casos a segunda
+   foi melhor. Sem segunda versão com nota, vale "corrigir".
+
+A quinta candidata, se pedida, volta a "corrigir". O caminho vai no fim do pedido ao modelo, depois do material; as
+instruções fixas do otimizador não mudam. Cada candidata guarda `estrategia`, que a tela mostra na tabela. O campo
+da tela passou a se chamar "Candidatas (até 5)"; o padrão continua 3 e o parâmetro da ação continua `ciclos`.
+
+**Antes e depois caso a caso.** Ao terminar, se alguma candidata superou a base, o servidor grava
+`otimizacao.comparacao` (`compararCasos`): quantos casos melhoraram, pioraram e ficaram iguais, e a nota de cada
+caso antes e depois, com os que pioraram primeiro. A tela mostra a tabela e avisa quando a média subiu mas algum
+caso piorou. "Revisar e aplicar a melhor versão" continua abrindo as instruções atuais e as propostas lado a lado;
+**nada é salvo sem a pessoa aplicar** (`aval_aplicar`, auditado).
+
+**Começo fixo das instruções (cache de prompt).** O provedor cobra menos pelo começo do pedido que se repete. As
+instruções passaram a ir do que menos muda para o que mais muda:
+
+- **Redator:** primeiro `FIXO_REDATOR` (`shared/labAssistente.ts`), igual para todo órgão e toda chamada; depois o
+  nome, o tom, as instruções e os limites do órgão; a regra e o mapa do SIGO; a memória do órgão e a da pessoa; por
+  último o que é do turno (skills em uso, relatório, ações propostas). A primeira frase deixou de trazer o nome do
+  assistente, que agora vem logo depois das regras fixas.
+- **Orquestrador:** o que muda de um passo para o outro (skills ainda não usadas, a pergunta de esclarecimento do
+  primeiro passo e o aviso de anexos) foi para o fim. Antes ficava no meio e cortava o trecho reaproveitável.
+
+**Limites:** a escolha da melhor continua pela nota média (sem a fronteira por caso do GEPA); o antes e depois
+existe para a pessoa ver o caso que piorou, não para o sistema decidir. O juiz é uma IA e pode errar. Otimização
+parada à mão não grava o antes e depois. Otimiza só as instruções gerais do assistente. No cache de prompt, o ganho
+depende de o começo repetido passar do mínimo do provedor (cerca de 1.024 tokens) e de as chamadas virem em
+sequência; **não foi medido com provedor real**: o teste confere que o começo do texto é igual, e a economia de
+verdade aparece na aba *Uso* (5.7). A mudança de ordem troca uma vez as chaves do cache de respostas (aprimoramento A7, seção 6.10): a
+primeira pergunta repetida depois da atualização chama o redator de novo.
+
+Testes: `functions-v2/test/labAvaliacao.test.js` (caminhos, antes e depois, começo fixo); passo 9d e tela de
+`scripts/e2e-laboratorio-assistente.mjs`.
 
 ## 7. Piloto
 

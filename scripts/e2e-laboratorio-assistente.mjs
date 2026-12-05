@@ -420,6 +420,9 @@ assert.equal(oFim.status, 'concluida');
 assert.match(oFim.motivo, /todos os casos/);
 assert.deepEqual(oFim.candidatas.map((c) => c.nota_media), [5.5, 5.5, 9]);
 assert.match(oFim.candidatas[2].instrucoes, /Responda só o que o gabarito pede/);
+// 6.80: cada candidata seguiu um caminho e o fim traz o antes e depois caso a caso da melhor versão.
+assert.deepEqual(oFim.candidatas.map((c) => c.estrategia), [undefined, 'corrigir', 'enxugar']);
+assert.ok(oFim.comparacao.melhorou >= 1 && oFim.comparacao.piorou === 0 && oFim.comparacao.casos.every((c) => c.depois >= c.antes), JSON.stringify(oFim.comparacao));
 assert.ok(oFim.gasto_brl > 0 && oFim.gasto_brl <= 50);
 const ciclos = (await cv('aval_obter')).rodadas.filter((r) => r.de_otimizacao === ini.rodada);
 assert.equal(ciclos.length, 2);
@@ -520,6 +523,8 @@ try {
     const otReg = page.getByRole('region', { name: 'Otimização automática' });
     await otReg.getByText('Terminou: todos os casos ficaram na nota mínima ou acima.', { exact: false }).waitFor();
     await otReg.getByText('melhor', { exact: true }).waitFor();
+    await otReg.getByText('Enxugar', { exact: true }).waitFor();
+    await otReg.locator('[data-antes-depois]').getByText('(melhorou)').first().waitFor();
     await foto(page, 'otimizacao');
     await page.locator('#otim-revisar').click();
     await page.getByText('Melhor versão da otimização (nota 9,0)').waitFor();

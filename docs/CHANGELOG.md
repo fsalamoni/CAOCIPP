@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Otimizador com candidatas e começo fixo das instruções
+- A otimização automática das instruções testa candidatas por caminhos diferentes (corrigir os erros, enxugar, regras explícitas, combinar as duas melhores) e mostra o antes e depois caso a caso, com aviso quando algum caso piora. Nada é salvo sem a pessoa aplicar.
+- As instruções do redator e do orquestrador vão do que menos muda para o que mais muda, para o provedor reaproveitar o começo (cache de prompt). O ganho não foi medido com provedor real.
+- Detalhe em `docs/LABORATORIO.md`, seção 6.80.
+
 ### 05/12/2026 — Wiki do órgão no Acervo
 - Quem cura o acervo escolhe um tema e até 12 documentos; a IA escreve o rascunho de uma página de consulta e a pessoa revê e publica. Nada é guardado antes da publicação.
 - Cada parágrafo e cada item de lista precisa citar a fonte ([1], [2]...): o servidor recusa a publicação enquanto houver trecho sem fonte.

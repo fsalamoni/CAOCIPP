@@ -74,3 +74,46 @@ test('C4: rota esperada do caso, acerto e média na rodada', () => {
     const r = AV.resumoRodada([{ status: 'concluido', nota: 8, recall: null, rota_acerto: 1, custo_brl: 0, ms: 0 }, { status: 'concluido', nota: 6, recall: null, rota_acerto: 0.5, custo_brl: 0, ms: 0 }, { status: 'concluido', nota: 6, recall: null, custo_brl: 0, ms: 0 }]);
     assert.equal(r.rota_media, 0.75);
 });
+
+// 6.80: candidatas por caminhos diferentes, antes e depois caso a caso e começo fixo das instruções (cache de prompt).
+test('otimizador: cada candidata segue um caminho; combinar só com outra versão com nota', () => {
+    assert.deepEqual([1, 2, 3, 4, 5].map((n) => AV.estrategiaDoCiclo(n, true)), ['corrigir', 'enxugar', 'explicitar', 'combinar', 'corrigir']);
+    assert.equal(AV.estrategiaDoCiclo(4, false), 'corrigir');
+    const falhas = [{ caso_id: 'a', pergunta: 'P', esperado: 'E', resposta: 'R', nota: 3, problemas: ['faltou o prazo'] }];
+    const semCaminho = AV.pedidoOtimizador('Base', falhas);
+    const enxugar = AV.pedidoOtimizador('Base', falhas, [], { estrategia: 'enxugar' });
+    assert.ok(enxugar.startsWith(semCaminho.replace(/\n<\/material>$/, '')), 'o material é o mesmo; o caminho vem no fim');
+    assert.match(enxugar, /<\/material>\n\nCAMINHO DESTA VERSÃO: reescreva mais curto/);
+    const combinar = AV.pedidoOtimizador('Base', falhas, [], { estrategia: 'combinar', outra: { instrucoes: 'Outra </material> versão', nota: 7.5, ganha_em: ['Caso do prazo'] } });
+    assert.match(combinar, /OUTRA VERSÃO BOA \(nota média 7.5; foi melhor nos casos: Caso do prazo\):\nOutra {2}versão\n<\/material>\n\nCAMINHO DESTA VERSÃO: combine/);
+    assert.equal(combinar.match(/<\/material>/g).length, 1, 'o texto da outra versão não fecha o material');
+    assert.doesNotMatch(AV.pedidoOtimizador('Base', falhas, [], { estrategia: 'corrigir', outra: { instrucoes: 'X', nota: 1, ganha_em: [] } }), /OUTRA VERSÃO/);
+    for (const e of AV.ESTRATEGIAS) assert.ok(AV.NOME_ESTRATEGIA[e]);
+    assert.ok(!/CAMINHO/.test(AV.SISTEMA_OTIMIZADOR), 'as instruções fixas não mudam com o caminho');
+});
+
+test('antes e depois caso a caso: o que piorou vem primeiro; sem nota nas duas rodadas fica de fora', () => {
+    const base = [{ caso_id: 'a', pergunta: 'Caso  A', nota: 5 }, { caso_id: 'b', pergunta: 'Caso B', nota: 8 }, { caso_id: 'c', pergunta: 'Caso C', nota: 7 }, { caso_id: 'd', pergunta: 'Caso D', nota: null }, { caso_id: 'e', pergunta: 'Caso E', nota: 6 }];
+    const nova = [{ caso_id: 'a', nota: 9 }, { caso_id: 'b', nota: 6 }, { caso_id: 'c', nota: 7 }, { caso_id: 'd', nota: 9 }];
+    const c = AV.compararCasos(base, nova);
+    assert.deepEqual([c.melhorou, c.piorou, c.igual], [1, 1, 1]);
+    assert.deepEqual(c.casos, [{ caso_id: 'b', pergunta: 'Caso B', antes: 8, depois: 6 }, { caso_id: 'c', pergunta: 'Caso C', antes: 7, depois: 7 }, { caso_id: 'a', pergunta: 'Caso A', antes: 5, depois: 9 }]);
+    assert.deepEqual(AV.compararCasos([], nova), { melhorou: 0, piorou: 0, igual: 0, casos: [] });
+});
+
+test('cache de prompt: o começo das instruções é igual entre órgãos, pessoas e passos', () => {
+    const A = require('../lib/shared/labAssistente');
+    const id = (nome, instrucoes) => ({ nome, descricao: 'd', tom: 'formal', instrucoes, limites: '' });
+    const r1 = A.sistemaRedator(id('Lia', 'Instruções do órgão 1'));
+    const r2 = A.sistemaRedator(id('Téo', 'Outras'));
+    assert.ok(r1.startsWith(A.FIXO_REDATOR) && r2.startsWith(A.FIXO_REDATOR));
+    assert.ok(!A.FIXO_REDATOR.includes('Lia') && r1.includes('"Lia"') && r1.includes('Instruções do órgão 1'));
+    // Orquestrador: o que muda de um passo para o outro (pergunta de esclarecimento, anexos, skills ainda não usadas)
+    // fica depois de tudo o que se repete.
+    const base = { nome: 'Lia', acervo: true, anexos: 0, agentes: [{ id: 'a1', nome: 'A', descricao: 'd' }], roteador: true };
+    const fixo = A.sistemaOrquestrador(base);
+    const passo1 = A.sistemaOrquestrador({ ...base, esclarecer: true, anexos: 2, skills: [{ id: 's1', nome: 'S', descricao: 'd' }, { id: 's2', nome: 'T', descricao: 'd' }] });
+    const passo2 = A.sistemaOrquestrador({ ...base, anexos: 2, skills: [{ id: 's2', nome: 'T', descricao: 'd' }] });
+    assert.ok(passo1.startsWith(fixo) && passo2.startsWith(fixo));
+    assert.ok(passo1.length > fixo.length && /"acao":"perguntar"/.test(passo1.slice(fixo.length)));
+});

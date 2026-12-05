@@ -29,7 +29,7 @@ async function chamarLista(ctx, lista, finalidade, sistema, pedido, max_tokens) 
     throw new ia_1.ErroIA('Nenhum modelo configurado para esta tarefa.', false);
 }
 async function acoesAvaliacao(ctx, p) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
     const { db, orgId, uid, nome } = ctx;
     const cfgRef = db.collection('labConfig').doc(orgId);
     const rodadas = db.collection(exports.COL_RODADAS);
@@ -203,11 +203,14 @@ async function acoesAvaliacao(ctx, p) {
     if (p.action === 'aval_otimizar_passo') {
         const s = await rodadaDo(p.rodada);
         const fim = async (motivo, extra = {}) => {
-            var _a;
+            var _a, _b;
             const o = Object.assign(Object.assign(Object.assign({}, (await s.ref.get()).data().otimizacao), extra), { status: 'concluida', motivo, atual: null });
-            await s.ref.update({ otimizacao: o });
             const melhor = AV.melhorCandidata(o.candidatas);
-            await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl, nota_base: o.candidatas[0].nota_media, nota_melhor: (_a = melhor === null || melhor === void 0 ? void 0 : melhor.nota_media) !== null && _a !== void 0 ? _a : null });
+            // 6.80: antes e depois caso a caso da melhor versão, para a pessoa ver o que piorou antes de aplicar.
+            if (melhor && melhor.rodada !== s.id)
+                o.comparacao = AV.compararCasos(s.data().casos || [], ((_a = (await db.collection(exports.COL_RODADAS).doc(melhor.rodada).get()).data()) === null || _a === void 0 ? void 0 : _a.casos) || []);
+            await s.ref.update({ otimizacao: o });
+            await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl, nota_base: o.candidatas[0].nota_media, nota_melhor: (_b = melhor === null || melhor === void 0 ? void 0 : melhor.nota_media) !== null && _b !== void 0 ? _b : null });
             return { otimizacao: o };
         };
         let o = s.data().otimizacao;
@@ -255,15 +258,25 @@ async function acoesAvaliacao(ctx, p) {
         try {
             const cfg = await ctx.lerConfig();
             const tentativas = o.candidatas.filter((c) => c.rodada !== melhor.rodada).map((c) => ({ instrucoes: c.instrucoes, nota: c.nota_media }));
-            const r = await chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(melhor.instrucoes, falhas, tentativas), 3000);
+            // 6.80: cada candidata segue um caminho; "combinar" junta a melhor com a segunda melhor, guiada pelos casos em
+            // que a segunda ganha.
+            const segunda = AV.melhorCandidata(o.candidatas.filter((c) => c.rodada !== melhor.rodada));
+            const estrategia = AV.estrategiaDoCiclo(o.candidatas.length, !!segunda);
+            let outra;
+            if (estrategia === 'combinar' && segunda) {
+                const casosSegunda = ((_j = (await db.collection(exports.COL_RODADAS).doc(segunda.rodada).get()).data()) === null || _j === void 0 ? void 0 : _j.casos) || [];
+                const cmp = AV.compararCasos(rodMelhor.casos, casosSegunda);
+                outra = { instrucoes: segunda.instrucoes, nota: segunda.nota_media, ganha_em: cmp.casos.filter((c) => c.depois > c.antes).map((c) => c.pergunta).slice(0, 5) };
+            }
+            const r = await chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(melhor.instrucoes, falhas, tentativas, { estrategia, outra }), 3000);
             o = Object.assign(Object.assign({}, o), { gasto_brl: +(o.gasto_brl + r.custo_brl).toFixed(6), atual: null });
             const nova = AV.lerOtimizado(r.texto);
             if (!nova)
                 return fim('o modelo não devolveu instruções no formato pedido', { gasto_brl: o.gasto_brl });
             const base = s.data();
-            const ini = await acoesAvaliacao(ctx, { action: 'aval_iniciar', esforco: base.esforco, nome: `Otimização de "${base.nome}": ciclo ${o.candidatas.length}`, variante: { instrucoes: nova.instrucoes, redator: ((_j = base.variante) === null || _j === void 0 ? void 0 : _j.redator) || null } });
+            const ini = await acoesAvaliacao(ctx, { action: 'aval_iniciar', esforco: base.esforco, nome: `Otimização de "${base.nome}": ciclo ${o.candidatas.length}`, variante: { instrucoes: nova.instrucoes, redator: ((_k = base.variante) === null || _k === void 0 ? void 0 : _k.redator) || null } });
             await db.collection(exports.COL_RODADAS).doc(ini.rodada).update({ de_otimizacao: s.id });
-            o = Object.assign(Object.assign({}, o), { atual: ini.rodada, candidatas: [...o.candidatas, { rodada: ini.rodada, instrucoes: nova.instrucoes, mudancas: nova.mudancas, nota_media: null, recall_medio: null, custo_brl: 0, custo_otimizador: r.custo_brl }] });
+            o = Object.assign(Object.assign({}, o), { atual: ini.rodada, candidatas: [...o.candidatas, { rodada: ini.rodada, instrucoes: nova.instrucoes, mudancas: nova.mudancas, estrategia, nota_media: null, recall_medio: null, custo_brl: 0, custo_otimizador: r.custo_brl }] });
             await s.ref.update({ otimizacao: o });
             return { otimizacao: o };
         }
@@ -287,7 +300,7 @@ async function acoesAvaliacao(ctx, p) {
         return { otimizacao };
     }
     if (p.action === 'aval_aplicar') {
-        const instrucoes = String((_k = p.instrucoes) !== null && _k !== void 0 ? _k : '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
+        const instrucoes = String((_l = p.instrucoes) !== null && _l !== void 0 ? _l : '').replace(/\r\n?/g, '\n').trim().slice(0, 6000);
         if (instrucoes.length < 20)
             throw new AV.InvalidoAvaliacao('Instruções curtas demais.');
         const antes = (await ctx.lerConfig()).identidade.instrucoes;

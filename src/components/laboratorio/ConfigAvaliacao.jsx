@@ -22,6 +22,32 @@ const num = (v, casas = 1) => (typeof v === 'number' ? v.toFixed(casas).replace(
 const pct = (v) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '—');
 const SITUACAO = { rodando: 'Em andamento', concluida: 'Concluída', parada: 'Parada' };
 
+// 6.80: o caminho de cada candidata (os nomes de NOME_ESTRATEGIA, em shared/labAvaliacao.ts).
+const CAMINHO = { corrigir: 'Corrigir os erros', enxugar: 'Enxugar', explicitar: 'Regras explícitas', combinar: 'Combinar as duas melhores' };
+
+/** 6.80: antes e depois caso a caso da melhor versão. O que piorou vem primeiro, para ninguém aplicar sem ver. */
+function AntesDepois({ c }) {
+    if (!c?.casos?.length) return null;
+    return (
+        <div className="space-y-1" data-antes-depois>
+            <p className="text-sm text-slate-800 dark:text-slate-100">Caso a caso, diante das instruções atuais: <strong>{c.melhorou}</strong> melhoraram, <strong>{c.piorou}</strong> pioraram, <strong>{c.igual}</strong> ficaram iguais.</p>
+            {c.piorou > 0 && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">A média subiu, mas {c.piorou} caso(s) pioraram. Confira-os antes de aplicar.</p>}
+            <div className="max-h-56 overflow-auto">
+                <table className="w-full text-left text-sm">
+                    <thead className="text-slate-600 dark:text-slate-300"><tr><th className="p-2">Caso</th><th className="p-2">Antes</th><th className="p-2">Depois</th></tr></thead>
+                    <tbody>{c.casos.map((x) => (
+                        <tr key={x.caso_id} className="border-t border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-100">
+                            <td className="p-2">{x.pergunta}</td>
+                            <td className="p-2">{num(x.antes)}</td>
+                            <td className={`p-2 font-semibold ${x.depois < x.antes ? 'text-red-700 dark:text-red-300' : x.depois > x.antes ? 'text-emerald-700 dark:text-emerald-300' : ''}`}>{num(x.depois)}{x.depois < x.antes ? ' (piorou)' : x.depois > x.antes ? ' (melhorou)' : ''}</td>
+                        </tr>
+                    ))}</tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 /** B5: andamento e resultado da otimização automática: cada ciclo com a nota e o custo, o gasto diante do teto. */
 function PainelOtimizacao({ o, rodando, parar, revisar }) {
     const comNota = o.candidatas.filter((c) => typeof c.nota_media === 'number');
@@ -30,13 +56,13 @@ function PainelOtimizacao({ o, rodando, parar, revisar }) {
     const achou = melhor && melhor.rodada !== base.rodada;
     return (
         <div className="space-y-2" data-otimizacao={o.status}>
-            <p className="text-sm text-slate-800 dark:text-slate-100">Gasto: <strong>{brl(o.gasto_brl)}</strong> de {brl(o.teto_brl)} · até {o.ciclos} ciclo(s)</p>
+            <p className="text-sm text-slate-800 dark:text-slate-100">Gasto: <strong>{brl(o.gasto_brl)}</strong> de {brl(o.teto_brl)} · até {o.ciclos} candidata(s)</p>
             <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                     <thead className="text-slate-600 dark:text-slate-300"><tr><th className="p-2">Versão das instruções</th><th className="p-2">Nota média</th><th className="p-2">Custo</th><th className="p-2">O que mudou</th></tr></thead>
                     <tbody>{o.candidatas.map((c, i) => (
                         <tr key={c.rodada} className="border-t border-slate-200 align-top text-slate-800 dark:border-slate-700 dark:text-slate-100">
-                            <td className="p-2">{i === 0 ? 'Atuais (base)' : `Ciclo ${i}`}{melhor?.rodada === c.rodada && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">melhor</span>}</td>
+                            <td className="p-2">{i === 0 ? 'Atuais (base)' : `Candidata ${i}`}{c.estrategia && <span className="block text-xs text-slate-600 dark:text-slate-300">{CAMINHO[c.estrategia] || c.estrategia}</span>}{melhor?.rodada === c.rodada && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">melhor</span>}</td>
                             <td className="p-2 font-semibold">{o.atual === c.rodada ? 'testando…' : num(c.nota_media)}</td>
                             <td className="whitespace-nowrap p-2">{brl((c.custo_brl || 0) + (c.custo_otimizador || 0))}</td>
                             <td className="p-2 text-xs">{c.mudancas?.length ? c.mudancas.join(' ') : '—'}</td>
@@ -46,6 +72,7 @@ function PainelOtimizacao({ o, rodando, parar, revisar }) {
             </div>
             {rodando && <p role="status" className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{o.atual === 'gerando' || !o.atual ? 'Escrevendo uma versão nova das instruções a partir dos erros…' : 'Testando a versão nova com todos os casos… (pode levar alguns minutos)'}</p>}
             {o.status !== 'rodando' && <p className="text-sm text-slate-800 dark:text-slate-100" role="status">Terminou: {o.motivo}. {achou ? `A melhor versão (nota ${num(melhor.nota_media)}) superou as atuais (nota ${num(base.nota_media)}).` : 'Nenhuma versão superou as instruções atuais.'}</p>}
+            {o.status !== 'rodando' && achou && <AntesDepois c={o.comparacao} />}
             <div className="flex flex-wrap gap-2">
                 {o.status === 'rodando' && <Button type="button" variant="outline" onClick={parar}>Parar a otimização</Button>}
                 {o.status !== 'rodando' && achou && <Button id="otim-revisar" type="button" onClick={() => revisar(melhor, base)}>Revisar e aplicar a melhor versão</Button>}
@@ -356,19 +383,19 @@ export function ConfigAvaliacao({ organization }) {
                         <h3 className="font-semibold text-slate-900 dark:text-white">Otimização automática das instruções</h3>
                         {ocupado !== 'otimizar' && <Button type="button" size="sm" variant="ghost" onClick={() => setOtim(null)}>Fechar</Button>}
                     </div>
-                    <p className={AJUDA}>A cada ciclo, um modelo lê os casos que ficaram abaixo da nota mínima e escreve uma versão nova das instruções; a versão roda todos os casos e recebe nota. Fica a melhor. Para no teto em reais, no número de ciclos ou quando todos os casos passam. Nada muda no assistente até você aplicar.</p>
+                    <p className={AJUDA}>Um modelo lê os casos que ficaram abaixo da nota mínima e escreve candidatas das instruções, cada uma por um caminho: corrigir os erros, enxugar, regras explícitas e combinar as duas melhores. Cada candidata roda todos os casos e recebe nota. Fica a melhor, com o antes e depois caso a caso. Para no teto em reais, no número de candidatas ou quando todos os casos passam. Nada muda no assistente até você aplicar.</p>
                     {!otim.o ? (
                         <div className="flex flex-wrap items-end gap-3">
                             <label className="block space-y-1"><span className={ROT}>Teto de gasto (R$)</span>
                                 <Input id="otim-teto" inputMode="decimal" className="w-32" value={otimForm.teto} onChange={(e) => setOtimForm({ ...otimForm, teto: e.target.value })} />
                             </label>
-                            <label className="block space-y-1"><span className={ROT}>Ciclos (até 5)</span>
+                            <label className="block space-y-1"><span className={ROT}>Candidatas (até 5)</span>
                                 <select id="otim-ciclos" className={`${SEL} w-28`} value={otimForm.ciclos} onChange={(e) => setOtimForm({ ...otimForm, ciclos: e.target.value })}>
                                     {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                                 </select>
                             </label>
                             <Button id="otim-iniciar" type="button" disabled={!!ocupado || !!emCurso || !!otimEmCurso} onClick={iniciarOtim}>Iniciar a otimização</Button>
-                            <p className={`${AJUDA} w-full`}>Cada ciclo custa cerca de uma rodada inteira mais a escrita das instruções. O teto vale além do orçamento mensal do órgão, que continua valendo.</p>
+                            <p className={`${AJUDA} w-full`}>Cada candidata custa cerca de uma rodada inteira mais a escrita das instruções. O teto vale além do orçamento mensal do órgão, que continua valendo.</p>
                         </div>
                     ) : (
                         <>
