@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Relatórios e planilhas pelo assistente
+- O assistente monta relatório completo de Consultas, Expedientes, Parcerias, Processo Eletrônico, Fluxo Recursal,
+  membros, uso da IA e desempenho por responsável, e a pessoa baixa em Excel, CSV, Word ou PDF no cartão da resposta.
+- As linhas não vão ao modelo (só totais e amostra); o arquivo é montado ao baixar, com os acessos de quem baixa.
+- A cor da barra do painel do chat pode ser diferente da cor do personagem.
+- Docs: `LABORATORIO.md` 6.72. Testes: `labRelatorios.test.js`, e2e `e2e-laboratorio-central.mjs`.
+
 ### 05/12/2026 — Assistente como IA central do órgão
 - O assistente lê ao vivo as tarefas da IA, a fila do acervo, os erros e o uso: responde se uma análise anda, pausou
   ou travou, e por quê. Pergunta sobre andamento nunca mais volta "não há informações".

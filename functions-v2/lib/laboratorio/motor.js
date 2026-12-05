@@ -468,7 +468,7 @@ async function provedorSimulado(db) {
             const sk = item('SKILLS DISPONÍVEIS');
             const pl = item('PIPELINES DISPONÍVEIS');
             // Etapa 10: a ferramenta de módulo que o PEDIDO nomeia (ex.: "use consultas_buscar texto merenda"), uma vez.
-            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos|mcp) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
+            const ferr = [...sistema.matchAll(/\n- ([a-z]+_[a-z]+|calendario|estrutura|modelos|relatorio|mcp) \{/g)].map((m) => m[1]).find((id) => { var _a; return new RegExp(`\\b${id}\\b`).test((((_a = /PEDIDO: (.*)/.exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || '')); });
             // Etapa 13: conector com argumentos em JSON logo após o nome ("use web_buscar {"consulta":"x"}").
             const argsCon = (() => { var _a; try {
                 return ferr ? JSON.parse(((_a = new RegExp(`PEDIDO: .*?\\b${ferr} (\\{.*\\})`).exec(pedido)) === null || _a === void 0 ? void 0 : _a[1]) || 'null') : null;

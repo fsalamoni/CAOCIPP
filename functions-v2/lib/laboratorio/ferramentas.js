@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ABRIR_DO_MODULO = exports.numeroDo = exports.linkAba = exports.linkPE = exports.pe = exports.AvisoFerramenta = void 0;
+exports.ABRIR_DO_MODULO = exports.numeroDo = exports.registrosDo = exports.linkAba = exports.linkPE = exports.sec = exports.pe = exports.AvisoFerramenta = void 0;
 exports.gruposAtivos = gruposAtivos;
 exports.chamarTela = chamarTela;
+exports.listarPE = listarPE;
 exports.idDoProcesso = idDoProcesso;
 exports.acharRegistro = acharRegistro;
 exports.consultarModulo = consultarModulo;
@@ -63,6 +64,7 @@ async function chamarTela(c, fn, data) {
 const pe = async (c, data) => chamarTela(c, (await Promise.resolve().then(() => require('../secretaria/processos'))).secretariaProcesso, data);
 exports.pe = pe;
 const sec = async (c, data) => chamarTela(c, (await Promise.resolve().then(() => require('../secretaria/config'))).secretariaConfig, data);
+exports.sec = sec;
 const linkPE = (c, id) => `/ProcessoEletronico?org=${encodeURIComponent(c.orgId)}${id ? `&p=${encodeURIComponent(id)}` : ''}`;
 exports.linkPE = linkPE;
 const linkAba = (c, aba, id) => `/Organization?id=${encodeURIComponent(c.orgId)}&tab=${aba}${id ? `&abrir=${encodeURIComponent(id)}` : ''}`;
@@ -222,6 +224,7 @@ async function fluxoBuscar(c, a) {
 }
 // ponytail: lê até 3.000 registros por chamada, sem ordem; trocar por busca indexada se o órgão passar disso.
 const registrosDo = async (c, m) => (await c.db.collection(COL_MOD[m]).where('organization_id', '==', c.orgId).limit(LIMITE_REGISTROS).get()).docs.map((s) => ({ id: s.id, d: s.data() }));
+exports.registrosDo = registrosDo;
 const situacaoDe = (m, d) => (m === 'parcerias' ? (0, status_1.calculateParceriaStatus)(d) : (0, status_1.calculateStatus)(d));
 const numeroDo = (m, d) => String((m === 'consultas' ? (0, fields_1.getSmartField)(d, 'process_number') : m === 'expedientes' ? d.expediente_number : d.pgea || d.partnership_number) || 'sem número');
 exports.numeroDo = numeroDo;
@@ -232,7 +235,7 @@ const resumoDo = (m, id, d) => {
         .filter((x) => x !== undefined && x !== null && String(x).trim()).map((x) => String(x).slice(0, 160)).join(' | ');
 };
 async function quadroBuscar(c, m, a) {
-    const todos = await registrosDo(c, m);
+    const todos = await (0, exports.registrosDo)(c, m);
     let fora = 0;
     const vivos = todos.filter((x) => { if ((0, labFontes_1.restrito)(m, x.d) && !c.restrito) {
         fora++;
@@ -268,7 +271,7 @@ async function acharRegistro(c, m, ref) {
     }
     if (!alvo) {
         const n = (0, labFerramentas_1.numeroNorm)(ref);
-        const todos = await registrosDo(c, m);
+        const todos = await (0, exports.registrosDo)(c, m);
         const igual = todos.filter((x) => (0, labFerramentas_1.numeroNorm)((0, exports.numeroDo)(m, x.d)) === n || (m === 'parcerias' && (0, labFerramentas_1.numeroNorm)(x.d.partnership_number) === n));
         // Aditivo tem o mesmo número do original: fica o original.
         alvo = igual.find((x) => !x.d.aditivo_de) || igual[0] || null;
@@ -390,7 +393,7 @@ async function calendario(c, a, ativos) {
     for (const m of ['consultas', 'expedientes', 'parcerias']) {
         if (!ativos[m])
             continue;
-        for (const { id, d } of await registrosDo(c, m)) {
+        for (const { id, d } of await (0, exports.registrosDo)(c, m)) {
             if ((0, labFontes_1.restrito)(m, d) && !c.restrito) {
                 fora++;
                 continue;
@@ -427,7 +430,7 @@ async function calendario(c, a, ativos) {
     };
 }
 async function estrutura(c, a) {
-    const r = await sec(c, { action: 'estrutura' });
+    const r = await (0, exports.sec)(c, { action: 'estrutura' });
     // Nunca e-mail: só nome e função.
     const nome = new Map((r.membros || []).map((m) => [m.uid, `${m.nome}${m.funcao ? ` (${m.funcao})` : ''}`]));
     const orgaos = (r.orgaos || []).map((o) => `${'  '.repeat(Math.max(0, (o.nivel || 1) - 1))}- ${o.nome}${o.sigla ? ` (${o.sigla})` : ''}`);
@@ -449,7 +452,7 @@ async function estrutura(c, a) {
     };
 }
 async function modelos(c, a) {
-    const r = await sec(c, { action: 'estado' });
+    const r = await (0, exports.sec)(c, { action: 'estado' });
     const lista = (r.modelos || []).filter((m) => !m.excluido && m.ativo !== false && (0, labFerramentas_1.casa)(a.texto, [m.nome, m.tipo_documento, m.descricao].join(' ')));
     return {
         titulo: `Modelos de documento${a.texto ? `: "${a.texto}"` : ''}`,

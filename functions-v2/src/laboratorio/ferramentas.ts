@@ -77,7 +77,7 @@ export async function chamarTela(c: CtxFerramentas, fn: { run: (r: never) => unk
     }
 }
 export const pe = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/processos')).secretariaProcesso as never, data);
-const sec = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/config')).secretariaConfig as never, data);
+export const sec = async (c: CtxFerramentas, data: Dados) => chamarTela(c, (await import('../secretaria/config')).secretariaConfig as never, data);
 
 export const linkPE = (c: CtxFerramentas, id?: string) => `/ProcessoEletronico?org=${encodeURIComponent(c.orgId)}${id ? `&p=${encodeURIComponent(id)}` : ''}`;
 export const linkAba = (c: CtxFerramentas, aba: string, id?: string) => `/Organization?id=${encodeURIComponent(c.orgId)}&tab=${aba}${id ? `&abrir=${encodeURIComponent(id)}` : ''}`;
@@ -86,7 +86,7 @@ const avisoRestritos = (n: number) => (n ? `\n(${n} com sigilo ou acesso restrit
 // ---------------------------------------------------------------- Processo Eletrônico
 
 /** Os processos que a pessoa vê (até 1.000 mais recentes), pela mesma lista da tela. */
-async function listarPE(c: CtxFerramentas, escopo?: 'caixa'): Promise<Dados[]> {
+export async function listarPE(c: CtxFerramentas, escopo?: 'caixa'): Promise<Dados[]> {
     const out: Dados[] = [];
     let cursor: unknown = null;
     // ponytail: 5 páginas de 200 (os 1.000 mais recentes); busca mais funda por número usa pe_abrir.
@@ -226,7 +226,7 @@ async function fluxoBuscar(c: CtxFerramentas, a: Args): Promise<Resultado> {
 
 export type Quadro = 'consultas' | 'expedientes' | 'parcerias';
 // ponytail: lê até 3.000 registros por chamada, sem ordem; trocar por busca indexada se o órgão passar disso.
-const registrosDo = async (c: CtxFerramentas, m: Quadro) =>
+export const registrosDo = async (c: CtxFerramentas, m: Quadro) =>
     (await c.db.collection(COL_MOD[m]).where('organization_id', '==', c.orgId).limit(LIMITE_REGISTROS).get()).docs.map((s) => ({ id: s.id, d: s.data() }));
 const situacaoDe = (m: Quadro, d: Dados) => (m === 'parcerias' ? calculateParceriaStatus(d as never) : calculateStatus(d as never));
 export const numeroDo = (m: Quadro, d: Dados) => String((m === 'consultas' ? getSmartField(d, 'process_number') : m === 'expedientes' ? d.expediente_number : d.pgea || d.partnership_number) || 'sem número');
