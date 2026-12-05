@@ -31,6 +31,9 @@ export const TIPOS_ACERVO: Record<string, string> = {
     tif: 'image/tiff',
     tiff: 'image/tiff',
     heic: 'image/heic',
+    // 6.77: e-mail guardado em arquivo (cabeçalho, corpo e nomes dos anexos).
+    eml: 'message/rfc822',
+    msg: 'application/vnd.ms-outlook',
     zip: 'application/zip',
 };
 export const MIMES_ACERVO = new Set(Object.values(TIPOS_ACERVO));
@@ -44,7 +47,7 @@ export function categoria(mime: string): 'pdf' | 'texto' | 'planilha' | 'apresen
     if (mime.startsWith('image/')) return 'imagem';
     if (/spreadsheet|ms-excel|text\/csv/.test(mime)) return 'planilha';
     if (/presentation/.test(mime)) return 'apresentacao';
-    if (/word|opendocument\.text|rtf|text\//.test(mime)) return 'texto';
+    if (/word|opendocument\.text|rtf|text\/|rfc822|ms-outlook/.test(mime)) return 'texto';
     return 'outro';
 }
 
@@ -54,7 +57,7 @@ export function categoria(mime: string): 'pdf' | 'texto' | 'planilha' | 'apresen
  * Bloco do texto. `continua`: o parágrafo segue na página seguinte. `nota`: nota de rodapé de conteúdo, com o número
  * que ganhou no documento (a marca `[n]` fica no texto onde ela é citada).
  */
-export interface Bloco { t: 'h' | 'p' | 'tabela' | 'nota'; texto: string; nivel?: number; continua?: boolean; n?: number }
+export interface Bloco { t: 'h' | 'p' | 'tabela' | 'nota'; texto: string; nivel?: number; continua?: boolean; n?: number; /** 6.77: lista (um item por linha, com "- " ou "1. "). */ lista?: boolean }
 export interface TextoEstruturado { versao: 2; paginas: Array<{ n: number; blocos: Bloco[] }> }
 
 /** 6.56: tamanhos de página da lista do acervo; página fora do fim vai para a última. */
@@ -148,7 +151,7 @@ function paragrafos(linhas: string[], media: number): Bloco[] {
 
 export function limparTexto(t: TextoEstruturado): TextoEstruturado {
     // Só o formato do PDF lido por linha: uma página, no máximo um parágrafo, e ao menos uma página com várias linhas.
-    if (!t?.paginas?.length || !t.paginas.every((p) => p.blocos.length <= 1 && p.blocos.every((b) => b.t === 'p'))
+    if (!t?.paginas?.length || !t.paginas.every((p) => p.blocos.length <= 1 && p.blocos.every((b) => b.t === 'p' && !b.lista))
         || !t.paginas.some((p) => p.blocos[0]?.texto.includes('\n'))) return t;
     const paginas = t.paginas.map((p) => (p.blocos[0]?.texto || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean));
     const comTexto = paginas.filter((l) => l.length).length;
@@ -214,10 +217,28 @@ function corrido(t: TextoEstruturado): { blocos: Bloco[]; notas: Bloco[] } {
     return { blocos, notas };
 }
 
-export function paraMarkdown(t: TextoEstruturado): string {
+/** 6.77: tabela guardada como linhas "a | b" em tabela de Markdown (a primeira linha vira o cabeçalho). */
+function tabelaMd(texto: string): string {
+    const linhas = texto.split('\n').filter((l) => l.trim()).map((l) => l.split(' | ').map((c) => c.trim().replace(/\|/g, '\\|')));
+    const n = Math.max(1, ...linhas.map((l) => l.length));
+    const fila = (c: string[]) => `| ${Array.from({ length: n }, (_, i) => c[i] || '').join(' | ')} |`;
+    return linhas.length ? [fila(linhas[0]), `|${' --- |'.repeat(n)}`, ...linhas.slice(1).map(fila)].join('\n') : '';
+}
+
+/** 6.77: metadados do documento (o que a regra e a análise acharam) no cabeçalho do Markdown baixado. */
+export interface MetaMd { titulo?: string; arquivo?: string; tipo?: string | null; numero?: string | null; data?: string | null; area?: string | null; assunto?: string | null; processos?: string[]; normas?: string[] }
+export function cabecalhoMd(m: MetaMd): string {
+    const s = (v: unknown) => JSON.stringify(String(v).replace(/\s+/g, ' ').trim().slice(0, 300));
+    const linhas = ([['titulo', m.titulo], ['arquivo', m.arquivo], ['tipo', m.tipo], ['numero', m.numero], ['data', m.data], ['area', m.area], ['assunto', m.assunto]] as const)
+        .filter(([, v]) => v).map(([k, v]) => `${k}: ${s(v)}`);
+    for (const [k, l] of [['processos', m.processos], ['normas', m.normas]] as const) if (l?.length) linhas.push(`${k}: [${l.slice(0, 40).map(s).join(', ')}]`);
+    return linhas.length ? `---\n${linhas.join('\n')}\n---\n\n` : '';
+}
+
+export function paraMarkdown(t: TextoEstruturado, meta?: MetaMd): string {
     const { blocos, notas } = corrido(t);
-    const corpo = blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.texto));
-    return [...corpo, ...(notas.length ? ['## Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
+    const corpo = blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.t === 'tabela' ? tabelaMd(b.texto) : b.texto));
+    return (meta ? cabecalhoMd(meta) : '') + [...corpo, ...(notas.length ? ['## Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
 }
 
 export const paraTexto = (t: TextoEstruturado): string => {

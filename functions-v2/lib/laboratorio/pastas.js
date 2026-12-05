@@ -70,8 +70,10 @@ const avisar = (db, dispId) => db.collection(automacoes_1.COL_DISP).doc(dispId).
 async function pastasDoDispositivo(db, dispId, orgId) {
     const s = await db.collection(exports.COL_PASTAS).where('dispositivo_id', '==', dispId).get();
     return s.docs.filter((x) => x.data().organization_id === orgId && x.data().ativa && !x.data().excluida)
-        .map((x) => ({ id: x.id, nome: String(x.data().nome), caminho: String(x.data().caminho), geracao: Number(x.data().geracao) || 0 }));
+        .map((x) => ({ id: x.id, nome: String(x.data().nome), caminho: String(x.data().caminho), geracao: Number(x.data().geracao) || 0, ocr: x.data().ocr_local === true }));
 }
+/** 6.77: com o OCR local ligado, imagem e PDF sem texto que o leitor do computador ainda não tentou voltam à fila do conector. */
+const esperaOcr = (r, d) => { var _a, _b; return r.ocr_local === true && d.sem_texto === true && !((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.ocr) && /^(image\/|application\/pdf$)/.test(String(((_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.mime) || '')); };
 /** A regra, conferido que é deste computador e está ligada. */
 async function regraDoDispositivo(db, dispId, orgId, pastaId) {
     const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(pastaId || '')) ? String(pastaId) : '-';
@@ -84,13 +86,14 @@ async function regraDoDispositivo(db, dispId, orgId, pastaId) {
 }
 /** O que o acervo já tem da pasta (o conector refaz a lista local quando a perdeu). */
 async function conhecidos(db, dispId, orgId, pastaId, apos) {
-    const { id } = await regraDoDispositivo(db, dispId, orgId, pastaId);
+    const { id, r } = await regraDoDispositivo(db, dispId, orgId, pastaId);
     let q = db.collection(acervoDados_1.COL_DOCS).where('pasta.regra_id', '==', id).orderBy(firestore_1.FieldPath.documentId()).limit(1000);
     if (typeof apos === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(apos))
         q = q.startAfter(apos);
-    const s = await q.select('pasta.rel', 'pasta.assinatura', 'excluido').get();
+    const s = await q.select('pasta.rel', 'pasta.assinatura', 'excluido', 'sem_texto', 'arquivo.mime', 'arquivo.ocr').get();
     return {
-        itens: s.docs.filter((x) => !x.data().excluido).map((x) => { var _a, _b; return ({ rel: (_a = x.data().pasta) === null || _a === void 0 ? void 0 : _a.rel, ass: (_b = x.data().pasta) === null || _b === void 0 ? void 0 : _b.assinatura }); }),
+        // Assinatura vazia = o conector trata como arquivo mudado e manda de novo (agora com o OCR).
+        itens: s.docs.filter((x) => !x.data().excluido).map((x) => { var _a, _b; return ({ rel: (_a = x.data().pasta) === null || _a === void 0 ? void 0 : _a.rel, ass: esperaOcr(r, x.data()) ? '' : (_b = x.data().pasta) === null || _b === void 0 ? void 0 : _b.assinatura }); }),
         proximo: s.size === 1000 ? s.docs.at(-1).id : null,
     };
 }
@@ -161,7 +164,10 @@ async function gravarUm(c, it, extraPasta) {
         const id = (0, labPastas_1.idPasta)(regraId, rel);
         const ref = db.collection(acervoDados_1.COL_DOCS).doc(id);
         const ex = (await ref.get()).data();
-        if (ex && ((_c = ex.pasta) === null || _c === void 0 ? void 0 : _c.assinatura) === ass && !ex.excluido) {
+        // 6.77: o que o leitor do computador (OCR) leu ou tentou, conferido como dado de fora.
+        const lido = it.ocr && typeof it.ocr === 'object' && ['tesseract', 'windows'].includes(it.ocr.motor) && r.ocr_local === true
+            ? Object.assign(Object.assign({ motor: String(it.ocr.motor) }, (it.ocr.falhou === true ? { falhou: true } : { paginas: Math.max(1, Math.min(labPastas_1.LIMITES_PASTA.paginas, Math.floor(Number(it.ocr.paginas)) || 1)) })), { em: new Date() }) : null;
+        if (ex && ((_c = ex.pasta) === null || _c === void 0 ? void 0 : _c.assinatura) === ass && !ex.excluido && !(lido && esperaOcr(r, ex))) {
             c.gravados.push(rel);
             return;
         }
@@ -181,16 +187,18 @@ async function gravarUm(c, it, extraPasta) {
         // Arquivo mudou: a cópia temporária do original (6.47) ficou velha.
         if ((_d = ex === null || ex === void 0 ? void 0 : ex.arquivo) === null || _d === void 0 ? void 0 : _d.original_path)
             await (0, acervoDados_1.bucket)().file(String(ex.arquivo.original_path)).delete().catch(() => undefined);
-        const aviso = plano ? null
-            : (0, labAcervo_1.categoria)(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
-                : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
-                    : String(it.aviso || 'O computador não conseguiu extrair o texto: entra só pelo nome.').slice(0, 300);
+        const porOcr = !!plano && !!lido && !lido.falhou;
+        const aviso = plano ? (porOcr ? 'Texto lido por OCR no computador da pasta, sem IA: pode ter erros de leitura.' : null)
+            : (lido === null || lido === void 0 ? void 0 : lido.falhou) ? String(it.aviso || 'O leitor de imagens do computador não conseguiu ler: entra só pelo nome.').slice(0, 300)
+                : (0, labAcervo_1.categoria)(mime) === 'imagem' ? 'Imagem: entra só pelo nome (o texto de imagens fica para o leitor da IA, que precisa do original).'
+                    : mime === 'application/pdf' ? 'PDF sem texto (provavelmente digitalizado): entra só pelo nome.'
+                        : String(it.aviso || 'O computador não conseguiu extrair o texto: entra só pelo nome.').slice(0, 300);
         const titulo = (0, labPastas_1.tituloDoArquivo)(rel);
         const modificado = Number(it.modificado) || 0;
         const campos = (0, labCampos_1.extrairCampos)(plano, titulo);
         const comum = Object.assign(Object.assign({ organization_id: orgId, titulo, campos, data_documento: campos.data || (modificado ? new Date(modificado).toISOString().slice(0, 10) : null), arquivo: {
                 id: 'pasta', nome: nome.slice(0, 200), mime, tamanho: Math.max(0, Number(it.tamanho) || 0), sha256: null,
-                original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso,
+                original_path: null, compactado: null, leitura_path: null, texto_path: t ? path : null, paginas: (t === null || t === void 0 ? void 0 : t.paginas.length) || null, aviso, ocr: lido && (porOcr || lido.falhou) ? lido : null,
                 por: `Pasta: ${r.nome}`, em: new Date(),
             }, sem_texto: !plano.trim(), inicio: plano.slice(0, 1500), caracteres: plano.length, termos: (0, acervoDados_1.termosDoDoc)({ titulo, nome, etiquetas: r.etiquetas || [] }, plano), enviado_por: `Pasta: ${r.nome}`, enviado_por_uid: 'pasta', atualizado_em: firestore_1.FieldValue.serverTimestamp(), pasta: Object.assign({ regra_id: regraId, nome: r.nome, rel, caminho: (0, labPastas_1.caminhoCompleto)(String(r.caminho), rel), assinatura: ass, dispositivo_id: null, modificado_em: modificado || null }, extraPasta) }, (await daRegra(db, orgId, r, rel, c.cache))), { excluido: false });
         // 6.76: classificação por regra, sem IA, só onde não há a da IA nem a revisada.
@@ -229,7 +237,7 @@ async function removerDaPasta(db, dispId, orgId, pastaId, rels) {
 async function fimVarredura(db, disp, orgId, pastaId, p) {
     const { id, ref } = await regraDoDispositivo(db, disp.id, orgId, pastaId);
     const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
-    const resumo = { arquivos: n(p.arquivos), enviados_varredura: n(p.enviados), removidos_varredura: n(p.removidos), sem_texto_varredura: n(p.sem_texto), erro: p.erro ? String(p.erro).slice(0, 500) : null };
+    const resumo = { arquivos: n(p.arquivos), enviados_varredura: n(p.enviados), removidos_varredura: n(p.removidos), sem_texto_varredura: n(p.sem_texto), ocr_varredura: n(p.ocr), ocr_sem_leitor: p.ocr_sem_leitor === true, erro: p.erro ? String(p.erro).slice(0, 500) : null };
     await ref.update({ 'situacao.arquivos': resumo.arquivos, 'situacao.erro': resumo.erro, 'situacao.varrida_em': firestore_1.FieldValue.serverTimestamp(), 'situacao.ultima': resumo });
     if (resumo.enviados_varredura || resumo.removidos_varredura || resumo.erro) {
         await db.collection('auditLogs').add({
@@ -879,7 +887,7 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const mudouMeta = !!antes && regra.ativa && ['colecoes_por_subpasta', 'acesso', 'sem_ia', 'analisar'].some((k) => antes[k] !== regra[k])
                 || (!!antes && JSON.stringify(antes.etiquetas || []) !== JSON.stringify(regra.etiquetas));
             const ref = antes ? db.collection(exports.COL_PASTAS).doc(String(p.id)) : db.collection(exports.COL_PASTAS).doc();
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: orgId }, regra), { atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: firestore_1.FieldValue.serverTimestamp() }), (antes ? {} : { criado_em: firestore_1.FieldValue.serverTimestamp(), geracao: 1 })), (desligou ? { pendente: true, limpar: true, geracao: firestore_1.FieldValue.increment(1) } : {})), (regra.ativa ? { limpar: false, pendente: mudouMeta || (!!(antes === null || antes === void 0 ? void 0 : antes.pendente) && !(antes === null || antes === void 0 ? void 0 : antes.limpar)), cursor: firestore_1.FieldValue.delete() } : {})), (regra.origem === 'drive' && regra.ativa ? { drive_pedido_em: Date.now() } : {})), { merge: true });
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: orgId }, regra), { atualizado_por: nome, atualizado_por_uid: uid, atualizado_em: firestore_1.FieldValue.serverTimestamp() }), (antes ? {} : { criado_em: firestore_1.FieldValue.serverTimestamp(), geracao: 1 })), (desligou || (!!antes && !antes.ocr_local && regra.ocr_local) ? { geracao: firestore_1.FieldValue.increment(1) } : {})), (desligou ? { pendente: true, limpar: true } : {})), (regra.ativa ? { limpar: false, pendente: mudouMeta || (!!(antes === null || antes === void 0 ? void 0 : antes.pendente) && !(antes === null || antes === void 0 ? void 0 : antes.limpar)), cursor: firestore_1.FieldValue.delete() } : {})), (regra.origem === 'drive' && regra.ativa ? { drive_pedido_em: Date.now() } : {})), { merge: true });
             await auditar('LABORATORIO_PASTA_SALVA', Object.assign({ pasta: ref.id }, regra));
             if (regra.origem === 'rede') {
                 if (regra.ativa)

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — E-mail no acervo, Markdown de verdade e OCR no computador da pasta
+- O acervo aceita e-mail (.eml e .msg): assunto, remetente, destinatários, data, nomes dos anexos e corpo, sem IA.
+- O Markdown do documento traz listas e tabelas de verdade, e o arquivo baixado leva cabeçalho com os metadados.
+- Pasta da rede: opção "Ler imagens e PDF digitalizado no próprio computador (OCR, sem IA)" (Conector de PC 1.8.0), com o
+  Tesseract ou o leitor do Windows. O arquivo não sai da rede e não há custo de IA. Leitor do Windows não testado.
+- Detalhe em `docs/LABORATORIO.md` 6.77.
+
 ### 05/12/2026 — Regras de classificação: a IA escreve a regra, o script executa
 - O órgão guarda regras ("se o nome, a pasta ou o começo do texto contém X, o tipo é Y") que classificam os documentos
   sem IA e sem custo, na entrada (envio, fonte interna, pasta da rede e Drive) e nos que já estão no acervo.

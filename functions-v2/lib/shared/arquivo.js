@@ -32,7 +32,10 @@ function conteudoConfere(buf, mime) {
         case 'image/tiff': return comeca(buf, 0x49, 0x49, 0x2a, 0x00) || comeca(buf, 0x4d, 0x4d, 0x00, 0x2a);
         case 'image/heic': return buf.subarray(4, 8).toString('latin1') === 'ftyp';
         case 'application/msword':
+        case 'application/vnd.ms-outlook':
         case 'application/vnd.ms-excel': return comeca(buf, 0xd0, 0xcf, 0x11, 0xe0);
+        // E-mail em texto (.eml): sem byte nulo e com linha de cabeçalho ("Nome: valor") logo no começo.
+        case 'message/rfc822': return !buf.subarray(0, 65536).includes(0) && /^[\w-]+:[ \t]?\S/m.test(buf.subarray(0, 2048).toString('latin1'));
         case 'application/rtf': return buf.subarray(0, 5).toString('latin1') === '{\\rtf';
         default:
             if (mime.startsWith('text/'))

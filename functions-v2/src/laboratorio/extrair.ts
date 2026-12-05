@@ -19,9 +19,19 @@ const PLANILHAS = new Set([
     'application/vnd.ms-excel',
     'application/vnd.oasis.opendocument.spreadsheet',
 ]);
-const MIME_PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const MIME_MSG = 'application/vnd.ms-outlook';
+const MIME_PPTX ='application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const textoDoNo = (n: No): string => (n.text || '') + (n.content || []).map(textoDoNo).join(n.type === 'tableRow' ? ' | ' : '');
+
+const itensDaLista = (n: No, nivel: number): string[] => (n.content || []).flatMap((li, i) => {
+    const linhas: string[] = [];
+    for (const f of li.content || []) {
+        if (f.type === 'bulletList' || f.type === 'orderedList') linhas.push(...itensDaLista(f, nivel + 1));
+        else { const t = textoDoNo(f).trim().replace(/\s*\n\s*/g, ' '); if (t) linhas.push(`${'  '.repeat(nivel)}${linhas.length ? '  ' : n.type === 'orderedList' ? `${i + 1}. ` : '- '}${t}`); }
+    }
+    return linhas;
+});
 
 /** Árvore do editor (Word, LibreOffice) em blocos. */
 export function blocosDoDoc(doc: No): Bloco[] {
@@ -29,6 +39,8 @@ export function blocosDoDoc(doc: No): Bloco[] {
     const visitar = (n: No) => {
         if (n.type === 'heading') { out.push({ t: 'h', texto: textoDoNo(n).trim(), nivel: Number(n.attrs?.level) || 2 }); return; }
         if (n.type === 'paragraph') { const t = textoDoNo(n).trim(); if (t) out.push({ t: 'p', texto: t }); return; }
+        // 6.77: a lista fica como lista (um item por linha, com marcador), não como parágrafos soltos.
+        if (n.type === 'bulletList' || n.type === 'orderedList') { const l = itensDaLista(n, 0); if (l.length) out.push({ t: 'p', texto: l.join('\n'), lista: true }); return; }
         if (n.type === 'table') { out.push({ t: 'tabela', texto: (n.content || []).map((r) => (r.content || []).map((c) => textoDoNo(c).trim().replace(/\s+/g, ' ')).join(' | ')).join('\n') }); return; }
         (n.content || []).forEach(visitar);
     };
@@ -79,6 +91,27 @@ function deHtml(buf: Buffer): TextoEstruturado {
     return textoEmBlocos(raiz.structuredText.replace(/\n/g, '\n\n'));
 }
 
+/** 6.77: e-mail (.eml e .msg do Outlook): assunto como título, cabeçalho, corpo; dos anexos, só os nomes. */
+function deEmail(buf: Buffer, mime: string): TextoEstruturado {
+    const E = require('../shared/labEmail') as typeof import('../shared/labEmail');
+    let e: import('../shared/labEmail').Email;
+    if (mime === MIME_MSG) {
+        const XLSX = require('xlsx') as typeof import('xlsx');
+        const cfb = XLSX.CFB.read(buf, { type: 'buffer' });
+        const fluxos = new Map<string, Buffer>();
+        // Só a mensagem principal e os nomes dos anexos; mensagem anexada dentro de outra fica de fora.
+        (cfb.FullPaths as string[]).forEach((caminho, i) => {
+            const rel = caminho.split('/').slice(1).join('/');
+            const c = cfb.FileIndex[i]?.content as unknown as Uint8Array | undefined;
+            if (rel && c?.length && rel.split('/').length <= 2) fluxos.set(rel, Buffer.from(c));
+        });
+        e = E.lerMsg(fluxos);
+    } else e = E.lerEml(buf);
+    const corpo = e.texto.trim() ? textoEmBlocos(e.texto).paginas[0].blocos : e.html ? deHtml(Buffer.from(e.html, 'utf8')).paginas[0].blocos : [];
+    const cab = E.linhasDoEmail(e);
+    return { versao: 2, paginas: [{ n: 1, blocos: [...(e.assunto ? [{ t: 'h' as const, texto: e.assunto, nivel: 1 }] : []), ...(cab.length ? [{ t: 'p' as const, texto: cab.join('\n'), lista: true }] : []), ...corpo] }] };
+}
+
 /**
  * Texto estruturado do arquivo, ou null quando não há o que extrair sem IA
  * (imagem). Lança quando o arquivo não abre (corrompido, protegido).
@@ -91,6 +124,7 @@ export async function extrairTexto(buf: Buffer, mime: string): Promise<TextoEstr
     if (mime === 'text/html') return deHtml(buf);
     if (mime === 'application/rtf') return textoEmBlocos(rtfParaTexto(buf.toString('latin1')));
     if (mime === 'text/csv') return dePlanilha(buf);
+    if (mime === 'message/rfc822' || mime === MIME_MSG) return deEmail(buf, mime);
     if (mime.startsWith('text/')) return textoEmBlocos(buf.toString('utf8'));
     if (mime === MIME_DOCX || mime === MIME_ODT || mime === MIME_DOC) {
         const { officeParaDoc } = require('../secretaria/conversao') as typeof import('../secretaria/conversao');

@@ -11,6 +11,7 @@ exports.nomeSeguro = exports.lixeiraVencida = exports.CONFIG_ACERVO_PADRAO = exp
 exports.categoria = categoria;
 exports.paginaPedida = paginaPedida;
 exports.limparTexto = limparTexto;
+exports.cabecalhoMd = cabecalhoMd;
 exports.paraMarkdown = paraMarkdown;
 exports.textoEmBlocos = textoEmBlocos;
 exports.rtfParaTexto = rtfParaTexto;
@@ -47,6 +48,9 @@ exports.TIPOS_ACERVO = {
     tif: 'image/tiff',
     tiff: 'image/tiff',
     heic: 'image/heic',
+    // 6.77: e-mail guardado em arquivo (cabeçalho, corpo e nomes dos anexos).
+    eml: 'message/rfc822',
+    msg: 'application/vnd.ms-outlook',
     zip: 'application/zip',
 };
 exports.MIMES_ACERVO = new Set(Object.values(exports.TIPOS_ACERVO));
@@ -63,7 +67,7 @@ function categoria(mime) {
         return 'planilha';
     if (/presentation/.test(mime))
         return 'apresentacao';
-    if (/word|opendocument\.text|rtf|text\//.test(mime))
+    if (/word|opendocument\.text|rtf|text\/|rfc822|ms-outlook/.test(mime))
         return 'texto';
     return 'outro';
 }
@@ -178,7 +182,7 @@ function paragrafos(linhas, media) {
 function limparTexto(t) {
     var _a;
     // Só o formato do PDF lido por linha: uma página, no máximo um parágrafo, e ao menos uma página com várias linhas.
-    if (!((_a = t === null || t === void 0 ? void 0 : t.paginas) === null || _a === void 0 ? void 0 : _a.length) || !t.paginas.every((p) => p.blocos.length <= 1 && p.blocos.every((b) => b.t === 'p'))
+    if (!((_a = t === null || t === void 0 ? void 0 : t.paginas) === null || _a === void 0 ? void 0 : _a.length) || !t.paginas.every((p) => p.blocos.length <= 1 && p.blocos.every((b) => b.t === 'p' && !b.lista))
         || !t.paginas.some((p) => { var _a; return (_a = p.blocos[0]) === null || _a === void 0 ? void 0 : _a.texto.includes('\n'); }))
         return t;
     const paginas = t.paginas.map((p) => { var _a; return (((_a = p.blocos[0]) === null || _a === void 0 ? void 0 : _a.texto) || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean); });
@@ -255,10 +259,26 @@ function corrido(t) {
     }
     return { blocos, notas };
 }
-function paraMarkdown(t) {
+/** 6.77: tabela guardada como linhas "a | b" em tabela de Markdown (a primeira linha vira o cabeçalho). */
+function tabelaMd(texto) {
+    const linhas = texto.split('\n').filter((l) => l.trim()).map((l) => l.split(' | ').map((c) => c.trim().replace(/\|/g, '\\|')));
+    const n = Math.max(1, ...linhas.map((l) => l.length));
+    const fila = (c) => `| ${Array.from({ length: n }, (_, i) => c[i] || '').join(' | ')} |`;
+    return linhas.length ? [fila(linhas[0]), `|${' --- |'.repeat(n)}`, ...linhas.slice(1).map(fila)].join('\n') : '';
+}
+function cabecalhoMd(m) {
+    const s = (v) => JSON.stringify(String(v).replace(/\s+/g, ' ').trim().slice(0, 300));
+    const linhas = [['titulo', m.titulo], ['arquivo', m.arquivo], ['tipo', m.tipo], ['numero', m.numero], ['data', m.data], ['area', m.area], ['assunto', m.assunto]]
+        .filter(([, v]) => v).map(([k, v]) => `${k}: ${s(v)}`);
+    for (const [k, l] of [['processos', m.processos], ['normas', m.normas]])
+        if (l === null || l === void 0 ? void 0 : l.length)
+            linhas.push(`${k}: [${l.slice(0, 40).map(s).join(', ')}]`);
+    return linhas.length ? `---\n${linhas.join('\n')}\n---\n\n` : '';
+}
+function paraMarkdown(t, meta) {
     const { blocos, notas } = corrido(t);
-    const corpo = blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.texto));
-    return [...corpo, ...(notas.length ? ['## Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
+    const corpo = blocos.map((b) => (b.t === 'h' ? `${'#'.repeat(Math.min(6, b.nivel || 2))} ${b.texto}` : b.t === 'tabela' ? tabelaMd(b.texto) : b.texto));
+    return (meta ? cabecalhoMd(meta) : '') + [...corpo, ...(notas.length ? ['## Notas', ...notas.map((b) => `[${b.n}] ${b.texto}`)] : [])].join('\n\n');
 }
 const paraTexto = (t) => {
     const { blocos, notas } = corrido(t);

@@ -154,7 +154,9 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
         const arq = d.arquivo || {};
         let texto: TextoEstruturado | null = await textoGuardado(arq);
         let plano = texto ? paraTexto(texto) : '';
-        const precisaLer = String(arq.mime).startsWith('image/') || (arq.mime === 'application/pdf' && pdfSemTexto(plano.replace(/\s/g, '').length, Number(arq.paginas) || 1));
+        // 6.77: o que o leitor do computador da pasta já leu (OCR local) não vai ao leitor de imagens da IA.
+        const lidoNoPc = !!arq.ocr?.motor && !arq.ocr.falhou && !!plano.trim();
+        const precisaLer = !lidoNoPc && (String(arq.mime).startsWith('image/') || (arq.mime === 'application/pdf' && pdfSemTexto(plano.replace(/\s/g, '').length, Number(arq.paginas) || 1)));
 
         // 1. Leitura de imagem.
         if (precisaLer && !cfg.leitura) passos.leitura = { situacao: 'nao_configurado', motivo: 'Sem leitor de imagens configurado: o documento fica sem texto.' };

@@ -14,6 +14,11 @@ sobrescreve nem apaga; o computador precisa poder escrever na pasta). Quem cura 
 (1.6.0 ou mais novo) renomeia e move os arquivos para as subpastas revisadas (1.7.0: e não lê a subpasta `_Descartados SIGO`), sempre dentro da mesma pasta
 autorizada, sem sobrescrever nem apagar.
 
+**OCR no computador (1.8.0, seção 6.77).** Se a pasta tem a opção ligada no SIGO, o conector lê imagem e PDF sem texto
+com o leitor que o computador já tem (`ocr.mjs`): o Tesseract, se o comando `tesseract` existir (para PDF, também o
+`pdftoppm` do Poppler), ou o leitor do Windows 10 ou 11. O conector não instala nada; sem leitor, o arquivo entra só
+pelo nome e a tela avisa. `SIGO_OCR=nenhum|tesseract|windows` força a escolha. O leitor do Windows não foi testado.
+
 Arquivos desta pasta: `conector.mjs` (fonte), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com
 o pdfjs empacotado) e `build.mjs`, que junta tudo num arquivo só em `public/laboratorio/conector-pc.mjs` (gerado no
 `npm run build` e no `npm run dev`; não vai ao Git). Para gerar à mão: `node tools/conector-pc/build.mjs` (precisa das
