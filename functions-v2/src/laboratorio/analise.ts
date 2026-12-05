@@ -110,7 +110,7 @@ async function pegar(db: admin.firestore.Firestore, id: string): Promise<Record<
 export async function comReserva<T>(lista: Escolha[], chamar: (m: Escolha) => Promise<T>): Promise<{ r: T; m: Escolha }> {
     for (let i = 0; ; i++) {
         try { return { r: await chamar(lista[i]), m: lista[i] }; } catch (e) {
-            if (i < lista.length - 1 && (e instanceof ErroIA || e instanceof RecusaResidencia)) continue;
+            if (i < lista.length - 1 && (e instanceof ErroIA || e instanceof RecusaResidencia || e instanceof InvalidoAnalise)) continue;
             throw e;
         }
     }
@@ -156,7 +156,10 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
 
         // 1. Leitura de imagem.
         if (precisaLer && !cfg.leitura) passos.leitura = { situacao: 'nao_configurado', motivo: 'Sem leitor de imagens configurado: o documento fica sem texto.' };
-        if (precisaLer && cfg.leitura) {
+        // 6.74: arquivo de pasta da rede não tem original no SIGO (fica na rede): imagem e PDF digitalizado entram só pelo nome, sem erro.
+        const semOriginal = precisaLer && !arq.original_path;
+        if (semOriginal) passos.leitura = { situacao: 'sem_original', motivo: 'O original fica na pasta da rede: imagem ou PDF digitalizado entra só pelo nome, sem leitura de imagem.' };
+        if (precisaLer && cfg.leitura && !semOriginal) {
             const imagens = await imagensDoArquivo(await lerOriginal({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), String(arq.mime));
             if (!imagens.length) passos.leitura = { situacao: 'sem_imagem', motivo: 'Não foi possível tirar imagens legíveis do arquivo.' };
             else {
@@ -194,7 +197,18 @@ export async function processarDoc(db: admin.firestore.Firestore, id: string): P
             // O pedido depende do modelo (quanto texto cabe), então é montado para cada um da fila de modelos.
             const { r: feita, m: analista } = await comReserva(filaDeModelos(cfg.analise, cfg.analise_reservas), async (e) => {
                 const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, e);
-                return { pedido, r: await executarIA(db, { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...e, ...pedido.item, sensivel }) };
+                const base = { orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise', ...e, ...pedido.item, sensivel };
+                let r = await executarIA(db, base);
+                // 6.74: resposta fora do formato quase sempre é resposta cortada (o raciocínio do modelo também gasta o limite
+                // de saída). Uma nova tentativa com o dobro do limite; se repetir, o erro segue para o modelo reserva.
+                try { lerAnalise(r.texto, taxonomia, cfg.pontos); } catch (x) {
+                    if (!(x instanceof InvalidoAnalise)) throw x;
+                    const de_novo = await executarIA(db, { ...base, max_tokens: (pedido.item.max_tokens || 2500) * 2 });
+                    de_novo.custo_brl += r.custo_brl;
+                    r = de_novo;
+                    lerAnalise(r.texto, taxonomia, cfg.pontos);
+                }
+                return { pedido, r };
             });
             const { pedido, r } = feita;
             custo += r.custo_brl;

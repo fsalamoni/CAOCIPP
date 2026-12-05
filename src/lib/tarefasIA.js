@@ -79,7 +79,7 @@ export function etapaDaTarefa(t, a = andamento(t)) {
 export const ETAPAS_TAREFA = ['Pedido', 'Na fila', 'Analisando', 'Concluída'];
 
 const ROTULO_PASSO = { leitura: 'Leitura de imagem', analise: 'Classificação e ementa', vetores: 'Busca por sentido' };
-const MOTIVO_PULADO = { nao_configurado: 'sem modelo escolhido', sem_texto: 'sem texto', sem_imagem: 'sem imagem legível' };
+const MOTIVO_PULADO = { nao_configurado: 'sem modelo escolhido', sem_texto: 'sem texto', sem_imagem: 'sem imagem legível', sem_original: 'original só na pasta da rede' };
 
 /**
  * 6.65: etapas de um arquivo da tarefa (fila, leitura, análise, vetores), cada uma com o estado:

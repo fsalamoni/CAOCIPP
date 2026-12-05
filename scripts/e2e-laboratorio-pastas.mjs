@@ -544,6 +544,28 @@ await ac('processar_fila');
     await db.doc('labTeste/ia_simulada').update({ falha: null });
     assert.equal((await ac('processar_fila')).restantes, 0);
     await ac('tarefa_ocultar', { id: falha.tarefa });
+    // 6.74: (a) imagem de pasta da rede não tem original no SIGO: entra só pelo nome, sem o erro "No such object .../null";
+    // (b) resposta cortada (fora do formato) ganha uma nova tentativa com o dobro do limite de saída, em vez de virar erro.
+    const cfgRef = db.doc('labConfig/org1');
+    const antes = (await cfgRef.get()).data().acervo_ia || null;
+    const mod = { provedor: 'openai', modelo: 'gpt-4o-mini' };
+    await cfgRef.update({ acervo_ia: { ...(antes || {}), leitura: mod, analise: mod }, 'catalogo.openai': admin.firestore.FieldValue.arrayUnion({ id: 'gpt-4o-mini', nome: 'GPT-4o mini', capacidades: ['texto', 'imagem'], entrada: 0.15, saida: 0.6 }) });
+    const [img, txt] = idsIA;
+    const mimeAntes = (await db.doc(`labDocs/${img}`).get()).data().arquivo.mime;
+    await db.doc(`labDocs/${img}`).update({ 'arquivo.mime': 'image/png', 'ia.situacao': 'erro' });
+    await db.doc(`labDocs/${txt}`).update({ 'ia.situacao': 'erro' });
+    await db.doc('labTeste/ia_simulada').update({ cortar_abaixo: 4500 });
+    const p74 = await ac('enfileirar', { escopo: 'ids', ids: [img, txt] });
+    await ac('processar_fila');
+    const t74 = (await db.doc(`labTarefas/${p74.tarefa}`).get()).data();
+    assert.deepEqual([t74.feitos, t74.erros], [2, 0], `sem erro: ${JSON.stringify([t74.ultimo_erro, t74.pausa, (await db.doc(`labDocs/${txt}`).get()).data().ia])}`);
+    const dImg = (await db.doc(`labDocs/${img}`).get()).data();
+    assert.equal(dImg.ia.passos.leitura.situacao, 'sem_original');
+    assert.equal((await db.doc(`labDocs/${txt}`).get()).data().ia.passos.analise.situacao, 'feito', 'a segunda tentativa, com mais limite, passou');
+    await db.doc('labTeste/ia_simulada').update({ cortar_abaixo: null });
+    await db.doc(`labDocs/${img}`).update({ 'arquivo.mime': mimeAntes });
+    await cfgRef.update({ acervo_ia: antes });
+    await ac('tarefa_ocultar', { id: p74.tarefa });
 }
 // Cancelar tira da fila o que ainda não começou.
 await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
@@ -592,16 +614,28 @@ await pa('organizar_regras', { id: R, regras: {} });
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 1 descartar/);
         assert.equal(await page.locator('[data-acao="descartar"]').count(), 1);
         assert.match(await page.locator('#organizar-aplicar').innerText(), /mover 2, descartar 1/);
+        assert.equal(await page.locator('#organizar-aplicar[data-principal]').count(), 1, '6.74: com o sem análise descartado pela regra, o principal já é aplicar');
         await page.locator('[data-lote]').first().waitFor();
         await tirar(page, 'organizar');
         await page.locator('#org-nomes').fill('');
         await page.locator('#organizar-filtros').click();
         // 6.65: a análise pedida aqui aparece ao vivo dentro da janela (sem "Propor de novo") e abre arquivo por arquivo.
+        // 6.74: um botão principal que evolui. Com arquivo sem análise, o principal é iniciar a análise; aplicar o que já está pronto fica ao lado.
+        assert.match(await page.locator('[data-principal]').innerText(), /Iniciar análise de organização/);
+        assert.equal(await page.locator('#organizar-aplicar[data-principal]').count(), 0);
+        assert.match(await page.locator('#organizar-depois').innerText(), /Deixar para depois/);
         await page.locator('#organizar-analisar').click();
+        assert.match(await page.locator('#organizar-analisar-confirmar[data-principal]').innerText(), /Confirmar: 1 arquivo\(s\)/);
+        await tirar(page, 'organizar-confirmar');
         await page.locator('#organizar-analisar-confirmar').click();
+        // O acompanhamento começa no clique: primeiro o aviso de que está pondo na fila, depois a tarefa ao vivo.
+        await page.locator('#organizar-inicio, #organizar-tarefa').first().waitFor();
         await page.locator('#organizar-tarefa [data-situacao="concluida"]').waitFor({ timeout: 60_000 });
         assert.match(await page.locator('#organizar-tarefa').innerText(), /1 de 1 analisado/);
         assert.match(await page.locator('#organizar-tarefa').innerText(), /Análise terminada/);
+        // No fim, o botão principal vira a ação recomendada: aplicar.
+        await page.locator('#organizar-aplicar[data-principal]').waitFor();
+        assert.equal(await page.locator('[data-principal]').count(), 1);
         await tirar(page, 'organizar-analise');
         await page.locator('#organizar-tarefa [data-ampliar]').click();
         await page.locator('#tarefa-detalhe [data-arquivo]').waitFor();
