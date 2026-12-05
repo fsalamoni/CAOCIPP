@@ -10,6 +10,18 @@ cada mudança está nas mensagens de commit (`git log`).
 - Entrega à pessoa responsável por notificação, e-mail ou os dois; a planilha fica na conversa "Relatório agendado" e o e-mail leva só os totais.
 - Detalhe em `docs/LABORATORIO.md`, seção 6.78.
 
+### 05/12/2026 — Início repaginado: Meu Início, início do órgão e visão geral da plataforma
+- Meu Início mostra primeiro o que pede a pessoa: prazos vencidos, os que vencem em 7 dias, urgentes, o que espera
+  sua decisão e a fila de trabalho de todos os órgãos, cada número filtrando a fila; próximos 14 dias e atalhos das
+  páginas mais usadas; um cartão por órgão com o que está com ela e o que está ligado para ela.
+- Início do órgão: a mesma fila só daquele órgão, o que o órgão tem ligado (e, para quem administra, o que está
+  desligado) e as métricas de antes em "Saúde e métricas do órgão".
+- Visão geral da plataforma: ocorrências e órgãos suspensos em "Precisa de atenção", pessoas ativas, adoção de
+  cada módulo e órgãos mais movimentados (`getPlatformOverview` devolve `painel`).
+- Custo: o Meu Início deixou de escutar em tempo real todas as Consultas e Expedientes de cada órgão; agora lê uma
+  vez só os registros da pessoa, com cache de 2 minutos. Saiu o cartão "Resumo Financeiro", que não tinha dados.
+- Docs: `INICIO.md`. Testes: `inicio.test.js`, `painelPlataforma.test.js`, e2e `e2e-inicio.mjs`.
+
 ### 05/12/2026 — Modelos em bloco e modelo a partir de documentos prontos
 - Em Modelos, "Importar vários" recebe até 20 arquivos: um modelo por arquivo, ou um modelo só do que de 2 a 10 documentos parecidos têm em comum (o que muda vira campo). Sem IA.
 - O modelo comparado é revisado no editor antes de salvar; os campos recebem nome na tela.

@@ -245,7 +245,7 @@ export default function Admin() {
                     ) : !active ? (
                         <div className="space-y-6">
                             <Pendencias onOpen={openSection} />
-                            <PlatformOverview />
+                            <PlatformOverview onOpen={openSection} />
                             <div className="grid gap-4 xl:grid-cols-2">
                                 {GROUPS.map((g) => (
                                     <section key={g.key} className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4">

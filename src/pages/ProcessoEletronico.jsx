@@ -14,6 +14,8 @@ import { useOrganizations, useOrganizationRealtime } from '@/hooks/useFirestore'
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { useSinalProcessos } from '@/hooks/useSinalProcessos';
 import { FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, fluxoRecursalLigado, paginaPEVisivel } from '@/lib/organizationModules';
+import { registrarUso } from '@/lib/inicio';
+import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import OrgTabBar from '@/components/organization/OrgTabBar';
@@ -106,6 +108,9 @@ export default function ProcessoEletronico() {
     // Link direto para um processo: os autos e a tela dele são buscados junto
     // com o estado, em vez de só depois dele (uma ida e volta a menos).
     const qc = useQueryClient();
+    // "Você mais usa" do início (só neste navegador, src/lib/inicio.js).
+    const { user: quem } = useAuth();
+    useEffect(() => { if (orgId && !tokenEquipe) registrarUso(quem?.uid, orgId, PROCESSO_ELETRONICO_TAB); }, [quem?.uid, orgId, tokenEquipe]);
     useEffect(() => {
         if (!orgId || !procId || tokenEquipe) return;
         carregarProcessoView();

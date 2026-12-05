@@ -271,8 +271,11 @@ Todos integrados ao produto, salvo indicação:
   `presence`). Cada pessoa renova a presença a cada 60 s, só com a aba
   visível, e conta como presente por até 150 s.
 - **Histórico** de cada registro (`activity_log` + subcoleção `history/`).
-- **Painel inicial** (`/Dashboard`) com KPIs e atividade dos órgãos do usuário,
-  ajustado à função (assessoria, secretaria, decisória).
+- **Meu Início** (`/Dashboard`) e **início do órgão** (aba Visão geral): fila de
+  trabalho por exceção (vencido, urgente, o que espera decisão, depois o resto),
+  prazos dos próximos 14 dias, atalhos das páginas mais usadas e o que o órgão
+  tem ligado, ajustados ao papel (assessoria, secretaria, decisória). Leitura
+  única, só dos registros da pessoa. Ver [INICIO.md](./INICIO.md).
 - **Tema claro/escuro** e **design V2** (ver
   [DESIGN_SYSTEM_V2.md](./DESIGN_SYSTEM_V2.md)).
 - Opcionais (flag desligada por padrão): **busca global entre órgãos**

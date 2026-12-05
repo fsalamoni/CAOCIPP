@@ -65,7 +65,7 @@ function pickOrgConfig(liveOrg) {
 }
 // Título da barra superior (desktop). Sem entrada, mostra o nome da rota.
 const PAGE_TITLES = {
-  Dashboard: 'Painel de Consultas',
+  Dashboard: 'Meu Início',
   Profile: 'Meu Perfil',
   Organization: 'Órgão',
   ProcessoEletronico: 'Processo Eletrônico',
