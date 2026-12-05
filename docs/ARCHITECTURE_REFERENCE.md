@@ -278,7 +278,8 @@ Functions: `secretariaConfig` (configuração, ritos, tipos, modelos,
 unidades, pacote para outro órgão), `secretariaProcesso` (autuação,
 andamento, comunicações, audiências, sessões, reuniões, salas e certames),
 `secretariaDocumento` (redação, assinatura, juntada, arquivos),
-`secretariaExportarPdf`, `secretariaPortal` (portal das partes e
+`secretariaExportarPdf`, `secretariaMalaDireta` (documentos em bloco de um
+modelo), `secretariaPortal` (portal das partes e
 fornecedores da disputa), `secretariaPlataforma` (super-admin),
 `secretariaConferir` e `secretariaAlertaPrazos`. Regras puras e testadas em
 `functions-v2/src/shared/` (rito e exigências, julgamento, sessões,

@@ -372,6 +372,22 @@ export function variaveisDoProcesso(p, informacoes = []) {
     return out;
 }
 
+/**
+ * Todos os valores que um modelo recebe de um processo: os fixos (número, assunto, partes, unidade, data…) e os
+ * campos e informações de `variaveisDoProcesso`. O fixo ganha de campo com a mesma chave. `estado` é o do
+ * Processo Eletrônico; `nomeUnidade` resolve o nome da unidade atual.
+ */
+export function valoresDoProcesso(p, informacoes, estado, nomeUnidade, agora = new Date()) {
+    const fixos = {
+        numero: p.numero, assunto: p.assunto, tipo_processo: p.tipo_nome || '', unidade: nomeUnidade(p.unidade_atual), fase: p.fase_nome,
+        partes: (p.partes || []).filter((x) => !x.retirada).map((x) => `${x.nome} (${nomePolo(p.nomes_polos, x.polo)})`).join('; '), orgao: estado.orgao || '',
+        usuario: (estado.membros || []).find((m) => m.uid === estado.uid)?.nome || '',
+        data: agora.toLocaleDateString('pt-BR'), data_extenso: agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }),
+    };
+    // Fixos primeiro: o servidor corta por ordem e o fixo ganha de campo com a mesma chave.
+    return { ...fixos, ...Object.fromEntries(Object.entries(variaveisDoProcesso(p, informacoes)).filter(([k]) => !(k in fixos))) };
+}
+
 /** Valor gravado, como texto para mostrar. */
 export function valorTexto(c) {
     if (c.tipo === 'registro' && c.ref?.titulo) return `${c.valor} (${c.ref.titulo})`;

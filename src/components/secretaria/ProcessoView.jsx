@@ -23,7 +23,7 @@ import EscolherArquivo from './EscolherArquivo';
 import FluxoRito from './FluxoRito';
 import { DadosCampos } from './CamposProcesso';
 import AjudaTermo, { focoSemAjuda } from './AjudaTermo';
-import { camposFaltandoNaFase, faltando, formParaCorrecao, formularioDe, nomePolo, partesParaCorrecao, pedidoDeCorrecao, valoresDe, variaveisDoProcesso } from '@/lib/camposProcesso';
+import { camposFaltandoNaFase, faltando, formParaCorrecao, formularioDe, nomePolo, partesParaCorrecao, pedidoDeCorrecao, valoresDe, valoresDoProcesso } from '@/lib/camposProcesso';
 import FormularioAutuacao from './FormularioAutuacao';
 
 /** Formulário do tipo do processo hoje (também de tipo excluído); null se a tela não o conhece. */
@@ -220,15 +220,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar, rotuloVo
         });
     });
 
-    const agora = new Date();
-    const fixos = {
-        numero: p.numero, assunto: p.assunto, tipo_processo: p.tipo_nome || '', unidade: nomeUnidade(p.unidade_atual), fase: p.fase_nome,
-        partes: p.partes.filter((x) => !x.retirada).map((x) => `${x.nome} (${nomePolo(p.nomes_polos, x.polo)})`).join('; '), orgao: estado.orgao || '',
-        usuario: estado.membros.find((m) => m.uid === estado.uid)?.nome || '',
-        data: agora.toLocaleDateString('pt-BR'), data_extenso: agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }),
-    };
-    // Fixos primeiro: o servidor corta por ordem e o fixo ganha de campo com a mesma chave.
-    const valoresCampos = { ...fixos, ...Object.fromEntries(Object.entries(variaveisDoProcesso(p, informacoes)).filter(([k]) => !(k in fixos))) };
+    const valoresCampos = valoresDoProcesso(p, informacoes, estado, nomeUnidade);
 
     // Arquivo escolhido no "Novo documento": abre na hora o detalhe (tipo, do que se trata, data, juntar ou guardar, assinatura).
     const detalharArquivo = (file) => {

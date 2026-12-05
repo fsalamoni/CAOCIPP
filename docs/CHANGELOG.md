@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Mala direta no Processo Eletrônico
+- Um modelo e uma planilha (ou os processos marcados) viram um documento por linha, sem IA: até 100 por vez.
+- Conferência antes de gerar: campos do modelo, processo de cada linha e o que falta.
+- Saídas: ZIP com um Word por linha, ou a minuta criada dentro de cada processo que está com a unidade da pessoa.
+- Detalhe em `docs/PROCESSO_ELETRONICO.md`, "Mala direta".
+
 ### 05/12/2026 — E-mail no acervo, Markdown de verdade e OCR no computador da pasta
 - O acervo aceita e-mail (.eml e .msg): assunto, remetente, destinatários, data, nomes dos anexos e corpo, sem IA.
 - O Markdown do documento traz listas e tabelas de verdade, e o arquivo baixado leva cabeçalho com os metadados.
