@@ -53,6 +53,8 @@ export function destinoDaTarefa(t, base) {
     if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=laboratorio&conversa=${a.id}`;
     if (a?.tipo === 'avaliacao') return `${org}&tab=admin&secao=laboratorio&aba=avaliacao`;
     if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}`;
+    // Análise do acervo: abre a lista do acervo (6.70), onde aparece a situação de cada documento.
+    if (!a && ehAnalise(t) && t?.organization_id) return `${org}&tab=laboratorio&lab=acervo`;
     return null;
 }
 

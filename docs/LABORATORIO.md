@@ -102,11 +102,11 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 - **Página do Laboratório** (aba do órgão): nome do módulo, selo *Piloto* e o botão *Guia do Laboratório*
   ([GUIA_LABORATORIO.md](GUIA_LABORATORIO.md); para quem configura, cada passo tem *Abrir*, que leva à aba da
   configuração). Com o Assistente ligado, abre na aba *Assistente* (quem não tem *Usar o assistente* abre no acervo) (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
-  e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6); sempre a aba
-  *Implantação*. Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
+  e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6). A aba fica no endereço (`&lab=`) e, quando falta
+  um passo essencial, um aviso no alto diz qual, com *Configurar agora* para quem configura (seção 6.70). Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
-  partes com a situação de cada uma, e a lista de implantação (o que está feito e
-  o que ainda não existe nesta versão). Botão *Configurar* para quem tem a atribuição.
+  partes com a situação de cada uma e a lista de passos, com *Configurar* em cada passo pendente. Botão *Configurar*
+  para quem tem a atribuição, que abre a configuração da parte que está na tela.
 - **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.66): Início (Módulo e situação da
   implantação); IA e custos (Provedores e chaves, Modelos, Orçamento, Uso); Acervo (Acervo, IA do acervo, Fontes
   internas, Pastas da rede); Assistente (Assistente, Agentes e skills, Memória e retenção, Agente na tela); Ações e
@@ -2191,7 +2191,7 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   (`organization_id`, `uid`, `nome`, `total`, `feitos`, `erros`, `cancelados`, `lote`, `oculta`, `criado_em`,
   `atualizado_em`) e marca `ia.tarefa_id` nos documentos. A fila (`processarDoc`) e a colheita do lote somam em
   `feitos`/`erros` quando o documento termina e atualizam `atualizado_em` quando pegam ou devolvem um documento.
-- **Tela:** `BarraTarefas` fica no `App`, fora das páginas: botão pequeno no rodapé ("IA: 2 tarefa(s) · 45%") que abre a
+- **Tela:** `BarraTarefas` fica no `App`, fora das páginas: botão pequeno no cabeçalho ("IA 45%"; no rodapé até a 6.70) que abre a
   lista; cada tarefa mostra a porcentagem, "X de Y analisado(s)", erros, tempo desde o pedido, último avanço, tempo
   restante estimado pelo ritmo e o aviso "sem avanço há mais de 15 min" (ou "no lote do provedor, até 24 h").
   Ao vivo (`onSnapshot`), sem fundo escurecido, minimizar fica guardado no navegador. Ações: "Cancelar o que está na
@@ -2382,6 +2382,38 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Correção** (`shared/labConferencia.ts`, `afirmacoes`): trecho entre aspas retas ou curvas não é dividido. O resto
   da regra não muda (frase só entra se citar `[N]`; até 40 frases).
 - **Teste:** `test/labConferencia.test.js` (aspas com dois-pontos e com ponto) e `e2e-apoio.mjs` inteiro.
+
+### 6.70 Menos movimentos: pelo olhar de quem usa
+
+- **Pedido do Flavio (05/12/2026):** depois da 6.66, rever todas as telas do Laboratório na posição de cada perfil
+  (quem configura, quem usa o assistente, quem cuida do acervo, quem só lê), para usar tudo com menos movimentos.
+- **Barra de tarefas no cabeçalho:** o botão da barra de tarefas da IA saiu do rodapé, onde cobria a caixa de pergunta
+  do assistente e as abas da configuração, e foi para o cabeçalho, ao lado do Agente na tela (`data-slot-tarefas` em
+  `Layout.jsx`, preenchido por portal). Mostra "IA 45%" ou "IA 2"; o texto completo ("IA: 2 tarefa(s) · 45%") fica
+  para leitor de tela. A lista abre no alto, à direita. Tela sem o cabeçalho do SIGO continua com o botão no rodapé.
+- **O que falta para a IA, no alto da página:** a aba *Implantação* da página do Laboratório saiu. Quando o módulo
+  está ligado e falta um passo essencial, um aviso no alto diz qual ("A IA ainda não está pronta: falta orçamento do
+  mês."). Para quem configura: "Passo N de M" e o botão *Configurar agora*, que abre a aba daquele passo. Para os
+  demais: quem resolve e o que continua funcionando sem IA. Sem Acervo nem Assistente ligados, a página mostra as
+  partes e a lista de passos, com *Configurar* em cada passo pendente.
+- **Uma lista só de passos:** `passosImplantacao` e `proximoPasso` (`src/lib/labConfigGrupos.js`) leem o resumo
+  `estado.ia` do servidor e servem à página e ao Início da configuração. Com o Assistente ligado, entram os
+  *Modelos do assistente* (`ia.assistente_pronto`); o cartão do grupo Assistente diz "Faltam os modelos".
+- **Configurar no contexto:** o botão *Configurar* da página abre a configuração da parte que está na tela (aba do
+  acervo → grupo Acervo; Automação → Ações e integrações; Assistente → Assistente).
+- **Aba no endereço:** a aba da página segue em `&lab=` (`assistente`, `acervo`, `automacao`, `inicio`): recarregar,
+  voltar ou mandar o link abre a mesma. `?conversa=` continua abrindo o Assistente.
+- **Tarefa do acervo leva ao acervo:** a análise do acervo sem `abre` passa a ter atalho para a aba do acervo
+  (`destinoDaTarefa`).
+- **Salvar à vista e aviso antes de perder:** nas configurações longas (Assistente, Agentes e skills, IA do acervo,
+  Acervo, Ações, Conectores, Qualidade, Governança), com mudança não salva a linha do *Salvar* gruda na tela (no pé,
+  ou sob o cabeçalho quando fica no alto do formulário) com "Há mudanças não salvas." (`BarraSalvar` em `comum.jsx`).
+  Trocar de aba ou de grupo na configuração (ou abrir uma pela busca) com mudança não salva pergunta antes
+  (`podeSairSemSalvar`); *Cancelar* fica na aba.
+- **Sem mudança no servidor nem no banco.** Teste: `labConfigGrupos.test.js`, `tarefasIA.test.js` e o passeio
+  `e2e-usabilidade-laboratorio.mjs` (4 perfis, PC claro e escuro, celular; confere o Salvar grudado e o aviso ao
+  trocar de aba).
+- **Limites:** ir para outra página do SIGO ou fechar o navegador com mudança não salva não pergunta. O Agente na tela não tem a barra (o Salvar fica ao lado da prévia).
 
 ## 7. Piloto
 

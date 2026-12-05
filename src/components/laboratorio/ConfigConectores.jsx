@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2, KeyRound, Loader2, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react';
@@ -130,10 +131,9 @@ export function ConfigConectores({ organization }) {
                 Num perfil do assistente, marque "Conectores ligados no órgão" para que ele os use; conversa sem perfil usa todos os prontos. O conteúdo que vem de fora
                 entra como fonte citável, nunca como instrução.
             </AlertDescription></Alert>
-            <div className="flex flex-wrap items-center gap-2">
+            <BarraSalvar sujo={mudou} topo>
                 <Button id="conectores-salvar" onClick={salvar} disabled={!!ocupado || !mudou} className="gap-1.5">{ocupado === 'salvar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
-                {mudou && <span className="text-sm text-amber-700 dark:text-amber-300" role="status">Há mudanças não salvas.</span>}
-            </div>
+            </BarraSalvar>
 
             <section className={caixa}>
                 {cabeca("web")}

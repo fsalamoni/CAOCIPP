@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ABAS_CONFIG, abaValida, buscarConfig, grupoDaAba, gruposDoOrgao, passosImplantacao, requisitoDaAba } from './labConfigGrupos.js';
+import { ABAS_CONFIG, abaValida, buscarConfig, grupoDaAba, gruposDoOrgao, passosImplantacao, proximoPasso, requisitoDaAba } from './labConfigGrupos.js';
 
 const ANTIGAS = ['modulo', 'provedores', 'modelos', 'orcamento', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'avaliacao',
     'qualidade', 'acoes', 'memoria', 'conectores', 'automacao', 'agente', 'governanca', 'uso'];
@@ -39,13 +39,15 @@ test('busca por nome, por texto do guia e sem acento', () => {
     assert.deepEqual(buscarConfig(g, ' '), []);
 });
 
-test('passos da implantação', () => {
-    assert.deepEqual(passosImplantacao({}, null).filter((p) => p.feito), []);
-    const estado = { laboratorio: { ativo: true, acervo: { ativo: true }, assistente: { ativo: false } } };
-    const ia = { configurados: { groq: {} }, catalogo: { groq: [{ id: 'm' }] }, orcamento: { mensal_brl: 50 } };
-    const feitos = passosImplantacao(estado, ia).filter((p) => p.feito).map((p) => p.id);
-    assert.deepEqual(feitos, ['modulo', 'provedor', 'modelos', 'orcamento', 'acervo']);
-    // Chave, modelos e orçamento da plataforma contam para o órgão autorizado.
-    const plat = { configurados: {}, catalogo: {}, plataforma: { provedores: ['groq'], catalogo: { groq: [{ id: 'm' }] }, orcamento_brl: 10 } };
-    assert.equal(passosImplantacao(estado, plat).filter((p) => p.obrigatorio && !p.feito).length, 0);
+test('passos da implantação e próximo passo', () => {
+    assert.deepEqual(passosImplantacao({}).filter((p) => p.feito), []);
+    assert.equal(proximoPasso({}).aba, 'modulo');
+    const ia = { provedores: 1, modelos: 3, orcamento: true, assistente_pronto: false };
+    const estado = { laboratorio: { ativo: true, acervo: { ativo: true }, assistente: { ativo: false } }, ia };
+    assert.deepEqual(passosImplantacao(estado).filter((p) => p.feito).map((p) => p.id), ['modulo', 'provedor', 'modelos', 'orcamento', 'acervo']);
+    assert.equal(proximoPasso(estado), null, 'sem o Assistente, os modelos dele não são essenciais');
+    const comAssistente = { ...estado, laboratorio: { ...estado.laboratorio, assistente: { ativo: true } } };
+    assert.equal(proximoPasso(comAssistente).id, 'assistente_modelos');
+    assert.equal(proximoPasso({ ...comAssistente, ia: { ...ia, assistente_pronto: true } }), null);
+    assert.equal(proximoPasso({ ...estado, ia: { ...ia, orcamento: false } }).aba, 'orcamento');
 });

@@ -202,7 +202,7 @@ try {
 
     // 10) Página do Laboratório: passos de IA feitos.
     await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
-    await page.getByText('Marcar os modelos que o órgão usa').waitFor();
+    await page.getByText('Modelos marcados', { exact: true }).waitFor();
     await foto(page, 'inicio');
 
     // 11) Plataforma: chaves, modelos liberados e órgãos autorizados; revogar vale na hora.

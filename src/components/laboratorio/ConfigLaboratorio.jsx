@@ -13,7 +13,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
 import { Input } from '@/components/ui/input';
 import { labAcervo, labConfig, labIA } from '@/services/laboratorioService';
-import { SeloPiloto, useLabEstado } from './comum';
+import { SeloPiloto, useLabEstado, BarraSalvar, podeSairSemSalvar } from './comum';
 import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 import { ConfigIAAcervo } from './AnaliseIA';
 import { ConfigFontes } from './FontesInternas';
@@ -197,7 +197,7 @@ function ConfigAcervo({ organization }) {
             <label className="block text-sm font-medium text-slate-900 dark:text-white">Dias na lixeira antes de apagar de vez
                 <Input id="acervo-lixeira" type="number" min={1} max={365} className="mt-1 w-32" value={v.lixeira_dias} onChange={(e) => setForm({ ...v, lixeira_dias: e.target.value })} />
             </label>
-            <Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+            <BarraSalvar sujo={!!form}><Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button></BarraSalvar>
         </section>
     );
 }
@@ -333,13 +333,14 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         retry: false,
     });
     const chamar = (action, extra) => labIA(organization.id, action, extra);
-    const recarregar = () => ia.refetch();
+    // Salvar chave, modelos ou orçamento também refaz o resumo do estado (situação da implantação e dos cartões).
+    const recarregar = () => { qc.invalidateQueries({ queryKey: ['lab-estado', organization.id] }); return ia.refetch(); };
     const [ocupado, setOcupado] = useState('');
     const ultimaDoGrupo = useRef({});
 
     const grupos = useMemo(() => gruposDoOrgao({ apoio: !!q.data?.apoio }).map((g) => (g.id === 'acervo' ? { ...g, titulo: nomeAcervo } : g)), [q.data?.apoio, nomeAcervo]);
     const nomes = { acervo: nomeAcervo, assistente: 'Assistente', agente_tela: 'Agente na tela' };
-    const passos = passosImplantacao(q.data, ia.data);
+    const passos = passosImplantacao(q.data);
 
     // A aba fica no endereço (?aba=): voltar, recarregar ou mandar o link abre a mesma aba.
     const [params, setParams] = useSearchParams();
@@ -347,6 +348,8 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
     const grupo = grupoDaAba(grupos, aba);
     ultimaDoGrupo.current[grupo.id] = aba;
     const mudarAba = (v) => {
+        // Trocar de aba desmonta o formulário: avisa antes de perder o que não foi salvo.
+        if (v === aba || !podeSairSemSalvar()) return;
         const next = new URLSearchParams(params);
         next.set('aba', v);
         setParams(next, { replace: true });
@@ -368,10 +371,10 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         if (g.id === 'inicio') return ligado ? ['ok', 'Ligado'] : ['off', 'Desligado'];
         if (!ligado) return ['off', 'Pede o módulo'];
         if (g.id === 'ia') {
-            if (ia.isLoading) return null;
-            const falta = passos.filter((p) => p.obrigatorio && !p.feito).length;
+            const falta = passos.filter((p) => ['provedor', 'modelos', 'orcamento'].includes(p.id) && !p.feito).length;
             return falta ? ['pendente', `${falta} pendente${falta > 1 ? 's' : ''}`] : ['ok', 'Pronto'];
         }
+        if (g.id === 'assistente' && liberado.assistente && !q.data?.ia?.assistente_pronto) return ['pendente', 'Faltam os modelos'];
         if (liberado[g.parte]) return ['ok', 'Ligado'];
         return g.liga ? ['off', 'Desligado'] : ['off', 'Pede o Assistente'];
     };

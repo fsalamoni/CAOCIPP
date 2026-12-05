@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConversa } from '@/services/laboratorioService';
 import { brl } from './Automacao';
+import { BarraSalvar } from './comum';
 
 const CAIXA = 'space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
 const ROT = 'block text-sm font-medium text-slate-900 dark:text-white';
@@ -79,7 +80,7 @@ export function ConfigQualidade({ organization }) {
                         </label>
                     ))}
                 </div>
-                <div className="flex flex-wrap items-end gap-2">
+                <BarraSalvar sujo={mudou}>
                     <Button id="qual-salvar" onClick={salvar} disabled={!mudou || !!ocupado} className="gap-1.5">{ocupado === 'salvar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
                     <div className="ml-auto flex items-end gap-2">
                         <label className={ROT}>Dia
@@ -87,7 +88,7 @@ export function ConfigQualidade({ organization }) {
                         </label>
                         <Button id="qual-rodar" variant="outline" onClick={rodar} disabled={!dia || !!ocupado} className="gap-1.5">{ocupado === 'rodar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Julgar agora</Button>
                     </div>
-                </div>
+                </BarraSalvar>
             </section>
 
             <section aria-labelledby="qual-sem" className={CAIXA}>

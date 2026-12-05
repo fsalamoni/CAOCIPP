@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { toast } from 'sonner';
@@ -361,7 +362,7 @@ export function ConfigIAAcervo({ organization }) {
                     ))}
                 </div>
             </section>
-            <Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button>
+            <BarraSalvar sujo={!!form}><Button disabled={!form || salvando} onClick={salvar}>{salvando && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />}Salvar</Button></BarraSalvar>
             <ConfigBuscaSentido organization={organization} estado={estado} recarregar={recarregar} />
         </div>
     );

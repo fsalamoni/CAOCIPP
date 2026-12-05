@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Sparkles } from 'lucide-react';
@@ -208,10 +209,10 @@ export function ConfigAssistente({ organization }) {
                 </label>
             </section>
 
-            <div className="flex gap-2">
+            <BarraSalvar sujo={!!form}>
                 <Button id="asst-salvar" onClick={salvar} disabled={salvando}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Salvar</Button>
                 {form && <Button variant="outline" onClick={() => setForm(null)} disabled={salvando}>Descartar alterações</Button>}
-            </div>
+            </BarraSalvar>
         </div>
     );
 }

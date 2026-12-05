@@ -53,22 +53,25 @@ export function buscarConfig(grupos, termo, textos = {}) {
 }
 
 /**
- * Passos essenciais da implantação, com o que já está feito. `estado` vem de
- * laboratorioConfig/estado e `ia` de laboratorioIA/obter (null enquanto o módulo está desligado).
+ * Passos da implantação, com o que já está feito, pelo resumo `ia` de laboratorioConfig/estado
+ * (contagens do servidor; chave e orçamento da plataforma contam para o órgão autorizado). A mesma
+ * lista aparece em Início da configuração e no aviso da página do Laboratório.
  */
-export function passosImplantacao(estado, ia) {
+export function passosImplantacao(estado) {
     const lab = estado?.laboratorio || {};
-    const plat = ia?.plataforma;
-    const temProvedor = Object.keys(ia?.configurados || {}).length > 0 || (plat?.provedores?.length || 0) > 0;
-    const listas = [...Object.values(ia?.catalogo || {}), ...Object.values(plat?.catalogo || {})];
-    const temModelos = listas.some((l) => Array.isArray(l) && l.length > 0);
-    const temOrcamento = Number(ia?.orcamento?.mensal_brl) > 0 || Number(plat?.orcamento_brl) > 0;
+    const ia = estado?.ia || {};
+    const assistente = !!lab.ativo && !!lab.assistente?.ativo;
     return [
         { id: 'modulo', aba: 'modulo', titulo: 'Ligar o módulo', feito: !!lab.ativo, obrigatorio: true },
-        { id: 'provedor', aba: 'provedores', titulo: 'Provedor e chave', feito: temProvedor, obrigatorio: true },
-        { id: 'modelos', aba: 'modelos', titulo: 'Modelos marcados', feito: temModelos, obrigatorio: true },
-        { id: 'orcamento', aba: 'orcamento', titulo: 'Orçamento do mês', feito: temOrcamento, obrigatorio: true },
+        { id: 'provedor', aba: 'provedores', titulo: 'Provedor e chave', feito: (ia.provedores || 0) > 0, obrigatorio: true },
+        { id: 'modelos', aba: 'modelos', titulo: 'Modelos marcados', feito: (ia.modelos || 0) > 0, obrigatorio: true },
+        { id: 'orcamento', aba: 'orcamento', titulo: 'Orçamento do mês', feito: !!ia.orcamento, obrigatorio: true },
         { id: 'acervo', aba: 'acervo', titulo: 'Acervo ligado', feito: !!lab.ativo && !!lab.acervo?.ativo, obrigatorio: false },
-        { id: 'assistente', aba: 'assistente', titulo: 'Assistente ligado', feito: !!lab.ativo && !!lab.assistente?.ativo, obrigatorio: false },
+        { id: 'assistente', aba: 'assistente', titulo: 'Assistente ligado', feito: assistente, obrigatorio: false },
+        // Com o Assistente ligado, escolher orquestrador e redator passa a ser essencial (sem eles, nada responde).
+        ...(assistente ? [{ id: 'assistente_modelos', aba: 'assistente', titulo: 'Modelos do assistente', feito: !!ia.assistente_pronto, obrigatorio: true }] : []),
     ];
 }
+
+/** Primeiro passo essencial que falta (ou null): o que a pessoa deve fazer agora. */
+export const proximoPasso = (estado) => passosImplantacao(estado).find((p) => p.obrigatorio && !p.feito) || null;
