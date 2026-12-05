@@ -193,6 +193,7 @@ export default function Layout({ children, currentPageName }) {
         <div className="flex items-center gap-2">
           {/* Botão do assistente (AgenteNaTela entra aqui por portal): ponto fixo para chamá-lo, mesmo com o personagem escondido. */}
           <span data-slot-agente className="contents" />
+          <span data-slot-tarefas className="contents" />
           <ThemeToggleButton />
           <NotificationBell variant="mobile" />
           <Button
@@ -412,6 +413,7 @@ export default function Layout({ children, currentPageName }) {
           </h2>
           <div className="flex items-center gap-1">
           <span data-slot-agente className="contents" />
+          <span data-slot-tarefas className="contents" />
           <ThemeToggleButton />
           <NotificationBell />
           </div>

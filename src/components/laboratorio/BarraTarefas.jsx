@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { labAcervo } from '@/services/laboratorioService';
 import { ETAPAS_TAREFA, SITUACAO_ARQUIVO, UNIDADE_TAREFA, destinoDaTarefa, duracao, ehAnalise, etapaDaTarefa, etapasDoArquivo, visiveis } from '@/lib/tarefasIA';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { createPageUrl } from '@/utils';
 
 /**
@@ -239,11 +240,30 @@ export function TarefaDetalhe({ t, fechar, agindo, agir }) {
     );
 }
 
+/**
+ * Lugar do botão: a barra do topo (`data-slot-tarefas`, ao lado do sino), que não cobre o conteúdo (antes, no rodapé,
+ * tapava a caixa de pergunta do assistente). Sem barra do topo visível (login, termos), fica no rodapé.
+ */
+function useSlotTarefas(ativo) {
+    const { pathname } = useLocation();
+    const [slot, setSlot] = useState(null);
+    useEffect(() => {
+        if (!ativo) return undefined;
+        const achar = () => setSlot([...document.querySelectorAll('[data-slot-tarefas]')].find((s) => s.parentElement?.offsetParent) || null);
+        achar();
+        const t = setTimeout(achar, 500);
+        window.addEventListener('resize', achar);
+        return () => { clearTimeout(t); window.removeEventListener('resize', achar); };
+    }, [ativo, pathname]);
+    return slot;
+}
+
 export default function BarraTarefas() {
     const tarefas = useTarefasIA();
     const { agindo, agir } = useAcoesTarefa();
     const [aberta, setAberta] = useState(ler);
     const [ampliada, setAmpliada] = useState(null);
+    const slot = useSlotTarefas(tarefas.length > 0);
     if (!tarefas.length) return null;
     const ativas = tarefas.filter((t) => t.a.faltam > 0);
     const travadas = ativas.filter((t) => t.a.situacao === 'parada' || t.a.situacao === 'pausada').length;
@@ -251,9 +271,27 @@ export default function BarraTarefas() {
     const alternar = () => { setAberta(!aberta); gravar(!aberta); };
     const detalhe = ampliada && tarefas.find((t) => t.id === ampliada);
 
+    const botao = (
+        <button type="button" id="barra-tarefas-botao" onClick={alternar} aria-expanded={aberta} aria-controls="barra-tarefas"
+            title={ativas.length ? 'Tarefas da IA em andamento' : 'Tarefas da IA'}
+            className={`pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border text-sm transition-colors ${slot ? 'px-2.5 py-1' : 'px-3 py-1.5 shadow-lg'} ${ativas.length
+                ? 'border-indigo-700 bg-indigo-600 text-white hover:bg-indigo-700'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'}`}>
+            {ativas.length ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Activity className="h-4 w-4" aria-hidden />}
+            {/* Na barra do topo o texto é curto; o completo fica para leitor de tela. */}
+            <span className={slot ? 'sr-only' : ''}>{ativas.length ? `IA: ${ativas.length} tarefa(s) · ${pct}%` : `${tarefas.length} tarefa(s) da IA concluída(s)`}</span>
+            {slot && <span aria-hidden className="whitespace-nowrap">{ativas.length ? `IA ${pct}%` : `IA ${tarefas.length}`}</span>}
+            {travadas > 0 && <AlertTriangle className="h-4 w-4 text-amber-300" aria-label={`${travadas} sem avanço`} />}
+            {aberta ? <ChevronUp className="h-4 w-4" aria-hidden /> : <ChevronDown className="h-4 w-4" aria-hidden />}
+        </button>
+    );
+
     return (
         <>
-            <div id="barra-tarefas" className="pointer-events-none fixed bottom-4 left-1/2 z-[45] flex w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2">
+            {slot && createPortal(botao, slot)}
+            <div id="barra-tarefas" className={`pointer-events-none fixed z-[45] flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2 ${slot
+                ? 'right-4 top-[4.5rem] items-end'
+                : 'bottom-4 left-1/2 -translate-x-1/2 items-center'}`}>
                 {aberta && (
                     <section aria-label="Tarefas da IA" className="pointer-events-auto w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
                         <header className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
@@ -270,15 +308,7 @@ export default function BarraTarefas() {
                         </ul>
                     </section>
                 )}
-                <button type="button" id="barra-tarefas-botao" onClick={alternar} aria-expanded={aberta}
-                    className={`pointer-events-auto flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm shadow-lg transition-colors ${ativas.length
-                        ? 'border-indigo-700 bg-indigo-600 text-white hover:bg-indigo-700'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'}`}>
-                    {ativas.length ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Activity className="h-4 w-4" aria-hidden />}
-                    <span>{ativas.length ? `IA: ${ativas.length} tarefa(s) · ${pct}%` : `${tarefas.length} tarefa(s) da IA concluída(s)`}</span>
-                    {travadas > 0 && <AlertTriangle className="h-4 w-4 text-amber-300" aria-label={`${travadas} sem avanço`} />}
-                    {aberta ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronUp className="h-4 w-4" aria-hidden />}
-                </button>
+                {!slot && botao}
             </div>
             {detalhe && <TarefaDetalhe t={detalhe} fechar={() => setAmpliada(null)} agindo={agindo} agir={agir} />}
         </>

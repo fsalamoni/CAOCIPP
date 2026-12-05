@@ -1,5 +1,6 @@
 // A11: governança do Laboratório (docs/LABORATORIO.md 6.20): política de uso com aceite, ficha do assistente e relatório mensal.
 import React, { useEffect, useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -185,10 +186,10 @@ export function ConfigGovernanca({ organization }) {
                     <Checkbox id="gov-mensal" checked={mensal} onCheckedChange={(v) => setMensal(v === true)} />
                     <span>Gerar o relatório do mês anterior todo dia 1º, às 4h <span className={`block ${AJUDA}`}>Fica guardado aqui para o encarregado de dados e o RIPD. Desligado, só gera quando alguém pede.</span></span>
                 </label>
-                <div className="flex flex-wrap gap-2">
+                <BarraSalvar sujo={mudou}>
                     <Button onClick={salvar} disabled={!mudou || !!ocupado} className="gap-1.5">{ocupado === 'salvar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
                     <Button variant="outline" onClick={() => setFicha(true)} className="gap-1.5"><FileText className="h-4 w-4" aria-hidden /> Ver a ficha do assistente</Button>
-                </div>
+                </BarraSalvar>
             </section>
 
             <section aria-labelledby="gov-rel" className={CAIXA}>

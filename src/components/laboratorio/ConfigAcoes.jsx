@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2 } from 'lucide-react';
@@ -55,11 +56,10 @@ export function ConfigAcoes({ organization }) {
                 e ela já pode fazer aquilo pela tela. Ter acesso ao Laboratório não dá direito de agir, nem a quem criou o órgão. Cada ato fica no histórico do
                 módulo como "Fulano (pelo assistente)". Assinar, votar, dar lance e aprovar minuta nunca são feitos pelo assistente.
             </AlertDescription></Alert>
-            <div className="flex flex-wrap items-center gap-2">
+            <BarraSalvar sujo={mudou} topo>
                 <Button id="acoes-salvar" onClick={salvar} disabled={salvando || !mudou} className="gap-1.5">{salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
-                {mudou && <span className="text-sm text-amber-700 dark:text-amber-300" role="status">Há mudanças não salvas.</span>}
                 {ligadasSemNinguem > 0 && <span className="text-sm text-slate-600 dark:text-slate-300">{ligadasSemNinguem} ação(ões) ligada(s) sem ninguém marcado: ninguém pode comandá-las ainda.</span>}
-            </div>
+            </BarraSalvar>
             {porModulo.map(([modulo, acoes]) => (
                 <fieldset key={modulo} className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                     <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-white">{modulo}{acoes[0].desligado ? ' (módulo desligado no órgão)' : ''}</legend>

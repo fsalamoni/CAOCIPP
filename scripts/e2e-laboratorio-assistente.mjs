@@ -503,6 +503,7 @@ try {
     await page.locator('#asst-cache-semantico').click();
     assert.equal(await page.locator('#asst-replanejar').getAttribute('data-state'), 'unchecked', 'G2: desligado por padrão');
     // A8: aba Avaliação — casos salvos, rodadas com nota, detalhe por caso e instruções propostas (sem aplicar).
+    page.once('dialog', (d) => d.accept()); // 6.70: ligar e desligar deixou o formulário com mudança não salva
     await page.getByRole('button', { name: /^Qualidade e governança/ }).click();
     await page.locator('#aval-pergunta-1').waitFor();
     assert.match(await page.locator('#aval-pergunta-1').inputValue(), /napoleão/);

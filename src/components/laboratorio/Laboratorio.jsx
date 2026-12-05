@@ -1,6 +1,6 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bot, BookOpen, Check, Circle, FlaskConical, Loader2, PanelRightOpen, Settings } from 'lucide-react';
+import { AlertTriangle, Bot, BookOpen, Check, Circle, FlaskConical, Loader2, PanelRightOpen, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
@@ -11,6 +11,7 @@ import { SeloPiloto, Situacao, useLabEstado } from './comum';
 import { MostrarAgenteEscondido } from './AgenteNaTela';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import GuiaLaboratorio from './GuiaLaboratorio';
+import { passosImplantacao, proximoPasso } from '@/lib/labConfigGrupos';
 
 const Acervo = lazy(() => import('./Acervo'));
 const Assistente = lazy(() => import('./Assistente'));
@@ -31,9 +32,12 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     // Quem não usa o assistente abre no acervo (não numa tela que só diz "sem atribuição").
     const podeUsar = hasOrgPermission(membership, 'laboratorio_usar');
     const podeAutomacao =hasOrgPermission(membership, 'laboratorio_usar') || hasOrgPermission(membership, 'laboratorio_scripts');
-    // A aba é controlada: abrir uma conversa pelo endereço (?conversa=) volta ao Assistente.
-    const [aba, setAba] = useState(null);
-    useEffect(() => { if (conversaUrl) setAba('assistente'); }, [conversaUrl]);
+    // A aba fica no endereço (&lab=): recarregar, voltar ou mandar o link abre a mesma. Abrir uma
+    // conversa pelo endereço (?conversa=) volta ao Assistente.
+    const [, setParams] = useSearchParams();
+    const pedida = ['assistente', 'acervo', 'automacao', 'inicio'].includes(params.get('lab')) ? params.get('lab') : null;
+    const aba = conversaUrl ? 'assistente' : pedida;
+    const setAba = (v) => setParams((p) => { const n = new URLSearchParams(p); n.set('lab', v); n.delete('conversa'); return n; }, { replace: true });
 
     if (q.isLoading) {
         return <div role="status" className="py-8 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
@@ -47,16 +51,15 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
         { key: 'assistente', icon: Bot, titulo: 'Assistente', texto: 'Conversa que consulta o acervo e os módulos do órgão e, com atribuição, age neles.', ligado: lab.assistente.ativo },
         { key: 'agente_tela', icon: PanelRightOpen, titulo: 'Agente na tela', texto: 'O assistente num painel flutuante sobre qualquer página.', ligado: lab.agente_tela.ativo },
     ];
-    // Passos de implantação na ordem da configuração guiada. Os que dependem de
-    // partes ainda não publicadas dizem isso, sem fingir que existem.
-    const passos = [
-        { feito: lab.ativo, texto: 'Ligar o módulo e aceitar o termo' },
-        { feito: lab.acervo.ativo || lab.assistente.ativo, texto: 'Escolher os submódulos' },
-        { feito: (e.ia?.provedores || 0) > 0, texto: e.ia?.plataforma_autorizou ? 'Provedor de IA e chave (do órgão ou da plataforma, que autorizou o órgão)' : 'Provedor de IA e chave do órgão' },
-        { feito: (e.ia?.modelos || 0) > 0, texto: 'Marcar os modelos que o órgão usa' },
-        { feito: !!e.ia?.orcamento, texto: 'Definir o orçamento mensal (sem ele, nenhuma chamada de IA acontece)' },
-        ...(lab.assistente.ativo ? [{ feito: !!e.ia?.assistente_pronto, texto: 'Configurar o assistente: identidade e modelos do orquestrador e do redator' }] : []),
-    ];
+    // Mesma lista de Início da configuração (src/lib/labConfigGrupos.js).
+    const passos = passosImplantacao(e);
+    const proximo = proximoPasso(e);
+    const acervoAberto = lab.ativo && lab.acervo.ativo && e.disponivel;
+    const assistenteAberto = lab.ativo && lab.assistente.ativo && e.disponivel;
+    const abertas = [assistenteAberto && 'assistente', acervoAberto && 'acervo', assistenteAberto && podeAutomacao && 'automacao'].filter(Boolean);
+    const abaAtual = abertas.includes(aba) ? aba : (assistenteAberto && (podeUsar || !acervoAberto) ? 'assistente' : acervoAberto ? 'acervo' : 'inicio');
+    // "Configurar" leva à configuração do que está na tela (a aba do Acervo abre o grupo Acervo, e assim por diante).
+    const configDaAba = { assistente: 'assistente', acervo: 'acervo', automacao: 'automacao' }[abaAtual];
 
     const cabecalho = (
         <header className="flex flex-wrap items-center gap-3">
@@ -65,14 +68,26 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
             <SeloPiloto situacao={e.situacao} />
             <GuiaLaboratorio orgId={organization.id} className="ml-auto" onIr={podeConfigurar ? (abaConfig) => onGoToAdmin?.(abaConfig) : undefined} />
             {podeConfigurar && (
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onGoToAdmin?.()}>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onGoToAdmin?.(configDaAba)}
+                    title={configDaAba ? `Abre a configuração de ${configDaAba === 'acervo' ? nomeAcervo : configDaAba === 'automacao' ? 'Automação' : 'Assistente'}` : undefined}>
                     <Settings className="w-4 h-4" aria-hidden /> Configurar
                 </Button>
             )}
         </header>
     );
-    const acervoAberto = lab.ativo && lab.acervo.ativo && e.disponivel;
-    const assistenteAberto = lab.ativo && lab.assistente.ativo && e.disponivel;
+    // O que falta para a IA responder, no alto, com o atalho ao passo (em vez de uma aba à parte).
+    const aviso = proximo && lab.ativo && e.disponivel && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700 dark:bg-amber-950">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />
+            <p className="min-w-[16rem] flex-1 text-sm text-amber-950 dark:text-amber-100">
+                <span className="font-semibold">A IA ainda não está pronta: falta {proximo.titulo.toLowerCase()}.</span>{' '}
+                {podeConfigurar
+                    ? `Passo ${passos.filter((p) => p.obrigatorio && p.feito).length + 1} de ${passos.filter((p) => p.obrigatorio).length}. Enquanto isso, ${assistenteAberto ? 'o assistente não responde e ' : ''}a análise com IA não roda.`
+                    : 'Quem tem a atribuição "Configurar o Laboratório" resolve. O que não usa IA (listar, abrir e buscar por palavras) funciona normalmente.'}
+            </p>
+            {podeConfigurar && <Button size="sm" onClick={() => onGoToAdmin?.(proximo.aba)}>Configurar agora</Button>}
+        </div>
+    );
     const carregando = <div role="status" className="py-4 text-slate-600 dark:text-slate-300">Carregando…</div>;
     const inicio = (
         <div className="space-y-6">
@@ -98,14 +113,15 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                     Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Se não está configurado, não existe.
                 </p>
                 <ol className="mt-3 space-y-2">
-                    {passos.map((p, i) => (
-                        <li key={i} className="flex items-start gap-2 text-sm">
+                    {passos.map((p) => (
+                        <li key={p.id} className="flex items-center gap-2 text-sm">
                             {p.feito
                                 ? <Check className="mt-0.5 w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-label="Feito" />
                                 : <Circle className="mt-0.5 w-4 h-4 text-slate-400" aria-label="A fazer" />}
                             <span className={p.feito ? 'text-slate-700 dark:text-slate-200' : 'text-slate-900 dark:text-white'}>
-                                {p.texto}
+                                {p.titulo}{!p.obrigatorio && <span className="text-slate-500 dark:text-slate-400"> (opcional)</span>}
                             </span>
+                            {podeConfigurar && !p.feito && p.aba !== 'modulo' && <Button size="sm" variant="outline" className="h-7" onClick={() => onGoToAdmin?.(p.aba)}>Configurar</Button>}
                         </li>
                     ))}
                 </ol>
@@ -122,13 +138,13 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
             {!e.disponivel && (
                 <Alert><AlertDescription>{e.motivo} O que já existe continua guardado.</AlertDescription></Alert>
             )}
+            {(acervoAberto || assistenteAberto) && aviso}
             {acervoAberto || assistenteAberto ? (
-                <Tabs value={aba || (assistenteAberto && (podeUsar || !acervoAberto) ? 'assistente' : 'acervo')} onValueChange={setAba}>
+                <Tabs value={abaAtual} onValueChange={setAba}>
                     <TabsList className="h-auto max-w-full flex-wrap justify-start">
                         {assistenteAberto && <TabsTrigger value="assistente">Assistente</TabsTrigger>}
                         {acervoAberto && <TabsTrigger value="acervo">{nomeAcervo}</TabsTrigger>}
                         {assistenteAberto && podeAutomacao && <TabsTrigger value="automacao">Automação</TabsTrigger>}
-                        <TabsTrigger value="inicio">Implantação</TabsTrigger>
                     </TabsList>
                     {assistenteAberto && (
                         <TabsContent value="assistente">
@@ -146,7 +162,6 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                             <Suspense fallback={carregando}><Automacao organization={organization} /></Suspense>
                         </TabsContent>
                     )}
-                    <TabsContent value="inicio">{inicio}</TabsContent>
                 </Tabs>
             ) : inicio}
         </div>

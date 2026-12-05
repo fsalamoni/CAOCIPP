@@ -54,6 +54,7 @@ test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do pad
     assert.equal(destinoDaTarefa(t({ tipo: 'avaliacao' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=laboratorio&aba=avaliacao');
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes' }), '/Organization'), '/Organization?id=org1&tab=processes');
     assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'a&b=1' }), '/Organization'), null);
-    assert.equal(destinoDaTarefa(t(undefined), '/Organization'), null);
+    assert.equal(destinoDaTarefa(t(undefined), '/Organization'), '/Organization?id=org1&tab=laboratorio&lab=acervo', '6.70: análise do acervo abre o acervo');
+    assert.equal(destinoDaTarefa({ organization_id: 'org1', tipo: 'assistente' }, '/Organization'), null);
     assert.deepEqual([ehAnalise({}), ehAnalise({ tipo: 'analise' }), ehAnalise({ tipo: 'apoio' })], [true, true, false]);
 });

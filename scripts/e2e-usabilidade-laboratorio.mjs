@@ -74,7 +74,6 @@ const TELAS = {
         ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'],
         ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
         ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
-        ['lab-implantacao', '/Organization?id=org1&tab=laboratorio', 'Implantação'],
         // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
         ...['modulo', 'provedores', 'modelos', 'orcamento', 'uso', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
             'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
@@ -157,6 +156,19 @@ try {
                     await page.waitForURL(/aba=assistente/);
                     await page.getByRole('button', { name: /^IA e custos/ }).click();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
+                    // 6.70: com mudança não salva, o Salvar gruda na tela e trocar de aba pergunta antes (aqui: "Cancelar" fica).
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
+                    await page.locator('#asst-nome').fill('Lia 2');
+                    await page.locator('[data-lab-sujo="1"]').getByText('Há mudanças não salvas.').waitFor();
+                    await page.screenshot({ path: `${SHOTS}/usab-lab-${conta}-${v.nome}-salvar-a-vista.png` });
+                    page.once('dialog', (d) => d.dismiss());
+                    await page.getByRole('tab', { name: 'Agentes e skills', exact: true }).click();
+                    await page.waitForTimeout(500);
+                    assert.match(page.url(), /aba=assistente/, 'cancelar mantém a aba com a mudança');
+                    assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia 2');
+                    page.once('dialog', (d) => d.accept());
+                    await page.getByRole('tab', { name: 'Agentes e skills', exact: true }).click();
+                    await page.waitForURL(/aba=perso/);
                 } else if (aba?.botao) {
                     // Quem não configura lê o guia sem os botões "Abrir".
                     assert.equal(await page.getByRole('button', { name: /^Abrir a aba/ }).count(), 0);

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Laboratório com menos movimentos
+- O botão das tarefas da IA foi para o cabeçalho e não cobre mais a caixa de pergunta nem as abas.
+- A aba Implantação deu lugar a um aviso no alto que diz o que falta para a IA, com "Configurar agora".
+- "Configurar" abre a configuração da parte que está na tela; a aba da página fica no endereço.
+- Nas configurações longas, o Salvar fica à vista quando há mudança, e trocar de aba pergunta antes de perder o que
+  não foi salvo.
+
 ### 04/12/2026 — Conferência das frases que transcrevem a fonte
 - Frases da resposta do assistente e da minuta da análise preliminar que transcrevem a fonte entre aspas com
   "Campo: valor" ou "Art. 75." passam a ser conferidas; antes eram cortadas dentro das aspas e saíam da conferência.

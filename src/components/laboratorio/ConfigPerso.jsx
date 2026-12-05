@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BarraSalvar } from './comum';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Download, Library, Loader2, Package, Upload } from 'lucide-react';
@@ -82,15 +83,14 @@ export function ConfigPerso({ organization }) {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
+            <BarraSalvar sujo={mudou} topo>
                 <Button id="perso-salvar" onClick={salvar} disabled={!!salvando || !mudou} className="gap-1.5">{salvando === 'salvar' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar</Button>
-                {mudou && <span className="text-sm text-amber-700 dark:text-amber-300" role="status">Há mudanças não salvas.</span>}
                 <span className="flex-1" />
                 <Button id="biblioteca-abrir" variant="outline" className="gap-1.5" disabled={bibVazia || mudou} title={mudou ? 'Salve antes' : bibVazia ? 'A biblioteca está vazia' : undefined} onClick={() => setBib({ agentes: [], skills: [], pipelines: [], perfis: [], ligar: false })}><Library className="h-4 w-4" aria-hidden /> Copiar da biblioteca</Button>
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={exportar}><Download className="h-4 w-4" aria-hidden /> Exportar pacote</Button>
                 <input ref={arquivo} type="file" accept="application/json,.json,text/markdown,.md" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => importar(e.target.files?.[0])} />
                 <Button variant="outline" className="gap-1.5" disabled={!!salvando || mudou} onClick={() => arquivo.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Importar pacote ou SKILL.md</Button>
-            </div>
+            </BarraSalvar>
             {kits.length > 0 && (
                 <section aria-labelledby="kits-sigo" className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                     <h3 id="kits-sigo" className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><Package className="h-4 w-4" aria-hidden /> Kits prontos do SIGO</h3>
