@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
+const MalaDireta = lazy(() => import('@/components/secretaria/MalaDireta'));
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ export default function AcoesEmBloco({ orgId, estado, selecao }) {
     const [acao, setAcao] = useState(null);
     const [dados, setDados] = useState({});
     const [andamento, setAndamento] = useState(null); // { feitos, total, resultados: [] }
+    const [mala, setMala] = useState(false);
     const marcados = selecao.marcados;
     const def = ACOES_EM_BLOCO.find((a) => a.id === acao);
     const comuns = useMemo(() => membrosComuns(estado, marcados), [estado, marcados]);
@@ -88,9 +90,11 @@ export default function AcoesEmBloco({ orgId, estado, selecao }) {
                 <div role="toolbar" aria-label="Ações em bloco" className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/80 px-3 py-2 shadow-sm">
                     <span className="text-sm font-medium text-indigo-950 dark:text-indigo-100" aria-live="polite">{marcados.length} {marcados.length === 1 ? 'processo selecionado' : 'processos selecionados'}</span>
                     {ACOES_EM_BLOCO.map((a) => <Button key={a.id} size="sm" variant="outline" className="bg-white dark:bg-slate-900" onClick={() => abrir(a.id)}>{a.rotulo}</Button>)}
+                    <Button size="sm" variant="outline" className="bg-white dark:bg-slate-900" onClick={() => setMala(true)}>Documento de modelo</Button>
                     <Button size="sm" variant="ghost" className="gap-1 ml-auto" onClick={selecao.limpar}><X className="w-4 h-4" aria-hidden /> Limpar seleção</Button>
                 </div>
             )}
+            {mala && <Suspense fallback={null}><MalaDireta orgId={orgId} estado={estado} aberto processos={marcados} onFechar={() => setMala(false)} /></Suspense>}
             <Dialog open={!!def} onOpenChange={(v) => { if (!v) fechar(); }}>
                 {def && (
                     <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">

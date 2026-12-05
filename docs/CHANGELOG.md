@@ -17,6 +17,17 @@ cada mudança está nas mensagens de commit (`git log`).
   vez só os registros da pessoa, com cache de 2 minutos. Saiu o cartão "Resumo Financeiro", que não tinha dados.
 - Docs: `INICIO.md`. Testes: `inicio.test.js`, `painelPlataforma.test.js`, e2e `e2e-inicio.mjs`.
 
+### 05/12/2026 — Modelos em bloco e modelo a partir de documentos prontos
+- Em Modelos, "Importar vários" recebe até 20 arquivos: um modelo por arquivo, ou um modelo só do que de 2 a 10 documentos parecidos têm em comum (o que muda vira campo). Sem IA.
+- O modelo comparado é revisado no editor antes de salvar; os campos recebem nome na tela.
+- Detalhe em `docs/PROCESSO_ELETRONICO.md`, "Modelos em bloco".
+
+### 05/12/2026 — Mala direta no Processo Eletrônico
+- Um modelo e uma planilha (ou os processos marcados) viram um documento por linha, sem IA: até 100 por vez.
+- Conferência antes de gerar: campos do modelo, processo de cada linha e o que falta.
+- Saídas: ZIP com um Word por linha, ou a minuta criada dentro de cada processo que está com a unidade da pessoa.
+- Detalhe em `docs/PROCESSO_ELETRONICO.md`, "Mala direta".
+
 ### 05/12/2026 — E-mail no acervo, Markdown de verdade e OCR no computador da pasta
 - O acervo aceita e-mail (.eml e .msg): assunto, remetente, destinatários, data, nomes dos anexos e corpo, sem IA.
 - O Markdown do documento traz listas e tabelas de verdade, e o arquivo baixado leva cabeçalho com os metadados.

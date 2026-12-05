@@ -420,6 +420,7 @@ ignora as regras.
 | `secretariaPortal` | (partes, sem vínculo com o órgão) `aceitarConvite`, `preferencias`, `meusProcessos`, `obter`, `baixar`, `pdf`, `peticionar`, `exportar`, `certidao`, `comprovante` |
 | `secretariaDocumento` | `criarMinuta` e `upload` (opcional `modelo_id`), `editarMinuta`, `assinar`, `pedirAssinatura`, `juntar` (opcionais `assinar`, `resolve_pendencia_id` e `atende`, as exigências do rito que o documento cumpre), `excluirMinuta`, `baixar`, `pdf` (prévia da minuta com marca d'água ou documento juntado carimbado) |
 | `secretariaExportarPdf` | gera o PDF dos autos |
+| `secretariaMalaDireta` | mala direta: confere a lista contra o modelo e gera o ZIP com um Word por linha |
 | `secretariaPlataforma` | (só administração da plataforma) `resumo`, `suspender` |
 | `secretariaConferir` | (pública, sem login) consulta um documento juntado pelo código de conferência |
 | `secretariaAlertaPrazos` | (agendada, todo dia às 7h de Brasília) e-mail de prazos vencidos ou que vencem em até 2 dias |
@@ -3306,6 +3307,71 @@ próprio de cada processo.
   como `SECRETARIA_PROCESSOS_EM_BLOCO` (ato, quantos pedidos e quantos feitos).
 - **Fora do bloco:** atos que pedem dado próprio de cada processo (documento, resposta
   de exigência, escolha entre caminhos, prazo) seguem na tela do processo.
+
+## Mala direta (dez/2026)
+
+Um modelo e uma lista viram um documento por linha, sem IA. Serve para ofícios, notificações e certidões iguais
+que mudam só nos dados de cada destinatário ou de cada processo.
+
+- **Onde:** botão **Mala direta** no alto da página do Processo Eletrônico (lista por planilha) e botão **Documento
+  de modelo** na barra das ações em bloco (os processos marcados viram a lista).
+- **Quem:** qualquer pessoa ativa do órgão com o Processo Eletrônico ligado, a mesma regra de abrir e baixar um
+  modelo. Criar a minuta dentro do processo exige o que já exige o ato feito um a um: o processo estar com uma
+  unidade em que a pessoa está lotada.
+- **Lista por planilha:** Excel, LibreOffice ou CSV, até 100 linhas (`MAX_LINHAS_MALA`). A primeira linha dá os nomes
+  das colunas; o nome vira a chave do campo ("Nome do servidor" preenche `{{nome_do_servidor}}`). Uma coluna
+  "Número" (ou "Processo") com o número do processo liga a linha ao processo: os dados dele (número, assunto,
+  partes, unidade, fase, campos e informações visíveis às partes) entram na linha, e o que a planilha traz vale por
+  cima. A coluna "Arquivo" dá o nome do documento. Órgão, nome de quem gera e data de hoje valem para toda linha.
+- **Conferência antes de gerar:** a tela mostra os campos do modelo, o processo de cada linha (ou "não encontrado",
+  "não está com a sua unidade"), os campos que faltam em cada linha e o começo do primeiro documento. Campo sem
+  valor fica no texto como `{{campo}}`, para preencher à mão.
+- **Saídas:** *Baixar N em Word (ZIP)*, um `.docx` por linha, com o papel timbrado da unidade da pessoa (ou do
+  órgão); e *Criar minuta em N processos*, que cria a minuta em cada processo ligado, pelo mesmo ato do editor
+  (`secretariaDocumento` `criarMinuta`, com `modelo_id`). A minuta fica para revisar, assinar e juntar; nada é
+  juntado nem assinado em bloco.
+- **Servidor:** `secretariaMalaDireta` (`functions-v2/src/secretaria/malaDireta.ts`), com `previa`, `gerar` e
+  `processos` (número → processo, só os que a pessoa enxerga pelas regras de leitura do processo). Regras puras em
+  `shared/malaDireta.ts`; na tela, `src/lib/malaDireta.js` e `src/components/secretaria/MalaDireta.jsx`.
+- **Registro:** `SECRETARIA_MALA_DIRETA` em `auditLogs` guarda o modelo e a quantidade do ZIP; os dados das linhas
+  não são guardados. Cada minuta criada fica registrada no próprio processo, como qualquer minuta.
+- **Limites:** modelo guardado como arquivo só é preenchido se for Word (`.docx`), só para baixar, e a conferência
+  não diz quais campos faltam nele; modelo em PDF não é preenchido. A minuta em bloco só usa modelo do editor. Os
+  dados de cada processo são lidos um a um, então 100 linhas com processo levam alguns minutos. Se a criação das
+  minutas parar no meio, as já criadas ficam; para desfazer, exclui-se a minuta em cada processo. Não gera PDF nem
+  envia e-mail. Não medi o tempo com 100 linhas em produção.
+- **Leituras do Firestore:** `processos` faz uma consulta e uma leitura por número; a conferência abre cada processo
+  ligado (a mesma leitura da tela do processo); `gerar` lê o modelo e a configuração do documento uma vez.
+
+Testes: `functions-v2/test/malaDireta.test.js`, `src/lib/malaDireta.test.js`; e2e `scripts/e2e-mala-direta.mjs`.
+
+## Modelos em bloco (dez/2026)
+
+Em Modelos (do órgão, de um órgão interno ou da unidade), o botão **Importar vários** fica ao lado de "Importar de
+arquivo" e recebe até 20 arquivos de uma vez (Word .docx, PDF, HTML ou TXT, até 5 MB cada). Sem IA.
+
+- **Um modelo por arquivo:** cada arquivo é lido como na importação de um só e aparece numa lista com o nome (editável),
+  os campos automáticos encontrados e os avisos da leitura. "Criar N modelos" grava um modelo editável por arquivo. O
+  arquivo que não pôde ser lido (tipo não aceito, acima de 5 MB, sem texto) fica de fora, com o motivo na linha.
+- **Um modelo do que os arquivos têm em comum:** de 2 a 10 documentos do mesmo tipo (dez ofícios já emitidos, por
+  exemplo). O texto que se repete em todos fica; o que muda de um para o outro vira campo. A tela mostra cada campo com
+  o valor que ele tem em cada documento e pede um nome ("Nome do servidor" vira `{{nome_do_servidor}}`). "Revisar no
+  editor" abre o modelo no editor de sempre; nada é gravado antes do Salvar.
+- **Como compara** (`src/lib/modeloDeDocumentos.js`, no navegador): o primeiro arquivo é a base. Parágrafos são casados
+  na ordem quando ao menos metade das palavras do menor aparece no outro; dentro do parágrafo, a comparação é palavra a
+  palavra. O mesmo conjunto de valores em dois lugares vira o mesmo campo (o nome que se repete na assinatura). Palavra
+  de ligação sozinha entre dois trechos que mudam ("João **da** Silva") entra no campo.
+- **Acesso:** as mesmas ações de sempre no servidor, sem nada novo: `importarModelo` para ler e `salvarModelo` para
+  gravar, só para gestor da unidade ou administrador do órgão. Sem coleção nem campo novo no banco.
+- **Limites:** é comparação de palavras, não de sentido: um trecho que por acaso é igual em todos os documentos
+  enviados (o mesmo ano, a mesma cidade) fica como texto fixo, e dois documentos com redação muito diferente geram
+  campos demais. Parágrafo que não existe em todos os documentos fica como está no primeiro, sem campo. Os campos saem
+  como `campo_1`, `campo_2` até receberem nome. Só a formatação do primeiro arquivo é mantida. Os arquivos são lidos um
+  a um (uma chamada ao servidor por arquivo). Em "um modelo por arquivo", o arquivo vira sempre modelo editável (o
+  arquivo original não é guardado; para isso, "Importar de arquivo"). Testado com arquivos de texto; com Word e PDF a
+  leitura é a mesma da importação de um arquivo, mas a comparação não foi conferida com documentos reais do órgão.
+
+Testes: `src/lib/modeloDeDocumentos.test.js`; e2e `scripts/e2e-modelos-em-bloco.mjs`.
 
 ## Comunicações às partes (nov/2026)
 

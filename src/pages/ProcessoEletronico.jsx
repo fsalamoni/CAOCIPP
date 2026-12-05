@@ -45,6 +45,20 @@ import DetalharDocumentos, { detalheInicial, enviarDetalhados, resumoDetalhe } f
 import AjudaTermo, { focoSemAjuda } from '@/components/secretaria/AjudaTermo';
 import GuiaRito from '@/components/secretaria/GuiaRito';
 const Sessoes = lazy(() => import('@/components/secretaria/Sessoes'));
+const MalaDireta = lazy(() => import('@/components/secretaria/MalaDireta'));
+
+/** Mala direta por planilha (a dos processos marcados fica na barra das ações em bloco). */
+function BotaoMalaDireta({ orgId, estado }) {
+    const [aberto, setAberto] = useState(false);
+    return (
+        <>
+            <Button variant="outline" className="gap-2 max-sm:px-3" onClick={() => setAberto(true)} aria-label="Mala direta: vários documentos de um modelo">
+                <Files className="w-4 h-4" aria-hidden /> <span className="max-sm:sr-only">Mala direta</span>
+            </Button>
+            {aberto && <Suspense fallback={null}><MalaDireta orgId={orgId} estado={estado} aberto onFechar={() => setAberto(false)} /></Suspense>}
+        </>
+    );
+}
 import { DisputasEmQueAtuo } from '@/components/secretaria/DisputaPrecos';
 import { veSessoes } from '@/lib/sessoes';
 import { semAcento } from '@/lib/bibliotecaFiltro';
@@ -260,6 +274,7 @@ export default function ProcessoEletronico() {
                                 <Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=admin&secao=secretaria`}><Settings className="w-4 h-4" aria-hidden /> <span className="max-sm:sr-only">Configurar</span></Link>
                             </Button>
                         )}
+                        <BotaoMalaDireta orgId={orgId} estado={estado} />
                         <NovoProcesso orgId={orgId} estado={estado} onCriado={abrir} semente={semente} onSementeUsada={usarSemente} />
                     </div>
                 )}
