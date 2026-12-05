@@ -5,6 +5,18 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Início repaginado: Meu Início, início do órgão e visão geral da plataforma
+- Meu Início mostra primeiro o que pede a pessoa: prazos vencidos, os que vencem em 7 dias, urgentes, o que espera
+  sua decisão e a fila de trabalho de todos os órgãos, cada número filtrando a fila; próximos 14 dias e atalhos das
+  páginas mais usadas; um cartão por órgão com o que está com ela e o que está ligado para ela.
+- Início do órgão: a mesma fila só daquele órgão, o que o órgão tem ligado (e, para quem administra, o que está
+  desligado) e as métricas de antes em "Saúde e métricas do órgão".
+- Visão geral da plataforma: ocorrências e órgãos suspensos em "Precisa de atenção", pessoas ativas, adoção de
+  cada módulo e órgãos mais movimentados (`getPlatformOverview` devolve `painel`).
+- Custo: o Meu Início deixou de escutar em tempo real todas as Consultas e Expedientes de cada órgão; agora lê uma
+  vez só os registros da pessoa, com cache de 2 minutos. Saiu o cartão "Resumo Financeiro", que não tinha dados.
+- Docs: `INICIO.md`. Testes: `inicio.test.js`, `painelPlataforma.test.js`, e2e `e2e-inicio.mjs`.
+
 ### 05/12/2026 — E-mail no acervo, Markdown de verdade e OCR no computador da pasta
 - O acervo aceita e-mail (.eml e .msg): assunto, remetente, destinatários, data, nomes dos anexos e corpo, sem IA.
 - O Markdown do documento traz listas e tabelas de verdade, e o arquivo baixado leva cabeçalho com os metadados.

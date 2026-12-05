@@ -14,8 +14,11 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 ## Como se achar
 
 - **Visão geral** (abre primeiro): pendências de configuração em amarelo, cada
-  uma com o botão que leva à seção que resolve; totais da plataforma; um
-  cartão por seção, agrupado por assunto.
+  uma com o botão que leva à seção que resolve; **Precisa de atenção**
+  (ocorrências não resolvidas por gravidade e órgãos suspensos); órgãos,
+  pessoas ativas em 7 e 30 dias e movimento; adoção de cada módulo nos órgãos;
+  os órgãos mais movimentados; um cartão por seção, agrupado por assunto.
+  Detalhe em [INICIO.md](./INICIO.md).
 - **Menu lateral** (computador) ou **seletor** no topo (celular e tablet), com
   os mesmos grupos.
 - **Busca** no canto superior: procura no nome, na descrição e em palavras

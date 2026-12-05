@@ -10,6 +10,7 @@ import { useBranding } from '@/lib/BrandingContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB } from '@/lib/organizationModules';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
+import { registrarUso } from '@/lib/inicio';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
 import { useJuris } from '@/hooks/useJuris';
 import { hasAnyAdminPermission } from '@/constants/orgPermissions';
@@ -205,6 +206,11 @@ export default function Organization() {
   const tourTabs = useOrganizationTabs(organization?.id === selectedOrgId ? organization : null, userMembership);
   const orgTabs = isV2 ? tourTabs : [];
 
+  // "Você mais usa" do início: conta a página aberta, só neste navegador (src/lib/inicio.js).
+  useEffect(() => {
+    if (selectedOrgId && activeTab && activeTab !== 'info') registrarUso(user?.uid, selectedOrgId, activeTab);
+  }, [user?.uid, selectedOrgId, activeTab]);
+
   // O Processo Eletrônico tem página própria: um link antigo ou digitado com
   // ?tab=processo-eletronico vai para ela em vez de mostrar a área vazia.
   useEffect(() => {
@@ -352,6 +358,7 @@ export default function Organization() {
               parcerias={parcerias}
               juris={juris}
               userRole={userRole}
+              membership={userMembership}
               userId={user?.uid}
               membersLoading={membersLoading}
               membersError={membersError}

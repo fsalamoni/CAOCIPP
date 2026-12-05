@@ -1,699 +1,260 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import OrgSuspensaAviso from '@/components/organization/OrgSuspensaAviso';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/FirebaseAuthContext';
-import { useOrganizations, useProcesses, useExpedientes, useUserPreferences } from '@/hooks/useFirestore';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useOrganizations, useUserPreferences } from '@/hooks/useFirestore';
+import { useTrabalhoDoOrgao } from '@/hooks/useTrabalhoDoOrgao';
+import { useEstrutura } from '@/hooks/useEstrutura';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import {
-  FileText,
-  Clock,
-  AlertCircle,
-  Users,
-  Loader2,
-  PlusCircle,
-  Building2,
-  ArrowRight,
-  Settings2,
-  ArrowUp,
-  ArrowDown,
-  Target,
-} from 'lucide-react';
-import { statusConfig, DEFAULT_STATUS_CONFIG } from '@/config/processStatus';
-import { isProcessUrgent } from '@/utils/processUtils';
-import { isValid } from 'date-fns';
-import { parseLocalDate, calculateBusinessDays } from '@/lib/dateUtils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { ArrowDown, ArrowRight, ArrowUp, Building2, Loader2, PlusCircle, Settings2 } from 'lucide-react';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import MinimalBarList from '@/components/ui/MinimalBarList';
-import { papeisDoMembro } from '@/lib/estruturaOrgao';
-import { useEstrutura } from '@/hooks/useEstrutura';
-import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  Tooltip
-} from 'recharts';
+import { roleLabel } from '@/constants';
+import { orgTabUrl } from '@/lib/organizationModules';
+import { agenda, hojeIso, maisUsados, ordenarFila, resumoDaFila, saudacao } from '@/lib/inicio';
+import { Agenda, Atalhos, FilaDeTrabalho, ResumoDoDia } from '@/components/inicio/PainelInicio';
 
-const DEFAULT_COLOR = DEFAULT_STATUS_CONFIG.color;
+// Meu Início: o que a pessoa precisa saber e fazer hoje, em todos os seus órgãos.
+// Exceção primeiro (vencidos, urgentes, o que espera decisão), uma fila única,
+// a agenda dos próximos dias, os atalhos mais usados e, por órgão, o que está
+// ligado e os números dela. Regras em src/lib/inicio.js; docs/INICIO.md.
 
-// Painel inicial personalizável (flag `custom_dashboard`): cartões de
-// indicadores que podem ser reordenados/ocultados, preferência salva por
-// usuário (vale para todos os órgãos exibidos em "Meu Início").
-const DASHBOARD_WIDGET_DEFS = [
-  { key: 'total', label: 'Total de Processos' },
-  { key: 'urgent', label: 'Urgentes Pendentes' },
-  { key: 'mine', label: 'Sob minha responsabilidade / Para Revisão' },
-  { key: 'expedientes', label: 'Total de Expedientes' },
+// Seções que a pessoa pode esconder e reordenar (flag `custom_dashboard`),
+// salvas em userPreferences.dashboardWidgets (vale para todos os órgãos).
+const SECOES = [
+    { key: 'resumo', label: 'Resumo do dia (os cinco números)' },
+    { key: 'fila', label: 'Fila de trabalho e agenda' },
+    { key: 'atalhos', label: 'Você mais usa' },
+    { key: 'orgaos', label: 'Meus órgãos' },
 ];
-const DEFAULT_WIDGET_ORDER = DASHBOARD_WIDGET_DEFS.map((w) => w.key);
+const ORDEM_PADRAO = SECOES.map((s) => s.key);
 
-function resolveDashboardWidgets(preferences) {
-  const saved = preferences?.dashboardWidgets;
-  const hidden = new Set(Array.isArray(saved?.hidden) ? saved.hidden : []);
-  let order = Array.isArray(saved?.order) && saved.order.length > 0 ? saved.order : DEFAULT_WIDGET_ORDER;
-  // Garante que chaves conhecidas (inclusive novas, adicionadas depois de o
-  // usuário já ter salvo uma ordem) sempre apareçam ao final, uma única vez.
-  order = order.filter((k) => DEFAULT_WIDGET_ORDER.includes(k));
-  DEFAULT_WIDGET_ORDER.forEach((k) => { if (!order.includes(k)) order.push(k); });
-  return { order, hidden };
+export function resolverSecoes(preferences) {
+    const salvo = preferences?.dashboardWidgets;
+    const ocultas = new Set(Array.isArray(salvo?.hidden) ? salvo.hidden.filter((k) => ORDEM_PADRAO.includes(k)) : []);
+    // Chaves antigas (total, urgent, mine, expedientes) saem; as novas entram no fim.
+    const ordem = (Array.isArray(salvo?.order) ? salvo.order : []).filter((k) => ORDEM_PADRAO.includes(k));
+    ORDEM_PADRAO.forEach((k) => { if (!ordem.includes(k)) ordem.push(k); });
+    return { ordem, ocultas };
 }
 
-// V2 (design minimalista): cor sólida (Tailwind) por status para a MinimalBarList,
-// mesma paleta usada nas colunas do Kanban.
-const STATUS_BAR_COLOR_V2 = {
-  'Pendente': 'bg-slate-400',
-  'Em elaboração': 'bg-amber-400',
-  'Em revisão': 'bg-sky-400',
-  'Revisadas': 'bg-violet-400',
-  'Na pasta': 'bg-emerald-500',
-};
+const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const dataLonga = () => new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
+
+/** Lê o trabalho de um órgão e entrega ao painel (hooks não podem ficar dentro de um laço). */
+function ColetorDoOrgao({ org, uid, onDados }) {
+    const t = useTrabalhoDoOrgao(org, uid);
+    const estrutura = useEstrutura(org.id);
+    const lotacoes = useMemo(() => (estrutura?.unidades || []).filter((u) => u.ativa !== false)
+        .flatMap((u) => (u.lotacoes || []).filter((l) => l.uid === uid).map((l) => [u.nome, l.atribuicao].filter(Boolean).join(' · '))), [estrutura, uid]);
+    const falhas = t.falhas.join('|');
+    useEffect(() => {
+        onDados(org.id, { itens: t.itens, isLoading: t.isLoading, falhas: t.falhas, recarregar: t.recarregar, tabs: t.tabs, papeis: t.papeis, lotacoes });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [org.id, t.itens, t.isLoading, falhas, t.tabs, t.papeis.decisoria, t.papeis.secretaria, t.papeis.assessoria, lotacoes]);
+    return null;
+}
 
 export default function Dashboard() {
-  const navigate = useNavigate();
-  const { user, isLoadingAuth, isAuthenticated } = useAuth();
-  const { organizations, suspendedOrganizations, isLoading: orgsLoading } = useOrganizations();
-  const isCustomDashboardOn = useFlag(FEATURE_FLAGS.CUSTOM_DASHBOARD.key);
-  const { preferences, updatePreferences } = useUserPreferences();
-  const [widgetSettingsOpen, setWidgetSettingsOpen] = useState(false);
+    const navigate = useNavigate();
+    const { user, userProfile, isLoadingAuth, isAuthenticated } = useAuth();
+    const { organizations, suspendedOrganizations, isLoading: orgsLoading } = useOrganizations();
+    const personalizavel = useFlag(FEATURE_FLAGS.CUSTOM_DASHBOARD.key);
+    const { preferences, updatePreferences } = useUserPreferences();
+    const [ajustes, setAjustes] = useState(false);
+    const [filtro, setFiltro] = useState('todos');
+    const [porOrgao, setPorOrgao] = useState({});
 
-  const widgetConfig = useMemo(() => resolveDashboardWidgets(preferences), [preferences]);
+    const onDados = useCallback((id, d) => setPorOrgao((s) => ({ ...s, [id]: d })), []);
 
-  // Flag DESLIGADA = comportamento atual (todos os 4 cartões, ordem padrão).
-  const visibleWidgets = isCustomDashboardOn
-    ? widgetConfig.order.filter((k) => !widgetConfig.hidden.has(k))
-    : DEFAULT_WIDGET_ORDER;
+    useEffect(() => {
+        if (!isLoadingAuth && !isAuthenticated) navigate('/Landing');
+    }, [isLoadingAuth, isAuthenticated, navigate]);
 
-  const toggleWidgetHidden = (key) => {
-    const isHidden = widgetConfig.hidden.has(key);
-    const nextHidden = isHidden
-      ? Array.from(widgetConfig.hidden).filter((k) => k !== key)
-      : [...Array.from(widgetConfig.hidden), key];
-    updatePreferences({ dashboardWidgets: { order: widgetConfig.order, hidden: nextHidden } });
-  };
+    const secoes = useMemo(() => resolverSecoes(preferences), [preferences]);
+    const visiveis = personalizavel ? secoes.ordem.filter((k) => !secoes.ocultas.has(k)) : ORDEM_PADRAO;
 
-  const moveWidget = (key, direction) => {
-    const idx = widgetConfig.order.indexOf(key);
-    const newIdx = idx + direction;
-    if (newIdx < 0 || newIdx >= widgetConfig.order.length) return;
-    const newOrder = [...widgetConfig.order];
-    [newOrder[idx], newOrder[newIdx]] = [newOrder[newIdx], newOrder[idx]];
-    updatePreferences({ dashboardWidgets: { order: newOrder, hidden: Array.from(widgetConfig.hidden) } });
-  };
+    const hoje = hojeIso();
+    const ativos = organizations.map((o) => porOrgao[o.id]).filter(Boolean);
+    const itens = useMemo(() => ordenarFila(ativos.flatMap((d) => d.itens)), [ativos]);
+    const carregando = ativos.length < organizations.length || ativos.some((d) => d.isLoading);
+    const falhas = organizations.flatMap((o) => (porOrgao[o.id]?.falhas || []).map((f) => (organizations.length > 1 ? `${f} (${o.name})` : f)));
+    const recarregar = () => ativos.forEach((d) => d.recarregar());
+    const varios = organizations.length > 1;
 
-  // Redirect to landing if not authenticated
-  React.useEffect(() => {
-    if (!isLoadingAuth && !isAuthenticated) {
-      navigate('/Landing');
-    }
-  }, [isLoadingAuth, isAuthenticated, navigate]);
+    const atalhos = useMemo(() => organizations
+        .flatMap((org, oi) => maisUsados(user?.uid, org.id, (porOrgao[org.id]?.tabs || []).filter((t) => t.key !== 'info' && t.key !== 'admin'), 6)
+            .map((a, i) => ({ ...a, org, peso: a.usos * 1000 - oi * 10 - i })))
+        .sort((a, b) => b.peso - a.peso).slice(0, 6), [organizations, porOrgao, user?.uid]);
 
-  // Loading State
-  if (isLoadingAuth || orgsLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 animate-spin text-indigo-600 mx-auto mb-4" />
-          <p className="text-slate-600 dark:text-slate-300 font-medium">Carregando dashboard...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Empty State (No Organizations)
-  if (organizations.length === 0 && suspendedOrganizations.length > 0) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6 md:p-8">
-        <div className="max-w-3xl mx-auto"><OrgSuspensaAviso orgs={suspendedOrganizations} /></div>
-      </div>
-    );
-  }
-
-  if (organizations.length === 0) {
-    return (
-      <div className="min-h-screen p-8 flex items-center justify-center bg-slate-50 dark:bg-slate-900 text-center">
-        <Card className="max-w-md w-full p-8 shadow-lg border-slate-200 dark:border-slate-700">
-          <div className="mx-auto w-20 h-20 bg-indigo-50 dark:bg-indigo-900 rounded-full flex items-center justify-center mb-6">
-            <Building2 className="w-10 h-10 text-indigo-400 dark:text-indigo-300" />
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Bem-vindo(a)!</h2>
-          <p className="text-slate-600 dark:text-slate-300 mb-8 leading-relaxed">
-            Você ainda não está vinculado(a) a nenhum órgão. Comece criando um novo ou solicite um convite.
-          </p>
-          <Button
-            onClick={() => navigate('/Profile')}
-            className="w-full h-12 gap-2 bg-indigo-600 hover:bg-indigo-700 shadow-md"
-          >
-            <PlusCircle className="w-5 h-5" />
-            Configurar meu Perfil
-          </Button>
-        </Card>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6 md:p-8">
-      <div className="max-w-7xl mx-auto space-y-10">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-              Meu Início
-            </h1>
-            <p className="text-slate-500 dark:text-slate-400 font-medium text-lg">
-              Resumo das suas atividades e responsabilidades em cada órgão.
-            </p>
-          </div>
-          {isCustomDashboardOn && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2 shrink-0"
-              onClick={() => setWidgetSettingsOpen(true)}
-            >
-              <Settings2 className="w-4 h-4" />
-              Personalizar painel
-            </Button>
-          )}
-        </div>
-
-        <OrgSuspensaAviso orgs={suspendedOrganizations} />
-
-        {/* Organizations List */}
-        <div className="space-y-12">
-          {organizations.map((org) => (
-            <UserOrganDashboard key={org.id} organization={org} user={user} visibleWidgets={visibleWidgets} />
-          ))}
-        </div>
-      </div>
-
-      {isCustomDashboardOn && (
-        <Dialog open={widgetSettingsOpen} onOpenChange={setWidgetSettingsOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Settings2 className="w-4 h-4" /> Personalizar painel inicial
-              </DialogTitle>
-              <DialogDescription>
-                Escolha quais cartões de indicadores aparecem e em qual ordem, em todos os órgãos.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-2">
-              {widgetConfig.order.map((key, idx) => {
-                const def = DASHBOARD_WIDGET_DEFS.find((w) => w.key === key);
-                if (!def) return null;
-                const isHidden = widgetConfig.hidden.has(key);
-                return (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-100 dark:border-slate-800"
-                  >
-                    <label className="flex items-center gap-2.5 min-w-0 cursor-pointer">
-                      <Checkbox checked={!isHidden} onCheckedChange={() => toggleWidgetHidden(key)} />
-                      <span className={`text-sm font-medium truncate ${isHidden ? 'text-slate-400 dark:text-slate-600 line-through' : 'text-slate-700 dark:text-slate-200'}`}>
-                        {def.label}
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        disabled={idx === 0}
-                        onClick={() => moveWidget(key, -1)}
-                        aria-label={`Mover "${def.label}" para cima`}
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        disabled={idx === widgetConfig.order.length - 1}
-                        onClick={() => moveWidget(key, 1)}
-                        aria-label={`Mover "${def.label}" para baixo`}
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
+    if (isLoadingAuth || orgsLoading) {
+        return (
+            <div role="status" className="min-h-[60vh] flex items-center justify-center gap-2 text-slate-600 dark:text-slate-300">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-600" aria-hidden /> Carregando seu início…
             </div>
-          </DialogContent>
-        </Dialog>
-      )}
-    </div>
-  );
-}
-
-function UserOrganDashboard({ organization, user, visibleWidgets = DEFAULT_WIDGET_ORDER }) {
-  const navigate = useNavigate();
-  const isV2 = useFlag(FEATURE_FLAGS.FRONTEND_V2.key);
-  const currentYear = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-  const { processes, isLoading } = useProcesses(organization.id);
-  const { expedientes } = useExpedientes(organization.id);
-  // "Meus" derivados da lista completa já carregada em tempo real (mesmo filtro
-  // responsible_user_id e mesma ordenação updated_at desc dos hooks useMy*).
-  // Evita 2 listeners redundantes por órgão, sem alterar o resultado exibido.
-  const myProcesses = useMemo(
-    () => processes.filter(p => p.responsible_user_id === user?.uid),
-    [processes, user?.uid]
-  );
-  const myExpedientes = useMemo(
-    () => expedientes.filter(e => e.responsible_user_id === user?.uid),
-    [expedientes, user?.uid]
-  );
-
-  // Meta de conclusão do assessor (flag `assessor_goals`): % das Consultas e
-  // Expedientes sob sua responsabilidade concluídos (ou, se ainda abertos,
-  // dentro do prazo até agora) em até N dias úteis, frente à meta do órgão.
-  const isGoalsOn = useFlag(FEATURE_FLAGS.ASSESSOR_GOALS.key);
-  const goalsConfig = organization.goalsConfig;
-  const goalProgress = useMemo(() => {
-    if (!isGoalsOn || !goalsConfig?.enabled) return null;
-    const items = [...myProcesses, ...myExpedientes];
-    if (items.length === 0) return null;
-    const withinDays = Number(goalsConfig.withinDays) || 10;
-    const today = new Date();
-    let meeting = 0;
-    items.forEach((item) => {
-      if (!item.entry_date) return;
-      if (item.status === 'Na pasta') {
-        const endDate = item.archived_date || item.review_return_date;
-        if (endDate && calculateBusinessDays(item.entry_date, endDate) <= withinDays) meeting += 1;
-      } else if (calculateBusinessDays(item.entry_date, today) <= withinDays) {
-        meeting += 1;
-      }
-    });
-    return {
-      achievedPercent: Math.round((meeting / items.length) * 100),
-      targetPercent: Number(goalsConfig.targetPercent) || 80,
-      withinDays,
-      total: items.length,
-    };
-  }, [isGoalsOn, goalsConfig, myProcesses, myExpedientes]);
-
-  // Normalize function name
-  // Papel pela função dada em Membros somada às lotações da Estrutura e equipes.
-  const estrutura = useEstrutura(organization.id);
-  const { secretaria: isSecretaria, decisoria: isDecisor } = papeisDoMembro({ user_id: user?.uid, function: organization.userFunction }, estrutura);
-  // Lotações da pessoa na Estrutura e equipes ("Unidade · atribuição"), no lugar da função antiga.
-  const minhasLotacoes = (estrutura?.unidades || []).filter((u) => u.ativa !== false)
-    .flatMap((u) => (u.lotacoes || []).filter((l) => l.uid === user?.uid).map((l) => [u.nome, l.atribuicao, l.gestor ? 'gestão' : ''].filter(Boolean).join(' · ')));
-
-  // Available years for filter
-  const years = useMemo(() => {
-    const yearsSet = new Set([currentYear]);
-    processes.forEach(p => {
-      const date = parseLocalDate(p.entry_date);
-      const year = isValid(date) ? date.getFullYear() : null;
-      if (year && !isNaN(year)) yearsSet.add(year);
-    });
-    return Array.from(yearsSet).sort((a, b) => b - a);
-  }, [processes, currentYear]);
-
-  // Filter processes by year (for Total, Status Chart, etc.)
-  const filteredProcesses = useMemo(() => {
-    return processes.filter(p => {
-      const date = parseLocalDate(p.entry_date);
-      if (!isValid(date)) return false;
-      return date.getFullYear() === selectedYear;
-    });
-  }, [processes, selectedYear]);
-
-  const filteredExpedientes = useMemo(() => {
-    return expedientes.filter(e => {
-      const date = parseLocalDate(e.entry_date);
-      if (!isValid(date)) return false;
-      return date.getFullYear() === selectedYear;
-    });
-  }, [expedientes, selectedYear]);
-
-  const myProcessesInYear = useMemo(() => {
-    return myProcesses.filter(p => {
-      const date = parseLocalDate(p.entry_date);
-      if (!isValid(date)) return false;
-      return date.getFullYear() === selectedYear;
-    }).length;
-  }, [myProcesses, selectedYear]);
-
-  const myExpedientesInYear = useMemo(() => {
-    return myExpedientes.filter(e => {
-      const date = parseLocalDate(e.entry_date);
-      if (!isValid(date)) return false;
-      return date.getFullYear() === selectedYear;
-    }).length;
-  }, [myExpedientes, selectedYear]);
-
-  // Role-based KPI Logic
-  const kpis = useMemo(() => {
-    const total = filteredProcesses.length;
-    // Urgent + Pending only (per requirement)
-    const urgent = filteredProcesses.filter(p => isProcessUrgent(p) && p.status === 'Pendente').length;
-
-    let mineCount = 0;
-    let mineLabel = "Meus Processos";
-    let mineSubtext = "Focado em você";
-
-    if (isDecisor) {
-      mineCount = filteredProcesses.filter(p => p.status === 'Em revisão').length;
-      mineLabel = "Para Revisão";
-      mineSubtext = "Aguardando seu despacho";
-    } else {
-      // Assessoria and others use responsible identity
-      mineCount = filteredProcesses.filter(p => p.responsible_user_id === user?.uid).length;
-      mineLabel = "Sob minha responsabilidade";
+        );
     }
 
-    return { total, urgent, mineCount, mineLabel, mineSubtext };
-  }, [filteredProcesses, isDecisor, user?.uid]);
+    if (organizations.length === 0 && suspendedOrganizations.length > 0) {
+        return <div className="max-w-3xl mx-auto p-6"><OrgSuspensaAviso orgs={suspendedOrganizations} /></div>;
+    }
 
-  // Status distribution (filtered by year)
-  const statusData = useMemo(() => {
-    const counts = filteredProcesses.reduce((acc, p) => {
-      acc[p.status] = (acc[p.status] || 0) + 1;
-      return acc;
-    }, {});
+    if (organizations.length === 0) {
+        return (
+            <div className="min-h-[60vh] p-6 flex items-center justify-center text-center">
+                <Card className="max-w-md w-full p-8">
+                    <div className="mx-auto w-16 h-16 bg-indigo-50 dark:bg-indigo-950 rounded-full flex items-center justify-center mb-5">
+                        <Building2 className="w-8 h-8 text-indigo-500 dark:text-indigo-300" aria-hidden />
+                    </div>
+                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Bem-vindo(a)!</h1>
+                    <p className="text-slate-600 dark:text-slate-300 mb-6">Você ainda não faz parte de nenhum órgão. Entre com o código de convite que o administrador do órgão lhe passou, ou crie um órgão novo, no seu Perfil.</p>
+                    <Button onClick={() => navigate('/Profile')} className="w-full h-11 gap-2"><PlusCircle className="w-5 h-5" aria-hidden /> Ir para o Perfil</Button>
+                </Card>
+            </div>
+        );
+    }
 
-    return Object.entries(counts).map(([status, count]) => ({
-      name: status,
-      value: count,
-      color: statusConfig[status]?.color || DEFAULT_COLOR,
-      barColor: STATUS_BAR_COLOR_V2[status] || 'bg-slate-400'
-    }));
-  }, [filteredProcesses]);
+    const r = resumoDaFila(itens, hoje);
+    const nome = primeiroNome(userProfile?.platform_name || userProfile?.full_name || user?.displayName);
+    const frase = carregando ? 'Reunindo o que espera por você…'
+        : r.vencidos > 0 ? `${r.vencidos} ${r.vencidos === 1 ? 'prazo vencido pede' : 'prazos vencidos pedem'} atenção primeiro.`
+            : r.total > 0 ? `${r.total} ${r.total === 1 ? 'item espera' : 'itens esperam'} por você${varios ? ` em ${organizations.length} órgãos` : ''}.`
+                : 'Nada esperando por você agora.';
 
-  // Activity logic
-  const activity = useMemo(() => {
-    const safeDateParse = (d) => {
-      if (!d) return 0;
-      if (d.seconds) return d.seconds * 1000;
-      const date = parseLocalDate(d);
-      const ts = date.getTime();
-      return isNaN(ts) ? 0 : ts;
+    const blocos = {
+        resumo: <ResumoDoDia key="resumo" itens={itens} hoje={hoje} filtro={filtro} onFiltro={setFiltro} isLoading={carregando && itens.length === 0} />,
+        fila: (
+            <div key="fila" className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
+                <FilaDeTrabalho itens={itens} hoje={hoje} filtro={filtro} onFiltro={setFiltro} mostrarOrgao={varios} isLoading={carregando} falhas={falhas} onRecarregar={recarregar}
+                    vazio="Consultas e Expedientes com você, Parcerias com aviso perto, processos eletrônicos da sua unidade e o que espera sua decisão aparecem aqui." />
+                <div className="space-y-5">
+                    <Agenda grupos={agenda(itens, hoje)} hoje={hoje} isLoading={carregando} />
+                    {visiveis.includes('atalhos') && <Atalhos atalhos={atalhos} mostrarOrgao={varios} />}
+                </div>
+            </div>
+        ),
+        // Atalhos ficam ao lado da fila quando ela aparece; sozinhos, viram uma faixa.
+        atalhos: visiveis.includes('fila') ? null : <Atalhos key="atalhos" atalhos={atalhos} mostrarOrgao={varios} />,
+        orgaos: (
+            <section key="orgaos" aria-labelledby="orgaos-titulo" className="space-y-3">
+                <h2 id="orgaos-titulo" className="text-base font-semibold text-slate-900 dark:text-white">{varios ? 'Meus órgãos' : 'Meu órgão'}</h2>
+                <div className={`grid gap-4 ${varios ? 'lg:grid-cols-2' : ''}`}>
+                    {organizations.map((org) => <CartaoOrgao key={org.id} org={org} dados={porOrgao[org.id]} hoje={hoje} />)}
+                </div>
+            </section>
+        ),
     };
 
-    if (isDecisor) {
-      // Recent revisions/returns
-      return [...processes]
-        .filter(p => p.review_submission_date || p.review_return_date)
-        .sort((a, b) => {
-          const dateA = Math.max(safeDateParse(a.review_return_date), safeDateParse(a.review_submission_date));
-          const dateB = Math.max(safeDateParse(b.review_return_date), safeDateParse(b.review_submission_date));
-          return dateB - dateA;
-        })
-        .slice(0, 5);
-    } else if (isSecretaria) {
-      // Any recent update in organ
-      return [...processes]
-        .sort((a, b) => safeDateParse(b.updated_at) - safeDateParse(a.updated_at))
-        .slice(0, 5);
-    } else {
-      // Assessoria: Movement by user
-      return [...processes]
-        .filter(p => p.updated_by === user?.uid || p.responsible_user_id === user?.uid)
-        .sort((a, b) => safeDateParse(b.updated_at) - safeDateParse(a.updated_at))
-        .slice(0, 5);
-    }
-  }, [processes, isDecisor, isSecretaria, user?.uid]);
-
-  if (isLoading) {
     return (
-      <Card className="p-8 border-dashed bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-slate-300 dark:text-slate-600" />
-      </Card>
+        <div className="max-w-screen-2xl mx-auto space-y-6">
+            {organizations.map((org) => <ColetorDoOrgao key={org.id} org={org} uid={user?.uid} onDados={onDados} />)}
+
+            <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+                <div>
+                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400 first-letter:uppercase">{dataLonga()}</p>
+                    <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">{saudacao()}{nome ? `, ${nome}` : ''}</h1>
+                    <p className="text-slate-600 dark:text-slate-300" aria-live="polite">{frase}</p>
+                </div>
+                {personalizavel && (
+                    <Button variant="outline" size="sm" className="gap-2 shrink-0 self-start sm:self-auto" onClick={() => setAjustes(true)}>
+                        <Settings2 className="w-4 h-4" aria-hidden /> Personalizar
+                    </Button>
+                )}
+            </header>
+
+            <OrgSuspensaAviso orgs={suspendedOrganizations} />
+
+            {visiveis.map((k) => blocos[k])}
+
+            {personalizavel && (
+                <Dialog open={ajustes} onOpenChange={setAjustes}>
+                    <DialogContent className="max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2"><Settings2 className="w-4 h-4" aria-hidden /> Personalizar o início</DialogTitle>
+                            <DialogDescription>Escolha o que aparece no seu início e em que ordem. Vale para todos os seus órgãos.</DialogDescription>
+                        </DialogHeader>
+                        <ul className="space-y-2">
+                            {secoes.ordem.map((key, idx) => {
+                                const def = SECOES.find((s) => s.key === key);
+                                const oculta = secoes.ocultas.has(key);
+                                const salvar = (ordem, ocultas) => updatePreferences({ dashboardWidgets: { order: ordem, hidden: [...ocultas] } });
+                                const mover = (d) => { const o = [...secoes.ordem]; [o[idx], o[idx + d]] = [o[idx + d], o[idx]]; salvar(o, secoes.ocultas); };
+                                return (
+                                    <li key={key} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800">
+                                        <label className="flex items-center gap-2.5 min-w-0 cursor-pointer">
+                                            <Checkbox checked={!oculta} onCheckedChange={() => { const s = new Set(secoes.ocultas); if (oculta) s.delete(key); else s.add(key); salvar(secoes.ordem, s); }} />
+                                            <span className={`text-sm font-medium ${oculta ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>{def.label}</span>
+                                        </label>
+                                        <span className="flex gap-1 shrink-0">
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" disabled={idx === 0} onClick={() => mover(-1)} aria-label={`Subir "${def.label}"`}><ArrowUp className="w-4 h-4" /></Button>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" disabled={idx === secoes.ordem.length - 1} onClick={() => mover(1)} aria-label={`Descer "${def.label}"`}><ArrowDown className="w-4 h-4" /></Button>
+                                        </span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </DialogContent>
+                </Dialog>
+            )}
+        </div>
     );
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 group">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-            <Building2 className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white capitalize">
-              {organization.name}
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-              {minhasLotacoes.length
-                ? <>Sua lotação: <span className="text-indigo-600 dark:text-indigo-400">{minhasLotacoes.join('; ')}</span></>
-                : <>Sua função: <span className="text-indigo-600 dark:text-indigo-400">{organization.userFunction || 'Membro'}</span></>}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            aria-label="Ano dos indicadores"
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="h-10 pl-3 pr-8 rounded-lg border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
-          >
-            {years.map(y => <option key={y} value={y}>Ano: {y}</option>)}
-          </select>
-          <Button
-            variant="ghost"
-            className="text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950 px-4 h-10"
-            onClick={() => navigate(`/Organization?id=${organization.id}`)}
-          >
-            Acessar Órgão <ArrowRight className="w-4 h-4 ml-2" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {(() => {
-          const widgetNodes = {
-            total: (
-              <KpiCard
-                key="total"
-                title="Total de Processos"
-                value={kpis.total}
-                icon={FileText}
-                color="text-slate-600 dark:text-slate-300"
-                bgIcon="bg-slate-100 dark:bg-slate-700"
-                subtext={`Registrados em ${selectedYear}`}
-                onClick={() => navigate(`/Organization?id=${organization.id}`)}
-              />
-            ),
-            urgent: (
-              <KpiCard
-                key="urgent"
-                title="Urgentes Pendentes"
-                value={kpis.urgent}
-                icon={AlertCircle}
-                color="text-red-600 dark:text-red-300"
-                bgIcon="bg-red-100 dark:bg-red-900"
-                subtext="Requerem atenção"
-                onClick={() => navigate(`/Organization?id=${organization.id}&filter=urgent`)}
-                pulse={kpis.urgent > 0}
-              />
-            ),
-            mine: (
-              <KpiCard
-                key="mine"
-                title={kpis.mineLabel}
-                value={kpis.mineCount}
-                icon={isDecisor ? Clock : Users}
-                color="text-blue-600 dark:text-blue-300"
-                bgIcon="bg-blue-100 dark:bg-blue-900"
-                subtext={kpis.mineSubtext}
-                onClick={() => navigate(`/Organization?id=${organization.id}&filter=${isDecisor ? 'review' : 'mine'}`)}
-              />
-            ),
-            expedientes: (
-              <KpiCard
-                key="expedientes"
-                title="Total de Expedientes"
-                value={filteredExpedientes.length}
-                icon={FileText}
-                color="text-violet-600 dark:text-violet-300"
-                bgIcon="bg-violet-100 dark:bg-violet-900"
-                subtext={`Meus: ${myExpedientesInYear}`}
-                onClick={() => navigate(`/Organization?id=${organization.id}&tab=expedientes`)}
-              />
-            ),
-          };
-          return visibleWidgets.map((key) => widgetNodes[key] || null);
-        })()}
-
-        {/* Gráfico resumido lateral */}
-        <Card className="shadow-sm border-slate-200 dark:border-slate-700 flex flex-col justify-center p-4 lg:col-span-4">
-          {statusData.length > 0 ? (
-            isV2 ? (
-              <div className="w-full">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                  Distribuição por Status
-                </p>
-                <MinimalBarList data={statusData} valueKey="value" colorKey="barColor" />
-                <p className="text-[10px] text-center text-muted-foreground font-medium uppercase tracking-wider mt-3">
-                  Minhas consultas: {myProcessesInYear} · Meus expedientes: {myExpedientesInYear}
-                </p>
-              </div>
-            ) : (
-              <div className="h-[120px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={statusData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={35}
-                      outerRadius={45}
-                      paddingAngle={2}
-                      dataKey="value"
-                    >
-                      {statusData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-                <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wider">
-                  Distribuição de Status
-                </p>
-                <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wider mt-1">
-                  Minhas consultas: {myProcessesInYear} · Meus expedientes: {myExpedientesInYear}
-                </p>
-              </div>
-            )
-          ) : (
-            <div className="text-center text-xs text-slate-400 dark:text-slate-500 py-4">Sem dados para {selectedYear}</div>
-          )}
-        </Card>
-      </div>
-
-      {goalProgress && (
-        <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                  Minha meta de conclusão
-                </span>
-              </div>
-              <span className={`text-sm font-bold ${goalProgress.achievedPercent >= goalProgress.targetPercent ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                {goalProgress.achievedPercent}% / {goalProgress.targetPercent}%
-              </span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${goalProgress.achievedPercent >= goalProgress.targetPercent ? 'bg-emerald-500' : 'bg-amber-500'}`}
-                style={{ width: `${Math.min(100, goalProgress.achievedPercent)}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
-              {goalProgress.total} Consulta(s)/Expediente(s) sob sua responsabilidade, meta de {goalProgress.targetPercent}% concluídos (ou em dia) em até {goalProgress.withinDays} dia(s) útil(eis).
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Activity Feed and Status Legend */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 shadow-sm border-slate-200 dark:border-slate-700 overflow-hidden">
-          <CardHeader className="bg-slate-50/50 dark:bg-slate-800/50 py-4 px-6 border-b border-slate-100 dark:border-slate-800">
-            <CardTitle className="text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
-              <Clock className="w-4 h-4" />
-              ATRIBUÍDO A VOCÊ (MOVIMENTAÇÕES RECENTES)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {activity.length > 0 ? (
-                activity.map(p => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className="w-full text-left flex items-center justify-between p-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
-                    onClick={() => navigate(`/Organization?id=${organization.id}`)}
-                  >
-                    <div className="flex-1 min-w-0 mr-4">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {p.process_number || 'Sem número'}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {p.consulente || p.matter_object || 'Detalhes não informados'}
-                      </p>
-                    </div>
-                    <Badge
-                      variant="secondary"
-                      className={`${statusConfig[p.status]?.startColor || 'bg-slate-100 dark:bg-slate-700'} ${statusConfig[p.status]?.text || 'text-slate-600 dark:text-slate-200'} text-[10px] px-2 py-0.5 border-0`}
-                    >
-                      {p.status}
-                    </Badge>
-                  </button>
-                ))
-              ) : (
-                <div className="p-10 text-center text-slate-400 dark:text-slate-500 text-sm">Nenhuma atividade recente identificada.</div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-          <CardHeader className="py-4 px-6 border-b border-slate-100 dark:border-slate-800">
-            <CardTitle className="text-sm font-bold text-slate-600 dark:text-slate-300 uppercase">Resumo Financeiro/Ano</CardTitle>
-          </CardHeader>
-          <CardContent className="p-6">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500 dark:text-slate-400">Média de conclusões</span>
-                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">--%</span>
-              </div>
-              <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full w-[0%]" />
-              </div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 leading-relaxed italic">
-                * Módulo de performance analítica em fase de desenvolvimento.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
 }
 
-function KpiCard({ title, value, icon: Icon, color, bgIcon, subtext, onClick, pulse }) {
-  return (
-    <Card
-      className={`shadow-sm border-slate-200 dark:border-slate-700 transition-all duration-200 ${onClick ? 'cursor-pointer hover:shadow-lg hover:scale-[1.02] hover:border-indigo-200 dark:hover:border-indigo-700' : 'hover:shadow-md'}`}
-      onClick={onClick}
-    >
-      <CardContent className="p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">{title}</p>
-            <h3 className={`text-2xl font-bold ${color}`}>{value}</h3>
-          </div>
-          <div className={`w-12 h-12 rounded-full ${bgIcon} flex items-center justify-center ${pulse ? 'animate-pulse' : ''}`}>
-            <Icon className={`w-6 h-6 ${color}`} />
-          </div>
-        </div>
-        {subtext && (
-          <div className="flex items-center justify-between mt-2">
-            <p className="text-xs text-slate-400 dark:text-slate-500">{subtext}</p>
-            {onClick && <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" />}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+const PAPEL = { decisoria: 'Decisória', secretaria: 'Secretaria', assessoria: 'Assessoria' };
+
+/** Um órgão da pessoa: como ela está nele, o que tem ligado e os números dela ali. */
+function CartaoOrgao({ org, dados, hoje }) {
+    const itens = dados?.itens || [];
+    const r = resumoDaFila(itens, hoje);
+    const foraDaMeta = itens.filter((i) => i.selos.some((s) => s.startsWith('Passou da meta'))).length;
+    const papeis = Object.entries(PAPEL).filter(([k]) => dados?.papeis?.[k]).map(([, v]) => v);
+    const paginas = (dados?.tabs || []).filter((t) => t.key !== 'info');
+    const numeros = [
+        ['Na sua mesa', r.total, ''],
+        ['Vencidos', r.vencidos, r.vencidos ? 'text-red-700 dark:text-red-300' : ''],
+        ['Esperam decisão', r.decidir, r.decidir ? 'text-amber-700 dark:text-amber-300' : ''],
+        ...(foraDaMeta ? [['Passaram da meta', foraDaMeta, 'text-amber-700 dark:text-amber-300']] : []),
+    ];
+    return (
+        <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0"><Building2 className="w-5 h-5" aria-hidden /></span>
+                <div className="min-w-0 flex-1">
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">{org.name}</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                        {[org.userRole && org.userRole !== 'member' ? roleLabel(org.userRole) : '', ...papeis].filter(Boolean).join(' · ') || 'Membro'}
+                        {dados?.lotacoes?.length > 0 && <span className="block truncate" title={dados.lotacoes.join('; ')}>Lotação: {dados.lotacoes.join('; ')}</span>}
+                    </p>
+                </div>
+                <Button asChild variant="outline" size="sm" className="gap-1 shrink-0">
+                    <Link to={`/Organization?id=${org.id}&tab=info`}>Início do órgão <ArrowRight className="w-4 h-4" aria-hidden /></Link>
+                </Button>
+            </div>
+            <dl className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {numeros.map(([rot, n, cor]) => (
+                    <div key={rot} className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                        <dt className="text-xs text-slate-600 dark:text-slate-400">{rot}</dt>
+                        <dd className={`text-xl font-bold tabular-nums ${cor || 'text-slate-900 dark:text-white'}`}>{dados?.isLoading ? '…' : n}</dd>
+                    </div>
+                ))}
+            </dl>
+            {paginas.length > 0 && (
+                <nav aria-label={`Páginas de ${org.name}`}>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">Ligado para você</p>
+                    <ul className="flex flex-wrap gap-2">
+                        {paginas.map((t) => (
+                            <li key={t.key}>
+                                <Link to={orgTabUrl(t, org.id)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                                    <t.icon className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden /> {t.label}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+            )}
+        </article>
+    );
 }
