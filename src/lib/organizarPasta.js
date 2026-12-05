@@ -151,3 +151,16 @@ export function itensDoPedido(linhas, destinos) {
 }
 
 export const tamanhoLegivel = (b) => (b >= 1048576 ? `${(b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+/**
+ * 6.74: a ação principal do Organizar, que evolui com o pedido: iniciar a análise, confirmar o custo, atualizar
+ * enquanto a IA analisa e, no fim, a ação recomendada (aplicar o que ficou pronto) ou fechar.
+ */
+export function acaoPrincipal({ proposta, analisando, paraAnalisar, estimativa, prontos, acabou }) {
+    if (!proposta) return 'fechar';
+    if (analisando) return 'atualizar';
+    if (paraAnalisar > 0 && estimativa) return 'confirmar';
+    // Terminada a análise pedida aqui, o recomendado é aplicar o que ficou pronto; o que sobrou sem análise pode ser pedido de novo ao lado.
+    if (paraAnalisar > 0 && !(acabou && prontos > 0)) return 'iniciar';
+    return prontos > 0 ? 'aplicar' : 'fechar';
+}

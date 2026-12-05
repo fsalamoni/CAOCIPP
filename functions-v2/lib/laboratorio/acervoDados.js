@@ -16,7 +16,7 @@ const bucket = () => admin.storage().bucket();
 exports.bucket = bucket;
 /** Palavras de busca de um documento: metadados, nome do arquivo, texto e o que a análise preencheu. */
 const termosDoDoc = (d, plano) => 
-// 6.74: os números achados por regra (processo, CNPJ) entram também só com os dígitos.
+// 6.75: os números achados por regra (processo, CNPJ) entram também só com os dígitos.
 (0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, (0, labCampos_1.textoDosCampos)((0, labCampos_1.extrairCampos)(plano, d.titulo)), plano].filter(Boolean).join(' '));
 exports.termosDoDoc = termosDoDoc;
 async function textoGuardado(arquivo) {

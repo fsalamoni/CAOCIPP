@@ -149,7 +149,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo` (6.73), `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
 | `laboratorioCatalogoDiario` | rotina diária (4h15): confere o catálogo de modelos com cada provedor, atualiza preço e contexto, trata o que saiu e avisa (seção 6.73) |
-| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.74) |
+| `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.75) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: lê as pastas do Google Drive vencidas ou pedidas (seção 6.49); roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
@@ -2143,7 +2143,7 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Filtro na leitura:** extensão e tamanho valem já ao ler a pasta (antes do corte de 2.000), porque não dependem da
   análise. A proposta usa as regras da tela (`organizar_propor` com `regras`) ou, sem elas, as guardadas, e devolve
   `extensoes_origem` (extensões da subpasta toda, com a contagem) para a tela poder trocar o filtro.
-- **Analisar estes com IA:** na própria tela, os arquivos sem análise que entram no filtro de extensão, tamanho e
+- **Analisar estes com IA** (desde a 6.74, *Iniciar análise de organização*, no rodapé): na própria tela, os arquivos sem análise que entram no filtro de extensão, tamanho e
   palavras (tipo, área, assunto e data não existem antes da análise), na ordem da prioridade e até o limite do pedido,
   vão para a fila da IA. Primeiro a tela mostra quantos e a estimativa de custo; depois confirma. Servidor:
   `labAcervo` `estimar`/`enfileirar` com `escopo: 'ids'` (até 500; só quem cura o acervo; só documentos do órgão, fora
@@ -2544,7 +2544,40 @@ grava só o que foi conferido. A tela não ganhou leitura nova: o estado vem no 
 Testes: `functions-v2/test/labCatalogo.test.js`; e2e `scripts/e2e-laboratorio-catalogo.mjs` (provedor simulado com
 `lista_modelos` e `custo_usd` em `labTeste/ia_simulada`).
 
-### 6.74 Campos por regra: o que tem padrão fixo sai do texto sem IA
+### 6.74 Organizar: acompanhamento desde o primeiro clique, botão que evolui e dois erros da análise
+
+**Acompanhamento desde o início.** Antes, ler a subpasta e calcular o custo mostravam só um ícone girando no botão; o
+acompanhamento só aparecia depois de confirmar. Agora cada fase do pedido aparece na janela (`#organizar-inicio`,
+`OrganizarPasta.jsx`): lendo os arquivos, calculando quantidade e custo, colocando na fila. Em seguida entra a tarefa
+ao vivo (`labTarefas`), como antes.
+
+**Um botão principal que evolui** (`acaoPrincipal` em `src/lib/organizarPasta.js`), no rodapé fixo da janela:
+
+| Situação | Botão principal | Ao lado |
+|---|---|---|
+| Lista lida, há arquivo sem análise | Iniciar análise de organização | Deixar para depois; Aplicar o que já está pronto |
+| Custo calculado | Confirmar: N arquivo(s), cerca de R$ X | Deixar para depois |
+| IA analisando | Atualizar (refaz a lista na hora) | Cancelar a análise; Deixar para depois (a análise continua) |
+| Análise terminada ou nada a analisar, com arquivos prontos | Aplicar: mover N, descartar M (a ação recomendada) | Deixar para depois; Analisar os que sobraram sem análise |
+| Nada a fazer | Fechar | |
+
+A confirmação do custo continua obrigatória (o gasto sai do orçamento em nome de quem pede). "Cancelar a análise" tira
+da fila o que ainda não começou (`tarefa_cancelar`).
+
+**Erro "No such object .../null".** Arquivo de pasta da rede não tem original guardado no SIGO (fica na rede). Para
+imagem e PDF digitalizado, a leitura de imagem tentava abrir esse original e falhava. Agora o passo fica como
+`sem_original` (o documento entra só pelo nome, como a tela da pasta já avisava) e a análise segue sem erro
+(`processarDoc`, `laboratorio/analise.ts`).
+
+**Erro "O modelo não devolveu a análise no formato pedido".** Quase sempre é resposta cortada: o raciocínio do modelo
+também gasta o limite de saída. Agora a análise confere o formato na hora, tenta uma vez de novo com o dobro do limite
+e, se repetir, passa para o modelo reserva (antes o modelo reserva só entrava em erro do provedor). Cada tentativa é
+uma chamada paga e fica no registro de uso.
+
+Testes: `src/lib/organizarPasta.test.js`; e2e `scripts/e2e-laboratorio-pastas.mjs` (botão que evolui, imagem de pasta
+sem original, resposta cortada com `cortar_abaixo` no provedor simulado).
+
+### 6.75 Campos por regra: o que tem padrão fixo sai do texto sem IA
 
 Primeira etapa do plano "script no lugar da IA" (o que é mecânico não gasta token). Regra pura em
 `shared/labCampos.ts`, sem Firestore e sem rede.

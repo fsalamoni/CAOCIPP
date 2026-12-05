@@ -13,7 +13,15 @@ cada mudança está nas mensagens de commit (`git log`).
 - O texto que vai ao analista sai sem assinatura digital, código de verificação e linha repetida (menos tokens), e o
   que a regra achou completa o que o analista deixou vazio.
 - "Analisar com IA" ganhou "Extrair dos documentos antigos" para os que entraram antes.
-- Docs: `LABORATORIO.md` 6.74. Testes: `labCampos.test.js`, e2e `e2e-laboratorio-acervo-ia.mjs`.
+- Docs: `LABORATORIO.md` 6.75. Testes: `labCampos.test.js`, e2e `e2e-laboratorio-acervo-ia.mjs`.
+
+### 05/12/2026 — Organizar com IA: botão que evolui e dois erros da análise
+- A janela mostra o que o pedido está fazendo desde o primeiro clique (lendo, calculando o custo, pondo na fila).
+- Um botão principal no rodapé evolui: Iniciar análise de organização, Confirmar, Atualizar e, no fim, Aplicar; ao
+  lado, Deixar para depois e Cancelar a análise.
+- Imagem e PDF digitalizado de pasta da rede deixam de dar o erro "No such object .../null".
+- Resposta do modelo fora do formato ganha nova tentativa com mais limite de saída e, se repetir, o modelo reserva.
+- Docs: `LABORATORIO.md` 6.74.
 
 ### 05/12/2026 — Preço real dos modelos de IA
 - O custo de cada chamada passa a ser o valor que o provedor informa ter cobrado, quando ele informa (hoje o

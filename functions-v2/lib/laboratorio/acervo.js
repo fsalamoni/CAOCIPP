@@ -342,7 +342,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         };
     };
     /** Análise automática ao enviar, se o órgão ligou e há modelo (cobrada de quem enviou). */
-    /** 6.74: extrai e grava os campos por regra de um documento já guardado (e a data, se não havia). */
+    /** 6.75: extrai e grava os campos por regra de um documento já guardado (e a data, se não havia). */
     const camposDoGuardado = async (id, d) => {
         var _a;
         const t = await (0, acervoDados_1.textoGuardado)(d.arquivo).catch(() => null);
@@ -528,7 +528,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                 const id = docs.doc().id;
                 const g = await guardarArquivo(orgId, id, a.buf, a.mime, a.nome, titulo, eu.nome);
                 await docs.doc(id).set(Object.assign(Object.assign({ 
-                    // 6.74: sem data informada, vale a que a regra achou no texto.
+                    // 6.75: sem data informada, vale a que a regra achou no texto.
                     organization_id: orgId, titulo }, meta), { data_documento: meta.data_documento || g.campos.data || null, campos: g.campos, arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1, sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length, termos: (0, acervoDados_1.termosDoDoc)(Object.assign(Object.assign({ titulo }, meta), { nome: a.nome }), g.plano), enviado_por: eu.nome, enviado_por_uid: uid, criado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp(), excluido: false }));
                 await historico(id, 'enviado', Object.assign({ nome: a.nome }, (mime === labAcervo_1.MIME_ZIP ? { zip: nomeArquivo } : {})));
                 criados.push({ id, titulo });
@@ -568,7 +568,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             // Pasta da rede (6.46/6.47): se a pasta permite "Buscar o original" e em que pé está o pedido.
             const regraPasta = d.pasta ? (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data() : null;
             const originalVale = !!d.pasta && !!d.arquivo.original_path && Number(d.pasta.original_expira_em) > Date.now();
-            // 6.74: documento de antes dos campos por regra ganha os seus na primeira vez que é aberto.
+            // 6.75: documento de antes dos campos por regra ganha os seus na primeira vez que é aberto.
             if (((_b = d.campos) === null || _b === void 0 ? void 0 : _b.v) !== labCampos_1.VERSAO_CAMPOS && ((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.texto_path)) {
                 d.campos = await camposDoGuardado(id, d);
             }
@@ -776,7 +776,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             await ref.update({ cancelados: fila.size, cancelada_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp() });
             return { cancelados: fila.size };
         }
-        // 6.74: campos por regra dos documentos antigos, sem IA. Em partes: a tela chama de novo enquanto houver `proximo`.
+        // 6.75: campos por regra dos documentos antigos, sem IA. Em partes: a tela chama de novo enquanto houver `proximo`.
         if (p.action === 'campos_regra') {
             if (!eu.curador)
                 throw new https_1.HttpsError('permission-denied', 'Só quem cura o acervo extrai os campos em bloco.');

@@ -137,7 +137,7 @@ function Revisado({ v }) {
     return null;
 }
 
-/** 6.74: o que saiu do texto por regra, sem IA (tipo, número, data, processos, CNPJ, valores e normas). */
+/** 6.75: o que saiu do texto por regra, sem IA (tipo, número, data, processos, CNPJ, valores e normas). */
 function CamposPorRegra({ campos: c }) {
     if (!c) return null;
     const linhas = [
@@ -160,7 +160,7 @@ function CamposPorRegra({ campos: c }) {
     );
 }
 
-/** 6.74: extrai os campos por regra dos documentos que entraram antes; em partes, até acabar. */
+/** 6.75: extrai os campos por regra dos documentos que entraram antes; em partes, até acabar. */
 function CamposAntigos({ orgId, aoMudar }) {
     const [andando, setAndando] = useState(null);
     const rodar = async () => {

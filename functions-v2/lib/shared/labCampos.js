@@ -10,7 +10,7 @@ exports.tipoDaTaxonomia = tipoDaTaxonomia;
 exports.limparParaAnalise = limparParaAnalise;
 exports.completarEmenta = completarEmenta;
 /*
- * Campos por regra (docs/LABORATORIO.md, 6.74): o que tem padrão fixo sai do texto sem IA, antes da análise.
+ * Campos por regra (docs/LABORATORIO.md, 6.75): o que tem padrão fixo sai do texto sem IA, antes da análise.
  * Tipo e número do documento, data, números de processo (CNJ, dígito conferido), CNPJ (dígitos conferidos), valores
  * em reais e normas citadas. CPF é dado pessoal: conta quantos há, não guarda. Também tira do texto que vai ao
  * analista o que não é conteúdo (assinatura digital, código de verificação, linha repetida), para gastar menos tokens.

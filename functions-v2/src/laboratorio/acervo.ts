@@ -311,7 +311,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
     };
 
     /** Análise automática ao enviar, se o órgão ligou e há modelo (cobrada de quem enviou). */
-    /** 6.74: extrai e grava os campos por regra de um documento já guardado (e a data, se não havia). */
+    /** 6.75: extrai e grava os campos por regra de um documento já guardado (e a data, se não havia). */
     const camposDoGuardado = async (id: string, d: admin.firestore.DocumentData) => {
         const t = await textoGuardado(d.arquivo).catch(() => null);
         const plano = t ? paraTexto(t) : '';
@@ -486,7 +486,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const id = docs.doc().id;
                 const g = await guardarArquivo(orgId, id, a.buf, a.mime, a.nome, titulo, eu.nome);
                 await docs.doc(id).set({
-                    // 6.74: sem data informada, vale a que a regra achou no texto.
+                    // 6.75: sem data informada, vale a que a regra achou no texto.
                     organization_id: orgId, titulo, ...meta, data_documento: meta.data_documento || g.campos.data || null, campos: g.campos,
                     arquivo: g.arquivo, sha256: g.arquivo.sha256, versao: 1,
                     sem_texto: !g.plano.trim(), inicio: g.plano.slice(0, 1500), caracteres: g.plano.length, termos: termosDoDoc({ titulo, ...meta, nome: a.nome }, g.plano),
@@ -530,7 +530,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             // Pasta da rede (6.46/6.47): se a pasta permite "Buscar o original" e em que pé está o pedido.
             const regraPasta = d.pasta ? (await db.collection('labPastas').doc(String(d.pasta.regra_id)).get()).data() : null;
             const originalVale = !!d.pasta && !!d.arquivo.original_path && Number(d.pasta.original_expira_em) > Date.now();
-            // 6.74: documento de antes dos campos por regra ganha os seus na primeira vez que é aberto.
+            // 6.75: documento de antes dos campos por regra ganha os seus na primeira vez que é aberto.
             if (d.campos?.v !== VERSAO_CAMPOS && d.arquivo?.texto_path) {
                 d.campos = await camposDoGuardado(id, d);
             }
@@ -724,7 +724,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             return { cancelados: fila.size };
         }
 
-        // 6.74: campos por regra dos documentos antigos, sem IA. Em partes: a tela chama de novo enquanto houver `proximo`.
+        // 6.75: campos por regra dos documentos antigos, sem IA. Em partes: a tela chama de novo enquanto houver `proximo`.
         if (p.action === 'campos_regra') {
             if (!eu.curador) throw new HttpsError('permission-denied', 'Só quem cura o acervo extrai os campos em bloco.');
             let q = docs.where('organization_id', '==', orgId).orderBy(FieldPath.documentId()).select('campos.v', 'arquivo', 'titulo', 'excluido', 'descricao', 'etiquetas', 'classificacao', 'ementa', 'data_documento');

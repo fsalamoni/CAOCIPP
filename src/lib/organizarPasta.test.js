@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { andamentoIA, classificar, paraAnalisar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
+import { acaoPrincipal, andamentoIA, classificar, paraAnalisar, facetas, itensDoPedido, motivoDescarte, regrasCompletas } from './organizarPasta.js';
 
 const item = (de, x = {}) => ({ doc_id: de, de, para: `Parecer/${de.split('/').at(-1)}`, situacao: 'pronto', tipo: 'Parecer', area: 'Patrimônio', tema: 'Licitação', assunto: 'contrato emergencial', data: '2025-03-01', tamanho: 50_000, sem_texto: false, duplicado_de: null, ...x });
 
@@ -66,4 +66,16 @@ test('6.57 facetas e itens do pedido', () => {
     assert.deepEqual(f.extensoes.map((x) => x.valor), ['.docx', '.pdf']);
     const linhas = classificar([item('a/1.pdf'), item('a/2.pdf', { sem_texto: true })], { descarte: { sem_texto: true } });
     assert.deepEqual(itensDoPedido(linhas, { 'a/1.pdf': 'Parecer/novo.pdf' }), [{ doc_id: 'a/1.pdf', para: 'Parecer/novo.pdf' }, { doc_id: 'a/2.pdf', acao: 'descartar' }]);
+});
+
+test('6.74 o botão principal evolui: iniciar, confirmar, atualizar, aplicar, fechar', () => {
+    const p = (x) => acaoPrincipal({ proposta: true, analisando: false, paraAnalisar: 0, estimativa: false, prontos: 0, ...x });
+    assert.equal(p({ proposta: false, paraAnalisar: 3 }), 'fechar', 'sem a lista lida, nada a iniciar');
+    assert.equal(p({ paraAnalisar: 3, prontos: 2 }), 'iniciar', 'com arquivo sem análise, o recomendado é analisar');
+    assert.equal(p({ paraAnalisar: 3, estimativa: true }), 'confirmar');
+    assert.equal(p({ analisando: true, paraAnalisar: 3, prontos: 2 }), 'atualizar', 'com a IA analisando, atualizar');
+    assert.equal(p({ prontos: 2 }), 'aplicar', 'no fim, a ação recomendada');
+    assert.equal(p({ acabou: true, paraAnalisar: 1, prontos: 2 }), 'aplicar', 'análise terminada com sobra: aplicar o que ficou pronto');
+    assert.equal(p({ acabou: true, paraAnalisar: 1 }), 'iniciar', 'análise terminada sem nada pronto: pedir de novo');
+    assert.equal(p({}), 'fechar');
 });

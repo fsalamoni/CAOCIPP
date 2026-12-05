@@ -107,7 +107,7 @@ await recusa(ac('revisar', { id: idImagem, tipo: 'classificacao', valor: { tipo:
 assert.deepEqual((await ac('listar', { q: 'transporte escolar' })).itens.map((i) => i.id).includes(idImagem), true, 'texto lido entra na busca');
 assert.equal((await ac('listar', { tipo: 'Ofício' })).itens.length, 1);
 
-// 3b) 6.74: campos por regra, sem IA. O texto lido da imagem já tem os seus; o documento de texto entra com tipo,
+// 3b) 6.75: campos por regra, sem IA. O texto lido da imagem já tem os seus; o documento de texto entra com tipo,
 // número, data, processo (dígito conferido), CNPJ, valores e normas; CPF só é contado; a busca acha pelos dígitos.
 assert.deepEqual([d.campos.tipo_documento, d.campos.numero], ['Ofício', '45/2026']);
 {

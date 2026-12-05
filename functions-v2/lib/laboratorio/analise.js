@@ -136,7 +136,7 @@ async function comReserva(lista, chamar) {
             return { r: await chamar(lista[i]), m: lista[i] };
         }
         catch (e) {
-            if (i < lista.length - 1 && (e instanceof ia_1.ErroIA || e instanceof motor_1.RecusaResidencia))
+            if (i < lista.length - 1 && (e instanceof ia_1.ErroIA || e instanceof motor_1.RecusaResidencia || e instanceof labAnalise_2.InvalidoAnalise))
                 continue;
             throw e;
         }
@@ -188,7 +188,11 @@ async function processarDoc(db, id) {
         // 1. Leitura de imagem.
         if (precisaLer && !cfg.leitura)
             passos.leitura = { situacao: 'nao_configurado', motivo: 'Sem leitor de imagens configurado: o documento fica sem texto.' };
-        if (precisaLer && cfg.leitura) {
+        // 6.74: arquivo de pasta da rede não tem original no SIGO (fica na rede): imagem e PDF digitalizado entram só pelo nome, sem erro.
+        const semOriginal = precisaLer && !arq.original_path;
+        if (semOriginal)
+            passos.leitura = { situacao: 'sem_original', motivo: 'O original fica na pasta da rede: imagem ou PDF digitalizado entra só pelo nome, sem leitura de imagem.' };
+        if (precisaLer && cfg.leitura && !semOriginal) {
             const imagens = await imagensDoArquivo(await (0, arquivos_1.lerOriginal)({ storage_path: arq.original_path, compactado: arq.compactado || undefined }), String(arq.mime));
             if (!imagens.length)
                 passos.leitura = { situacao: 'sem_imagem', motivo: 'Não foi possível tirar imagens legíveis do arquivo.' };
@@ -213,7 +217,7 @@ async function processarDoc(db, id) {
                 passos.leitura = Object.assign(Object.assign({ situacao: 'feito' }, leitor), { paginas: paginas.length, em: new Date() });
             }
         }
-        // 6.74: campos por regra do texto (o lido agora por imagem, ou o de documento antigo que ainda não os tinha).
+        // 6.75: campos por regra do texto (o lido agora por imagem, ou o de documento antigo que ainda não os tinha).
         if (plano.trim() && (passos.leitura || ((_c = d.campos) === null || _c === void 0 ? void 0 : _c.v) !== labCampos_1.VERSAO_CAMPOS)) {
             d.campos = (0, labCampos_1.extrairCampos)(plano, String(d.titulo || ''));
             campos.campos = d.campos;
@@ -237,7 +241,22 @@ async function processarDoc(db, id) {
             // O pedido depende do modelo (quanto texto cabe), então é montado para cada um da fila de modelos.
             const { r: feita, m: analista } = await comReserva((0, labAnalise_2.filaDeModelos)(cfg.analise, cfg.analise_reservas), async (e) => {
                 const pedido = await pedidoDoDoc(db, orgId, d, plano, taxonomia, cfg.pontos, e);
-                return { pedido, r: await (0, motor_1.executarIA)(db, Object.assign(Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, e), pedido.item), { sensivel })) };
+                const base = Object.assign(Object.assign(Object.assign({ orgId, uid: quem.uid, nome: quem.nome, finalidade: 'acervo_analise' }, e), pedido.item), { sensivel });
+                let r = await (0, motor_1.executarIA)(db, base);
+                // 6.74: resposta fora do formato quase sempre é resposta cortada (o raciocínio do modelo também gasta o limite
+                // de saída). Uma nova tentativa com o dobro do limite; se repetir, o erro segue para o modelo reserva.
+                try {
+                    (0, labAnalise_1.lerAnalise)(r.texto, taxonomia, cfg.pontos);
+                }
+                catch (x) {
+                    if (!(x instanceof labAnalise_2.InvalidoAnalise))
+                        throw x;
+                    const de_novo = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({}, base), { max_tokens: (pedido.item.max_tokens || 2500) * 2 }));
+                    de_novo.custo_brl += r.custo_brl;
+                    r = de_novo;
+                    (0, labAnalise_1.lerAnalise)(r.texto, taxonomia, cfg.pontos);
+                }
+                return { pedido, r };
             });
             const { pedido, r } = feita;
             custo += r.custo_brl;
@@ -300,7 +319,7 @@ async function pedidoDoDoc(db, orgId, d, plano, taxonomia, pontos, escolha) {
 function camposDaAnalise(d, texto, taxonomia, pontos, meta) {
     var _a;
     const lido = (0, labAnalise_1.lerAnalise)(texto, taxonomia, pontos);
-    // 6.74: o que a regra achou no texto completa o que o analista deixou vazio (tipo, número e data).
+    // 6.75: o que a regra achou no texto completa o que o analista deixou vazio (tipo, número e data).
     const regra = ((_a = d.campos) === null || _a === void 0 ? void 0 : _a.v) === labCampos_1.VERSAO_CAMPOS ? d.campos : null;
     const tipoRegra = regra && !lido.classificacao.tipo ? (0, labCampos_1.tipoDaTaxonomia)(regra.tipo_documento, taxonomia.tipos) : null;
     return Object.assign({ classificacao: (0, labAnalise_1.manterRevisado)(d.classificacao, Object.assign(Object.assign(Object.assign({}, lido.classificacao), (tipoRegra ? { tipo: tipoRegra, tipo_por_regra: true } : {})), meta)), ementa: (0, labAnalise_1.manterRevisado)(d.ementa, Object.assign(Object.assign({}, (regra ? (0, labCampos_1.completarEmenta)(lido.ementa, regra) : lido.ementa)), meta)) }, (lido.pontos ? { pontos: (0, labAnalise_1.manterRevisado)(d.pontos, Object.assign(Object.assign({}, lido.pontos), meta)) } : {}));
