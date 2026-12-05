@@ -211,7 +211,7 @@ Operação (etapa 15): regras puras em `shared/labOperacao.ts` (retenção, saú
 conferidas para compartilhar, totais, texto do RIPD); `platform/laboratorioOperacao.ts` atende o painel do super-admin
 (`platformLaboratorio` `operacao`/`saude`/`ripd`/`excluir_dados`) e `aoExcluirOrgao` (chamado por `organizations/delete.ts`);
 `laboratorio/conversasOperacao.ts` faz lixeira, compartilhamento, retenção do órgão e a cota diária de perguntas
-(`contarTurno`, chamada por `enviar` e pelas ações automáticas). A rotina diária `laboratorioRetencao` chama `aplicarRetencao`.
+(`contarTurno`, chamada por `enviar` e pelas ações automáticas). A rotina diária `laboratorioRetencao` chama `aplicarRetencao`. A rotina diária `laboratorioCatalogoDiario` (4h15, `laboratorio/catalogo.ts`) confere o catálogo de modelos com os provedores (LABORATORIO.md 6.73).
 Governança (A11): `laboratorio/governanca.ts` (ações `gov_*` e `politica_aceitar` de `laboratorioConversa`, rotina
 `laboratorioRelatorioMensal`), regras puras em `shared/labGovernanca.ts`.
 Conferência das citações (B1): regras puras e leitura do verificador em `shared/labConferencia.ts`, chamadas no fim do turno

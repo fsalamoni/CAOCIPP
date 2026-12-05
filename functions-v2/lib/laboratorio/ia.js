@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sistemaComCache = exports.aceitaLote = exports.ErroIA = void 0;
 exports.conteudoPara = conteudoPara;
+exports.custoDoProvedor = custoDoProvedor;
 exports.urlDaLista = urlDaLista;
 exports.listarModelos = listarModelos;
 exports.testarPelaLista = testarPelaLista;
@@ -22,6 +23,12 @@ function conteudoPara(formato, c) {
             : { type: 'image_url', image_url: { url: `data:${x.mime};base64,${x.base64}` } }));
 }
 const mensagensPara = (formato, ms) => ms.map((m) => ({ role: m.role, content: conteudoPara(formato, m.content) }));
+/** O valor cobrado que o provedor informa na resposta; undefined quando não informa. */
+function custoDoProvedor(usage) {
+    const c = usage === null || usage === void 0 ? void 0 : usage.cost;
+    return typeof c === 'number' && Number.isFinite(c) && c >= 0 ? c : undefined;
+}
+const comCusto = (usage) => { const c = custoDoProvedor(usage); return c === undefined ? {} : { custo_usd_provedor: c }; };
 class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
     constructor(message, temporario, status) {
@@ -203,7 +210,7 @@ async function chamarEmbedding(d, a, buscar = fetch) {
     const vetores = dados.map((x) => (Array.isArray(x.embedding) ? x.embedding.map(Number) : []));
     if (vetores.length !== a.textos.length)
         throw new ErroIA('O provedor devolveu uma quantidade de vetores diferente da pedida.', false);
-    return { texto: '', vetores, tokens_entrada: Number((_b = (_a = r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) !== null && _b !== void 0 ? _b : (_c = r.usage) === null || _c === void 0 ? void 0 : _c.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
+    return Object.assign({ texto: '', vetores, tokens_entrada: Number((_b = (_a = r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) !== null && _b !== void 0 ? _b : (_c = r.usage) === null || _c === void 0 ? void 0 : _c.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t }, comCusto(r.usage));
 }
 /**
  * A2 e A3: modelos (endereço + id) que recusaram o modo JSON ou a resposta ao vivo nesta instância; nas próximas
@@ -239,7 +246,7 @@ async function chamarTexto(d, a, buscar = fetch) {
     const extras = !simples.has(chave) && (!!a.json || !!a.aoVivo);
     const corpo = (comExtras) => {
         var _a;
-        return JSON.stringify(Object.assign(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_a = a.temperatura) !== null && _a !== void 0 ? _a : 0.3 }, (comExtras && a.aoVivo ? { stream: true, stream_options: { include_usage: true } } : { stream: false })), (comExtras && a.json ? { response_format: { type: 'json_object' } } : {})), { messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)] }));
+        return JSON.stringify(Object.assign(Object.assign(Object.assign(Object.assign({ model: a.modelo, max_tokens: max, temperature: (_a = a.temperatura) !== null && _a !== void 0 ? _a : 0.3 }, (comExtras && a.aoVivo ? { stream: true, stream_options: { include_usage: true } } : { stream: false })), (d.prov.lista_formato === 'openrouter' && !personalizado(d) ? { usage: { include: true } } : {})), (comExtras && a.json ? { response_format: { type: 'json_object' } } : {})), { messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)] }));
     };
     let r;
     try {
@@ -269,7 +276,7 @@ function respostaOpenAI(r, ms) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     const entrada = Number((_a = r === null || r === void 0 ? void 0 : r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) || 0;
     const lidos = Math.min(entrada, Number((_c = (_b = r === null || r === void 0 ? void 0 : r.usage) === null || _b === void 0 ? void 0 : _b.prompt_tokens_details) === null || _c === void 0 ? void 0 : _c.cached_tokens) || 0);
-    return { texto: String((_g = (_f = (_e = (_d = r === null || r === void 0 ? void 0 : r.choices) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.message) === null || _f === void 0 ? void 0 : _f.content) !== null && _g !== void 0 ? _g : ''), tokens_entrada: entrada - lidos, tokens_saida: Number((_h = r === null || r === void 0 ? void 0 : r.usage) === null || _h === void 0 ? void 0 : _h.completion_tokens) || 0, tokens_cache_leitura: lidos, ms };
+    return Object.assign({ texto: String((_g = (_f = (_e = (_d = r === null || r === void 0 ? void 0 : r.choices) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.message) === null || _f === void 0 ? void 0 : _f.content) !== null && _g !== void 0 ? _g : ''), tokens_entrada: entrada - lidos, tokens_saida: Number((_h = r === null || r === void 0 ? void 0 : r.usage) === null || _h === void 0 ? void 0 : _h.completion_tokens) || 0, tokens_cache_leitura: lidos, ms }, comCusto(r === null || r === void 0 ? void 0 : r.usage));
 }
 /** Só as APIs oficiais da Anthropic e da OpenAI (endereço do cadastro): as demais seguem pela chamada comum. */
 const aceitaLote = (d) => !personalizado(d) && (d.prov.id === 'anthropic' || d.prov.id === 'openai');

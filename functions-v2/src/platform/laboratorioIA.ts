@@ -6,6 +6,7 @@ import { DONO_PLATAFORMA, Invalido, PROVEDORES, custoBrl, limparChave, mesDe, va
 import { ErroIA, chamarTexto, listarModelos, testarPelaLista } from '../laboratorio/ia';
 import { COL, Recusa, destino, dolar, lerConfig, provedorOuErro, removerChave, salvarChave } from '../laboratorio/motor';
 import { cadastro, catalogoDoPedido, visaoProvedores } from '../laboratorio/provedores';
+import { conferirCatalogo } from '../laboratorio/catalogo';
 import { cofreAtual } from '../laboratorio/cofre';
 import * as NM from '../shared/labNotasModelos';
 
@@ -54,6 +55,7 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
                 provedores: cadastro(),
                 configurados: visaoProvedores(cfg),
                 catalogo: Object.fromEntries(Object.entries(cfg.catalogo || {}).map(([k, v]) => [k, NM.comEstimadas(v)])),
+                catalogo_estado: cfg.catalogo_estado || {},
                 autorizacoes: ids.map((id, i) => {
                     const a = cfg.autorizacoes![id];
                     return {
@@ -103,6 +105,12 @@ export const platformLaboratorioIA = onCall<Pedido>({ region: REGION, timeoutSec
 
         const cfg = await lerConfig(db, DONO_PLATAFORMA);
         if (p.action === 'buscar_modelos') return { modelos: NM.comEstimadas(await listarModelos(await destino(db, DONO_PLATAFORMA, prov, cfg))) };
+        if (p.action === 'atualizar_catalogo') {
+            if (!(cfg.catalogo[prov.id] || []).length) throw new Recusa('Marque e salve os modelos deste provedor antes de atualizar.');
+            let r;
+            try { r = await conferirCatalogo(db, DONO_PLATAFORMA, prov, ator.name); } catch (e) { if (e instanceof ErroIA || e instanceof Recusa) throw e; throw new Recusa(e instanceof Error ? e.message : 'Não foi possível atualizar o catálogo.'); }
+            return { success: true, modelos: NM.comEstimadas(r.catalogo), mudancas: r.mudancas, fora: r.fora, publica_preco: r.publica_preco, conferidos: r.conferidos };
+        }
         if (p.action === 'salvar_catalogo') {
             const modelos = catalogoDoPedido(p.modelos);
             await ref.set({ catalogo: { [prov.id]: modelos } }, { merge: true });

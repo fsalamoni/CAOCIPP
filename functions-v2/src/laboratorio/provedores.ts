@@ -9,6 +9,7 @@ import {
     DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl, TRATAMENTO, NOME_PAIS, residenciaDe, servidorDoOrgao,
 } from '../shared/labProvedores';
 import { ErroIA, listarModelos, testarPelaLista } from './ia';
+import { conferirCatalogo } from './catalogo';
 import * as NM from '../shared/labNotasModelos';
 import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
 import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, medidasDoOrgao, provedorOuErro, removerChave, salvarChave } from './motor';
@@ -79,6 +80,8 @@ export async function usoDoMes(db: admin.firestore.Firestore, orgId: string, mes
                 em: iso(x.em), nome: x.nome, finalidade: x.finalidade, provedor: x.provedor, modelo: x.modelo, fonte: x.fonte,
                 tokens_entrada: x.tokens_entrada, tokens_saida: x.tokens_saida, custo_brl: x.custo_brl, ms: x.ms, erro: x.erro || null, sem_preco: !!x.sem_preco,
                 tokens_cache_leitura: Number(x.tokens_cache_leitura) || 0, tokens_cache_escrita: Number(x.tokens_cache_escrita) || 0, economia_brl: Number(x.economia_brl) || 0,
+                // 6.73: o custo é o que o provedor disse ter cobrado (e quanto a tabela de preços estimava).
+                cobrado: x.custo_origem === 'provedor', custo_estimado_brl: x.custo_origem === 'provedor' ? Number(x.custo_estimado_brl) || 0 : null,
             };
         }).sort((a, b) => String(b.em).localeCompare(String(a.em))),
     };
@@ -111,6 +114,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
                 provedores: cadastro(),
                 configurados: visaoProvedores(cfg),
                 catalogo: estimar(cfg.catalogo),
+                catalogo_estado: cfg.catalogo_estado || {},
                 // Nota medida: média das rodadas concluídas da Avaliação do órgão, por modelo redator.
                 medidas,
                 orcamento: cfg.orcamento || null,
@@ -176,6 +180,14 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
             const plat = await lerConfig(db, DONO_PLATAFORMA);
             if (plat.autorizacoes?.[orgId]?.provedores.includes(prov.id)) return { fonte: 'plataforma', modelos: NM.comEstimadas(plat.catalogo[prov.id] || []) };
             throw new Recusa('Cadastre a chave do órgão para este provedor antes de buscar modelos.');
+        }
+
+        // 6.73: confere o catálogo com o provedor agora (preço, contexto, o que saiu). A rotina diária faz o mesmo.
+        if (p.action === 'atualizar_catalogo' && prov) {
+            if (!(cfg.catalogo[prov.id] || []).length) throw new Recusa('Marque e salve os modelos deste provedor antes de atualizar.');
+            let r;
+            try { r = await conferirCatalogo(db, orgId, prov, nome); } catch (e) { if (e instanceof ErroIA || e instanceof Recusa) throw e; throw new Recusa(e instanceof Error ? e.message : 'Não foi possível atualizar o catálogo.'); }
+            return { success: true, modelos: NM.comEstimadas(r.catalogo), mudancas: r.mudancas, fora: r.fora, publica_preco: r.publica_preco, conferidos: r.conferidos };
         }
 
         if (p.action === 'salvar_catalogo' && prov) {

@@ -17,6 +17,8 @@ exports.enviarLoteIA = enviarLoteIA;
 exports.lerLoteIA = lerLoteIA;
 exports.registrarUsoLote = registrarUsoLote;
 exports.notificarConfiguradores = notificarConfiguradores;
+exports.provedorSimulado = provedorSimulado;
+const labCatalogo_1 = require("../shared/labCatalogo");
 const ocorrencias_1 = require("../platform/ocorrencias");
 const firestore_1 = require("firebase-admin/firestore");
 const permissions_1 = require("../shared/permissions");
@@ -52,7 +54,7 @@ exports.RecusaResidencia = RecusaResidencia;
 async function lerConfig(db, dono) {
     var _a;
     const d = (await db.collection(exports.COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: (0, labProvedores_1.residenciaDe)((_a = d.residencia) === null || _a === void 0 ? void 0 : _a.modo) };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: (0, labProvedores_1.residenciaDe)((_a = d.residencia) === null || _a === void 0 ? void 0 : _a.modo) };
 }
 const provedorOuErro = (id) => {
     const p = labProvedores_1.PROVEDORES[String(id || '')];
@@ -227,11 +229,22 @@ async function contabilizar(db, p, pr, r, lote = false) {
     const { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao } = pr;
     const fator = lote ? exports.FATOR_LOTE : 1;
     const cache = { leitura: r.tokens_cache_leitura || 0, escrita: r.tokens_cache_escrita || 0, formato: prov.formato };
-    const brl = +((0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    const estimado = +((0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada, r.tokens_saida, cotacao, cache) * fator).toFixed(6);
+    // 6.73: quando o provedor diz quanto cobrou, vale o cobrado (não a conta pela tabela de preços do catálogo).
+    const cobrado = !lote && r.custo_usd_provedor !== undefined;
+    const brl = cobrado ? +(r.custo_usd_provedor * cotacao).toFixed(6) : estimado;
     const usd = brl / cotacao;
     // A1 e A5: quanto a mesma chamada custaria sem cache e fora do lote (toda a entrada a preço cheio).
     const cheioBrl = +(0, labProvedores_1.custoBrl)(modelo, r.tokens_entrada + cache.leitura + cache.escrita, r.tokens_saida, cotacao).toFixed(6);
-    await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), (pr.chamado !== p.modelo ? { modelo_chamado: pr.chamado } : {})), { sem_preco: !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
+    await db.collection(exports.COL.uso).add(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ organization_id: p.orgId, mes, uid: p.uid, nome: p.nome, finalidade: p.finalidade, provedor: prov.id, modelo: p.modelo, fonte, tokens_entrada: r.tokens_entrada, tokens_saida: r.tokens_saida, custo_usd: usd, custo_brl: brl, ms: r.ms }, (cache.leitura || cache.escrita ? { tokens_cache_leitura: cache.leitura, tokens_cache_escrita: cache.escrita } : {})), (cache.leitura || cache.escrita || lote ? { economia_brl: +(cheioBrl - brl).toFixed(6) } : {})), (lote ? { lote: true } : {})), (pr.chamado !== p.modelo ? { modelo_chamado: pr.chamado } : {})), (cobrado ? { custo_origem: 'provedor', custo_estimado_brl: estimado } : {})), { sem_preco: !cobrado && !(modelo.entrada || modelo.saida), em: firestore_1.FieldValue.serverTimestamp() }));
+    // O cobrado ficou longe do estimado: o preço do catálogo está errado para este modelo (a rotina diária corrige; aqui avisa).
+    if (cobrado && (0, labCatalogo_1.diverge)(brl, estimado)) {
+        await (0, ocorrencias_1.registrarOcorrencia)({
+            chave: `laboratorio:preco:${prov.id}:${p.modelo}`, categoria: 'custos', gravidade: 'media',
+            titulo: `Laboratório: ${prov.nome} cobrou diferente do preço do catálogo no modelo ${p.modelo}`,
+            detalhe: `Órgão ${p.orgId}. Cobrado R$ ${brl.toFixed(4)}, estimado pela tabela R$ ${estimado.toFixed(4)} (${r.tokens_entrada} tokens de entrada, ${r.tokens_saida} de saída). O gasto registrado é o cobrado. Atualize o catálogo em IA e custos › Modelos.`,
+        }).catch((e) => console.error('laboratorio: ocorrência de preço', e));
+    }
     const avisos = await registrarNoMes(db, refMes, { fonte, uid: p.uid, dia, brl, limite: fonte === 'orgao' ? Number((_a = cfgOrg.orcamento) === null || _a === void 0 ? void 0 : _a.mensal_brl) || 0 : Number(autorizacao === null || autorizacao === void 0 ? void 0 : autorizacao.orcamento_brl) || 0 });
     if (avisos.length)
         await avisarAdmins(db, p.orgId, fonte, Math.max(...avisos)).catch((e) => console.error('laboratorio: aviso de orçamento não enviado', e));
@@ -326,6 +339,9 @@ async function provedorSimulado(db) {
         // 6.62: `falha` faz o provedor simulado recusar tudo (erro 400), para testar a parada por erro repetido.
         if (sim.falha)
             return new Response(JSON.stringify({ error: { message: String(sim.falha) } }), { status: 400 });
+        // 6.73: a lista de modelos do provedor (`lista_modelos`, no formato dele), para conferir a atualização do catálogo.
+        if (/\/models$/.test(url) && (!init.method || init.method === 'GET'))
+            return new Response(JSON.stringify(sim.lista_modelos || { data: [] }), { status: 200 });
         if (init.body instanceof FormData) {
             const id = `arq-${simLote.size + 1}`;
             simLote.set(id, await init.body.get('file').text());
@@ -370,7 +386,8 @@ async function provedorSimulado(db) {
         const ultima = (_b = (_a = corpo.messages) === null || _a === void 0 ? void 0 : _a[corpo.messages.length - 1]) === null || _b === void 0 ? void 0 : _b.content;
         const sistema = String(((_d = (_c = corpo.messages) === null || _c === void 0 ? void 0 : _c.find((m) => m.role === 'system')) === null || _d === void 0 ? void 0 : _d.content) || '');
         const pedido = Array.isArray(ultima) ? String(((_e = ultima.find((x) => x.type === 'text')) === null || _e === void 0 ? void 0 : _e.text) || '') : String(ultima || '');
-        const usage = { prompt_tokens: 1000, completion_tokens: 500 };
+        // 6.73: `custo_usd` faz o provedor simulado informar o valor cobrado, como o OpenRouter (`usage.cost`).
+        const usage = Object.assign({ prompt_tokens: 1000, completion_tokens: 500 }, (typeof sim.custo_usd === 'number' ? { cost: sim.custo_usd } : {}));
         // A3: com stream, responde em eventos (pedaços de 12 caracteres e o uso no fim), como os provedores.
         const responder = (texto) => (corpo.stream
             ? new Response([...(texto.match(/[\s\S]{1,12}/g) || []).map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
@@ -538,7 +555,7 @@ async function provedorSimulado(db) {
                 pontos: { pessoas: [{ nome: 'Fulano de Tal', papel: 'Prefeito' }], citacoes: ['Lei 8.429/1992, art. 10'], pontos: [{ ponto: 'Dano ao erário', tratamento: 'Afastado' }] },
             }) + '\n```';
         }
-        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: texto } }], usage }), { status: 200 });
     };
     return simular;
 }

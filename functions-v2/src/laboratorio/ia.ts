@@ -39,7 +39,18 @@ const mensagensPara = (formato: string, ms: Mensagem[]) => ms.map((m) => ({ role
  * (A1: o preço de cada um é diferente). OpenAI e compatíveis contam o cache dentro de prompt_tokens:
  * aqui ele é tirado de lá, para as três parcelas somarem a entrada total.
  */
-export interface Resposta { texto: string; tokens_entrada: number; tokens_saida: number; ms: number; tokens_cache_leitura?: number; tokens_cache_escrita?: number }
+export interface Resposta {
+    texto: string; tokens_entrada: number; tokens_saida: number; ms: number; tokens_cache_leitura?: number; tokens_cache_escrita?: number;
+    /** 6.73: quanto o provedor diz ter cobrado por esta chamada, em US$ (hoje o OpenRouter, em `usage.cost`). */
+    custo_usd_provedor?: number;
+}
+
+/** O valor cobrado que o provedor informa na resposta; undefined quando não informa. */
+export function custoDoProvedor(usage: any): number | undefined {
+    const c = usage?.cost;
+    return typeof c === 'number' && Number.isFinite(c) && c >= 0 ? c : undefined;
+}
+const comCusto = (usage: any) => { const c = custoDoProvedor(usage); return c === undefined ? {} : { custo_usd_provedor: c }; };
 
 export class ErroIA extends Error {
     /** Erro temporário: vale tentar de novo ou usar o modelo reserva. */
@@ -178,7 +189,7 @@ export async function chamarEmbedding(d: Destino, a: { modelo: string; textos: s
     const dados = Array.isArray(r.data) ? [...r.data].sort((x: any, y: any) => (Number(x.index) || 0) - (Number(y.index) || 0)) : [];
     const vetores = dados.map((x: any) => (Array.isArray(x.embedding) ? x.embedding.map(Number) : []));
     if (vetores.length !== a.textos.length) throw new ErroIA('O provedor devolveu uma quantidade de vetores diferente da pedida.', false);
-    return { texto: '', vetores, tokens_entrada: Number(r.usage?.prompt_tokens ?? r.usage?.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t };
+    return { texto: '', vetores, tokens_entrada: Number(r.usage?.prompt_tokens ?? r.usage?.total_tokens) || 0, tokens_saida: 0, ms: Date.now() - t, ...comCusto(r.usage) };
 }
 
 /**
@@ -214,6 +225,8 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
     const corpo = (comExtras: boolean) => JSON.stringify({
         model: a.modelo, max_tokens: max, temperature: a.temperatura ?? 0.3,
         ...(comExtras && a.aoVivo ? { stream: true, stream_options: { include_usage: true } } : { stream: false }),
+        // 6.73: o OpenRouter devolve o valor cobrado em `usage.cost`; pedir explicitamente é inofensivo e garante o campo.
+        ...(d.prov.lista_formato === 'openrouter' && !personalizado(d) ? { usage: { include: true } } : {}),
         ...(comExtras && a.json ? { response_format: { type: 'json_object' } } : {}),
         messages: [...(a.sistema ? [{ role: 'system', content: a.sistema }] : []), ...mensagensPara('openai', a.mensagens)],
     });
@@ -241,7 +254,7 @@ const respostaAnthropic = (r: any, ms: number): Resposta => ({
 function respostaOpenAI(r: any, ms: number): Resposta {
     const entrada = Number(r?.usage?.prompt_tokens) || 0;
     const lidos = Math.min(entrada, Number(r?.usage?.prompt_tokens_details?.cached_tokens) || 0);
-    return { texto: String(r?.choices?.[0]?.message?.content ?? ''), tokens_entrada: entrada - lidos, tokens_saida: Number(r?.usage?.completion_tokens) || 0, tokens_cache_leitura: lidos, ms };
+    return { texto: String(r?.choices?.[0]?.message?.content ?? ''), tokens_entrada: entrada - lidos, tokens_saida: Number(r?.usage?.completion_tokens) || 0, tokens_cache_leitura: lidos, ms, ...comCusto(r?.usage) };
 }
 
 // ── A5: lote (Message Batches da Anthropic e Batch API da OpenAI) ───────────

@@ -147,14 +147,15 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47), `acervo_entradas`, `acervo_entrada`, `acervo_entrada_fim` (Entrada SIGO, seção 6.50) |
 | `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46); `drive_iniciar`, `drive_concluir`, `drive_desconectar`, `drive_pasta` (Google Drive do órgão, seção 6.49) |
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
-| `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
+| `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo` (6.73), `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
+| `laboratorioCatalogoDiario` | rotina diária (4h15): confere o catálogo de modelos com cada provedor, atualiza preço e contexto, trata o que saiu e avisa (seção 6.73) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
 | `laboratorioConversa` | `estado`, `config_salvar` (exige `configure_laboratorio`), `listar`, `enviar`, `rodar`, `parar`, `renomear`, `fixar`, `apagar`, `anexar`, `anexo_remover`, `avaliar`, `exportar` (exigem `laboratorio_usar` e o Assistente ligado; seção 6.10); `perso_obter`, `perso_salvar`, `perso_exportar`, `perso_importar`, `biblioteca_copiar`, `ferramentas_salvar`, `acoes_obter`, `acoes_salvar` (exigem `configure_laboratorio`; seções 6.12 a 6.14); `acao_executar`, `acao_recusar`, `acao_desfazer` (a dona da conversa; seção 6.14); `projetos_listar`, `projeto_salvar`, `projeto_excluir`, `projeto_sair`, `conversa_projeto`, `memoria_obter`, `memoria_sugestao` (A6), `memoria_salvar`, `conversas_buscar` (quem usa o assistente); `memoria_orgao_obter`, `memoria_orgao_salvar` (exigem `configure_laboratorio`; seção 6.15); `conectores_obter`, `conectores_salvar`, `conector_chave`, `conector_testar`, `mcp_ferramentas` (exigem `configure_laboratorio`; seção 6.16); `artefato` (a dona da conversa; seção 6.16); `lixeira`, `restaurar`, `apagar_de_vez`, `compartilhar_opcoes`, `compartilhar`, `compartilhadas` (quem usa o assistente) e `retencao_obter`, `retencao_salvar` (exigem `configure_laboratorio`; seção 6.18); `politica_aceitar` (quem usa), `gov_ficha` (quem usa ou configura), `gov_obter`, `gov_salvar`, `gov_relatorio`, `gov_relatorio_ver`, `gov_matriz` (exigem `configure_laboratorio`; seções 6.20 e 6.27) |
 | `laboratorioFilaAcervo` | rotina de 5 em 5 minutos: lê as pastas do Google Drive vencidas ou pedidas (seção 6.49); roda os turnos do assistente que ficaram na fila e fecha os que pararam sem pulso; dispara as ações automáticas com agenda vencida ou com registro novo (seção 6.17); sincroniza as fontes internas vencidas (de hora em hora), devolve à fila o que travou em "processando", analisa e vetoriza o que está na fila, conclui a troca de modelo de busca e apaga aos poucos os trechos de modelos que saíram |
 | `laboratorioApoio`, `laboratorioFilaApoio` | função reservada da análise preliminar (configuração, pedido, motor e rotina de 5 em 5 minutos): ver [ANALISE_PRELIMINAR.md](ANALISE_PRELIMINAR.md) |
 | `laboratorioRetencao` | rotina diária (3h30): retenção das conversas, lixeira de 30 dias, anexos de 30 dias e registro de uso de 5 anos (seção 6.18) |
-| `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `autorizar`, `revogar` (super-admin) |
+| `platformLaboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo`, `autorizar`, `revogar` (super-admin) |
 
 | Onde | O quê | Quem lê |
 |---|---|---|
@@ -162,7 +163,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `platformConfig/laboratorio` | `orgaos_modo`, `orgaos`, `situacao`, `emergencia` | só super-admin |
 | `platformConfig/branding.modulos.laboratorio` | `nome`, `acervo` | público (como o resto da identidade) |
 | `platformConfig/featureFlags.flags.laboratorio_enabled` | chave geral | autenticados |
-| `labConfig/{orgId}` | provedores configurados (final da chave, endereço, quem, quando, ciência), catálogo, orçamento | só Functions |
+| `labConfig/{orgId}` | provedores configurados (final da chave, endereço, quem, quando, ciência), catálogo, `catalogo_estado` (última conferência com o provedor, 6.73), orçamento | só Functions |
 | `labConfig/_plataforma` | provedores e catálogo da plataforma, autorizações de órgãos | só Functions |
 | `labChaves/{dono}__{provedor}` | a chave cifrada (AES-256-GCM) | só Functions |
 | `labCofre/mestra` | chave-mestra gerada quando `LAB_CHAVE_MESTRA` não existe | só Functions |
@@ -2494,6 +2495,54 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   nem do Panorama (use as ferramentas próprias e *Baixar* a resposta). O desempenho casa o responsável pelo nome
   gravado no registro. A pré-consulta não entende filtros (traz o módulo inteiro; o filtro vem do modelo). O
   relatório não é guardado: baixar depois reflete os dados daquele momento.
+
+### 6.73 Preço real: catálogo conferido com o provedor e custo cobrado
+
+**O problema.** O preço de cada modelo era uma fotografia tirada no dia em que o modelo foi marcado no catálogo; nada
+a atualizava. E o custo de toda chamada era sempre uma conta (tokens vezes o preço do catálogo). Preço antigo no
+catálogo dava custo errado na tela e orçamento que não segurava o gasto real.
+
+**Custo cobrado.** Quando a resposta do provedor traz o valor cobrado (hoje o OpenRouter, em `usage.cost`, pedido com
+`usage: { include: true }`), `contabilizar` (`laboratorio/motor.ts`) grava esse valor: `labUso.custo_origem =
+'provedor'` e `custo_estimado_brl` com a conta pela tabela, ao lado. O orçamento do mês e o da pessoa passam a somar o
+cobrado. Sem o valor na resposta (os demais provedores e o lote), segue a conta pela tabela, como antes. Se o cobrado e
+o estimado diferem 1,5 vez ou mais (ignorados valores abaixo de US$ 0,0005; `diverge` em `shared/labCatalogo.ts`), abre uma
+ocorrência `laboratorio:preco:{provedor}:{modelo}` (categoria custos). A aba **Uso** mostra a linha "Origem do custo":
+quanto do mês é valor informado pelo provedor, quanto é conta pela tabela e, quando a tabela está longe do cobrado, o
+aviso para atualizar os preços.
+
+**Conferência do catálogo** (`laboratorio/catalogo.ts`, regra pura em `shared/labCatalogo.ts`). Ação
+`atualizar_catalogo` em `laboratorioIA` (exige `configure_laboratorio`) e em `platformLaboratorioIA` (super-admin),
+pelo botão **Atualizar preços e modelos agora** da aba Modelos; e a rotina `laboratorioCatalogoDiario` (todo dia,
+4h15), que confere a plataforma primeiro e depois cada órgão. Para cada provedor com modelos no catálogo:
+
+| Situação | O que acontece |
+|---|---|
+| O provedor publica preço na lista (hoje só o OpenRouter, sem endereço personalizado) | entrada, saída, cache, moeda e capacidades passam a valer o que o provedor publica, no lugar do digitado |
+| O provedor lista modelos, mas sem preço (OpenAI, Anthropic, Google, Groq e outros) | contexto e recursos são atualizados e o que saiu é tratado; o preço fica o guardado (tabela do SIGO ou digitado) e a tela diz isso |
+| O provedor não tem lista pela API (`lista_formato: 'static'`) | o botão responde que não há o que conferir; a rotina pula |
+| Órgão que usa a chave da plataforma | segue o catálogo da plataforma, que define o preço |
+| Modelo saiu da lista e não está escolhido em nenhuma configuração | é tirado do catálogo |
+| Modelo saiu da lista e ainda está escolhido | fica no catálogo, marcado em `catalogo_estado.{provedor}.fora`, com aviso; na plataforma, todo modelo liberado conta como em uso |
+| Lista vazia ou erro do provedor | nada muda; o erro fica em `catalogo_estado.{provedor}.erro` e aparece na tela |
+
+"Em uso" é o id do modelo aparecer em qualquer ponto de `labConfig/{dono}` fora do próprio catálogo (toda a
+configuração do Laboratório fica nesse documento). As notas ajustadas pelo órgão são mantidas. Cada conferência grava
+`labConfig/{dono}.catalogo_estado.{provedor}`: `em`, `por` (a pessoa ou "rotina diária"), `publica_preco`, `fora`,
+`conferidos`, `erro` e as últimas 30 `mudancas` (`preco` com de, para e fator; `saiu`; `removido`; `voltou`). Com
+mudança, registra `LABORATORIO_CATALOGO_ATUALIZADO` na auditoria. Aumento de 20% ou mais em modelo em uso, ou modelo
+em uso que saiu, avisa quem configura o Laboratório (sino e e-mail, subtipo `catalogo`); na plataforma, vira ocorrência
+`laboratorio:catalogo:{provedor}:{dia}`. O aviso de saída não se repete a cada dia.
+
+**Limites.** Só o OpenRouter informa preço e valor cobrado pela API; nos outros provedores o preço continua sendo o da
+tabela do SIGO ou o digitado, e precisa ser conferido na página de preços do provedor. O valor cobrado não é pedido em
+endereço personalizado. O lote segue estimado (metade do preço da tabela).
+
+**Leituras do Firestore.** A rotina lê `labConfig` inteira uma vez por dia (um documento por órgão com Laboratório) e
+grava só o que foi conferido. A tela não ganhou leitura nova: o estado vem no mesmo `obter`.
+
+Testes: `functions-v2/test/labCatalogo.test.js`; e2e `scripts/e2e-laboratorio-catalogo.mjs` (provedor simulado com
+`lista_modelos` e `custo_usd` em `labTeste/ia_simulada`).
 
 ## 7. Piloto
 
