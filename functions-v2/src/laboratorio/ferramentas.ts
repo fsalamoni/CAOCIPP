@@ -45,13 +45,13 @@ const ABA: Record<'consultas' | 'expedientes' | 'parcerias', string> = { consult
 const UM: Record<'consultas' | 'expedientes' | 'parcerias', string> = { consultas: 'Consulta', expedientes: 'Expediente', parcerias: 'Parceria' };
 
 /** Grupos que valem no órgão agora (mesmas regras das abas). */
-export async function gruposAtivos(db: Db, org: Dados): Promise<Record<Grupo, boolean>> {
+export async function gruposAtivos(db: Db, org: Dados): Promise<Record<Grupo, boolean> & { laboratorio: boolean }> {
     const flags = await lerFlags(db);
     const m = modulosAtivos(org, flags);
     const cfg = org?.moduleConfig;
     const legado = !cfg || typeof cfg !== 'object';
     const pe = org?.secretariaConfig?.enabled === true && !peSuspensoPlataforma(org);
-    return {
+    const grupos = {
         processo_eletronico: pe,
         fluxo_recursal: pe && ativoNoOrgao(org),
         consultas: m.consultas,
@@ -63,6 +63,8 @@ export async function gruposAtivos(db: Db, org: Dados): Promise<Record<Grupo, bo
         estrutura: true,
         modelos: pe,
     } satisfies Record<(typeof GRUPOS)[number], boolean>;
+    // 6.71: as ações sobre a IA do órgão (módulo "laboratorio" de labAcoes) valem com o Acervo ligado.
+    return { ...grupos, laboratorio: org?.laboratorio?.ativo === true && org?.laboratorio?.acervo?.ativo === true };
 }
 
 /** Chama uma function da tela com a identidade de quem perguntou. */

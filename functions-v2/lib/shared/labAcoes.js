@@ -33,9 +33,12 @@ exports.ACOES = [
     { id: 'consultas_preencher', modulo: 'consultas', nome: 'Preencher campos de consultas', args: '{"registros":["número PGEA"],"campos":{"campo":"valor"}}', descricao: 'muda campos das consultas (datas mudam a situação no quadro)', reversivel: true, irreversivel: false, lote: true },
     { id: 'expedientes_preencher', modulo: 'expedientes', nome: 'Preencher campos de expedientes', args: '{"registros":["número PGEA"],"campos":{"campo":"valor"}}', descricao: 'muda campos dos expedientes (datas mudam a situação no quadro)', reversivel: true, irreversivel: false, lote: true },
     { id: 'parcerias_preencher', modulo: 'parcerias', nome: 'Preencher campos de parcerias', args: '{"registros":["número PGEA ou do termo"],"campos":{"campo":"valor"}}', descricao: 'muda campos das parcerias', reversivel: true, irreversivel: false, lote: true },
+    // 6.71: o assistente comanda a própria fila de análise do acervo (pela mesma function dos botões do acervo).
+    { id: 'ia_retomar', modulo: 'laboratorio', nome: 'Retomar ou pedir a análise do acervo', args: '{"escopo":"erros (só os documentos com erro) | pendentes (tudo o que ainda não tem análise)"}', descricao: 'repõe documentos do acervo na fila da IA (gera custo; a prévia mostra quantos e a estimativa). Use para retomar análise que parou ou terminou com erros', reversivel: false, irreversivel: false, lote: false },
+    { id: 'ia_cancelar', modulo: 'laboratorio', nome: 'Cancelar análise em andamento', args: '{"tarefa":"id ou nome da tarefa (opcional se só houver uma)"}', descricao: 'tira da fila os documentos que ainda esperam numa análise que a própria pessoa pediu (o que já está em análise termina)', reversivel: false, irreversivel: false, lote: false },
 ];
 exports.ACAO = new Map(exports.ACOES.map((a) => [a.id, a]));
-exports.NOME_MODULO = { processo_eletronico: 'Processo Eletrônico', consultas: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias' };
+exports.NOME_MODULO = { processo_eletronico: 'Processo Eletrônico', consultas: 'Consultas', expedientes: 'Expedientes', parcerias: 'Parcerias', laboratorio: 'Laboratório (IA do órgão)' };
 /**
  * Campos que o assistente pode preencher em cada quadro: os mesmos rótulos do
  * histórico das telas. Número, responsável por id, situação, restrição de
@@ -113,6 +116,11 @@ exports.MAX_LOTE = 30;
 function argsAcao(acao, o) {
     var _a, _b, _c;
     const a = (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+    // 6.71: as ações sobre a IA do órgão não agem em registro de módulo (o "registro" é a fila ou a tarefa).
+    const escopo = String(a.escopo) === 'pendentes' ? 'pendentes' : 'erros';
+    const tarefa = linha(a.tarefa, 120);
+    if (acao.modulo === 'laboratorio')
+        a.registros = [acao.id === 'ia_cancelar' ? tarefa || 'análise em andamento' : escopo];
     const lista = Array.isArray(a.registros) ? a.registros : [(_b = (_a = a.registros) !== null && _a !== void 0 ? _a : a.registro) !== null && _b !== void 0 ? _b : a.processo];
     const registros = [...new Set(lista.map((x) => linha(x, 120)).filter(Boolean))];
     if (!registros.length)
@@ -120,7 +128,7 @@ function argsAcao(acao, o) {
     if (registros.length > (acao.lote ? exports.MAX_LOTE : 1))
         throw new InvalidoAcao(acao.lote ? `Até ${exports.MAX_LOTE} registros por vez.` : `${acao.nome} é feita em um registro por vez.`);
     const r = {
-        registros, pessoa: linha(a.pessoa, 120), urgente: a.urgente !== false, motivo: linha(a.motivo, 500), titulo: linha(a.titulo, 200), tipo: linha(a.tipo, 60),
+        registros, escopo, tarefa, pessoa: linha(a.pessoa, 120), urgente: a.urgente !== false, motivo: linha(a.motivo, 500), titulo: linha(a.titulo, 200), tipo: linha(a.tipo, 60),
         texto: String((_c = a.texto) !== null && _c !== void 0 ? _c : '').replace(/\r/g, '').replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').trim().slice(0, 60000),
         descricao: linha(a.descricao, 2000), fase: linha(a.fase, 120), unidade: linha(a.unidade, 120), campos: {},
     };

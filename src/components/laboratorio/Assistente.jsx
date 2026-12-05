@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
     BookMarked, Bot, Brain, Check, Circle, Copy, Download, Eye, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
-    Plus, Send, Share2, ShieldCheck, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
+    Plus, Send, Share2, ShieldCheck, SlidersHorizontal, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
 import { Button } from '@/components/ui/button';
@@ -161,6 +161,25 @@ function TeseDialog({ orgId, turno, onClose }) {
     );
 }
 
+/**
+ * 6.71: o que o assistente está fazendo agora, dentro da própria resposta (último passo da trilha e passos do plano).
+ * No painel flutuante não há trilha ao lado; na página, a trilha continua com o detalhe.
+ */
+function PassoAgora({ conversa, turno }) {
+    const ev = useAoVivo(conversa ? ['labConversas', conversa, 'turnos', turno.id, 'eventos'] : null, 'seq');
+    const ultimo = [...ev.itens].reverse().find((e) => e.tipo !== 'chamada');
+    const plano = turno.plano || [];
+    const passos = ev.itens.filter((e) => e.tipo !== 'chamada').length;
+    if (!ultimo && !plano.length) return null;
+    return (
+        <p data-passo-agora className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+            {plano.length > 0 && <span className="font-semibold text-slate-800 dark:text-slate-100">Passo {Math.min(plano.length, plano.filter((p) => p.feito).length + 1)} de {plano.length}. </span>}
+            {ultimo ? <span className="line-clamp-2">{ultimo.texto}</span> : null}
+            {passos > 1 && <span className="text-slate-500 dark:text-slate-400"> ({passos} etapas até agora)</span>}
+        </p>
+    );
+}
+
 function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conversa, leitura = false, responderDeNovo, responder, guardarTese }) {
     const fontes = t.fontes || [];
     const ativo = ATIVOS.includes(t.status);
@@ -172,10 +191,11 @@ function Turno({ t, abrir, verTrilha, selecionado, avaliar, parar, orgId, conver
                 {ativo && (
                     <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                        {t.status === 'na_fila' ? 'Na fila…' : t.parcial ? 'Escrevendo…' : 'Trabalhando…'} <span className="text-slate-500 dark:text-slate-400">acompanhe na trilha</span>
+                        {t.status === 'na_fila' ? 'Na fila…' : t.parcial ? 'Escrevendo…' : 'Trabalhando…'}
                         {!leitura && <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={() => parar(t)}><Square className="h-3.5 w-3.5" aria-hidden /> Parar</Button>}
                     </div>
                 )}
+                {ativo && !t.parcial && <PassoAgora conversa={conversa} turno={t} />}
                 {/* A3: o texto do redator aparece enquanto é escrito; a resposta final o substitui. */}
                 {ativo && t.parcial && <div className="mt-2 text-slate-800 dark:text-slate-100" aria-busy="true"><Resposta texto={t.parcial} fontes={fontes} abrir={abrir} /></div>}
                 {t.status === 'concluido' && <Resposta texto={t.resposta} fontes={fontes} abrir={abrir} />}
@@ -313,6 +333,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const [pipeline, setPipeline] = useState('');
     const [modo, setModo] = useState('perguntar');
     const [ocupado, setOcupado] = useState('');
+    const [opcoes, setOpcoes] = useState(false);
     const [filtro, setFiltro] = useState('');
     const [filtroServidor, setFiltroServidor] = useState('');
     const [projetoFiltro, setProjetoFiltro] = useState('');
@@ -375,6 +396,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const nomeIA = e.identidade.nome;
     if (e.politica && !e.politica_aceita) return <PoliticaAceite orgId={orgId} politica={e.politica} nomeIA={nomeIA} />;
     const esforcoAtual = esforco || e.esforco_padrao;
+    // 6.71: além das sugestões do órgão, o atalho para o andamento da IA (o assistente lê as tarefas e a fila ao vivo).
+    const sugestoes = [...e.identidade.sugestoes, 'Como estão as análises da IA do órgão?'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 6);
     // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.
     const perfis = e.perfis || [];
     const perfilAtual = perfis.some((f) => f.id === perfil) ? perfil : (perfis.find((f) => f.padrao)?.id || '');
@@ -440,7 +463,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     {nomeIA} ainda não foi configurado: falta escolher os modelos do orquestrador e do redator{e.pode.configurar ? ' em Painel Administrativo › Laboratório › Assistente' : '. Peça a quem configura o Laboratório'}.
                 </AlertDescription></Alert>
             )}
-            <div className={compacto ? 'flex min-h-0 flex-1 flex-col' : `grid gap-3 lg:h-[72vh] ${trilhaAberta ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+            <div className={compacto ? 'flex min-h-0 flex-1 flex-col' : `grid gap-3 lg:h-[72vh] ${trilhaAberta && sel ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
                 {/* Conversas */}
                 {!compacto && <nav aria-label="Conversas" className="flex min-h-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                     <Button className="gap-1.5" onClick={() => { setSel(null); setTrilhaDe(null); setProjetoNovo(''); }}><Plus className="h-4 w-4" aria-hidden /> Nova conversa</Button>
@@ -521,7 +544,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                         <Bot className="h-5 w-5 text-indigo-600 dark:text-indigo-300" aria-hidden />
                         <h3 className="truncate font-semibold text-slate-900 dark:text-white">{atual ? atual.titulo : daColega ? daColega.titulo : nomeIA}</h3>
                         {daColega && <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200">De {daColega.dona || 'um colega'} · só leitura</span>}
-                        {!trilhaAberta && <Button size="sm" variant="ghost" className="ml-auto gap-1.5" onClick={() => setTrilhaAberta(true)}><PanelRightOpen className="h-4 w-4" aria-hidden /> Trilha</Button>}
+                        {!trilhaAberta && sel && <Button size="sm" variant="ghost" className="ml-auto gap-1.5" onClick={() => setTrilhaAberta(true)}><PanelRightOpen className="h-4 w-4" aria-hidden /> Trilha</Button>}
                     </div>}
                     <div className="min-h-0 flex-1 overflow-y-auto p-4">
                         {!sel || (!turnos.carregando && !turnos.itens.length) ? (
@@ -530,9 +553,10 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                 <p className="font-semibold text-slate-900 dark:text-white">{nomeIA}</p>
                                 <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{e.identidade.saudacao}</p>
                                 {!e.acervo && <p className="text-xs text-slate-500 dark:text-slate-400">O acervo está desligado neste órgão: as respostas não terão fontes do acervo.</p>}
-                                {e.identidade.sugestoes.length > 0 && (
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Pesquiso o acervo, consulto os módulos do órgão, acompanho o que a IA está fazendo (análises, fila, erros){e.acoes?.length > 0 ? ' e, com a sua aprovação, ajo nos módulos' : ''}.</p>
+                                {sugestoes.length > 0 && (
                                     <ul className="flex flex-wrap justify-center gap-2">
-                                        {e.identidade.sugestoes.map((s) => <li key={s}><Button size="sm" variant="outline" disabled={!e.pronto || !!ocupado} onClick={() => enviar(s)}>{s}</Button></li>)}
+                                        {sugestoes.map((s) => <li key={s}><Button size="sm" variant="outline" disabled={!e.pronto || !!ocupado} onClick={() => enviar(s)}>{s}</Button></li>)}
                                     </ul>
                                 )}
                             </div>
@@ -576,6 +600,16 @@ export default function Assistente({ organization, compacto = false, conversaIni
                             <Button type="button" size="sm" variant="outline" className="gap-1.5" disabled={!!ocupado || ultimoAtivo} onClick={() => arquivo.current?.click()}>
                                 {ocupado === 'anexar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Paperclip className="h-4 w-4" aria-hidden />} Anexar
                             </Button>
+                            {compacto && (
+                                <Button id="assistente-opcoes" type="button" size="sm" variant="outline" className="min-w-0 gap-1.5" aria-expanded={opcoes} aria-controls="assistente-opcoes-lista" onClick={() => setOpcoes(!opcoes)}
+                                    title="Esforço, perfil, modo das ações e projeto desta pergunta">
+                                    <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden /> <span className="truncate">{e.esforcos.find((x) => x.id === esforcoAtual)?.nome || 'Opções'}{perfis.length > 1 && perfis.find((x) => x.id === perfilAtual) ? ` · ${perfis.find((x) => x.id === perfilAtual).nome}` : ''}</span>
+                                </Button>
+                            )}
+                            {compacto && <Button type="submit" className="ml-auto gap-1.5" disabled={!texto.trim() || !!ocupado || ultimoAtivo || !e.pronto}>
+                                {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
+                            </Button>}
+                            <div id="assistente-opcoes-lista" className={compacto ? (opcoes ? 'flex w-full flex-wrap items-center gap-2' : 'hidden') : 'contents'}>
                             <label className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">Esforço
                                 <select id="assistente-esforco" className={`${SEL} w-auto`} value={esforcoAtual} onChange={(ev) => setEsforco(ev.target.value)}>
                                     {e.esforcos.map((x) => <option key={x.id} value={x.id}>{x.nome} (até {reais(x.teto_brl)})</option>)}
@@ -611,15 +645,16 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                     </select>
                                 </label>
                             )}
-                            <Button type="submit" className="ml-auto gap-1.5" disabled={!texto.trim() || !!ocupado || ultimoAtivo || !e.pronto}>
+                            </div>
+                            {!compacto && <Button type="submit" className="ml-auto gap-1.5" disabled={!texto.trim() || !!ocupado || ultimoAtivo || !e.pronto}>
                                 {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
-                            </Button>
+                            </Button>}
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{compacto ? 'Respostas de IA podem errar: confira nas fontes.' : 'Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.'}</p>
                     </form>}
                 </section>
 
-                {!compacto && trilhaAberta && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
+                {!compacto && trilhaAberta && sel && <Trilha conversa={sel} turno={turnoTrilha} fechar={() => setTrilhaAberta(false)} />}
             </div>
 
             <Dialog open={!!renomear} onOpenChange={(o) => !o && setRenomear(null)}>

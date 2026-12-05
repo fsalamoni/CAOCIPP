@@ -326,6 +326,7 @@ function sistemaOrquestrador(a) {
         ((_d = a.pipelines) === null || _d === void 0 ? void 0 : _d.length) ? `{"acao":"rodar_pipeline","pipeline":"id","entrada":"texto de entrada"} — roda uma receita fixa de passos; a saída vai ao redator. PIPELINES DISPONÍVEIS:\n${lista(a.pipelines)}` : '',
         ((_e = a.ferramentas) === null || _e === void 0 ? void 0 : _e.length) ? `{"acao":"consultar","ferramenta":"id","args":{...}} — lê dados dos módulos do órgão com o acesso da pessoa (o resultado vira uma fonte numerada). Use quando o pedido for sobre processos, registros, prazos, pessoas ou números do órgão. FERRAMENTAS DOS MÓDULOS:\n${a.ferramentas.map((x) => `- ${x.id} ${x.args}: ${x.descricao}`).join('\n')}` : '',
         a.acoes || '',
+        a.central || '',
         a.esclarecer ? '{"acao":"perguntar","pergunta":"pergunta curta","opcoes":["opção 1","opção 2"]} — SÓ agora, antes de qualquer busca, e só quando o pedido é ambíguo a ponto de a resposta mudar conforme o que a pessoa quis (não diz qual peça, qual registro, qual período, ou serve a leituras opostas). De 2 a 4 opções. Se uma suposição razoável resolve, não pergunte: siga e deixe a suposição clara.' : '',
         a.anexos ? `A conversa tem ${a.anexos} anexo(s): o texto deles já vai inteiro ao redator; não precisa buscá-los.` : '',
         a.roteador

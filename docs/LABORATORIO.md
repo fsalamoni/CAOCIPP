@@ -2415,6 +2415,49 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   trocar de aba).
 - **Limites:** ir para outra página do SIGO ou fechar o navegador com mudança não salva não pergunta. O Agente na tela não tem a barra (o Salvar fica ao lado da prévia).
 
+### 6.71 O assistente como IA central do órgão: enxerga e comanda a própria operação
+
+- **Pedido do Flavio (05/12/2026):** o assistente respondeu "não há informações sobre a evolução da análise do
+  acervo" enquanto a análise rodava. Ele deve conhecer o que acontece na IA do órgão e na plataforma, dizer se uma
+  análise anda ou travou e retomá-la quando comandado, pedindo confirmação no que tem risco.
+- **Causa:** o orquestrador só tinha a busca no acervo e as ferramentas dos módulos; nada lia `labTarefas` nem a
+  fila do acervo.
+- **Ferramentas da central** (`shared/labCentral.ts`, `laboratorio/central.ts`), oferecidas em **qualquer perfil**,
+  além das ferramentas do perfil:
+  - `ia_andamento`: tarefas da IA em andamento e terminadas nos últimos 3 dias (análise do acervo, respostas,
+    análise preliminar, avaliação), com porcentagem, feitos, erros, o que falta, tempo, motivo da pausa e a situação
+    (andando, pausada, no lote do provedor, **travada?** quando não há sinal há mais de 15 minutos), mais a fila do
+    acervo (na fila, em análise, no lote, com erro, concluídos). A conta é a mesma da barra de tarefas
+    (`andamento`, porte de `src/lib/tarefasIA.js`).
+  - `ia_tarefa`: uma tarefa em detalhe (arquivos por situação, motivos dos erros agrupados, o que espera).
+  - `ia_erros`: documentos do acervo com erro e chamadas a modelos que falharam, agrupados por motivo.
+  - `ia_uso`: chamadas e gasto do mês por finalidade, modelo e pessoa, e o orçamento.
+  - `laboratorio_situacao`: o que está ligado, modelos escolhidos, ações ligadas, automações e pastas.
+- **Quem vê o quê (no servidor):** o que tem tela é lido chamando a function da tela com a identidade de quem
+  perguntou (`laboratorioAcervo`, `laboratorioIA`, `laboratorioConfig`, `laboratorioAutomacoes`); o que ela recusa, a
+  ferramenta recusa. Cada pessoa vê as próprias tarefas; quem tem *Configurar o Laboratório* ou cura o acervo vê as
+  do órgão. Uso e erros de chamadas do órgão, só quem configura. Nunca chave nem conversa de outra pessoa.
+- **Nunca "não sei":** pergunta sobre andamento (`perguntaSobreAndamento`: palavra de estado + alvo, como "a análise
+  do acervo travou?") já chega ao orquestrador com `ia_andamento` lida, sem depender do modelo. O orquestrador recebe
+  a regra de consultar antes de dizer que não há informação e o **mapa do SIGO** (`mapaSigo`: módulos ligados e
+  desligados no órgão e partes do Laboratório); o redator recebe o mapa e a regra de responder com os números lidos.
+- **Comandar, com confirmação** (catálogo de ações, 6.14; mesmas três chaves; tudo começa desligado):
+  - `ia_retomar` (`erros` ou `pendentes`): repõe documentos na fila. A prévia mostra quantos documentos e o custo
+    estimado; executa pelo mesmo `enfileirar` do botão do acervo (exige curadoria). `erros` pega até 500 por vez.
+  - `ia_cancelar`: cancela a análise que a própria pessoa pediu (`tarefa_cancelar`).
+  Aparecem em *Ações do assistente* no grupo "Laboratório (IA do órgão)", com o Acervo ligado. No modo *Com
+  aprovação* (padrão), nada muda antes de a pessoa aprovar o cartão.
+- **Tela do chat:** a resposta em andamento mostra o passo atual ("Passo 2 de 3" e o último passo da trilha), também
+  no painel flutuante, que não tem trilha. No painel, esforço, projeto, perfil e modo das ações ficam recolhidos em
+  um botão com o resumo, e o *Enviar* fica sempre à vista. A tela inicial diz o que dá para pedir e traz o atalho
+  "Como estão as análises da IA do órgão?". Sem conversa aberta, a coluna da trilha não ocupa espaço.
+- **Sem mudança no banco.** Testes: `labCentral.test.js` e o e2e `scripts/e2e-laboratorio-central.mjs` (a pergunta da
+  captura de tela, quem só usa, retomar e cancelar com aprovação, telas).
+- **Limites:** o assistente não muda configuração (modelos, orçamento, chaves): diz onde se faz. Não cancela análise
+  pedida por outra pessoa nem resposta em andamento. "Travada?" é indício (sem sinal há 15 minutos), não certeza. A
+  leitura considera até 300 tarefas e amostra de 200 documentos com erro. Retomar não corrige a causa do erro (sem
+  crédito ou limite do provedor, os documentos voltam a falhar).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda
