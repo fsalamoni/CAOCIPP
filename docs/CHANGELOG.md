@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 05/12/2026 — Acompanhamento ao vivo: avaliação com a tela fechada e mais ações na barra
+- A avaliação e a otimização do assistente continuam sozinhas quando a tela é fechada (rotina `laboratorioFilaAvaliacao`, a cada 5 minutos, em nome de quem iniciou e só enquanto a pessoa configura o Laboratório).
+- A otimização das instruções, as instruções sugeridas ou geradas pela IA, a página da wiki, as regras propostas pela IA, o guia de estilo e as lições aparecem na barra de tarefas da IA.
+- A ação automática aparece na barra com o nome dela; o atalho da análise preliminar abre o registro.
+- Docs: `LABORATORIO.md` 6.81.
+
 ### 05/12/2026 — Otimizador com candidatas e começo fixo das instruções
 - A otimização automática das instruções testa candidatas por caminhos diferentes (corrigir os erros, enxugar, regras explícitas, combinar as duas melhores) e mostra o antes e depois caso a caso, com aviso quando algum caso piora. Nada é salvo sem a pessoa aplicar.
 - As instruções do redator e do orquestrador vão do que menos muda para o que mais muda, para o provedor reaproveitar o começo (cache de prompt). O ganho não foi medido com provedor real.

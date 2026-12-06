@@ -17,6 +17,7 @@ import * as M from '../shared/labApoioMotor';
 import * as AG from '../shared/labApoioAgentes';
 import * as SG from '../shared/labSeguranca';
 import { Recusa, dolar, executarIA, lerConfig, modelosDoOrgao } from './motor';
+import { comTarefa } from './tarefasAcao';
 import { ErroIA } from './ia';
 import { membrosDo, unidadesDa } from './acoes';
 import { COL_COLECOES, COL_DOCS, textoGuardado } from './acervoDados';
@@ -551,11 +552,11 @@ async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.
     let ultimo: unknown = null;
     for (const m of lista) {
         try {
-            const r = await executarIA(db, {
+            const r = await comTarefa(db, 'guia', { organization_id: orgId, uid, por: nome, nome: 'Guia de estilo da análise preliminar', abre: { tipo: 'config', aba: 'analise' } }, () => executarIA(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
                 sistema: AG.comAjustes(M.SISTEMA_GUIA, c.motor, 'estilista'), mensagens: [{ role: 'user', content: conteudo }], max_tokens: AG.agenteApoio('estilista').max_tokens, json: false,
                 temperatura: AG.temperaturaDe(c.motor, 'estilista'),
-            });
+            }));
             await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl) }, { merge: true });
             await db.collection('auditLogs').add({
                 organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_GUIA',
@@ -595,11 +596,11 @@ async function proporLicoes(db: Db, orgId: string, uid: string, nome: string, c:
     let ultimo: unknown = null;
     for (const m of lista) {
         try {
-            const r = await executarIA(db, {
+            const r = await comTarefa(db, 'licoes', { organization_id: orgId, uid, por: nome, nome: 'Lições da análise preliminar', abre: { tipo: 'config', aba: 'analise' } }, () => executarIA(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:licoes', provedor: m.provedor, modelo: m.modelo,
                 sistema: AG.comAjustes(AG.SISTEMA_APRENDIZ, c.motor, 'aprendiz'), mensagens: [{ role: 'user', content: pseud ? SG.pseudonimizar(pedido, pseud) : pedido }],
                 max_tokens: ag.max_tokens, json: ag.json, temperatura: AG.temperaturaDe(c.motor, 'aprendiz'),
-            });
+            }));
             await refMes.set({ organization_id: orgId, custo_brl: FieldValue.increment(r.custo_brl) }, { merge: true });
             const operacoes = AG.lerOperacoes(pseud ? SG.restaurar(r.texto, pseud) : r.texto, licoes);
             await db.collection('auditLogs').add({

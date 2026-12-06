@@ -45,14 +45,17 @@ export function duracao(msTotal) {
 /** 6.68: a tarefa é da fila do acervo (análise) ou de outra ação de IA (assistente, apoio, avaliação)? */
 export const ehAnalise = (t) => !t?.tipo || t.tipo === 'analise';
 /** O que a contagem da tarefa conta, por tipo. */
-export const UNIDADE_TAREFA = { analise: 'analisado(s)', assistente: 'etapa(s) do plano', apoio: 'passo(s)', avaliacao: 'caso(s) avaliado(s)' };
+export const UNIDADE_TAREFA = { analise: 'analisado(s)', assistente: 'etapa(s) do plano', apoio: 'passo(s)', avaliacao: 'caso(s) avaliado(s)', otimizacao: 'ciclo(s)', ia: 'pedido(s)' };
 /** Endereço da tela onde a ação é acompanhada, a partir de `abre` (gravado pelo servidor). `base` é a página do órgão. */
 export function destinoDaTarefa(t, base) {
     const a = t?.abre;
     const org = `${base}?id=${encodeURIComponent(t?.organization_id || '')}`;
     if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=laboratorio&conversa=${a.id}`;
     if (a?.tipo === 'avaliacao') return `${org}&tab=admin&secao=laboratorio&aba=avaliacao`;
-    if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}`;
+    // 6.81: com o id, a ficha do registro abre direto (`useAbrirDaUrl` na aba do módulo).
+    if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}${/^[A-Za-z0-9_-]{1,64}$/.test(a.id || '') ? `&abrir=${a.id}` : ''}`;
+    if (a?.tipo === 'config' && /^[a-z_]{1,30}$/.test(a.aba || '')) return `${org}&tab=admin&secao=laboratorio&aba=${a.aba}`;
+    if (a?.tipo === 'acervo') return `${org}&tab=laboratorio&lab=acervo`;
     // Análise do acervo: abre a lista do acervo (6.70), onde aparece a situação de cada documento.
     if (!a && ehAnalise(t) && t?.organization_id) return `${org}&tab=laboratorio&lab=acervo`;
     return null;
@@ -67,7 +70,7 @@ export function destinoDaTarefa(t, base) {
 export function visiveis(tarefas, agora = Date.now()) {
     return (tarefas || [])
         .map((t) => ({ ...t, a: andamento(t, agora) }))
-        .filter((t) => (t.a.faltam > 0 && !t.origem && ehAnalise(t)) || agora - (ms(t.atualizado_em) || 0) < (t.tipo === 'assistente' && t.a.faltam === 0 ? 10 * 60_000 : 2 * 86_400_000))
+        .filter((t) => (t.a.faltam > 0 && !t.origem && ehAnalise(t)) || agora - (ms(t.atualizado_em) || 0) < ((t.tipo === 'assistente' || t.tipo === 'ia') && t.a.faltam === 0 ? 10 * 60_000 : 2 * 86_400_000))
         .sort((x, y) => ms(y.criado_em) - ms(x.criado_em));
 }
 

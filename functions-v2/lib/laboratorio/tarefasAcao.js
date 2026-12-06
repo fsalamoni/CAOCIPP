@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.tarefaDaAcao = tarefaDaAcao;
+exports.comTarefa = comTarefa;
 const firestore_1 = require("firebase-admin/firestore");
 async function tarefaDaAcao(db, id, t) {
     if (!t.uid || !t.organization_id)
@@ -15,6 +16,26 @@ async function tarefaDaAcao(db, id, t) {
     }
     catch (e) {
         console.error('laboratorio: tarefa da ação', id, e);
+    }
+}
+/**
+ * 6.81: ação de IA de uma chamada só (gerar instruções, compilar página da wiki, propor regras, guia de estilo, lições,
+ * sugestão do otimizador). Abre a tarefa na barra, roda e fecha como feita ou com o erro. Uma tarefa por pessoa e por
+ * tipo de ação (`chave`): a nova substitui a anterior, para a barra não encher.
+ */
+async function comTarefa(db, chave, t, fn) {
+    const id = `ia_${t.uid}_${chave}`.slice(0, 120);
+    const base = { organization_id: t.organization_id, uid: t.uid, por: t.por, tipo: 'ia', nome: t.nome, total: 1, feitos: 0, abre: t.abre };
+    await tarefaDaAcao(db, id, Object.assign(Object.assign({}, base), { etapa: t.etapa || 'A IA está escrevendo', nova: true }));
+    try {
+        const r = await fn();
+        await tarefaDaAcao(db, id, Object.assign(Object.assign({}, base), { fim: 'ok' }));
+        return r;
+    }
+    catch (e) {
+        const publico = e instanceof Error && ['ErroIA', 'Recusa', 'RecusaResidencia'].includes(e.constructor.name);
+        await tarefaDaAcao(db, id, Object.assign(Object.assign({}, base), { fim: 'erro', motivo: publico ? e.message : 'Erro inesperado. Tente de novo.' }));
+        throw e;
     }
 }
 //# sourceMappingURL=tarefasAcao.js.map

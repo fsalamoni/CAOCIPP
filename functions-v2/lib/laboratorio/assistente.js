@@ -1,16 +1,19 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioConversa = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_PERSO_USO = exports.COL_CONVERSAS = void 0;
+exports.laboratorioConversa = exports.laboratorioFilaAvaliacao = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_PERSO_USO = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
 exports.motivoUso = motivoUso;
 exports.executarTurno = executarTurno;
 exports.retomarTurnos = retomarTurnos;
+exports.retomarAvaliacoes = retomarAvaliacoes;
 const admin = require("firebase-admin");
 const firestore_1 = require("firebase-admin/firestore");
 const zlib_1 = require("zlib");
 const crypto_1 = require("crypto");
 const https_1 = require("firebase-functions/v2/https");
+const scheduler_1 = require("firebase-functions/v2/scheduler");
+const rotinas_1 = require("../shared/rotinas");
 const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
@@ -158,7 +161,7 @@ async function executarTurno(db, convId, turnoId, ate) {
     const rota = new Set();
     // 6.68: o turno aparece na barra "IA" (menos os casos de avaliação, que têm a tarefa da rodada).
     let etapasBarra = 1;
-    const naBarra = (extra) => (turno.avaliacao ? Promise.resolve() : (0, tarefasAcao_1.tarefaDaAcao)(db, `turno_${turnoId}`, Object.assign({ organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`, total: etapasBarra, feitos: 0, abre: { tipo: 'conversa', id: convId } }, extra)));
+    const naBarra = (extra) => (turno.avaliacao ? Promise.resolve() : (0, tarefasAcao_1.tarefaDaAcao)(db, `turno_${turnoId}`, Object.assign({ organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: au ? `${au.simular ? 'Simulação da ação automática' : 'Ação automática'}: ${String(au.nome || '').slice(0, 70)}` : `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`, total: etapasBarra, feitos: 0, abre: { tipo: 'conversa', id: convId } }, extra)));
     await naBarra({ etapa: 'Entendendo o pedido', nova: true });
     const fechar = async (status, extra) => {
         await naBarra(status === 'concluido' ? { fim: 'ok' } : status === 'parado' ? { fim: 'parada' } : { fim: 'erro', motivo: String(extra.erro || '') });
@@ -1251,6 +1254,71 @@ async function retomarTurnos(db, ate) {
         }
     }
 }
+/**
+ * 6.81: a avaliação e a otimização andam com a tela fechada. A rotina pega a rodada (ou a otimização) em andamento que
+ * ninguém tocou há 8 minutos (`pulso`: a tela aberta e outra execução da rotina renovam a cada caso) e segue em nome de
+ * quem a iniciou, enquanto a pessoa continuar no órgão com a atribuição de configurar. Um caso leva até 7 minutos.
+ */
+const PRAZO_PULSO_AVAL_MS = 8 * 60000;
+async function retomarAvaliacoes(db, ate) {
+    var _a, _b;
+    const rodadas = db.collection(avaliacao_1.COL_RODADAS);
+    const [soltas, otims] = await Promise.all([rodadas.where('status', '==', 'rodando').limit(20).get(), rodadas.where('otimizacao.status', '==', 'rodando').limit(20).get()]);
+    const largada = (d) => { var _a, _b, _c, _d; return Date.now() - (((_b = (_a = d.pulso) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || ((_d = (_c = d.criada_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0) > PRAZO_PULSO_AVAL_MS; };
+    let feitos = 0;
+    for (const s of [...otims.docs, ...soltas.docs.filter((x) => !x.data().de_otimizacao)]) {
+        if (Date.now() > ate - 440000)
+            break;
+        const d = s.data();
+        const otim = ((_a = d.otimizacao) === null || _a === void 0 ? void 0 : _a.status) === 'rodando';
+        if (!largada(d))
+            continue;
+        if (otim && d.otimizacao.atual && d.otimizacao.atual !== 'gerando' && !largada((await rodadas.doc(String(d.otimizacao.atual)).get()).data() || {}))
+            continue;
+        const orgId = String(d.organization_id);
+        const uid = String(otim ? d.otimizacao.por || d.uid : d.uid);
+        const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+        const nome = String((vinculo === null || vinculo === void 0 ? void 0 : vinculo.user_name) || 'Usuário');
+        const ctx = { db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, a) => executarTurno(db, c, t, a), nomesDocs: async () => ({}) };
+        const semAcesso = !vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo) || !(0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio') ? 'quem iniciou não configura mais o Laboratório deste órgão' : (await (0, motor_1.bloqueioDoOrgao)(db, orgId)).motivo;
+        try {
+            if (semAcesso) {
+                await (0, avaliacao_1.acoesAvaliacao)(ctx, { action: otim ? 'aval_otimizar_parar' : 'aval_parar', rodada: s.id });
+                continue;
+            }
+            // Caso que ficou "rodando" numa execução interrompida, e geração do otimizador largada: voltam para a vez.
+            const presos = (alvo) => db.runTransaction(async (tx) => {
+                var _a;
+                const casos = (((_a = (await tx.get(alvo.ref)).data()) === null || _a === void 0 ? void 0 : _a.casos) || []);
+                if (casos.some((c) => c.status === 'rodando'))
+                    tx.update(alvo.ref, { casos: casos.map((c) => (c.status === 'rodando' ? Object.assign(Object.assign({}, c), { status: 'pendente' }) : c)) });
+            });
+            if (otim) {
+                if (d.otimizacao.atual === 'gerando')
+                    await s.ref.update({ 'otimizacao.atual': null });
+                else if (d.otimizacao.atual)
+                    await presos(await rodadas.doc(String(d.otimizacao.atual)).get());
+            }
+            else
+                await presos(s);
+            while (Date.now() < ate - 440000) {
+                const r = await (0, avaliacao_1.acoesAvaliacao)(ctx, { action: otim ? 'aval_otimizar_passo' : 'aval_rodar', rodada: s.id });
+                feitos++;
+                if (otim ? ((_b = r.otimizacao) === null || _b === void 0 ? void 0 : _b.status) !== 'rodando' : !r.restantes)
+                    break;
+            }
+        }
+        catch (e) {
+            console.error('laboratorio: avaliação com a tela fechada', s.id, e);
+        }
+    }
+    return feitos;
+}
+exports.laboratorioFilaAvaliacao = (0, scheduler_1.onSchedule)({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: helpers_1.REGION, timeoutSeconds: 1800, memory: '1GiB' }, (0, rotinas_1.comRegistro)('laboratorioFilaAvaliacao', async () => {
+    const n = await retomarAvaliacoes(admin.firestore(), Date.now() + 1700000);
+    if (n)
+        console.log('laboratorio: avaliação com a tela fechada, passos', n);
+}));
 // ---------------------------------------------------------------- a função
 exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
     var _a, _b, _c, _d, _e, _f, _g, _h;
@@ -1423,7 +1491,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 for (let i = 0; i < cfgA.modelos.redator.length; i++) {
                     const m = cfgA.modelos.redator[i];
                     try {
-                        const r = await (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade: 'laboratorio:gerador', provedor: m.provedor, modelo: m.modelo, sistema: P.SISTEMA_GERADOR, mensagens, max_tokens: 3000, json: true });
+                        const r = await (0, tarefasAcao_1.comTarefa)(db, 'gerador', { organization_id: orgId, uid, por: nome, nome: `Instruções geradas pela IA${p.nome ? `: ${String(p.nome).slice(0, 60)}` : ''}`, abre: { tipo: 'config', aba: 'perso' } }, () => (0, motor_1.executarIA)(db, { orgId, uid, nome, finalidade: 'laboratorio:gerador', provedor: m.provedor, modelo: m.modelo, sistema: P.SISTEMA_GERADOR, mensagens, max_tokens: 3000, json: true }));
                         const g = P.lerGerado(r.texto, tipo);
                         if (!g)
                             throw new P.InvalidoPerso('O modelo não devolveu as instruções no formato pedido. Tente de novo.');

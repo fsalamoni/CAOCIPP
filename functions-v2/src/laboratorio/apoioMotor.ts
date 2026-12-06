@@ -70,7 +70,7 @@ export async function seloNoRegistro(db: Db, a: Dados, id: string, status: strin
     await tarefaDaAcao(db, `apoio_${id}`, {
         organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio',
         nome: `Análise preliminar${a.numero ? ` ${a.numero}` : ''}`, total: M.PASSOS.length, feitos: passo,
-        etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo) },
+        etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || '') },
         ...(status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' as const } : status === 'erro' ? { fim: 'erro' as const, motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' as const } : {}),
         nova: status === 'na_fila' && !a.iniciado_em,
     });
