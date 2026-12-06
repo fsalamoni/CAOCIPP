@@ -45,7 +45,7 @@ Princípios que se repetem em todo o código:
 
 | Camada | Tecnologia |
 |---|---|
-| Interface | React 18, Vite 6, React Router 6, TanStack Query 5 |
+| Interface | React 18, Vite 6, React Router 7, TanStack Query 5 |
 | Componentes e estilo | Tailwind CSS 3, shadcn/ui (Radix UI), lucide-react, framer-motion |
 | Gráficos | Recharts |
 | Planilhas e documentos | SheetJS (`xlsx` 0.20.3, instalado do CDN oficial da SheetJS: a do npm tem falhas sem correção), jsPDF + autotable |
@@ -58,10 +58,10 @@ Princípios que se repetem em todo o código:
 | Custos | Export do Cloud Billing para BigQuery (opcional) |
 
 O `package.json` ainda lista dependências sem uso no código atual, herdadas do
-protótipo original na plataforma Base44 (`@base44/sdk`, Stripe, `three`,
+protótipo original na plataforma Base44 (Stripe, `three`,
 `react-leaflet`, `html2canvas`, `@hello-pangea/dnd`, entre outras). O
-`@base44/vite-plugin` continua carregado em `vite.config.js`, mas o app não
-usa o SDK da Base44 para dados.
+`@base44/vite-plugin` continua carregado em `vite.config.js`; o SDK da Base44
+(`@base44/sdk`) e os três arquivos que o importavam saíram em 06/12/2026.
 
 ---
 
@@ -367,9 +367,7 @@ devolve; no `Layout`, essa página conta como página do órgão (sub-menu abert
 Ajuda e Termos são públicas, mas para quem está logado abrem dentro do
 `Layout`, com o menu. Landing, Portal e Conferir seguem sem o menu.
 
-> Use sempre `useAuth` de `@/lib/FirebaseAuthContext`. O arquivo
-> `src/lib/AuthContext.jsx` é um resto da versão Base44 e seu provider não é
-> montado pelo App.
+> Use sempre `useAuth` de `@/lib/FirebaseAuthContext`.
 
 ### Configuração do Firebase no cliente
 
