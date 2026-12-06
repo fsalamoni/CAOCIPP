@@ -8,8 +8,7 @@ Termos de negócio e técnicos usados no SIGO, na interface e no código.
 
 ### SIGO
 Sistema Interno de Gestão Operacional. Nome atual da plataforma, antes chamada
-"Consultas CAO" (daí o site legado `consultascao.web.app` e nomes como
-`consultasCaoClient` no código).
+"Consultas CAO" (daí o site legado `consultascao.web.app`).
 
 ### CAOCIPP
 Centro de Apoio Operacional Cível e de Proteção do Patrimônio Público do MPRS,

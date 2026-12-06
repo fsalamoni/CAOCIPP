@@ -177,20 +177,27 @@ dependem de autorização expressa; nenhuma foi feita.
 2. **"Restrição de acesso" não restringe leitura.** Todo membro do órgão lê
    todos os registros do órgão, inclusive os marcados como restritos. A
    marcação serve para sinalizar e auditar, não para bloquear.
-3. **Dependências (`npm audit --omit=dev`, 16/11/2026).** A biblioteca de
+3. **Dependências (`npm audit --omit=dev`, revisto em 06/12/2026).** A biblioteca de
    planilhas `xlsx` (SheetJS) é instalada na versão corrigida 0.20.3 do CDN
    oficial da SheetJS (`https://cdn.sheetjs.com/...`), no navegador e nas
    Functions: a do npm (0.18.5) tinha poluição de protótipo e ReDoS ao ler
    planilha maliciosa. O `sharp` (imagens enviadas, inclusive pelas partes)
    foi para 0.35.5, que corrige falhas da libvips, libheif e librsvg.
-   Continuam abertas, sem correção compatível: no navegador, avisos em
-   dependências do SDK do Firebase usadas só em Node (`undici`, `grpc-js`,
-   não vão ao pacote do site), `react-router-dom` 6 (redirecionamento aberto
-   por barra invertida em `<Link>`/`navigate`; o SIGO não navega para endereço
-   vindo da URL ou do usuário; a correção exige a versão 7) e `zod` 3
-   (memória em coleções enormes, só validação de formulário no navegador); nas
-   Functions, moderadas internas do `firebase-admin` e do `@google-cloud/bigquery`
-   (correção só em versão maior). Não há críticas.
+   Em 06/12/2026: `npm audit fix` nos dois pacotes (fecha as críticas de
+   `cross-spawn` e `websocket-driver` e a alta do `dompurify`),
+   `react-router-dom` 7.18.7 (redirecionamento aberto e ReDoS do 6), SDK do
+   Firebase 13 (fecha os avisos do `undici`), saída do `@base44/sdk` e do `zod`
+   (sem uso no código; levavam `socket.io-client` e `ws`) e `firebase-tools`
+   em `devDependencies` (só publica, não vai ao site).
+   Continuam abertas, sem correção disponível: no app, 4 altas da cadeia
+   `@grpc/grpc-js` dentro do SDK do Firebase (código usado só em Node, não vai
+   ao pacote do site; a versão mais nova do SDK ainda traz a faixa afetada);
+   nas Functions, 10 moderadas internas do `firebase-admin` 13 e do
+   `@google-cloud/bigquery` 7 (`uuid`, `glob`): a correção exige o
+   `firebase-admin` 14, que retirou a forma `admin.firestore()` usada em todo o
+   servidor, e fica para uma etapa própria. Nas ferramentas de desenvolvimento
+   (`firebase-tools`, `jest`) restam altas e moderadas do `tar` e do `glob`,
+   que só rodam na publicação e nos testes. Não há críticas.
 4. **Anonimização parcial.** Só o campo consulente das Consultas é
    substituído. Objeto, observações, histórico e os demais módulos não são
    anonimizados.

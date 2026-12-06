@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Dependências: vulnerabilidades críticas fechadas e bibliotecas atualizadas
+- `npm audit fix` no app e nas Functions: sem vulnerabilidade crítica (eram 2 em cada).
+- React Router 7.18.7 e SDK do Firebase 13.4.0; saem `@base44/sdk`, `zod` e três arquivos sem uso da versão Base44; `firebase-tools` vai para `devDependencies`.
+- App: de 36 para 4 avisos em produção (cadeia `grpc-js` do SDK do Firebase, só Node, sem correção disponível). Functions: de 33 para 10 moderadas (exigem `firebase-admin` 14).
+- Docs: `SECURITY_REFERENCE.md` (limites conhecidos, item 3), `ARCHITECTURE_REFERENCE.md`.
+
 ### 06/12/2026 — Organizar: lista vazia com o motivo e tarefa que fecha quando o documento é excluído
 - A lista vazia do Organizar diz por que está vazia (filtro, pasta não lida ou subpasta sem arquivo) e mostra as subpastas com arquivos, a um clique; a subpasta vale sem diferenciar maiúsculas.
 - A janela não mostra mais como "analisando" uma análise que é de outros arquivos.
