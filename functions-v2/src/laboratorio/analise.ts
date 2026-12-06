@@ -95,8 +95,17 @@ async function pegar(db: admin.firestore.Firestore, id: string): Promise<Record<
     return db.runTransaction(async (tx) => {
         const s = await tx.get(ref);
         const d = s.data();
-        if (!d || d.excluido) return null;
+        if (!d) return null;
         const ia = d.ia || {};
+        // 6.82: excluído enquanto esperava sai da fila e conta como cancelado na tarefa (antes ficava na fila para
+        // sempre, relido a cada rodada, e a tarefa nunca fechava).
+        if (d.excluido) {
+            if (ia.situacao === 'na_fila') {
+                tx.update(ref, { 'ia.situacao': 'cancelado', 'ia.motivo': 'Documento excluído antes da análise.', 'ia.tarefa_id': FieldValue.delete() });
+                if (typeof ia.tarefa_id === 'string' && ia.tarefa_id) tx.set(db.collection(COL_TAREFAS).doc(ia.tarefa_id), { cancelados: FieldValue.increment(1), atualizado_em: FieldValue.serverTimestamp() }, { merge: true });
+            }
+            return null;
+        }
         const largado = ia.situacao === 'processando' && Date.now() - (ia.desde?.toMillis?.() || 0) > PRAZO_PROCESSANDO_MS;
         if (ia.situacao !== 'na_fila' && !largado) return null;
         tx.update(ref, { 'ia.situacao': 'processando', 'ia.desde': FieldValue.serverTimestamp(), 'ia.tentativas': (Number(ia.tentativas) || 0) + 1 });

@@ -116,9 +116,19 @@ async function pegar(db, id) {
         var _a, _b;
         const s = await tx.get(ref);
         const d = s.data();
-        if (!d || d.excluido)
+        if (!d)
             return null;
         const ia = d.ia || {};
+        // 6.82: excluído enquanto esperava sai da fila e conta como cancelado na tarefa (antes ficava na fila para
+        // sempre, relido a cada rodada, e a tarefa nunca fechava).
+        if (d.excluido) {
+            if (ia.situacao === 'na_fila') {
+                tx.update(ref, { 'ia.situacao': 'cancelado', 'ia.motivo': 'Documento excluído antes da análise.', 'ia.tarefa_id': firestore_1.FieldValue.delete() });
+                if (typeof ia.tarefa_id === 'string' && ia.tarefa_id)
+                    tx.set(db.collection(exports.COL_TAREFAS).doc(ia.tarefa_id), { cancelados: firestore_1.FieldValue.increment(1), atualizado_em: firestore_1.FieldValue.serverTimestamp() }, { merge: true });
+            }
+            return null;
+        }
         const largado = ia.situacao === 'processando' && Date.now() - (((_b = (_a = ia.desde) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0) > PRAZO_PROCESSANDO_MS;
         if (ia.situacao !== 'na_fila' && !largado)
             return null;

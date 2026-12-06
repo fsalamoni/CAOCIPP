@@ -2345,8 +2345,7 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 - **Na tela:** a tarefa automática sem movimento há 2 dias sai da barra (`visiveis`); a janela do Organizar mostra só
   a análise pedida, as automáticas ficam na barra.
 - **Limites:** a análise automática vai pelo lote do provedor quando há (mais barato, até 24 h), então a tarefa pode
-  ficar horas em "no lote do provedor". Documento excluído enquanto espera deixa a tarefa sem fechar (some da barra em
-  2 dias). O assistente, o apoio à decisão e a avaliação seguem com o andamento das próprias telas, fora da barra.
+  ficar horas em "no lote do provedor". Documento excluído enquanto espera deixava a tarefa sem fechar (fechado na 6.82). O assistente, o apoio à decisão e a avaliação seguem com o andamento das próprias telas, fora da barra.
 - **Teste:** `scripts/e2e-laboratorio-acervo-ia.mjs` (envio automático abre a tarefa do dia e o detalhe lista o
   arquivo), `e2e-laboratorio-pastas.mjs` e `e2e-laboratorio-fontes.mjs`; `src/lib/tarefasIA.test.js`.
 
@@ -2895,6 +2894,32 @@ da busca são instantâneos.
 Testes: `src/lib/tarefasIA.test.js` (destinos), `e2e-laboratorio-assistente.mjs` (9e e 9f: tarefas, rotina com a tela
 fechada, caso preso, geração largada, pessoa sem acesso), `e2e-laboratorio-pastas.mjs` (cartões na barra),
 `e2e-apoio.mjs` (id do registro).
+
+### 6.82 Organizar: lista vazia com o motivo, análise de outros arquivos fora da janela e excluído que fecha a tarefa
+
+Três pontas do acompanhamento ao vivo que ainda confundiam.
+
+**Lista vazia explica o motivo.** `organizar_propor` devolve `vazio` quando não há item: `filtrados` (arquivos da
+subpasta que o filtro de extensão ou tamanho escondeu), `na_raiz` e `subpastas` (as 12 primeiras pastas de primeiro
+nível com arquivos, com a contagem). A tela (`Vazio` em `OrganizarPasta.jsx`) diz qual é o caso: o filtro escondeu
+tudo (com atalho para os filtros), a pasta ainda não foi lida, ou a subpasta não tem arquivo; neste último mostra as
+subpastas que têm, e um clique lê a escolhida. A contagem sai da mesma leitura, sem consulta a mais.
+
+**Subpasta sem diferenciar maiúsculas.** "a organizar" acha "A organizar", como no Windows.
+
+**Análise de outros arquivos não entra na janela.** A janela só mostra uma análise que ela não pediu se algum arquivo
+da lista está na fila, em processamento ou em lote. Antes, qualquer análise em curso no órgão aparecia como "a IA
+está analisando" mesmo sobre uma subpasta vazia. Com a lista vazia e outra análise em curso, a tela avisa que ela é
+de outros arquivos e aponta o botão "IA".
+
+**Excluído na espera fecha a tarefa.** O documento excluído enquanto está na fila passa a `cancelado` ("Documento
+excluído antes da análise.") quando a fila chega nele (`pegar` em `laboratorio/analise.ts`) e conta em `cancelados`
+da tarefa. Antes ficava na fila para sempre, relido a cada rodada da rotina, e a tarefa só saía da barra em 2 dias.
+
+**Rotina da 6.81 em produção.** O registro da publicação de 06/12/2026 mostra `laboratorioFilaAvaliacao` criada
+(depois de duas esperas por cota do Cloud Functions). A execução com rodada real de órgão não foi observada.
+
+Testes: `e2e-laboratorio-pastas.mjs` (motivo do vazio, maiúsculas, subpasta errada na tela, excluído na fila).
 
 ## 7. Piloto
 
