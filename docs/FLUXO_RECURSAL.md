@@ -34,6 +34,16 @@ de volta "Casos") já com os dados. Minutas não aparecem na lateral, só a cont
 | Importar planilha | botão Importar | `ImportarCasos.jsx` |
 | Configuração | Painel Administrativo, Módulos de trabalho, Fluxo Recursal (`secao=fluxo_recursal`) | `ConfigFluxoRecursal.jsx` |
 
+A planilha usa o TanStack Table (`@tanstack/react-table` 9): clique no título ordena (crescente,
+decrescente, sem ordem; vazio sempre no fim; Shift + clique soma outra coluna à ordem, com o
+número da prioridade no título); **Colunas** mostra, esconde e muda a posição das colunas (setas;
+a troca pula as escondidas; o Número fica sempre primeiro) e tem **Restaurar o padrão**; a borda
+do título alarga ou estreita a coluna (arrastar, setas do teclado no separador, duplo clique volta
+à largura inicial). O Número fica preso à esquerda ao rolar para o lado. Colunas escondidas ficam
+em `localStorage` `fr-planilha-colunas-<órgão>`; ordem e larguras em `fr-planilha-layout-<órgão>`
+(`src/lib/planilhaLayout.js`). Excel e PDF saem com as colunas visíveis, na ordem e na
+ordenação da tela. Linhas aparecem de 100 em 100 ("Mostrar mais").
+
 Gestor de unidade e administração marcam vários casos na planilha (caixa por linha e
 no cabeçalho) ou no painel (caixa no cartão e no cabeçalho da coluna) e aplicam o mesmo
 ato a todos: atribuir, remeter, avançar (quando o rito tem um caminho só), sobrestar,

@@ -45,7 +45,7 @@ Princípios que se repetem em todo o código:
 
 | Camada | Tecnologia |
 |---|---|
-| Interface | React 18, Vite 6, React Router 7, TanStack Query 5 |
+| Interface | React 18, Vite 6, React Router 7, TanStack Query 5, TanStack Table 9 (planilha do Fluxo Recursal) |
 | Componentes e estilo | Tailwind CSS 3, shadcn/ui (Radix UI), lucide-react |
 | Gráficos | Recharts |
 | Planilhas e documentos | SheetJS (`xlsx` 0.20.3, instalado do CDN oficial da SheetJS: a do npm tem falhas sem correção), jsPDF + autotable |

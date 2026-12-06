@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Planilha do Fluxo Recursal com TanStack Table
+- Ordenar por mais de uma coluna (Shift + clique), mudar a posição das colunas, alargar ou estreitar (arrastar a borda do título ou setas do teclado) e restaurar o padrão. Ordem, larguras e colunas escondidas ficam guardadas neste navegador.
+- O Número fica preso à esquerda ao rolar a planilha para o lado. Excel e PDF saem na ordem das colunas da tela.
+- Dependência nova: `@tanstack/react-table` 9.3.1 (MIT).
+- Testes: `src/lib/planilhaLayout.test.js`; e2e `scripts/e2e-fluxo-recursal.mjs` ganhou a parte da planilha.
+- Docs: `FLUXO_RECURSAL.md`, `ARCHITECTURE_REFERENCE.md`.
+
 ### 06/12/2026 — CNPJ preenche a razão social
 - No "Novo processo" (e na retificação), ao sair do campo CPF/CNPJ de uma parte, um CNPJ válido busca a razão social na Receita Federal pela BrasilAPI e preenche o nome, se estiver vazio. Empresa com situação diferente de ativa gera aviso.
 - Na proposta da disputa de preços (portal do fornecedor), o mesmo no campo CNPJ ou CPF, com a situação cadastral mostrada abaixo do campo.
