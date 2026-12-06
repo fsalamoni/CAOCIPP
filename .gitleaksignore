@@ -1,0 +1,5 @@
+# Achados do gitleaks conferidos e liberados (um por linha: commit:arquivo:regra:linha).
+# Exemplo de "código ruim" num guia antigo (fev/2026): texto ilustrativo curto "sk_live_…", não é chave.
+2acf98aa34569bde0f109de7f71bb17a16198714:Repositório original/Repositório original/docs/SECURITY_REFERENCE.md:generic-api-key:610
+689dcd7dd9385b18f7210dc3a81f1059ea304744:Repositório original/docs/SECURITY_REFERENCE.md:generic-api-key:610
+7161a86e96ca31c7aac0869b1940ff3f31413e03:docs/SECURITY_REFERENCE.md:generic-api-key:610

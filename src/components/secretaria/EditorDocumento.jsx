@@ -301,7 +301,10 @@ function FaixaNaFolha({ html, rotulo, editavel, onEditar, className = '' }) {
     const props = editavel
         ? { role: 'button', tabIndex: 0, title: `${rotulo}: clique para editar`, 'aria-label': `${rotulo}: editar`, onClick: onEditar, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEditar(); } } }
         : { 'aria-hidden': true };
+    // O HTML sai do serializador do ProseMirror (getHTMLFromFragment) sobre o esquema do editor: só nós e
+    // marcas conhecidos, texto escapado. Não vem de texto livre.
     return (
+        // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml
         <div {...props} dangerouslySetInnerHTML={{ __html: html }}
             className={`ProseMirror doc-faixa-previa select-none ${editavel ? 'cursor-pointer rounded hover:outline hover:outline-1 hover:outline-dashed hover:outline-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500' : ''} ${className}`} />
     );

@@ -60,7 +60,7 @@ export async function cifrar(db: admin.firestore.Firestore, texto: string): Prom
 
 export async function decifrar(db: admin.firestore.Firestore, x: Cifrado): Promise<string> {
     try {
-        const d = createDecipheriv('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'));
+        const d = createDecipheriv('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'), { authTagLength: 16 });
         d.setAuthTag(Buffer.from(x.tag, 'base64'));
         return Buffer.concat([d.update(Buffer.from(x.dado, 'base64')), d.final()]).toString('utf8');
     } catch (e) {

@@ -10,7 +10,7 @@ export default function CreateProcessButton({ organization, members, onSuccess }
     <>
       <Button
         onClick={() => setOpen(true)}
-        className="bg-indigo-600 hover:bg-indigo-700"
+        className="bg-indigo-600 text-white hover:bg-indigo-700"
       >
         <Plus className="w-4 h-4 mr-2" />
         Adicionar Consulta

@@ -300,7 +300,7 @@ export default function IntelligentSummary({ processes = [], members, expediente
             <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Período de Análise</h2>
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-widest">Resumo Inteligente</p>
             {isPeriodComparisonOn && (
-              <p className="text-[11px] font-medium text-slate-400 dark:text-slate-400 mt-0.5">Comparando com {previousPeriodLabel}</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Comparando com {previousPeriodLabel}</p>
             )}
           </div>
         </div>
@@ -309,17 +309,19 @@ export default function IntelligentSummary({ processes = [], members, expediente
           <div className="relative flex-1 sm:flex-none">
             <select
               value={selectedYear}
+              aria-label="Ano"
               onChange={(e) => setSelectedYear(Number(e.target.value))}
               className="w-full sm:w-32 h-11 pl-4 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none cursor-pointer"
             >
               {years.map(y => <option key={y} value={y}>Ano {y}</option>)}
             </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-400 pointer-events-none" />
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 dark:text-slate-400 pointer-events-none" />
           </div>
 
           <div className="relative flex-1 sm:flex-none">
             <select
               value={selectedMonth}
+              aria-label="Mês"
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="w-full sm:w-44 h-11 pl-4 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none cursor-pointer"
             >
@@ -328,7 +330,7 @@ export default function IntelligentSummary({ processes = [], members, expediente
                 <option key={m} value={idx}>{m}</option>
               ))}
             </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-400 pointer-events-none" />
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 dark:text-slate-400 pointer-events-none" />
           </div>
         </div>
       </div>
@@ -417,7 +419,7 @@ export default function IntelligentSummary({ processes = [], members, expediente
                 </ResponsiveContainer>
               )
             ) : (
-              <div className="h-64 flex flex-col items-center justify-center text-slate-400 dark:text-slate-400 gap-2">
+              <div className="h-64 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-2">
                 <FileText className="w-10 h-10 opacity-20" />
                 <p className="font-medium text-sm">Sem dados para este período</p>
               </div>
@@ -556,7 +558,7 @@ export default function IntelligentSummary({ processes = [], members, expediente
                 </ResponsiveContainer>
               )
             ) : (
-              <div className="h-64 flex flex-col items-center justify-center text-slate-400 dark:text-slate-400 gap-2">
+              <div className="h-64 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-2">
                 <FileText className="w-10 h-10 opacity-20" />
                 <p className="font-medium text-sm">Sem dados para este período</p>
               </div>

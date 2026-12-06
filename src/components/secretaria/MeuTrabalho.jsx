@@ -70,7 +70,7 @@ export default function MeuTrabalho({ orgId, estado }) {
         <div className="space-y-5 pt-2">
             {grupos.map((g) => (
                 <section key={g.id} aria-labelledby={`mt-${g.id}`}>
-                    <h3 id={`mt-${g.id}`} className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"><g.icone className="w-4 h-4 text-indigo-600" aria-hidden /> {g.titulo} <span className="text-slate-400 font-normal">({g.itens.length})</span></h3>
+                    <h3 id={`mt-${g.id}`} className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"><g.icone className="w-4 h-4 text-indigo-600" aria-hidden /> {g.titulo} <span className="text-slate-500 dark:text-slate-400 font-normal">({g.itens.length})</span></h3>
                     <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                         {g.itens.map((p) => (
                             <LinhaProcesso key={p.id} p={p} estado={estado} orgId={orgId} hoje={hoje} tempo

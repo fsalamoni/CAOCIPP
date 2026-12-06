@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Acessibilidade conferida pelo axe e varreduras de segurança no CI
+- Novo `scripts/e2e-acessibilidade.mjs`: axe-core (WCAG 2.1 A e AA) em 25 telas, nos temas claro e escuro, falhando com problema sério ou crítico. Na primeira rodada, 22: campos de ano e mês sem nome (quadros e Resumo Inteligente), filtros de situação e responsável e botões de densidade sem nome (Consultas, Expedientes, Parcerias), botão de copiar o código de convite, campos do Panorama sem rótulo ligado, quadro rolável sem foco pelo teclado, botão "Novo" com texto escuro sobre o roxo no tema escuro e textos cinza-claro sobre branco. Todos corrigidos; a rodada final passa.
+- Novo workflow *Segurança*: `gitleaks` (segredos no histórico), `osv-scanner` (vulnerabilidade nova nas dependências, no PR) e `semgrep` (regras de JavaScript, TypeScript e React). Dos dois achados do semgrep: a decifragem do cofre do Laboratório fixa o tamanho da etiqueta do AES-GCM; o HTML do cabeçalho na folha do editor é do serializador do ProseMirror (anotado).
+- Docs: `SECURITY_REFERENCE.md`, `DEVELOPMENT_GUIDE.md`.
+
 ### 06/12/2026 — Limpeza: pacotes e arquivos sem uso
 - Com o `knip`, saíram 24 pacotes que nada no código usava (entre eles `moment`, `lodash`, `framer-motion`, `html2canvas`, `@hello-pangea/dnd`, `react-hot-toast` e componentes do Radix nunca usados), 28 arquivos sem uso (componentes do shadcn/ui e telas antigas do protótipo) e a pasta `functions/` (funções Deno da Base44, fora do deploy). Nada muda na tela; a instalação fica menor e há menos o que manter e auditar.
 - Docs: `ARCHITECTURE_REFERENCE.md`, `CONSULTAS.md`, `README.md`.

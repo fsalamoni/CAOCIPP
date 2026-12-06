@@ -44,7 +44,7 @@ async function cifrar(db, texto) {
 }
 async function decifrar(db, x) {
     try {
-        const d = (0, crypto_1.createDecipheriv)('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'));
+        const d = (0, crypto_1.createDecipheriv)('aes-256-gcm', await mestra(db, x.cofre), Buffer.from(x.iv, 'base64'), { authTagLength: 16 });
         d.setAuthTag(Buffer.from(x.tag, 'base64'));
         return Buffer.concat([d.update(Buffer.from(x.dado, 'base64')), d.final()]).toString('utf8');
     }

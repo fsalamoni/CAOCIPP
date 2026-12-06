@@ -182,7 +182,7 @@ export default function GeneralInfo({ organization, members, processes = [], exp
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <p className="text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider mb-1">Nome Oficial</p>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Nome Oficial</p>
                 <p className="text-lg font-bold text-slate-900 dark:text-white">
                   {organization.name}
                   {organization.contactInfo?.acronym && (
@@ -193,7 +193,7 @@ export default function GeneralInfo({ organization, members, processes = [], exp
 
               {['email', 'phone', 'address', 'website'].some((k) => organization.contactInfo?.[k]) && (
                 <div>
-                  <p className="text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider mb-1">Contato</p>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Contato</p>
                   <ul className="text-sm text-slate-700 dark:text-slate-300 space-y-0.5 break-words">
                     {organization.contactInfo.email && (
                       <li><a className="text-indigo-600 dark:text-indigo-300 hover:underline" href={`mailto:${organization.contactInfo.email}`}>{organization.contactInfo.email}</a></li>
@@ -209,18 +209,18 @@ export default function GeneralInfo({ organization, members, processes = [], exp
 
               {organization.description && (
                 <div>
-                  <p className="text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider mb-1">Descrição / Competência</p>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Descrição / Competência</p>
                   <p className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">{organization.description}</p>
                 </div>
               )}
 
               <div className="pt-2">
-                <p className="text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider mb-2">Código de Acesso para Convite</p>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Código de Acesso para Convite</p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-lg font-mono text-lg font-bold text-indigo-600 dark:text-indigo-300 border border-slate-200 dark:border-slate-700">
                     {organization.invite_code}
                   </code>
-                  <Button onClick={copyInviteCode} variant="outline" size="icon" className="h-12 w-12 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <Button onClick={copyInviteCode} variant="outline" size="icon" aria-label="Copiar o código de convite" className="h-12 w-12 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
                     <Copy className="w-4 h-4" />
                   </Button>
                 </div>
