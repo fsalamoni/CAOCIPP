@@ -2,9 +2,9 @@
 // CommandPalette — busca rápida por teclado (flag `command_palette`).
 // ----------------------------------------------------------------------------
 // Ctrl/Cmd + K abre a paleta de comandos (navegação para páginas e órgãos).
-// "?" (fora de campos de texto) abre o painel de atalhos. Self-contained:
-// não precisa de nenhuma prop — lê os próprios dados (órgãos, admin de
-// plataforma) e não faz nada quando a flag está desligada.
+// Fora de campos de texto, sempre (mesmo com a flag desligada): "?" abre o
+// painel de atalhos, "/" vai à busca da tela e J/K andam nas linhas da lista
+// (src/lib/atalhosTeclado.js). Self-contained: não precisa de nenhuma prop.
 // ============================================================================
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -16,6 +16,7 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { useOrganizations } from '@/hooks/useFirestore';
 import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
 import { aquecerPE, searchAcrossOrganizations } from '@/lib/globalSearch';
+import { ehCampo, focarBusca, moverNaLista } from '@/lib/atalhosTeclado';
 import {
     CommandDialog,
     CommandInput,
@@ -28,11 +29,6 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { LayoutDashboard, User, HelpCircle, FileText, ShieldCheck, Building2, Search, Loader2, Gavel } from 'lucide-react';
 
-function isTypingTarget(el) {
-    if (!el) return false;
-    const tag = el.tagName?.toLowerCase();
-    return tag === 'input' || tag === 'textarea' || el.isContentEditable;
-}
 
 export default function CommandPalette() {
     const enabled = useFlag(FEATURE_FLAGS.COMMAND_PALETTE.key);
@@ -81,25 +77,36 @@ export default function CommandPalette() {
         if (open && enabled && isGlobalSearchOn) aquecerPE(organizations);
     }, [open, enabled, isGlobalSearchOn, organizations]);
 
+    // Ctrl/Cmd + K só com a flag; "?", "/" e J/K valem sempre (atalhosTeclado.js).
     useEffect(() => {
-        if (!enabled) return undefined;
-
         const handleKeyDown = (e) => {
             const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
-            if (isModK) {
+            if (isModK && enabled) {
                 e.preventDefault();
                 setOpen((prev) => !prev);
                 return;
             }
-            if (e.key === '?' && !isTypingTarget(e.target)) {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || ehCampo(e.target)) return;
+            // Com um diálogo aberto, só o "?" (que fecha o próprio painel de atalhos).
+            const dialogoAberto = !!document.querySelector('[role="dialog"]');
+            if (e.key === '?') {
+                if (dialogoAberto && !shortcutsOpenRef.current) return;
                 e.preventDefault();
                 setShortcutsOpen((prev) => !prev);
+                return;
             }
+            // O processo aberto usa J para "ir às pendências" (ProcessoView.jsx); lá J/K não andam na lista.
+            if (dialogoAberto || ((e.key === 'j' || e.key === 'J' || e.key === 'k' || e.key === 'K') && document.querySelector('[data-atalho-j-proprio]'))) return;
+            if (e.key === '/' && focarBusca()) e.preventDefault();
+            else if ((e.key === 'j' || e.key === 'J') && moverNaLista(1)) e.preventDefault();
+            else if ((e.key === 'k' || e.key === 'K') && moverNaLista(-1)) e.preventDefault();
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [enabled]);
+    const shortcutsOpenRef = useRef(false);
+    shortcutsOpenRef.current = shortcutsOpen;
 
     const goTo = (path) => {
         setOpen(false);
@@ -152,11 +159,9 @@ export default function CommandPalette() {
         ? organizations.filter((o) => term.length === 0 || (o.name || '').toLowerCase().includes(term))
         : organizations;
 
-    if (!enabled) return null;
-
     return (
         <>
-            <CommandDialog open={open} onOpenChange={setOpen} commandProps={{ shouldFilter: !isGlobalSearchOn }}>
+            {enabled && <CommandDialog open={open} onOpenChange={setOpen} commandProps={{ shouldFilter: !isGlobalSearchOn }}>
                 <CommandInput
                     placeholder={isGlobalSearchOn
                         ? "Buscar página, órgão, processo eletrônico, Consulta, Expediente, Parceria ou Júri... (Esc para fechar)"
@@ -220,30 +225,41 @@ export default function CommandPalette() {
                         </CommandGroup>
                     )}
                 </CommandList>
-            </CommandDialog>
+            </CommandDialog>}
 
             <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-                <DialogContent className="max-w-sm">
+                <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Search className="w-4 h-4" /> Atalhos de teclado
+                            <Search className="w-4 h-4" aria-hidden /> Atalhos de teclado
                         </DialogTitle>
-                        <DialogDescription>Disponíveis em qualquer tela da plataforma.</DialogDescription>
+                        <DialogDescription>Fora de campos de texto. Valem em qualquer tela, menos onde está dito.</DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-2 text-sm">
-                        <div className="flex items-center justify-between">
-                            <span className="text-slate-600 dark:text-slate-300">Abrir busca rápida</span>
-                            <CommandShortcut>Ctrl/Cmd + K</CommandShortcut>
-                        </div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-slate-600 dark:text-slate-300">Mostrar estes atalhos</span>
-                            <CommandShortcut>?</CommandShortcut>
-                        </div>
-                        <div className="flex items-center justify-between">
-                            <span className="text-slate-600 dark:text-slate-300">Fechar diálogo/busca</span>
-                            <CommandShortcut>Esc</CommandShortcut>
-                        </div>
-                    </div>
+                    {[
+                        ['Em qualquer tela', [
+                            ...(enabled ? [['Abrir busca rápida', 'Ctrl/Cmd + K']] : []),
+                            ['Ir para o campo de busca da tela', '/'],
+                            ['Descer e subir nas linhas da lista', 'J / K'],
+                            ['Abrir a linha escolhida', 'Enter'],
+                            ['Mostrar estes atalhos', '?'],
+                            ['Fechar diálogo ou busca', 'Esc'],
+                        ]],
+                        ['Num processo eletrônico aberto', [
+                            ['Novo documento', 'N'],
+                            ['Enviar (tramitar)', 'T'],
+                            ['Ir às pendências', 'J'],
+                        ]],
+                    ].map(([grupo, itens]) => (
+                        <section key={grupo} className="space-y-2 text-sm">
+                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{grupo}</h3>
+                            {itens.map(([o, tecla]) => (
+                                <div key={o} className="flex items-center justify-between gap-4">
+                                    <span className="text-slate-700 dark:text-slate-300">{o}</span>
+                                    <kbd className="rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:text-slate-200">{tecla}</kbd>
+                                </div>
+                            ))}
+                        </section>
+                    ))}
                 </DialogContent>
             </Dialog>
         </>

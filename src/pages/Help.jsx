@@ -165,7 +165,7 @@ export default function Help() {
               title="Equipe da unidade"
               items={[
                 "Meu trabalho: o que pede sua ação, por urgência; use Assumir para ficar responsável",
-                "Nas listas, cada linha mostra o tipo e as partes; clique na linha para abrir, ou Ctrl+clique no assunto para abrir em outra aba",
+                "Nas listas, cada linha mostra o tipo e as partes; clique na linha para abrir, ou Ctrl+clique no assunto para abrir em outra aba. No teclado: / vai à busca, J e K andam nas linhas, Enter abre e ? mostra todos os atalhos",
                 "Busca, filtros e ordem ficam guardados: ao voltar de um processo, a lista está como você deixou, no mesmo ponto; a tecla / leva à busca",
                 "Ordene por prazo mais próximo ou por há mais tempo na unidade; filtre por Comigo ou Sem responsável",
                 "Novo processo já abre com o tipo usado da última vez e na unidade onde o rito começa; arraste os arquivos para a janela",
@@ -183,7 +183,7 @@ export default function Help() {
                 "Ação ligada a um dado do processo se cumpre sozinha quando o dado está preenchido",
                 "Arquivos de até 50 MB: o original fica intacto (prova, com hash, em Baixar original) e as folhas usam uma versão leve, sem perda visível",
                 "No celular, o PDF abre na própria tela, página a página, com zoom e Baixar",
-                "Atalhos: N novo documento, T enviar, J juntar; Ler em sequência lê os autos sem cliques",
+                "Atalhos: N novo documento, T enviar, J ir às pendências; Ler em sequência lê os autos sem cliques",
                 "Editor como o Word: fontes Times, Arial, Calibri, Cambria e Courier com as mesmas medidas, espaço antes e depois do parágrafo, imagem centralizada, tabela sem bordas",
                 "Abrir arquivo traz um Word, LibreOffice, PDF ou texto para dentro do editor; Word baixa a minuta em .docx",
                 "Importar vários (em Modelos, para gestor ou administrador): até 20 arquivos de uma vez. Cada um vira um modelo, ou de 2 a 10 documentos parecidos viram um modelo só, com campo no lugar do que muda de um para o outro. Sem IA; confira no editor antes de salvar",
