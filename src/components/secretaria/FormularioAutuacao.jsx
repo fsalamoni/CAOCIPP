@@ -1,5 +1,7 @@
 import React from 'react';
 import { Link2, Undo2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { consultarCnpj } from '@/lib/cnpj';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,6 +28,13 @@ const seletor = 'h-9 rounded-md border border-input bg-transparent px-2 text-sm 
  */
 export default function FormularioAutuacao({ form, f, setF, prefixo = 'sec', unidades = [], rito = null, tipo = null, retificar = false, origens = [] }) {
     const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+    // CNPJ da parte: ao sair do campo, a razão social vem da Receita (BrasilAPI) se o nome estiver vazio.
+    const preencherPeloCnpj = async (i, doc) => {
+        const r = await consultarCnpj(doc);
+        if (!r) return;
+        setF((x) => ({ ...x, partes: x.partes.map((p, j) => (j === i && p.documento === doc && !String(p.nome || '').trim() ? { ...p, nome: r.razao_social } : p)) }));
+        if (!r.ativa) toast.warning(`${r.razao_social}: situação na Receita ${r.situacao.toLowerCase() || 'não informada'}`);
+    };
     const id = (k) => `${prefixo}-${k}`;
     const rot = (k) => rotuloDe(form, k);
     const ajuda = (k, padrao) => {
@@ -166,7 +175,7 @@ export default function FormularioAutuacao({ form, f, setF, prefixo = 'sec', uni
                         return (
                             <div key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end rounded-md sm:rounded-none border sm:border-0 border-slate-200 dark:border-slate-700 p-2 sm:p-0">
                                 <Input className="col-span-2 sm:col-span-4" placeholder="Nome" aria-label="Nome da parte" value={pa.nome} onChange={(e) => mudar({ nome: e.target.value })} />
-                                <Input className="sm:col-span-2" placeholder="CPF/CNPJ" aria-label="CPF ou CNPJ" value={pa.documento} onChange={(e) => mudar({ documento: e.target.value })} />
+                                <Input className="sm:col-span-2" placeholder="CPF/CNPJ" aria-label="CPF ou CNPJ" value={pa.documento} onChange={(e) => mudar({ documento: e.target.value })} onBlur={(e) => preencherPeloCnpj(i, e.target.value)} />
                                 <Input className="sm:col-span-3" type="email" placeholder="E-mail (convite)" aria-label="E-mail da parte" value={pa.email || ''} onChange={(e) => mudar({ email: e.target.value })} />
                                 {polos.length > 1 || (pa.polo && !form.polos.includes(pa.polo))
                                     ? <select className={`sm:col-span-2 ${seletor}`} value={pa.polo} onChange={(e) => mudar({ polo: e.target.value })} aria-label="Polo">

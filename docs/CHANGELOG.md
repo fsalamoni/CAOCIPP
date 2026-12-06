@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — CNPJ preenche a razão social
+- No "Novo processo" (e na retificação), ao sair do campo CPF/CNPJ de uma parte, um CNPJ válido busca a razão social na Receita Federal pela BrasilAPI e preenche o nome, se estiver vazio. Empresa com situação diferente de ativa gera aviso.
+- Na proposta da disputa de preços (portal do fornecedor), o mesmo no campo CNPJ ou CPF, com a situação cadastral mostrada abaixo do campo.
+- Só o CNPJ numérico sai do navegador; CPF nunca é consultado. Se a BrasilAPI falhar, nada muda: a pessoa digita o nome.
+- Testes: `src/lib/cnpj.test.js`, e2e `scripts/e2e-cnpj.mjs` (BrasilAPI simulada).
+- Docs: `FEATURES_REFERENCE.md`, `SECURITY_REFERENCE.md`.
+
 ### 06/12/2026 — Filtros das listas no endereço da página
 - Em Consultas, Expedientes e Parcerias, os filtros (busca, status, responsável, datas e os demais) vão ao endereço como `f.<filtro>`. Um link copiado, um favorito, recarregar ou o Voltar do navegador trazem a lista filtrada como estava.
 - Testes: `src/lib/filtrosNaUrl.test.js`, e2e `scripts/e2e-filtros-url.mjs`.

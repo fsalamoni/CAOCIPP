@@ -212,7 +212,10 @@ dependem de autorização expressa; nenhuma foi feita.
    Para testar localmente, use os emuladores (`VITE_USE_EMULATORS=true`).
 7. **Terceiros:** e-mails (código de 2FA e, quando reativados, relatórios)
    passam pelo provedor Resend; webhooks enviam dados do evento para a URL
-   configurada pelo criador.
+   configurada pelo criador. O navegador consulta a BrasilAPI
+   (`brasilapi.com.br`) com o CNPJ digitado numa parte ou na proposta da
+   disputa (só CNPJ numérico válido; nunca CPF nem outro dado da pessoa ou do
+   processo), para trazer a razão social pública da Receita.
 8. **Área de espera dos envios aberta a qualquer conta.** As regras do
    Storage deixam qualquer conta autenticada (inclusive uma conta do Portal
    criada por conta própria, ou de outro app do projeto) gravar até 50 MB por
