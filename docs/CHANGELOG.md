@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Filtros das listas no endereço da página
+- Em Consultas, Expedientes e Parcerias, os filtros (busca, status, responsável, datas e os demais) vão ao endereço como `f.<filtro>`. Um link copiado, um favorito, recarregar ou o Voltar do navegador trazem a lista filtrada como estava.
+- Testes: `src/lib/filtrosNaUrl.test.js`, e2e `scripts/e2e-filtros-url.mjs`.
+- Docs: `FEATURES_REFERENCE.md`.
+
 ### 06/12/2026 — Atalhos de teclado nas listas
 - Em qualquer tela, fora de campos de texto: `/` vai ao campo de busca, `J` e `K` descem e sobem nas linhas da lista (Consultas, Expedientes, Parcerias, Processo Eletrônico e demais tabelas com linhas focáveis), `Enter` abre e `?` mostra o painel de atalhos, agora com os do processo eletrônico (N, T, J). Valem mesmo com a paleta de comandos (Ctrl/Cmd + K) desligada.
 - A Ajuda dizia "J juntar"; o J do processo é "ir às pendências".

@@ -34,6 +34,13 @@ import {
     hasAdditives,
 } from '@/utils/parceriaUtils';
 import { extinguishParceria, logAccess } from '@/services/functionsService';
+import { useFiltrosNaUrl } from '@/lib/filtrosNaUrl';
+
+// Filtros sem nada escolhido: o que não difere disto não vai ao endereço (filtrosNaUrl.js).
+const FILTROS_PADRAO = {
+    search: '', typeFilter: 'all', statusFilter: 'all', responsibleFilter: 'all', aditivoFilter: 'all', urgencyFilter: 'all', peFilter: 'all',
+    dateFilters: { signature: { start: '', end: '' }, end: { start: '', end: '' } },
+};
 
 // Tradução legada mantida por compat (não mais usada para selects, mas
 // renderização de células pode precisar).
@@ -552,6 +559,12 @@ export default function ParceriaTable({
         if (view.dateFilters) setDateFilters(view.dateFilters);
         toast.success(`Visão "${view.name}" aplicada.`);
     };
+    // Filtros no endereço: copiar o link ou voltar traz a lista filtrada como estava.
+    const aplicarFiltros = (f) => {
+        setSearch(f.search); setTypeFilter(f.typeFilter); setStatusFilter(f.statusFilter); setResponsibleFilter(f.responsibleFilter);
+        setAditivoFilter(f.aditivoFilter); setUrgencyFilter(f.urgencyFilter); setPeFilter(f.peFilter); setDateFilters(f.dateFilters);
+    };
+    useFiltrosNaUrl({ search, typeFilter, statusFilter, responsibleFilter, aditivoFilter, urgencyFilter, peFilter, dateFilters }, FILTROS_PADRAO, aplicarFiltros);
     const saveCurrentView = () => {
         if (!newViewName.trim()) return;
         const view = {
