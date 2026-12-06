@@ -66,5 +66,9 @@ debug-*.ts
 *.tsbuildinfo
 # Conector de PC empacotado por tools/conector-pc/build.mjs (prebuild/predev).
 /public/laboratorio/conector-pc.mjs
+# Saídas do red team da IA (redteam-ia.yml).
+/redteam/gerado.yaml
+/redteam/ataques.json
+/redteam/fixos.json
 # Cópia de segurança local do mantenedor (robocopy); não vai ao GitHub.
 Repositório original/

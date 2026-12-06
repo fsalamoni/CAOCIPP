@@ -134,7 +134,8 @@ function ripdMarkdown(d) {
     l.push(`- Situação do módulo: **${d.situacao === 'definitivo' ? 'definitivo' : 'piloto'}**${d.inicio_piloto ? ` (piloto desde ${d.inicio_piloto})` : ''}.`);
     l.push(`- Chave geral da plataforma ligada: ${sim(d.disponivel)}.`);
     l.push(`- Órgãos com o Laboratório ligado: ${d.orgaos.filter((o) => o.ligado).length} de ${d.orgaos.length} com configuração.`);
-    l.push(`- Provedores com chave da plataforma: ${d.plataforma.provedores.join(', ') || 'nenhum'}. Ações irreversíveis em ações automáticas liberadas: ${sim(d.plataforma.irreversiveis)}.`, '');
+    l.push(`- Provedores com chave da plataforma: ${d.plataforma.provedores.join(', ') || 'nenhum'}. Ações irreversíveis em ações automáticas liberadas: ${sim(d.plataforma.irreversiveis)}.`);
+    l.push(`- Serviço de IA local do SIGO (reconhecimento de nomes e vetores de busca no próprio projeto, sem provedor) no ar: ${sim(d.plataforma.ia_local === true)}.`, '');
     l.push('## 2. Dados tratados', '');
     l.push('- **Acervo:** documentos enviados pelo órgão ou ligados por fontes internas (processos e registros dos módulos, sem cópia). Podem conter dados pessoais de partes, servidores e terceiros; dados sensíveis só quando o órgão os envia. Documentos marcados "Não enviar à IA" não saem do SIGO.');
     l.push('- **Conversas:** perguntas, respostas, trechos citados, anexos e a trilha do que foi consultado, guardadas para a pessoa que perguntou (e para quem ela compartilhou, só leitura).');
@@ -163,6 +164,8 @@ function ripdMarkdown(d) {
         'Super-admin vê números e situação, nunca o conteúdo do acervo ou das conversas.',
         'Auditoria de configuração, envio, ações, scripts, compartilhamento e exclusão.',
         'Matriz de conformidade por órgão (OWASP Top 10 para LLM 2025, LGPD, supervisão humana), montada da configuração em vigor, em Governança e no relatório mensal.',
+        `Pseudonimização opcional do que vai ao provedor (configuração do assistente): CPF, CNPJ, e-mail e telefone${d.plataforma.ia_local ? ', e nomes de pessoas e endereços reconhecidos pela IA local no próprio projeto' : ''}, com volta só no servidor. O reconhecimento de nomes pode falhar; dado pseudonimizado segue pessoal para a LGPD.`,
+        'Conteúdo lido (acervo, anexos, internet) vai ao modelo entre marcas, como dado, nunca ordem; testado sob demanda pelo workflow "Red team da IA" (promptfoo, dados fictícios).',
     ])
         l.push(`- ${c}`);
     if ((_a = d.apoio) === null || _a === void 0 ? void 0 : _a.length) {

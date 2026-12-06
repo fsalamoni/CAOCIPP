@@ -202,17 +202,20 @@ dependem de autorização expressa; nenhuma foi feita.
    refaz sobre a API modular. A consulta de custos no BigQuery não foi
    exercitada com a versão 9 (depende da exportação de faturamento, ainda não
    ligada). Não há críticas.
-4. **Anonimização parcial.** O consulente é substituído e os textos livres
+4. **Red team da IA só sob demanda.** O workflow "Red team da IA"
+   ([SEGURANCA_IA.md](./SEGURANCA_IA.md)) testa o redator do assistente com
+   dados fictícios; não roda sozinho e depende do segredo `REDTEAM_API_KEY`.
+5. **Anonimização parcial.** O consulente é substituído e os textos livres
    (objeto, decisão, observações) perdem CPF, CNPJ, e-mail, telefone e, com a
    IA local no ar, nomes de pessoas e endereços achados pelo reconhecimento de
    entidades, que pode errar. Histórico, anexos e os demais módulos não são
    anonimizados.
-5. **Sem criptografia em nível de campo** além da criptografia em repouso
+6. **Sem criptografia em nível de campo** além da criptografia em repouso
    padrão do Google Cloud.
-6. **Desenvolvimento sem `.env` usa produção.** `src/config/firebase.js` cai
+7. **Desenvolvimento sem `.env` usa produção.** `src/config/firebase.js` cai
    na configuração de produção quando não há variáveis `VITE_FIREBASE_*`.
    Para testar localmente, use os emuladores (`VITE_USE_EMULATORS=true`).
-7. **Terceiros:** e-mails (código de 2FA e, quando reativados, relatórios)
+8. **Terceiros:** e-mails (código de 2FA e, quando reativados, relatórios)
    passam pelo provedor Resend; webhooks enviam dados do evento para a URL
    configurada pelo criador. O navegador consulta a BrasilAPI
    (`brasilapi.com.br`) com o CNPJ digitado numa parte ou na proposta da
@@ -222,7 +225,7 @@ dependem de autorização expressa; nenhuma foi feita.
    no Cloud Run do próprio projeto, privados (só a conta das Functions chama,
    pelo IAM), sem IA e sem guardar o que recebem
    ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)).
-8. **Área de espera dos envios aberta a qualquer conta.** As regras do
+9. **Área de espera dos envios aberta a qualquer conta.** As regras do
    Storage deixam qualquer conta autenticada (inclusive uma conta do Portal
    criada por conta própria, ou de outro app do projeto) gravar até 50 MB por
    arquivo em `secretaria-envios/{uid}/`. Ninguém lê esses arquivos pelo
@@ -230,7 +233,7 @@ dependem de autorização expressa; nenhuma foi feita.
    limite de quantidade: o abuso custaria armazenamento até a limpeza. O
    App Check (pendente, ativado no console do Firebase) reduz o
    risco de envio fora do próprio site.
-9. **Sem App Check e com a chave de API do projeto compartilhado.** Qualquer
+10. **Sem App Check e com a chave de API do projeto compartilhado.** Qualquer
    cliente que conheça a configuração pública do Firebase chama as Functions
    e o Storage como o site faz; regras e Functions continuam conferindo
    conta, vínculo e papel. Ativar o App Check e trocar a chave dependem do

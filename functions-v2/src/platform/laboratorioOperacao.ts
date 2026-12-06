@@ -6,6 +6,7 @@ import { labDoOrgao, mesclarPlataforma, FLAG_LABORATORIO } from '../shared/labor
 import { DONO_PLATAFORMA, NOME_PAIS, NOME_RESIDENCIA, PROVEDORES, TRATAMENTO, residenciaDe, servidorDoOrgao } from '../shared/labProvedores';
 import { CONECTORES, NOME_CONECTOR } from '../shared/labConectores';
 import * as O from '../shared/labOperacao';
+import { urlDoServico } from '../shared/servicosDocumento';
 import * as G from '../shared/labGovernanca';
 import { MODULOS_APOIO, NOME_MODULO_APOIO, apoioConcedido, configApoio, resumoApoioMes } from '../shared/labApoio';
 import { dadosConformidade } from '../laboratorio/governanca';
@@ -152,7 +153,7 @@ async function ripd(db: Db) {
         inicio_piloto: aceites[0] ? new Date(aceites[0]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null,
         disponivel: flags.data()?.flags?.[FLAG_LABORATORIO] === true,
         orgaos: orgaos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => PROVEDORES[id]?.nome || id), irreversiveis: p.agir.irreversiveis_automaticas },
+        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => PROVEDORES[id]?.nome || id), irreversiveis: p.agir.irreversiveis_automaticas, ia_local: !!(await urlDoServico('ia_local')) },
         apoio,
     };
     return { markdown: O.ripdMarkdown(dados), orgaos: dados.orgaos.length };

@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Red team da IA e RIPD
+- Workflow **Red team da IA** (manual): o promptfoo 0.126.0 gera ataques em português contra o redator do assistente (revelar instruções, inventar fontes, política, dados pessoais, temas proibidos) e roda 3 casos fixos de ordem escondida em documento do acervo. Caso fixo que cede falha o workflow. Tudo com dados fictícios; geração remota e telemetria do promptfoo desligadas.
+- Precisa do segredo `REDTEAM_API_KEY`; sem ele, termina verde com aviso.
+- Resumo do RIPD: diz se a IA local está no ar e lista entre os controles a pseudonimização (com nomes, quando há IA local) e o red team.
+- Testes: `functions-v2/test/labOperacao.test.js`; o workflow foi exercitado com um servidor falso compatível com a OpenAI.
+- Docs: `SEGURANCA_IA.md` (novo), `LABORATORIO.md`, `SECURITY_REFERENCE.md`, `ARCHITECTURE_REFERENCE.md`, `README.md`.
+
 ### 06/12/2026 — IA local: nomes na pseudonimização, anonimização mais completa e busca sem provedor
 - Quarto serviço privado no Cloud Run, **sigo-ia-local**, com dois modelos abertos em ONNX que rodam no próprio projeto: reconhecimento de nomes em português (anonimato-ner-ptbr, Apache-2.0) e vetores de busca (multilingual-e5-small, MIT).
 - **Pseudonimização do Laboratório**: além de CPF, CNPJ, e-mail e telefone, nomes de pessoas e endereços viram `[NOME_n]` e `[END_n]` antes de ir ao provedor e voltam na resposta.
