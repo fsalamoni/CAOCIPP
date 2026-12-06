@@ -131,10 +131,6 @@ declare module "@/components/ui/sheet" {
     export const SheetDescription: React.ForwardRefExoticComponent<any>
 }
 
-declare module "@/components/ui/skeleton" {
-    export const Skeleton: React.FC<any>
-}
-
 declare module "@/components/ui/tabs" {
     export const Tabs: React.FC<any>
     export const TabsList: React.ForwardRefExoticComponent<any>
