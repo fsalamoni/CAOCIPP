@@ -257,6 +257,29 @@ function Inicio({ fase, n }) {
 /** De quanto em quanto tempo a lista se refaz sozinha enquanto a IA analisa (cada vez relê a subpasta no servidor). */
 const INTERVALO_MS = 20_000;
 
+/** 6.82: lista vazia com o motivo (filtro, subpasta sem arquivo, pasta ainda não lida) e as subpastas que têm arquivo, a um clique. */
+function Vazio({ proposta, pasta, outra, ocupado, escolher, abrirFiltros }) {
+    const v = proposta.vazio || { filtrados: 0, na_raiz: 0, subpastas: [] };
+    const onde = proposta.origem ? `na subpasta "${proposta.origem}"` : `na pasta "${pasta.nome}"`;
+    const total = v.na_raiz + v.subpastas.reduce((s, x) => s + x.n, 0);
+    return (
+        <div id="organizar-vazio" className="space-y-3 rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-700 dark:border-slate-600 dark:text-slate-200">
+            {v.filtrados > 0
+                ? <p>Há {v.filtrados} arquivo(s) {onde}, mas os filtros de extensão ou tamanho escondem todos. <button type="button" id="organizar-vazio-filtros" className="font-medium text-indigo-700 underline dark:text-indigo-300" onClick={abrirFiltros}>Abrir os filtros</button></p>
+                : total === 0
+                    ? <p>O acervo ainda não tem arquivo desta pasta. Ela precisa ser lida pelo computador antes (botão "Ler agora" na pasta); os arquivos aparecem aqui quando a leitura terminar.</p>
+                    : <p>Nenhum arquivo {onde} no acervo agora. Confira o nome ou escolha abaixo uma subpasta que tem arquivos. Se você acabou de aplicar uma organização, os arquivos saem daqui conforme o computador move: veja o passo 4.</p>}
+            {v.filtrados === 0 && total > 0 && (
+                <div className="flex flex-wrap gap-2" aria-label="Subpastas com arquivos">
+                    {proposta.origem && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => escolher('')}>A pasta toda ({total})</Button>}
+                    {v.subpastas.map((s) => <Button key={s.nome} size="sm" variant="outline" data-subpasta={s.nome} disabled={ocupado} onClick={() => escolher(s.nome)}>{s.nome} ({s.n})</Button>)}
+                </div>
+            )}
+            {outra && <p className="text-xs text-slate-500 dark:text-slate-400">Há uma análise da IA em andamento neste órgão, mas ela é de outros arquivos, não desta lista: acompanhe no botão "IA" do cabeçalho.</p>}
+        </div>
+    );
+}
+
 export default function OrganizarPasta({ organization, pasta, fechar }) {
     const qc = useQueryClient();
     const [origem, setOrigem] = useState('A organizar');
@@ -281,12 +304,17 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     const { agindo, agir } = useAcoesTarefa();
     // 6.65: a análise pedida aqui (ou uma já em curso neste órgão) aparece ao vivo dentro da janela.
     const analises = useTarefasIA().filter((t) => t.organization_id === organization.id && t.tipo === 'analise');
-    const tarefa = analises.find((t) => t.id === pedida) || analises.find((t) => t.a.faltam > 0 && !t.origem) || null; // 6.67: as automáticas (envio, pasta, fonte) ficam só na barra
+    // 6.82: a análise que esta janela não pediu só entra aqui se há arquivo desta lista na fila dela; senão a janela
+    // mostrava "analisando" sobre uma subpasta vazia (a análise era de outros arquivos e fica só na barra).
+    const naIA = useMemo(() => andamentoIA(proposta?.itens), [proposta]);
+    const daLista = naIA.na_fila + naIA.processando + naIA.em_lote > 0;
+    const tarefa = analises.find((t) => t.id === pedida) || (daLista && analises.find((t) => t.a.faltam > 0 && !t.origem)) || null; // 6.67: as automáticas (envio, pasta, fonte) ficam só na barra
+    const outra = !tarefa && analises.some((t) => t.a.faltam > 0);
 
-    const propor = async (silencioso = false) => {
+    const propor = async (silencioso = false, onde = origem) => {
         if (silencioso) setAtualizando(true); else { setOcupado(true); setFase('lendo'); }
         try {
-            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem, ...(regrasAtuais.current ? { regras: regrasAtuais.current } : {}) });
+            const r = await labPastas(organization.id, 'organizar_propor', { id: pasta.id, origem: onde, ...(regrasAtuais.current ? { regras: regrasAtuais.current } : {}) });
             setProposta(r);
             setAtualizadoEm(Date.now());
             if (silencioso) return;
@@ -326,7 +354,6 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
     }, [proposta, regras, manual]);
     const conta = (a) => linhas.filter((x) => x.acao === a).length;
     const analisar = useMemo(() => paraAnalisar(linhas, regras), [linhas, regras]);
-    const naIA = useMemo(() => andamentoIA(proposta?.itens), [proposta]);
     // 6.76: os sem análise que a regra reconheceu; com a opção marcada, saem da conta dos sem análise.
     const comRegra = useMemo(() => (proposta?.itens || []).filter((x) => x.situacao === 'sem_analise' && x.para_regra).length, [proposta]);
     const semAnalise = (proposta?.resumo?.sem_analise || 0) - (regras?.usar_regra ? comRegra : 0);
@@ -463,7 +490,7 @@ export default function OrganizarPasta({ organization, pasta, fechar }) {
                             {verRegras && <Regras regras={regras} setRegras={setRegras} fac={fac} />}
                             {passou && <Alert><AlertDescription>Um pedido leva até {MAX_PEDIDO} arquivos: vão os {MAX_PEDIDO} primeiros da lista; proponha de novo para o resto.</AlertDescription></Alert>}
                             {!proposta.itens.length
-                                ? <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhum arquivo nessa subpasta no acervo agora. Confira o nome e se a pasta já foi lida (Ler agora). Se você acabou de aplicar uma organização, os arquivos saem daqui conforme o computador move: veja o passo 4.</p>
+                                ? <Vazio proposta={proposta} pasta={pasta} outra={outra} ocupado={ocupado} escolher={(nome) => { setOrigem(nome); propor(false, nome); }} abrirFiltros={() => setVerRegras(true)} />
                                 : <Tabela linhas={linhas} destinos={destinos} setDestinos={setDestinos} manual={manual} setManual={setManual} descarte={proposta.descarte} mostrar={mostrar} setMostrar={setMostrar} />}
                         </section>
                     </>

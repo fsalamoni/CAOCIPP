@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Organizar: lista vazia com o motivo e tarefa que fecha quando o documento é excluído
+- A lista vazia do Organizar diz por que está vazia (filtro, pasta não lida ou subpasta sem arquivo) e mostra as subpastas com arquivos, a um clique; a subpasta vale sem diferenciar maiúsculas.
+- A janela não mostra mais como "analisando" uma análise que é de outros arquivos.
+- Documento excluído enquanto espera a IA sai da fila e fecha a tarefa.
+- Docs: `LABORATORIO.md` 6.82.
+
 ### 05/12/2026 — Acompanhamento ao vivo: avaliação com a tela fechada e mais ações na barra
 - A avaliação e a otimização do assistente continuam sozinhas quando a tela é fechada (rotina `laboratorioFilaAvaliacao`, a cada 5 minutos, em nome de quem iniciou e só enquanto a pessoa configura o Laboratório).
 - A otimização das instruções, as instruções sugeridas ou geradas pela IA, a página da wiki, as regras propostas pela IA, o guia de estilo e as lições aparecem na barra de tarefas da IA.

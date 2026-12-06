@@ -551,6 +551,12 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
     // pasta toda, então o arquivo novo que repete um já organizado fora da origem é o duplicado, não o antigo.
     const primeiro = new Map();
     const chaves = new Map();
+    // 6.82: a subpasta vale sem diferenciar maiúsculas (como no Windows) e, se não achar nada, a resposta diz o que há
+    // na pasta (subpastas com arquivos), para a tela explicar em vez de só dizer "nenhum arquivo".
+    const prefixo = origem ? `${origem.toLowerCase()}/` : '';
+    const subpastas = new Map();
+    let naRaiz = 0;
+    let filtrados = 0;
     let cursor = null;
     let lidos = 0;
     for (let vistos = 0; vistos < labPastas_1.ORGANIZAR.max_itens * 10;) {
@@ -566,14 +572,22 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
                 continue;
             const nome = de.split('/').at(-1).toLowerCase();
             const chave = d.caracteres > 0 ? `t:${d.caracteres}:${(0, crypto_1.createHash)('sha1').update(String(d.inicio || '')).digest('hex')}` : `n:${nome}:${Number((_b = d.arquivo) === null || _b === void 0 ? void 0 : _b.tamanho) || 0}`;
-            const fora = !!origem && !de.startsWith(`${origem}/`);
+            const fora = !!prefixo && !de.toLowerCase().startsWith(prefixo);
+            if (de.includes('/'))
+                subpastas.set(de.split('/')[0], (subpastas.get(de.split('/')[0]) || 0) + 1);
+            else
+                naRaiz++;
             const ja = primeiro.get(chave);
             if (!ja || (fora && !ja.fora) || (fora === ja.fora && de.localeCompare(ja.rel) < 0))
                 primeiro.set(chave, { rel: de, fora });
             if (fora)
                 continue;
             extsOrigem.set((0, labPastas_1.extensao)(de) || '(sem)', (extsOrigem.get((0, labPastas_1.extensao)(de) || '(sem)') || 0) + 1);
-            if (lidos >= labPastas_1.ORGANIZAR.max_itens || !passa(de, Number((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.tamanho) || 0))
+            if (!passa(de, Number((_c = d.arquivo) === null || _c === void 0 ? void 0 : _c.tamanho) || 0)) {
+                filtrados++;
+                continue;
+            }
+            if (lidos >= labPastas_1.ORGANIZAR.max_itens)
                 continue;
             lidos++;
             chaves.set(x.id, chave);
@@ -604,11 +618,12 @@ async function proporOrganizacao(db, regraId, origemBruta, r = {}, regrasTela) {
     (0, labPastas_1.semRepetir)(prontos.map((x) => x.para || x.para_regra)).forEach((p, i) => { prontos[i][prontos[i].para ? 'para' : 'para_regra'] = p; });
     itens.sort((a, b) => a.de.localeCompare(b.de, 'pt-BR'));
     const conta = (s) => itens.filter((x) => x.situacao === s).length;
-    return {
-        origem, itens, limitado: lidos >= labPastas_1.ORGANIZAR.max_itens, descarte: labPastas_1.DESCARTE, regras,
-        extensoes_origem: [...extsOrigem].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([valor, n]) => ({ valor, n })),
-        resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') },
-    };
+    return Object.assign({ origem, itens, limitado: lidos >= labPastas_1.ORGANIZAR.max_itens, descarte: labPastas_1.DESCARTE, regras, extensoes_origem: [...extsOrigem].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([valor, n]) => ({ valor, n })), resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') } }, (itens.length ? {} : {
+        vazio: {
+            filtrados, na_raiz: naRaiz,
+            subpastas: [...subpastas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, 12).map(([nome, n]) => ({ nome, n })),
+        },
+    }));
 }
 /** Agenda os movimentos revisados para o computador da pasta. */
 async function aplicarOrganizacao(db, regraId, r, itensBrutos, quem, desfaz) {

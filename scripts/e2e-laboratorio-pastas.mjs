@@ -481,6 +481,15 @@ p2 = await pa('organizar_propor', { id: R, origem: 'A organizar', regras: { filt
 assert.equal(p2.itens.length, 0, 'extensão filtrada já na leitura');
 assert.deepEqual(p2.regras.filtros.extensoes, ['.md'], 'as regras da tela valem nesta proposta');
 assert.ok(p2.extensoes_origem.some((x) => x.valor === '.txt' && x.n >= 3));
+// 6.82: lista vazia vem com o motivo; a subpasta vale sem diferenciar maiúsculas; subpasta errada mostra onde há arquivo.
+assert.ok(p2.vazio.filtrados >= 3, 'o filtro escondeu tudo: a resposta diz quantos');
+const exata = await pa('organizar_propor', { id: R, origem: 'A organizar' });
+assert.equal(exata.vazio, undefined, 'com arquivos não há motivo de vazio');
+assert.equal((await pa('organizar_propor', { id: R, origem: 'a ORGANIZAR' })).itens.length, exata.itens.length, 'maiúsculas não importam');
+const errada = await pa('organizar_propor', { id: R, origem: 'Não existe' });
+assert.equal(errada.itens.length, 0);
+assert.equal(errada.vazio.filtrados, 0);
+assert.ok(errada.vazio.subpastas.some((x) => x.nome === 'A organizar' && x.n >= 3), 'mostra as subpastas com arquivos');
 const idsIA = (await pa('organizar_propor', { id: R, origem: 'A organizar' })).itens.map((x) => x.doc_id);
 await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
 const estIA = await ac('estimar', { escopo: 'ids', ids: [...idsIA, 'pasta_de_outro_orgao'] });
@@ -575,6 +584,18 @@ assert.equal((await db.doc(`labDocs/${idsIA[0]}`).get()).data().ia.situacao, 'ca
 assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().cancelados, 1);
 await ac('tarefa_ocultar', { id: outraTarefa });
 assert.equal((await db.doc(`labTarefas/${outraTarefa}`).get()).data().oculta, true);
+// 6.82: documento excluído enquanto esperava sai da fila e fecha a tarefa como cancelado.
+await db.doc(`labDocs/${idsIA[0]}`).update({ 'ia.situacao': 'erro' });
+const tExc = (await ac('enfileirar', { escopo: 'ids', ids: idsIA.slice(0, 1) })).tarefa;
+await db.doc(`labDocs/${idsIA[0]}`).update({ excluido: true });
+await ac('processar_fila');
+const dExc = (await db.doc(`labDocs/${idsIA[0]}`).get()).data();
+assert.equal(dExc.ia.situacao, 'cancelado');
+assert.match(dExc.ia.motivo, /excluído antes da análise/);
+const tExcD = (await db.doc(`labTarefas/${tExc}`).get()).data();
+assert.deepEqual([tExcD.total, tExcD.cancelados, tExcD.feitos], [1, 1, 0], 'a tarefa fecha');
+await db.doc(`labDocs/${idsIA[0]}`).update({ excluido: false });
+await ac('tarefa_ocultar', { id: tExc });
 await pa('organizar_regras', { id: R, regras: {} });
 // 6.65: o detalhe da tarefa (arquivo por arquivo) é só de quem pediu.
 {
@@ -596,6 +617,16 @@ await pa('organizar_regras', { id: R, regras: {} });
         await page.getByText('Organizações pedidas').waitFor();
         // 6.65: quatro passos; o primeiro em destaque até ler a subpasta.
         assert.match(await page.locator('#organizar-passos [aria-current="step"]').innerText(), /Escolher a pasta/);
+        // 6.82: subpasta errada explica o motivo e oferece as que têm arquivo, a um clique.
+        await page.locator('#organizar-origem').fill('Não existe');
+        await page.locator('#organizar-propor').click();
+        await page.locator('#organizar-vazio').waitFor();
+        assert.match(await page.locator('#organizar-vazio').innerText(), /Nenhum arquivo na subpasta "Não existe"[\s\S]*A organizar \(\d+\)/);
+        assert.equal(await page.locator('#organizar-tarefa').count(), 0, 'análise de outros arquivos não aparece sobre a lista vazia');
+        await tirar(page, 'organizar-vazio');
+        await page.locator('[data-subpasta="A organizar"]').click();
+        await page.locator('#organizar-resumo').waitFor();
+        assert.equal(await page.locator('#organizar-origem').inputValue(), 'A organizar');
         await page.locator('#organizar-propor').click();
         await page.locator('#organizar-resumo').waitFor();
         assert.match(await page.locator('#organizar-resumo').innerText(), /^2 organizar · 0 descartar · 1 manter · 0 aguardando/);

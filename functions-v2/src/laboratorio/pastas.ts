@@ -508,6 +508,11 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
     // pasta toda, então o arquivo novo que repete um já organizado fora da origem é o duplicado, não o antigo.
     const primeiro = new Map<string, { rel: string; fora: boolean }>();
     const chaves = new Map<string, string>();
+    // 6.82: a subpasta vale sem diferenciar maiúsculas (como no Windows) e, se não achar nada, a resposta diz o que há
+    // na pasta (subpastas com arquivos), para a tela explicar em vez de só dizer "nenhum arquivo".
+    const prefixo = origem ? `${origem.toLowerCase()}/` : '';
+    const subpastas = new Map<string, number>();
+    let naRaiz = 0; let filtrados = 0;
     let cursor: string | null = null; let lidos = 0;
     for (let vistos = 0; vistos < ORGANIZAR.max_itens * 10;) {
         let q = db.collection(COL_DOCS).where('pasta.regra_id', '==', regraId).orderBy(FieldPath.documentId()).limit(500);
@@ -520,12 +525,14 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
             if (d.excluido || !de || emDescarte(de)) continue;
             const nome = de.split('/').at(-1)!.toLowerCase();
             const chave = d.caracteres > 0 ? `t:${d.caracteres}:${createHash('sha1').update(String(d.inicio || '')).digest('hex')}` : `n:${nome}:${Number(d.arquivo?.tamanho) || 0}`;
-            const fora = !!origem && !de.startsWith(`${origem}/`);
+            const fora = !!prefixo && !de.toLowerCase().startsWith(prefixo);
+            if (de.includes('/')) subpastas.set(de.split('/')[0], (subpastas.get(de.split('/')[0]) || 0) + 1); else naRaiz++;
             const ja = primeiro.get(chave);
             if (!ja || (fora && !ja.fora) || (fora === ja.fora && de.localeCompare(ja.rel) < 0)) primeiro.set(chave, { rel: de, fora });
             if (fora) continue;
             extsOrigem.set(extensao(de) || '(sem)', (extsOrigem.get(extensao(de) || '(sem)') || 0) + 1);
-            if (lidos >= ORGANIZAR.max_itens || !passa(de, Number(d.arquivo?.tamanho) || 0)) continue;
+            if (!passa(de, Number(d.arquivo?.tamanho) || 0)) { filtrados++; continue; }
+            if (lidos >= ORGANIZAR.max_itens) continue;
             lidos++;
             chaves.set(x.id, chave);
             // 6.76: sem análise da IA, o que a regra achou (classificação por regra, tipo, número e data do cabeçalho) vira
@@ -558,6 +565,13 @@ export async function proporOrganizacao(db: Db, regraId: string, origemBruta: un
         origem, itens, limitado: lidos >= ORGANIZAR.max_itens, descarte: DESCARTE, regras,
         extensoes_origem: [...extsOrigem].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([valor, n]) => ({ valor, n })),
         resumo: { pronto: conta('pronto'), sem_analise: conta('sem_analise'), igual: conta('igual'), movendo: conta('movendo') },
+        // Só quando a lista veio vazia: por que (filtro escondeu tudo, ou a subpasta não tem arquivo) e onde há arquivo.
+        ...(itens.length ? {} : {
+            vazio: {
+                filtrados, na_raiz: naRaiz,
+                subpastas: [...subpastas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, 12).map(([nome, n]) => ({ nome, n })),
+            },
+        }),
     };
 }
 
