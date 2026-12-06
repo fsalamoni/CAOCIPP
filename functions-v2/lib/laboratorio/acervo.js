@@ -15,6 +15,7 @@ const laboratorio_1 = require("../shared/laboratorio");
 const labAcervo_1 = require("../shared/labAcervo");
 const arquivos_1 = require("../secretaria/arquivos");
 const motor_1 = require("./motor");
+const tarefasAcao_1 = require("./tarefasAcao");
 const ia_1 = require("./ia");
 const vetores_1 = require("./vetores");
 const fontes_1 = require("./fontes");
@@ -484,7 +485,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                         throw new labAcervo_1.InvalidoAcervo(`"${x.d.titulo}" não tem texto lido: tire-o das fontes.`);
                     textos.push({ n: k + 1, titulo: fontes[k].titulo, texto });
                 }
-                const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid, nome: eu.nome, finalidade: 'acervo_wiki' }, ia.analise), { sistema: labWiki_1.SISTEMA_WIKI, max_tokens: 2500, sensivel: restrita, mensagens: [{ role: 'user', content: (0, labWiki_1.pedidoWiki)(tema, textos) }] }));
+                const r = await (0, tarefasAcao_1.comTarefa)(db, 'wiki', { organization_id: orgId, uid, por: eu.nome, nome: `Página da wiki: ${tema}`, abre: { tipo: 'acervo' } }, () => (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid, nome: eu.nome, finalidade: 'acervo_wiki' }, ia.analise), { sistema: labWiki_1.SISTEMA_WIKI, max_tokens: 2500, sensivel: restrita, mensagens: [{ role: 'user', content: (0, labWiki_1.pedidoWiki)(tema, textos) }] })));
                 const texto = (0, labWiki_1.rascunhoLimpo)(r.texto);
                 await auditar('LABORATORIO_WIKI_COMPILADA', { tema, fontes: ids, custo_brl: r.custo_brl, modelo: ia.analise.modelo });
                 return {
@@ -895,7 +896,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const amostra = [...comGabarito.slice(0, Math.max(metade, labRegras_1.AMOSTRA_REGRAS - sem.length)), ...sem.slice(0, Math.max(metade, labRegras_1.AMOSTRA_REGRAS - comGabarito.length))].slice(0, labRegras_1.AMOSTRA_REGRAS);
             if (amostra.length < 3)
                 throw new labAcervo_1.InvalidoAcervo('O acervo precisa de ao menos 3 documentos com texto (fora os restritos e os marcados para não ir à IA) para a IA propor regras.');
-            const r = await (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid, nome: eu.nome, finalidade: 'acervo_regras' }, ia.analise), { json: true, sistema: labRegras_1.SISTEMA_REGRAS, max_tokens: 3000, mensagens: [{ role: 'user', content: (0, labRegras_1.pedidoRegras)({ taxonomia, existentes: regras, amostra: amostra.map((d) => { var _a, _b, _c; return ({ nome: `${d.titulo || ''} (${((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.nome) || ''})`, pasta: String(((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.rel) || '').split('/').slice(0, -1).join('/'), inicio: String(d.inicio || ''), classificacao: ((_c = d.classificacao) === null || _c === void 0 ? void 0 : _c.por_regra) ? null : d.classificacao }); }) }) }] }));
+            const r = await (0, tarefasAcao_1.comTarefa)(db, 'regras', { organization_id: orgId, uid, por: eu.nome, nome: 'Regras de classificação propostas pela IA', etapa: `A IA está lendo ${amostra.length} documento(s) de amostra`, abre: { tipo: 'config', aba: 'acervo_ia' } }, () => (0, motor_1.executarIA)(db, Object.assign(Object.assign({ orgId, uid, nome: eu.nome, finalidade: 'acervo_regras' }, ia.analise), { json: true, sistema: labRegras_1.SISTEMA_REGRAS, max_tokens: 3000, mensagens: [{ role: 'user', content: (0, labRegras_1.pedidoRegras)({ taxonomia, existentes: regras, amostra: amostra.map((d) => { var _a, _b, _c; return ({ nome: `${d.titulo || ''} (${((_a = d.arquivo) === null || _a === void 0 ? void 0 : _a.nome) || ''})`, pasta: String(((_b = d.pasta) === null || _b === void 0 ? void 0 : _b.rel) || '').split('/').slice(0, -1).join('/'), inicio: String(d.inicio || ''), classificacao: ((_c = d.classificacao) === null || _c === void 0 ? void 0 : _c.por_regra) ? null : d.classificacao }); }) }) }] })));
             return { propostas: (0, labRegras_1.lerRegras)(r.texto, taxonomia, regras), amostra: amostra.length, custo_brl: r.custo_brl, modelo: ia.analise.modelo };
         }
         // O script: aplica as regras a todos os documentos sem classificação da IA nem de pessoa. `simular` só conta.

@@ -706,6 +706,10 @@ experiência em vez de falhar visivelmente.
   (`atualizar_catalogo` e a rotina `laboratorioCatalogoDiario`, LABORATORIO.md 6.73)
   segue a mesma guarda, usa a chave já cifrada do dono e só busca a lista de modelos no
   endereço cadastrado do provedor; nenhum conteúdo do órgão sai nessa chamada.
+  A rotina `laboratorioFilaAvaliacao` (LABORATORIO.md 6.81) segue rodadas de avaliação com a tela
+  fechada em nome de quem as iniciou: a cada retomada confere vínculo ativo, `configure_laboratorio`
+  e bloqueio do órgão, e para a rodada se algum faltar. As tarefas novas da barra (`otim_`, `ia_`)
+  seguem a regra de `labTarefas`: só Functions gravam e só a dona lê.
 - Chaves de IA cifradas com AES-256-GCM; chave-mestra no secret `LAB_CHAVE_MESTRA` ou,
   sem ele, em `labCofre/mestra` (protege contra vazamento isolado de `labChaves`, não
   contra quem lê o banco inteiro; o secret protege). Nunca voltam ao navegador (só os

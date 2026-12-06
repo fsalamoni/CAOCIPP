@@ -54,6 +54,12 @@ test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do pad
     assert.equal(destinoDaTarefa(t({ tipo: 'avaliacao' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=laboratorio&aba=avaliacao');
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes' }), '/Organization'), '/Organization?id=org1&tab=processes');
     assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'a&b=1' }), '/Organization'), null);
+    // 6.81: o atalho do apoio abre o registro; as ações de uma chamada abrem a aba da configuração ou o acervo.
+    assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'abc123' }), '/Organization'), '/Organization?id=org1&tab=processes&abrir=abc123');
+    assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'a&b' }), '/Organization'), '/Organization?id=org1&tab=processes');
+    assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'acervo_ia' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=laboratorio&aba=acervo_ia');
+    assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'x&y' }), '/Organization'), null);
+    assert.equal(destinoDaTarefa(t({ tipo: 'acervo' }), '/Organization'), '/Organization?id=org1&tab=laboratorio&lab=acervo');
     assert.equal(destinoDaTarefa(t(undefined), '/Organization'), '/Organization?id=org1&tab=laboratorio&lab=acervo', '6.70: análise do acervo abre o acervo');
     assert.equal(destinoDaTarefa({ organization_id: 'org1', tipo: 'assistente' }, '/Organization'), null);
     assert.deepEqual([ehAnalise({}), ehAnalise({ tipo: 'analise' }), ehAnalise({ tipo: 'apoio' })], [true, true, false]);

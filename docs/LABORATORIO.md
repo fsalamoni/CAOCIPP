@@ -149,6 +149,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 | `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46); `drive_iniciar`, `drive_concluir`, `drive_desconectar`, `drive_pasta` (Google Drive do órgão, seção 6.49) |
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
 | `laboratorioIA` | `obter`, `salvar_chave`, `remover_chave`, `testar`, `buscar_modelos`, `salvar_catalogo`, `atualizar_catalogo` (6.73), `salvar_orcamento`, `uso` (exige `configure_laboratorio`) |
+| `laboratorioFilaAvaliacao` | rotina de 5 em 5 minutos: segue a avaliação e a otimização do assistente quando a tela foi fechada, em nome de quem iniciou (seção 6.81) |
 | `laboratorioCatalogoDiario` | rotina diária (4h15): confere o catálogo de modelos com cada provedor, atualiza preço e contexto, trata o que saiu e avisa (seção 6.73) |
 | `laboratorioAcervo` | `estado`, `enviar`, `listar`, `abrir`, `texto`, `baixar`, `editar`, `excluir`, `lixeira`, `restaurar`, `excluir_de_vez`, `colecao_salvar`, `colecao_excluir`, `config_salvar`, `estimar`, `enfileirar`, `processar_fila`, `revisar`, `ia_salvar`, `buscar`, `vetores_estimar`, `vetores_salvar` (seção 6), `campos_regra` (6.75), `regras_salvar`, `regras_sugerir`, `regras_aplicar` (6.76) |
 | `laboratorioFontes` | `estado`, `previa`, `salvar`, `excluir`, `sincronizar` (exige `configure_laboratorio`; seção 6.9) |
@@ -2368,9 +2369,8 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   atalhos. Resposta do assistente concluída sai da barra em 10 minutos; as demais, após 2 dias sem movimento.
 - **Custo:** uma escrita por mudança de etapa (assistente: 2 + passos do plano por pergunta; apoio: cerca de 12 por
   análise; avaliação: 1 por caso). Nenhuma leitura a mais no servidor.
-- **Limites:** a rodada de avaliação só anda com a tela da avaliação aberta (é a tela que chama caso a caso); a barra
-  mostra onde parou e avisa. O atalho do apoio abre o módulo, não o registro. As rodadas internas da otimização de
-  instruções e as execuções de automações e scripts não abrem tarefa.
+- **Limites da época, fechados na 6.81:** a rodada de avaliação só andava com a tela aberta, o atalho do apoio abria
+  o módulo e a otimização de instruções não abria tarefa.
 - **Teste:** `e2e-laboratorio-assistente.mjs` (tarefa do turno e da rodada), `e2e-apoio.mjs` (tarefa da análise e do
   cancelamento), `e2e-laboratorio-pastas.mjs` (cartões na barra, atalhos, sem cancelar nem ampliar),
   `src/lib/tarefasIA.test.js`. O `e2e-apoio.mjs` já falhava antes desta mudança num ponto posterior e sem relação
@@ -2852,6 +2852,49 @@ primeira pergunta repetida depois da atualização chama o redator de novo.
 
 Testes: `functions-v2/test/labAvaliacao.test.js` (caminhos, antes e depois, começo fixo); passo 9d e tela de
 `scripts/e2e-laboratorio-assistente.mjs`.
+
+### 6.81 Acompanhamento ao vivo: o que faltava (tela fechada, otimização, ações de uma chamada, atalho do registro)
+
+Fecha os limites que a 6.68 deixou registrados.
+
+**Avaliação e otimização com a tela fechada.** Antes a rodada só andava enquanto a tela da avaliação chamava caso a
+caso. Agora a rotina `laboratorioFilaAvaliacao` (a cada 5 minutos, `retomarAvaliacoes` em `laboratorio/assistente.ts`)
+pega a rodada ou a otimização em andamento que ninguém tocou há 8 minutos e segue com as mesmas ações da tela
+(`aval_rodar`, `aval_otimizar_passo`):
+
+- `pulso` na rodada marca o último movimento (criação, reserva e fim de cada caso, cada passo da otimização). Com a
+  tela aberta o pulso fica novo e a rotina não entra; outra execução da rotina também respeita.
+- Roda em nome de quem iniciou (uso e orçamento ficam com a pessoa, como na tela). Antes de seguir, confere o vínculo
+  ativo, a atribuição `configure_laboratorio` e o bloqueio do órgão; sem isso a rodada é parada, sem rodar caso algum.
+- Caso que ficou "rodando" numa execução interrompida e geração do otimizador reservada e largada voltam para a vez.
+- Cada execução trabalha até cerca de 21 minutos e só começa um caso se ainda couberem os 7 minutos que ele pode
+  levar. Com a tela fechada a retomada leva de 8 a 15 minutos; com a tela aberta nada muda.
+- Custo: duas consultas por execução quando não há rodada em andamento (quase sempre vazias).
+
+**Otimização das instruções na barra.** A otimização em ciclos tem a tarefa `otim_{rodada}` (tipo `otimizacao`, um
+passo por ciclo, "Agora: Ciclo 2 de 3: testando, faltam 4 caso(s)"). As rodadas de teste de cada ciclo nascem com
+`de_otimizacao` e não abrem tarefa própria.
+
+**Ações de uma chamada na barra** (`comTarefa` em `laboratorio/tarefasAcao.ts`, tipo `ia`): instruções novas
+sugeridas pela avaliação, instruções geradas para agente ou skill, página da wiki, regras de classificação propostas
+pela IA, guia de estilo e lições da análise preliminar. Uma tarefa por pessoa e por tipo de ação (a nova substitui a
+anterior); a concluída sai da barra em 10 minutos, como a resposta do assistente. O erro do provedor aparece no
+cartão.
+
+**Ação automática com nome.** O turno de uma ação automática aparece na barra de quem responde por ela como "Ação
+automática: nome" (ou "Simulação da ação automática: nome"), não mais como pergunta do assistente.
+
+**Atalho do registro.** A tarefa da análise preliminar grava o id do registro em `abre`; o atalho vira "Abrir o
+registro" e abre a ficha (`&abrir=`, `useAbrirDaUrl`). As ações de uma chamada abrem a aba da configuração
+(`abre: { tipo: 'config', aba }`) ou o acervo.
+
+**O que continua sem tarefa, de propósito:** os scripts sem IA (campos por regra, regras de classificação aplicadas,
+relatório agendado) terminam na hora ou em partes com a contagem na própria tela; o teste de chave e a reordenação
+da busca são instantâneos.
+
+Testes: `src/lib/tarefasIA.test.js` (destinos), `e2e-laboratorio-assistente.mjs` (9e e 9f: tarefas, rotina com a tela
+fechada, caso preso, geração largada, pessoa sem acesso), `e2e-laboratorio-pastas.mjs` (cartões na barra),
+`e2e-apoio.mjs` (id do registro).
 
 ## 7. Piloto
 

@@ -31,6 +31,7 @@ const M = require("../shared/labApoioMotor");
 const AG = require("../shared/labApoioAgentes");
 const SG = require("../shared/labSeguranca");
 const motor_1 = require("./motor");
+const tarefasAcao_1 = require("./tarefasAcao");
 const ia_1 = require("./ia");
 const acoes_1 = require("./acoes");
 const acervoDados_1 = require("./acervoDados");
@@ -575,11 +576,11 @@ async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
     let ultimo = null;
     for (const m of lista) {
         try {
-            const r = await (0, motor_1.executarIA)(db, {
+            const r = await (0, tarefasAcao_1.comTarefa)(db, 'guia', { organization_id: orgId, uid, por: nome, nome: 'Guia de estilo da análise preliminar', abre: { tipo: 'config', aba: 'analise' } }, () => (0, motor_1.executarIA)(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:guia', provedor: m.provedor, modelo: m.modelo,
                 sistema: AG.comAjustes(M.SISTEMA_GUIA, c.motor, 'estilista'), mensagens: [{ role: 'user', content: conteudo }], max_tokens: AG.agenteApoio('estilista').max_tokens, json: false,
                 temperatura: AG.temperaturaDe(c.motor, 'estilista'),
-            });
+            }));
             await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl) }, { merge: true });
             await db.collection('auditLogs').add({
                 organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_GUIA',
@@ -625,11 +626,11 @@ async function proporLicoes(db, orgId, uid, nome, c, daTela) {
     let ultimo = null;
     for (const m of lista) {
         try {
-            const r = await (0, motor_1.executarIA)(db, {
+            const r = await (0, tarefasAcao_1.comTarefa)(db, 'licoes', { organization_id: orgId, uid, por: nome, nome: 'Lições da análise preliminar', abre: { tipo: 'config', aba: 'analise' } }, () => (0, motor_1.executarIA)(db, {
                 orgId, uid, nome, finalidade: 'analise_preliminar:licoes', provedor: m.provedor, modelo: m.modelo,
                 sistema: AG.comAjustes(AG.SISTEMA_APRENDIZ, c.motor, 'aprendiz'), mensagens: [{ role: 'user', content: pseud ? SG.pseudonimizar(pedido, pseud) : pedido }],
                 max_tokens: ag.max_tokens, json: ag.json, temperatura: AG.temperaturaDe(c.motor, 'aprendiz'),
-            });
+            }));
             await refMes.set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl) }, { merge: true });
             const operacoes = AG.lerOperacoes(pseud ? SG.restaurar(r.texto, pseud) : r.texto, licoes);
             await db.collection('auditLogs').add({

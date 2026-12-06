@@ -14,6 +14,7 @@ import {
 } from '../shared/labAcervo';
 import { entregar, gravarOriginal, lerArquivoEnviado, lerOriginal } from '../secretaria/arquivos';
 import { Recusa, bloqueioDoOrgao, dolar, executarIA, modelosDoOrgao, modelosParaEscolha } from './motor';
+import { comTarefa } from './tarefasAcao';
 import { ErroIA } from './ia';
 import { apagarTrechosDoDoc, buscarSentido, lerVetores } from './vetores';
 import { fontesVisiveis } from './fontes';
@@ -453,10 +454,10 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                     if (!texto) throw new InvalidoAcervo(`"${x.d.titulo}" não tem texto lido: tire-o das fontes.`);
                     textos.push({ n: k + 1, titulo: fontes[k].titulo, texto });
                 }
-                const r = await executarIA(db, {
-                    orgId, uid, nome: eu.nome, finalidade: 'acervo_wiki', ...ia.analise, sistema: SISTEMA_WIKI, max_tokens: 2500, sensivel: restrita,
+                const r = await comTarefa(db, 'wiki', { organization_id: orgId, uid, por: eu.nome, nome: `Página da wiki: ${tema}`, abre: { tipo: 'acervo' } }, () => executarIA(db, {
+                    orgId, uid, nome: eu.nome, finalidade: 'acervo_wiki', ...ia.analise!, sistema: SISTEMA_WIKI, max_tokens: 2500, sensivel: restrita,
                     mensagens: [{ role: 'user', content: pedidoWiki(tema, textos) }],
-                });
+                }));
                 const texto = rascunhoLimpo(r.texto);
                 await auditar('LABORATORIO_WIKI_COMPILADA', { tema, fontes: ids, custo_brl: r.custo_brl, modelo: ia.analise.modelo });
                 return {
@@ -842,10 +843,10 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             const metade = Math.floor(AMOSTRA_REGRAS / 2);
             const amostra = [...comGabarito.slice(0, Math.max(metade, AMOSTRA_REGRAS - sem.length)), ...sem.slice(0, Math.max(metade, AMOSTRA_REGRAS - comGabarito.length))].slice(0, AMOSTRA_REGRAS);
             if (amostra.length < 3) throw new InvalidoAcervo('O acervo precisa de ao menos 3 documentos com texto (fora os restritos e os marcados para não ir à IA) para a IA propor regras.');
-            const r = await executarIA(db, {
-                orgId, uid, nome: eu.nome, finalidade: 'acervo_regras', ...ia.analise, json: true, sistema: SISTEMA_REGRAS, max_tokens: 3000,
+            const r = await comTarefa(db, 'regras', { organization_id: orgId, uid, por: eu.nome, nome: 'Regras de classificação propostas pela IA', etapa: `A IA está lendo ${amostra.length} documento(s) de amostra`, abre: { tipo: 'config', aba: 'acervo_ia' } }, () => executarIA(db, {
+                orgId, uid, nome: eu.nome, finalidade: 'acervo_regras', ...ia.analise!, json: true, sistema: SISTEMA_REGRAS, max_tokens: 3000,
                 mensagens: [{ role: 'user', content: pedidoRegras({ taxonomia, existentes: regras, amostra: amostra.map((d) => ({ nome: `${d.titulo || ''} (${d.arquivo?.nome || ''})`, pasta: String(d.pasta?.rel || '').split('/').slice(0, -1).join('/'), inicio: String(d.inicio || ''), classificacao: d.classificacao?.por_regra ? null : d.classificacao })) }) }],
-            });
+            }));
             return { propostas: lerRegras(r.texto, taxonomia, regras), amostra: amostra.length, custo_brl: r.custo_brl, modelo: ia.analise.modelo };
         }
 

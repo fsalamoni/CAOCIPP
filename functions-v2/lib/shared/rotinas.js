@@ -21,6 +21,7 @@ exports.ROTINAS = {
     verificarUsoDiario: { nome: 'Sensor de uso e custo (banco e funções, últimas 24 h)', agenda: 'A cada hora', horas: 1 },
     laboratorioFilaAcervo: { nome: 'Laboratório: fila da IA do acervo, fontes internas e turnos do assistente', agenda: 'A cada 5 minutos', horas: 1 },
     laboratorioFilaApoio: { nome: 'Laboratório: fila da análise preliminar (função reservada)', agenda: 'A cada 5 minutos', horas: 1 },
+    laboratorioFilaAvaliacao: { nome: 'Laboratório: avaliação e otimização do assistente com a tela fechada', agenda: 'A cada 5 minutos', horas: 1 },
     laboratorioCatalogoDiario: { nome: 'Laboratório: conferência de preços e modelos com os provedores', agenda: 'Todo dia, 4h15', horas: 24 },
     laboratorioRetencao: { nome: 'Laboratório: retenção de conversas, lixeira, anexos e registro de uso', agenda: 'Todo dia, 3h30', horas: 24 },
     laboratorioRelatorioMensal: { nome: 'Laboratório: relatório mensal de governança (órgãos que ligaram)', agenda: 'Todo dia 1º, 4h', horas: 24 * 32 },

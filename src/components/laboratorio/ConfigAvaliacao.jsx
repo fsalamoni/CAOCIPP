@@ -335,6 +335,7 @@ export function ConfigAvaliacao({ organization }) {
                     </Button>
                     {emCurso && ocupado !== 'rodar' && <Button type="button" variant="outline" onClick={() => rodar(emCurso.id)}>Continuar a rodada em andamento</Button>}
                     {emCurso && <Button type="button" variant="outline" onClick={() => pararRodada(emCurso.id)}>Parar</Button>}
+                    {(emCurso || otimEmCurso) && <p id="aval-tela-fechada" className={`w-full ${AJUDA}`}>Pode fechar esta tela: a rodada e a otimização continuam sozinhas no servidor, mais devagar (retomam em até 15 minutos), e o andamento fica na barra de tarefas da IA.</p>}
                 </div>
                 {ocupado === 'rodar' && aberta && <p role="status" className="text-sm text-slate-700 dark:text-slate-200">Caso {Math.min(aberta.resumo.feitos + 1, aberta.resumo.total)} de {aberta.resumo.total}… (pode levar alguns minutos)</p>}
             </section>

@@ -9,9 +9,9 @@ import { FieldValue } from 'firebase-admin/firestore';
  */
 export interface TarefaAcao {
     organization_id: string; uid: string; por: string;
-    tipo: 'assistente' | 'apoio' | 'avaliacao';
+    tipo: 'assistente' | 'apoio' | 'avaliacao' | 'otimizacao' | 'ia';
     nome: string; total: number; feitos: number; etapa?: string;
-    abre?: { tipo: 'conversa'; id: string } | { tipo: 'avaliacao' } | { tipo: 'registro'; modulo: string };
+    abre?: { tipo: 'conversa'; id: string } | { tipo: 'avaliacao' } | { tipo: 'registro'; modulo: string; id?: string } | { tipo: 'config'; aba: string } | { tipo: 'acervo' };
     /** Fim da ação: 'ok' fecha tudo como feito; 'erro' e 'parada' fecham o que faltava como erro ou cancelado. */
     fim?: 'ok' | 'erro' | 'parada'; motivo?: string;
     /** Primeira gravação: põe a tarefa na barra (data do pedido e `oculta: false`). */
@@ -35,4 +35,24 @@ export async function tarefaDaAcao(db: admin.firestore.Firestore, id: string, t:
     try {
         await ref.set(t.nova ? { ...dados, oculta: false, criado_em: agora } : dados, { merge: true });
     } catch (e) { console.error('laboratorio: tarefa da ação', id, e); }
+}
+
+/**
+ * 6.81: ação de IA de uma chamada só (gerar instruções, compilar página da wiki, propor regras, guia de estilo, lições,
+ * sugestão do otimizador). Abre a tarefa na barra, roda e fecha como feita ou com o erro. Uma tarefa por pessoa e por
+ * tipo de ação (`chave`): a nova substitui a anterior, para a barra não encher.
+ */
+export async function comTarefa<T>(db: admin.firestore.Firestore, chave: string, t: Pick<TarefaAcao, 'organization_id' | 'uid' | 'por' | 'nome' | 'abre'> & { etapa?: string }, fn: () => Promise<T>): Promise<T> {
+    const id = `ia_${t.uid}_${chave}`.slice(0, 120);
+    const base: TarefaAcao = { organization_id: t.organization_id, uid: t.uid, por: t.por, tipo: 'ia', nome: t.nome, total: 1, feitos: 0, abre: t.abre };
+    await tarefaDaAcao(db, id, { ...base, etapa: t.etapa || 'A IA está escrevendo', nova: true });
+    try {
+        const r = await fn();
+        await tarefaDaAcao(db, id, { ...base, fim: 'ok' });
+        return r;
+    } catch (e) {
+        const publico = e instanceof Error && ['ErroIA', 'Recusa', 'RecusaResidencia'].includes(e.constructor.name);
+        await tarefaDaAcao(db, id, { ...base, fim: 'erro', motivo: publico ? (e as Error).message : 'Erro inesperado. Tente de novo.' });
+        throw e;
+    }
 }

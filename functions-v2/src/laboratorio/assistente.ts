@@ -3,6 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { gunzipSync, gzipSync } from 'zlib';
 import { createHash, randomBytes } from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { comRegistro } from '../shared/rotinas';
 import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
@@ -50,7 +52,7 @@ import { ACOES_GOV, acoesGovernanca, faltaAceite, lerPolitica, COL_ACEITES } fro
 import { ACOES_QUALIDADE, acoesQualidade } from './qualidade';
 import { InvalidoQualidade } from '../shared/labQualidade';
 import { lerVetores } from './vetores';
-import { tarefaDaAcao, type TarefaAcao } from './tarefasAcao';
+import { comTarefa, tarefaDaAcao, type TarefaAcao } from './tarefasAcao';
 import { executarEmbedding } from './motor';
 import { ajustarVetor, chaveModelo, dimensaoPedida } from '../shared/labTrechos';
 
@@ -160,7 +162,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
     // 6.68: o turno aparece na barra "IA" (menos os casos de avaliação, que têm a tarefa da rodada).
     let etapasBarra = 1;
     const naBarra = (extra: Partial<TarefaAcao>) => (turno.avaliacao ? Promise.resolve() : tarefaDaAcao(db, `turno_${turnoId}`, {
-        organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`,
+        organization_id: orgId, uid, por: String(conv.nome || ''), tipo: 'assistente', nome: au ? `${au.simular ? 'Simulação da ação automática' : 'Ação automática'}: ${String(au.nome || '').slice(0, 70)}` : `Assistente: ${String(turno.pergunta || '').slice(0, 80)}`,
         total: etapasBarra, feitos: 0, abre: { tipo: 'conversa', id: convId }, ...extra,
     }));
     await naBarra({ etapa: 'Entendendo o pedido', nova: true });
@@ -1104,6 +1106,61 @@ export async function retomarTurnos(db: Db, ate: number): Promise<void> {
     }
 }
 
+/**
+ * 6.81: a avaliação e a otimização andam com a tela fechada. A rotina pega a rodada (ou a otimização) em andamento que
+ * ninguém tocou há 8 minutos (`pulso`: a tela aberta e outra execução da rotina renovam a cada caso) e segue em nome de
+ * quem a iniciou, enquanto a pessoa continuar no órgão com a atribuição de configurar. Um caso leva até 7 minutos.
+ */
+const PRAZO_PULSO_AVAL_MS = 8 * 60_000;
+export async function retomarAvaliacoes(db: Db, ate: number): Promise<number> {
+    const rodadas = db.collection(AV_COL_RODADAS);
+    const [soltas, otims] = await Promise.all([rodadas.where('status', '==', 'rodando').limit(20).get(), rodadas.where('otimizacao.status', '==', 'rodando').limit(20).get()]);
+    const largada = (d: FirebaseFirestore.DocumentData) => Date.now() - (d.pulso?.toMillis?.() || d.criada_em?.toMillis?.() || 0) > PRAZO_PULSO_AVAL_MS;
+    let feitos = 0;
+    for (const s of [...otims.docs, ...soltas.docs.filter((x) => !x.data().de_otimizacao)]) {
+        if (Date.now() > ate - 440_000) break;
+        const d = s.data();
+        const otim = d.otimizacao?.status === 'rodando';
+        if (!largada(d)) continue;
+        if (otim && d.otimizacao.atual && d.otimizacao.atual !== 'gerando' && !largada((await rodadas.doc(String(d.otimizacao.atual)).get()).data() || {})) continue;
+        const orgId = String(d.organization_id);
+        const uid = String(otim ? d.otimizacao.por || d.uid : d.uid);
+        const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
+        const nome = String(vinculo?.user_name || 'Usuário');
+        const ctx = { db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c: string, t: string, a: number) => executarTurno(db, c, t, a), nomesDocs: async () => ({}) };
+        const semAcesso = !vinculo || vinculoBloqueado(vinculo) || !hasOrgPermission(vinculo as any, 'configure_laboratorio') ? 'quem iniciou não configura mais o Laboratório deste órgão' : (await bloqueioDoOrgao(db, orgId)).motivo;
+        try {
+            if (semAcesso) {
+                await acoesAvaliacao(ctx, { action: otim ? 'aval_otimizar_parar' : 'aval_parar', rodada: s.id });
+                continue;
+            }
+            // Caso que ficou "rodando" numa execução interrompida, e geração do otimizador largada: voltam para a vez.
+            const presos = (alvo: FirebaseFirestore.DocumentSnapshot) => db.runTransaction(async (tx) => {
+                const casos = ((await tx.get(alvo.ref)).data()?.casos || []) as any[];
+                if (casos.some((c) => c.status === 'rodando')) tx.update(alvo.ref, { casos: casos.map((c) => (c.status === 'rodando' ? { ...c, status: 'pendente' } : c)) });
+            });
+            if (otim) {
+                if (d.otimizacao.atual === 'gerando') await s.ref.update({ 'otimizacao.atual': null });
+                else if (d.otimizacao.atual) await presos(await rodadas.doc(String(d.otimizacao.atual)).get());
+            } else await presos(s);
+            while (Date.now() < ate - 440_000) {
+                const r = await acoesAvaliacao(ctx, { action: otim ? 'aval_otimizar_passo' : 'aval_rodar', rodada: s.id }) as { restantes?: number; otimizacao?: { status: string } | null };
+                feitos++;
+                if (otim ? r.otimizacao?.status !== 'rodando' : !r.restantes) break;
+            }
+        } catch (e) { console.error('laboratorio: avaliação com a tela fechada', s.id, e); }
+    }
+    return feitos;
+}
+
+export const laboratorioFilaAvaliacao = onSchedule(
+    { schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', region: REGION, timeoutSeconds: 1800, memory: '1GiB' },
+    comRegistro('laboratorioFilaAvaliacao', async () => {
+        const n = await retomarAvaliacoes(admin.firestore(), Date.now() + 1700_000);
+        if (n) console.log('laboratorio: avaliação com a tela fechada, passos', n);
+    }),
+);
+
 // ---------------------------------------------------------------- a função
 
 export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
@@ -1280,7 +1337,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 for (let i = 0; i < cfgA.modelos.redator.length; i++) {
                     const m = cfgA.modelos.redator[i];
                     try {
-                        const r = await executarIA(db, { orgId, uid, nome, finalidade: 'laboratorio:gerador', provedor: m.provedor, modelo: m.modelo, sistema: P.SISTEMA_GERADOR, mensagens, max_tokens: 3000, json: true });
+                        const r = await comTarefa(db, 'gerador', { organization_id: orgId, uid, por: nome, nome: `Instruções geradas pela IA${(p as any).nome ? `: ${String((p as any).nome).slice(0, 60)}` : ''}`, abre: { tipo: 'config', aba: 'perso' } }, () => executarIA(db, { orgId, uid, nome, finalidade: 'laboratorio:gerador', provedor: m.provedor, modelo: m.modelo, sistema: P.SISTEMA_GERADOR, mensagens, max_tokens: 3000, json: true }));
                         const g = P.lerGerado(r.texto, tipo);
                         if (!g) throw new P.InvalidoPerso('O modelo não devolveu as instruções no formato pedido. Tente de novo.');
                         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_INSTRUCOES_GERADAS', details: { tipo, item: item || null, com_evidencias: !!evidencias, custo_brl: r.custo_brl }, timestamp: FieldValue.serverTimestamp() });

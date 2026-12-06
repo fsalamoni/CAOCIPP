@@ -660,7 +660,10 @@ await pa('organizar_regras', { id: R, regras: {} });
             const agora = admin.firestore.FieldValue.serverTimestamp();
             const base = { organization_id: 'org1', uid: user.uid, por: 'Admin', erros: 0, cancelados: 0, lote: false, oculta: false, criado_em: agora, atualizado_em: agora };
             await db.doc('labTarefas/turno_e2e').set({ ...base, tipo: 'assistente', nome: 'Assistente: pode prorrogar o contrato emergencial?', total: 4, feitos: 1, etapa: 'Ler os pareceres sobre contrato emergencial', abre: { tipo: 'conversa', id: 'conv1' } });
-            await db.doc('labTarefas/apoio_e2e').set({ ...base, tipo: 'apoio', nome: 'Análise preliminar 00123/2026', total: 10, feitos: 3, etapa: 'Fichas das semelhantes', abre: { tipo: 'registro', modulo: 'processes' } });
+            await db.doc('labTarefas/apoio_e2e').set({ ...base, tipo: 'apoio', nome: 'Análise preliminar 00123/2026', total: 10, feitos: 3, etapa: 'Fichas das semelhantes', abre: { tipo: 'registro', modulo: 'processes', id: 'reg123' } });
+            // 6.81: otimização (ciclos) e ação de uma chamada (regras propostas pela IA) no mesmo cartão.
+            await db.doc('labTarefas/otim_e2e').set({ ...base, tipo: 'otimizacao', nome: 'Otimização das instruções: Configuração atual', total: 3, feitos: 1, etapa: 'Ciclo 2 de 3: testando, faltam 4 caso(s)', abre: { tipo: 'avaliacao' } });
+            await db.doc('labTarefas/ia_e2e').set({ ...base, tipo: 'ia', nome: 'Regras de classificação propostas pela IA', total: 1, feitos: 0, etapa: 'A IA está lendo 30 documento(s) de amostra', abre: { tipo: 'config', aba: 'acervo_ia' } });
             await db.doc('labTarefas/aval_e2e').set({ ...base, tipo: 'avaliacao', nome: 'Avaliação: Configuração atual', total: 5, feitos: 5, abre: { tipo: 'avaliacao' } });
         }
         await page.locator('#barra-tarefas-botao').click();
@@ -672,7 +675,15 @@ await pa('organizar_regras', { id: R, regras: {} });
             assert.match(await ap.innerText(), /Rodando/);
             assert.equal(await ap.locator('[data-ampliar]').count(), 0, 'arquivo por arquivo é só da análise do acervo');
             assert.equal(await ap.getByText('Cancelar o que está na fila').count(), 0);
-            assert.match(await ap.locator('[data-abrir]').getAttribute('href'), /\?id=org1&tab=processes$/);
+            assert.match(await ap.locator('[data-abrir]').getAttribute('href'), /\?id=org1&tab=processes&abrir=reg123$/, '6.81: o atalho abre o registro');
+            assert.match(await ap.locator('[data-abrir]').innerText(), /Abrir o registro/);
+            const ot = page.locator('[data-tarefa="otim_e2e"]');
+            assert.match(await ot.innerText(), /1 de 3 ciclo\(s\)[\s\S]*Agora: Ciclo 2 de 3: testando/);
+            assert.match(await ot.locator('[data-abrir]').getAttribute('href'), /secao=laboratorio&aba=avaliacao$/);
+            const ia = page.locator('[data-tarefa="ia_e2e"]');
+            assert.match(await ia.innerText(), /0 de 1 pedido\(s\)[\s\S]*Agora: A IA está lendo 30 documento/);
+            assert.match(await ia.locator('[data-abrir]').getAttribute('href'), /secao=laboratorio&aba=acervo_ia$/);
+            assert.match(await ia.locator('[data-abrir]').innerText(), /Abrir a configuração/);
             assert.match(await page.locator('[data-tarefa="turno_e2e"] [data-abrir]').getAttribute('href'), /tab=laboratorio&conversa=conv1$/);
             assert.match(await page.locator('[data-tarefa="turno_e2e"]').innerText(), /1 de 4 etapa\(s\) do plano/);
             assert.match(await page.locator('[data-tarefa="aval_e2e"]').innerText(), /5 de 5 caso\(s\) avaliado\(s\)/);

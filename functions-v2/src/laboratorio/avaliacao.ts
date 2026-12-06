@@ -9,7 +9,7 @@ import * as AV from '../shared/labAvaliacao';
 import * as P from '../shared/labPerso';
 import { Recusa, executarIA, modelosDoOrgao } from './motor';
 import { ErroIA } from './ia';
-import { tarefaDaAcao } from './tarefasAcao';
+import { comTarefa, tarefaDaAcao } from './tarefasAcao';
 
 type Db = admin.firestore.Firestore;
 export const COL_RODADAS = 'labAvalRodadas';
@@ -49,6 +49,12 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         return s;
     };
 
+    // 6.81: a otimização (vários ciclos) tem a sua tarefa na barra; os ciclos de teste não abrem tarefa própria.
+    const naBarraOtim = (id: string, d: FirebaseFirestore.DocumentData, o: any, extra: Partial<import('./tarefasAcao').TarefaAcao>) => tarefaDaAcao(db, `otim_${id}`, {
+        organization_id: orgId, uid: String(o.por || d.uid), por: nome, tipo: 'otimizacao', nome: `Otimização das instruções: ${String(d.nome || '').slice(0, 60)}`,
+        total: Math.max(1, Number(o.ciclos) || 1), feitos: Math.max(0, (o.candidatas || []).filter((c: any) => c.nota_media !== null).length - 1), abre: { tipo: 'avaliacao' }, ...extra,
+    });
+
     if (p.action === 'aval_obter') {
         const [cfgSnap, snap] = await Promise.all([cfgRef.get(), rodadas.where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(10).get()]);
         const casos = AV.casosLimpos(cfgSnap.data()?.avaliacao?.casos || []);
@@ -81,9 +87,9 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         await ref.set({
             organization_id: orgId, uid, nome: rotulo, variante, redator_efetivo: variante.redator || cfg.modelos.redator[0] || null, instrucoes_base: variante.instrucoes ?? cfg.identidade.instrucoes, status: 'rodando', esforco: (A.ESFORCOS as readonly string[]).includes(p.esforco) ? p.esforco : cfg.esforco_padrao,
             casos: casos.map((c) => ({ caso_id: c.id, pergunta: c.pergunta, esperado: c.esperado, fontes_esperadas: c.fontes, rota_esperada: c.rota, status: 'pendente', resposta: '', fontes: [], nota: null, problemas: [], recall: null, custo_brl: 0, ms: 0, erro: null })),
-            criada_em: FieldValue.serverTimestamp(),
+            criada_em: FieldValue.serverTimestamp(), pulso: FieldValue.serverTimestamp(), ...(p.de_otimizacao ? { de_otimizacao: String(p.de_otimizacao).slice(0, 40) } : {}),
         });
-        await tarefaDaAcao(db, `aval_${ref.id}`, { organization_id: orgId, uid, por: nome, tipo: 'avaliacao', nome: `Avaliação: ${rotulo}`, total: casos.length, feitos: 0, etapa: `Caso 1 de ${casos.length}`, abre: { tipo: 'avaliacao' }, nova: true });
+        if (!p.de_otimizacao) await tarefaDaAcao(db, `aval_${ref.id}`, { organization_id: orgId, uid, por: nome, tipo: 'avaliacao', nome: `Avaliação: ${rotulo}`, total: casos.length, feitos: 0, etapa: `Caso 1 de ${casos.length}`, abre: { tipo: 'avaliacao' }, nova: true });
         await auditar('LABORATORIO_AVALIACAO_INICIADA', { rodada: ref.id, casos: casos.length, redator: variante.redator?.modelo || null, instrucoes_novas: variante.instrucoes !== null });
         return { rodada: ref.id, total: casos.length };
     }
@@ -97,7 +103,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             const k = (d.casos as any[]).findIndex((c) => c.status === 'pendente');
             if (k < 0) return -1;
             const casos = [...d.casos]; casos[k] = { ...casos[k], status: 'rodando' };
-            tx.update(s.ref, { casos });
+            tx.update(s.ref, { casos, pulso: FieldValue.serverTimestamp() });
             return k;
         });
         if (i >= 0) {
@@ -133,13 +139,13 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
                 const casos = [...atual.casos];
                 casos[i] = { ...casos[i], ...resultado, status: resultado.erro ? 'erro' : 'concluido', ms: Date.now() - inicio };
                 const fim = !casos.some((c: any) => c.status === 'pendente' || c.status === 'rodando');
-                tx.update(s.ref, { casos, ...(fim ? { status: 'concluida', concluida_em: FieldValue.serverTimestamp() } : {}) });
+                tx.update(s.ref, { casos, pulso: FieldValue.serverTimestamp(), ...(fim ? { status: 'concluida', concluida_em: FieldValue.serverTimestamp() } : {}) });
             });
         }
         const d = (await s.ref.get()).data()!;
         const restantes = d.status === 'rodando' ? (d.casos as any[]).filter((c) => c.status === 'pendente').length : 0;
         // 6.68: o andamento da rodada também fica na barra "IA" de quem a iniciou.
-        if (i >= 0) {
+        if (i >= 0 && !d.de_otimizacao) {
             const prontos = (d.casos as any[]).filter((c) => c.status === 'concluido' || c.status === 'erro').length;
             await tarefaDaAcao(db, `aval_${s.id}`, { organization_id: orgId, uid: String(d.uid), por: nome, tipo: 'avaliacao', nome: `Avaliação: ${d.nome}`, total: d.casos.length, feitos: prontos, etapa: `Caso ${Math.min(prontos + 1, d.casos.length)} de ${d.casos.length}`, abre: { tipo: 'avaliacao' }, ...(d.status === 'concluida' ? { fim: 'ok' as const } : {}) });
         }
@@ -156,7 +162,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         const s = await rodadaDo(p.rodada);
         await s.ref.update({ status: 'parada', concluida_em: FieldValue.serverTimestamp() });
         const d = s.data()!;
-        await tarefaDaAcao(db, `aval_${s.id}`, { organization_id: orgId, uid: String(d.uid), por: nome, tipo: 'avaliacao', nome: `Avaliação: ${d.nome}`, total: d.casos.length, feitos: (d.casos as any[]).filter((c) => c.status === 'concluido' || c.status === 'erro').length, abre: { tipo: 'avaliacao' }, fim: 'parada' });
+        if (!d.de_otimizacao) await tarefaDaAcao(db, `aval_${s.id}`, { organization_id: orgId, uid: String(d.uid), por: nome, tipo: 'avaliacao', nome: `Avaliação: ${d.nome}`, total: d.casos.length, feitos: (d.casos as any[]).filter((c) => c.status === 'concluido' || c.status === 'erro').length, abre: { tipo: 'avaliacao' }, fim: 'parada' });
         return { success: true };
     }
 
@@ -167,7 +173,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         const falhas = (s.data()!.casos as any[]).filter((c) => c.status !== 'pendente' && (c.nota ?? 0) < cfg.nota_minima);
         if (!falhas.length) throw new AV.InvalidoAvaliacao(`Nenhum caso ficou abaixo da nota mínima (${cfg.nota_minima}): não há o que corrigir.`);
         const base = typeof s.data()!.variante?.instrucoes === 'string' ? s.data()!.variante.instrucoes : cfg.identidade.instrucoes;
-        const r = await chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(base, falhas), 3000);
+        const r = await comTarefa(db, 'sugerir', { organization_id: orgId, uid, por: nome, nome: `Instruções novas sugeridas: ${String(s.data()!.nome || '').slice(0, 60)}`, etapa: `A IA está lendo ${falhas.length} caso(s) abaixo da nota`, abre: { tipo: 'avaliacao' } }, () => chamarLista(ctx, cfg.modelos.redator, 'laboratorio:otimizador', AV.SISTEMA_OTIMIZADOR, AV.pedidoOtimizador(base, falhas), 3000));
         const o = AV.lerOtimizado(r.texto);
         if (!o) throw new AV.InvalidoAvaliacao('O modelo não devolveu as instruções no formato pedido. Tente de novo.');
         return { ...o, atuais: base, custo_brl: r.custo_brl, casos: falhas.length };
@@ -194,7 +200,8 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             status: 'rodando', teto_brl, ciclos, gasto_brl: 0, motivo: null, atual: null, por: uid, nota_minima: cfg.nota_minima,
             candidatas: [{ rodada: s.id, instrucoes, mudancas: [], nota_media: r.nota_media, recall_medio: r.recall_medio, custo_brl: r.custo_brl, custo_otimizador: 0 }],
         };
-        await s.ref.update({ otimizacao });
+        await s.ref.update({ otimizacao, pulso: FieldValue.serverTimestamp() });
+        await naBarraOtim(s.id, d, otimizacao, { nova: true });
         await auditar('LABORATORIO_OTIMIZACAO_INICIADA', { rodada: s.id, teto_brl, ciclos });
         return { otimizacao };
     }
@@ -207,11 +214,13 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             // 6.80: antes e depois caso a caso da melhor versão, para a pessoa ver o que piorou antes de aplicar.
             if (melhor && melhor.rodada !== s.id) o.comparacao = AV.compararCasos(s.data()!.casos || [], (await db.collection(COL_RODADAS).doc(melhor.rodada).get()).data()?.casos || []);
             await s.ref.update({ otimizacao: o });
+            await naBarraOtim(s.id, s.data()!, o, motivo.startsWith('parou com erro') || motivo.startsWith('o modelo não') ? { fim: 'erro', motivo } : { fim: 'ok' });
             await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl, nota_base: o.candidatas[0].nota_media, nota_melhor: melhor?.nota_media ?? null });
             return { otimizacao: o };
         };
         let o = s.data()!.otimizacao;
         if (!o || o.status !== 'rodando' || o.atual === 'gerando') return { otimizacao: o || null };
+        await s.ref.update({ pulso: FieldValue.serverTimestamp() });
 
         // 1) Um caso da candidata em teste; terminada, entra a nota e o custo dela no gasto.
         if (o.atual) {
@@ -219,7 +228,10 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             const k = o.candidatas.findIndex((c: any) => c.rodada === o.atual);
             const custoAgora = r.rodada.resumo.custo_brl;
             if (r.restantes > 0) {
-                if (o.gasto_brl + custoAgora <= o.teto_brl) return { otimizacao: o, ciclo: r.rodada };
+                if (o.gasto_brl + custoAgora <= o.teto_brl) {
+                    await naBarraOtim(s.id, s.data()!, o, { etapa: `Ciclo ${o.candidatas.length - 1} de ${o.ciclos}: testando, faltam ${r.restantes} caso(s)` });
+                    return { otimizacao: o, ciclo: r.rodada };
+                }
                 await db.collection(COL_RODADAS).doc(o.atual).update({ status: 'parada', concluida_em: FieldValue.serverTimestamp() });
             }
             const candidatas = [...o.candidatas];
@@ -245,6 +257,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             tx.update(s.ref, { 'otimizacao.atual': 'gerando' });
             return true;
         });
+        if (reservou) await naBarraOtim(s.id, s.data()!, o, { etapa: `Ciclo ${o.candidatas.length} de ${o.ciclos}: a IA está escrevendo instruções novas` });
         if (!reservou) return { otimizacao: (await s.ref.get()).data()!.otimizacao };
         try {
             const cfg = await ctx.lerConfig();
@@ -264,8 +277,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
             const nova = AV.lerOtimizado(r.texto);
             if (!nova) return fim('o modelo não devolveu instruções no formato pedido', { gasto_brl: o.gasto_brl });
             const base = s.data()!;
-            const ini = await acoesAvaliacao(ctx, { action: 'aval_iniciar', esforco: base.esforco, nome: `Otimização de "${base.nome}": ciclo ${o.candidatas.length}`, variante: { instrucoes: nova.instrucoes, redator: base.variante?.redator || null } }) as { rodada: string };
-            await db.collection(COL_RODADAS).doc(ini.rodada).update({ de_otimizacao: s.id });
+            const ini = await acoesAvaliacao(ctx, { action: 'aval_iniciar', esforco: base.esforco, nome: `Otimização de "${base.nome}": ciclo ${o.candidatas.length}`, variante: { instrucoes: nova.instrucoes, redator: base.variante?.redator || null }, de_otimizacao: s.id }) as { rodada: string };
             o = { ...o, atual: ini.rodada, candidatas: [...o.candidatas, { rodada: ini.rodada, instrucoes: nova.instrucoes, mudancas: nova.mudancas, estrategia, nota_media: null, recall_medio: null, custo_brl: 0, custo_otimizador: r.custo_brl }] };
             await s.ref.update({ otimizacao: o });
             return { otimizacao: o };
@@ -283,6 +295,7 @@ export async function acoesAvaliacao(ctx: CtxAvaliacao, p: Record<string, any>):
         if (o.atual && o.atual !== 'gerando') await db.collection(COL_RODADAS).doc(o.atual).update({ status: 'parada', concluida_em: FieldValue.serverTimestamp() });
         const otimizacao = { ...o, status: 'parada', motivo: 'parada por quem configura', atual: null };
         await s.ref.update({ otimizacao });
+        await naBarraOtim(s.id, s.data()!, otimizacao, { fim: 'parada' });
         await auditar('LABORATORIO_OTIMIZACAO_CONCLUIDA', { rodada: s.id, motivo: otimizacao.motivo, ciclos: o.candidatas.length - 1, gasto_brl: o.gasto_brl });
         return { otimizacao };
     }

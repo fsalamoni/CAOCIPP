@@ -438,6 +438,54 @@ assert.equal(ot.otimizacao.candidatas.length, 2);
 assert.ok(ot.otimizacao.gasto_brl <= 0.03);
 assert.equal((await cv('aval_obter')).rodadas.filter((r) => r.status === 'rodando').length, 0);
 
+// 9e) 6.81: tarefas na barra da sugestão e da otimização; os ciclos de teste não abrem tarefa própria.
+{
+    const ts = await tarefaIA(`ia_${uid}_sugerir`);
+    assert.deepEqual([ts.tipo, ts.total, ts.feitos, ts.erros, ts.abre.tipo], ['ia', 1, 1, 0, 'avaliacao']);
+    const to = await tarefaIA(`otim_${ini.rodada}`);
+    assert.deepEqual([to.tipo, to.total, to.feitos, to.erros, to.abre.tipo], ['otimizacao', 3, 3, 0, 'avaliacao']);
+    assert.match(to.nome, /Otimização das instruções/);
+    for (const c of ciclos) assert.equal(await tarefaIA(`aval_${c.id}`), undefined, 'ciclo de otimização sem tarefa própria');
+}
+// 9f) 6.81: com a tela fechada, a rotina segue a rodada e a otimização em nome de quem iniciou.
+{
+    // A rotina roda aqui no script: o processo se declara no emulador para o motor usar o provedor simulado.
+    process.env.FUNCTIONS_EMULATOR = 'true';
+    const { retomarAvaliacoes } = req('./lib/laboratorio/assistente.js');
+    const ate = () => Date.now() + 500_000;
+    const velho = new Date(Date.now() - 10 * 60_000);
+    const rod = (id) => db.doc(`labAvalRodadas/${id}`);
+    const f = await cv('aval_iniciar', { nome: 'Tela fechada' });
+    assert.equal(await retomarAvaliacoes(db, ate()), 0, 'rodada tocada há pouco fica com a tela');
+    // A tela fechou no meio de um caso (ficou "rodando") e ninguém tocou a rodada há 10 minutos.
+    const d0 = (await rod(f.rodada).get()).data();
+    await rod(f.rodada).update({ pulso: velho, casos: d0.casos.map((c, k) => (k === 0 ? { ...c, status: 'rodando' } : c)) });
+    assert.ok(await retomarAvaliacoes(db, ate()) >= 2);
+    const d1 = (await rod(f.rodada).get()).data();
+    assert.equal(d1.status, 'concluida');
+    assert.deepEqual(d1.casos.map((c) => c.status), ['concluido', 'concluido'], JSON.stringify(d1.casos.map((c) => c.erro)));
+    const tf = await tarefaIA(`aval_${f.rodada}`);
+    assert.deepEqual([tf.total, tf.feitos], [2, 2]);
+    assert.equal((await db.collection('labUso').where('uid', '==', uid).where('finalidade', '==', 'laboratorio:avaliacao').get()).size >= 4, true, 'o uso fica em nome de quem iniciou');
+    // Otimização largada (inclusive com a geração reservada por uma execução interrompida).
+    await cv('aval_otimizar_iniciar', { rodada: f.rodada, teto_brl: 50, ciclos: 1 });
+    await rod(f.rodada).update({ pulso: velho, 'otimizacao.atual': 'gerando' });
+    await retomarAvaliacoes(db, ate());
+    const d2 = (await rod(f.rodada).get()).data();
+    assert.equal(d2.otimizacao.status, 'concluida', JSON.stringify(d2.otimizacao.motivo));
+    assert.equal(d2.otimizacao.candidatas.length, 2);
+    assert.equal((await tarefaIA(`otim_${f.rodada}`)).feitos, 1);
+    // Quem iniciou deixou de configurar o Laboratório: a rotina para a rodada em vez de seguir.
+    const g = await cv('aval_iniciar', { nome: 'Sem acesso' });
+    await rod(g.rodada).update({ pulso: velho });
+    await db.doc(`userOrganizations/${uid}_org1`).update({ active: false });
+    await retomarAvaliacoes(db, ate());
+    await db.doc(`userOrganizations/${uid}_org1`).update({ active: true });
+    const d3 = (await rod(g.rodada).get()).data();
+    assert.equal(d3.status, 'parada');
+    assert.ok(d3.casos.every((c) => c.status === 'pendente'), 'nenhum caso rodou sem acesso');
+}
+
 // 10) Telas.
 const entrar = async (page, email, url) => {
     await page.goto(`${SITE}/`);

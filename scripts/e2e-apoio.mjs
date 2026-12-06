@@ -289,7 +289,7 @@ assert.equal((await db.doc('processes/nova').get()).data().ia_analise.status, 'c
 {
     const tb = (await db.doc(`labTarefas/apoio_${a1}`).get()).data();
     assert.deepEqual([tb.tipo, tb.total, tb.feitos, tb.erros, tb.oculta], ['apoio', 10, 10, 0, false]);
-    assert.deepEqual(tb.abre, { tipo: 'registro', modulo: 'processes' });
+    assert.deepEqual(tb.abre, { tipo: 'registro', modulo: 'processes', id: 'nova' }, '6.81: o atalho leva ao registro');
 }
 const hist = (await db.collection('processes/nova/history').get()).docs.map((x) => x.data().action);
 assert.ok(hist.some((x) => /pedida por Membro/.test(x)) && hist.some((x) => /concluída \(versão 1\)/.test(x)), hist.join(' | '));
