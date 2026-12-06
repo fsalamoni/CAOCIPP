@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +15,10 @@ import { NativeSelect } from './comum';
 // fora dos autos ou deixar como minuta), assinatura, portal das partes,
 // pendência para o decisor e o que o rito exigia e ele cumpre. Cada um é
 // registrado na hora, na ordem da lista, com a data e a hora da juntada.
+
+// Tarjar puxa o leitor de PDF e o gerador de PDF: só quando a pessoa pede.
+const TarjarPdf = lazy(() => import('./TarjarPdf'));
+const ehPdf = (f) => !!f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const semExtensao = (nome) => String(nome || '').replace(/\.[^.]+$/, '');
@@ -91,6 +95,7 @@ export async function enviarDetalhados(orgId, procId, itens, { version, onProgre
 export default function DetalharDocumentos({ aberto, itens: iniciais, tipos = [], exigencias = [], naAutuacao = false, soMinuta = false, ocupado = false, onConfirmar, onFechar }) {
     const [itens, setItens] = useState(iniciais || []);
     const [k, setK] = useState(0);
+    const [tarjando, setTarjando] = useState(false);
     useEffect(() => { if (aberto) { setItens(iniciais || []); setK(0); } }, [aberto, iniciais]);
     const d = itens[k];
     if (!aberto || !d) return null;
@@ -127,6 +132,28 @@ export default function DetalharDocumentos({ aberto, itens: iniciais, tipos = []
                             <p id={id('data-aj')} className={`mt-1 text-xs ${dataOk ? 'text-slate-600 dark:text-slate-400' : 'text-red-700 dark:text-red-300'}`}>{dataOk ? 'A da assinatura ou da emissão, se for outra que não hoje.' : 'A data não pode ser futura.'}</p>
                         </div>
                     </div>
+                    {ehPdf(d.file) && !d.docId && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 p-2 text-sm">
+                            {d.original ? (
+                                <>
+                                    <span className="flex-1 min-w-0" role="status">Tarjado ({d.resumoTarja}). Vai só a cópia tarjada, em imagem; o original não é enviado.</span>
+                                    <Button type="button" size="sm" variant="outline" disabled={ocupado} onClick={() => setTarjando(true)}>Tarjar de novo</Button>
+                                    <Button type="button" size="sm" variant="ghost" disabled={ocupado} onClick={() => set({ file: d.original, original: null, resumoTarja: '' })}>Desfazer</Button>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="flex-1 min-w-0 text-slate-600 dark:text-slate-400">Tem dado que não pode aparecer (CPF, endereço, saúde)? Tarje antes de enviar.</span>
+                                    <Button type="button" size="sm" variant="outline" disabled={ocupado} onClick={() => setTarjando(true)}>Tarjar trechos</Button>
+                                </>
+                            )}
+                        </div>
+                    )}
+                    {tarjando && (
+                        <Suspense fallback={null}>
+                            <TarjarPdf file={d.original || d.file} onFechar={() => setTarjando(false)}
+                                onPronto={(novo, resumo) => { set({ file: novo, original: d.original || d.file, resumoTarja: resumo }); setTarjando(false); }} />
+                        </Suspense>
+                    )}
                     <div>
                         <Label htmlFor={id('desc')}>Do que se trata (opcional)</Label>
                         <Textarea id={id('desc')} className="mt-1" rows={2} maxLength={500} value={d.descricao} placeholder="Ex.: ofício do solicitante com a íntegra do procedimento; comprovante de pagamento"
