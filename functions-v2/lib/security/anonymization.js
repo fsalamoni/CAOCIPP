@@ -1,9 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runAnonymization = exports.previewAnonymization = void 0;
+exports.runAnonymization = exports.previewAnonymization = exports.CAMPOS_LIVRES = void 0;
 const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const vinculo_1 = require("../shared/vinculo");
+const labSeguranca_1 = require("../shared/labSeguranca");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
+/** Campos de texto livre das Consultas que a anonimização também limpa. */
+exports.CAMPOS_LIVRES = ['matter_object', 'decision', 'observations'];
 // Política de retenção e anonimização (flag `data_retention_policy`, alto
 // risco). Duas etapas OBRIGATÓRIAS e distintas — nunca automáticas:
 //   1. previewAnonymization: lista o que SERIA anonimizado, sem alterar nada.
@@ -61,7 +65,9 @@ exports.previewAnonymization = (0, https_1.onCall)({ region: 'southamerica-east1
         items: eligible.slice(0, 300),
     };
 });
-exports.runAnonymization = (0, https_1.onCall)({ region: 'southamerica-east1' }, async (request) => {
+exports.runAnonymization = (0, https_1.onCall)(
+// Até 300 registros com 3 textos cada no reconhecimento de nomes.
+{ region: 'southamerica-east1', timeoutSeconds: 540 }, async (request) => {
     var _a;
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Authenticated user required');
@@ -88,20 +94,25 @@ exports.runAnonymization = (0, https_1.onCall)({ region: 'southamerica-east1' },
     const batch = db.batch();
     let anonymizedCount = 0;
     const now = admin.firestore.FieldValue.serverTimestamp();
-    snaps.forEach((snap) => {
+    for (const snap of snaps) {
         const data = snap.data();
         if (!snap.exists || !data || data.organization_id !== organizationId)
-            return;
+            continue;
         if (!isEligible(data, cutoff))
-            return;
-        batch.update(snap.ref, {
-            consultant: 'Consulente anonimizado (LGPD)',
-            anonymized: true,
-            anonymized_at: now,
-            anonymized_by: userId,
-        });
+            continue;
+        // Textos livres: CPF, CNPJ, e-mail e telefone sempre; nomes de pessoas e endereços
+        // quando a IA local está no ar (docs/SERVICOS_DOCUMENTOS.md).
+        const textos = {};
+        for (const campo of exports.CAMPOS_LIVRES) {
+            if (typeof data[campo] !== 'string' || !data[campo].trim())
+                continue;
+            const r = (0, labSeguranca_1.anonimizarTexto)(data[campo], (await (0, servicosDocumento_1.entidadesDe)(data[campo])) || []);
+            if (r.texto !== data[campo])
+                textos[campo] = r.texto;
+        }
+        batch.update(snap.ref, Object.assign(Object.assign({}, textos), { consultant: 'Consulente anonimizado (LGPD)', anonymized: true, anonymized_at: now, anonymized_by: userId }));
         anonymizedCount += 1;
-    });
+    }
     if (anonymizedCount === 0) {
         return { success: true, anonymizedCount: 0 };
     }

@@ -69,7 +69,7 @@ export const SECOES_LABORATORIO = [
         'Nada usa IA sem provedor, chave, modelo e orçamento configurados. Se não está configurado, não existe.',
         'Toda ação tem autoria: o histórico diz "Nome (pelo assistente)" ou "Nome (ação automática)".',
         'O assistente só vê o que a pessoa que pergunta já vê. Sigilo restrito só vai à IA com marcação expressa.',
-        'Com a troca de dados pessoais ligada, CPF, CNPJ, e-mail e telefone vão ao provedor como marcas ([CPF_1]) e voltam na resposta. Nomes de pessoas e imagens não são trocados.',
+        'Com a troca de dados pessoais ligada, CPF, CNPJ, e-mail e telefone vão ao provedor como marcas ([CPF_1]) e voltam na resposta. Com a IA local do SIGO no ar, nomes de pessoas e endereços também viram marcas ([NOME_3]), reconhecidos no próprio projeto; sem ela, nomes não são trocados. Imagens não são trocadas.',
         'Fontes internas são vínculos ao vivo: se o registro muda ou a pessoa perde o acesso, o acervo acompanha.',
         'Lista do acervo: escolha 20, 50, 100 ou 200 por página embaixo da lista. O texto extraído de PDF (Markdown e texto simples) sai corrido: sem cabeçalho, rodapé e número de página, com o parágrafo que a página cortou reunido e as notas de rodapé no fim; o JSON guarda as páginas para citação.',
         'Parar tudo (no órgão ou na plataforma) suspende automações, scripts e o modo automático, sem apagar nada.',

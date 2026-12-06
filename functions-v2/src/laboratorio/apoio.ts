@@ -16,6 +16,7 @@ import * as A from '../shared/labApoio';
 import * as M from '../shared/labApoioMotor';
 import * as AG from '../shared/labApoioAgentes';
 import * as SG from '../shared/labSeguranca';
+import { aprenderNomes } from '../shared/servicosDocumento';
 import { Recusa, dolar, executarIA, lerConfig, modelosDoOrgao } from './motor';
 import { comTarefa } from './tarefasAcao';
 import { ErroIA } from './ia';
@@ -548,6 +549,7 @@ async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.
     if (!amostras.length) throw new HttpsError('failed-precondition', 'Os documentos escolhidos não têm texto lido. Confira o acervo.');
     const lista = cfgAs.modelos.redator;
     const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    await aprenderNomes(pseud, [M.pedidoGuia(amostras)]);
     const conteudo = pseud ? SG.pseudonimizar(M.pedidoGuia(amostras), pseud) : M.pedidoGuia(amostras);
     let ultimo: unknown = null;
     for (const m of lista) {
@@ -593,6 +595,7 @@ async function proporLicoes(db: Db, orgId: string, uid: string, nome: string, c:
     const lista = cfgAs.modelos.critico.length ? cfgAs.modelos.critico : cfgAs.modelos.orquestrador;
     const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
     const pedido = AG.pedidoAprendiz(licoes, ensaios);
+    await aprenderNomes(pseud, [pedido]);
     let ultimo: unknown = null;
     for (const m of lista) {
         try {

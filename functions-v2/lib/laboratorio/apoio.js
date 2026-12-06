@@ -30,6 +30,7 @@ const A = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
 const AG = require("../shared/labApoioAgentes");
 const SG = require("../shared/labSeguranca");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const motor_1 = require("./motor");
 const tarefasAcao_1 = require("./tarefasAcao");
 const ia_1 = require("./ia");
@@ -572,6 +573,7 @@ async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
         throw new https_1.HttpsError('failed-precondition', 'Os documentos escolhidos não têm texto lido. Confira o acervo.');
     const lista = cfgAs.modelos.redator;
     const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
+    await (0, servicosDocumento_1.aprenderNomes)(pseud, [M.pedidoGuia(amostras)]);
     const conteudo = pseud ? SG.pseudonimizar(M.pedidoGuia(amostras), pseud) : M.pedidoGuia(amostras);
     let ultimo = null;
     for (const m of lista) {
@@ -623,6 +625,7 @@ async function proporLicoes(db, orgId, uid, nome, c, daTela) {
     const lista = cfgAs.modelos.critico.length ? cfgAs.modelos.critico : cfgAs.modelos.orquestrador;
     const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;
     const pedido = AG.pedidoAprendiz(licoes, ensaios);
+    await (0, servicosDocumento_1.aprenderNomes)(pseud, [pedido]);
     let ultimo = null;
     for (const m of lista) {
         try {

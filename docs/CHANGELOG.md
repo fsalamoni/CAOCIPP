@@ -5,6 +5,15 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — IA local: nomes na pseudonimização, anonimização mais completa e busca sem provedor
+- Quarto serviço privado no Cloud Run, **sigo-ia-local**, com dois modelos abertos em ONNX que rodam no próprio projeto: reconhecimento de nomes em português (anonimato-ner-ptbr, Apache-2.0) e vetores de busca (multilingual-e5-small, MIT).
+- **Pseudonimização do Laboratório**: além de CPF, CNPJ, e-mail e telefone, nomes de pessoas e endereços viram `[NOME_n]` e `[END_n]` antes de ir ao provedor e voltam na resposta.
+- **Anonimização das Consultas**: objeto, decisão e observações perdem CPF, CNPJ, e-mail, telefone e, com a IA local, nomes e endereços. Antes só o consulente era trocado.
+- **Busca por sentido**: novo modelo de busca "multilingual-e5-small (IA local do SIGO)", sem custo e sem mandar texto a provedor; os cortes de distância usam uma escala própria para ele (não calibrada com acervo real).
+- Sem o serviço no ar, tudo segue como antes. Ele sobe pelo mesmo workflow **Serviços de documento** e depende das mesmas permissões.
+- Testes: `functions-v2/test/servicosDocumento.test.js`, passos 4 e 5 de `scripts/servicos-documento-local.mjs` (contêiner de verdade).
+- Docs: `SERVICOS_DOCUMENTOS.md`, `LABORATORIO.md`, `SECURITY_REFERENCE.md`.
+
 ### 06/12/2026 — Serviços de documento no Cloud Run (conversão fiel, OCR e revisão)
 - Três serviços privados no próprio projeto, sem IA e sem mandar texto a terceiros: **Gotenberg** (LibreOffice) para a versão de leitura de Word, planilha e ODT; **OCRmyPDF** em português para PDF digitalizado (no Processo Eletrônico, nos registros, no portal e no Acervo); **LanguageTool** para o novo botão **Revisar** do editor (ortografia e gramática, com troca pela sugestão).
 - Implantados pelo workflow **Serviços de documento**, que precisa de permissões novas na conta do CI (Cloud Run Admin, Service Account User, Artifact Registry Administrator). Enquanto não existirem, o workflow só avisa e tudo segue como antes: conversão própria, sem OCR e sem o botão Revisar.

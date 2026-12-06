@@ -66,6 +66,15 @@ export function ajustarVetor(v: number[], modelo: string): number[] {
     return c.map((x) => x / norma);
 }
 
+/** Vetores do serviço de IA local do projeto (multilingual-e5-small, 384), sem provedor nem custo (docs/SERVICOS_DOCUMENTOS.md). */
+export const VETOR_LOCAL: Escolha = { provedor: 'sigo', modelo: 'multilingual-e5-small' };
+export const ehVetorLocal = (e: { provedor?: string; modelo?: string } | null | undefined): boolean => e?.provedor === VETOR_LOCAL.provedor && e?.modelo === VETOR_LOCAL.modelo;
+/**
+ * O e5 dá similaridades apertadas (sem relação ≈ 0,88; relacionado ≈ 0,91, medido em 06/12/2026), então os cortes
+ * de distância valem em escala menor para ele. ponytail: fator fixo; calibrar com buscas reais se a qualidade pedir.
+ */
+export const escalaDistancia = (e: { provedor?: string; modelo?: string } | null | undefined): number => (ehVetorLocal(e) ? 0.2 : 1);
+
 /** Pede a dimensão no provedor quando o modelo aceita (OpenAI text-embedding-3). */
 export const dimensaoPedida = (modelo: string): number | undefined => (/text-embedding-3/i.test(modelo) ? 1536 : undefined);
 

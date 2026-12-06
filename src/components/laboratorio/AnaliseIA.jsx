@@ -426,6 +426,11 @@ export function ConfigIAAcervo({ organization }) {
     );
 }
 
+const VETOR_LOCAL = {
+    provedor: 'sigo', id: 'multilingual-e5-small', nome: 'multilingual-e5-small (IA local do SIGO: sem custo, o texto não sai do projeto)',
+    provedor_nome: 'SIGO', capacidades: ['embedding'], entrada: 0, saida: 0, contexto: 512,
+};
+
 const nomeModelo = (modelos, e) => {
     if (!e) return '';
     const m = modelos.find((x) => x.provedor === e.provedor && x.id === e.modelo);
@@ -435,7 +440,9 @@ const nomeModelo = (modelos, e) => {
 /** Busca por sentido (etapa 5): modelo dos vetores, pesos da busca híbrida e troca de modelo com estimativa. */
 function ConfigBuscaSentido({ organization, estado, recarregar }) {
     const vt = estado.vetores;
-    const modelos = (estado.modelos || []).filter((m) => (m.capacidades || []).includes('embedding') || /embed/i.test(m.id));
+    // IA local do SIGO (docs/SERVICOS_DOCUMENTOS.md): aparece como opção quando o serviço está no ar.
+    const catalogo = [...(vt.local_no_ar ? [VETOR_LOCAL] : []), ...(estado.modelos || [])];
+    const modelos = catalogo.filter((m) => (m.capacidades || []).includes('embedding') || /embed/i.test(m.id));
     const textos = (estado.modelos || []).filter((m) => (m.capacidades || ['texto']).includes('texto'));
     const inicial = { modelo: vt.ativo ? `${(vt.alvo || vt.ativo).provedor}::${(vt.alvo || vt.ativo).modelo}` : '', peso_palavras: String(vt.peso_palavras), peso_sentido: String(vt.peso_sentido), reordenar: vt.reordenar ? `${vt.reordenar.provedor}::${vt.reordenar.modelo}` : '', contexto: !!vt.contexto };
     const [form, setForm] = useState(null);
@@ -469,8 +476,8 @@ function ConfigBuscaSentido({ organization, estado, recarregar }) {
                 Com um modelo de busca, o acervo encontra documentos pelo assunto, mesmo com outras palavras. Sem ele, a busca é só por palavras.
             </p>
             <p className="text-sm text-slate-900 dark:text-white">
-                {vt.ativo ? <>Em uso: <strong>{nomeModelo(estado.modelos || [], vt.ativo)}</strong>.</> : 'Desligada.'}
-                {vt.alvo && <> Trocando para <strong>{nomeModelo(estado.modelos || [], vt.alvo)}</strong>: faltam {vt.faltam_troca} documento(s). A busca segue no modelo anterior até terminar.</>}
+                {vt.ativo ? <>Em uso: <strong>{nomeModelo([VETOR_LOCAL, ...catalogo], vt.ativo)}</strong>.</> : 'Desligada.'}
+                {vt.alvo && <> Trocando para <strong>{nomeModelo([VETOR_LOCAL, ...catalogo], vt.alvo)}</strong>: faltam {vt.faltam_troca} documento(s). A busca segue no modelo anterior até terminar.</>}
             </p>
             {!modelos.length && <Alert><AlertDescription>Nenhum modelo de busca (embedding) no catálogo do órgão. Marque um na aba Modelos (por exemplo, text-embedding-3-small da OpenAI).</AlertDescription></Alert>}
             <div className="space-y-1">

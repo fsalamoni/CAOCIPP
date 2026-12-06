@@ -164,7 +164,7 @@ dependem de autorização expressa; nenhuma foi feita.
 | **Mínimo privilégio na administração** | Configurações sensíveis exigem atribuição específica; retenção, webhooks, automação e IA são exclusivas do criador. |
 | **Restrição de acesso** (`access_restriction` nas Consultas) | Marca o registro como sigiloso na interface e, ao abri-lo, grava um evento de acesso. |
 | **Log de acesso e exportação** (`access_audit_log`, integrado) | `logAccess` registra aberturas de registros restritos e exportações de tabela em `auditLogs`; `getOrgAccessLog` permite ao criador ou a admins consultar e exportar o histórico. |
-| **Retenção e anonimização** (`data_retention_policy`, integrado) | Duas etapas, sempre manuais e só pelo criador: `previewAnonymization` lista as Consultas arquivadas há mais de `retentionConfig.anonymizeAfterDays` (padrão 365 dias); `runAnonymization` anonimiza apenas os IDs confirmados (até 300 por vez), revalidando a elegibilidade no servidor. Substitui o campo **consulente** por "Consulente anonimizado (LGPD)" e registra em `auditLogs`. |
+| **Retenção e anonimização** (`data_retention_policy`, integrado) | Duas etapas, sempre manuais e só pelo criador: `previewAnonymization` lista as Consultas arquivadas há mais de `retentionConfig.anonymizeAfterDays` (padrão 365 dias); `runAnonymization` anonimiza apenas os IDs confirmados (até 300 por vez), revalidando a elegibilidade no servidor. Substitui o campo **consulente** por "Consulente anonimizado (LGPD)"; nos textos livres (objeto, decisão e observações) tira CPF, CNPJ, e-mail e telefone e, com a IA local no ar, nomes de pessoas e endereços ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)); registra em `auditLogs`. |
 | **Exportações no navegador** | PDF, Excel, CSV, Word, JSON e Markdown são gerados localmente; nenhum dado vai a serviço externo. Valores de célula iniciados por `=`, `+`, `-`, `@` recebem `'` (proteção contra injeção de fórmulas). |
 | **Preferências locais** | `localStorage` guarda só preferências de exibição (chaveadas por órgão), nunca dados de registros. |
 | **Cabeçalhos HTTP** | `firebase.json`: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` (1 ano), `Permissions-Policy` (câmera, microfone, localização, pagamento e USB desligados), `Content-Security-Policy: base-uri 'self'; frame-ancestors 'none'` (sem restringir scripts: o login do Google e o Firebase carregam de domínios próprios). |
@@ -202,8 +202,10 @@ dependem de autorização expressa; nenhuma foi feita.
    refaz sobre a API modular. A consulta de custos no BigQuery não foi
    exercitada com a versão 9 (depende da exportação de faturamento, ainda não
    ligada). Não há críticas.
-4. **Anonimização parcial.** Só o campo consulente das Consultas é
-   substituído. Objeto, observações, histórico e os demais módulos não são
+4. **Anonimização parcial.** O consulente é substituído e os textos livres
+   (objeto, decisão, observações) perdem CPF, CNPJ, e-mail, telefone e, com a
+   IA local no ar, nomes de pessoas e endereços achados pelo reconhecimento de
+   entidades, que pode errar. Histórico, anexos e os demais módulos não são
    anonimizados.
 5. **Sem criptografia em nível de campo** além da criptografia em repouso
    padrão do Google Cloud.

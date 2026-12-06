@@ -2,6 +2,7 @@
 #   sigo-conversao    → Gotenberg (LibreOffice): Word/planilha/ODT em PDF fiel
 #   sigo-ocr          → OCRmyPDF + Tesseract em português (servicos/ocr)
 #   sigo-languagetool → revisão de ortografia e gramática (servicos/languagetool)
+#   sigo-ia-local     → nomes (NER) e vetores e5, sem IA externa (servicos/ia-local)
 # Privados: só a conta das Functions chama (papel Cloud Run Invoker). No fim,
 # grava os endereços em platformConfig/servicosDocumento, onde as Functions leem.
 #
@@ -9,7 +10,7 @@
 # Sem a permissão na conta do FIREBASE_SERVICE_ACCOUNT (Cloud Run Admin,
 # Service Account User e Artifact Registry Administrator, com as APIs Cloud
 # Run e Artifact Registry ligadas), termina VERDE com um aviso e nada muda:
-# as Functions seguem com a conversão própria e sem OCR nem revisão.
+# as Functions seguem com a conversão própria e sem OCR, revisão nem IA local.
 name: Serviços de documento
 
 on:
@@ -79,7 +80,7 @@ jobs:
           set -e
           gcloud auth configure-docker "${REGIAO}-docker.pkg.dev" --quiet
           BASE="${REGIAO}-docker.pkg.dev/${{ steps.sa.outputs.projeto }}/${REPO}"
-          for S in ocr languagetool; do
+          for S in ocr languagetool ia-local; do
             docker build -t "$BASE/$S:${GITHUB_SHA::12}" "servicos/$S"
             docker push "$BASE/$S:${GITHUB_SHA::12}"
           done
@@ -98,11 +99,12 @@ jobs:
             --args=gotenberg,--api-port-from-env=PORT,--api-timeout=150s,--libreoffice-auto-start=true
           gcloud run deploy sigo-ocr --image "${{ steps.img.outputs.base }}/ocr:$TAG" $comum --memory 2Gi --cpu 2 --concurrency 1 --timeout 300 --max-instances 3
           gcloud run deploy sigo-languagetool --image "${{ steps.img.outputs.base }}/languagetool:$TAG" $comum --memory 2Gi --cpu 1 --concurrency 10 --timeout 60 --max-instances 2
-          for S in sigo-conversao sigo-ocr sigo-languagetool; do
+          gcloud run deploy sigo-ia-local --image "${{ steps.img.outputs.base }}/ia-local:$TAG" $comum --memory 2Gi --cpu 2 --concurrency 4 --timeout 120 --max-instances 3
+          for S in sigo-conversao sigo-ocr sigo-languagetool sigo-ia-local; do
             gcloud run services add-iam-policy-binding "$S" --region "$REGIAO" --member "$FUNCOES" --role roles/run.invoker --quiet >/dev/null
           done
           url() { gcloud run services describe "$1" --region "$REGIAO" --format 'value(status.url)'; }
-          { echo "conversao=$(url sigo-conversao)"; echo "ocr=$(url sigo-ocr)"; echo "languagetool=$(url sigo-languagetool)"; } >> "$GITHUB_OUTPUT"
+          { echo "conversao=$(url sigo-conversao)"; echo "ocr=$(url sigo-ocr)"; echo "languagetool=$(url sigo-languagetool)"; echo "ia_local=$(url sigo-ia-local)"; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v5
         if: steps.pode.outputs.ok == 'true'
@@ -118,6 +120,7 @@ jobs:
           URL_CONVERSAO: ${{ steps.run.outputs.conversao }}
           URL_OCR: ${{ steps.run.outputs.ocr }}
           URL_LANGUAGETOOL: ${{ steps.run.outputs.languagetool }}
+          URL_IA_LOCAL: ${{ steps.run.outputs.ia_local }}
           VERSAO: ${{ github.sha }}
         run: |
           npm --prefix functions-v2 ci --omit=dev --ignore-scripts

@@ -89,7 +89,8 @@ async function buscarSentido(db, a) {
     // O índice sempre devolve os mais próximos, mesmo sem relação. Corta o sem relação (quase ortogonal)
     // e o que fica muito atrás do melhor. ponytail: corte fixo; ajustar por modelo se a qualidade pedir.
     const melhor = Math.min(...achados.map((a) => a.distancia), 1);
-    return { achados: achados.filter((a) => a.distancia < 0.95 && a.distancia <= melhor + 0.35), custo_brl: r.custo_brl };
+    const k = (0, labTrechos_1.escalaDistancia)(a.escolha);
+    return { achados: achados.filter((x) => x.distancia < 0.95 * k && x.distancia <= melhor + 0.35 * k), custo_brl: r.custo_brl };
 }
 /**
  * Fim da troca de modelo: quando nenhum documento tem mais vetores só do

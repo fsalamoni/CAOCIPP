@@ -44,3 +44,22 @@ console.log('ok 2: PDF digitalizado ganhou texto pelo OCR');
 const a = await revisarComLanguageTool('Eu vai na escola amanhã. Os documento estão prontos.');
 assert.ok(a.length >= 2, JSON.stringify(a));
 console.log(`ok 3: revisão apontou ${a.length}: ${a.map((x) => x.mensagem).join(' | ')}`);
+
+// 4. IA local: nomes na pseudonimização e vetores (só com SIGO_SERVICO_IA_LOCAL)
+if (process.env.SIGO_SERVICO_IA_LOCAL) {
+    const SG = req('./lib/shared/labSeguranca.js');
+    const { aprenderNomes, vetoresLocais } = req('./lib/shared/servicosDocumento.js');
+    const p = SG.novosPseudonimos();
+    const frase = 'A representação de Maria Aparecida Souza, residente na Rua dos Andradas, 1234, em Porto Alegre, contra a Prefeitura de Canoas, CPF 123.456.789-09.';
+    await aprenderNomes(p, [frase]);
+    const ps = SG.pseudonimizar(frase, p);
+    assert.ok(!/Maria|Andradas|123\.456/.test(ps), ps);
+    assert.match(ps, /Porto Alegre/, 'cidade e órgão público ficam');
+    assert.equal(SG.restaurar(ps, p), frase);
+    console.log(`ok 4: pseudonimização com nomes: ${ps}`);
+    const [q, locacao, aluguel, sessao] = await vetoresLocais(['contrato de aluguel', 'locação de imóvel para a sede', 'aluguel do prédio da promotoria', 'sessão de julgamento do colegiado'], 'passage');
+    const cos = (x, y) => x.reduce((s, v, i) => s + v * y[i], 0);
+    assert.equal(q.length, 384);
+    assert.ok(cos(q, aluguel) > cos(q, sessao) && cos(q, locacao) > cos(q, sessao), 'aluguel perto de locação, longe de sessão');
+    console.log(`ok 5: vetores e5 (384): aluguel×locação ${cos(q, locacao).toFixed(3)}, aluguel×sessão ${cos(q, sessao).toFixed(3)}`);
+}

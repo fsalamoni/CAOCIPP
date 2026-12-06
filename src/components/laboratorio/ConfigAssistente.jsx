@@ -198,7 +198,7 @@ export function ConfigAssistente({ organization }) {
                 </label>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Checkbox id="asst-pseudonimizar" className="mt-0.5" checked={!!v.pseudonimizar} onCheckedChange={(x) => set('pseudonimizar', !!x)} />
-                    <span>Trocar dados pessoais por marcas antes de enviar à IA<span className="block text-xs text-slate-500 dark:text-slate-400">CPF, CNPJ, e-mail e telefone vão ao provedor como [CPF_1], [EMAIL_2]… e voltam ao lugar na resposta; a lista de trocas fica só no servidor, durante a resposta. Nomes de pessoas e imagens não são trocados. Vale para o assistente (orquestrador, agentes, redator e crítico), não para a análise do acervo.</span></span>
+                    <span>Trocar dados pessoais por marcas antes de enviar à IA<span className="block text-xs text-slate-500 dark:text-slate-400">CPF, CNPJ, e-mail e telefone vão ao provedor como [CPF_1], [EMAIL_2]… e voltam ao lugar na resposta; a lista de trocas fica só no servidor, durante a resposta. Com a IA local do SIGO no ar, nomes de pessoas e endereços também viram marcas ([NOME_3], [END_4]), reconhecidos no próprio projeto, sem IA de fora; sem ela, nomes não são trocados. Imagens não são trocadas. Vale para o assistente (orquestrador, agentes, redator e crítico), não para a análise do acervo.</span></span>
                 </label>
                 <label className={ROTULO}>Termos fora do escopo (um por linha, até 40)
                     <Textarea id="asst-fora-termos" className="mt-1" rows={3} value={v.fora_termos} placeholder={'Ex.:\nprevisão do tempo\nreceita de bolo'} onChange={(e) => set('fora_termos', e.target.value)} />

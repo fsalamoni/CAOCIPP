@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { TextoEstruturado } from '../shared/labAcervo';
 import { Escolha } from '../shared/labAnalise';
 import {
-    ConfigVetores, LOTE_EMBEDDING, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, textoParaVetor, trechosDe,
+    ConfigVetores, LOTE_EMBEDDING, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, escalaDistancia, textoParaVetor, trechosDe,
 } from '../shared/labTrechos';
 import { executarEmbedding } from './motor';
 import { COL_DOCS } from './acervoDados';
@@ -97,7 +97,8 @@ export async function buscarSentido(db: admin.firestore.Firestore, a: { orgId: s
     // O índice sempre devolve os mais próximos, mesmo sem relação. Corta o sem relação (quase ortogonal)
     // e o que fica muito atrás do melhor. ponytail: corte fixo; ajustar por modelo se a qualidade pedir.
     const melhor = Math.min(...achados.map((a) => a.distancia), 1);
-    return { achados: achados.filter((a) => a.distancia < 0.95 && a.distancia <= melhor + 0.35), custo_brl: r.custo_brl };
+    const k = escalaDistancia(a.escolha);
+    return { achados: achados.filter((x) => x.distancia < 0.95 * k && x.distancia <= melhor + 0.35 * k), custo_brl: r.custo_brl };
 }
 
 /**

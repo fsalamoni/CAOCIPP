@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_REORDENAR = exports.REORDENAR_QUANTOS = exports.modeloParaVetorizar = exports.LIMIAR_TESE_PARECIDA = exports.margemVetores = exports.MAX_CONTEXTO = exports.CONFIG_VETORES_PADRAO = exports.dimensaoPedida = exports.chaveModelo = exports.tokensDe = exports.LOTE_EMBEDDING = exports.MAX_TRECHOS_DOC = exports.SOBREPOSICAO = exports.PALAVRAS_TRECHO = exports.DIMENSOES = exports.InvalidoVetores = void 0;
+exports.SISTEMA_REORDENAR = exports.REORDENAR_QUANTOS = exports.modeloParaVetorizar = exports.LIMIAR_TESE_PARECIDA = exports.margemVetores = exports.MAX_CONTEXTO = exports.CONFIG_VETORES_PADRAO = exports.dimensaoPedida = exports.escalaDistancia = exports.ehVetorLocal = exports.VETOR_LOCAL = exports.chaveModelo = exports.tokensDe = exports.LOTE_EMBEDDING = exports.MAX_TRECHOS_DOC = exports.SOBREPOSICAO = exports.PALAVRAS_TRECHO = exports.DIMENSOES = exports.InvalidoVetores = void 0;
 exports.trechosDe = trechosDe;
 exports.ajustarVetor = ajustarVetor;
 exports.configVetoresLimpa = configVetoresLimpa;
@@ -78,6 +78,16 @@ function ajustarVetor(v, modelo) {
     const norma = Math.sqrt(c.reduce((s, x) => s + x * x, 0)) || 1;
     return c.map((x) => x / norma);
 }
+/** Vetores do serviço de IA local do projeto (multilingual-e5-small, 384), sem provedor nem custo (docs/SERVICOS_DOCUMENTOS.md). */
+exports.VETOR_LOCAL = { provedor: 'sigo', modelo: 'multilingual-e5-small' };
+const ehVetorLocal = (e) => (e === null || e === void 0 ? void 0 : e.provedor) === exports.VETOR_LOCAL.provedor && (e === null || e === void 0 ? void 0 : e.modelo) === exports.VETOR_LOCAL.modelo;
+exports.ehVetorLocal = ehVetorLocal;
+/**
+ * O e5 dá similaridades apertadas (sem relação ≈ 0,88; relacionado ≈ 0,91, medido em 06/12/2026), então os cortes
+ * de distância valem em escala menor para ele. ponytail: fator fixo; calibrar com buscas reais se a qualidade pedir.
+ */
+const escalaDistancia = (e) => ((0, exports.ehVetorLocal)(e) ? 0.2 : 1);
+exports.escalaDistancia = escalaDistancia;
 /** Pede a dimensão no provedor quando o modelo aceita (OpenAI text-embedding-3). */
 const dimensaoPedida = (modelo) => (/text-embedding-3/i.test(modelo) ? 1536 : undefined);
 exports.dimensaoPedida = dimensaoPedida;
