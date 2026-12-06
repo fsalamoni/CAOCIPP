@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — O que mudou entre redações da minuta
+- Em *Versões* de uma minuta do editor, o botão *O que mudou* compara, palavra a palavra, a redação com a seguinte (ou com a atual): verde sublinhado entrou, vermelho riscado saiu, com a contagem e, por padrão, só os trechos com mudança.
+- Nova dependência `diff` (jsdiff, BSD-3-Clause). Sem mudança no servidor nem nos dados.
+- Testes: `src/lib/diffMinuta.test.js`, e2e `scripts/e2e-comparar-redacoes.mjs`.
+- Docs: `PROCESSO_ELETRONICO.md`.
+
 ### 06/12/2026 — Erros e rapidez das telas no Diagnóstico e nas Ocorrências
 - Erro de tela que ninguém tratou (a tela "Ops! Algo deu errado" ou um erro solto) vira ocorrência da categoria *Erro de tela*, agrupada pelo mesmo erro no mesmo lugar do código: baixa até 3 pessoas diferentes terem o erro, depois média (avisa se repetir). Sem conteúdo de processo: página sem parâmetros, mensagem com e-mails e números mascarados, trecho do código, navegador e versão.
 - *Diagnóstico e saúde* ganha os erros de tela abertos e a tabela *Rapidez das telas nos últimos 7 dias*, por página e aparelho (computador primeiro): abrir a página, responder ao clique, tela estável e resposta do servidor, com a parte das visitas dentro do bom.

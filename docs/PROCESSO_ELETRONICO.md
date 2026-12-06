@@ -1882,6 +1882,16 @@ escreve a minuta, o gabinete corrige, assina e escolhe os anexos).
   "VERSÃO ANTERIOR"). `excluirMinuta` apaga a minuta com as versões.
 - **Na tela.** Ao lado do documento (minuta, peça dos autos ou guardado),
   o botão **Versões (n)** abre as redações anteriores, só para leitura.
+  Em documento do editor, cada redação do editor tem **O que mudou**
+  (desde 06/12/2026, `CompararRedacoes.jsx`): compara, palavra a palavra,
+  aquela redação com a redação seguinte do editor (ou com a atual), como o
+  controle de alterações do Word: verde sublinhado entrou, vermelho riscado
+  saiu, com a contagem de palavras. Por padrão mostra só os trechos com
+  mudança (trecho igual longo vira "trecho sem mudança"); a chave mostra o
+  texto inteiro. Lê as duas redações por `baixar` (mesma permissão) e
+  compara no navegador (`src/lib/diffMinuta.js`, com a biblioteca `diff`).
+  Compara só o texto: mudança só de formatação não aparece; o arquivo
+  original enviado (Word, PDF) não entra na comparação.
 - **Botão Finalizar** (`fase.juntada_conjunta`; desde 27/11/2026 em
   "Minuta: elaboração e aprovação", opção Aprovação). Na fase marcada, a tela do processo mostra "Finalizar (nome da
   fase)", ex.: **Finalizar revisão**. O diálogo lista as minutas e os
