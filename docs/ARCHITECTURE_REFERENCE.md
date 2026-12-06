@@ -355,7 +355,12 @@ Firebase e React ficam em `vendor-firebase` e `vendor-react` (o Storage, usado s
 (`manualChunks` no `vite.config.js`), que mudam pouco e continuam no cache do
 navegador de um deploy para outro. Depois de um deploy, uma aba antiga que
 pede um arquivo que não existe mais recarrega uma vez sozinha
-(`vite:preloadError` em `src/main.jsx`).
+(`vite:preloadError` em `src/main.jsx`). Antes disso, a aba aberta é avisada:
+o build grava `/versao.json` com a versão (commit do Actions ou hora do build,
+plugin `sigo-versao` no `vite.config.js`, a mesma que vai no código como
+`VITE_SIGO_VERSAO`); ao voltar à aba e a cada 10 minutos, `src/lib/novaVersao.js`
+compara e, se mudou, mostra uma vez "Há uma versão nova do SIGO" com
+**Atualizar** (recarrega só quando a pessoa clica). Só em produção.
 
 Medido no build (gzip): antes, um arquivo único de ~1,6 MB para qualquer
 página. Agora, ~257 KB comuns a todas, ~433 KB para a página do órgão e ~600

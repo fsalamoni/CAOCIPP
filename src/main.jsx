@@ -4,6 +4,8 @@ import App from '@/App.jsx'
 import ErrorBoundary from '@/components/ErrorBoundary.jsx'
 import '@/index.css'
 import { iniciarRegistroTela } from '@/lib/telaRegistro'
+import { iniciarAvisoDeVersao } from '@/lib/novaVersao'
+import { toast } from 'sonner'
 
 // Erros soltos e rapidez das páginas vão ao Diagnóstico e às Ocorrências.
 iniciarRegistroTela()
@@ -26,6 +28,15 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <App />
   </ErrorBoundary>
 )
+
+// Versão nova publicada com a aba aberta: avisa e deixa a pessoa escolher a hora de atualizar.
+if (import.meta.env.PROD) {
+  iniciarAvisoDeVersao(import.meta.env.VITE_SIGO_VERSAO, () => toast('Há uma versão nova do SIGO', {
+    description: 'Atualize quando terminar o que está fazendo; o que já foi salvo não se perde.',
+    duration: Infinity,
+    action: { label: 'Atualizar', onClick: () => window.location.reload() },
+  }))
+}
 
 // PWA: registra o service worker só em produção (evita interferir com o
 // dev server/HMR do Vite). Instalabilidade — sem flag, é infraestrutura.
