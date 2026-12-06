@@ -15,7 +15,8 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, CalendarDays, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays, Download, X } from 'lucide-react';
+import { baixarIcs, gerarIcs } from '@/lib/ics';
 import { parseLocalDate } from '@/lib/dateUtils';
 import { createPageUrl } from '@/utils';
 import { cn } from '@/lib/utils';
@@ -42,7 +43,30 @@ const PARCERIA_EVENT_FIELDS = [
 ];
 
 const PE_DOT = 'bg-indigo-500';
+const DIAS_AGENDA = 60;
+const dataBr = (k) => k.split('-').reverse().join('/');
 const TIPO = { processo: 'Consulta', expediente: 'Expediente', parceria: 'Parceria', pe: 'Processo eletrônico' };
+
+function ItemDoDia({ evt, onClick }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-primary/40 hover:bg-primary/5 transition-colors text-left"
+        >
+            <div className="flex items-center gap-2 min-w-0">
+                <span className={cn('w-2 h-2 rounded-full shrink-0', evt.dot)} />
+                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    {evt.number || '(sem número)'}
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                    {TIPO[evt.kind] || 'Expediente'}
+                </span>
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 truncate min-w-0">{evt.label}</span>
+        </button>
+    );
+}
 
 function dayKey(date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -59,6 +83,8 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
         return d;
     });
     const [selectedDayKey, setSelectedDayKey] = useState(null);
+    // Mês (grade) ou Agenda (lista dos próximos 60 dias).
+    const [vista, setVista] = useState('mes');
 
     const eventsByDay = useMemo(() => {
         const map = new Map();
@@ -118,6 +144,21 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
     }, [cells, eventsByDay]);
 
     const todayKey = dayKey(new Date());
+    const mesKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const fimAgenda = dayKey(new Date(Date.now() + DIAS_AGENDA * 864e5));
+    const diasDaVista = useMemo(() => [...eventsByDay.entries()]
+        .filter(([k]) => (vista === 'mes' ? k.startsWith(mesKey) : k >= todayKey && k <= fimAgenda))
+        .sort(([a], [b]) => (a < b ? -1 : 1)), [eventsByDay, vista, mesKey, todayKey, fimAgenda]);
+    // .ics só com número, tipo e o que vence (nada de partes nem assunto), gerado no navegador.
+    const exportarIcs = () => {
+        const org = organization?.name ? ` · ${organization.name}` : '';
+        const eventos = diasDaVista.flatMap(([dia, lista]) => lista.map((e) => ({
+            uid: `${e.kind}-${e.id}-${e.field}-${dia}`, dia,
+            titulo: `${e.label}: ${e.number || '(sem número)'}`,
+            descricao: `${TIPO[e.kind] || 'Expediente'}${org}`,
+        })));
+        baixarIcs(gerarIcs(eventos, { nome: `SIGO${org}` }), `sigo-${vista === 'mes' ? mesKey : 'proximos-60-dias'}.ics`);
+    };
     const selectedEvents = selectedDayKey ? (eventsByDay.get(selectedDayKey) || []) : [];
 
     const goToRecord = (evt) => {
@@ -143,9 +184,19 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
                 <CardHeader className="flex flex-row items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800">
                     <CardTitle className="text-lg flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
                         <CalendarDays className="w-5 h-5 text-primary" />
-                        {PT_MONTHS_FULL[month]} de {year}
+                        {vista === 'mes' ? `${PT_MONTHS_FULL[month]} de ${year}` : `Próximos ${DIAS_AGENDA} dias`}
                     </CardTitle>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                        <div role="group" aria-label="Vista" className="flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 mr-1">
+                            {[['mes', 'Mês'], ['agenda', 'Agenda']].map(([v, r]) => (
+                                <Button key={v} size="sm" variant={vista === v ? 'secondary' : 'ghost'} className="h-7 px-2" aria-pressed={vista === v} onClick={() => { setVista(v); setSelectedDayKey(null); }}>{r}</Button>
+                            ))}
+                        </div>
+                        <Button variant="outline" size="sm" className="h-8 gap-1" onClick={exportarIcs} disabled={!diasDaVista.length}
+                            title={vista === 'mes' ? 'Baixar os itens deste mês para o Outlook, Google Agenda ou celular' : `Baixar os itens dos próximos ${DIAS_AGENDA} dias para o Outlook, Google Agenda ou celular`}>
+                            <Download className="w-4 h-4" aria-hidden /> .ics
+                        </Button>
+                        {vista === 'mes' && <>
                         <Button
                             variant="outline"
                             size="icon"
@@ -172,9 +223,24 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
                         >
                             <ChevronRight className="w-4 h-4" />
                         </Button>
+                        </>}
                     </div>
                 </CardHeader>
                 <CardContent className="pt-4">
+                    {vista === 'agenda' ? (
+                        <div className="space-y-4">
+                            {!diasDaVista.length && peEstado === 'ok' && <p className="text-sm text-slate-600 dark:text-slate-400">Nada com data nos próximos {DIAS_AGENDA} dias.</p>}
+                            {diasDaVista.map(([dia, lista]) => (
+                                <section key={dia} aria-label={dataBr(dia)}>
+                                    <h3 className={cn('text-sm font-semibold mb-1.5', dia === todayKey ? 'text-primary' : 'text-slate-700 dark:text-slate-200')}>
+                                        {dataBr(dia)}{dia === todayKey ? ' (hoje)' : ''}
+                                    </h3>
+                                    <div className="space-y-1.5">{lista.map((evt, idx) => <ItemDoDia key={`${evt.kind}-${evt.id}-${evt.field}-${idx}`} evt={evt} onClick={() => goToRecord(evt)} />)}</div>
+                                </section>
+                            ))}
+                            {peEstado !== 'ok' && <p role="status" className="text-xs text-slate-600 dark:text-slate-400">{peEstado === 'carregando' ? 'Carregando os prazos dos processos eletrônicos…' : 'Não foi possível carregar os prazos dos processos eletrônicos.'}</p>}
+                        </div>
+                    ) : (<>
                     <div className="grid grid-cols-7 mb-1">
                         {WEEKDAY_LABELS.map((w, idx) => (
                             <div key={idx} className="text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-400 py-1">
@@ -233,10 +299,11 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
                             </div>
                         ))}
                     </div>
+                    </>)}
                 </CardContent>
             </Card>
 
-            {selectedDayKey && (
+            {vista === 'mes' && selectedDayKey && (
                 <Card className="shadow-sm border-slate-200 dark:border-slate-800">
                     <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 dark:border-slate-800">
                         <CardTitle className="text-base font-bold text-slate-800 dark:text-slate-100">
@@ -247,25 +314,7 @@ export default function DeadlineCalendar({ organization, processes = [], expedie
                         </Button>
                     </CardHeader>
                     <CardContent className="pt-4 space-y-1.5">
-                        {selectedEvents.map((evt, idx) => (
-                            <button
-                                key={`${evt.kind}-${evt.id}-${evt.field}-${idx}`}
-                                type="button"
-                                onClick={() => goToRecord(evt)}
-                                className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-primary/40 hover:bg-primary/5 transition-colors text-left"
-                            >
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span className={cn('w-2 h-2 rounded-full shrink-0', evt.dot)} />
-                                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                        {evt.number || '(sem número)'}
-                                    </span>
-                                    <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                                        {TIPO[evt.kind] || 'Expediente'}
-                                    </span>
-                                </div>
-                                <span className="text-xs text-slate-500 dark:text-slate-400 truncate min-w-0">{evt.label}</span>
-                            </button>
-                        ))}
+                        {selectedEvents.map((evt, idx) => <ItemDoDia key={`${evt.kind}-${evt.id}-${evt.field}-${idx}`} evt={evt} onClick={() => goToRecord(evt)} />)}
                     </CardContent>
                 </Card>
             )}
