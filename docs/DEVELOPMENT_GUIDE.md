@@ -109,6 +109,18 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
 `scripts/test-rules.mjs`. As portas dos emuladores ficam em `firebase.json`
 (`emulators`).
 
+Os testes de ponta a ponta (`scripts/e2e-*.mjs`) rodam à mão, nos emuladores,
+com o site de `sh scripts/vite-emulador.sh` (porta 5173); cada script diz no
+topo como rodar. Não rodam no CI.
+
+**Acessibilidade:** `scripts/e2e-acessibilidade.mjs` passa o axe-core
+(WCAG 2.1 A e AA) em 25 telas principais, nos temas claro e escuro, a 1440 px,
+e falha com qualquer problema sério ou crítico (nome de botão e de campo,
+contraste, região rolável sem foco). Rode depois de mexer numa tela; `A_SO`
+limita às telas pedidas, `A_TEMA=claro|escuro` a um tema e `A_HTML=1` mostra o
+HTML de cada elemento apontado. No tema claro, texto em `text-slate-400` sobre
+branco não passa no contraste: use `text-slate-500 dark:text-slate-400`.
+
 > **Atenção:** no emulador de Functions, `admin.firestore.FieldValue` chega
 > indefinido para as funções que o usam (o emulador embrulha `admin.firestore`).
 > Em produção funciona normalmente. Para testes locais com dados, semeie o
@@ -170,7 +182,11 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
 2. O **CI** (`.github/workflows/ci.yml`) roda lint, typecheck, testes, regras
    no emulador e os dois builds. Commit novo no mesmo PR cancela a rodada
    antiga. Se o CI falhar num push em `main`, abre (ou comenta) a issue
-   "Testes falharam no main".
+   "Testes falharam no main". O workflow **Segurança**
+   (`.github/workflows/seguranca.yml`) procura segredos (gitleaks),
+   vulnerabilidades novas nas dependências (osv-scanner, só no PR) e padrões
+   de código inseguros (semgrep); ver
+   [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md#6-proteções-específicas).
 3. Ao fazer merge em `main`, o workflow **Deploy to Firebase**
    (`.github/workflows/deploy.yml`) publica **só o que mudou** desde a última
    publicação que deu certo, no projeto `protagonista-rpg`:

@@ -56,11 +56,11 @@ function MetricItem({ icon: Icon, label, value, unit, color, sublabel }) {
                     </p>
                     <div className="flex items-baseline gap-1 shrink-0">
                         <span className="text-xl font-black text-slate-900 dark:text-white">{value}</span>
-                        <span className="text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">{unit}</span>
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{unit}</span>
                     </div>
                 </div>
                 {sublabel && (
-                    <p className="text-xs font-medium text-slate-400 dark:text-slate-400 truncate">
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
                         {sublabel}
                     </p>
                 )}

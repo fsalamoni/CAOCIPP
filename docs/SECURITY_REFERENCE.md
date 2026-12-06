@@ -430,6 +430,23 @@ são só do criador. A exclusão de registros em todos os módulos exige
   ignorados pelo git. No deploy, os segredos vêm do GitHub Actions. A
   configuração web do Firebase embutida em `src/config/firebase.js` é pública
   por natureza (identifica o projeto, não concede acesso).
+- **Varreduras automáticas no CI** (`.github/workflows/seguranca.yml`, desde
+  06/12/2026; em todo PR e em todo push na `main`, um job por varredura):
+  - **Segredos:** `gitleaks` 8.28 no histórico inteiro do Git, com as regras
+    padrão. `.gitleaks.toml` só libera a chave web do Firebase em
+    `src/config/firebase.js` (pública, ver acima) e o conector do PC gerado
+    (`public/laboratorio/conector-pc.mjs`, código de terceiros empacotado).
+  - **Dependências:** `osv-scanner` 2.3 (fluxo reutilizável do Google) nos dois
+    `package-lock.json`. No PR, compara com a `main` e só falha com
+    vulnerabilidade **nova**; as conhecidas (lista no item 3 dos limites) seguem
+    com o Dependabot. Repositório privado sem GitHub Advanced Security: o
+    resultado fica nas anotações e no artefato do job, não na aba Security.
+  - **Código:** `semgrep` 1.188 com as regras públicas `p/javascript`,
+    `p/typescript` e `p/react` em `src/` e `functions-v2/src/`; falha com
+    qualquer achado. Na entrada: a decifragem do cofre do Laboratório passou a
+    fixar o tamanho da etiqueta do AES-GCM (16 bytes), e o HTML do cabeçalho e
+    rodapé na folha do editor (gerado pelo serializador do ProseMirror sobre o
+    esquema do editor) leva `nosemgrep` com o motivo.
 
 ---
 

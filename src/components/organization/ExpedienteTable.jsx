@@ -756,7 +756,7 @@ export default function ExpedienteTable({
 
           <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-40 h-10">
+              <SelectTrigger className="w-40 h-10" aria-label="Status">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -768,7 +768,7 @@ export default function ExpedienteTable({
             </Select>
 
             <Select value={responsibleFilter} onValueChange={setResponsibleFilter}>
-              <SelectTrigger className="w-44 h-10">
+              <SelectTrigger className="w-44 h-10" aria-label="Responsável">
                 <SelectValue placeholder="Responsável" />
               </SelectTrigger>
               <SelectContent>
@@ -983,6 +983,7 @@ export default function ExpedienteTable({
                     <button
                       type="button"
                       onClick={() => setDensity('comfortable')}
+                      aria-label="Densidade confortável" aria-pressed={density === 'comfortable'}
                       className={`h-full px-2.5 flex items-center transition-colors ${density === 'comfortable' ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'}`}
                     >
                       <Rows3 className="w-4 h-4" />
@@ -996,6 +997,7 @@ export default function ExpedienteTable({
                     <button
                       type="button"
                       onClick={() => setDensity('compact')}
+                      aria-label="Densidade compacta" aria-pressed={density === 'compact'}
                       className={`h-full px-2.5 flex items-center transition-colors ${density === 'compact' ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'}`}
                     >
                       <Rows4 className="w-4 h-4" />

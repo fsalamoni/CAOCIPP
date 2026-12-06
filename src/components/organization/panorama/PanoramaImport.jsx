@@ -396,9 +396,9 @@ export default function PanoramaImport({
 
                         {!ligar && (
                         <div className="space-y-1.5">
-                            <Label>Destino</Label>
+                            <Label htmlFor="panorama-destino">Destino</Label>
                             <Select value={alvo} onValueChange={trocarAlvo} disabled={busy}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectTrigger id="panorama-destino"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {podeConfigurar && (
                                         <SelectItem value="__nova__">+ Criar uma base nova</SelectItem>
@@ -408,7 +408,7 @@ export default function PanoramaImport({
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <p className="text-[11px] text-slate-400">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {baseNova
                                     ? 'A base será criada com as colunas desta planilha.'
                                     : 'As linhas entram na base existente, com as colunas já configuradas.'}
@@ -432,9 +432,9 @@ export default function PanoramaImport({
 
                     {!ligar && (
                     <div className="space-y-1.5 max-w-md">
-                        <Label>Política para dados divergentes</Label>
+                        <Label htmlFor="panorama-politica">Política para dados divergentes</Label>
                         <Select value={policy} onValueChange={trocarPolitica} disabled={busy}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectTrigger id="panorama-politica"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {PANORAMA_IMPORT_POLICIES.map((p) => (
                                     <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>

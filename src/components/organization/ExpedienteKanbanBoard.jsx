@@ -789,7 +789,7 @@ export default function ExpedienteKanbanBoard({
                 <div className="flex flex-wrap items-center gap-2">
                     <Button
                         onClick={() => setCreateOpen(true)}
-                        className="bg-indigo-600 hover:bg-indigo-700"
+                        className="bg-indigo-600 text-white hover:bg-indigo-700"
                     >
                         <Plus className="w-4 h-4 mr-2" />
                         Adicionar Expediente
@@ -954,6 +954,7 @@ export default function ExpedienteKanbanBoard({
 
                     <select
                         value={selectedYear}
+                        aria-label="Ano"
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
                         className="h-10 pl-3 pr-8 rounded-lg border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none"
                     >
@@ -977,7 +978,7 @@ export default function ExpedienteKanbanBoard({
                 onDragEnd={handleDragEnd}
                 onDragCancel={handleDragCancel}
             >
-                <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: "repeat(6, minmax(180px, 1fr))" }}>
+                <div className="grid gap-3 overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Colunas do quadro" style={{ gridTemplateColumns: "repeat(6, minmax(180px, 1fr))" }}>
                     {KANBAN_COLUMNS.map((col) => (
                         <KanbanColumn
                             key={col.id}

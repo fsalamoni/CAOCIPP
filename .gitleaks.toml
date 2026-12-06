@@ -1,0 +1,14 @@
+# Configuração do gitleaks (varredura de segredos no histórico do Git), usada em .github/workflows/seguranca.yml.
+# Parte das regras padrão e só libera o que é público por natureza.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Chave de API web do Firebase: é pública por desenho (identifica o projeto; o acesso é controlado pelas regras e pelo Auth)"
+paths = ['''^src/config/firebase\.js$''']
+regexTarget = "match"
+regexes = ['''AIza[0-9A-Za-z_-]{35}''']
+
+[[allowlists]]
+description = "Conector do PC gerado (código de terceiros empacotado; 'compileToken' não é segredo)"
+paths = ['''^(public|dist)/laboratorio/conector-pc\.mjs$''']
