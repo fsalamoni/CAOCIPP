@@ -262,7 +262,14 @@ Todos integrados ao produto, salvo indicação:
   por tipo de dado, paginação e filtros salvos (visões nomeadas).
 - **Ações em massa**, **exportação para PDF e Excel**, **densidade de tabela**
   ajustável, **copiar número ao clicar**.
-- **Paleta de comandos** (Ctrl/Cmd + K).
+- **Paleta de comandos** (Ctrl/Cmd + K, flag `command_palette`).
+- **Atalhos de teclado** (sempre ligados, fora de campos de texto e sem
+  diálogo aberto; `src/lib/atalhosTeclado.js` e `CommandPalette.jsx`): `?`
+  mostra o painel de atalhos, `/` vai ao campo de busca da tela (o marcado com
+  `data-atalho-busca` ou o primeiro de busca visível), `J`/`K` descem e sobem
+  nas linhas da lista (linhas de tabela focáveis e links que abrem processo) e
+  `Enter` abre. Com um processo eletrônico aberto, `N` novo documento, `T`
+  enviar e `J` ir às pendências (ali J/K não andam na lista).
 - **Indicador de tempo na etapa atual** (dias úteis, limites em
   `stageTimeConfig`).
 - **Comentários internos com @menção** (`addComment`); a menção gera uma

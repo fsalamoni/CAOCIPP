@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Atalhos de teclado nas listas
+- Em qualquer tela, fora de campos de texto: `/` vai ao campo de busca, `J` e `K` descem e sobem nas linhas da lista (Consultas, Expedientes, Parcerias, Processo Eletrônico e demais tabelas com linhas focáveis), `Enter` abre e `?` mostra o painel de atalhos, agora com os do processo eletrônico (N, T, J). Valem mesmo com a paleta de comandos (Ctrl/Cmd + K) desligada.
+- A Ajuda dizia "J juntar"; o J do processo é "ir às pendências".
+- Testes: `src/lib/atalhosTeclado.test.js`, e2e `scripts/e2e-atalhos.mjs`.
+- Docs: `FEATURES_REFERENCE.md`.
+
 ### 06/12/2026 — Acessibilidade conferida pelo axe e varreduras de segurança no CI
 - Novo `scripts/e2e-acessibilidade.mjs`: axe-core (WCAG 2.1 A e AA) em 25 telas, nos temas claro e escuro, falhando com problema sério ou crítico. Na primeira rodada, 22: campos de ano e mês sem nome (quadros e Resumo Inteligente), filtros de situação e responsável e botões de densidade sem nome (Consultas, Expedientes, Parcerias), botão de copiar o código de convite, campos do Panorama sem rótulo ligado, quadro rolável sem foco pelo teclado, botão "Novo" com texto escuro sobre o roxo no tema escuro e textos cinza-claro sobre branco. Todos corrigidos; a rodada final passa.
 - Novo workflow *Segurança*: `gitleaks` (segredos no histórico), `osv-scanner` (vulnerabilidade nova nas dependências, no PR) e `semgrep` (regras de JavaScript, TypeScript e React). Dos dois achados do semgrep: a decifragem do cofre do Laboratório fixa o tamanho da etiqueta do AES-GCM; o HTML do cabeçalho na folha do editor é do serializador do ProseMirror (anotado).

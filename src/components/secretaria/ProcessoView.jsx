@@ -423,7 +423,7 @@ export default function ProcessoView({ orgId, procId, estado, onVoltar, rotuloVo
     const noAndamento = vistaAtual === 'andamento';
 
     return (
-        <div className="space-y-4 pb-20 sm:pb-0">
+        <div className="space-y-4 pb-20 sm:pb-0" data-atalho-j-proprio="">
             {noAndamento && (principal || podeMexer) && (
                 <div className="sm:hidden fixed bottom-0 inset-x-0 z-20 flex gap-2 border-t bg-white/95 dark:bg-slate-950/95 backdrop-blur p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
                     {principal && <Button className="flex-1 gap-2" disabled={ocupado} onClick={principal.acao}><principal.icone className="w-4 h-4" aria-hidden /> <span className="truncate">{principal.rotulo}</span></Button>}
