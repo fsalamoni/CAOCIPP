@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    copiarFases, modelosDeRito, niveisDoFluxo, problemasDoFluxo, ritoDeMermaid, ritoDeTabela, ritoParaMermaid, ritoParaTabela, seguintes, simplificar,
+    copiarFases, desligarFases, ligarFases, modelosDeRito, niveisDoFluxo, problemasDoFluxo, ritoDeMermaid, ritoDeTabela, ritoParaMermaid, ritoParaTabela, seguintes, simplificar,
 } from './secretariaRito.js';
 
 const nomesSeg = (fases, i) => seguintes(fases, i).map((id) => fases.find((f) => f.id === id).nome);
@@ -135,4 +135,39 @@ test('copiarFases: ids novos, refs internas refeitas, externas só se válidas',
     const [q2, r3] = copiarFases([origem[1], origem[2]], new Set(), origem);
     assert.deepEqual(q2.proximas, [r3.id]);
     assert.deepEqual(r3.proximas, [q2.id]);
+});
+
+test('desenho do fluxo: ligar escreve a saída implícita e tira o final; desligar leva a condição e vira final sem saída', () => {
+    const fases = [
+        { id: 'a', nome: 'Autuação' },
+        { id: 'b', nome: 'Análise', proximas: ['c', 'd'], condicoes: { c: 'Cabe', d: 'Não cabe' }, saida_padrao: 'd' },
+        { id: 'c', nome: 'Diligência', espera: true },
+        { id: 'd', nome: 'Arquivo', final: true },
+    ];
+    // a segue para b sem escrever; ligar a → d mantém b.
+    let r = ligarFases(fases, 'a', 'd');
+    assert.deepEqual(r.fases[0].proximas, ['b', 'd']);
+    assert.equal(r.aviso, '');
+    // final que ganha saída deixa de ser final.
+    r = ligarFases(fases, 'd', 'a');
+    assert.equal(r.fases[3].final, undefined);
+    assert.deepEqual(r.fases[3].proximas, ['a']);
+    // repetida, para si mesma ou a partir da espera: nada muda.
+    assert.equal(ligarFases(fases, 'b', 'c').fases, fases);
+    assert.equal(ligarFases(fases, 'a', 'a').fases, fases);
+    r = ligarFases(fases, 'c', 'a');
+    assert.equal(r.fases, fases);
+    assert.match(r.aviso, /espera/);
+    // desligar b → d leva a condição e a saída padrão.
+    r = desligarFases(fases, 'b', 'd');
+    assert.deepEqual(r.fases[1].proximas, ['c']);
+    assert.deepEqual(r.fases[1].condicoes, { c: 'Cabe' });
+    assert.equal(r.fases[1].saida_padrao, undefined);
+    // a última seta: a fase vira final (senão voltaria a seguir para a de baixo).
+    r = desligarFases(fases, 'a', 'b');
+    assert.equal(r.fases[0].final, true);
+    assert.deepEqual(seguintes(r.fases, 0), []);
+    assert.match(r.aviso, /Autuação ficou sem saída/);
+    // a volta da espera não se apaga.
+    assert.match(desligarFases(fases, 'c', 'b').aviso, /volta/);
 });

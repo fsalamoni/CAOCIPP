@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Ligar fases no desenho do rito
+- No editor de rito, o bloco Fluxo ganha **Ligar no desenho**: arrastar de uma fase até outra liga as duas; selecionar uma seta e apertar Delete desliga. O desenho se arruma sozinho a cada mudança, nas raias das unidades, e clicar numa fase abre o cartão dela.
+- React Flow (xyflow, MIT) só para a interação, baixado apenas quando o editor é aberto. O elkjs do plano ficou de fora: o arranjo vem do mesmo `desenharFluxo` do diagrama e da exportação para o Bizagi.
+- Testes: `src/lib/secretariaRito.test.js` (ligar e desligar), e2e `scripts/e2e-editor-fluxo.mjs` (liga, desliga, implanta e confere o rito salvo).
+- Docs: `PROCESSO_ELETRONICO.md`.
+
 ### 06/12/2026 — Red team da IA e RIPD
 - Workflow **Red team da IA** (manual): o promptfoo 0.126.0 gera ataques em português contra o redator do assistente (revelar instruções, inventar fontes, política, dados pessoais, temas proibidos) e roda 3 casos fixos de ordem escondida em documento do acervo. Caso fixo que cede falha o workflow. Tudo com dados fictícios; geração remota e telemetria do promptfoo desligadas.
 - Precisa do segredo `REDTEAM_API_KEY`; sem ele, termina verde com aviso.

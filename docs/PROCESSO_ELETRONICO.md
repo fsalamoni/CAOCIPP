@@ -4132,6 +4132,24 @@ fluxo não cabe na largura da tela, ele continua na faixa de baixo (como um
 texto que muda de linha), para aparecer inteiro e legível. Há zoom, ajuste à
 largura e tela cheia (Esc fecha); leitores de tela recebem o fluxo em lista.
 
+**Ligar no desenho** (`EditorFluxoRito.jsx`, [React Flow](https://github.com/xyflow/xyflow)
+12, MIT, carregado só quando aberto): no editor de rito, o bloco Fluxo tem
+**Ver** (o diagrama acima) e **Ligar no desenho**. No segundo, cada fase é uma
+caixa nas raias das unidades, no mesmo arranjo de `desenharFluxo` (sem as ações
+dentro). Arrastar da bolinha à direita de uma fase até a da esquerda de outra
+liga as duas (`ligarFases` em `src/lib/secretariaRito.js`: a saída que valia
+sem estar escrita, a seguinte da lista, passa a ser escrita, e a fase deixa de
+ser final). Selecionar uma seta (clique, ou Tab e Enter) e apertar Delete ou
+Backspace desliga (`desligarFases`: leva a condição, a regra e a saída padrão
+daquela seta; a fase que fica sem saída vira final, com aviso). A volta da fase
+de espera não se liga nem se apaga. O desenho se refaz a cada mudança; arrastar
+uma fase só muda a vista (a posição não é guardada) e **Arrumar** volta ao
+arranjo e ao zoom inicial (o rito inteiro se couber, sem passar de 60% de
+redução). Clicar numa fase abre o cartão dela. Condições, ações, prazos e
+remover fase continuam no cartão. Tudo entra no desfazer e no rascunho como as
+outras mudanças. Limite: ligar exige arrastar com o mouse ou o toque; pelo
+teclado, as ligações se fazem em "Encaminhamentos" do cartão.
+
 Nas telas da equipe (editor de rito, prévia, versões, tipo e processo), o
 diagrama recebe `acoes` e segue a leitura do BPMN: a **fase é a moldura** (nome
 e prazo no cabeçalho), cada **ação é uma tarefa** (caixa azul dentro da
