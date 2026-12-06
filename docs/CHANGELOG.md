@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Agenda e arquivo .ics no Calendário de Vencimentos
+- Vista **Agenda**: o que vence nos próximos 60 dias, por dia, com hoje marcado; a grade do mês continua em **Mês**.
+- Botão **.ics**: baixa o mês ou os 60 dias para o Outlook, Google Agenda ou celular. Gerado no navegador, só com número, tipo e o que vence (sem assunto nem partes).
+- Sem biblioteca nova: o FullCalendar do plano ficou de fora porque a grade própria já atende e ele pesaria ~100 KB a mais.
+- Testes: `src/lib/ics.test.js`, e2e `scripts/e2e-agenda.mjs`.
+- Docs: `FEATURES_REFERENCE.md`.
+
 ### 06/12/2026 — Planilha do Fluxo Recursal com TanStack Table
 - Ordenar por mais de uma coluna (Shift + clique), mudar a posição das colunas, alargar ou estreitar (arrastar a borda do título ou setas do teclado) e restaurar o padrão. Ordem, larguras e colunas escondidas ficam guardadas neste navegador.
 - O Número fica preso à esquerda ao rolar a planilha para o lado. Excel e PDF saem na ordem das colunas da tela.
