@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { TIPOS_PETICAO as TIPOS_PETICAO_SISTEMA, tiposDePeticao } from '../shared/listasOrgao';
 import { Representacao, nomeQualificado } from '../shared/representacao';
 import { prazosEmFoco, situacaoDasObrigacoes } from '../shared/cronograma';

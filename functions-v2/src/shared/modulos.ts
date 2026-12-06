@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import { getSmartField } from './fields';
 import type { CampoValor, Formulario } from './camposProcesso';
 

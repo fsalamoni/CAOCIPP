@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { createHash } from 'crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';

@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.managePanoramaRegistro = void 0;
 const vinculo_1 = require("../shared/vinculo");
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const panorama_1 = require("../shared/panorama");
 /**

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-const admin = require("firebase-admin");
+const admin = require("./shared/admin");
 const v2_1 = require("firebase-functions/v2");
 admin.initializeApp();
 // Disjuntor de custo: sem teto, o Google deixa cada função subir até 100

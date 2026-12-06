@@ -11,7 +11,7 @@ import path from 'node:path';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 const raiz = createRequire(new URL('../package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const XLSX = req('xlsx');
 const JSZip = req('jszip');
 const { initializeApp } = raiz('firebase/app');

@@ -93,9 +93,8 @@ do banco incluem o uso deles.
   área, agrupado, só com versões menores e correções. Falha de segurança
   conhecida gera PR assim que o GitHub publica o alerta, se as atualizações de
   segurança estiverem ligadas no repositório. A cópia local "Repositório original"
-  saiu do repositório e está no `.gitignore` (gerava PRs e falhas). pdfmake, xmldom
-  (0.x, que mudam a forma de uso na versão menor) e firebase-admin 14 (que o
-  firebase-functions atual não aceita) ficam fora até um PR próprio.
+  saiu do repositório e está no `.gitignore` (gerava PRs e falhas). pdfmake e xmldom
+  (0.x, que mudam a forma de uso na versão menor) ficam fora até um PR próprio.
 - Quando o GitHub não consegue corrigir uma falha de segurança sem quebrar outra
   biblioteca, o próprio Dependabot registra uma execução com falha
   (`security_update_not_possible`). Isso não afeta CI nem publicação: some quando

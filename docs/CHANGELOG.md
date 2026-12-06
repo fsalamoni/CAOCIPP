@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Servidor sem avisos de vulnerabilidade: `firebase-admin` 14
+- Functions com `firebase-admin` 14 e `@google-cloud/bigquery` 9; `firebase-functions-test` (sem uso) saiu. `npm audit` das Functions: 0 (eram 30 moderadas).
+- O `firebase-admin` 14 retirou a forma `admin.firestore()`: `functions-v2/src/shared/admin.ts` a mantém sobre a API modular, e o servidor e os scripts de teste importam dali, sem mudar as chamadas.
+- Dependabot volta a acompanhar o `firebase-admin`.
+- Docs: `SECURITY_REFERENCE.md`, `ARCHITECTURE_REFERENCE.md`, `OCORRENCIAS.md`.
+
 ### 06/12/2026 — Dependências: vulnerabilidades críticas fechadas e bibliotecas atualizadas
 - `npm audit fix` no app e nas Functions: sem vulnerabilidade crítica (eram 2 em cada).
 - React Router 7.18.7 e SDK do Firebase 13.4.0; saem `@base44/sdk`, `zod` e três arquivos sem uso da versão Base44; `firebase-tools` vai para `devDependencies`.

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { isSafeWebhookUrl } from '../shared/webhooks';
 import { vinculoBloqueado } from '../shared/vinculo';

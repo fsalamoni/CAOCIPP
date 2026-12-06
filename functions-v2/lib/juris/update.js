@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateJuri = void 0;
 const vinculo_1 = require("../shared/vinculo");
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const history_1 = require("../shared/history");
 const jurimetria_1 = require("../shared/jurimetria");

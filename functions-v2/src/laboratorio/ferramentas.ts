@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { getSmartField } from '../shared/fields';
 import { calculateParceriaStatus, calculateStatus } from '../shared/status';

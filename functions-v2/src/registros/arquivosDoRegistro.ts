@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 
 /** Pasta dos arquivos dos documentos de um registro (ou de um aditivo de Parceria) no Storage. */
 export function caminhoRegistro(orgId: string, modulo: string, regId: string, aditivoId?: string) {

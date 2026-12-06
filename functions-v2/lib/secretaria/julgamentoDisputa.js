@@ -37,7 +37,7 @@ exports.acaoJulgamentoFornecedor = acaoJulgamentoFornecedor;
  *   disputaNegociar, disputaEnviarArquivo, disputaIntencao, disputaRazoes,
  *   disputaContrarrazoes.
  */
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const secretaria_1 = require("../shared/secretaria");
 const arquivos_1 = require("./arquivos");

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { Representacao, nomeQualificado, sanitizeRepresentacao } from '../shared/representacao';
 import { randomBytes } from 'crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'crypto';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 const raiz = createRequire(new URL('../package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const JSZip = req('jszip');
 const { docParaDocx } = req('./lib/secretaria/docxExportar');
 const { initializeApp } = raiz('firebase/app');

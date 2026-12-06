@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.caminhoRegistro = caminhoRegistro;
 exports.apagarArquivosDoRegistro = apagarArquivosDoRegistro;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 /** Pasta dos arquivos dos documentos de um registro (ou de um aditivo de Parceria) no Storage. */
 function caminhoRegistro(orgId, modulo, regId, aditivoId) {
     return `registros/${orgId}/${modulo}/${regId}${aditivoId ? `/aditivos/${aditivoId}` : ''}`;

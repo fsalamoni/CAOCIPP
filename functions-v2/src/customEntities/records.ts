@@ -1,5 +1,5 @@
 import { limiteImportacao } from '../shared/cotas';
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { EntityTypeDef, FieldDef, initialPhase, phasesReachedUpTo, validateRecordValues } from './schema';
 import { evaluatePhaseTransition } from './transitions';

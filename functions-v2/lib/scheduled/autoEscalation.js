@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.autoEscalateStalledUrgent = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const rotinas_1 = require("../shared/rotinas");
 // Reimplementação mínima (server-side) do cálculo de dias úteis já usado no

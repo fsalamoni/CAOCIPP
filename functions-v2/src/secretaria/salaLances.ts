@@ -17,7 +17,7 @@
  * valor e a própria posição; o órgão vê os licitantes por apelido
  * ("Licitante 2"). Os nomes aparecem na classificação, depois do fim.
  */
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { texto } from '../shared/secretaria';
 import {

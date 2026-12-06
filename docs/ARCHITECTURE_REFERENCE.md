@@ -50,7 +50,7 @@ Princípios que se repetem em todo o código:
 | Gráficos | Recharts |
 | Planilhas e documentos | SheetJS (`xlsx` 0.20.3, instalado do CDN oficial da SheetJS: a do npm tem falhas sem correção), jsPDF + autotable |
 | Arrastar e soltar | `@dnd-kit` |
-| Backend | Firebase Cloud Functions v2 (Node 22, TypeScript), `firebase-admin` 13 |
+| Backend | Firebase Cloud Functions v2 (Node 22, TypeScript), `firebase-admin` 14 (forma `admin.firestore()` mantida por `functions-v2/src/shared/admin.ts`) |
 | Banco | Cloud Firestore |
 | Autenticação | Firebase Authentication (provedor Google) |
 | Hospedagem | Firebase Hosting (dois sites) |

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import { propostaDeAbas, propostaDeBpmn, propostaDeMermaid } from '../src/lib/propostaRito.js';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 const raiz = createRequire(new URL('../package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const XLSX = raiz('xlsx');
 const { initializeApp } = raiz('firebase/app');
 const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = raiz('firebase/auth');

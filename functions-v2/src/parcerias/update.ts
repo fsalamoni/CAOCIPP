@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { avisarSeEntrouEmAprovacao } from '../registros/avisosDocumentos';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateParceriaStatus } from '../shared/status';

@@ -7,7 +7,7 @@ import { createRequire } from 'module';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 admin.initializeApp({ projectId: 'demo-sigo' });
 const db = admin.firestore();
 

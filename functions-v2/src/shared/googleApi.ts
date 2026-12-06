@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import { applicationDefault } from 'firebase-admin/app';
 
 /** Projeto do Google Cloud em que as Functions rodam. */

@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.verifyLoginOtp = exports.sendLoginOtp = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const crypto = require("crypto");
 const https_1 = require("firebase-functions/v2/https");
 const email_1 = require("../shared/email");

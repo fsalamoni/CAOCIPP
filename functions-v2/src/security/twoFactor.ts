@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import * as crypto from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { sendEmail, resolveUserEmail } from '../shared/email';

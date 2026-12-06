@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { gunzipSync, gzipSync } from 'zlib';
 import { createHash, randomBytes } from 'crypto';

@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteRecord = exports.importRecords = exports.updateRecord = exports.createRecord = void 0;
 const cotas_1 = require("../shared/cotas");
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const schema_1 = require("./schema");
 const transitions_1 = require("./transitions");

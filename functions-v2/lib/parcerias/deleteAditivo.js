@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteAditivo = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const arquivosDoRegistro_1 = require("../registros/arquivosDoRegistro");
 const https_1 = require("firebase-functions/v2/https");
 const permissions_1 = require("../shared/permissions");

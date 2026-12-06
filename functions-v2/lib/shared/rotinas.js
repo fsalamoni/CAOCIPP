@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ROTINAS = void 0;
 exports.comRegistro = comRegistro;
 exports.situacaoRotina = situacaoRotina;
-const admin = require("firebase-admin");
+const admin = require("./admin");
 const firestore_1 = require("firebase-admin/firestore");
 const ocorrencias_1 = require("../platform/ocorrencias");
 /**

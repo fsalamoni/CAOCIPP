@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { exigirContaLiberada } from '../shared/vinculo';
 import { exigirDentroDaCota } from '../shared/cotas';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';

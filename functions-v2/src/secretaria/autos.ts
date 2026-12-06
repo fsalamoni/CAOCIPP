@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { randomBytes } from 'crypto';
 import type { PDFDocument } from 'pdf-lib';
 // Bibliotecas pesadas carregadas só quando usadas (partida a frio das functions).

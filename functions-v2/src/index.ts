@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './shared/admin';
 import { setGlobalOptions } from 'firebase-functions/v2';
 
 admin.initializeApp();

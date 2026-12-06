@@ -16,7 +16,7 @@ exports.conferirExclusao = conferirExclusao;
 // (quantos existem). Cada um tem a sua linha do tempo; o vínculo é `aditivo_de`
 // (id do original) e `aditivo_numero` (1, 2, ...). Aditivo de aditivo vira
 // aditivo do original.
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-admin/firestore");
 const status_1 = require("../shared/status");

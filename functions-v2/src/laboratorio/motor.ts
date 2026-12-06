@@ -1,6 +1,6 @@
 import { diverge } from '../shared/labCatalogo';
 import { registrarOcorrencia } from '../platform/ocorrencias';
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';

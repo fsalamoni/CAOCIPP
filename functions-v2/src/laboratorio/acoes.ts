@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { randomBytes } from 'crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { vinculoBloqueado } from '../shared/vinculo';

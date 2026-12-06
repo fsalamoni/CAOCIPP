@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { gunzipSync, gzipSync } from 'zlib';
 import { TextoEstruturado, limparTexto, termosDe } from '../shared/labAcervo';
 import { extrairCampos, textoDosCampos } from '../shared/labCampos';

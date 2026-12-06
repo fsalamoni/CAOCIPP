@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { calculateParceriaStatus, calculateStatus } from '../shared/status';
 import { vinculoBloqueado } from '../shared/vinculo';

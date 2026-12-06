@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { numeroArquivo } from '../shared/numeracao';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib';

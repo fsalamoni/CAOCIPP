@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.avisarPartesDoMovimento = avisarPartesDoMovimento;
 exports.lembrarPrazosDasPartes = lembrarPrazosDasPartes;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const secretaria_1 = require("../shared/secretaria");
 const email_1 = require("../shared/email");
 const autos_1 = require("./autos");
