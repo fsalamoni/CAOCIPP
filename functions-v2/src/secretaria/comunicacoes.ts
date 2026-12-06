@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { nomeDoPolo } from '../shared/camposProcesso';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { CalendarioOrgao, MAX_TEXTO_LONGO, Pendencia, Prazo, derivados, hojeBrasil, sanitizeCalendario, texto, unidadeExpede } from '../shared/secretaria';

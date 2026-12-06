@@ -8,7 +8,7 @@
 // As regras do Firestore (isMemberOf) e as Functions leem só o vínculo, então
 // nenhum dos dois custa leitura a mais. O Portal das partes, a criação de órgão
 // e a entrada por convite leem `platformBlocks/{uid}` (exigirContaLiberada).
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 /** O vínculo não autoriza nada: inexistente, removido, órgão suspenso ou pessoa bloqueada. */

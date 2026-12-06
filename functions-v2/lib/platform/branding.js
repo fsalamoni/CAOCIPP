@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.platformBranding = exports.LOGO_MAX = void 0;
 exports.contrasteComBranco = contrasteComBranco;
 exports.validarIdentidade = validarIdentidade;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("./helpers");

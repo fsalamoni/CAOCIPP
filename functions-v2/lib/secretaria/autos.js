@@ -15,7 +15,7 @@ exports.garantirCodigo = garantirCodigo;
 exports.anexarCarimbado = anexarCarimbado;
 exports.folhasDoProcesso = folhasDoProcesso;
 exports.pdfCarimbado = pdfCarimbado;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const crypto_1 = require("crypto");
 // Bibliotecas pesadas carregadas só quando usadas (partida a frio das functions).
 const pdfLib = () => require('pdf-lib');

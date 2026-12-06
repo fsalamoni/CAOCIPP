@@ -1,5 +1,5 @@
 import { exigirDentroDaCota } from '../shared/cotas';
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';

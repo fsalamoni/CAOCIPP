@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.migrateMemberFunctions = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 // Funções genéricas que vieram dos seeds do sistema. Quando o member.function
 // é uma dessas, sobrescrevemos com o userProfile.function atual do usuário.

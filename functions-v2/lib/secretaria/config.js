@@ -14,7 +14,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.secretariaConfig = exports.CAMPOS_TIPO = exports.TIPOS_DOCUMENTO_PADRAO = void 0;
 exports.guardarVersao = guardarVersao;
 exports.auditar = auditar;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const secretaria_1 = require("../shared/secretaria");

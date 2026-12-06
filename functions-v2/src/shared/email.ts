@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 
 // Chave de API do provedor de e-mail transacional (Resend). Lida de uma
 // variável de ambiente simples (process.env.EMAIL_API_KEY) — DELIBERADAMENTE

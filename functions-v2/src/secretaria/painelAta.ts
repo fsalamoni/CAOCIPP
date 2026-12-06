@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { hojeBrasil, lotacoesDe, sha256, somarDias } from '../shared/secretaria';

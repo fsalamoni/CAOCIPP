@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteOrganization = void 0;
 exports.isPlatformAdmin = isPlatformAdmin;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("../platform/helpers");
 /**

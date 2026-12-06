@@ -1,7 +1,7 @@
 // Cotas da plataforma (platformConfig/quotas), definidas pelo super-admin em
 // "Cotas e limites". Desde 17/11/2026 todas as cotas do catálogo VALEM: cada
 // uma é conferida no servidor, na Function indicada em `onde`.
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 export interface QuotaDef {

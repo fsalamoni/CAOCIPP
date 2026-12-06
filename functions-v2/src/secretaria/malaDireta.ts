@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { conteudoGravado } from '../shared/arquivo';
 import { MAX_LINHAS_MALA, camposDoDoc, camposEmFalta, linhasDaMala, nomesDosArquivos, preencherDoc } from '../shared/malaDireta';

@@ -13,7 +13,7 @@ var __rest = (this && this.__rest) || function (s, e) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.secretariaPortal = exports.COL_ACESSOS = exports.AVISOS_PARTE = exports.TIPOS_PETICAO_PORTAL = exports.MOVIMENTOS_INTERNOS = void 0;
 exports.nomeParaPartes = nomeParaPartes;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const listasOrgao_1 = require("../shared/listasOrgao");
 const representacao_1 = require("../shared/representacao");
 const cronograma_1 = require("../shared/cronograma");

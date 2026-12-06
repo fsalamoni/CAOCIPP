@@ -6,7 +6,7 @@
 import { createRequire } from 'module';
 import assert from 'node:assert/strict';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const SITE = process.env.E2E_SITE || 'http://localhost:5173';

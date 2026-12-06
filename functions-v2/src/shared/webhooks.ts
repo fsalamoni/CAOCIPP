@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import * as dns from 'dns/promises';
 import { isIP } from 'net';
 

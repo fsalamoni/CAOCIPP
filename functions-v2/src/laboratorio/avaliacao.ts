@@ -1,7 +1,7 @@
 // A8 (parte 2): conjunto de avaliação do assistente (docs/LABORATORIO.md 6.10).
 // Cada caso roda como um turno de verdade numa conversa oculta de quem configura (com o acesso dela ao acervo),
 // o juiz compara com o gabarito e a conversa é apagada; só o resultado fica na rodada.
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import * as A from '../shared/labAssistente';

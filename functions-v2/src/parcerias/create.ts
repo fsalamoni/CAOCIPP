@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { calculateParceriaStatus } from '../shared/status';
 import { historyEntryId } from '../shared/history';

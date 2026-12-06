@@ -14,7 +14,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioCatalogoDiario = exports.publicaPreco = void 0;
 exports.conferirCatalogo = conferirCatalogo;
 exports.conferirCatalogosDoDia = conferirCatalogosDoDia;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const helpers_1 = require("../platform/helpers");

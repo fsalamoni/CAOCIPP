@@ -1,6 +1,6 @@
 // A11: governança do Laboratório (docs/LABORATORIO.md 6.20): política de uso com aceite, ficha do assistente e
 // relatório mensal (sob pedido ou, se o órgão ligar, todo dia 1º).
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { HttpsError } from 'firebase-functions/v2/https';

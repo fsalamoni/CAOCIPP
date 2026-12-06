@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateProfile = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const normalization_1 = require("../shared/normalization");

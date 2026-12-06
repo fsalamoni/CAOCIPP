@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteEntityType = exports.upsertEntityType = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const schema_1 = require("./schema");
 const permissions_1 = require("../shared/permissions");

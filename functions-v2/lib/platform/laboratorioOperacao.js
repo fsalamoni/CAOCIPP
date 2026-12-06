@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.LAB_COLECOES_ORGAO = void 0;
 exports.aoExcluirOrgao = aoExcluirOrgao;
 exports.acaoOperacao = acaoOperacao;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("./helpers");

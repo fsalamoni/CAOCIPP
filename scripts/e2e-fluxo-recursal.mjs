@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 const raiz = createRequire(new URL('../package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const { initializeApp } = raiz('firebase/app');
 const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = raiz('firebase/auth');
 const { getFunctions, connectFunctionsEmulator, httpsCallable } = raiz('firebase/functions');

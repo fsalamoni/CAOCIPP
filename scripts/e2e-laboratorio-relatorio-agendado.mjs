@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 process.env.FUNCTIONS_EMULATOR = 'true';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 const raiz = createRequire(new URL('../package.json', import.meta.url));
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 const XLSX = req('xlsx');
 const { initializeApp } = raiz('firebase/app');
 const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } = raiz('firebase/auth');

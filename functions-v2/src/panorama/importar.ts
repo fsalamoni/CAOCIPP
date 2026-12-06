@@ -1,6 +1,6 @@
 import { limiteImportacao } from '../shared/cotas';
 import { vinculoBloqueado } from '../shared/vinculo';
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import {
     sanitizeModulos,

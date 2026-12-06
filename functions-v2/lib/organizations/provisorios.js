@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.membrosProvisorios = exports.ehProvisorio = void 0;
 exports.efetivarProvisorio = efetivarProvisorio;
 exports.efetivarPorEmail = efetivarPorEmail;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const crypto_1 = require("crypto");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");

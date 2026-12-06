@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { Prazo, hojeBrasil, somarDias } from '../shared/secretaria';
 import { sendEmail } from '../shared/email';
 import { APP_URL } from './autos';

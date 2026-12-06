@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendEmail = sendEmail;
 exports.resolveUserEmail = resolveUserEmail;
-const admin = require("firebase-admin");
+const admin = require("./admin");
 // Chave de API do provedor de e-mail transacional (Resend). Lida de uma
 // variável de ambiente simples (process.env.EMAIL_API_KEY) — DELIBERADAMENTE
 // NÃO usa o Secret Manager do GCP (`defineSecret`/`firebase functions:secrets:set`):

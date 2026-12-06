@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { historyEntryId } from '../shared/history';
 import { fireOrgWebhook } from '../shared/webhooks';

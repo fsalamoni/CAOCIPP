@@ -192,12 +192,15 @@ dependem de autorização expressa; nenhuma foi feita.
    Continuam abertas, sem correção disponível: no app, 4 altas da cadeia
    `@grpc/grpc-js` dentro do SDK do Firebase (código usado só em Node, não vai
    ao pacote do site; a versão mais nova do SDK ainda traz a faixa afetada);
-   nas Functions, 10 moderadas internas do `firebase-admin` 13 e do
-   `@google-cloud/bigquery` 7 (`uuid`, `glob`): a correção exige o
-   `firebase-admin` 14, que retirou a forma `admin.firestore()` usada em todo o
-   servidor, e fica para uma etapa própria. Nas ferramentas de desenvolvimento
-   (`firebase-tools`, `jest`) restam altas e moderadas do `tar` e do `glob`,
-   que só rodam na publicação e nos testes. Não há críticas.
+   nas ferramentas de desenvolvimento do app (`firebase-tools`) restam altas e
+   moderadas do `tar` e do `glob`, que só rodam na publicação e nos testes.
+   As Functions estão sem aviso (`npm audit`: 0): passaram ao `firebase-admin`
+   14 e ao `@google-cloud/bigquery` 9, e o `firebase-functions-test`, sem uso,
+   saiu. O `firebase-admin` 14 retirou a forma `admin.firestore()`; o servidor
+   e os scripts de teste a mantêm por `functions-v2/src/shared/admin.ts`, que a
+   refaz sobre a API modular. A consulta de custos no BigQuery não foi
+   exercitada com a versão 9 (depende da exportação de faturamento, ainda não
+   ligada). Não há críticas.
 4. **Anonimização parcial.** Só o campo consulente das Consultas é
    substituído. Objeto, observações, histórico e os demais módulos não são
    anonimizados.

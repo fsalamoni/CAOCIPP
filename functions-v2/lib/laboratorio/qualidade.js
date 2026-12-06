@@ -7,7 +7,7 @@ exports.qualidadeDaNoite = qualidadeDaNoite;
 // B2: qualidade contínua (docs/LABORATORIO.md 6.22). Toda noite, para os órgãos que ligaram, uma amostra das respostas
 // do dia anterior é julgada pelo crítico do assistente (sem gabarito: fidelidade às fontes, completude, clareza) e
 // somada à conferência das citações (B1) e às marcações de útil. Painel por semana e alerta a quem configura.
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const https_1 = require("firebase-functions/v2/https");

@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.testOrgWebhook = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const https_1 = require("firebase-functions/v2/https");
 const webhooks_1 = require("../shared/webhooks");
 const vinculo_1 = require("../shared/vinculo");

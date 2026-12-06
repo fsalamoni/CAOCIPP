@@ -1,7 +1,7 @@
 // This script deletes all Expedientes containing "AUTO-" from the firestore database
 // since they were created by mistake during a garbage import
 
-const admin = require("firebase-admin");
+const admin = require("./lib/shared/admin.js");
 
 // Initialize Firebase Admin with credentials
 // We assume GOOGLE_APPLICATION_CREDENTIALS is set, or we can use the default app if running in the right environment

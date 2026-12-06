@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { Timestamp, GeoPoint, DocumentReference } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';

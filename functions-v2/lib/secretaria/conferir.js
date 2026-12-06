@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.secretariaAlertaPrazos = exports.DIAS_ALERTA = exports.secretariaConferir = exports.CONFERENCIAS_POR_HORA = void 0;
 exports.tratarVencidos = tratarVencidos;
 exports.respostasPorDecurso = respostasPorDecurso;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const crypto_1 = require("crypto");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");

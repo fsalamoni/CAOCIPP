@@ -8,7 +8,7 @@ exports.limiteImportacao = limiteImportacao;
 // Cotas da plataforma (platformConfig/quotas), definidas pelo super-admin em
 // "Cotas e limites". Desde 17/11/2026 todas as cotas do catálogo VALEM: cada
 // uma é conferida no servidor, na Function indicada em `onde`.
-const admin = require("firebase-admin");
+const admin = require("./admin");
 const https_1 = require("firebase-functions/v2/https");
 exports.QUOTA_DEFS = [
     {

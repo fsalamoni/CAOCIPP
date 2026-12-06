@@ -8,7 +8,7 @@ exports.acoesGovernanca = acoesGovernanca;
 exports.relatoriosDoMes = relatoriosDoMes;
 // A11: governança do Laboratório (docs/LABORATORIO.md 6.20): política de uso com aceite, ficha do assistente e
 // relatório mensal (sob pedido ou, se o órgão ligar, todo dia 1º).
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const https_1 = require("firebase-functions/v2/https");

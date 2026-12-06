@@ -1,5 +1,5 @@
 import { diaDe, mesDe } from '../shared/labProvedores';
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin, writePlatformAudit } from './helpers';

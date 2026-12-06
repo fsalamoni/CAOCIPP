@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.isSafeWebhookUrl = isSafeWebhookUrl;
 exports.fireOrgWebhook = fireOrgWebhook;
-const admin = require("firebase-admin");
+const admin = require("./admin");
 const dns = require("dns/promises");
 const net_1 = require("net");
 // Webhooks de integração externa (flag `outbound_webhooks`). Best-effort:

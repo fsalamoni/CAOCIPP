@@ -1,7 +1,7 @@
 // B2: qualidade contínua (docs/LABORATORIO.md 6.22). Toda noite, para os órgãos que ligaram, uma amostra das respostas
 // do dia anterior é julgada pelo crítico do assistente (sem gabarito: fidelidade às fontes, completude, clareza) e
 // somada à conferência das citações (B1) e às marcações de útil. Painel por semana e alerta a quem configura.
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { HttpsError } from 'firebase-functions/v2/https';

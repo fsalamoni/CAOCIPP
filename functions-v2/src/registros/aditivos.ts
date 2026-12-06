@@ -7,7 +7,7 @@
 // (quantos existem). Cada um tem a sua linha do tempo; o vínculo é `aditivo_de`
 // (id do original) e `aditivo_numero` (1, 2, ...). Aditivo de aditivo vira
 // aditivo do original.
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { FieldValue } from 'firebase-admin/firestore';
 import { calculateStatus } from '../shared/status';

@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import assert from 'node:assert/strict';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
 process.env.GCLOUD_PROJECT = 'demo-sigo';
-const admin = req('firebase-admin');
+const admin = req('./lib/shared/admin.js');
 admin.initializeApp({ projectId: 'demo-sigo' });
 const XLSX = req('xlsx');
 const { importPanorama } = req('./lib/panorama/importar');

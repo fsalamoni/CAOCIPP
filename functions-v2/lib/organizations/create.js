@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createOrganization = void 0;
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const vinculo_1 = require("../shared/vinculo");
 const cotas_1 = require("../shared/cotas");
 const https_1 = require("firebase-functions/v2/https");

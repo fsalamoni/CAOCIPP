@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.laboratorioAcervo = void 0;
 exports.leitorDoAcervo = leitorDoAcervo;
 const cotas_1 = require("../shared/cotas");
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const crypto_1 = require("crypto");
 const https_1 = require("firebase-functions/v2/https");

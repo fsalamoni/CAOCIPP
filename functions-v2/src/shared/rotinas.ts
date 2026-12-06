@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from './admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { registrarOcorrencia } from '../platform/ocorrencias';
 

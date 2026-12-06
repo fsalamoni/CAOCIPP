@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bancoApi = exports.noEmulador = exports.projeto = void 0;
 exports.googleApi = googleApi;
-const admin = require("firebase-admin");
+const admin = require("./admin");
 const app_1 = require("firebase-admin/app");
 /** Projeto do Google Cloud em que as Functions rodam. */
 const projeto = () => process.env.GCLOUD_PROJECT || admin.app().options.projectId || '';

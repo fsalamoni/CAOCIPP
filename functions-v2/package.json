@@ -15,10 +15,10 @@
         "@expo-google-fonts/lato": "^0.4.1",
         "@expo-google-fonts/open-sans": "^0.4.2",
         "@expo-google-fonts/tinos": "^0.4.2",
-        "@google-cloud/bigquery": "^7.9.0",
+        "@google-cloud/bigquery": "^9.6.1",
         "@types/qrcode": "^1.5.5",
         "@xmldom/xmldom": "^0.8.15",
-        "firebase-admin": "^13.8.0",
+        "firebase-admin": "^14.5.1",
         "firebase-functions": "^7.2.5",
         "jszip": "^3.10.1",
         "mammoth": "^1.8.0",
@@ -34,7 +34,6 @@
     "devDependencies": {
         "@types/node": "^22.0.0",
         "@types/pdfmake": "^0.2.13",
-        "firebase-functions-test": "^3.1.0",
         "typescript": "^5.3.0"
     },
     "scripts": {

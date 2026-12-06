@@ -21,7 +21,7 @@
  *   disputaNegociar, disputaEnviarArquivo, disputaIntencao, disputaRazoes,
  *   disputaContrarrazoes.
  */
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { CalendarioOrgao, hojeBrasil, sanitizeCalendario, texto } from '../shared/secretaria';
 import { entregar, lerArquivoEnviado } from './arquivos';

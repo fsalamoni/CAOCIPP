@@ -20,7 +20,7 @@
  * parte e não vê os autos); a proposta, em `secCertames/{id}/propostas/{uid}`,
  * que ninguém do órgão lê antes da abertura. Regras do Firestore fecham tudo.
  */
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { randomBytes } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';

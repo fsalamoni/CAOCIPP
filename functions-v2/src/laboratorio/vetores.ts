@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 import { TextoEstruturado } from '../shared/labAcervo';

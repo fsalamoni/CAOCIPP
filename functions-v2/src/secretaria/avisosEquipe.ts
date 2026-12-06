@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { Fase, Lotacao, ehParte, lotacoesDe, unidadeDecide } from '../shared/secretaria';
 import { vinculoBloqueado } from '../shared/vinculo';

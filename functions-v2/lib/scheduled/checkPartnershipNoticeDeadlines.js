@@ -27,7 +27,7 @@ exports.proximaRevisao = proximaRevisao;
 // Schedule: 1x por dia, às 03:00 (horário de Brasília) — minimiza carga.
 // Sem índice Firestore especial (apenas varredura simples em parcerias).
 // ============================================================================
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const firebase_functions_1 = require("firebase-functions");
 const rotinas_1 = require("../shared/rotinas");

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import * as admin from '../shared/admin';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { sendEmail, resolveUserEmail } from '../shared/email';
 import { comRegistro } from '../shared/rotinas';

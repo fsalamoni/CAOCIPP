@@ -4,7 +4,7 @@ exports.laboratorioIA = exports.cadastro = exports.visaoProvedores = void 0;
 exports.catalogoDoPedido = catalogoDoPedido;
 exports.usoDoMes = usoDoMes;
 const cotas_1 = require("../shared/cotas");
-const admin = require("firebase-admin");
+const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("../platform/helpers");
