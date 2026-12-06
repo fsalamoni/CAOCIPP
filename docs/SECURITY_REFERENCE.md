@@ -436,6 +436,8 @@ são só do criador. A exclusão de registros em todos os módulos exige
     padrão. `.gitleaks.toml` só libera a chave web do Firebase em
     `src/config/firebase.js` (pública, ver acima) e o conector do PC gerado
     (`public/laboratorio/conector-pc.mjs`, código de terceiros empacotado).
+    `.gitleaksignore` libera três achados antigos conferidos: o exemplo de
+    "código ruim" (`"sk_live_…"` curto, ilustrativo) de um guia de fev/2026.
   - **Dependências:** `osv-scanner` 2.3 (fluxo reutilizável do Google) nos dois
     `package-lock.json`. No PR, compara com a `main` e só falha com
     vulnerabilidade **nova**; as conhecidas (lista no item 3 dos limites) seguem
