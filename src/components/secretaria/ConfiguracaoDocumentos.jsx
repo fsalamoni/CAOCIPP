@@ -457,7 +457,7 @@ function EditorModelo({ modelo, setModelo, orgId, estado, onSalvo }) {
                 </div>
                 <div className="flex-1 min-h-0 p-0 sm:p-2">
                     <EditorDocumento key={modelo._k} conteudo={modelo.conteudo} config={docCfg} campos={camposModelo}
-                        onChange={(j) => { conteudo.current = j; sujo.current = true; }} onSalvar={salvar} autoFocus rotulo="Texto do modelo" />
+                        onChange={(j) => { conteudo.current = j; sujo.current = true; }} onSalvar={salvar} autoFocus rotulo="Texto do modelo" orgId={orgId} />
                 </div>
                 <VisualizadorPdf pdf={pdf} onFechar={() => setPdf(null)} />
             </DialogContent>

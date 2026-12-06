@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Serviços de documento no Cloud Run (conversão fiel, OCR e revisão)
+- Três serviços privados no próprio projeto, sem IA e sem mandar texto a terceiros: **Gotenberg** (LibreOffice) para a versão de leitura de Word, planilha e ODT; **OCRmyPDF** em português para PDF digitalizado (no Processo Eletrônico, nos registros, no portal e no Acervo); **LanguageTool** para o novo botão **Revisar** do editor (ortografia e gramática, com troca pela sugestão).
+- Implantados pelo workflow **Serviços de documento**, que precisa de permissões novas na conta do CI (Cloud Run Admin, Service Account User, Artifact Registry Administrator). Enquanto não existirem, o workflow só avisa e tudo segue como antes: conversão própria, sem OCR e sem o botão Revisar.
+- As folhas de um documento enviado passam a contar as páginas da versão de leitura (o LibreOffice pode paginar diferente da conversão própria).
+- Testes: `functions-v2/test/servicosDocumento.test.js`, `src/lib/revisaoTexto.test.js`, `scripts/servicos-documento-local.mjs` (contêineres de verdade), e2e `scripts/e2e-revisao.mjs`.
+- Docs: `SERVICOS_DOCUMENTOS.md` (novo), `CI-DEPLOY-PERMISSIONS.md`, `PROCESSO_ELETRONICO.md`, `LABORATORIO.md`, `ARCHITECTURE_REFERENCE.md`.
+
 ### 06/12/2026 — Tarjar trechos de PDF antes do envio
 - No detalhe do documento ("Novo processo" e "Novo documento"), um PDF ganha **Tarjar trechos**: arrastar sobre CPF, endereço ou dado sensível cria tarjas; "Usar a cópia tarjada" troca o arquivo pela cópia em que cada página é imagem com as tarjas pintadas, sem texto escondido. O original não é enviado; "Desfazer" volta a ele.
 - Sem biblioteca nova: o EmbedPDF do plano foi trocado por `pdfjs-dist` e `jsPDF`, já usados, e rasterizar é o jeito que garante que nada sob a tarja sobre.

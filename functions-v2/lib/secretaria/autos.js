@@ -8,6 +8,7 @@ exports.folhaSimples = folhaSimples;
 exports.pdfDoDocumento = pdfDoDocumento;
 exports.pdfDeArquivo = pdfDeArquivo;
 exports.versaoDeLeitura = versaoDeLeitura;
+exports.pdfTemTexto = pdfTemTexto;
 exports.novoCodigo = novoCodigo;
 exports.normalizarCodigo = normalizarCodigo;
 exports.registroVerificacao = registroVerificacao;
@@ -27,6 +28,8 @@ const pdfDocumento_1 = require("./pdfDocumento");
 const conversao_1 = require("./conversao");
 const arquivos_1 = require("./arquivos");
 const imagem_1 = require("./imagem");
+const labAcervo_1 = require("../shared/labAcervo");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 /**
  * Peças dos autos em PDF: cada documento juntado vira páginas numeradas em
  * folhas (fls.) contínuas no processo, com carimbo de processo, folha,
@@ -60,12 +63,19 @@ exports.FONTES_ATUAIS = 2;
 const ehLegado = (d) => d.fontes !== exports.FONTES_ATUAIS;
 exports.ehLegado = ehLegado;
 /** Folhas que um arquivo enviado ocupa nos autos. */
-async function paginasDeArquivo(buf, mime, legado = false) {
+async function paginasDeArquivo(buf, mime, legado = false, leitura) {
+    // A versão de leitura é o que vai às folhas: a do serviço de conversão pode paginar diferente da conversão própria.
+    if (leitura) {
+        try {
+            return (await pdfLib().PDFDocument.load(leitura, { ignoreEncryption: true })).getPageCount();
+        }
+        catch ( /* segue pelo original */_a) { /* segue pelo original */ }
+    }
     if (mime === 'application/pdf') {
         try {
             return (await pdfLib().PDFDocument.load(buf, { ignoreEncryption: true })).getPageCount();
         }
-        catch (_a) {
+        catch (_b) {
             return 1;
         }
     }
@@ -75,7 +85,7 @@ async function paginasDeArquivo(buf, mime, legado = false) {
         try {
             return (await (0, pdfDocumento_1.renderizarDocumento)((await (0, conversao_1.officeParaDoc)(buf, mime, legado)), {}, { semCabecalho: true, legado })).paginas;
         }
-        catch (_b) {
+        catch (_c) {
             return 1;
         }
     }
@@ -172,10 +182,28 @@ async function versaoDeLeitura(buf, d) {
         const pdf = await pdfLib().PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
         if (pdf.isEncrypted)
             return null;
+        // Digitalizado (sem texto): com o serviço de OCR no ar, a leitura ganha o texto reconhecido.
+        if (await (0, servicosDocumento_1.urlDoServico)('ocr') && !(await pdfTemTexto(buf))) {
+            const lido = await (0, servicosDocumento_1.pdfComOcr)(buf);
+            if (lido)
+                return lido;
+        }
         const novo = await pdf.save({ useObjectStreams: true });
         return novo.length <= buf.length * 0.9 ? novo : null;
     }
-    return pdfDeArquivo(buf, d);
+    // Word, planilha e ODT: o LibreOffice do serviço de conversão (fiel ao original), se estiver no ar.
+    return (await (0, servicosDocumento_1.pdfPelaConversao)(buf, d.mime)) || pdfDeArquivo(buf, d);
+}
+/** Se o PDF tem algum texto selecionável. Na dúvida (não abriu), diz que tem: não manda ao OCR. */
+async function pdfTemTexto(buf) {
+    try {
+        const { extrairTexto } = require('../laboratorio/extrair');
+        const t = await extrairTexto(buf, 'application/pdf');
+        return !!t && (0, labAcervo_1.paraTexto)(t).trim().length > 0;
+    }
+    catch (_a) {
+        return true;
+    }
 }
 // ---------------------------------------------------------------------------
 // Código de verificação: cada documento juntado ganha um código aleatório

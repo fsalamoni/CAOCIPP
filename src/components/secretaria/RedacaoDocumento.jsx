@@ -226,6 +226,7 @@ export default function RedacaoDocumento({ aberto, inicial, estado, orgId, unida
                             onChange={(j) => { conteudo.current = j; setSujo(true); }}
                             onSalvar={salvar}
                             converterArquivo={onConverter}
+                            orgId={orgId}
                         />
                     )}
                 </div>

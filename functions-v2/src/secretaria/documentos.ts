@@ -305,18 +305,19 @@ export const secretariaDocumento = onCall<DocRequest>(
             const path = caminhoArquivo(c.orgId, procRef.id, ref.id);
             const nomeArquivo = texto(p.nomeArquivo) || titulo;
             const hash = sha256(buf);
-            const paginas = await paginasDeArquivo(buf, mime);
             const bucket = admin.storage().bucket();
             const guardado = await gravarOriginal(path, buf, mime);
             // Versão de leitura (folhas, tela, PDF do processo); se falhar, os autos usam o original.
             let leitura: { leitura_path: string; leitura_tamanho: number } | null = null;
+            let v: Uint8Array | null = null;
             try {
-                const v = await versaoDeLeitura(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
+                v = await versaoDeLeitura(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
                 if (v) {
                     await bucket.file(`${path}.leitura.pdf`).save(Buffer.from(v), { contentType: 'application/pdf', resumable: false });
                     leitura = { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length };
                 }
             } catch (e) { console.warn('[documentos] versão de leitura não gerada', e); }
+            const paginas = await paginasDeArquivo(buf, mime, false, leitura ? v : null);
             try {
                 await ref.set({
                     ...base, origem: 'upload', mime, nome_arquivo: nomeArquivo, fontes: FONTES_ATUAIS,

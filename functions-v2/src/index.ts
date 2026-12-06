@@ -106,6 +106,7 @@ preguicoso(() => require('./secretaria/processos'), ['secretariaProcesso']);
 preguicoso(() => require('./secretaria/documentos'), ['secretariaDocumento']);
 preguicoso(() => require('./secretaria/exportar'), ['secretariaExportarPdf']);
 preguicoso(() => require('./secretaria/malaDireta'), ['secretariaMalaDireta']);
+preguicoso(() => require('./secretaria/revisarTexto'), ['revisarTexto']);
 preguicoso(() => require('./secretaria/portal'), ['secretariaPortal']);
 preguicoso(() => require('./secretaria/plataforma'), ['secretariaPlataforma']);
 preguicoso(() => require('./secretaria/conferir'), ['secretariaConferir', 'secretariaAlertaPrazos']);

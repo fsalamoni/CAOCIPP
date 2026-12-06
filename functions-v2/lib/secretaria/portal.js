@@ -500,12 +500,13 @@ exports.secretariaPortal = (0, https_1.onCall)({ region: context_1.REGION, memor
         const docRef = procRef.collection('documentos').doc();
         let path = null;
         let guardado = {};
+        let leituraBytes = null;
         if (buf) {
             path = (0, documentos_1.caminhoArquivo)(procAntes.organization_id, procRef.id, docRef.id);
             guardado = await (0, arquivos_1.gravarOriginal)(path, buf, String(p.mime));
             // Versão de leitura para as folhas (o original fica intacto, com o SHA-256).
             try {
-                const v = await (0, autos_1.versaoDeLeitura)(buf, { mime: String(p.mime), titulo, nome_arquivo: (0, secretaria_1.texto)(p.nomeArquivo) || titulo, sha256: (0, secretaria_1.sha256)(buf) });
+                const v = leituraBytes = await (0, autos_1.versaoDeLeitura)(buf, { mime: String(p.mime), titulo, nome_arquivo: (0, secretaria_1.texto)(p.nomeArquivo) || titulo, sha256: (0, secretaria_1.sha256)(buf) });
                 if (v) {
                     await admin.storage().bucket().file(`${path}.leitura.pdf`).save(Buffer.from(v), { contentType: 'application/pdf', resumable: false });
                     guardado = Object.assign(Object.assign({}, guardado), { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length });
@@ -524,7 +525,7 @@ exports.secretariaPortal = (0, https_1.onCall)({ region: context_1.REGION, memor
         let paginas = 1;
         let pdf = null;
         if (buf)
-            paginas = await (0, autos_1.paginasDeArquivo)(buf, String(p.mime));
+            paginas = await (0, autos_1.paginasDeArquivo)(buf, String(p.mime), false, guardado.leitura_path ? leituraBytes : null);
         else if (conteudoDoc) {
             const rr = await (0, pdfDocumento_1.renderizarDocumento)(conteudoDoc, {}, { semCabecalho: true, sha256: hashConteudo, assinaturas: [{ nome: (parteAntes === null || parteAntes === void 0 ? void 0 : parteAntes.assina) || nomeConta, em: agora }] });
             paginas = rr.paginas;

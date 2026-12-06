@@ -155,3 +155,6 @@ export function arquivoParaBase64(file) {
         r.readAsDataURL(file);
     });
 }
+
+/** Revisão de ortografia e gramática (LanguageTool do projeto). `consultar: true` só diz se está no ar. */
+export const revisarTexto = (organizationId, extra = {}) => call('revisarTexto', { organizationId, ...extra });
