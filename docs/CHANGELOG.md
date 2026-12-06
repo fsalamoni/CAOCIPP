@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Limpeza: pacotes e arquivos sem uso
+- Com o `knip`, saíram 24 pacotes que nada no código usava (entre eles `moment`, `lodash`, `framer-motion`, `html2canvas`, `@hello-pangea/dnd`, `react-hot-toast` e componentes do Radix nunca usados), 28 arquivos sem uso (componentes do shadcn/ui e telas antigas do protótipo) e a pasta `functions/` (funções Deno da Base44, fora do deploy). Nada muda na tela; a instalação fica menor e há menos o que manter e auditar.
+- Docs: `ARCHITECTURE_REFERENCE.md`, `CONSULTAS.md`, `README.md`.
+
 ### 06/12/2026 — O que mudou entre redações da minuta
 - Em *Versões* de uma minuta do editor, o botão *O que mudou* compara, palavra a palavra, a redação com a seguinte (ou com a atual): verde sublinhado entrou, vermelho riscado saiu, com a contagem e, por padrão, só os trechos com mudança.
 - Nova dependência `diff` (jsdiff, BSD-3-Clause). Sem mudança no servidor nem nos dados.

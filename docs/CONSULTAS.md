@@ -187,7 +187,7 @@ ficam no histórico.
 | Camada | Arquivos |
 |---|---|
 | Página | `src/components/organization/ProcessControl.jsx`, `ProcessTable.jsx`, `KanbanBoard.jsx`, `KanbanCard.jsx`, `KanbanTransitionDialog.jsx` |
-| Formulários | `CreateProcessDialog.jsx`, `EditProcessDialog.jsx`, `ProcessForm.jsx`, `ProcessDetailSheet.jsx`, `ProcessLogDialog.jsx` |
+| Formulários | `CreateProcessDialog.jsx`, `EditProcessDialog.jsx`, `ProcessDetailSheet.jsx`, `ProcessLogDialog.jsx` |
 | Regras no cliente | `src/utils/processUtils.js`, `src/config/processStatus.js` (cores por fase), `src/lib/stageTime.js` |
 | Cloud Functions | `functions-v2/src/processes/*`, `functions-v2/src/import/fromExcel.ts` |
 | Regras compartilhadas | `functions-v2/src/shared/status.ts`, `fields.ts`, `phaseDates.ts`, `history.ts` |

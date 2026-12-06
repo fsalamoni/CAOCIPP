@@ -46,7 +46,7 @@ Princípios que se repetem em todo o código:
 | Camada | Tecnologia |
 |---|---|
 | Interface | React 18, Vite 6, React Router 7, TanStack Query 5 |
-| Componentes e estilo | Tailwind CSS 3, shadcn/ui (Radix UI), lucide-react, framer-motion |
+| Componentes e estilo | Tailwind CSS 3, shadcn/ui (Radix UI), lucide-react |
 | Gráficos | Recharts |
 | Planilhas e documentos | SheetJS (`xlsx` 0.20.3, instalado do CDN oficial da SheetJS: a do npm tem falhas sem correção), jsPDF + autotable |
 | Arrastar e soltar | `@dnd-kit` |
@@ -57,11 +57,16 @@ Princípios que se repetem em todo o código:
 | E-mail | Resend (opcional; chave `EMAIL_API_KEY`) |
 | Custos | Export do Cloud Billing para BigQuery (opcional) |
 
-O `package.json` ainda lista dependências sem uso no código atual, herdadas do
-protótipo original na plataforma Base44 (Stripe, `three`,
-`react-leaflet`, `html2canvas`, `@hello-pangea/dnd`, entre outras). O
-`@base44/vite-plugin` continua carregado em `vite.config.js`; o SDK da Base44
-(`@base44/sdk`) e os três arquivos que o importavam saíram em 06/12/2026.
+As dependências herdadas do protótipo original na plataforma Base44 que
+ninguém usava saíram em 06/12/2026: o SDK da Base44 (`@base44/sdk`) e os três
+arquivos que o importavam; depois, achados com o `knip`, 24 pacotes sem uso
+(entre eles `moment`, `lodash`, `framer-motion`, `html2canvas`,
+`@hello-pangea/dnd`, `react-hot-toast`), 28 arquivos sem uso (componentes do
+shadcn/ui nunca usados e telas antigas) e a pasta `functions/` (funções Deno
+da versão Base44, fora do deploy). O `@base44/vite-plugin` continua carregado
+em `vite.config.js`. Para conferir de novo: `npx knip --include dependencies,files`
+(a lista de arquivos inclui os scripts de e2e e as Functions, que o knip não
+sabe como são chamados).
 
 ---
 
@@ -106,7 +111,6 @@ Mantidas apenas por histórico; **não fazem parte do build nem do deploy**:
 
 | Pasta | O que é |
 |---|---|
-| `functions/` | Funções Deno da versão Base44 (`npm:@base44/sdk`). Substituídas por `functions-v2/`. |
 | `Repositório original/` | Cópia de segurança local do mantenedor; fora do Git (`.gitignore`) desde 01/12/2026. |
 | `.agent/` | Kit de agentes, skills e workflows usados no desenvolvimento assistido. |
 | `Proposta de redesign frontend minimalista.zip` | Protótipo que originou o design V2. |
