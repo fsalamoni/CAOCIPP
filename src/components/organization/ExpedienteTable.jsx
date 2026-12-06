@@ -1,6 +1,7 @@
 import SeloVinculo from './SeloVinculo';
 import { rotuloVinculo } from '@/lib/registrosPgea';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useFiltrosNaUrl } from '@/lib/filtrosNaUrl';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,12 @@ import {
 } from "@/components/ui/tooltip";
 import { SearchX, FileX2 } from 'lucide-react';
 import { useMarcarContextoTela } from '@/lib/contextoTela';
+
+// Filtros sem nada escolhido: o que não difere disto não vai ao endereço (filtrosNaUrl.js).
+const FILTROS_PADRAO = {
+  search: '', statusFilter: 'all', responsibleFilter: 'all', systemFilter: 'all', originFilter: 'all', urgencyFilter: 'all', peFilter: 'all',
+  dateFilters: { entry: { start: '', end: '' }, distribution: { start: '', end: '' }, analysis: { start: '', end: '' }, review_submission: { start: '', end: '' }, reviewed: { start: '', end: '' }, review_return: { start: '', end: '' }, archived: { start: '', end: '' } }, isAniversarianteFilter: false,
+};
 
 export default function ExpedienteTable({
   expedientes,
@@ -617,8 +624,7 @@ export default function ExpedienteTable({
     toast.success(`Visão "${name}" salva.`);
   };
 
-  const applySavedView = (view) => {
-    const f = view.filters || {};
+  const aplicarFiltros = (f = {}) => {
     setSearch(f.search || '');
     setStatusFilter(f.statusFilter || 'all');
     setResponsibleFilter(f.responsibleFilter || 'all');
@@ -631,8 +637,13 @@ export default function ExpedienteTable({
       review_submission: { start: '', end: '' }, reviewed: { start: '', end: '' }, review_return: { start: '', end: '' }, archived: { start: '', end: '' }
     });
     setIsAniversarianteFilter(!!f.isAniversarianteFilter);
+  };
+  const applySavedView = (view) => {
+    aplicarFiltros(view.filters || {});
     toast.success(`Visão "${view.name}" aplicada.`);
   };
+  // Filtros no endereço: copiar o link ou voltar traz a lista filtrada como estava.
+  useFiltrosNaUrl(currentFilterSnapshot(), FILTROS_PADRAO, aplicarFiltros);
 
   const removeSavedView = (id) => {
     updatePreferences({ savedExpedienteViews: savedViews.filter(v => v.id !== id) });

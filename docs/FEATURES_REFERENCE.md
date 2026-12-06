@@ -260,6 +260,12 @@ Todos integrados ao produto, salvo indicação:
 
 - **Kanban com arrastar e soltar** e **listas** com colunas fixas, ordenação
   por tipo de dado, paginação e filtros salvos (visões nomeadas).
+- **Filtros no endereço** (Consultas, Expedientes e Parcerias;
+  `src/lib/filtrosNaUrl.js`): cada filtro diferente do padrão vira um
+  parâmetro `f.<filtro>` (ex.: `?f.statusFilter=Na%20pasta`,
+  `f.dateFilters.entry.start=2026-01-01`). Copiar o link, salvar nos favoritos,
+  recarregar ou voltar traz a lista filtrada; o endereço vale sobre a busca que
+  a tela lembrava. Sem filtro, nenhum `f.*` no endereço.
 - **Ações em massa**, **exportação para PDF e Excel**, **densidade de tabela**
   ajustável, **copiar número ao clicar**.
 - **Paleta de comandos** (Ctrl/Cmd + K, flag `command_palette`).

@@ -1,6 +1,7 @@
 import SeloVinculo from './SeloVinculo';
 import { rotuloVinculo } from '@/lib/registrosPgea';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useFiltrosNaUrl } from '@/lib/filtrosNaUrl';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,13 @@ import {
 import { SearchX, FileX2 } from 'lucide-react';
 import { useMarcarContextoTela } from '@/lib/contextoTela';
 import { SeloApoio, useApoio } from '@/components/laboratorio/apoioLazy';
+
+// Filtros sem nada escolhido: o que não difere disto não vai ao endereço (filtrosNaUrl.js).
+const FILTROS_PADRAO = {
+  search: '', statusFilter: 'all', responsibleFilter: 'all', locationFilter: 'all', urgencyFilter: 'all', peFilter: 'all', iaFilter: 'all',
+  dateFilters: { entry: { start: '', end: '' }, distribution: { start: '', end: '' }, analysis: { start: '', end: '' }, review_submission: { start: '', end: '' }, reviewed: { start: '', end: '' }, review_return: { start: '', end: '' }, archived: { start: '', end: '' } },
+  textFilters: { matter_object: '', network_folder_path: '' }, isAniversarianteFilter: false,
+};
 
 export default function ProcessTable({
   processes,
@@ -689,8 +697,7 @@ export default function ProcessTable({
     toast.success(`Visão "${name}" salva.`);
   };
 
-  const applySavedView = (view) => {
-    const f = view.filters || {};
+  const aplicarFiltros = (f = {}) => {
     setSearch(f.search || '');
     setStatusFilter(f.statusFilter || 'all');
     setResponsibleFilter(f.responsibleFilter || 'all');
@@ -704,8 +711,13 @@ export default function ProcessTable({
     });
     setTextFilters(f.textFilters || { matter_object: '', network_folder_path: '' });
     setIsAniversarianteFilter(!!f.isAniversarianteFilter);
+  };
+  const applySavedView = (view) => {
+    aplicarFiltros(view.filters || {});
     toast.success(`Visão "${view.name}" aplicada.`);
   };
+  // Filtros no endereço: copiar o link ou voltar traz a lista filtrada como estava.
+  useFiltrosNaUrl({ ...currentFilterSnapshot(), iaFilter }, FILTROS_PADRAO, aplicarFiltros);
 
   const removeSavedView = (id) => {
     updatePreferences({ savedProcessViews: savedViews.filter(v => v.id !== id) });
