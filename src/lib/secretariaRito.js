@@ -44,6 +44,43 @@ export function seguintes(fases, i) {
     return seguinteDaLista(fases, i);
 }
 
+// ---- Edição no desenho do fluxo (EditorFluxoRito): ligar e desligar fases pelas setas.
+
+/**
+ * Liga a fase `de` à fase `para`. A saída que valia sem estar escrita (a seguinte da lista)
+ * passa a ser escrita, para o caminho de antes continuar; a fase deixa de ser final.
+ * Devolve { fases, aviso } (as mesmas fases e o motivo quando não dá).
+ */
+export function ligarFases(fases, de, para) {
+    const i = fases.findIndex((f) => f.id === de);
+    if (i < 0 || de === para || !fases.some((f) => f.id === para)) return { fases, aviso: '' };
+    if (ehEspera(fases, i)) return { fases, aviso: 'A fase de espera não tem saída: o processo volta sozinho para a fase de onde veio.' };
+    const atuais = seguintes(fases, i);
+    if (atuais.includes(para)) return { fases, aviso: '' };
+    const { final: _f, ...resto } = fases[i];
+    return { fases: fases.map((f, k) => (k === i ? { ...resto, proximas: [...atuais, para] } : f)), aviso: '' };
+}
+
+/**
+ * Desliga a seta de `de` para `para`, levando junto a condição, a regra e a saída padrão
+ * dela. Sem nenhuma saída, a fase passa a ser final (sem saída escrita ela seguiria para a
+ * de baixo e a seta voltaria). Devolve { fases, aviso }.
+ */
+export function desligarFases(fases, de, para) {
+    const i = fases.findIndex((f) => f.id === de);
+    if (i < 0) return { fases, aviso: '' };
+    if (ehEspera(fases, i)) return { fases, aviso: 'A volta da fase de espera não se apaga: o processo volta sozinho para a fase de onde veio.' };
+    const atuais = seguintes(fases, i);
+    if (!atuais.includes(para)) return { fases, aviso: '' };
+    const f = fases[i];
+    const ficam = atuais.filter((x) => x !== para);
+    const { [para]: _c, ...condicoes } = f.condicoes || {};
+    const { [para]: _r, ...regra } = f.condicoes_regra || {};
+    const nova = { ...f, proximas: ficam, condicoes, condicoes_regra: Object.keys(regra).length ? regra : undefined, saida_padrao: f.saida_padrao === para ? undefined : f.saida_padrao };
+    if (!ficam.length) nova.final = true;
+    return { fases: fases.map((x, k) => (k === i ? nova : x)), aviso: ficam.length ? '' : `${f.nome?.trim() || 'A fase'} ficou sem saída e passou a ser final.` };
+}
+
 /**
  * Saídas do processo agora, como o servidor entende: `caminho` (as fases do
  * rito, sem as de espera), `esperas` (fases de espera a que a atual leva) e

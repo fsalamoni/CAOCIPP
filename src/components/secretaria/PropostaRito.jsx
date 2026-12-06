@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -20,12 +20,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { arquivoParaBase64, secConfig } from '@/services/secretariaService';
 import { deRito, montarPayload, propostaDeAbas, propostaDeConteudo, propostaDeDiagramas, propostaDeTexto, sem, tipoDocumentoDe, vincularProposta } from '@/lib/propostaRito';
-import { copiarFases, ehEspera, fasesDeMinuta, modelosDeRito, novoIdFase, origensDaEspera, problemasDoFluxo, ritoParaTabela, seguintes } from '@/lib/secretariaRito';
+import { copiarFases, desligarFases, ehEspera, fasesDeMinuta, ligarFases, modelosDeRito, novoIdFase, origensDaEspera, problemasDoFluxo, ritoParaTabela, seguintes } from '@/lib/secretariaRito';
 import { MAX_CAMPOS_ACAO, condicaoIncompleta, problemaDaCondicao, registroComOutros, remapearDeOutraFase, saidaPadrao, textoCondicao, tirarDoGrupo } from '@/lib/exigencias';
 import { MODULOS, ROTULO_MODULO, integracoesLigadas, problemasFormulario } from '@/lib/camposProcesso';
 import { semPaineisDesligados } from '@/lib/painelModulos';
 import { ItemOrdenavel, ListaOrdenavel } from './Ordenavel';
 import FluxoRito from './FluxoRito';
+// O editor no desenho (React Flow) só baixa quando a pessoa escolhe editar por ele.
+const EditorFluxoRito = lazy(() => import('./EditorFluxoRito'));
 import { AcoesDaFase, CondicaoContexto, CondicaoPorResposta, RegistroEDocumentos } from './RegrasDaFase';
 import { NativeSelect, TIPOS_UNIDADE } from './comum';
 import { BloqueioRito } from './Lixeira';
@@ -718,6 +720,32 @@ function Revisao({
     const fluxo = useMemo(() => p.fases.filter((f) => f.nome.trim()).map((f) => ({ ...f, proximas: f.final ? [] : f.proximas, raia: nomeUnidade(f.unidade_ref) })),
         [p.fases, p.unidades, estado.unidades]);
     const todasAbertas = abertas.size >= p.fases.length;
+    // Fluxo: só ver (desenho de leitura) ou editar no desenho (ligar e desligar setas).
+    const [noDesenho, setNoDesenho] = useState(false);
+    const nomeDe = (id) => p.fases.find((f) => f.id === id)?.nome.trim() || 'fase sem nome';
+    const ligar = (de, para) => {
+        const r = ligarFases(p.fases, de, para);
+        if (r.aviso) toast.info(r.aviso);
+        if (r.fases === p.fases) return;
+        setConfirmar(false);
+        setP({ ...p, fases: r.fases }, true);
+        anunciar(`${nomeDe(de)} passa a seguir também para ${nomeDe(para)}. Se a fase tem mais de uma saída, escreva a condição de cada uma no cartão dela.`);
+    };
+    const desligar = (pares) => {
+        let fases = p.fases;
+        const avisos = [];
+        for (const [de, para] of pares) {
+            const r = desligarFases(fases, de, para);
+            if (r.aviso) avisos.push(r.aviso);
+            fases = r.fases;
+        }
+        avisos.forEach((a) => toast.info(a));
+        if (fases === p.fases) return;
+        setConfirmar(false);
+        setP({ ...p, fases }, true);
+        const marca = p;
+        toast(pares.length > 1 ? `${pares.length} setas desligadas.` : `${nomeDe(pares[0][0])} não segue mais para ${nomeDe(pares[0][1])}.`, { action: { label: 'Desfazer', onClick: () => desfazerSe(marca) } });
+    };
     const [exportando, setExportando] = useState(false);
     const teclasAtual = useRef(teclas);
     teclasAtual.current = teclas;
@@ -761,12 +789,22 @@ function Revisao({
                     <section aria-label="Fluxo do rito" className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3">
                         <div className="mb-1 flex flex-wrap items-baseline gap-x-3">
                             <h3 className="text-sm font-semibold flex items-center gap-1.5"><GitBranch className="w-4 h-4" aria-hidden /> Fluxo</h3>
-                            <p className="text-xs text-slate-600 dark:text-slate-300">Uma raia por unidade. A fase é a moldura; dentro dela, cada ação é uma caixa. Clique numa fase para abrir e ajustar.</p>
-                            <GuiaRito variante="ghost" className="ml-auto h-7 text-xs" />
+                            {!noDesenho && <p className="text-xs text-slate-600 dark:text-slate-300">Uma raia por unidade. A fase é a moldura; dentro dela, cada ação é uma caixa. Clique numa fase para abrir e ajustar.</p>}
+                            <div role="group" aria-label="Modo do fluxo" className="ml-auto flex items-center gap-1">
+                                <Button size="sm" variant={noDesenho ? 'ghost' : 'secondary'} className="h-7 text-xs" aria-pressed={!noDesenho} onClick={() => setNoDesenho(false)}>Ver</Button>
+                                <Button size="sm" variant={noDesenho ? 'secondary' : 'ghost'} className="h-7 text-xs" aria-pressed={noDesenho} onClick={() => setNoDesenho(true)} disabled={!fluxo.length}>Ligar no desenho</Button>
+                                <GuiaRito variante="ghost" className="h-7 text-xs" />
+                            </div>
                         </div>
-                        {fluxo.length > 0
-                            ? <FluxoRito acoes fases={fluxo} atual={sel} onSelecionar={irParaFase} legenda alturaMaxima="62vh" alertas={fluxoComProblema} />
-                            : <p className="text-sm text-slate-600 dark:text-slate-400">Dê nome às fases para ver o fluxo.</p>}
+                        {fluxo.length === 0
+                            ? <p className="text-sm text-slate-600 dark:text-slate-400">Dê nome às fases para ver o fluxo.</p>
+                            : noDesenho
+                                ? (
+                                    <Suspense fallback={<p className="text-sm text-slate-600 dark:text-slate-400">Abrindo o editor do desenho…</p>}>
+                                        <EditorFluxoRito fases={fluxo} atual={sel} alertas={fluxoComProblema} onLigar={ligar} onDesligar={desligar} onSelecionar={irParaFase} />
+                                    </Suspense>
+                                )
+                                : <FluxoRito acoes fases={fluxo} atual={sel} onSelecionar={irParaFase} legenda alturaMaxima="62vh" alertas={fluxoComProblema} />}
                     </section>
                 </div>
                 <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-4 p-4">
