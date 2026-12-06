@@ -26,7 +26,7 @@ const pessoa = async (email, nome, membro = true) => {
     const fn = (nomeFn) => (dados) => httpsCallable(fns, nomeFn, { timeout: 300000 })(dados).then((r) => r.data);
     const chamar = (nomeFn) => (action, extra) => fn(nomeFn)({ organizationId: 'org1', action, ...extra });
     if (membro) await db.doc(`userOrganizations/${user.uid}_org1`).set({ id: `${user.uid}_org1`, user_id: user.uid, organization_id: 'org1', role: membro, active: true, user_name: nome, user_email: email, joined_at: new Date().toISOString() });
-    return { uid: user.uid, nome, proc: chamar('secretariaProcesso'), cfg: chamar('secretariaConfig'), prov: chamar('membrosProvisorios'), entrar: fn('joinOrganization'), remover: (u) => fn('removeMember')({ organizationId: 'org1', userIdToRemove: u }) };
+    return { uid: user.uid, nome, renovar: () => user.getIdToken(true), proc: chamar('secretariaProcesso'), cfg: chamar('secretariaConfig'), prov: chamar('membrosProvisorios'), entrar: fn('joinOrganization'), remover: (u) => fn('removeMember')({ organizationId: 'org1', userIdToRemove: u }) };
 };
 await db.doc('organizations/org1').set({ name: 'PROCREC', invite_code: 'PROC01' });
 const adm = await pessoa('admin@teste.dev', 'Flávia Coordenadora', 'creator');
@@ -63,7 +63,15 @@ await db.doc('platformConfig/quotas').set({ values: { max_members_per_org: 3 } }
 await assert.rejects(adm.prov('email', { uid: ana.uid, email: 'nao-e-email' }), /E-mail/);
 assert.deepEqual(await adm.prov('email', { uid: ana.uid, email: 'Ana@Teste.dev' }), { efetivado: false });
 assert.equal((await db.doc(`userOrganizations/${ana.uid}_org1`).get()).data().email_pendente, 'ana@teste.dev');
-const anaReal = await pessoa('ana@teste.dev', 'Ana Lúcia Souza', false);
+// Só com e-mail confirmado: conta criada com o e-mail de outra pessoa, sem confirmar, entra mas não herda o lugar.
+const impostora = await pessoa('ana@teste.dev', 'Ana Lúcia Souza', false);
+await impostora.entrar({ inviteCode: 'PROC01' });
+assert.equal((await db.doc(`userOrganizations/${ana.uid}_org1`).get()).exists, true, 'sem e-mail confirmado o provisório fica');
+assert.equal((await proc('50011111120268210001')).data().responsavel_uid, ana.uid);
+await db.doc(`userOrganizations/${impostora.uid}_org1`).delete();
+await admin.auth().updateUser(impostora.uid, { emailVerified: true });
+await impostora.renovar();
+const anaReal = impostora;
 await anaReal.entrar({ inviteCode: 'PROC01' });
 assert.equal((await db.doc(`userOrganizations/${ana.uid}_org1`).get()).exists, false, 'o provisório some');
 assert.equal((await proc('50011111120268210001')).data().responsavel_uid, anaReal.uid);

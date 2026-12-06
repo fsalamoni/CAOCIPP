@@ -116,7 +116,7 @@ try {
     await page.keyboard.press('Escape');
     await entrar(page, 'rita@fun.dev');
     await page.goto(`${SITE}/Dashboard`);
-    await page.getByText('Sua lotação:').first().waitFor({ timeout: 60000 }).catch(erro(page, 'inicio'));
+    await page.getByText(/^Lotação:/).first().waitFor({ timeout: 60000 }).catch(erro(page, 'inicio'));
     await page.getByText('Assessoria · Analista').first().waitFor({ timeout: 30000 });
     await page.screenshot({ path: `${SHOTS}/funcao-inicio-pc.png` });
     console.log('ok 5: início mostra a lotação');

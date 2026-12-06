@@ -327,7 +327,7 @@ sem chamada ao servidor; quem vê a aba Ritos (admin do órgão) exporta.
 
 Planilha, Mermaid e BPMN voltam pela importação do rito
 (`propostaDeAbas`, `propostaDeMermaid`, `propostaDeBpmn`).
-`exportarRito.test.js` confere, nos 70 modelos da biblioteca, que cada formato
+`exportarRito.test.js` confere, em todos os modelos da biblioteca, que cada formato
 volta com as mesmas fases, caminhos, prazos e unidades, e que o desenho sai
 numa faixa, com uma raia por unidade e sem texto cortado.
 `scripts/e2e-exportar-rito.mjs` baixa os seis formatos pela tela e confere os
