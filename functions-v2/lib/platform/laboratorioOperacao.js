@@ -11,6 +11,7 @@ const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const labConectores_1 = require("../shared/labConectores");
 const O = require("../shared/labOperacao");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const G = require("../shared/labGovernanca");
 const labApoio_1 = require("../shared/labApoio");
 const governanca_1 = require("../laboratorio/governanca");
@@ -130,7 +131,7 @@ async function ripd(db) {
         inicio_piloto: aceites[0] ? new Date(aceites[0]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null,
         disponivel: ((_b = (_a = flags.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true,
         orgaos: orgaos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => { var _a; return ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id; }), irreversiveis: p.agir.irreversiveis_automaticas },
+        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => { var _a; return ((_a = labProvedores_1.PROVEDORES[id]) === null || _a === void 0 ? void 0 : _a.nome) || id; }), irreversiveis: p.agir.irreversiveis_automaticas, ia_local: !!(await (0, servicosDocumento_1.urlDoServico)('ia_local')) },
         apoio,
     };
     return { markdown: O.ripdMarkdown(dados), orgaos: dados.orgaos.length };

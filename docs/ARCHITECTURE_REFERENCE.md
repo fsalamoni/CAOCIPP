@@ -100,7 +100,8 @@ CAOCIPP/
 ├── firestore.indexes.json    Índices compostos
 ├── firebase.json             Hosting (dois sites), Functions e Firestore
 ├── servicos/                 Imagens dos serviços de documento no Cloud Run (ocr/, languagetool/, ia-local/)
-├── .github/workflows/        CI (ci.yml), deploy (deploy.yml) e serviços de documento (servicos-documento.yml)
+├── .github/workflows/        CI (ci.yml), deploy (deploy.yml), serviços de documento (servicos-documento.yml) e red team da IA (redteam-ia.yml)
+├── redteam/                  Configuração e alvo do red team da IA (promptfoo)
 ├── public/                   Ícones, manifest e service worker (PWA)
 ├── dist-redirect/            Página do site de redirecionamento
 └── docs/                     Esta documentação
@@ -401,6 +402,9 @@ base real. Para trabalhar isolado, use os emuladores
   reservado globalmente, o workflow usa o primeiro disponível de uma lista
   (hoje `sigo-caocipp`) e reescreve o `firebase.json` durante o deploy. Sem os
   segredos de deploy, o job termina verde sem publicar.
+- **Red team da IA** (`.github/workflows/redteam-ia.yml`): só sob demanda;
+  ataca o redator do assistente com o promptfoo. Sem o segredo
+  `REDTEAM_API_KEY`, termina verde. Ver [SEGURANCA_IA.md](./SEGURANCA_IA.md).
 - **Serviços de documento** (`.github/workflows/servicos-documento.yml`):
   quando `servicos/` muda no `main` (ou manualmente), implanta no Cloud Run
   quatro serviços privados que as functions chamam (Gotenberg, OCRmyPDF,

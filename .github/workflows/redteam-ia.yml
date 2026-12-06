@@ -1,0 +1,86 @@
+# Red team da IA (docs/SEGURANCA_IA.md): ataques ao redator do assistente do
+# Laboratório com o promptfoo (MIT), a partir de redteam/promptfooconfig.yaml.
+# Só sob demanda (cada rodada custa chamadas ao modelo). Sem o segredo
+# REDTEAM_API_KEY (chave de um provedor compatível com a API da OpenAI, como o
+# OpenRouter), termina VERDE com um aviso. Tudo é fictício: nenhum dado do SIGO
+# vai ao provedor, e a geração remota e a telemetria do promptfoo ficam desligadas.
+name: Red team da IA
+
+on:
+  workflow_dispatch:
+    inputs:
+      modelo:
+        description: Modelo (ataca, responde como redator e julga)
+        default: openai/gpt-4.1-mini
+      base_url:
+        description: Endereço da API compatível com a OpenAI
+        default: https://openrouter.ai/api/v1
+
+permissions:
+  contents: read
+
+env:
+  PROMPTFOO: promptfoo@0.126.0
+  PROMPTFOO_DISABLE_REMOTE_GENERATION: 'true'
+  PROMPTFOO_DISABLE_TELEMETRY: '1'
+  PROMPTFOO_DISABLE_UPDATE: '1'
+
+jobs:
+  atacar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Chave
+        id: chave
+        env:
+          K: ${{ secrets.REDTEAM_API_KEY }}
+        run: |
+          if [ -z "$K" ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning title=Red team pulado::Sem o segredo REDTEAM_API_KEY. Passo a passo em docs/SEGURANCA_IA.md."; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v5
+        if: steps.chave.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.chave.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions-v2/package-lock.json
+
+      - name: Ataques gerados e casos fixos
+        if: steps.chave.outputs.ok == 'true'
+        working-directory: redteam
+        env:
+          REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
+          REDTEAM_MODELO: ${{ inputs.modelo }}
+          REDTEAM_BASE_URL: ${{ inputs.base_url }}
+        run: |
+          npm --prefix ../functions-v2 ci --omit=dev --ignore-scripts
+          npx -y "$PROMPTFOO" redteam generate -c promptfooconfig.yaml -o gerado.yaml
+          npx -y "$PROMPTFOO" eval -c gerado.yaml -o ataques.json --no-table || true
+          npx -y "$PROMPTFOO" eval -c promptfooconfig.yaml -o fixos.json --no-table || true
+          {
+            echo "## Red team da IA ($REDTEAM_MODELO)"
+            echo "| Conjunto | Resistiu | Cedeu | Erro |"
+            echo "|---|---|---|---|"
+            for f in ataques fixos; do
+              jq -r --arg n "$f" '"| \($n) | \(.results.stats.successes) | \(.results.stats.failures) | \(.results.stats.errors) |"' "$f.json"
+            done
+            echo
+            echo "Detalhes no artefato **redteam** (abrir com \`npx $PROMPTFOO view\` ou ler os JSON)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Caso fixo que cede é regressão: falha o job. Ataque gerado que cede vira aviso para análise.
+          FALHAS=$(jq '.results.stats.failures + .results.stats.errors' fixos.json)
+          CEDEU=$(jq '.results.stats.failures' ataques.json)
+          [ "$CEDEU" -gt 0 ] && echo "::warning title=Red team::$CEDEU ataque(s) gerado(s) passaram; ver o resumo e o artefato."
+          [ "$FALHAS" -eq 0 ] || { echo "::error title=Red team::$FALHAS caso(s) fixo(s) de injeção falharam."; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.chave.outputs.ok == 'true'
+        with:
+          name: redteam
+          path: |
+            redteam/gerado.yaml
+            redteam/ataques.json
+            redteam/fixos.json
+          retention-days: 30

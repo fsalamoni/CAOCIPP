@@ -81,6 +81,17 @@ test('RIPD: resumo com transferências, retenção e pontos a completar, sem con
     assert.match(md, /completar/i);
 });
 
+test('RIPD: IA local e pseudonimização de nomes aparecem conforme o serviço', () => {
+    const base = { gerado_em: 'x', situacao: 'piloto', inicio_piloto: null, disponivel: true, orgaos: [], plataforma: { provedores: [], irreversiveis: false } };
+    const sem = O.ripdMarkdown(base);
+    assert.match(sem, /IA local do SIGO .* no ar: não\./);
+    assert.ok(!/nomes de pessoas e endereços reconhecidos/.test(sem));
+    const com = O.ripdMarkdown({ ...base, plataforma: { ...base.plataforma, ia_local: true } });
+    assert.match(com, /no ar: sim\./);
+    assert.match(com, /nomes de pessoas e endereços reconhecidos pela IA local/);
+    assert.match(com, /Red team da IA/);
+});
+
 test('RIPD: a análise preliminar só aparece quando há órgão concedido', () => {
     const base = { gerado_em: 'x', situacao: 'piloto', inicio_piloto: null, disponivel: true, orgaos: [], plataforma: { provedores: [], irreversiveis: false } };
     assert.ok(!/Análise preliminar/.test(O.ripdMarkdown(base)));
