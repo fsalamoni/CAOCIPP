@@ -35,6 +35,15 @@ Este papel dá as permissões:
 - **Issues automáticas**: falha da publicação abre a issue "Publicação em produção falhou"; falha do CI no `main` abre "Testes falharam no main". Usam o `GITHUB_TOKEN` com `issues: write`, sem papel extra no Google.
 - **Outras três agendadas** (`autoEscalateStalledUrgent`, `sendDailyUrgentSummary`, `sendWeeklyOrgReport`) continuam **comentadas** em `functions-v2/src/index.ts`. Para reativá-las: confirmar que a API `cloudscheduler.googleapis.com` está habilitada e a conta de serviço tem *Cloud Scheduler Admin*, descomentar as exportações e fazer o deploy.
 
+## Para os serviços de documento (Cloud Run)
+
+O workflow **Serviços de documento** (`.github/workflows/servicos-documento.yml`, ver [SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)) usa a mesma conta do `FIREBASE_SERVICE_ACCOUNT`, que precisa de:
+
+- APIs ligadas: **Cloud Run Admin API** (`run.googleapis.com`) e **Artifact Registry API** (`artifactregistry.googleapis.com`);
+- papéis: **Cloud Run Admin** (`roles/run.admin`), **Service Account User** (`roles/iam.serviceAccountUser`) e **Artifact Registry Administrator** (`roles/artifactregistry.admin`, também usado pela limpeza de imagens acima).
+
+Sem isso, o workflow termina verde com o aviso "Serviços de documento não implantados", dizendo o que falta, e não muda nada. Com o Cloud Run Admin dado, o passo que recria as funções agendadas no deploy pode sair (ver acima).
+
 ## Para o sensor de uso e custo (tela Custos e uso e ocorrências de custo)
 
 A conta de serviço **das functions** (não a do CI) precisa ler o Cloud Monitoring: papel **Monitoring Viewer** (`roles/monitoring.viewer`), com a API `monitoring.googleapis.com` habilitada. Sem isso a tela Custos e uso mostra o motivo, e o sensor abre a ocorrência alta "O sensor de uso e custo não consegue ler o Google Cloud". Ver [OCORRENCIAS.md](./OCORRENCIAS.md).

@@ -99,7 +99,8 @@ CAOCIPP/
 ├── firestore.rules           Regras de segurança
 ├── firestore.indexes.json    Índices compostos
 ├── firebase.json             Hosting (dois sites), Functions e Firestore
-├── .github/workflows/        CI (ci.yml) e deploy (deploy.yml)
+├── servicos/                 Imagens dos serviços de documento no Cloud Run (ocr/, languagetool/)
+├── .github/workflows/        CI (ci.yml), deploy (deploy.yml) e serviços de documento (servicos-documento.yml)
 ├── public/                   Ícones, manifest e service worker (PWA)
 ├── dist-redirect/            Página do site de redirecionamento
 └── docs/                     Esta documentação
@@ -324,7 +325,7 @@ aviso de prazo no `secretariaAlertaPrazos`. Telas em `src/components/fluxoRecurs
 | `notifications/{id}` | Notificações por usuário |
 | `presence/{id}` | Presença em tempo real |
 | `otpCodes/{uid}` | Códigos de 2FA (hash), inacessíveis ao cliente |
-| `platformConfig/{doc}` | Feature flags e configuração global; `branding` guarda a identidade da plataforma (nomes, cor, logo, textos da tela de entrada, rodapé, suporte e a versão atual dos termos), com o histórico dos termos em `branding/termosVersoes/{versão}`; `avisos` guarda o aviso para todos (`aviso`) e o modo manutenção (`manutencao`); `seguranca` guarda os itens de console confirmados pela administração (`confirmados.app_check`, `confirmados.chave_api`) |
+| `platformConfig/{doc}` | Feature flags e configuração global; `branding` guarda a identidade da plataforma (nomes, cor, logo, textos da tela de entrada, rodapé, suporte e a versão atual dos termos), com o histórico dos termos em `branding/termosVersoes/{versão}`; `avisos` guarda o aviso para todos (`aviso`) e o modo manutenção (`manutencao`); `seguranca` guarda os itens de console confirmados pela administração (`confirmados.app_check`, `confirmados.chave_api`); `servicosDocumento` guarda os endereços dos serviços de documento no Cloud Run (`urls.conversao`, `urls.ocr`, `urls.languagetool`), gravados pelo workflow ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)) |
 | `platformAdmins/{uid}`, `platformStats/{doc}` | Super-admins e estatísticas da plataforma |
 | `platformOcorrencias/{id}` | Ocorrências da plataforma (custo, rotina, segurança) com gravidade, contagem e aviso; id derivado da chave do fato. Só as Functions leem e gravam. Ver [OCORRENCIAS.md](./OCORRENCIAS.md) |
 | `platformTelaErros/{impressão}`, `platformDesempenho/{AAAA-MM-DD}` | Erros de tela (quantas pessoas, em resumo criptográfico) e rapidez das páginas somada por dia, página e aparelho, gravados pela Function `telaRegistro` a partir de `src/lib/telaRegistro.js` (web-vitals). Só as Functions leem e gravam. Ver [OCORRENCIAS.md](./OCORRENCIAS.md) |
@@ -400,6 +401,12 @@ base real. Para trabalhar isolado, use os emuladores
   reservado globalmente, o workflow usa o primeiro disponível de uma lista
   (hoje `sigo-caocipp`) e reescreve o `firebase.json` durante o deploy. Sem os
   segredos de deploy, o job termina verde sem publicar.
+- **Serviços de documento** (`.github/workflows/servicos-documento.yml`):
+  quando `servicos/` muda no `main` (ou manualmente), implanta no Cloud Run
+  três serviços privados que as functions chamam (Gotenberg, OCRmyPDF,
+  LanguageTool) e grava os endereços em `platformConfig/servicosDocumento`.
+  Sem as permissões, termina verde sem mudar nada. Ver
+  [SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md).
 - Os segredos e a configuração do Cloud Scheduler estão em
   [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md#6-deploy) e
   [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md).

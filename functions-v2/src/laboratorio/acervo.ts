@@ -21,6 +21,7 @@ import { fontesVisiveis } from './fontes';
 import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, LIMIAR_TESE_PARECIDA, margemVetores, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
+import { pdfComOcr } from '../shared/servicosDocumento';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, esquecerRegras, termosDoDoc, textoGuardado } from './acervoDados';
 import { AMOSTRA_REGRAS, ONDE, SISTEMA_REGRAS, classificarPorRegras, lerRegras, livreParaRegra, pedidoRegras, regrasLimpas } from '../shared/labRegras';
 import * as IA from './analise';
@@ -69,7 +70,13 @@ async function guardarArquivo(orgId: string, docId: string, buf: Buffer, mime: s
     let aviso: string | null = null;
     try { texto = await extrairTexto(buf, mime); } catch { aviso = 'Não foi possível ler o texto do arquivo (danificado ou protegido por senha).'; }
     let leitura: Uint8Array | null = null;
-    try { leitura = await leituraDe(buf, mime, titulo, texto); } catch { aviso = aviso || 'Sem versão de leitura: baixe o original.'; }
+    // PDF digitalizado: com o serviço de OCR no ar, o texto vem do reconhecimento (e a leitura passa a ter texto).
+    if (mime === 'application/pdf' && !aviso && !(texto && paraTexto(texto).trim())) {
+        const lido = await pdfComOcr(buf);
+        const t = lido ? await extrairTexto(Buffer.from(lido), mime).catch(() => null) : null;
+        if (lido && t && paraTexto(t).trim()) { texto = t; leitura = lido; aviso = 'Texto lido por OCR no servidor, sem IA: pode ter erros de leitura.'; }
+    }
+    if (!leitura) try { leitura = await leituraDe(buf, mime, titulo, texto); } catch { aviso = aviso || 'Sem versão de leitura: baixe o original.'; }
     if (leitura) await bucket().file(`${base}/leitura.pdf`).save(Buffer.from(leitura), { resumable: false, contentType: 'application/pdf' });
     if (texto) await guardarTexto(`${base}/texto.json.gz`, texto);
     const plano = texto ? paraTexto(texto) : '';

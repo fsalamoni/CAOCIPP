@@ -22,6 +22,7 @@ const fontes_1 = require("./fontes");
 const labTrechos_1 = require("../shared/labTrechos");
 const labProvedores_1 = require("../shared/labProvedores");
 const extrair_1 = require("./extrair");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const acervoDados_1 = require("./acervoDados");
 const labRegras_1 = require("../shared/labRegras");
 const IA = require("./analise");
@@ -67,12 +68,23 @@ async function guardarArquivo(orgId, docId, buf, mime, nome, titulo, por) {
         aviso = 'Não foi possível ler o texto do arquivo (danificado ou protegido por senha).';
     }
     let leitura = null;
-    try {
-        leitura = await (0, extrair_1.leituraDe)(buf, mime, titulo, texto);
+    // PDF digitalizado: com o serviço de OCR no ar, o texto vem do reconhecimento (e a leitura passa a ter texto).
+    if (mime === 'application/pdf' && !aviso && !(texto && (0, labAcervo_1.paraTexto)(texto).trim())) {
+        const lido = await (0, servicosDocumento_1.pdfComOcr)(buf);
+        const t = lido ? await (0, extrair_1.extrairTexto)(Buffer.from(lido), mime).catch(() => null) : null;
+        if (lido && t && (0, labAcervo_1.paraTexto)(t).trim()) {
+            texto = t;
+            leitura = lido;
+            aviso = 'Texto lido por OCR no servidor, sem IA: pode ter erros de leitura.';
+        }
     }
-    catch (_b) {
-        aviso = aviso || 'Sem versão de leitura: baixe o original.';
-    }
+    if (!leitura)
+        try {
+            leitura = await (0, extrair_1.leituraDe)(buf, mime, titulo, texto);
+        }
+        catch (_b) {
+            aviso = aviso || 'Sem versão de leitura: baixe o original.';
+        }
     if (leitura)
         await (0, acervoDados_1.bucket)().file(`${base}/leitura.pdf`).save(Buffer.from(leitura), { resumable: false, contentType: 'application/pdf' });
     if (texto)

@@ -11,6 +11,8 @@ import { ConfigDocumento, dataHora, renderizarDocumento, textoParaDoc, winAnsi }
 import { conversivel, officeParaDoc } from './conversao';
 import { lerConteudo, lerOriginal } from './arquivos';
 import { otimizarImagem } from './imagem';
+import { paraTexto } from '../shared/labAcervo';
+import { pdfComOcr, pdfPelaConversao, urlDoServico } from '../shared/servicosDocumento';
 
 /**
  * Peças dos autos em PDF: cada documento juntado vira páginas numeradas em
@@ -47,7 +49,11 @@ export const FONTES_ATUAIS = 2;
 export const ehLegado = (d: { fontes?: unknown }) => d.fontes !== FONTES_ATUAIS;
 
 /** Folhas que um arquivo enviado ocupa nos autos. */
-export async function paginasDeArquivo(buf: Buffer, mime: string, legado = false): Promise<number> {
+export async function paginasDeArquivo(buf: Buffer, mime: string, legado = false, leitura?: Uint8Array | null): Promise<number> {
+    // A versão de leitura é o que vai às folhas: a do serviço de conversão pode paginar diferente da conversão própria.
+    if (leitura) {
+        try { return (await pdfLib().PDFDocument.load(leitura, { ignoreEncryption: true })).getPageCount(); } catch { /* segue pelo original */ }
+    }
     if (mime === 'application/pdf') {
         try { return (await pdfLib().PDFDocument.load(buf, { ignoreEncryption: true })).getPageCount(); } catch { return 1; }
     }
@@ -141,10 +147,27 @@ export async function versaoDeLeitura(buf: Buffer, d: { mime: string; titulo: st
     if (d.mime === 'application/pdf') {
         const pdf = await pdfLib().PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
         if (pdf.isEncrypted) return null;
+        // Digitalizado (sem texto): com o serviço de OCR no ar, a leitura ganha o texto reconhecido.
+        if (await urlDoServico('ocr') && !(await pdfTemTexto(buf))) {
+            const lido = await pdfComOcr(buf);
+            if (lido) return lido;
+        }
         const novo = await pdf.save({ useObjectStreams: true });
         return novo.length <= buf.length * 0.9 ? novo : null;
     }
-    return pdfDeArquivo(buf, d);
+    // Word, planilha e ODT: o LibreOffice do serviço de conversão (fiel ao original), se estiver no ar.
+    return (await pdfPelaConversao(buf, d.mime)) || pdfDeArquivo(buf, d);
+}
+
+/** Se o PDF tem algum texto selecionável. Na dúvida (não abriu), diz que tem: não manda ao OCR. */
+export async function pdfTemTexto(buf: Buffer): Promise<boolean> {
+    try {
+        const { extrairTexto } = require('../laboratorio/extrair') as typeof import('../laboratorio/extrair');
+        const t = await extrairTexto(buf, 'application/pdf');
+        return !!t && paraTexto(t).trim().length > 0;
+    } catch {
+        return true;
+    }
 }
 
 // ---------------------------------------------------------------------------

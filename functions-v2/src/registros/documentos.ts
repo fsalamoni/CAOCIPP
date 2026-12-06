@@ -303,8 +303,9 @@ export const registroDocumento = onCall<Pedido>(
             const guardado = await gravarOriginal(path, buf, mime);
             // Versão de leitura para o PDF (o original fica intacto); se falhar, o PDF sai do original.
             let leitura: { leitura_path: string; leitura_tamanho: number } | null = null;
+            let v: Uint8Array | null = null;
             try {
-                const v = await versaoDeLeitura(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
+                v = await versaoDeLeitura(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
                 if (v) {
                     await bucket.file(`${path}.leitura.pdf`).save(Buffer.from(v), { contentType: 'application/pdf', resumable: false });
                     leitura = { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length };
@@ -313,7 +314,7 @@ export const registroDocumento = onCall<Pedido>(
             try {
                 await ref.set({
                     ...comum, origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path,
-                    paginas: await paginasDeArquivo(buf, mime).catch(() => 1), fontes: FONTES_ATUAIS, ...guardado, ...(leitura || {}),
+                    paginas: await paginasDeArquivo(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: FONTES_ATUAIS, ...guardado, ...(leitura || {}),
                 });
             } catch (e) {
                 await bucket.deleteFiles({ prefix: path }).catch(() => undefined);

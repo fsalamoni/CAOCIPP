@@ -304,8 +304,9 @@ exports.registroDocumento = (0, https_1.onCall)(
         const guardado = await (0, arquivos_1.gravarOriginal)(path, buf, mime);
         // Versão de leitura para o PDF (o original fica intacto); se falhar, o PDF sai do original.
         let leitura = null;
+        let v = null;
         try {
-            const v = await (0, autos_1.versaoDeLeitura)(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
+            v = await (0, autos_1.versaoDeLeitura)(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
             if (v) {
                 await bucket.file(`${path}.leitura.pdf`).save(Buffer.from(v), { contentType: 'application/pdf', resumable: false });
                 leitura = { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length };
@@ -315,7 +316,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             console.warn('[registroDocumento] versão de leitura não gerada', e);
         }
         try {
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})));
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})));
         }
         catch (e) {
             await bucket.deleteFiles({ prefix: path }).catch(() => undefined);

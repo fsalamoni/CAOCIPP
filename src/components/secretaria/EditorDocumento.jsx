@@ -17,6 +17,7 @@ import {
     Trash2, Underline as UnderlineIcon, Undo2, Hash, Ruler,
 } from 'lucide-react';
 import ConfigurarPagina from './LayoutDocumento';
+import RevisaoTexto from './RevisaoTexto';
 import {
     FORMATOS_LISTA, MARCADORES, comTimbrado, cssDoLayout, estiloEfetivo, faixaNaPagina, folhaCm, margensDe, resumoPagina, textoNumero, trocarPagina,
 } from '@/lib/layoutDocumento';
@@ -346,8 +347,9 @@ function Paleta({ titulo, icone, cor, aoEscolher, rotuloLimpar }) {
 
 export default function EditorDocumento({
     conteudo, onChange, somenteLeitura = false, config = {}, campos = null, onSalvar, autoFocus = false, rotulo = 'Texto do documento',
-    converterArquivo = null, faixa = null, previa = false,
+    converterArquivo = null, faixa = null, previa = false, orgId = null,
 }) {
+    // orgId: liga o botão "Revisar" (ortografia e gramática) quando o serviço está no ar.
     // previa: folha só para ver (tela do papel timbrado), sem a barra de status.
     // faixa = { largura } (cm): editor compacto do cabeçalho ou rodapé próprio, sem folha nem "Página".
     const salvarRef = useRef(onSalvar);
@@ -694,6 +696,7 @@ export default function EditorDocumento({
                         </PopoverContent>
                     </Popover>
                     <Botao titulo="Limpar formatação" onClick={() => ch().unsetAllMarks().clearNodes().run()}><RemoveFormatting className="w-4 h-4" /></Botao>
+                    {orgId && !faixa && <RevisaoTexto editor={editor} orgId={orgId} />}
                 </div>
             )}
             {!somenteLeitura && naLista && !naTabela && !imagemSel && (

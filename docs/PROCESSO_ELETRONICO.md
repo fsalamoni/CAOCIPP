@@ -488,7 +488,11 @@ Regras comuns:
   a no máximo 300 dpi numa A4 e recomprimida sem perda perceptível (JPEG de
   qualidade 85 sem subamostragem de cor, ou PNG sem perda, o menor; já na
   orientação da câmera), PDF reorganizado sem perda quando fica ao menos 10%
-  menor, e Word, planilha e texto já convertidos para PDF. "Baixar original"
+  menor, e Word, planilha e texto já convertidos para PDF. Com os serviços de
+  documento no ar ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)), Word,
+  planilha e ODT são convertidos pelo LibreOffice (fiel ao original; as folhas
+  contam as páginas dessa conversão) e PDF digitalizado, sem texto, ganha o
+  texto reconhecido por OCR; sem eles, vale a conversão própria. "Baixar original"
   entrega sempre o arquivo como foi enviado. Documentos enviados antes desta
   mudança continuam como estavam (sem versão de leitura).
 - **Arquivo grande na resposta:** até 15 MB volta em base64; acima disso a

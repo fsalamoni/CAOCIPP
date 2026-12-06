@@ -1,0 +1,124 @@
+# Serviços de documento no Cloud Run (docs/SERVICOS_DOCUMENTOS.md):
+#   sigo-conversao    → Gotenberg (LibreOffice): Word/planilha/ODT em PDF fiel
+#   sigo-ocr          → OCRmyPDF + Tesseract em português (servicos/ocr)
+#   sigo-languagetool → revisão de ortografia e gramática (servicos/languagetool)
+# Privados: só a conta das Functions chama (papel Cloud Run Invoker). No fim,
+# grava os endereços em platformConfig/servicosDocumento, onde as Functions leem.
+#
+# Roda quando servicos/ ou este arquivo mudam no main, e sob demanda.
+# Sem a permissão na conta do FIREBASE_SERVICE_ACCOUNT (Cloud Run Admin,
+# Service Account User e Artifact Registry Administrator, com as APIs Cloud
+# Run e Artifact Registry ligadas), termina VERDE com um aviso e nada muda:
+# as Functions seguem com a conversão própria e sem OCR nem revisão.
+name: Serviços de documento
+
+on:
+  push:
+    branches: [main]
+    paths: ['servicos/**', '.github/workflows/servicos-documento.yml', 'scripts/registrar-servicos-documento.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servicos-documento
+  cancel-in-progress: false
+
+env:
+  REGIAO: southamerica-east1
+  REPO: sigo-servicos
+  GOTENBERG: docker.io/gotenberg/gotenberg:8.40.0
+
+jobs:
+  implantar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Conta de serviço
+        id: sa
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning title=Serviços pulados::Sem FIREBASE_SERVICE_ACCOUNT."; exit 0; fi
+          printf '%s' "$SA" > "${RUNNER_TEMP}/sa.json"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+          echo "projeto=$(jq -r .project_id "${RUNNER_TEMP}/sa.json")" >> "$GITHUB_OUTPUT"
+          echo "email=$(jq -r .client_email "${RUNNER_TEMP}/sa.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Entrar no Google Cloud
+        if: steps.sa.outputs.ok == 'true'
+        run: |
+          gcloud auth activate-service-account --key-file="${RUNNER_TEMP}/sa.json" --quiet
+          gcloud config set project "${{ steps.sa.outputs.projeto }}" --quiet
+
+      # Confere as permissões antes de mexer em qualquer coisa.
+      - name: Conferir permissões
+        id: pode
+        if: steps.sa.outputs.ok == 'true'
+        run: |
+          FALTA=""
+          gcloud run services list --region "$REGIAO" --limit 1 >/dev/null 2>&1 || FALTA="$FALTA Cloud-Run-Admin(API run.googleapis.com ligada)"
+          if ! gcloud artifacts repositories describe "$REPO" --location "$REGIAO" >/dev/null 2>&1; then
+            gcloud artifacts repositories create "$REPO" --repository-format docker --location "$REGIAO" \
+              --description "Imagens dos serviços de documento do SIGO" >/dev/null 2>&1 \
+              || FALTA="$FALTA Artifact-Registry-Administrator(API artifactregistry.googleapis.com ligada)"
+          fi
+          if [ -n "$FALTA" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Serviços de documento não implantados::Falta na conta ${{ steps.sa.outputs.email }}:$FALTA. Passo a passo em docs/SERVICOS_DOCUMENTOS.md. Nada foi mudado; o SIGO segue sem os serviços."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Construir e enviar as imagens
+        id: img
+        if: steps.pode.outputs.ok == 'true'
+        run: |
+          set -e
+          gcloud auth configure-docker "${REGIAO}-docker.pkg.dev" --quiet
+          BASE="${REGIAO}-docker.pkg.dev/${{ steps.sa.outputs.projeto }}/${REPO}"
+          for S in ocr languagetool; do
+            docker build -t "$BASE/$S:${GITHUB_SHA::12}" "servicos/$S"
+            docker push "$BASE/$S:${GITHUB_SHA::12}"
+          done
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Implantar no Cloud Run
+        id: run
+        if: steps.pode.outputs.ok == 'true'
+        run: |
+          set -e
+          NUM=$(gcloud projects describe "${{ steps.sa.outputs.projeto }}" --format 'value(projectNumber)')
+          FUNCOES="serviceAccount:${NUM}-compute@developer.gserviceaccount.com"  # conta das Functions (padrão do Cloud Run/Functions v2)
+          TAG="${GITHUB_SHA::12}"
+          comum="--region $REGIAO --no-allow-unauthenticated --min-instances 0 --quiet"
+          gcloud run deploy sigo-conversao --image "$GOTENBERG" $comum --port 8080 --memory 2Gi --cpu 2 --concurrency 4 --timeout 180 --max-instances 3 \
+            --args=gotenberg,--api-port-from-env=PORT,--api-timeout=150s,--libreoffice-auto-start=true
+          gcloud run deploy sigo-ocr --image "${{ steps.img.outputs.base }}/ocr:$TAG" $comum --memory 2Gi --cpu 2 --concurrency 1 --timeout 300 --max-instances 3
+          gcloud run deploy sigo-languagetool --image "${{ steps.img.outputs.base }}/languagetool:$TAG" $comum --memory 2Gi --cpu 1 --concurrency 10 --timeout 60 --max-instances 2
+          for S in sigo-conversao sigo-ocr sigo-languagetool; do
+            gcloud run services add-iam-policy-binding "$S" --region "$REGIAO" --member "$FUNCOES" --role roles/run.invoker --quiet >/dev/null
+          done
+          url() { gcloud run services describe "$1" --region "$REGIAO" --format 'value(status.url)'; }
+          { echo "conversao=$(url sigo-conversao)"; echo "ocr=$(url sigo-ocr)"; echo "languagetool=$(url sigo-languagetool)"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v5
+        if: steps.pode.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions-v2/package-lock.json
+
+      - name: Gravar os endereços para as Functions
+        if: steps.pode.outputs.ok == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          URL_CONVERSAO: ${{ steps.run.outputs.conversao }}
+          URL_OCR: ${{ steps.run.outputs.ocr }}
+          URL_LANGUAGETOOL: ${{ steps.run.outputs.languagetool }}
+          VERSAO: ${{ github.sha }}
+        run: |
+          npm --prefix functions-v2 ci --omit=dev --ignore-scripts
+          node scripts/registrar-servicos-documento.mjs

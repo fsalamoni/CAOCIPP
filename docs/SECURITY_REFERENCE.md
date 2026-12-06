@@ -79,7 +79,7 @@ a pessoa saiu. Coberto por `scripts/test-rules.mjs` (leitura e lista).
 | `notifications` | Só o destinatário | Só marcar como lida (`read`, `read_at`); criadas só pelas Functions (menções e avisos do Processo Eletrônico) |
 | `presence` | Membros do órgão | Só o próprio heartbeat |
 | `otpCodes` | **Nenhuma** | **Nenhuma** |
-| `platformConfig` | `featureFlags`: qualquer autenticado. `branding` e `avisos`: públicos, mesmo sem login (a tela de entrada mostra; só texto de vitrine, sem dado pessoal). Demais documentos (`emailProvider`, `quotas`): só super-admin | **Nenhuma** |
+| `platformConfig` | `featureFlags`: qualquer autenticado. `branding` e `avisos`: públicos, mesmo sem login (a tela de entrada mostra; só texto de vitrine, sem dado pessoal). Demais documentos (`emailProvider`, `quotas`, `servicosDocumento`): só super-admin | **Nenhuma** |
 | `platformAdmins` | O próprio registro ou super-admin | **Nenhuma** |
 | `platformStats` | Só super-admin | **Nenhuma** |
 | `platformOcorrencias` | **Nenhuma** (a tela lê pela Function `platformOcorrencias`, que revalida o super-admin) | **Nenhuma** |
@@ -215,7 +215,11 @@ dependem de autorização expressa; nenhuma foi feita.
    configurada pelo criador. O navegador consulta a BrasilAPI
    (`brasilapi.com.br`) com o CNPJ digitado numa parte ou na proposta da
    disputa (só CNPJ numérico válido; nunca CPF nem outro dado da pessoa ou do
-   processo), para trazer a razão social pública da Receita.
+   processo), para trazer a razão social pública da Receita. Os serviços de
+   documento (conversão, OCR e revisão de texto) **não** são terceiros: rodam
+   no Cloud Run do próprio projeto, privados (só a conta das Functions chama,
+   pelo IAM), sem IA e sem guardar o que recebem
+   ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)).
 8. **Área de espera dos envios aberta a qualquer conta.** As regras do
    Storage deixam qualquer conta autenticada (inclusive uma conta do Portal
    criada por conta própria, ou de outro app do projeto) gravar até 50 MB por

@@ -250,13 +250,13 @@ exports.secretariaDocumento = (0, https_1.onCall)(
         const path = caminhoArquivo(c.orgId, procRef.id, ref.id);
         const nomeArquivo = (0, secretaria_1.texto)(p.nomeArquivo) || titulo;
         const hash = (0, secretaria_1.sha256)(buf);
-        const paginas = await (0, autos_2.paginasDeArquivo)(buf, mime);
         const bucket = admin.storage().bucket();
         const guardado = await (0, arquivos_1.gravarOriginal)(path, buf, mime);
         // Versão de leitura (folhas, tela, PDF do processo); se falhar, os autos usam o original.
         let leitura = null;
+        let v = null;
         try {
-            const v = await (0, autos_2.versaoDeLeitura)(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
+            v = await (0, autos_2.versaoDeLeitura)(buf, { mime, titulo, nome_arquivo: nomeArquivo, sha256: hash });
             if (v) {
                 await bucket.file(`${path}.leitura.pdf`).save(Buffer.from(v), { contentType: 'application/pdf', resumable: false });
                 leitura = { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length };
@@ -265,6 +265,7 @@ exports.secretariaDocumento = (0, https_1.onCall)(
         catch (e) {
             console.warn('[documentos] versão de leitura não gerada', e);
         }
+        const paginas = await (0, autos_2.paginasDeArquivo)(buf, mime, false, leitura ? v : null);
         try {
             await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, base), { origem: 'upload', mime, nome_arquivo: nomeArquivo, fontes: autos_2.FONTES_ATUAIS, tamanho: buf.length, sha256: hash, storage_path: path, paginas }), guardado), (leitura || {})));
         }

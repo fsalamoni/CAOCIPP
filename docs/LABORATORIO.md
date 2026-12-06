@@ -536,6 +536,10 @@ da busca por sentido não usam lote; Google e os demais compatíveis ainda não.
   linhas); apresentação: uma por slide. Markdown e texto simples saem dele na hora, em leitura contínua (seção 6.56).
 - **Imagem e PDF digitalizado** só ganham texto se o órgão escolheu um *leitor de imagens*
   (seção 6.7; D2, sem OCR padrão). Sem ele, ficam sem texto e o documento mostra o aviso.
+  Exceção: com o serviço de OCR do projeto no ar ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)), o PDF
+  digitalizado enviado ao acervo ganha o texto do OCRmyPDF (português, sem IA, no próprio projeto), a versão de
+  leitura passa a ser o PDF com texto e o documento mostra "Texto lido por OCR no servidor, sem IA: pode ter erros
+  de leitura." Imagem solta continua dependendo do leitor de imagens.
 
 ### 6.3 Busca e lista
 - Palavras (sem acento e sem palavras vazias) do título, descrição, etiquetas, nome do
