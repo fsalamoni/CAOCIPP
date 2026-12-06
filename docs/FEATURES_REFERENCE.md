@@ -276,6 +276,12 @@ Todos integrados ao produto, salvo indicação:
   nas linhas da lista (linhas de tabela focáveis e links que abrem processo) e
   `Enter` abre. Com um processo eletrônico aberto, `N` novo documento, `T`
   enviar e `J` ir às pendências (ali J/K não andam na lista).
+- **CNPJ preenche a razão social** (`src/lib/cnpj.js`): nas partes do "Novo
+  processo" e na proposta da disputa de preços, ao sair do campo, um CNPJ
+  numérico válido é consultado na BrasilAPI (dados públicos da Receita); o
+  nome é preenchido só se estiver vazio, e situação diferente de ativa gera
+  aviso. CPF não é consultado; falha na consulta não muda nada. Os campos
+  "CPF/CNPJ" dos formulários por tipo de processo não consultam.
 - **Indicador de tempo na etapa atual** (dias úteis, limites em
   `stageTimeConfig`).
 - **Comentários internos com @menção** (`addComment`); a menção gera uma

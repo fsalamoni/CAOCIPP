@@ -18,6 +18,7 @@ import {
     CRITERIOS, PERFIS_DISPUTA, UNIDADES_DISPUTA, alertasDaProposta, faltaPara, lotesIncompletos, moeda, numero, percentual, quandoBr, unidadesDeDisputa, valorNaUnidade,
 } from '@/lib/certames';
 import { cpfCnpjValido } from '@/lib/camposProcesso';
+import { consultarCnpj } from '@/lib/cnpj';
 
 /**
  * Disputas de preços, para o fornecedor (S11). Entra por convite (cotação
@@ -157,6 +158,13 @@ function FormProposta({ d, onFeito, recibo, setRecibo }) {
     }));
     const [decl, setDecl] = useState(() => new Set(d.proposta?.declaracoes || []));
     const [indo, setIndo] = useState(false);
+    // Ao sair do campo, o CNPJ busca a razão social na Receita (BrasilAPI); só preenche o nome se estiver vazio.
+    const [receita, setReceita] = useState(null);
+    const buscarCnpj = async () => {
+        const r = await consultarCnpj(lic.documento);
+        setReceita(r);
+        if (r) setLic((l) => (l.razao_social.trim() ? l : { ...l, razao_social: r.razao_social }));
+    };
     const setItem = (k, x) => setItens((l) => l.map((y, j) => (j === k ? { ...y, ...x } : y)));
     const cotados = itens.filter((x) => Number.isFinite(numero(x.valor)));
     const alertas = alertasDaProposta(itens, a);
@@ -201,9 +209,10 @@ function FormProposta({ d, onFeito, recibo, setRecibo }) {
                 <fieldset className="grid gap-3 sm:grid-cols-2">
                     <legend className="text-sm font-semibold mb-2">Cadastro</legend>
                     <div><Label htmlFor="pf-razao">Nome ou razão social</Label><Input id="pf-razao" className="mt-1" maxLength={200} value={lic.razao_social} onChange={(e) => setLic({ ...lic, razao_social: e.target.value })} /></div>
-                    <div><Label htmlFor="pf-doc">CNPJ ou CPF</Label><Input id="pf-doc" className="mt-1" maxLength={20} inputMode="numeric" value={lic.documento} onChange={(e) => setLic({ ...lic, documento: e.target.value })}
+                    <div><Label htmlFor="pf-doc">CNPJ ou CPF</Label><Input id="pf-doc" className="mt-1" maxLength={20} inputMode="numeric" value={lic.documento} onChange={(e) => { setReceita(null); setLic({ ...lic, documento: e.target.value }); }} onBlur={buscarCnpj}
                         aria-invalid={!!lic.documento.trim() && !docOk} aria-describedby={lic.documento.trim() && !docOk ? 'pf-doc-erro' : undefined} />
-                        {lic.documento.trim() && !docOk && <p id="pf-doc-erro" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Confira o número: este CNPJ ou CPF não é válido.</p>}</div>
+                        {lic.documento.trim() && !docOk && <p id="pf-doc-erro" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Confira o número: este CNPJ ou CPF não é válido.</p>}
+                        {receita && <p role="status" className={`mt-1 text-xs ${receita.ativa ? 'text-slate-600 dark:text-slate-400' : 'text-amber-800 dark:text-amber-300'}`}>Na Receita: {receita.razao_social}, situação {receita.situacao.toLowerCase() || 'não informada'}{receita.ativa ? '.' : '. Confira antes de enviar.'}</p>}</div>
                     <div><Label htmlFor="pf-rep">Quem assina pela empresa</Label><Input id="pf-rep" className="mt-1" maxLength={120} value={lic.representante} onChange={(e) => setLic({ ...lic, representante: e.target.value })} placeholder="Opcional" /></div>
                     <div><Label htmlFor="pf-porte">Porte</Label>
                         <select id="pf-porte" className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm dark:bg-slate-900" value={lic.porte} onChange={(e) => setLic({ ...lic, porte: e.target.value })}>
