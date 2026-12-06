@@ -1531,6 +1531,17 @@ deixaram de ler só a rodada da própria fase. Sem os campos novos, a condição
   anteriores; o que faltou volta ao diálogo sem enviar o arquivo de novo.
 - A descrição e a data do documento entram no texto da juntada ou da
   guarda ("Documento datado de …. Do que se trata: …").
+- **Tarjar trechos** (PDF ainda não enviado; `TarjarPdf.jsx`, carregado só
+  quando pedido): arrastar sobre o que não pode aparecer (CPF, endereço,
+  saúde) cria tarjas pretas; há "Tarjar a página inteira" (sem mouse) e cada
+  tarja sai com o × ou a tecla Delete. "Usar a cópia tarjada" gera, no
+  navegador, um PDF em que cada página é imagem (144 pontos por polegada) com
+  as tarjas pintadas por cima (`pdfjs-dist` + `jsPDF`, contas em
+  `src/lib/tarja.js`): nada do que está sob a tarja sobra no arquivo, nem
+  texto escondido, mas o texto deixa de ser selecionável. Só a cópia
+  (`<nome>-tarjado.pdf`) é enviada; o original não sai do computador.
+  "Desfazer" volta ao original antes do envio. Depois de enviado, não há
+  tarja: o documento juntado segue intacto, como manda a regra dos autos.
 
 ### Ação que pede um formulário (13/11/2026)
 

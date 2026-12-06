@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Tarjar trechos de PDF antes do envio
+- No detalhe do documento ("Novo processo" e "Novo documento"), um PDF ganha **Tarjar trechos**: arrastar sobre CPF, endereço ou dado sensível cria tarjas; "Usar a cópia tarjada" troca o arquivo pela cópia em que cada página é imagem com as tarjas pintadas, sem texto escondido. O original não é enviado; "Desfazer" volta a ele.
+- Sem biblioteca nova: o EmbedPDF do plano foi trocado por `pdfjs-dist` e `jsPDF`, já usados, e rasterizar é o jeito que garante que nada sob a tarja sobre.
+- Testes: `src/lib/tarja.test.js`, e2e `scripts/e2e-tarja.mjs` (o PDF que chega ao processo não tem o CPF nem nos bytes).
+- Docs: `PROCESSO_ELETRONICO.md`.
+
 ### 06/12/2026 — Aviso de versão nova
 - Com o SIGO aberto durante um deploy, aparece "Há uma versão nova do SIGO" com o botão **Atualizar**, ao voltar à aba ou em até 10 minutos. Não recarrega sozinho: a pessoa termina o que está fazendo.
 - O build grava `/versao.json`; a tela compara com a versão que carregou (`src/lib/novaVersao.js`).
