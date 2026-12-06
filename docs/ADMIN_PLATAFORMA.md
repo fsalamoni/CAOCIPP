@@ -42,7 +42,7 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
 | Operação e diagnóstico | Ocorrências | Quando chegar um aviso no sino ou por e-mail: o que pediu atenção (custo acima da franquia, rotina que falhou, acesso negado, novo super-admin), por gravidade, para marcar *Estou vendo* ou *Resolvida* com nota. Ver [OCORRENCIAS.md](./OCORRENCIAS.md). |
 | Operação e diagnóstico | Central de segurança | Para ver a nota de segurança, o que falta resolver, quem administra e tudo o que super-admins fizeram (com exportação). |
 | Operação e diagnóstico | Movimentações | Para saber quem fez o quê, filtrando por órgão ou ação. |
-| Operação e diagnóstico | Diagnóstico e saúde | Quando algo parecer errado: serviços, versão no ar, rotinas automáticas, erros do servidor nas últimas 24 h e espaço dos arquivos. |
+| Operação e diagnóstico | Diagnóstico e saúde | Quando algo parecer errado: serviços, versão no ar, rotinas automáticas, erros do servidor nas últimas 24 h, erros de tela abertos, rapidez de cada página nos últimos 7 dias e espaço dos arquivos. |
 | Operação e diagnóstico | Cotas e limites | Limites que valem de fato: órgãos por pessoa, membros por órgão e linhas por importação, com o uso atual. |
 | Dados e custos | Cópias e exportação | Para ligar a cópia diária do banco, ver as cópias guardadas e exportar os dados de um órgão ou a configuração da plataforma. |
 | Dados e custos | Armazenamento | Para ver o espaço que cada coleção ocupa. |
@@ -120,6 +120,18 @@ Quem não é vê "Acesso restrito"; as Functions recusam do mesmo jeito.
   pausado ou com erro.
 - **Rotina "Sem registro ainda":** é normal logo depois da publicação; o
   registro começa na primeira execução.
+- **Alguém disse que a tela travou:** a linha *erros de tela abertos* leva às
+  Ocorrências, onde cada erro mostra a página, o trecho do código, o
+  navegador, a versão do site e quantas pessoas tiveram o mesmo erro (sem
+  conteúdo de processo). Ver [OCORRENCIAS.md](./OCORRENCIAS.md).
+- **Alguma página está lenta?** *Rapidez das telas nos últimos 7 dias* mostra,
+  por página e por aparelho (computador primeiro), a média do tempo para abrir
+  a página, para responder a um clique, a estabilidade da tela e a resposta do
+  servidor, com a parte das visitas dentro do bom pelos critérios do Google
+  (abrir até 2,5 s, responder até 200 ms, estabilidade até 0,1, servidor até
+  0,8 s). Verde é bom, amarelo pede melhora, vermelho é lento. Os números vêm
+  do navegador de quem usa (biblioteca `web-vitals`), uma vez por abertura de
+  página, quando a aba sai da frente; aba fechada de uma vez pode não mandar.
 - **Erros do servidor:** cada linha é uma função do SIGO, com quantos erros
   teve nas últimas 24 horas e a última mensagem. Passe o nome da função e a
   mensagem para quem dá manutenção.

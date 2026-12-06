@@ -27,6 +27,53 @@ const SITUACAO = {
 
 const caixa = 'bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800';
 
+// Limites do Google para "bom" e "ruim" (web.dev/vitals); entre os dois, "a melhorar".
+const RAPIDEZ = [
+    { nome: 'LCP', rotulo: 'Abrir a página', dica: 'Tempo até o conteúdo principal aparecer', bom: 2500, ruim: 4000, fmt: (v) => `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` },
+    { nome: 'INP', rotulo: 'Responder ao clique', dica: 'Demora entre clicar ou digitar e a tela reagir', bom: 200, ruim: 500, fmt: (v) => `${Math.round(v)} ms` },
+    { nome: 'CLS', rotulo: 'Tela estável', dica: 'Quanto o conteúdo pula de lugar enquanto carrega (0 é parado)', bom: 0.1, ruim: 0.25, fmt: (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) },
+    { nome: 'TTFB', rotulo: 'Resposta do servidor', dica: 'Tempo até o primeiro byte da página chegar', bom: 800, ruim: 1800, fmt: (v) => `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` },
+];
+const corRapidez = (r, v) => (v <= r.bom ? 'text-emerald-700 dark:text-emerald-300' : v > r.ruim ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300');
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+function Rapidez({ linhas }) {
+    if (!linhas) return <p className={`${caixa} p-4 text-sm text-slate-600 dark:text-slate-300`}>Não disponível agora. Tente de novo em alguns minutos.</p>;
+    if (!linhas.length) return <p className={`${caixa} p-4 text-sm text-slate-600 dark:text-slate-300`}>Ainda sem medições. Elas chegam quando as pessoas usam o SIGO depois desta versão.</p>;
+    return (
+        <div className={`${caixa} overflow-x-auto`}>
+            <table className="w-full text-sm">
+                <caption className="sr-only">Rapidez de cada página nos últimos 7 dias, por aparelho</caption>
+                <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-slate-600 dark:text-slate-300">
+                        <th scope="col" className="px-3 py-2 font-medium">Página</th>
+                        <th scope="col" className="px-3 py-2 font-medium">Aparelho</th>
+                        {RAPIDEZ.map((r) => <th key={r.nome} scope="col" className="px-3 py-2 font-medium" title={r.dica}>{r.rotulo}</th>)}
+                        <th scope="col" className="px-3 py-2 font-medium text-right">Medições</th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {linhas.map((l) => (
+                        <tr key={`${l.pagina}-${l.aparelho}`}>
+                            <th scope="row" className="px-3 py-2 font-mono text-xs font-medium text-slate-900 dark:text-white">{l.pagina}</th>
+                            <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{l.aparelho === 'pc' ? 'Computador' : 'Celular'}</td>
+                            {RAPIDEZ.map((r) => {
+                                const m = l.medidas[r.nome];
+                                return (
+                                    <td key={r.nome} className="px-3 py-2 tabular-nums">
+                                        {m ? <><span className={`font-medium ${corRapidez(r, m.media)}`}>{r.fmt(m.media)}</span> <span className="text-xs text-slate-500 dark:text-slate-400">({pct(m.bom)} bom)</span></> : <span className="text-slate-400 dark:text-slate-500">sem dado</span>}
+                                    </td>
+                                );
+                            })}
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-200">{fmtNum(Math.max(...Object.values(l.medidas).map((m) => m.n)))}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 function Servico({ icone: Icone, titulo, ok, children }) {
     return (
         <li className={`${caixa} p-4 flex gap-3 min-w-0`}>
@@ -94,11 +141,12 @@ export default function HealthPanel() {
         );
     }
 
-    const { servicos, atividade, rotinas, erros, arquivos } = data;
+    const { servicos, atividade, rotinas, erros, arquivos, errosTela, desempenho } = data;
     const problemas = [
         !servicos.banco.ok,
         ...rotinas.map((r) => r.situacao === 'erro' || r.situacao === 'atrasada'),
         (erros?.total || 0) > 0,
+        (errosTela || 0) > 0,
     ].filter(Boolean).length;
     const commit = import.meta.env.VITE_SIGO_COMMIT;
     const buildEm = import.meta.env.VITE_SIGO_BUILD_EM;
@@ -178,7 +226,19 @@ export default function HealthPanel() {
                         {erros.truncado && <p className="text-xs text-slate-500 dark:text-slate-400">Mostrando os 500 registros mais recentes; houve mais.</p>}
                     </>
                 )}
+                <p className={`${caixa} p-4 text-sm text-slate-700 dark:text-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1`}>
+                    {errosTela == null ? 'Erros nas telas: não disponível agora.' : errosTela ? <><AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden />{fmtNum(errosTela)} {errosTela === 1 ? 'erro de tela aberto' : 'erros de tela abertos'} nas Ocorrências.</> : <><CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden />Nenhum erro de tela aberto.</>}
+                    <Link to="/Admin?secao=ocorrencias" className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline">Ver as ocorrências</Link>
+                </p>
                 <Link to="/Admin?secao=activity" className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">Ver as movimentações<ArrowRight className="w-3.5 h-3.5" aria-hidden /></Link>
+            </section>
+
+            <section aria-labelledby="diag-rapidez" className="space-y-3">
+                <div>
+                    <h3 id="diag-rapidez" className="font-semibold text-slate-900 dark:text-white">Rapidez das telas nos últimos 7 dias</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">Medida no navegador de quem usa, ao abrir cada página. Média de cada página, com a parte das visitas que ficou dentro do bom pelos critérios do Google. Verde é bom, amarelo pede melhora e vermelho é lento.</p>
+                </div>
+                <Rapidez linhas={desempenho} />
             </section>
         </div>
     );

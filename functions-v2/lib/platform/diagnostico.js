@@ -8,6 +8,7 @@ const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("./helpers");
 const rotinas_1 = require("../shared/rotinas");
 const googleApi_1 = require("../shared/googleApi");
+const tela_1 = require("./tela");
 /** Agrupa entradas do Cloud Logging pelas funções do SIGO. Pura, exportada para teste. */
 function agruparErros(entradas, funcoes) {
     var _a, _b, _c, _d, _e, _f, _g;
@@ -93,12 +94,15 @@ exports.platformDiagnostico = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         bancoErro = e.message;
     }
     const bancoMs = Date.now() - t0;
-    const [rotinasSnap, erros, arquivos, ultimaAtividade, atividade24h] = await Promise.all([
+    const [rotinasSnap, erros, arquivos, ultimaAtividade, atividade24h, desempenho, errosTela] = await Promise.all([
         db.collection('platformRoutines').get().catch(() => null),
         lerErros(),
         lerArquivos(),
         db.collection('auditLogs').orderBy('timestamp', 'desc').limit(1).get().then((s) => { var _a, _b, _c, _d, _e; return ((_e = (_d = (_c = (_b = (_a = s.docs[0]) === null || _a === void 0 ? void 0 : _a.data()) === null || _b === void 0 ? void 0 : _b.timestamp) === null || _c === void 0 ? void 0 : _c.toDate) === null || _d === void 0 ? void 0 : _d.call(_c)) === null || _e === void 0 ? void 0 : _e.toISOString()) || null; }).catch(() => null),
         db.collection('auditLogs').where('timestamp', '>=', firestore_1.Timestamp.fromMillis(Date.now() - 24 * 3600 * 1000)).count().get().then((s) => s.data().count).catch(() => null),
+        (0, tela_1.lerDesempenho)(),
+        db.collection('platformOcorrencias').where('categoria', '==', 'tela').get()
+            .then((s) => s.docs.filter((d) => d.get('status') !== 'resolvida').length).catch(() => null),
     ]);
     const docs = new Map(((rotinasSnap === null || rotinasSnap === void 0 ? void 0 : rotinasSnap.docs) || []).map((d) => [d.id, d.data()]));
     const rotinas = Object.entries(rotinas_1.ROTINAS).map(([chave, r]) => {
@@ -115,6 +119,8 @@ exports.platformDiagnostico = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         atividade: { ultima: ultimaAtividade, ultimas24h: atividade24h },
         rotinas,
         erros,
+        errosTela,
+        desempenho,
         arquivos,
         revisao: process.env.K_REVISION || null,
     };

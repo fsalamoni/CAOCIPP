@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Erros e rapidez das telas no Diagnóstico e nas Ocorrências
+- Erro de tela que ninguém tratou (a tela "Ops! Algo deu errado" ou um erro solto) vira ocorrência da categoria *Erro de tela*, agrupada pelo mesmo erro no mesmo lugar do código: baixa até 3 pessoas diferentes terem o erro, depois média (avisa se repetir). Sem conteúdo de processo: página sem parâmetros, mensagem com e-mails e números mascarados, trecho do código, navegador e versão.
+- *Diagnóstico e saúde* ganha os erros de tela abertos e a tabela *Rapidez das telas nos últimos 7 dias*, por página e aparelho (computador primeiro): abrir a página, responder ao clique, tela estável e resposta do servidor, com a parte das visitas dentro do bom.
+- Nova Function `telaRegistro`; nova dependência `web-vitals` (Google, Apache-2.0, carregada depois da página). Coleções `platformTelaErros` e `platformDesempenho`, fechadas ao navegador.
+- Testes: `functions-v2/test/tela.test.js`, `src/lib/telaRegistro.test.js`, regras em `scripts/test-rules.mjs`, e2e `scripts/e2e-tela-registro.mjs`.
+- Docs: `OCORRENCIAS.md`, `ADMIN_PLATAFORMA.md`, `FEATURES_REFERENCE.md`, `SECURITY_REFERENCE.md`, `ARCHITECTURE_REFERENCE.md`.
+
 ### 06/12/2026 — Servidor sem avisos de vulnerabilidade: `firebase-admin` 14
 - Functions com `firebase-admin` 14 e `@google-cloud/bigquery` 9; `firebase-functions-test` (sem uso) saiu. `npm audit` das Functions: 0 (eram 30 moderadas).
 - O `firebase-admin` 14 retirou a forma `admin.firestore()`: `functions-v2/src/shared/admin.ts` a mantém sobre a API modular, e o servidor e os scripts de teste importam dali, sem mudar as chamadas.

@@ -23,7 +23,7 @@ const GRAV = {
     media: { rotulo: 'Média', cls: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200 border-sky-300 dark:border-sky-800' },
     baixa: { rotulo: 'Baixa', cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700' },
 };
-const CATEGORIA = { custos: 'Custos e uso', rotinas: 'Rotinas', seguranca: 'Segurança', teste: 'Teste' };
+const CATEGORIA = { custos: 'Custos e uso', rotinas: 'Rotinas', seguranca: 'Segurança', tela: 'Erro de tela', teste: 'Teste' };
 const STATUS = { aberta: 'Aberta', reconhecida: 'Em análise', resolvida: 'Resolvida' };
 const ORDEM = { critica: 0, alta: 1, media: 2, baixa: 3 };
 
@@ -38,6 +38,7 @@ function Politica() {
                     <li><strong>Alta:</strong> aviso na hora; repete a cada 24 horas se continuar.</li>
                     <li><strong>Média:</strong> sem aviso isolado. Vira alta se acontecer 10 vezes em 1 hora. Quando 5 médias se juntam sem aviso, sai um aviso único com todas.</li>
                     <li><strong>Baixa:</strong> só fica registrada aqui.</li>
+                    <li><strong>Erro de tela:</strong> erro no navegador de alguém que a tela não tratou. Fica baixa até 3 pessoas diferentes terem o mesmo erro; aí vira média e segue as regras acima. Guarda a página, o trecho do código, o navegador e a versão do site, nunca o conteúdo de processos.</li>
                 </ul>
                 <p>Uma alta que acontece 5 vezes em 1 hora vira crítica. Os custos são lidos por um sensor a cada hora, que só abre ocorrência quando as últimas 24 horas passam da franquia gratuita (média), de 5 vezes ela (alta) ou de 20 vezes (crítica).</p>
             </div>

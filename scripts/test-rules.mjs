@@ -187,6 +187,12 @@ assert.equal(await pedir(saTok, 'GET', 'platformConfig/emailProvider'), 200, 'su
 await semear('platformOcorrencias/teste', { titulo: 'x', status: 'aberta' });
 assert.equal(await pedir(saTok, 'GET', 'platformOcorrencias/teste'), 403, 'ocorrências fechadas ao navegador, até para super-admin');
 assert.equal(await pedir(estranho, 'PATCH', 'platformOcorrencias/teste', { fields: { status: { stringValue: 'resolvida' } } }), 403, 'ninguém resolve ocorrência pelo navegador');
+// Erros e rapidez das telas: só a função telaRegistro grava; o navegador não lê nem forja.
+await semear('platformDesempenho/2026-12-06', { paginas: {} });
+await semear('platformTelaErros/abc', { pessoas: [] });
+assert.equal(await pedir(saTok, 'GET', 'platformDesempenho/2026-12-06'), 403, 'rapidez das telas fechada ao navegador');
+assert.equal(await pedir(estranho, 'PATCH', 'platformDesempenho/2026-12-06', { fields: { x: { integerValue: '1' } } }), 403, 'ninguém forja medição');
+assert.equal(await pedir(saTok, 'GET', 'platformTelaErros/abc'), 403, 'pessoas afetadas por erro fechadas ao navegador');
 await semear(`platformAdmins/${sa.uid}`, { active: false });
 assert.equal(await pedir(saTok, 'GET', 'platformConfig/emailProvider'), 403, 'acesso retirado vale na hora');
 
