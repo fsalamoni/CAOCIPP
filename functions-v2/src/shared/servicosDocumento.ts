@@ -12,8 +12,9 @@
 // (servidor de metadados do Google); em http://localhost vai sem token.
 // ============================================================================
 import * as admin from './admin';
+import { registrarNomes, type Pseudonimos } from './labSeguranca';
 
-export type Servico = 'conversao' | 'ocr' | 'languagetool';
+export type Servico = 'conversao' | 'ocr' | 'languagetool' | 'ia_local';
 export const DOC_SERVICOS = 'servicosDocumento';
 
 let cache: { em: number; urls: Partial<Record<Servico, string>> } | null = null;
@@ -118,4 +119,65 @@ export async function revisarComLanguageTool(texto: string): Promise<Apontamento
     const corpo = new URLSearchParams({ language: 'pt-BR', text: texto, level: 'default' });
     const r = await chamarServico('languagetool', '/v2/check', { body: corpo, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, tempoMs: 60_000 });
     return apontamentosDe(await r.json() as { matches?: Array<Record<string, any>> });
+}
+
+// ---- IA local (servicos/ia-local): nomes para a pseudonimização e vetores e5-small.
+
+const MAX_NOMES = 150_000;
+
+/**
+ * Com a IA local no ar, acha nomes de pessoas e endereços nos textos e os registra no mapa da
+ * pseudonimização (o pseudonimizar troca depois). Cada texto vai uma vez por turno. Falha do
+ * serviço não trava a resposta: fica a troca de CPF, CNPJ, e-mail e telefone.
+ */
+export async function aprenderNomes(p: Pseudonimos | null, textos: string[]): Promise<void> {
+    if (!p) return;
+    const novos = [...new Set(textos.map((t) => String(t || '')).filter((t) => t.trim() && !p.lidos.has(t)))];
+    if (!novos.length || !(await urlDoServico('ia_local'))) return;
+    novos.forEach((t) => p.lidos.add(t));
+    let lote = '';
+    const lotes: string[] = [];
+    for (const t of novos) {
+        for (let i = 0; i < t.length; i += MAX_NOMES) {
+            const pedaco = t.slice(i, i + MAX_NOMES);
+            if (lote && lote.length + pedaco.length > MAX_NOMES) { lotes.push(lote); lote = ''; }
+            lote += (lote ? '\n\n' : '') + pedaco;
+        }
+    }
+    if (lote) lotes.push(lote);
+    try {
+        for (const texto of lotes) {
+            const r = await chamarServico('ia_local', '/nomes', { body: JSON.stringify({ texto }), headers: { 'Content-Type': 'application/json' }, tempoMs: 60_000 });
+            registrarNomes(p, ((await r.json()) as { entidades?: Array<{ tipo: string; texto: string }> }).entidades || []);
+        }
+    } catch (e) {
+        console.warn('[servicos] nomes não reconhecidos; segue só a troca de CPF, CNPJ, e-mail e telefone', e);
+    }
+}
+
+/** Entidades do texto (posições no próprio texto), ou null se a IA local não está no ar ou falhou. */
+export async function entidadesDe(texto: string): Promise<Array<{ tipo: string; texto: string; inicio: number; fim: number }> | null> {
+    if (!texto.trim() || !(await urlDoServico('ia_local'))) return null;
+    try {
+        const r = await chamarServico('ia_local', '/nomes', { body: JSON.stringify({ texto: texto.slice(0, MAX_NOMES) }), headers: { 'Content-Type': 'application/json' }, tempoMs: 60_000 });
+        return ((await r.json()) as { entidades?: Array<{ tipo: string; texto: string; inicio: number; fim: number }> }).entidades || [];
+    } catch (e) {
+        console.warn('[servicos] entidades não reconhecidas', e);
+        return null;
+    }
+}
+
+export const MODELO_VETORES_LOCAL = 'multilingual-e5-small';
+export const DIM_VETORES_LOCAL = 384;
+
+/** Vetores e5-small (384, normalizados). `query` para a pergunta, `passage` para o trecho. Lança se o serviço falhar. */
+export async function vetoresLocais(textos: string[], tipo: 'query' | 'passage'): Promise<number[][]> {
+    const out: number[][] = [];
+    for (let i = 0; i < textos.length; i += 32) {
+        const r = await chamarServico('ia_local', '/vetores', {
+            body: JSON.stringify({ textos: textos.slice(i, i + 32), tipo }), headers: { 'Content-Type': 'application/json' }, tempoMs: 120_000,
+        });
+        out.push(...((await r.json()) as { vetores: number[][] }).vetores);
+    }
+    return out;
 }

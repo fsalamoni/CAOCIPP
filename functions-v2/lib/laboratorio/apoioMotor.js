@@ -35,6 +35,7 @@ const CH = require("../shared/labChecagem");
 const CF = require("../shared/labConferencia");
 const AV = require("../shared/labAvaliacao");
 const SG = require("../shared/labSeguranca");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const motor_1 = require("./motor");
 const ia_1 = require("./ia");
 const acervo_1 = require("./acervo");
@@ -215,6 +216,7 @@ async function rodarApoio(db, id, ate) {
                 throw new Teto(`O teto desta análise (${brl(teto)}) foi atingido.`, false);
             const reserva = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
             const lista = cfgAs.modelos[papel].length ? cfgAs.modelos[papel] : cfgAs.modelos[reserva];
+            await (0, servicosDocumento_1.aprenderNomes)(pseud, [conteudo, sistema]);
             const mensagens = [{ role: 'user', content: ps(conteudo) }];
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];

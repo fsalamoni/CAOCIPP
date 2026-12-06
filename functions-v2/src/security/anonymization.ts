@@ -1,6 +1,11 @@
 import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { vinculoBloqueado } from '../shared/vinculo';
+import { anonimizarTexto } from '../shared/labSeguranca';
+import { entidadesDe } from '../shared/servicosDocumento';
+
+/** Campos de texto livre das Consultas que a anonimização também limpa. */
+export const CAMPOS_LIVRES = ['matter_object', 'decision', 'observations'] as const;
 
 // Política de retenção e anonimização (flag `data_retention_policy`, alto
 // risco). Duas etapas OBRIGATÓRIAS e distintas — nunca automáticas:
@@ -68,7 +73,8 @@ export const previewAnonymization = onCall<{ organizationId: string }>(
 );
 
 export const runAnonymization = onCall<{ organizationId: string; ids: string[] }>(
-    { region: 'southamerica-east1' },
+    // Até 300 registros com 3 textos cada no reconhecimento de nomes.
+    { region: 'southamerica-east1', timeoutSeconds: 540 },
     async (request) => {
         if (!request.auth) {
             throw new HttpsError('unauthenticated', 'Authenticated user required');
@@ -100,19 +106,28 @@ export const runAnonymization = onCall<{ organizationId: string; ids: string[] }
         let anonymizedCount = 0;
         const now = admin.firestore.FieldValue.serverTimestamp();
 
-        snaps.forEach((snap) => {
+        for (const snap of snaps) {
             const data = snap.data();
-            if (!snap.exists || !data || data.organization_id !== organizationId) return;
-            if (!isEligible(data, cutoff)) return;
+            if (!snap.exists || !data || data.organization_id !== organizationId) continue;
+            if (!isEligible(data, cutoff)) continue;
 
+            // Textos livres: CPF, CNPJ, e-mail e telefone sempre; nomes de pessoas e endereços
+            // quando a IA local está no ar (docs/SERVICOS_DOCUMENTOS.md).
+            const textos: Record<string, string> = {};
+            for (const campo of CAMPOS_LIVRES) {
+                if (typeof data[campo] !== 'string' || !data[campo].trim()) continue;
+                const r = anonimizarTexto(data[campo], (await entidadesDe(data[campo])) || []);
+                if (r.texto !== data[campo]) textos[campo] = r.texto;
+            }
             batch.update(snap.ref, {
+                ...textos,
                 consultant: 'Consulente anonimizado (LGPD)',
                 anonymized: true,
                 anonymized_at: now,
                 anonymized_by: userId,
             });
             anonymizedCount += 1;
-        });
+        }
 
         if (anonymizedCount === 0) {
             return { success: true, anonymizedCount: 0 };

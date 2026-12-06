@@ -10,7 +10,9 @@ exports.neutralizar = neutralizar;
 exports.emDocumento = emDocumento;
 exports.suspeitaInjecao = suspeitaInjecao;
 exports.mascararPessoais = mascararPessoais;
+exports.registrarNomes = registrarNomes;
 exports.pseudonimizar = pseudonimizar;
+exports.anonimizarTexto = anonimizarTexto;
 exports.restaurar = restaurar;
 exports.restaurarParcial = restaurarParcial;
 exports.mascararArgs = mascararArgs;
@@ -66,28 +68,72 @@ function mascararPessoais(t) {
 }
 // ---- E3: pseudonimização reversível do que vai ao provedor de IA (como o anonimizador do Cofrito).
 // O mapa fica só na memória do turno, no servidor; o mesmo dado recebe sempre a mesma marca.
-const SIGLA = { 'e-mail': 'EMAIL', CNPJ: 'CNPJ', CPF: 'CPF', telefone: 'TEL' };
-const RE_MARCA = /\[(EMAIL|CNPJ|CPF|TEL)_(\d{1,4})\]/g;
-const novosPseudonimos = () => ({ ida: new Map(), volta: new Map(), tipos: new Set() });
+const SIGLA = { 'e-mail': 'EMAIL', CNPJ: 'CNPJ', CPF: 'CPF', telefone: 'TEL', nome: 'NOME', 'endereço': 'END' };
+const RE_MARCA = /\[(EMAIL|CNPJ|CPF|TEL|NOME|END)_(\d{1,4})\]/g;
+const novosPseudonimos = () => ({ ida: new Map(), volta: new Map(), tipos: new Set(), nomes: new Map(), lidos: new Set() });
 exports.novosPseudonimos = novosPseudonimos;
-/** Troca CPF, CNPJ, e-mail e telefone por marcas ([CPF_1], [EMAIL_2]…), guardando no mapa como voltar. */
+/**
+ * Guarda os nomes de pessoas (PESSOA) e endereços (ENDERECO) que o reconhecimento achou, para o
+ * pseudonimizar trocar. Nome de uma palavra só entra com 4 letras ou mais e inicial maiúscula;
+ * endereço precisa ter letra (número solto não entra: trocaria "Lei 1234").
+ */
+function registrarNomes(p, entidades) {
+    var _a;
+    for (const e of entidades || []) {
+        const tipo = (e === null || e === void 0 ? void 0 : e.tipo) === 'PESSOA' ? 'nome' : (e === null || e === void 0 ? void 0 : e.tipo) === 'ENDERECO' ? 'endereço' : null;
+        const t = String((_a = e === null || e === void 0 ? void 0 : e.texto) !== null && _a !== void 0 ? _a : '').replace(/\s+/g, ' ').trim().replace(/[,.;:]+$/, '');
+        if (!tipo || t.length < 3 || t.length > 120 || /\[[A-Z]{2,5}_\d{1,4}\]/.test(t) || !/\p{L}/u.test(t))
+            continue;
+        if (tipo === 'nome' && !t.includes(' ') && (t.length < 4 || !/^\p{Lu}/u.test(t)))
+            continue;
+        if (!p.nomes.has(t))
+            p.nomes.set(t, tipo);
+    }
+}
+const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function marcar(p, tipo, chave, achado) {
+    let marca = p.ida.get(chave);
+    if (!marca) {
+        marca = `[${SIGLA[tipo]}_${p.volta.size + 1}]`;
+        p.ida.set(chave, marca);
+        p.volta.set(marca, achado);
+        p.tipos.add(tipo);
+    }
+    return marca;
+}
+/** Troca CPF, CNPJ, e-mail, telefone e os nomes registrados por marcas ([CPF_1], [NOME_2]…), guardando no mapa como voltar. */
 function pseudonimizar(t, p) {
     // Marca que já vinha no texto (digitada ou lida) é desfeita antes, para nunca ser trocada pelo dado de outra pessoa.
     let texto = String(t !== null && t !== void 0 ? t : '').replace(RE_MARCA, '($1 $2)');
     for (const [tipo, re] of PESSOAIS) {
-        texto = texto.replace(re, (achado) => {
-            const chave = `${tipo}:${tipo === 'e-mail' ? achado.toLowerCase() : achado.replace(/\D/g, '')}`;
-            let marca = p.ida.get(chave);
-            if (!marca) {
-                marca = `[${SIGLA[tipo]}_${p.volta.size + 1}]`;
-                p.ida.set(chave, marca);
-                p.volta.set(marca, achado);
-                p.tipos.add(tipo);
-            }
-            return marca;
-        });
+        texto = texto.replace(re, (achado) => marcar(p, tipo, `${tipo}:${tipo === 'e-mail' ? achado.toLowerCase() : achado.replace(/\D/g, '')}`, achado));
+    }
+    // Nomes: os mais longos primeiro ("Maria Souza" antes de "Maria"), só a palavra inteira.
+    for (const [nome, tipo] of [...p.nomes].sort((a, b) => b[0].length - a[0].length)) {
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapar(nome)}(?![\\p{L}\\p{N}_])`, 'gu');
+        texto = texto.replace(re, (achado) => marcar(p, tipo, `${tipo}:${nome.toLocaleLowerCase('pt-BR')}`, achado));
     }
     return texto;
+}
+/**
+ * Anonimização sem volta (retenção das Consultas): nomes de pessoas e endereços achados pelo
+ * reconhecimento saem (toda ocorrência, palavra inteira); depois CPF, CNPJ, e-mail e telefone pelas regras.
+ */
+function anonimizarTexto(t, entidades = []) {
+    const p = (0, exports.novosPseudonimos)();
+    registrarNomes(p, entidades);
+    let texto = String(t !== null && t !== void 0 ? t : '');
+    const tipos = new Set();
+    for (const [nome, tipo] of [...p.nomes].sort((a, b) => b[0].length - a[0].length)) {
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapar(nome)}(?![\\p{L}\\p{N}_])`, 'gu');
+        const novo = texto.replace(re, `[${tipo} removido]`);
+        if (novo !== texto)
+            tipos.add(tipo);
+        texto = novo;
+    }
+    const m = mascararPessoais(texto);
+    m.tipos.forEach((x) => tipos.add(x));
+    return { texto: m.texto, tipos: [...tipos] };
 }
 /** Devolve os dados no lugar das marcas. Marca que o modelo inventou (fora do mapa) fica como veio. */
 function restaurar(t, p) {

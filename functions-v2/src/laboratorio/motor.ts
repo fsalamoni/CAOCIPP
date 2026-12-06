@@ -11,6 +11,8 @@ import {
     avisosCruzados, custoBrl, diaDe, modeloDoCadastro, idDireto, soLote, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
+import { ehVetorLocal } from '../shared/labTrechos';
+import { vetoresLocais } from '../shared/servicosDocumento';
 import * as NM from '../shared/labNotasModelos';
 import { resumoRodada } from '../shared/labAvaliacao';
 import { Buscar, Destino, EstadoLote, ErroIA, ItemLote, Mensagem, Resposta, aceitaLote, chamarEmbedding, chamarTexto, enviarLote, lerLote } from './ia';
@@ -185,6 +187,12 @@ export async function executarIA(db: admin.firestore.Firestore, p: Pedido, busca
 
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 export async function executarEmbedding(db: admin.firestore.Firestore, p: PedidoBase & { textos: string[]; dimensao?: number }, buscar?: Buscar) {
+    // Vetores locais (serviço de IA local do projeto): sem provedor, sem chave e sem custo; o texto não sai do projeto.
+    if (ehVetorLocal(p)) {
+        const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+        if (motivo) throw new Recusa(motivo);
+        return { vetores: await vetoresLocais(p.textos, p.finalidade === 'acervo_vetores' ? 'passage' : 'query'), custo_brl: 0, fonte: 'plataforma' as const };
+    }
     return porta(db, p, (dest, b, modelo) => chamarEmbedding(dest, { modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
 

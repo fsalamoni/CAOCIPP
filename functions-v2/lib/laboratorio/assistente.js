@@ -54,6 +54,7 @@ const docxExportar_1 = require("../secretaria/docxExportar");
 const XLSX = require("xlsx");
 const AV = require("../shared/labAvaliacao");
 const SG = require("../shared/labSeguranca");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const avaliacao_1 = require("./avaliacao");
 const labGovernanca_1 = require("../shared/labGovernanca");
 const CF = require("../shared/labConferencia");
@@ -242,6 +243,8 @@ async function executarTurno(db, convId, turnoId, ate) {
         // (instruções, histórico, fontes, anexos de texto) e voltam no que o modelo devolve. O mapa vive só neste turno.
         const pseud = cfg.pseudonimizar ? SG.novosPseudonimos() : null;
         const chamarCom = async (lista, rotulo, finalidade, sistemaBruto, mensagensBrutas, max_tokens, json = false, aoVivoBruto, temperatura) => {
+            // Com a IA local no ar, nomes de pessoas e endereços também viram marcas ([NOME_1], [END_2]).
+            await (0, servicosDocumento_1.aprenderNomes)(pseud, [sistemaBruto, ...mensagensBrutas.flatMap((m) => (typeof m.content === 'string' ? [m.content] : m.content.map((x) => (x.tipo === 'texto' ? x.texto : ''))))]);
             const sistema = pseud ? SG.pseudonimizar(sistemaBruto, pseud) : sistemaBruto;
             const mensagens = pseud ? mensagensBrutas.map((m) => (Object.assign(Object.assign({}, m), { content: typeof m.content === 'string' ? SG.pseudonimizar(m.content, pseud) : m.content.map((x) => (x.tipo === 'texto' ? Object.assign(Object.assign({}, x), { texto: SG.pseudonimizar(x.texto, pseud) }) : x)) }))) : mensagensBrutas;
             const aoVivo = pseud && aoVivoBruto ? (parcial) => aoVivoBruto(SG.restaurarParcial(parcial, pseud)) : aoVivoBruto;
@@ -413,7 +416,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 const chave = (0, crypto_1.createHash)('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, (0, labTrechos_1.chaveModelo)(vet.ativo)])).digest('hex');
                 const guardadas = (await db.collection(exports.COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
                     .docs.map((d) => { var _a, _b, _c, _d; return (Object.assign(Object.assign({}, d.data()), { vetor: (d.data().vetor || []), expira_ms: ((_b = (_a = d.data().expira_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0, criado_ms: ((_d = (_c = d.data().criado_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0 })); });
-                const achada = A.maisParecida(vetor, guardadas, sc.limiar, Date.now());
+                const achada = A.maisParecida(vetor, guardadas, 1 - (1 - sc.limiar) * (0, labTrechos_1.escalaDistancia)(vet.ativo), Date.now());
                 semantico = { ref: db.collection(exports.COL_CACHE_SEMANTICO).doc(), chave, vetor };
                 if (achada === null || achada === void 0 ? void 0 : achada.resposta) {
                     const ids = [...new Set((achada.fontes || []).map((f) => f.doc_id).filter(Boolean))];

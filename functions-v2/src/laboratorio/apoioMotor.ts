@@ -17,6 +17,7 @@ import * as CH from '../shared/labChecagem';
 import * as CF from '../shared/labConferencia';
 import * as AV from '../shared/labAvaliacao';
 import * as SG from '../shared/labSeguranca';
+import { aprenderNomes } from '../shared/servicosDocumento';
 import { Recusa, RecusaResidencia, bloqueioDoOrgao, executarIA } from './motor';
 import { ErroIA, Mensagem } from './ia';
 import { Pessoa, leitorDoAcervo } from './acervo';
@@ -206,6 +207,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             if (custo >= (pesquisa ? teto * (1 - M.RESERVA_MINUTA) : teto)) throw new Teto(`O teto desta análise (${brl(teto)}) foi atingido.`, false);
             const reserva: A.Papel = papel === 'pesquisador' || papel === 'critico' ? 'orquestrador' : 'redator';
             const lista = cfgAs.modelos[papel].length ? cfgAs.modelos[papel] : cfgAs.modelos[reserva];
+            await aprenderNomes(pseud, [conteudo, sistema]);
             const mensagens: Mensagem[] = [{ role: 'user', content: ps(conteudo) }];
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];

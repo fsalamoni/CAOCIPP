@@ -618,7 +618,9 @@ estimativa usa o tamanho do texto e o preço do catálogo (o valor real fica em 
 **Configuração** (Painel Administrativo › Laboratório › *IA do acervo* › *Busca por sentido*,
 quem tem *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_BUSCA`):
 - *Modelo de busca*: um modelo de vetores (embedding) do catálogo do órgão, no formato OpenAI
-  ou Ollama (que têm `/embeddings`). Sem modelo, a busca é só por palavras.
+  ou Ollama (que têm `/embeddings`), ou, quando o serviço de IA local está no ar, o
+  *multilingual-e5-small (IA local do SIGO)*: sem custo e sem mandar texto a provedor
+  ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)). Sem modelo, a busca é só por palavras.
 - *Peso das palavras* e *Peso do sentido* (0 a 10): quanto cada lado conta na ordem final.
 - Antes de salvar, a tela mostra quantos documentos receberão vetores e o custo estimado; só
   salva com *Confirmar e salvar*. Os documentos entram na fila (só o passo de vetores).
@@ -654,7 +656,8 @@ fila; a busca segue no modelo *ativo* até nenhum documento ter só vetores do a
 ativo e a rotina apaga os trechos antigos aos poucos. Tirar o modelo apaga a marcação dos
 documentos e os trechos vão para a mesma limpeza.
 
-**Limites conhecidos**: o corte de distância é fixo (não calibrado por modelo); a busca por sentido
+**Limites conhecidos**: o corte de distância é fixo (não calibrado por modelo; o modelo da IA local usa a escala
+`escalaDistancia`, 0,2, porque as distâncias dele são mais juntas); a busca por sentido
 olha os 60 trechos mais próximos, então em acervos grandes um documento pouco parecido pode ficar
 de fora; o filtro do índice é por órgão e modelo, e os demais filtros são conferidos depois. A reordenação só olha os
 20 primeiros e custa uma chamada por busca; o próprio modelo de texto faz o papel do reordenador (não há modelo
@@ -1630,8 +1633,14 @@ memória do servidor durante o turno e não é gravado. Marca que a IA inventar 
 texto da pessoa é reescrita ("(CPF 1)") para não virar dado de outra pessoa. A trilha registra quantos dados e de que
 tipos foram trocados (evento `seguranca`), nunca os valores.
 
-Limites, ditos na tela: **nomes de pessoas não são trocados** (não há reconhecimento confiável sem IA), nem imagens e
-anexos lidos como imagem; a busca por sentido envia o texto da busca ao modelo de embedding sem troca; a análise do
+**Nomes de pessoas e endereços** (onda 4 da pesquisa de repositórios): com o serviço de IA local no ar
+(`sigo-ia-local`, [SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)), o texto passa antes pelo reconhecimento de
+entidades no próprio projeto e pessoas e endereços viram `[NOME_n]` e `[END_n]`, com volta na resposta. Organizações e
+lugares ficam. Sem o serviço, nomes não são trocados.
+
+Limites, ditos na tela: o reconhecimento de nomes erra (nome raro, em minúsculas ou que é palavra comum), e nada é
+trocado em imagens e anexos lidos como imagem; a busca por sentido envia o texto da busca ao modelo de embedding sem
+troca (com o modelo da IA local, o texto não sai do projeto); a análise do
 acervo (resumo, extração) não usa este recurso. Dado pseudonimizado continua sendo dado pessoal para a LGPD: o recurso
 reduz a exposição ao provedor, não dispensa o RIPD nem a regra do sigilo restrito (D4).
 

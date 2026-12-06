@@ -145,8 +145,9 @@ function DataRetentionSection({ organization }) {
                 <Info className="w-4 h-4" />
                 <AlertDescription className="text-sm">
                     Ação irreversível. A anonimização substitui o nome do consulente em Consultas arquivadas
-                    há mais do que o prazo abaixo — só acontece após pré-visualizar e confirmar explicitamente,
-                    nunca automaticamente.
+                    há mais do que o prazo abaixo e tira CPF, CNPJ, e-mail e telefone de Matéria e objeto, Decisão e
+                    Observações (e também nomes de pessoas e endereços, quando a IA local do SIGO está no ar). O histórico
+                    não muda. Só acontece após pré-visualizar e confirmar explicitamente, nunca automaticamente.
                 </AlertDescription>
             </Alert>
             <div className="space-y-4">

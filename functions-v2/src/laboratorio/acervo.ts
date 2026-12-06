@@ -21,7 +21,8 @@ import { fontesVisiveis } from './fontes';
 import { InvalidoVetores, chaveModelo, configVetoresLimpa, estimarVetoresBrl, fundir, lerReordenacao, LIMIAR_TESE_PARECIDA, margemVetores, modeloParaVetorizar, pedidoReordenar, REORDENAR_QUANTOS, SISTEMA_REORDENAR, trocarModelo } from '../shared/labTrechos';
 import { PROVEDORES } from '../shared/labProvedores';
 import { extrairTexto, leituraDe } from './extrair';
-import { pdfComOcr } from '../shared/servicosDocumento';
+import { pdfComOcr, urlDoServico } from '../shared/servicosDocumento';
+import { ehVetorLocal, escalaDistancia } from '../shared/labTrechos';
 import { COL_COLECOES, COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, esquecerRegras, termosDoDoc, textoGuardado } from './acervoDados';
 import { AMOSTRA_REGRAS, ONDE, SISTEMA_REGRAS, classificarPorRegras, lerRegras, livreParaRegra, pedidoRegras, regrasLimpas } from '../shared/labRegras';
 import * as IA from './analise';
@@ -381,7 +382,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 pode: { enviar: eu.enviar, curar: eu.curador, configurar: eu.configurar },
                 ...(eu.curador || eu.configurar ? { regras: ia.regras, regras_onde: ONDE } : {}),
                 ia: { ...ia.ia, taxonomia: ia.taxonomia, fila: { na_fila: naFila.data().count, processando: processando.data().count }, situacoes: SITUACOES_IA },
-                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca },
+                vetores: { ativo: vetores.ativo, alvo: vetores.alvo, peso_palavras: vetores.peso_palavras, peso_sentido: vetores.peso_sentido, reordenar: vetores.reordenar, contexto: vetores.contexto, faltam_troca: faltamTroca, local_no_ar: eu.configurar ? !!(await urlDoServico('ia_local')) : undefined },
                 ...(eu.configurar ? { modelos: await modelosParaEscolha(db, orgId) } : {}),
                 // Entrada SIGO (6.50): pastas da rede para onde quem envia pode mandar o arquivo em vez de guardá-lo no SIGO.
                 destinos_pasta: (eu.enviar || eu.curador) ? await (require('./pastas') as typeof import('./pastas')).destinosEntrada(db, orgId) : [],
@@ -404,7 +405,7 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
             if (cfgV?.ativo) {
                 try {
                     const { achados } = await buscarSentido(db, { orgId, escolha: cfgV.ativo, consulta: t.md.slice(0, 2000), quem: eu, limite: 20 });
-                    const perto = [...new Set(achados.filter((a) => a.distancia <= LIMIAR_TESE_PARECIDA).map((a) => a.doc_id))].slice(0, 10);
+                    const perto = [...new Set(achados.filter((a) => a.distancia <= LIMIAR_TESE_PARECIDA * escalaDistancia(cfgV.ativo)).map((a) => a.doc_id))].slice(0, 10);
                     const parecidas = (perto.length ? await db.getAll(...perto.map((i) => docs.doc(i))) : [])
                         .filter((s) => { const d = s.data(); return !!d && d.organization_id === orgId && !d.excluido && (d.etiquetas || []).includes(ETIQUETA_TESE) && podeVer(d as any, eu); })
                         .slice(0, 3).map((s) => ({ id: s.id, titulo: String(s.data()!.titulo) }));
@@ -979,9 +980,11 @@ export const laboratorioAcervo = onCall<Pedido>({ region: REGION, timeoutSeconds
                 const mr = modelos.find((x) => x.provedor === pedido.reordenar!.provedor && x.id === pedido.reordenar!.modelo);
                 if (!mr || !(mr.capacidades || ['texto']).includes('texto')) throw new InvalidoAcervo('Para reordenar, escolha um modelo de texto do catálogo do órgão (aba Modelos).');
             }
-            const m = novo ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
-            if (novo && !m) throw new InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
-            if (novo && !['openai', 'ollama'].includes(PROVEDORES[novo.provedor]?.formato || '')) throw new InvalidoAcervo(`${PROVEDORES[novo.provedor]?.nome || 'Este provedor'} não gera vetores de busca.`);
+            const local = ehVetorLocal(novo);
+            if (local && !(await urlDoServico('ia_local'))) throw new InvalidoAcervo('A IA local do SIGO não está no ar nesta instalação. Escolha um modelo do catálogo do órgão.');
+            const m = novo && !local ? modelos.find((x) => x.provedor === novo.provedor && x.id === novo.modelo) : null;
+            if (novo && !local && !m) throw new InvalidoAcervo('Escolha um modelo do catálogo do órgão (aba Modelos).');
+            if (novo && !local && !['openai', 'ollama'].includes(PROVEDORES[novo.provedor]?.formato || '')) throw new InvalidoAcervo(`${PROVEDORES[novo.provedor]?.nome || 'Este provedor'} não gera vetores de busca.`);
             const atual = await lerVetores(db, orgId);
             const { config, troca } = trocarModelo(atual, novo);
             // Documentos que precisam de vetores do modelo novo: com texto, fora da lixeira, sem "Não enviar à IA".

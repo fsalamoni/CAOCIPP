@@ -27,6 +27,8 @@ const email_1 = require("../shared/email");
 const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const cofre_1 = require("./cofre");
+const labTrechos_1 = require("../shared/labTrechos");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
 const NM = require("../shared/labNotasModelos");
 const labAvaliacao_1 = require("../shared/labAvaliacao");
 const ia_1 = require("./ia");
@@ -165,6 +167,13 @@ async function executarIA(db, p, buscar) {
 }
 /** Vetores de busca (embeddings) pela mesma porta: módulo, catálogo, orçamento e registro de uso. */
 async function executarEmbedding(db, p, buscar) {
+    // Vetores locais (serviço de IA local do projeto): sem provedor, sem chave e sem custo; o texto não sai do projeto.
+    if ((0, labTrechos_1.ehVetorLocal)(p)) {
+        const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+        if (motivo)
+            throw new Recusa(motivo);
+        return { vetores: await (0, servicosDocumento_1.vetoresLocais)(p.textos, p.finalidade === 'acervo_vetores' ? 'passage' : 'query'), custo_brl: 0, fonte: 'plataforma' };
+    }
     return porta(db, p, (dest, b, modelo) => (0, ia_1.chamarEmbedding)(dest, { modelo, textos: p.textos, dimensao: p.dimensao }, b), buscar);
 }
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
