@@ -193,7 +193,8 @@ try {
     // Quarta rodada. O processo A, já na fase da disputa, publica o aviso que o fornecedor abre no celular.
     await proc('certameSalvar', { processo_id: a.id, version: (await lido(a.id)).version, dados: { objeto: 'Aquisição de cadeiras', criterio: 'menor_preco', unidade_disputa: 'item',
         itens: [{ descricao: 'Cadeira giratória com braços', unidade: 'unidade', quantidade: 20, valor_estimado: 650 }],
-        abertura_data: new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10), abertura_hora: '10:00' } });
+        // A abertura precisa cair em dia útil: daqui a 6 dias ou, se for fim de semana, na segunda seguinte.
+        abertura_data: (() => { const d = new Date(Date.now() + 6 * 86400000); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })(), abertura_hora: '10:00' } });
     const aviso = await proc('certamePublicar', { processo_id: a.id, version: (await lido(a.id)).version });
 
     // Editor: com texto não salvo, fechar a aba ou recarregar pede confirmação do navegador.
