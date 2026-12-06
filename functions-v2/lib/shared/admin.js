@@ -18,7 +18,6 @@ exports.initializeApp = app_1.initializeApp;
 exports.app = app_1.getApp;
 exports.credential = { cert: app_1.cert, applicationDefault: app_1.applicationDefault };
 function firestore() { return fs.getFirestore(); }
-// eslint-disable-next-line @typescript-eslint/no-namespace
 (function (firestore) {
     firestore.Timestamp = fs.Timestamp;
     firestore.FieldValue = fs.FieldValue;

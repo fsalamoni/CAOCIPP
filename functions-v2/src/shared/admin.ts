@@ -14,7 +14,6 @@ export const app = getApp;
 export const credential = { cert, applicationDefault };
 
 export function firestore(): fs.Firestore { return fs.getFirestore(); }
-// eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace firestore {
     export type Firestore = fs.Firestore;
     export type DocumentData = fs.DocumentData;
@@ -33,7 +32,6 @@ export namespace firestore {
 }
 
 export function auth(): fa.Auth { return fa.getAuth(); }
-// eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace auth {
     export type UserRecord = fa.UserRecord;
 }
