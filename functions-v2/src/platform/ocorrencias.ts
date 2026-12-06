@@ -41,7 +41,7 @@ const JANELA_MAX = 50;
 
 export interface NovaOcorrencia {
     chave: string;
-    categoria: 'custos' | 'rotinas' | 'seguranca' | 'teste';
+    categoria: 'custos' | 'rotinas' | 'seguranca' | 'tela' | 'teste';
     gravidade: Gravidade;
     titulo: string;
     detalhe?: string;

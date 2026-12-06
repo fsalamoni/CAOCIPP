@@ -4,6 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION, assertPlatformAdmin } from './helpers';
 import { ROTINAS, situacaoRotina } from '../shared/rotinas';
 import { googleApi, projeto, noEmulador } from '../shared/googleApi';
+import { lerDesempenho } from './tela';
 
 /**
  * platformDiagnostico — diagnóstico e saúde da plataforma (só super-admin,
@@ -96,12 +97,15 @@ export const platformDiagnostico = onCall<{ action?: string }>({ region: REGION,
     try { await db.collection('platformConfig').doc('featureFlags').get(); } catch (e) { bancoOk = false; bancoErro = (e as Error).message; }
     const bancoMs = Date.now() - t0;
 
-    const [rotinasSnap, erros, arquivos, ultimaAtividade, atividade24h] = await Promise.all([
+    const [rotinasSnap, erros, arquivos, ultimaAtividade, atividade24h, desempenho, errosTela] = await Promise.all([
         db.collection('platformRoutines').get().catch(() => null),
         lerErros(),
         lerArquivos(),
         db.collection('auditLogs').orderBy('timestamp', 'desc').limit(1).get().then((s) => s.docs[0]?.data()?.timestamp?.toDate?.()?.toISOString() || null).catch(() => null),
         db.collection('auditLogs').where('timestamp', '>=', Timestamp.fromMillis(Date.now() - 24 * 3600 * 1000)).count().get().then((s) => s.data().count).catch(() => null),
+        lerDesempenho(),
+        db.collection('platformOcorrencias').where('categoria', '==', 'tela').get()
+            .then((s) => s.docs.filter((d) => d.get('status') !== 'resolvida').length).catch(() => null),
     ]);
 
     const docs = new Map((rotinasSnap?.docs || []).map((d) => [d.id, d.data()]));
@@ -126,6 +130,8 @@ export const platformDiagnostico = onCall<{ action?: string }>({ region: REGION,
         atividade: { ultima: ultimaAtividade, ultimas24h: atividade24h },
         rotinas,
         erros,
+        errosTela,
+        desempenho,
         arquivos,
         revisao: process.env.K_REVISION || null,
     };

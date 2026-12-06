@@ -83,6 +83,7 @@ a pessoa saiu. Coberto por `scripts/test-rules.mjs` (leitura e lista).
 | `platformAdmins` | O próprio registro ou super-admin | **Nenhuma** |
 | `platformStats` | Só super-admin | **Nenhuma** |
 | `platformOcorrencias` | **Nenhuma** (a tela lê pela Function `platformOcorrencias`, que revalida o super-admin) | **Nenhuma** |
+| `platformTelaErros`, `platformDesempenho` | **Nenhuma** (o Diagnóstico lê pela Function `platformDiagnostico`) | **Nenhuma** (grava só a Function `telaRegistro`, com conta logada). Erros de tela guardam a página sem parâmetros, a mensagem com e-mails e números mascarados, o trecho do código e o navegador; quem teve o erro vira resumo criptográfico, sem uid. A rapidez guarda só somas por dia, página e aparelho |
 | `sec*` (Processo Eletrônico) | **Nenhuma** (tudo pelas Functions `secretaria*`), salvo `secPaineis` (quem está em `leitores`) e `secSinais` | **Nenhuma** |
 | `secSinais/{orgId}` | Membro ativo do órgão, um documento por vez (`get`; sem listar). Guarda só a hora da última mudança e o id do processo, sem número, assunto ou parte | **Nenhuma** (gravado pelas Functions) |
 

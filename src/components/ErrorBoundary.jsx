@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { relatarErroTela } from '@/lib/telaRegistro';
 
 class ErrorBoundary extends React.Component {
     constructor(props) {
@@ -27,8 +28,8 @@ class ErrorBoundary extends React.Component {
             errorInfo
         });
 
-        // TODO: Enviar para serviço de logging em produção (Sentry, LogRocket, etc)
-        // Example: logErrorToService(error, errorInfo);
+        // Vira ocorrência da plataforma (Administração → Ocorrências), sem conteúdo de processo.
+        relatarErroTela(error, 'tela');
     }
 
     handleReset = () => {

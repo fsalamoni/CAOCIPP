@@ -3,6 +3,10 @@ import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
 import ErrorBoundary from '@/components/ErrorBoundary.jsx'
 import '@/index.css'
+import { iniciarRegistroTela } from '@/lib/telaRegistro'
+
+// Erros soltos e rapidez das páginas vão ao Diagnóstico e às Ocorrências.
+iniciarRegistroTela()
 
 // Páginas carregadas sob demanda: depois de um deploy, a aba aberta ainda
 // aponta para os pedaços antigos, que a hospedagem já não tem. Recarrega uma

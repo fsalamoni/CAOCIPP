@@ -18,7 +18,7 @@ Tela: *Administração da plataforma → Operação e diagnóstico → Ocorrênc
 | **Crítica** | Uso 20 vezes acima da franquia em 24 h | Na hora, no sino e por e-mail | A cada 1 h enquanto aberta e repetindo |
 | **Alta** | Rotina automática falhou; novo super-admin; uso 5 vezes acima da franquia; sensor sem leitura | Na hora, no sino e por e-mail | A cada 24 h enquanto aberta e repetindo |
 | **Média** | Uso acima da franquia; conta comum chamando o painel da plataforma; exportação de dados de um órgão | Sem aviso sozinha | Ver acúmulo |
-| **Baixa** | (reservada) | Só na tela | — |
+| **Baixa** | Erro de tela visto por 1 ou 2 pessoas | Só na tela | — |
 
 **Acúmulo (o "conjunto de ocorrências"):**
 
@@ -43,6 +43,21 @@ avisou.
 | Ações sensíveis de super-admin: incluir ou retirar super-admin | `seguranca:acao:…` | Alta |
 | Trocar remetente de e-mail, exportar órgão ou configuração, suspender órgão, bloquear pessoa, ligar manutenção | `seguranca:acao:…` | Média |
 | *Enviar aviso de teste* na tela | `teste:…` | Alta |
+| Erro de tela no navegador de alguém (a tela "Ops! Algo deu errado" ou um erro sem tratamento), pela função `telaRegistro` | `tela:<impressão digital>` | Baixa; média quando 3 pessoas diferentes têm o mesmo erro (sobe por repetição) |
+
+**Erros de tela** (desde 06/12/2026). O navegador conta o erro ao servidor
+(`src/lib/telaRegistro.js`, ligado em `main.jsx` e no `ErrorBoundary`) só com
+a pessoa logada, só no site publicado, até 10 erros diferentes por sessão e
+sem repetir o mesmo. Ficam de fora erros de extensões do navegador, ruídos
+conhecidos (`ResizeObserver loop`, `Script error.`) e falhas de rede sem
+internet. O servidor (`functions-v2/src/platform/tela.ts`) guarda só: a página
+(primeiro trecho do endereço, sem parâmetros), a mensagem com e-mails e
+números de 4 ou mais dígitos trocados por `[e-mail]` e `#`, até 3 linhas do
+código do próprio site (sem endereço nem hash do arquivo), o navegador
+resumido ("Chrome 131 · Windows"), a versão do site e quantas pessoas
+diferentes tiveram o erro. A impressão digital é a mensagem sem números mais a
+primeira linha do código; quem teve o erro fica em `platformTelaErros/{id}`
+como resumo criptográfico (até 20 por erro), sem o uid.
 
 Degraus do sensor (franquia do Google por dia): leituras 50.000 / 250.000 /
 1.000.000; gravações 20.000 / 100.000 / 400.000; chamadas de funções 66.000 /
@@ -78,6 +93,8 @@ do banco incluem o uso deles.
   documento vem da chave, então cada fato tem um documento só.
 - O registro nunca derruba a função que o chamou: se gravar a ocorrência
   falhar, só fica no log.
+- `platformTelaErros/{impressão}`: `pessoas` (resumos de até 20 contas),
+  `contagem`, `ultima_em`, `pagina`. Fechada ao navegador, como a de cima.
 
 ## Publicação e custo das publicações
 
