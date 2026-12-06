@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 06/12/2026 — Aviso de versão nova
+- Com o SIGO aberto durante um deploy, aparece "Há uma versão nova do SIGO" com o botão **Atualizar**, ao voltar à aba ou em até 10 minutos. Não recarrega sozinho: a pessoa termina o que está fazendo.
+- O build grava `/versao.json`; a tela compara com a versão que carregou (`src/lib/novaVersao.js`).
+- Testes: `src/lib/novaVersao.test.js`, e2e `scripts/e2e-nova-versao.mjs` (sobre o build de produção).
+- Docs: `ARCHITECTURE_REFERENCE.md`.
+
 ### 06/12/2026 — Agenda e arquivo .ics no Calendário de Vencimentos
 - Vista **Agenda**: o que vence nos próximos 60 dias, por dia, com hoje marcado; a grade do mês continua em **Mês**.
 - Botão **.ics**: baixa o mês ou os 60 dias para o Outlook, Google Agenda ou celular. Gerado no navegador, só com número, tipo e o que vence (sem assunto nem partes).
