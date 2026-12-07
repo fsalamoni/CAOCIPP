@@ -22,8 +22,9 @@ import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { previewJurisImport, commitJurisImport } from '@/services/jurimetriaService';
 import {
-    prepareImportPayload, JURIMETRIA_ACCEPTED_EXTENSIONS, supportsDocx,
+    prepareImportPayload, JURIMETRIA_ACCEPTED_EXTENSIONS, supportsDocx, rowsToBase64Json,
 } from '@/lib/jurimetriaFile';
+import JurimetriaEprocBusca from './JurimetriaEprocBusca';
 import { JURIMETRIA_IMPORT_POLICIES, realizacaoMeta } from '@/constants/jurimetria';
 import { formatDateBR, formatNumber } from '@/lib/jurimetriaEngine';
 
@@ -106,14 +107,27 @@ export default function JurimetriaImport({ organization, settings, onImported })
     const handleFile = async (event) => {
         const selected = event.target.files?.[0];
         if (!selected) return;
+        await analisar(selected, () => prepareImportPayload(selected));
+    };
 
-        setFile(selected);
+    // Linhas trazidas da pauta do eproc entram pelo MESMO caminho de uma
+    // planilha: prévia, conferência e só então a gravação.
+    const handleEproc = async ({ linhas, fileName }) => {
+        if (inputRef.current) inputRef.current.value = '';
+        await analisar({ name: fileName }, async () => ({
+            fileData: rowsToBase64Json(linhas),
+            fileName,
+        }));
+    };
+
+    const analisar = async (origem, preparar) => {
+        setFile(origem);
         setReport(null);
         setResult(null);
         setAnalyzing(true);
 
         try {
-            const prepared = await prepareImportPayload(selected);
+            const prepared = await preparar();
             setPayload(prepared);
 
             const response = await previewJurisImport({
@@ -197,6 +211,14 @@ export default function JurimetriaImport({ organization, settings, onImported })
 
     return (
         <div className="space-y-5">
+            {/* Busca de novos júris na pauta pública do eproc */}
+            <JurimetriaEprocBusca
+                organization={organization}
+                settings={settings}
+                disabled={busy}
+                onLinhas={handleEproc}
+            />
+
             {/* 1. Seleção do arquivo */}
             <Card className="border-slate-200 dark:border-slate-700">
                 <CardHeader className="pb-3">
@@ -205,7 +227,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                         1. Escolher o arquivo
                     </CardTitle>
                     <CardDescription>
-                        Planilha do Excel (.xlsx, .xls), CSV, JSON ou documento do Word com tabela (.docx).
+                        Ou busque no eproc, acima. Planilha do Excel (.xlsx, .xls), CSV, JSON ou documento do Word com tabela (.docx).
                         Todas as abas da planilha são lidas. O arquivo original nunca é alterado.
                     </CardDescription>
                 </CardHeader>

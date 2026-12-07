@@ -145,7 +145,7 @@ usa.
 | Expedientes | `createExpediente`, `updateExpediente`, `deleteExpediente`, `importExpedientesFromExcel` |
 | Nº do PGEA e aditivos (`registros/`) | `verificarNumeroPgea`, `criarAditivo` (Consultas e Expedientes) |
 | Parcerias | `createParceria`, `updateParceria`, `deleteParceria`, `addAditivo`, `updateAditivo`, `concludeAditivo`, `deleteAditivo`, `extinguishParceria`, `importParceriasFromExcel` |
-| Jurimetria | `createJuri`, `updateJuri`, `deleteJuris`, `bulkUpdateJuris`, `importJurisFromExcel`, `manageJurimetriaTemplate` |
+| Jurimetria | `createJuri`, `updateJuri`, `deleteJuris`, `bulkUpdateJuris`, `importJurisFromExcel`, `buscarJurisEproc`, `manageJurimetriaTemplate` |
 | Panorama | `managePanoramaBase`, `managePanoramaRegistro`, `importPanorama`, `managePanoramaTemplate` |
 | Páginas personalizadas | `upsertEntityType`, `deleteEntityType`, `createRecord`, `updateRecord`, `deleteRecord`, `importRecords` |
 | Usuário | `updateProfile`, `migrateMemberFunctions` |

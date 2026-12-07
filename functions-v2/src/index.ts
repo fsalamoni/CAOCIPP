@@ -81,6 +81,7 @@ preguicoso(() => require('./juris/create'), ['createJuri']);
 preguicoso(() => require('./juris/update'), ['updateJuri']);
 preguicoso(() => require('./juris/delete'), ['deleteJuris']);
 preguicoso(() => require('./juris/bulkUpdate'), ['bulkUpdateJuris']);
+preguicoso(() => require('./juris/eproc'), ['buscarJurisEproc']);
 // Modelos de relatório dinâmico, compartilhados dentro do órgão: todos usam,
 // só o autor e quem administra o módulo editam ou excluem.
 preguicoso(() => require('./jurimetriaTemplates/manage'), ['manageJurimetriaTemplate']);

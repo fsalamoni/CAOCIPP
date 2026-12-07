@@ -710,6 +710,36 @@ export const JURIMETRIA_DESCRITIVO_ESTILOS = [
 // ----------------------------------------------------------------------------
 
 /**
+ * Busca de novos júris na pauta pública do eproc (TJRS). Espelha `EPROC_PADRAO`
+ * em functions-v2/src/shared/eprocPauta.ts — o servidor valida tudo de novo.
+ */
+export const JURIMETRIA_EPROC_PADRAO = {
+    ativa: true,
+    url: 'https://eproc1g.tjrs.jus.br/eproc/externo_controlador.php?acao=pauta_audiencias',
+    competencias: [
+        { codigo: '902', rotulo: 'Júri' },
+        { codigo: '908', rotulo: 'Júri - Feminicídio' },
+    ],
+    termo: 'sessão',
+    realizacao: 'pendente',
+};
+
+/** Configuração efetiva da busca no eproc, com os padrões onde o órgão não mexeu. */
+export function resolveEproc(cfg) {
+    const base = JURIMETRIA_EPROC_PADRAO;
+    if (!cfg || typeof cfg !== 'object') return { ...base, competencias: [...base.competencias] };
+    return {
+        ativa: cfg.ativa !== false,
+        url: typeof cfg.url === 'string' && cfg.url.trim() ? cfg.url.trim() : base.url,
+        competencias: Array.isArray(cfg.competencias)
+            ? cfg.competencias.map((c) => ({ codigo: String(c?.codigo ?? ''), rotulo: String(c?.rotulo ?? '') }))
+            : [...base.competencias],
+        termo: typeof cfg.termo === 'string' && cfg.termo.trim() ? cfg.termo.trim() : base.termo,
+        realizacao: typeof cfg.realizacao === 'string' && cfg.realizacao ? cfg.realizacao : base.realizacao,
+    };
+}
+
+/**
  * Configuração padrão do módulo em um órgão que nunca foi configurado.
  * Espelha `JURIMETRIA_DEFAULT_SETTINGS` em functions-v2/src/shared/jurimetria.ts.
  */
@@ -728,6 +758,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS = {
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
+    eproc: JURIMETRIA_EPROC_PADRAO,
 };
 
 
@@ -857,6 +888,7 @@ export function resolveJurimetriaSettings(organization) {
         },
         expediente: resolveExpediente(cfg.expediente),
         realizacoes: resolveRealizacoes(cfg.realizacoes),
+        eproc: resolveEproc(cfg.eproc),
     };
 }
 

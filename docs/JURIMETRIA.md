@@ -94,6 +94,13 @@ importação idempotente e impede o cadastro duplicado.
   importPolicy: 'preserve' | 'update',
   fuzzyThreshold: 0.4..1,        // rigor da correção automática
   requireResponsible: boolean,
+  eproc: {                       // busca de novos júris no eproc (seção 8)
+    ativa: boolean,              // default: true
+    url: string,                 // só https em domínio .jus.br
+    competencias: [{ codigo, rotulo }], // default: 902 Júri, 908 Júri - Feminicídio (máx. 10)
+    termo: string,               // default: "sessão" (procurado só no evento)
+    realizacao: string,          // default: "pendente" (uma opção ativa da lista)
+  },
 }
 ```
 
@@ -387,6 +394,49 @@ anterior.
 
 Toda correção aparece na aba *Correções* do relatório, antes da confirmação.
 
+### Buscar novos júris no eproc
+
+No alto da aba *Importação*, o cartão **Buscar novos júris no eproc** faz por
+script a consulta que antes era manual na pauta pública do TJRS
+(`eproc1g.tjrs.jus.br/eproc/externo_controlador.php?acao=pauta_audiencias`,
+sem login nem captcha):
+
+1. A pessoa informa a data de início e a de fim (máximo 365 dias, o mesmo
+   limite do eproc) e clica em **Buscar no eproc**.
+2. A função `buscarJurisEproc` (servidor, `southamerica-east1`) abre a página
+   (sessão anônima por cookie), lê o formulário `frmRelatorioAudiencia` e envia
+   uma consulta por competência configurada, como o navegador faria:
+   "Intervalo de Data e Competência", datas em `dd/mm/aaaa`, `selCompetencia`.
+3. A tabela `tblAudienciasEproc` é lida pelos títulos das colunas (Data/Hora,
+   Processo, Juízo/Competência, Evento/Observação). Ficam as linhas cujo
+   **evento** contém o termo ("sessão", sem diferença de acento ou caixa). A
+   observação não conta, então uma audiência de instrução que cite "sessão" na
+   observação não entra. O mesmo processo na mesma data e hora entra uma vez,
+   mesmo que apareça nas duas competências.
+4. Cada sessão vira uma linha com **número do processo, data do júri, horário
+   de início, comarca** (só a cidade: "…da Comarca de Ronda Alta" → "Ronda
+   Alta") e a **realização** configurada ("Pendente"). Nada mais é guardado
+   (réu, sala, status e classe são descartados).
+5. As linhas entram na **mesma prévia da importação** (seção acima): novos,
+   data mais recente, sem mudança etc. A comarca passa pela correção para a
+   lista do órgão (ex.: "Porto Alegre" → "Porto Alegre (0001)"). Só a
+   confirmação grava; `imported_from` guarda "Pauta do eproc dd/mm/aaaa a
+   dd/mm/aaaa (902, 908)".
+
+Quando o eproc não responde ao servidor (fora do ar, bloqueio, demora), a
+mensagem diz isso e o mesmo cartão aceita a **página salva** pelo navegador
+(Ctrl+S, `.html`): a leitura e o filtro são os mesmos. A página do eproc vem em
+windows-1252, e o servidor decodifica conforme o charset.
+
+**Configuração** (Painel Administrativo → Jurimetria → aba Importação → *Busca
+de novos júris no eproc*): ligar ou desligar o cartão, endereço da pauta,
+competências (código e nome, até 10), palavra procurada e realização dada aos
+júris encontrados.
+
+O servidor identifica a consulta com o agente `SIGO-Jurimetria/1.0`. Não há
+consulta automática agendada: cada busca é um clique de uma pessoa (1 abertura
+de página + 1 consulta por competência).
+
 ---
 
 ## 9. Abas da página
@@ -484,7 +534,7 @@ fórmulas em planilhas (mesma mitigação de `lib/tableExport.js`).
 
 | Ação | Quem pode |
 |---|---|
-| Ver a página, cadastrar, editar, importar | Qualquer membro do órgão |
+| Ver a página, cadastrar, editar, importar, buscar no eproc | Qualquer membro do órgão |
 | Excluir júris (individual ou em massa) | `delete_records` (criador sempre) |
 | Configurar listas, pontuação e colunas | `configure_jurimetria` (criador sempre) |
 | Ligar/desligar o módulo no órgão | `manage_modules` |
@@ -508,6 +558,11 @@ fórmulas em planilhas (mesma mitigação de `lib/tableExport.js`).
   com o órgão, sem deixar documentos órfãos.
 - **Teto por chamada**: 500 júris por exclusão/atualização em massa e 20.000
   linhas por importação.
+- **Busca no eproc**: o servidor só acessa endereços `https` em domínio
+  `.jus.br` (sem porta nem usuário), na configuração e também depois de um
+  redirecionamento; a função não grava nada e devolve só os cinco campos da
+  importação. Página enviada pelo usuário: até 15 MB, lida como texto (nada é
+  executado).
 
 ---
 
@@ -556,6 +611,8 @@ juris/create.ts             cadastro manual (valida duplicidade)
 juris/update.ts             edição parcial com histórico
 juris/delete.ts             exclusão individual e em massa
 juris/bulkUpdate.ts         alteração em massa (vários campos, inclusive realização)
+juris/eproc.ts              buscarJurisEproc: consulta a pauta do eproc ou lê a página salva
+shared/eprocPauta.ts        leitura do formulário e da tabela da pauta, filtro e configuração
 import/fromExcelJuris.ts    importação (preview + commit)
 jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
 ```
@@ -576,5 +633,11 @@ jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
   relatórios só ganham densidade à medida que os inícios forem informados — o
   que cada relatório declara abertamente, em vez de fingir uma média sobre três
   registros.
+- A **busca no eproc** depende do formato da página pública do TJRS. Se o
+  eproc mudar os títulos das colunas ou o formulário, a busca para com a
+  mensagem "formato que o SIGO não reconhece" (nunca importa dado errado). A
+  consulta direta do servidor só foi testada contra um eproc simulado e com a
+  página real salva; se o TJRS recusar acessos vindos da nuvem, o caminho é a
+  página salva.
 - A leitura de `.docx` depende de `DecompressionStream` (Chrome/Edge 103+,
   Firefox 113+). Safari mais antigo cai no aviso da interface.

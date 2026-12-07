@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: buscar novos júris no eproc
+- Na aba Importação, **Buscar novos júris no eproc**: com as datas de início e fim, o servidor consulta a pauta pública do TJRS nas competências 902 (Júri) e 908 (Júri - Feminicídio), fica com as audiências cujo evento tem "sessão" e traz número do processo, data, horário de início e cidade da comarca, como Pendente. Tudo passa pela prévia da importação; só a confirmação grava, sem duplicar e com a data mais recente prevalecendo.
+- Se o eproc não responder ao servidor, o mesmo cartão aceita a página da pauta salva pelo navegador (.html).
+- Configurável em Painel Administrativo → Jurimetria → Importação: ligar/desligar, endereço (só https .jus.br), competências, palavra procurada e realização.
+- Função `buscarJurisEproc` (`juris/eproc.ts`, `shared/eprocPauta.ts`). Testes: `functions-v2/test/eprocPauta.test.js`, `src/lib/jurimetriaEproc.test.js`, `scripts/e2e-eproc-juris.mjs` (eproc simulado + emulador), `scripts/e2e-eproc-juris-tela.mjs`. Docs: `JURIMETRIA.md` (seção 8), `SECURITY_REFERENCE.md`, `ARCHITECTURE_REFERENCE.md`.
+
 ### 07/12/2026 — Jurimetria: realização "Pendente", lista editável e edição em massa de vários campos
 - Nova opção **Pendente** na coluna Realização: a sessão ainda não ocorreu e a data é a prevista; não pede justificativa e fica fora das análises que contam só as sessões realizadas. Órgãos já configurados recebem a opção sozinhos.
 - A lista de opções passa para **Painel Administrativo → Jurimetria → Realização**: renomear, explicar, ordenar, desativar e criar opções, cada uma funcionando como realizado, pendente, redesignado ou cancelado. Opção não é apagada, só desativada; nenhum júri gravado muda de sentido.

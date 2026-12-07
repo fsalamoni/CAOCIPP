@@ -71,6 +71,14 @@ export const commitJurisImport = ({ organizationId, fileData, fileName, policy }
         { timeout: 540000 }
     );
 
+/**
+ * Busca novos júris na pauta pública do eproc (datas em aaaa-mm-dd) ou lê a
+ * página da pauta salva pelo navegador (`html` em base64). Não grava nada:
+ * devolve `linhas` no formato da importação, para a prévia.
+ */
+export const buscarJurisEproc = ({ organizationId, dataInicio, dataFim, html, fileName }) =>
+    call('buscarJurisEproc', { organizationId, dataInicio, dataFim, html, fileName }, { timeout: 300000 });
+
 // ---------------------------------------------------------------------------
 // Modelos de relatório dinâmico (compartilhados no órgão)
 // ---------------------------------------------------------------------------

@@ -8,6 +8,8 @@
 // Mantenha as chaves e os defaults em sincronia entre os dois arquivos.
 // ============================================================================
 
+import { EprocConfig, EPROC_PADRAO, sanitizeEproc } from './eprocPauta';
+
 // ----------------------------------------------------------------------------
 // Listas oficiais (origem: planilha do CAOJúri — MP/RS)
 // ----------------------------------------------------------------------------
@@ -530,6 +532,8 @@ export interface JurimetriaSettings {
     resultadoCores: Record<string, string>;
     expediente: JurimetriaExpediente;
     realizacoes: JurimetriaRealizacaoOpcao[];
+    /** Busca de novos júris na pauta pública do eproc (shared/eprocPauta.ts). */
+    eproc: EprocConfig;
 }
 
 export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
@@ -547,6 +551,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
+    eproc: EPROC_PADRAO,
 };
 
 // ----------------------------------------------------------------------------
@@ -961,6 +966,7 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
         .slice(0, 40);
 
     const fuzzyRaw = Number(cfg.fuzzyThreshold);
+    const realizacoes = sanitizeRealizacoes(cfg.realizacoes);
 
     return {
         comarcas,
@@ -982,7 +988,8 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
         requireResponsible: cfg.requireResponsible === true,
         resultadoCores: sanitizeResultadoCores(cfg.resultadoCores, resultados),
         expediente: sanitizeExpediente(cfg.expediente),
-        realizacoes: sanitizeRealizacoes(cfg.realizacoes),
+        realizacoes,
+        eproc: sanitizeEproc(cfg.eproc, realizacoes.filter((o) => o.ativa).map((o) => o.value)),
     };
 }
 
