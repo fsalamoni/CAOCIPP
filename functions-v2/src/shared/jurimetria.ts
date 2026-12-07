@@ -146,28 +146,85 @@ export const JURIMETRIA_COMARCAS: string[] = [
 // ----------------------------------------------------------------------------
 // Espelha JURIMETRIA_REALIZACOES no frontend. Ausente = 'realizado', que era o
 // comportamento antes do campo existir: nenhum júri já gravado muda de sentido.
+//
+// A LISTA de opções é do órgão (`jurimetriaSettings.realizacoes`), mas o
+// COMPORTAMENTO de cada opção é sempre um dos quatro abaixo — é ele que decide
+// a regra de data, de justificativa e se a sessão entra nas análises.
+//   - opções nativas: o valor gravado é o próprio comportamento;
+//   - opções criadas pelo órgão: o valor é `comportamento:chave`. O
+//     comportamento faz parte do valor, então nunca muda depois de gravado e
+//     nenhum júri antigo é reclassificado por uma edição da lista.
+// Opções não são apagadas, só desativadas: júris gravados nunca ficam órfãos.
 
 export const JURIMETRIA_REALIZACAO_PADRAO = 'realizado';
 
-export type JuriRealizacao = 'realizado' | 'redesignado' | 'cancelado';
+export type JuriComportamento = 'realizado' | 'pendente' | 'redesignado' | 'cancelado';
 
-export const JURIMETRIA_REALIZACAO_VALUES: JuriRealizacao[] = [
-    'realizado', 'redesignado', 'cancelado',
+/** Valor gravado no júri: um comportamento ou `comportamento:chave`. */
+export type JuriRealizacao = string;
+
+export const JURIMETRIA_COMPORTAMENTOS: JuriComportamento[] = [
+    'realizado', 'pendente', 'redesignado', 'cancelado',
 ];
 
-/** Realizações em que a sessão NÃO aconteceu na data prevista. */
-export const JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA: JuriRealizacao[] = [
+/** Valores nativos (um por comportamento). */
+export const JURIMETRIA_REALIZACAO_VALUES: JuriRealizacao[] = [...JURIMETRIA_COMPORTAMENTOS];
+
+/** Comportamentos em que a sessão NÃO aconteceu na data prevista. */
+export const JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA: JuriComportamento[] = [
     'redesignado', 'cancelado',
 ];
 
-/** Normaliza o valor recebido; qualquer coisa fora da lista vira o padrão. */
-export function normalizeRealizacao(raw: unknown): JuriRealizacao {
+export interface JurimetriaRealizacaoOpcao {
+    value: string;
+    label: string;
+    comportamento: JuriComportamento;
+    descricao: string;
+    ativa: boolean;
+}
+
+export const JURIMETRIA_REALIZACOES_PADRAO: JurimetriaRealizacaoOpcao[] = [
+    { value: 'realizado', label: 'Realizado', comportamento: 'realizado', descricao: 'A sessão ocorreu e produziu um resultado.', ativa: true },
+    { value: 'pendente', label: 'Pendente', comportamento: 'pendente', descricao: 'A sessão ainda não ocorreu: a data informada é a data prevista.', ativa: true },
+    { value: 'redesignado', label: 'Redesignado', comportamento: 'redesignado', descricao: 'A sessão não ocorreu na data prevista e foi remarcada para uma nova data.', ativa: true },
+    { value: 'cancelado', label: 'Cancelado', comportamento: 'cancelado', descricao: 'A sessão foi cancelada e não tem nova data marcada.', ativa: true },
+];
+
+const VALOR_PERSONALIZADO = /^(realizado|pendente|redesignado|cancelado):([a-z0-9_]{1,40})$/;
+
+/** Comportamento de um valor de realização (ausente ou desconhecido = realizado). */
+export function comportamentoDaRealizacao(value: unknown): JuriComportamento {
+    const v = String(value ?? '').trim();
+    if ((JURIMETRIA_COMPORTAMENTOS as string[]).includes(v)) return v as JuriComportamento;
+    const m = VALOR_PERSONALIZADO.exec(v);
+    return m ? (m[1] as JuriComportamento) : 'realizado';
+}
+
+/**
+ * Normaliza o valor recebido para um valor de opção. Aceita o valor gravado,
+ * o rótulo da opção (útil na planilha) e as variações comuns de planilha;
+ * qualquer coisa fora disso vira o padrão.
+ */
+export function normalizeRealizacao(
+    raw: unknown,
+    opcoes: JurimetriaRealizacaoOpcao[] = JURIMETRIA_REALIZACOES_PADRAO
+): JuriRealizacao {
+    const bruto = String(raw ?? '').trim();
+    if (!bruto) return JURIMETRIA_REALIZACAO_PADRAO;
+    if (opcoes.some((o) => o.value === bruto)) return bruto;
+    if ((JURIMETRIA_COMPORTAMENTOS as string[]).includes(bruto) || VALOR_PERSONALIZADO.test(bruto)) {
+        return bruto;
+    }
     const norm = normalizeText(raw);
-    const direto = JURIMETRIA_REALIZACAO_VALUES.find((v) => v === norm);
-    if (direto) return direto;
+    const porRotulo = opcoes.find((o) => normalizeText(o.label) === norm);
+    if (porRotulo) return porRotulo.value;
     // Variações comuns de planilha.
     if (['realizada', 'realizado', 'sim', 'ok', 'concluido', 'concluida', 'julgado'].includes(norm)) {
         return 'realizado';
+    }
+    if (['pendente', 'a realizar', 'aguardando', 'aguardando sessao', 'agendado', 'agendada',
+        'designado', 'designada', 'previsto', 'prevista'].includes(norm)) {
+        return 'pendente';
     }
     if (['redesignada', 'redesignado', 'remarcado', 'remarcada', 'adiado', 'adiada'].includes(norm)) {
         return 'redesignado';
@@ -176,6 +233,54 @@ export function normalizeRealizacao(raw: unknown): JuriRealizacao {
         return 'cancelado';
     }
     return JURIMETRIA_REALIZACAO_PADRAO;
+}
+
+/** Opção correspondente a um valor (nativa como rede de segurança). */
+export function opcaoDaRealizacao(
+    value: unknown,
+    opcoes: JurimetriaRealizacaoOpcao[] = JURIMETRIA_REALIZACOES_PADRAO
+): JurimetriaRealizacaoOpcao {
+    const v = String(value ?? '').trim() || JURIMETRIA_REALIZACAO_PADRAO;
+    const achada = opcoes.find((o) => o.value === v);
+    if (achada) return achada;
+    const comportamento = comportamentoDaRealizacao(v);
+    const nativa = JURIMETRIA_REALIZACOES_PADRAO.find((o) => o.value === comportamento)!;
+    return { ...nativa, value: v, label: v.includes(':') ? v.split(':')[1] : nativa.label };
+}
+
+/**
+ * Lista de opções do órgão. As quatro nativas estão sempre presentes (podem
+ * ser renomeadas e desativadas, nunca removidas), e pelo menos uma fica ativa.
+ * O comportamento vem do valor, nunca do que o cliente mandou.
+ */
+export function sanitizeRealizacoes(value: unknown): JurimetriaRealizacaoOpcao[] {
+    const raw = Array.isArray(value) ? value : [];
+    const out: JurimetriaRealizacaoOpcao[] = [];
+    const vistos = new Set<string>();
+    for (const item of raw.slice(0, 40)) {
+        if (!item || typeof item !== 'object') continue;
+        const it = item as Record<string, unknown>;
+        const v = String(it.value ?? '').trim();
+        const nativa = JURIMETRIA_REALIZACOES_PADRAO.find((o) => o.value === v);
+        if (!nativa && !VALOR_PERSONALIZADO.test(v)) continue;
+        if (vistos.has(v)) continue;
+        vistos.add(v);
+        const label = String(it.label ?? '').trim().slice(0, 60);
+        out.push({
+            value: v,
+            label: label || nativa?.label || v.split(':')[1],
+            comportamento: comportamentoDaRealizacao(v),
+            descricao: String(it.descricao ?? '').trim().slice(0, 300),
+            ativa: it.ativa !== false,
+        });
+    }
+    for (const nativa of JURIMETRIA_REALIZACOES_PADRAO) {
+        if (!vistos.has(nativa.value)) out.push({ ...nativa });
+    }
+    if (!out.some((o) => o.ativa)) {
+        out.find((o) => o.value === JURIMETRIA_REALIZACAO_PADRAO)!.ativa = true;
+    }
+    return out;
 }
 
 /** Uma entrada do histórico de datas do júri. */
@@ -212,8 +317,9 @@ export interface RealizacaoTransition {
 /**
  * Regra central do campo Realização.
  *
- * A sessão tem três desfechos possíveis e cada um trata a DATA de um jeito:
+ * Cada opção tem um de quatro comportamentos, e cada um trata a DATA de um jeito:
  *   - realizado   → a data é a data em que a sessão ocorreu;
+ *   - pendente    → a sessão ainda não ocorreu: a data é a data PREVISTA;
  *   - redesignado → a sessão não ocorreu e foi remarcada: a data passa a ser a
  *                   NOVA data, e a anterior vai para o histórico;
  *   - cancelado   → a sessão não ocorreu e não tem nova data: a data fica
@@ -224,6 +330,9 @@ export interface RealizacaoTransition {
  *
  * TODA mudança de data gera entrada no histórico, inclusive a simples correção
  * de uma data digitada errada: o histórico é o registro do que foi alterado.
+ *
+ * Uma opção desativada pelo órgão não pode ser escolhida de novo, mas o júri
+ * que já a tem continua editável normalmente.
  */
 export function resolveRealizacaoChange(params: {
     currentRealizacao?: unknown;
@@ -235,41 +344,55 @@ export function resolveRealizacaoChange(params: {
     userName: string;
     /** true na criação: não há data anterior, então não se cobra "data nova". */
     isCreate?: boolean;
+    /** Opções do órgão (padrão: as nativas). */
+    opcoes?: JurimetriaRealizacaoOpcao[];
 }): RealizacaoTransition {
+    const opcoes = params.opcoes || JURIMETRIA_REALIZACOES_PADRAO;
     const currentRealizacao = normalizeRealizacao(
-        params.currentRealizacao ?? JURIMETRIA_REALIZACAO_PADRAO
+        params.currentRealizacao ?? JURIMETRIA_REALIZACAO_PADRAO, opcoes
     );
     const currentDate = parseJuriDate(params.currentDate) || '';
-    const realizacao = normalizeRealizacao(params.nextRealizacao ?? currentRealizacao);
+    const realizacao = normalizeRealizacao(params.nextRealizacao ?? currentRealizacao, opcoes);
     const nextDate = parseJuriDate(params.nextDate) || '';
     const justificativa = String(params.justificativa ?? '').trim().slice(0, 1000);
 
-    const exigeJustificativa = JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA.includes(realizacao);
+    const comportamentoAtual = comportamentoDaRealizacao(currentRealizacao);
+    const comportamento = comportamentoDaRealizacao(realizacao);
+    const opcao = opcaoDaRealizacao(realizacao, opcoes);
+    const exigeJustificativa = JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA.includes(comportamento);
     const mudouRealizacao = realizacao !== currentRealizacao;
+    const mudouComportamento = comportamento !== comportamentoAtual;
 
     const fail = (error: string): RealizacaoTransition => ({
         error, realizacao, dataJuri: currentDate, justificativa, historyEntry: null, logAction: '',
     });
 
+    if ((mudouRealizacao || params.isCreate) && !opcao.ativa) {
+        return fail(`A opção de realização "${opcao.label}" está desativada nas configurações do órgão.`);
+    }
+
     // A justificativa é cobrada ao ENTRAR no estado. Quem já estava redesignado
     // e só edita a comarca não precisa redigitá-la.
     if (exigeJustificativa && mudouRealizacao && !justificativa) {
         return fail(
-            realizacao === 'cancelado'
+            comportamento === 'cancelado'
                 ? 'Informe a justificativa do cancelamento.'
                 : 'Informe a justificativa da redesignação.'
         );
     }
 
     let dataJuri: string;
-    if (realizacao === 'cancelado') {
+    if (comportamento === 'cancelado') {
         // Cancelado não tem data: a sessão não vai acontecer.
         dataJuri = '';
-    } else if (realizacao === 'redesignado') {
+    } else if (comportamento === 'redesignado') {
         if (!nextDate) return fail('Informe a nova data do júri para a redesignação.');
-        if (!params.isCreate && mudouRealizacao && nextDate === currentDate) {
+        if (!params.isCreate && mudouComportamento && nextDate === currentDate) {
             return fail('A nova data da redesignação deve ser diferente da data anterior.');
         }
+        dataJuri = nextDate;
+    } else if (comportamento === 'pendente') {
+        if (!nextDate) return fail('Informe a data prevista do júri.');
         dataJuri = nextDate;
     } else {
         if (!nextDate) return fail('A data do júri é obrigatória e deve ser válida.');
@@ -293,15 +416,19 @@ export function resolveRealizacaoChange(params: {
     const fmt = (iso: string) => (iso ? iso.split('-').reverse().join('/') : 'sem data');
 
     let logAction = '';
-    if (mudouRealizacao && realizacao === 'redesignado') {
+    if (mudouRealizacao && comportamento === 'redesignado') {
         logAction = `Júri redesignado de ${fmt(currentDate)} para ${fmt(dataJuri)}`;
-    } else if (mudouRealizacao && realizacao === 'cancelado') {
+    } else if (mudouRealizacao && comportamento === 'cancelado') {
         logAction = `Júri cancelado (data anterior: ${fmt(currentDate)})`;
-    } else if (mudouRealizacao && realizacao === 'realizado') {
+    } else if (mudouRealizacao && comportamento === 'pendente') {
+        logAction = `Júri marcado como pendente (sessão prevista para ${fmt(dataJuri)})`;
+    } else if (mudouRealizacao && comportamento === 'realizado') {
         logAction = `Júri marcado como realizado em ${fmt(dataJuri)}`;
     } else if (mudouData) {
         logAction = `Data do júri alterada de ${fmt(currentDate)} para ${fmt(dataJuri)}`;
     }
+    // Opção criada pelo órgão: o rótulo dela também vai para o registro.
+    if (logAction && mudouRealizacao && realizacao !== comportamento) logAction += ` [${opcao.label}]`;
     if (logAction && justificativa) logAction += ` — ${justificativa}`;
 
     return {
@@ -402,6 +529,7 @@ export interface JurimetriaSettings {
     requireResponsible: boolean;
     resultadoCores: Record<string, string>;
     expediente: JurimetriaExpediente;
+    realizacoes: JurimetriaRealizacaoOpcao[];
 }
 
 export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
@@ -418,6 +546,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
     requireResponsible: false,
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
+    realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
 };
 
 // ----------------------------------------------------------------------------
@@ -853,6 +982,7 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
         requireResponsible: cfg.requireResponsible === true,
         resultadoCores: sanitizeResultadoCores(cfg.resultadoCores, resultados),
         expediente: sanitizeExpediente(cfg.expediente),
+        realizacoes: sanitizeRealizacoes(cfg.realizacoes),
     };
 }
 
@@ -862,7 +992,9 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
  */
 export function resolveJurimetriaSettings(orgData: unknown): JurimetriaSettings {
     const cfg = (orgData as any)?.jurimetriaSettings;
-    if (!cfg || typeof cfg !== 'object') return { ...JURIMETRIA_DEFAULT_SETTINGS };
+    if (!cfg || typeof cfg !== 'object') {
+        return { ...JURIMETRIA_DEFAULT_SETTINGS, realizacoes: sanitizeRealizacoes([]) };
+    }
     return sanitizeJurimetriaSettings(cfg);
 }
 
@@ -910,7 +1042,7 @@ export function sanitizeJuriInput(
     const core: Record<string, string> = {
         numero_processo: text(input.numero_processo, 60),
         data_juri: parseJuriDate(input.data_juri) || '',
-        realizacao: normalizeRealizacao(input.realizacao),
+        realizacao: normalizeRealizacao(input.realizacao, settings.realizacoes),
         realizacao_justificativa: text(input.realizacao_justificativa, 1000),
         comarca,
         tipo,
@@ -995,8 +1127,9 @@ export interface FatoJuri {
     origem: string;
 }
 
-const ROTULO_REALIZACAO: Record<JuriRealizacao, string> = {
+const ROTULO_REALIZACAO: Record<JuriComportamento, string> = {
     realizado: 'realizado',
+    pendente: 'pendente',
     redesignado: 'redesignado (remarcado)',
     cancelado: 'cancelado',
 };
@@ -1029,9 +1162,9 @@ export function historicoDosFatos(
         const fmt = fato.data ? fato.data.split('-').reverse().join('/') : 'sem data';
         out.push({
             from: fato.data,
-            to: fato.realizacao === 'cancelado' ? '' : seguinte,
+            to: comportamentoDaRealizacao(fato.realizacao) === 'cancelado' ? '' : seguinte,
             realizacao: fato.realizacao,
-            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${ROTULO_REALIZACAO[fato.realizacao]}.`.slice(0, 1000),
+            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${ROTULO_REALIZACAO[comportamentoDaRealizacao(fato.realizacao)]}.`.slice(0, 1000),
             changed_at: meta.agora,
             user_id: meta.userId,
             user_name: meta.userName,

@@ -24,7 +24,7 @@ import { previewJurisImport, commitJurisImport } from '@/services/jurimetriaServ
 import {
     prepareImportPayload, JURIMETRIA_ACCEPTED_EXTENSIONS, supportsDocx,
 } from '@/lib/jurimetriaFile';
-import { JURIMETRIA_IMPORT_POLICIES } from '@/constants/jurimetria';
+import { JURIMETRIA_IMPORT_POLICIES, realizacaoMeta } from '@/constants/jurimetria';
 import { formatDateBR, formatNumber } from '@/lib/jurimetriaEngine';
 
 const STATUS_META = {
@@ -65,7 +65,6 @@ const STATUS_META = {
     },
 };
 
-const REALIZACAO_TEXTO = { realizado: 'Realizado', redesignado: 'Redesignado (remarcado)', cancelado: 'Cancelado' };
 
 const FIELD_LABELS = {
     data_juri: 'Data do júri',
@@ -370,7 +369,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
 
                                 {Object.keys(STATUS_META).map((key) => (
                                     <TabsContent key={key} value={key} className="mt-3">
-                                        <SampleTable
+                                        <SampleTable settings={settings}
                                             rows={report.samples?.[key] || []}
                                             status={key}
                                             total={counts[key] || 0}
@@ -504,7 +503,7 @@ function Stat({ label, value }) {
     );
 }
 
-function SampleTable({ rows, status, total }) {
+function SampleTable({ rows, status, total, settings }) {
     if (total === 0) {
         return (
             <p className="text-sm text-slate-400 py-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
@@ -554,7 +553,7 @@ function SampleTable({ rows, status, total }) {
                                 ) : status === 'historico' ? (
                                     <>
                                         <TableCell className="text-xs">{row.data_juri ? formatDateBR(row.data_juri) : 'sem data'}</TableCell>
-                                        <TableCell className="text-xs">{REALIZACAO_TEXTO[row.realizacao] || row.realizacao || '—'}</TableCell>
+                                        <TableCell className="text-xs">{row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}</TableCell>
                                         <TableCell className="text-xs text-slate-500 dark:text-slate-400">{row.prevaleceu || '—'}</TableCell>
                                     </>
                                 ) : status === 'conflito' || status === 'mais_recente' ? (

@@ -111,6 +111,7 @@ export const updateJuri = onCall<UpdateJuriRequest>(
                     : juriData.realizacao_justificativa,
                 userId,
                 userName,
+                opcoes: settings.realizacoes,
             });
             if (transicao.error) {
                 throw new HttpsError('invalid-argument', transicao.error);

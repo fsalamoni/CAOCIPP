@@ -5,6 +5,7 @@ import { historyEntryId } from '../shared/history';
 import {
     resolveJurimetriaSettings,
     sanitizeJuriInput,
+    resolveRealizacaoChange,
     JurimetriaSettings,
     JuriDateHistoryEntry,
 } from '../shared/jurimetria';
@@ -16,6 +17,9 @@ interface BulkUpdateJurisRequest {
      * Campos a aplicar em todos os selecionados. Aceita os campos fixos
      * (exceto `numero_processo`, que é a chave natural de cada registro),
      * `responsible_user_id`/`responsible_user_name` e `values.<coluna>`.
+     * Vários campos podem ir juntos. `realizacao` (com `data_juri` e
+     * `realizacao_justificativa`, quando a opção exigir) passa pela mesma
+     * regra da edição individual, júri a júri.
      */
     data: Record<string, unknown>;
 }
@@ -40,7 +44,15 @@ const FIELD_LABELS: Record<string, string> = {
     vara: 'Vara / Órgão julgador',
     observacoes: 'Observações',
     responsible_user_id: 'Responsável',
+    realizacao: 'Realização',
 };
+
+/** Júri que não recebeu a alteração, com o motivo (mostrado ao usuário). */
+interface BulkFalha {
+    id: string;
+    numero_processo: string;
+    motivo: string;
+}
 
 /**
  * Aplica a MESMA alteração a vários júris de uma vez: atribuir um responsável
@@ -97,8 +109,24 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
 
         const coreUpdates: Record<string, unknown> = {};
         const changedLabels: string[] = [];
+        const has = (key: string) => Object.prototype.hasOwnProperty.call(incoming, key);
+        // Realização e data andam juntas (redesignar muda a data, cancelar a
+        // apaga): com a realização no pedido, as duas são resolvidas júri a
+        // júri pela regra central, e não pelo laço genérico.
+        const tocouRealizacao = has('realizacao');
+        const tocouData = has('data_juri');
+        if (tocouRealizacao) {
+            changedLabels.push(FIELD_LABELS.realizacao);
+            if (tocouData && !core.data_juri) {
+                throw new HttpsError('invalid-argument', 'A data do júri informada é inválida');
+            }
+        }
         for (const key of BULK_ALLOWED_CORE) {
-            if (!Object.prototype.hasOwnProperty.call(incoming, key)) continue;
+            if (!has(key)) continue;
+            if (tocouRealizacao && key === 'data_juri') {
+                changedLabels.push(FIELD_LABELS.data_juri);
+                continue;
+            }
             if (key === 'data_juri' && !core.data_juri) {
                 throw new HttpsError('invalid-argument', 'A data do júri informada é inválida');
             }
@@ -164,6 +192,9 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
 
         let updated = 0;
         let skipped = 0;
+        const falhas: BulkFalha[] = [];
+        // Registro por júri (a realização acrescenta o que aconteceu com a data).
+        const logDe = new Map<string, typeof logEntry>();
 
         for (let i = 0; i < targetIds.length; i += BATCH_SIZE) {
             const chunk = targetIds.slice(i, i + BATCH_SIZE);
@@ -181,6 +212,41 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
                 }
                 const current = snap.data() || {};
                 const update: Record<string, unknown> = { ...coreUpdates };
+                let registro = logEntry;
+
+                if (tocouRealizacao) {
+                    const transicao = resolveRealizacaoChange({
+                        currentRealizacao: current.realizacao,
+                        currentDate: current.data_juri,
+                        nextRealizacao: core.realizacao,
+                        nextDate: tocouData ? core.data_juri : current.data_juri,
+                        justificativa: has('realizacao_justificativa')
+                            ? core.realizacao_justificativa
+                            : current.realizacao_justificativa,
+                        userId,
+                        userName,
+                        opcoes: settings.realizacoes,
+                    });
+                    if (transicao.error) {
+                        skipped += 1;
+                        falhas.push({
+                            id: snap.id,
+                            numero_processo: String(current.numero_processo || ''),
+                            motivo: transicao.error,
+                        });
+                        return;
+                    }
+                    update.realizacao = transicao.realizacao;
+                    update.data_juri = transicao.dataJuri;
+                    update.realizacao_justificativa = transicao.justificativa;
+                    if (transicao.historyEntry) {
+                        update.date_history = admin.firestore.FieldValue.arrayUnion(transicao.historyEntry);
+                    }
+                    if (transicao.logAction) {
+                        registro = { ...logEntry, action: `${logEntry.action} — ${transicao.logAction}` };
+                    }
+                }
+                logDe.set(snap.id, registro);
 
                 if (responsibleTouched) {
                     update.responsible_user_id = responsibleUserId;
@@ -206,7 +272,7 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
 
                 update.updated_at = admin.firestore.FieldValue.serverTimestamp();
                 update.updated_by = userId;
-                update.activity_log = admin.firestore.FieldValue.arrayUnion(logEntry);
+                update.activity_log = admin.firestore.FieldValue.arrayUnion(registro);
 
                 batch.update(snap.ref, update);
                 batchCount += 1;
@@ -219,10 +285,11 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
             try {
                 const histBatch = db.batch();
                 snaps.forEach((snap) => {
-                    if (!snap.exists || snap.data()?.organization_id !== organizationId) return;
+                    const registro = logDe.get(snap.id);
+                    if (!registro) return;
                     histBatch.set(
-                        snap.ref.collection('history').doc(historyEntryId(logEntry)),
-                        { ...logEntry, created_at: admin.firestore.FieldValue.serverTimestamp() }
+                        snap.ref.collection('history').doc(historyEntryId(registro)),
+                        { ...registro, created_at: admin.firestore.FieldValue.serverTimestamp() }
                     );
                 });
                 await histBatch.commit();
@@ -240,6 +307,6 @@ export const bulkUpdateJuris = onCall<BulkUpdateJurisRequest>(
             timestamp: admin.firestore.FieldValue.serverTimestamp(),
         });
 
-        return { success: true, updated, skipped };
+        return { success: true, updated, skipped, falhas: falhas.slice(0, 100) };
     }
 );

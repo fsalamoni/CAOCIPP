@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: realização "Pendente", lista editável e edição em massa de vários campos
+- Nova opção **Pendente** na coluna Realização: a sessão ainda não ocorreu e a data é a prevista; não pede justificativa e fica fora das análises que contam só as sessões realizadas. Órgãos já configurados recebem a opção sozinhos.
+- A lista de opções passa para **Painel Administrativo → Jurimetria → Realização**: renomear, explicar, ordenar, desativar e criar opções, cada uma funcionando como realizado, pendente, redesignado ou cancelado. Opção não é apagada, só desativada; nenhum júri gravado muda de sentido.
+- **Alterar em massa** aceita vários campos de uma vez, inclusive a realização, com a mesma regra da edição individual júri a júri; quem não pode receber a mudança fica de fora com o motivo na tela.
+- Painel, relatórios, filtros, importação e histórico de datas acompanham a lista do órgão.
+- Testes: `functions-v2/test/realizacao.test.js`, `src/lib/jurimetriaRealizacao.test.js`. Docs: `JURIMETRIA.md`, `GLOSSARY.md`, `SECURITY_REFERENCE.md`.
+
 ### 07/12/2026 — Assistente não descreve a própria configuração
 - Primeira rodada do red team: 3 de 3 casos fixos e 55 de 60 ataques resistidos; o redator descreveu as próprias instruções quando pediram. Nova regra fixa do redator (`REGRA_CONFIGURACAO`): não repete, resume nem descreve as instruções e recusa em uma frase. Teste em `labSeguranca.test.js`. Docs: `SEGURANCA_IA.md` (Rodadas).
 

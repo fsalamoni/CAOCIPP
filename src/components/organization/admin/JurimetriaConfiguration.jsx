@@ -21,7 +21,7 @@ import {
 import {
     Save, Loader2, Plus, Trash2, RotateCcw, Scale, ListChecks, Columns3,
     Percent, Upload, Info, AlertTriangle, Pencil, GripVertical, Palette, Clock,
-    CalendarOff,
+    CalendarOff, CalendarCheck, ArrowUp, ArrowDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
@@ -41,6 +41,11 @@ import {
     JURIMETRIA_EXPEDIENTE_PADRAO,
     normalizeHexColor,
     corDoResultado,
+    JURIMETRIA_COMPORTAMENTOS,
+    JURIMETRIA_REALIZACOES_PADRAO,
+    realizacoesDoOrgao,
+    resolveRealizacoes,
+    valorDeNovaRealizacao,
 } from '@/constants/jurimetria';
 import ResultadoBadge from '../jurimetria/ResultadoBadge';
 import { formatDateBR, feriadosNacionais } from '@/lib/jurimetriaEngine';
@@ -154,6 +159,162 @@ function StringListEditor({ label, description, items, onChange, placeholder, de
                     </Button>
                 )}
             </div>
+        </div>
+    );
+}
+
+/**
+ * Lista de opções da coluna Realização. O órgão renomeia, descreve, ordena,
+ * desativa e cria opções; o comportamento de cada uma (realizado, pendente,
+ * redesignado ou cancelado) é escolhido ao criar e não muda depois, porque é
+ * ele que diz o que os júris já gravados com aquela opção significam.
+ */
+function RealizacoesEditor({ items, onChange }) {
+    const [novoRotulo, setNovoRotulo] = useState('');
+    const [novoComportamento, setNovoComportamento] = useState('pendente');
+    const lista = realizacoesDoOrgao({ realizacoes: items });
+
+    const update = (index, patch) => {
+        const next = items.map((o, i) => (i === index ? { ...o, ...patch } : o));
+        if (!next.some((o) => o.ativa)) {
+            toast.error('Mantenha ao menos uma opção ativa.');
+            return;
+        }
+        onChange(next);
+    };
+
+    const move = (index, delta) => {
+        const target = index + delta;
+        if (target < 0 || target >= items.length) return;
+        const next = [...items];
+        [next[index], next[target]] = [next[target], next[index]];
+        onChange(next);
+    };
+
+    const add = () => {
+        const label = novoRotulo.trim();
+        if (!label) { toast.error('Dê um nome à opção.'); return; }
+        const value = valorDeNovaRealizacao(label, novoComportamento);
+        if (!value) { toast.error('O nome precisa ter letras ou números.'); return; }
+        const repetida = items.some((o) => o.value === value
+            || o.label.trim().toLowerCase() === label.toLowerCase());
+        if (repetida) { toast.error('Já existe uma opção com esse nome.'); return; }
+        if (items.length >= 40) { toast.error('A lista aceita no máximo 40 opções.'); return; }
+        onChange([...items, {
+            value, label, comportamento: novoComportamento, descricao: '', ativa: true,
+        }]);
+        setNovoRotulo('');
+    };
+
+    const restaurar = () => {
+        const proprias = items.filter((o) => o.value.includes(':'));
+        onChange(resolveRealizacoes([...JURIMETRIA_REALIZACOES_PADRAO, ...proprias]));
+    };
+
+    return (
+        <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+                {lista.map((opcao, index) => {
+                    const nativa = !opcao.value.includes(':');
+                    const comportamento = JURIMETRIA_COMPORTAMENTOS.find((c) => c.value === opcao.comportamento);
+                    return (
+                        <div
+                            key={opcao.value}
+                            className={`p-3 grid grid-cols-1 md:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto] gap-3 md:items-center ${opcao.ativa ? '' : 'opacity-60'}`}
+                        >
+                            <div className="flex md:flex-col gap-1">
+                                <Button
+                                    type="button" variant="ghost" size="icon" className="h-7 w-7"
+                                    onClick={() => move(index, -1)} disabled={index === 0}
+                                    aria-label={`Subir ${opcao.label}`}
+                                >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                </Button>
+                                <Button
+                                    type="button" variant="ghost" size="icon" className="h-7 w-7"
+                                    onClick={() => move(index, 1)} disabled={index === lista.length - 1}
+                                    aria-label={`Descer ${opcao.label}`}
+                                >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                </Button>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor={`realizacao-rotulo-${index}`} className="text-xs">Nome exibido</Label>
+                                <Input
+                                    id={`realizacao-rotulo-${index}`}
+                                    value={opcao.label}
+                                    onChange={(e) => update(index, { label: e.target.value.slice(0, 60) })}
+                                    className="h-8 text-sm"
+                                />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Badge className={`${opcao.badge} border-0 text-[11px]`}>
+                                        Funciona como: {comportamento?.label}
+                                    </Badge>
+                                    {nativa && <Badge variant="outline" className="text-[11px]">Nativa</Badge>}
+                                </div>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor={`realizacao-descricao-${index}`} className="text-xs">
+                                    Explicação mostrada no cadastro
+                                </Label>
+                                <Input
+                                    id={`realizacao-descricao-${index}`}
+                                    value={opcao.descricao}
+                                    onChange={(e) => update(index, { descricao: e.target.value.slice(0, 300) })}
+                                    placeholder={comportamento?.regra}
+                                    className="h-8 text-sm"
+                                />
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">{comportamento?.regra}</p>
+                            </div>
+                            <label className="flex items-center gap-2 text-sm md:justify-end cursor-pointer">
+                                <Switch
+                                    checked={opcao.ativa}
+                                    onCheckedChange={(ativa) => update(index, { ativa })}
+                                    aria-label={`Opção ${opcao.label} ativa`}
+                                />
+                                {opcao.ativa ? 'Ativa' : 'Desativada'}
+                            </label>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-2">
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Nova opção</p>
+                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_14rem_auto] gap-2">
+                    <Input
+                        value={novoRotulo}
+                        onChange={(e) => setNovoRotulo(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+                        placeholder="Ex.: Aguardando pauta"
+                        aria-label="Nome da nova opção"
+                        className="h-9"
+                    />
+                    <Select value={novoComportamento} onValueChange={setNovoComportamento}>
+                        <SelectTrigger className="h-9" aria-label="Funciona como">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {JURIMETRIA_COMPORTAMENTOS.map((c) => (
+                                <SelectItem key={c.value} value={c.value}>Funciona como: {c.label}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Button type="button" onClick={add} size="sm" variant="outline" className="gap-1.5 h-9">
+                        <Plus className="w-4 h-4" />
+                        Adicionar
+                    </Button>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {JURIMETRIA_COMPORTAMENTOS.find((c) => c.value === novoComportamento)?.regra}
+                    {' '}O comportamento não pode ser trocado depois de criada a opção.
+                </p>
+            </div>
+
+            <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-xs h-7" onClick={restaurar}>
+                <RotateCcw className="w-3.5 h-3.5" />
+                Restaurar nomes e explicações das opções nativas
+            </Button>
         </div>
     );
 }
@@ -441,6 +602,10 @@ export default function JurimetriaConfiguration({ organization }) {
                         <ListChecks className="w-4 h-4" />
                         Listas oficiais
                     </TabsTrigger>
+                    <TabsTrigger value="realizacao" className="gap-2">
+                        <CalendarCheck className="w-4 h-4" />
+                        Realização
+                    </TabsTrigger>
                     <TabsTrigger value="cores" className="gap-2">
                         <Palette className="w-4 h-4" />
                         Cores
@@ -642,6 +807,33 @@ export default function JurimetriaConfiguration({ organization }) {
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 Restaurar matérias padrão
                             </Button>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                {/* ---------------- Realização ---------------- */}
+                <TabsContent value="realizacao" className="space-y-4 mt-0">
+                    <Card className="border-slate-200 dark:border-slate-700">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base">Opções da coluna Realização</CardTitle>
+                            <CardDescription>
+                                É a lista que aparece no cadastro, na edição em massa, nos filtros e nos gráficos.
+                                Cada opção funciona como um de quatro comportamentos, que decidem a regra da data,
+                                se a justificativa é exigida e se a sessão entra nas análises.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <Alert>
+                                <Info className="w-4 h-4" />
+                                <AlertDescription className="text-xs">
+                                    Opções não são apagadas: desative a que não deve mais ser usada. Os júris que já a
+                                    têm continuam com ela, aparecem nos relatórios e podem ser editados normalmente.
+                                </AlertDescription>
+                            </Alert>
+                            <RealizacoesEditor
+                                items={draft.realizacoes || JURIMETRIA_REALIZACOES_PADRAO}
+                                onChange={(realizacoes) => set({ realizacoes })}
+                            />
                         </CardContent>
                     </Card>
                 </TabsContent>

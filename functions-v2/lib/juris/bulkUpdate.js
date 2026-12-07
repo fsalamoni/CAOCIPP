@@ -24,6 +24,7 @@ const FIELD_LABELS = {
     vara: 'Vara / Órgão julgador',
     observacoes: 'Observações',
     responsible_user_id: 'Responsável',
+    realizacao: 'Realização',
 };
 /**
  * Aplica a MESMA alteração a vários júris de uma vez: atribuir um responsável
@@ -66,9 +67,25 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
     const { core, values } = (0, jurimetria_1.sanitizeJuriInput)(incoming, settings);
     const coreUpdates = {};
     const changedLabels = [];
+    const has = (key) => Object.prototype.hasOwnProperty.call(incoming, key);
+    // Realização e data andam juntas (redesignar muda a data, cancelar a
+    // apaga): com a realização no pedido, as duas são resolvidas júri a
+    // júri pela regra central, e não pelo laço genérico.
+    const tocouRealizacao = has('realizacao');
+    const tocouData = has('data_juri');
+    if (tocouRealizacao) {
+        changedLabels.push(FIELD_LABELS.realizacao);
+        if (tocouData && !core.data_juri) {
+            throw new https_1.HttpsError('invalid-argument', 'A data do júri informada é inválida');
+        }
+    }
     for (const key of BULK_ALLOWED_CORE) {
-        if (!Object.prototype.hasOwnProperty.call(incoming, key))
+        if (!has(key))
             continue;
+        if (tocouRealizacao && key === 'data_juri') {
+            changedLabels.push(FIELD_LABELS.data_juri);
+            continue;
+        }
         if (key === 'data_juri' && !core.data_juri) {
             throw new https_1.HttpsError('invalid-argument', 'A data do júri informada é inválida');
         }
@@ -131,6 +148,9 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
     };
     let updated = 0;
     let skipped = 0;
+    const falhas = [];
+    // Registro por júri (a realização acrescenta o que aconteceu com a data).
+    const logDe = new Map();
     for (let i = 0; i < targetIds.length; i += BATCH_SIZE) {
         const chunk = targetIds.slice(i, i + BATCH_SIZE);
         const refs = chunk.map((juriId) => db.collection('juris').doc(juriId));
@@ -146,6 +166,40 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
             }
             const current = snap.data() || {};
             const update = Object.assign({}, coreUpdates);
+            let registro = logEntry;
+            if (tocouRealizacao) {
+                const transicao = (0, jurimetria_1.resolveRealizacaoChange)({
+                    currentRealizacao: current.realizacao,
+                    currentDate: current.data_juri,
+                    nextRealizacao: core.realizacao,
+                    nextDate: tocouData ? core.data_juri : current.data_juri,
+                    justificativa: has('realizacao_justificativa')
+                        ? core.realizacao_justificativa
+                        : current.realizacao_justificativa,
+                    userId,
+                    userName,
+                    opcoes: settings.realizacoes,
+                });
+                if (transicao.error) {
+                    skipped += 1;
+                    falhas.push({
+                        id: snap.id,
+                        numero_processo: String(current.numero_processo || ''),
+                        motivo: transicao.error,
+                    });
+                    return;
+                }
+                update.realizacao = transicao.realizacao;
+                update.data_juri = transicao.dataJuri;
+                update.realizacao_justificativa = transicao.justificativa;
+                if (transicao.historyEntry) {
+                    update.date_history = admin.firestore.FieldValue.arrayUnion(transicao.historyEntry);
+                }
+                if (transicao.logAction) {
+                    registro = Object.assign(Object.assign({}, logEntry), { action: `${logEntry.action} — ${transicao.logAction}` });
+                }
+            }
+            logDe.set(snap.id, registro);
             if (responsibleTouched) {
                 update.responsible_user_id = responsibleUserId;
                 update.responsible_user_name = responsibleUserName;
@@ -168,7 +222,7 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
             }
             update.updated_at = admin.firestore.FieldValue.serverTimestamp();
             update.updated_by = userId;
-            update.activity_log = admin.firestore.FieldValue.arrayUnion(logEntry);
+            update.activity_log = admin.firestore.FieldValue.arrayUnion(registro);
             batch.update(snap.ref, update);
             batchCount += 1;
             updated += 1;
@@ -179,10 +233,10 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
         try {
             const histBatch = db.batch();
             snaps.forEach((snap) => {
-                var _a;
-                if (!snap.exists || ((_a = snap.data()) === null || _a === void 0 ? void 0 : _a.organization_id) !== organizationId)
+                const registro = logDe.get(snap.id);
+                if (!registro)
                     return;
-                histBatch.set(snap.ref.collection('history').doc((0, history_1.historyEntryId)(logEntry)), Object.assign(Object.assign({}, logEntry), { created_at: admin.firestore.FieldValue.serverTimestamp() }));
+                histBatch.set(snap.ref.collection('history').doc((0, history_1.historyEntryId)(registro)), Object.assign(Object.assign({}, registro), { created_at: admin.firestore.FieldValue.serverTimestamp() }));
             });
             await histBatch.commit();
         }
@@ -198,6 +252,6 @@ exports.bulkUpdateJuris = (0, https_1.onCall)({ region: 'southamerica-east1', ti
         details: { updated, skipped, fields: [...new Set(changedLabels)] },
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
     });
-    return { success: true, updated, skipped };
+    return { success: true, updated, skipped, falhas: falhas.slice(0, 100) };
 });
 //# sourceMappingURL=bulkUpdate.js.map

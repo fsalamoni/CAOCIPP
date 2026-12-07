@@ -59,7 +59,7 @@ esteja `true` no órgão.
 | `numero_processo` | string | Número CNJ, como digitado/importado |
 | `numero_processo_norm` | string | Só os dígitos — **chave natural** do órgão |
 | `data_juri` | string | `YYYY-MM-DD`. Fica **vazio** quando a sessão é cancelada |
-| `realizacao` | string | `realizado` \| `redesignado` \| `cancelado`. Ausente = `realizado` |
+| `realizacao` | string | Opção da lista do órgão: `realizado` \| `pendente` \| `redesignado` \| `cancelado` ou `comportamento:chave` (opção criada pelo órgão). Ausente = `realizado` |
 | `realizacao_justificativa` | string | Motivo da redesignação/cancelamento (até 1000 caracteres) |
 | `date_history` | array | Histórico de datas — ver seção 5 |
 | `comarca` | string | Lista oficial do órgão |
@@ -131,29 +131,66 @@ A dissolução responde *"o julgamento deu em quê?"*. A **realização** respon
 pergunta anterior: *"a sessão aconteceu?"*. São dois planos independentes, e
 confundi-los distorce todo indicador.
 
-| Valor | Significado | Data do júri |
-|---|---|---|
-| `realizado` (padrão) | A sessão ocorreu e produziu um resultado | obrigatória |
-| `redesignado` | Não ocorreu na data prevista; foi remarcada | a **nova** data |
-| `cancelado` | Foi cancelada e não tem nova data | fica **vazia** |
+Toda opção de realização funciona como um de **quatro comportamentos**. É o
+comportamento que decide a regra da data, a justificativa e a contagem:
+
+| Comportamento | Significado | Data do júri | Justificativa |
+|---|---|---|---|
+| `realizado` (padrão) | A sessão ocorreu e produziu um resultado | obrigatória | não |
+| `pendente` | A sessão ainda não ocorreu | obrigatória: é a data **prevista** | não |
+| `redesignado` | Não ocorreu na data prevista; foi remarcada | a **nova** data | obrigatória ao entrar |
+| `cancelado` | Foi cancelada e não tem nova data | fica **vazia** | obrigatória ao entrar |
 
 **Compatibilidade:** um júri gravado antes deste campo não tem `realizacao`, e
 é lido como `realizado` em todo lugar (`getRealizacao`). Nenhum número muda
 por causa da migração, e nenhuma migração de dados é necessária.
 
+### Lista do órgão (Painel Administrativo → Jurimetria → aba Realização)
+
+A lista de opções é por órgão, em `jurimetriaSettings.realizacoes`:
+
+```js
+{ value: 'pendente', label: 'Pendente', comportamento: 'pendente', descricao: '', ativa: true }
+```
+
+- As **quatro opções nativas** (`realizado`, `pendente`, `redesignado`,
+  `cancelado`) estão sempre na lista: podem ser renomeadas, ganhar outra
+  explicação, mudar de posição e ser desativadas, nunca removidas. Um órgão
+  configurado antes de "Pendente" existir recebe a opção automaticamente.
+- O órgão pode **criar opções** (até 40 no total), escolhendo o comportamento
+  na criação. O valor gravado no júri é `comportamento:chave` (ex.:
+  `cancelado:reu_falecido`). O comportamento faz parte do valor e não pode ser
+  trocado depois: editar a lista nunca reclassifica júris já gravados.
+- Opções **não são apagadas**, só desativadas. A opção desativada some do
+  cadastro e da edição em massa, mas os júris que já a têm continuam com ela,
+  aparecem nos filtros e relatórios ("(desativada)") e continuam editáveis.
+- O servidor (`sanitizeRealizacoes`) reconstrói a lista a cada gravação: aceita
+  só valores nativos ou no formato `comportamento:chave`, tira duplicatas,
+  repõe as nativas que faltarem, deriva o comportamento do valor (nunca do que
+  o cliente mandou) e garante ao menos uma opção ativa. Gravar exige a
+  atribuição `configure_jurimetria`, como o resto da configuração.
+- Na importação, a coluna de realização aceita o valor, o **nome da opção** no
+  órgão e variações comuns ("a realizar", "aguardando", "agendado", "designado",
+  "previsto" viram `pendente`).
+
 ### Regra de transição
 
 Toda a lógica vive numa função só — `resolveRealizacaoChange`
-(`functions-v2/src/shared/jurimetria.ts`) — usada pelo cadastro, pela edição e
-pela importação, para que os três caminhos não divirjam:
+(`functions-v2/src/shared/jurimetria.ts`) — usada pelo cadastro, pela edição,
+pela edição em massa e pela importação, para que os caminhos não divirjam:
 
+- escolher uma opção **desativada** é recusado (quem já está nela continua
+  editável);
 - entrar em `redesignado` exige uma **nova data**, diferente da anterior, e uma
   **justificativa**;
 - entrar em `cancelado` esvazia a data e exige uma **justificativa**;
+- entrar em `pendente` exige a **data prevista**; quando a sessão acontece, o
+  usuário troca para a opção de sessão realizada;
 - voltar para `realizado` exige uma data e limpa a justificativa;
 - **toda** alteração de data — por qualquer caminho, inclusive correção simples
   e atualização em massa — gera uma entrada em `date_history` e uma linha no
-  `activity_log`/`history` do júri.
+  `activity_log`/`history` do júri. Opção criada pelo órgão leva o nome dela
+  para o registro (ex.: "Júri cancelado (…) [Réu falecido]").
 
 ### `date_history[]`
 
@@ -161,7 +198,7 @@ pela importação, para que os três caminhos não divirjam:
 {
   from: '2026-03-10',        // data anterior ('' quando não havia)
   to: '2026-04-15',          // nova data ('' quando cancelado)
-  realizacao: 'redesignado', // desfecho que motivou a mudança
+  realizacao: 'redesignado', // opção que motivou a mudança
   justificativa: 'Réu não intimado',
   user_id: 'uid', user_name: 'Promotor X',
   changed_at: '2026-03-01T12:00:00.000Z',
@@ -175,18 +212,40 @@ prestes a redesignar vê quantas vezes aquele processo já foi adiado.
 
 O painel, os relatórios e os relatórios dinâmicos contam, **por padrão, apenas
 as sessões realizadas** ("em regra, o que importa são os Júris que contam com
-realizado"). Isso é uma *opção de análise*, não um filtro: os júris
-redesignados e cancelados continuam visíveis na aba Júris e exportáveis.
+realizado"). Conta o comportamento: uma opção criada pelo órgão com
+comportamento `realizado` entra; `pendente`, `redesignado` e `cancelado` ficam
+de fora. Isso é uma *opção de análise*, não um filtro: os júris pendentes,
+redesignados e cancelados continuam visíveis na aba Júris e exportáveis. O
+gráfico "Realização das sessões" do Painel mostra uma fatia por opção do órgão,
+e o quadro de desfecho dos Relatórios separa realizadas, pendentes,
+redesignadas e canceladas.
 
 Duas opções ficam no botão **Análise**, ao lado dos filtros:
 
 | Opção | Padrão | O que faz |
 |---|---|---|
-| Somente sessões realizadas | ligada | Exclui redesignados e cancelados dos cálculos |
+| Somente sessões realizadas | ligada | Exclui pendentes, redesignados e cancelados dos cálculos |
 | Ignorar "(não informado)" | desligada | Remove dos gráficos e tabelas os grupos sem valor |
 
 As duas ficam gravadas por órgão no navegador e a legenda de cada relatório
 exportado declara o critério usado.
+
+### Edição em massa
+
+Na aba Júris, ao selecionar um ou mais júris aparece **Alterar em massa**. O
+modal permite escolher **vários campos de uma vez** (botão "Alterar outro
+campo"): realização, responsável, data, comarca, matéria, espécie, promotor,
+vara, horários, observações e as colunas do órgão. Só os campos escolhidos são
+gravados.
+
+A realização em massa passa pela mesma regra da edição individual, júri a júri
+(`bulkUpdateJuris`): redesignar acrescenta a linha da nova data e pede
+justificativa; cancelar pede justificativa e avisa que as datas serão apagadas.
+O júri que não puder receber a mudança (ex.: redesignar para a mesma data, ou
+marcar como realizado um júri cancelado, que não tem data) fica de fora e o
+modal lista o processo e o motivo; os demais são gravados. Cada júri recebe a
+própria entrada de histórico. Quem pode: qualquer membro com vínculo ativo no
+órgão, como na edição individual; teto de 500 júris por vez.
 
 ---
 
@@ -496,7 +555,7 @@ shared/jurimetria.ts        defaults, normalização, fuzzy, sanitização
 juris/create.ts             cadastro manual (valida duplicidade)
 juris/update.ts             edição parcial com histórico
 juris/delete.ts             exclusão individual e em massa
-juris/bulkUpdate.ts         atribuição/padronização em massa
+juris/bulkUpdate.ts         alteração em massa (vários campos, inclusive realização)
 import/fromExcelJuris.ts    importação (preview + commit)
 jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
 ```

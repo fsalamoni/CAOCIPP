@@ -14,8 +14,9 @@ import {
     computeTotais, computeEspecies, computeSerieMensal, computeRanking,
     computeDuracoes, computeExpediente, formatDuracao,
     formatNumber, formatPercent, faixaAproveitamento, resolveAnalysis,
+    getRealizacao,
 } from '@/lib/jurimetriaEngine';
-import { JURIMETRIA_REALIZACOES, corDoResultado } from '@/constants/jurimetria';
+import { realizacaoMeta, corDoResultado } from '@/constants/jurimetria';
 
 function KpiCard({ icon: Icon, label, value, hint, accent = 'indigo' }) {
     const accents = {
@@ -86,16 +87,19 @@ export default function JurimetriaDashboard({ juris, settings, analysis }) {
         [juris, settings, analysis]
     );
 
-    // Desfecho da sessão (realizado / redesignado / cancelado): é o plano do
+    // Desfecho da sessão (uma fatia por opção da lista do órgão): é o plano do
     // "aconteceu?", anterior ao plano do "deu em quê?". Vale sobre o recorte
     // inteiro, mesmo quando os gráficos contam só os realizados.
-    const realizacaoChart = useMemo(() => JURIMETRIA_REALIZACOES.map((r) => ({
-        name: r.label,
-        value: r.value === 'realizado'
-            ? totais.realizados
-            : r.value === 'redesignado' ? totais.redesignados : totais.cancelados,
-        fill: r.chart,
-    })).filter((d) => d.value > 0), [totais]);
+    const realizacaoChart = useMemo(() => {
+        const fatias = new Map();
+        for (const juri of juris || []) {
+            const meta = realizacaoMeta(getRealizacao(juri), settings);
+            const atual = fatias.get(meta.value) || { name: meta.label, value: 0, fill: meta.chart };
+            atual.value += 1;
+            fatias.set(meta.value, atual);
+        }
+        return [...fatias.values()].sort((a, b) => b.value - a.value);
+    }, [juris, settings]);
 
     const faixa = faixaAproveitamento(totais.aproveitamento);
 

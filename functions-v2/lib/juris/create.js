@@ -48,6 +48,7 @@ exports.createJuri = (0, https_1.onCall)({ region: 'southamerica-east1' }, async
         userId,
         userName: userNameForLog,
         isCreate: true,
+        opcoes: settings.realizacoes,
     });
     if (transicao.error) {
         throw new https_1.HttpsError('invalid-argument', transicao.error);
