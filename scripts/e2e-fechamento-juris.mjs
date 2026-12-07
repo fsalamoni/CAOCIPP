@@ -41,7 +41,12 @@ await db.doc('organizations/org1').set({ jurimetriaSettings: { fechamento: { ati
 assert.match(await erro(call({ action: 'criar', mes: '2026-13', modo: 'extensao' })), /mês/);
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'pc', dispositivo: 'nenhum' })), /computadores pareados/);
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'extensao' }, { uid: 'x', token: {} })), /não é membro/);
-console.log('ok: travas (flag, fechamento, mês, computador, membro)');
+// Computadores: só os ativos da própria pessoa, neste órgão.
+await db.doc('labDispositivos/d1').set({ organization_id: 'org1', uid: 'u1', nome: 'Gabinete', ativo: true, versao: '1.8.0' });
+await db.doc('labDispositivos/d2').set({ organization_id: 'org1', uid: 'u1', nome: 'Velho', ativo: false });
+await db.doc('labDispositivos/d3').set({ organization_id: 'org1', uid: 'u2', nome: 'De outra', ativo: true });
+assert.deepEqual((await call({ action: 'computadores' })).computadores, [{ id: 'd1', nome: 'Gabinete', versao: '1.8.0' }]);
+console.log('ok: travas (flag, fechamento, mês, computador, membro) e lista de computadores');
 
 // 2) Criar: só os Pendentes do mês
 const r = await call({ action: 'criar', mes: '2026-12', modo: 'extensao' });

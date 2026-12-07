@@ -15,7 +15,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Configuração do órgão: Painel Administrativo → Jurimetria → **Fechamento do mês** | Pronta (só aparece com a flag ligada) |
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
-| Cartão “Fim do mês” na Jurimetria (iniciar, acompanhar, conferir, mandar à prévia) | Ainda não existe |
+| Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`); sem o leitor no computador, a leitura fica “aguardando” |
 | Extensão do navegador (Edge/Chrome) | Ainda não existe |
 | Leitura do eproc pelo Conector de PC | Ainda não existe |
 | Sugestão por IA para campos “a conferir” | Ainda não existe |
@@ -27,7 +27,7 @@ do órgão.
 
 ## Como funciona
 
-1. Quem tem a Jurimetria escolhe o mês e o modo (Conector de PC ou extensão).
+1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o mês e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
    O servidor (`criar`) monta a fila com os júris **Pendentes** do mês que têm
    número CNJ (até 300), mais antigos primeiro. Não abre duas leituras do mesmo
    mês ao mesmo tempo.
@@ -45,7 +45,10 @@ do órgão.
 5. A pessoa confere e pode ajustar (`ajustar`, só valores das listas do órgão).
    A `previa` monta linhas para a **importação normal** da Jurimetria: campos
    “a conferir” sem ajuste ficam de fora, e campo não lido nunca apaga o que já
-   está gravado. Só a confirmação da importação grava nos júris, com histórico.
+   está gravado. No cartão, “Conferir” mostra o trecho e a fonte de cada campo e
+   aceita o ajuste (lista do órgão, “não usar” ou voltar ao lido); “Levar à
+   prévia da importação” abre a prévia com a política *atualizar* e as linhas
+   marcadas. Só a confirmação da importação grava nos júris, com histórico.
 
 ### Regras de leitura
 
@@ -103,3 +106,4 @@ na extensão.
 - `src/lib/jurimetriaFechamento.test.js` (padrões cliente = servidor)
 - `scripts/e2e-fechamento-juris.mjs` (fila no emulador até a importação gravar)
 - `scripts/e2e-fechamento-config-tela.mjs` (tela de configuração, PC e celular)
+- `scripts/e2e-fechamento-juris-tela.mjs` (cartão: iniciar, conferir, ajustar, prévia; PC e celular)
