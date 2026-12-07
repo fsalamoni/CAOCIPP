@@ -574,6 +574,9 @@ export const laboratorioFilaAcervo = onSchedule(
         // Etapa 14: ações automáticas por agenda e por evento.
         const { rodarAutomacoes } = require('./automacoes') as typeof import('./automacoes');
         await rodarAutomacoes(db, antes(2 * 60_000)).catch((e) => console.error('laboratorio: ações automáticas', e));
+        // Busca por sentido com a IA local ligada desde o início nos órgãos sem modelo de busca (uma vez por órgão).
+        const { ligarBuscaLocalPadrao } = require('./vetores') as typeof import('./vetores');
+        await ligarBuscaLocalPadrao(db, antes(30_000)).catch((e) => console.error('laboratorio: busca por sentido padrão', e));
         const largados = await db.collection(COL_DOCS).where('ia.situacao', '==', 'processando').select('ia').limit(50).get();
         for (const x of largados.docs) {
             if (Date.now() - (x.data().ia?.desde?.toMillis?.() || 0) > PRAZO_PROCESSANDO_MS) await x.ref.update({ 'ia.situacao': 'na_fila' });

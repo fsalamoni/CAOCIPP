@@ -621,6 +621,12 @@ quem tem *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_BUSCA`):
   ou Ollama (que têm `/embeddings`), ou, quando o serviço de IA local está no ar, o
   *multilingual-e5-small (IA local do SIGO)*: sem custo e sem mandar texto a provedor
   ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)). Sem modelo, a busca é só por palavras.
+  **Padrão desde 07/12/2026**: com o serviço de IA local no ar, a rotina `laboratorioFilaAcervo`
+  (`ligarBuscaLocalPadrao` em `laboratorio/vetores.ts`) liga esse modelo em todo órgão com o
+  Laboratório ligado que ainda não tem modelo de busca, e põe na fila (só vetores) os documentos
+  com texto. Vale uma vez por órgão (`labConfig.vetores_padrao_local`): depois, o que o órgão
+  escolher, inclusive nenhum modelo, fica. Órgão que já tinha modelo não muda. Teste:
+  `scripts/e2e-busca-padrao.mjs`.
 - *Peso das palavras* e *Peso do sentido* (0 a 10): quanto cada lado conta na ordem final.
 - Antes de salvar, a tela mostra quantos documentos receberão vetores e o custo estimado; só
   salva com *Confirmar e salvar*. Os documentos entram na fila (só o passo de vetores).

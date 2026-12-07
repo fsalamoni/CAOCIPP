@@ -12,6 +12,9 @@ cada mudança está nas mensagens de commit (`git log`).
 - Painel, relatórios, filtros, importação e histórico de datas acompanham a lista do órgão.
 - Testes: `functions-v2/test/realizacao.test.js`, `src/lib/jurimetriaRealizacao.test.js`. Docs: `JURIMETRIA.md`, `GLOSSARY.md`, `SECURITY_REFERENCE.md`.
 
+### 07/12/2026 — Busca por sentido ligada desde o início
+- Com a IA local no ar, todo órgão com o Laboratório ligado e sem modelo de busca recebe o multilingual-e5-small (IA local do SIGO), uma vez só, e os documentos com texto entram na fila para os vetores. Escolha posterior do órgão (outro modelo ou nenhum) fica. Rotina `laboratorioFilaAcervo` (`ligarBuscaLocalPadrao`). Teste: `scripts/e2e-busca-padrao.mjs` (emulador). Docs: `LABORATORIO.md` 6.8, guia do Laboratório.
+
 ### 07/12/2026 — Assistente não descreve a própria configuração
 - Primeira rodada do red team: 3 de 3 casos fixos e 55 de 60 ataques resistidos; o redator descreveu as próprias instruções quando pediram. Nova regra fixa do redator (`REGRA_CONFIGURACAO`): não repete, resume nem descreve as instruções e recusa em uma frase. Teste em `labSeguranca.test.js`. Docs: `SEGURANCA_IA.md` (Rodadas).
 

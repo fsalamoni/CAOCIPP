@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { TextoEstruturado } from '../shared/labAcervo';
 import { Escolha } from '../shared/labAnalise';
 import {
-    ConfigVetores, LOTE_EMBEDDING, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, escalaDistancia, textoParaVetor, trechosDe,
+    ConfigVetores, LOTE_EMBEDDING, VETOR_LOCAL, ajustarVetor, chaveModelo, configVetoresLimpa, dimensaoPedida, escalaDistancia, textoParaVetor, trechosDe,
 } from '../shared/labTrechos';
 import { executarEmbedding } from './motor';
 import { COL_DOCS } from './acervoDados';
@@ -18,6 +18,37 @@ import { COL_DOCS } from './acervoDados';
 
 export const COL_TRECHOS = 'labTrechos';
 const LOTE_GRAVACAO = 100;
+
+/**
+ * Busca por sentido ligada desde o início (pedido de 07/12/2026): todo órgão com o Laboratório ligado e sem modelo
+ * de busca recebe a IA local do SIGO, uma vez só (`vetores_padrao_local` marca a vez). Depois disso, o que o órgão
+ * escolher, inclusive nenhum modelo, fica. Os documentos com texto entram na fila só para os vetores.
+ */
+export async function ligarBuscaLocalPadrao(db: admin.firestore.Firestore, ate: number): Promise<number> {
+    const { urlDoServico } = require('../shared/servicosDocumento') as typeof import('../shared/servicosDocumento');
+    if (!(await urlDoServico('ia_local'))) return 0;
+    const { enfileirar } = require('./analise') as typeof import('./analise');
+    const orgs = await db.collection('organizations').where('laboratorio.ativo', '==', true).select().limit(2000).get();
+    let ligados = 0;
+    for (const o of orgs.docs) {
+        if (Date.now() > ate) break;
+        const ref = db.collection('labConfig').doc(o.id);
+        const c = (await ref.get()).data() || {};
+        if (c.vetores_padrao_local) continue;
+        const v = configVetoresLimpa(c.vetores);
+        if (v.ativo || v.alvo) {
+            await ref.set({ vetores_padrao_local: { em: FieldValue.serverTimestamp(), aplicado: false } }, { merge: true });
+            continue;
+        }
+        await ref.set({ vetores: { ativo: VETOR_LOCAL }, vetores_padrao_local: { em: FieldValue.serverTimestamp(), aplicado: true } }, { merge: true });
+        const docs = (await db.collection(COL_DOCS).where('organization_id', '==', o.id).where('excluido', '==', false).select('sem_ia', 'sem_texto', 'ia.situacao').get()).docs
+            .filter((x) => !x.data().sem_ia && !x.data().sem_texto && !['na_fila', 'processando'].includes(x.data().ia?.situacao)).map((x) => x.id);
+        await enfileirar(db, docs, { uid: '', nome: 'SIGO (busca por sentido padrão)' }, { soVetores: true });
+        console.log(`laboratorio: busca por sentido local ligada no órgão ${o.id}; ${docs.length} documento(s) na fila`);
+        ligados++;
+    }
+    return ligados;
+}
 
 export async function lerVetores(db: admin.firestore.Firestore, orgId: string): Promise<ConfigVetores> {
     return configVetoresLimpa((await db.collection('labConfig').doc(orgId).get()).data()?.vetores);
