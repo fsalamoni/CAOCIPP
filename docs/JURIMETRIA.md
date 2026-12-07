@@ -332,6 +332,31 @@ Duas etapas, sempre — nada é gravado sem confirmação:
    linha, devolvendo o relatório. Nenhuma escrita.
 2. **Confirmação** (`mode: 'commit'`) — grava apenas o que foi aprovado.
 
+### Escolher o que entra
+
+Na prévia, cada linha das abas Novos, Atualizações, Conflitos, Data mais
+recente e Fatos anteriores tem uma caixa de seleção. Há também "Marcar todas
+desta aba" / "Desmarcar todas desta aba" (e a caixa do cabeçalho) e, acima das
+abas, **Marcar tudo** / **Desmarcar tudo**. Cada aba mostra `marcadas/total`, e
+o botão "Importar N registro(s)" conta só o que está marcado (desativado em 0).
+
+- **Planilha**: tudo vem marcado (o comportamento de antes).
+- **Busca no eproc**: **nada vem marcado**. "Pendente" tanto é júri que ainda
+  vai ocorrer quanto dado à espera de atualização, então a pessoa decide o que
+  entra.
+
+O cliente envia `selecao` no `commit`: por situação, `{ todas, linhas }`;
+`todas: true` = todas exceto `linhas`, senão só `linhas` (números de linha da
+prévia). Assim "marcar todas" alcança também as linhas além das 1.000 por
+situação mostradas na prévia. O servidor (`criarSelecao` em
+`import/fromExcelJuris.ts`) aplica a mesma regra: situação ausente = nada;
+inválido nunca; "sem mudança" não grava dado próprio. Linha de júri já gravado
+desmarcada não muda o júri, mas ainda leva ao histórico os fatos anteriores
+(linhas mais antigas do mesmo processo) que estiverem marcados; fato anterior de
+um júri **novo** só entra se a linha do júri novo estiver marcada. Sem
+`selecao` (chamadas antigas), grava tudo o que é gravável. A auditoria registra
+`selection: true` quando houve escolha.
+
 ### Classificação de cada linha
 
 O reconhecimento é feito pelo **número do processo normalizado** (só os
@@ -419,8 +444,9 @@ sem login nem captcha):
    (réu, sala, status e classe são descartados).
 5. As linhas entram na **mesma prévia da importação** (seção acima): novos,
    data mais recente, sem mudança etc. A comarca passa pela correção para a
-   lista do órgão (ex.: "Porto Alegre" → "Porto Alegre (0001)"). Só a
-   confirmação grava; `imported_from` guarda "Pauta do eproc dd/mm/aaaa a
+   lista do órgão (ex.: "Porto Alegre" → "Porto Alegre (0001)"). Nada vem
+   marcado (ver *Escolher o que entra*). Só a confirmação grava, e só as
+   linhas marcadas; `imported_from` guarda "Pauta do eproc dd/mm/aaaa a
    dd/mm/aaaa (902, 908)".
 
 Quando o eproc não responde ao servidor (fora do ar, bloqueio, demora), a

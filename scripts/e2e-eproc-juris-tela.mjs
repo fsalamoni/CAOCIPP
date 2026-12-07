@@ -64,7 +64,14 @@ try {
             await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: BUSCA }) });
         });
         await page.route('**/importJurisFromExcel', async (route) => {
-            pedidos.previa.push(JSON.parse(route.request().postData()).data);
+            const dados = JSON.parse(route.request().postData()).data;
+            if (dados.mode === 'commit') {
+                pedidos.commit = dados;
+                const fim = { success: true, mode: 'commit', created: 1, updated: 0, enriched: 0, fatosRegistrados: 0 };
+                await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: fim }) });
+                return;
+            }
+            pedidos.previa.push(dados);
             await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: PREVIA }) });
         });
 
@@ -112,6 +119,22 @@ try {
         await page.getByText('2. Conferir o que será importado').scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
         await shot(page, `eproc-previa-${nome}`);
+
+        // 2b) Da busca no eproc nada vem marcado; só entra o que a pessoa marcar.
+        const importar = (n) => page.getByRole('button', { name: `Importar ${n} registro(s)` });
+        assert.equal(await importar(0).isDisabled(), true, 'nada marcado, nada a importar');
+        await page.getByRole('button', { name: 'Marcar tudo', exact: true }).last().click();
+        await importar(2).waitFor();
+        await page.getByRole('button', { name: 'Desmarcar todas desta aba' }).click();
+        await importar(0).waitFor();
+        await page.getByLabel(`Importar a linha 3 (${LINHAS[1]['Número do processo']})`).click();
+        await importar(1).waitFor();
+        await importar(1).scrollIntoViewIfNeeded();
+        await shot(page, `eproc-selecao-${nome}`);
+        await importar(1).click();
+        await page.getByText('Importação concluída', { exact: true }).waitFor();
+        assert.deepEqual(pedidos.commit.selecao.novo, { todas: false, linhas: [3] });
+        assert.deepEqual(pedidos.commit.selecao.mais_recente, { todas: true, linhas: [] }); // "Marcar tudo" ficou valendo nas outras abas
 
         // 3) Intervalo acima de 365 dias é barrado antes de chamar o servidor.
         await page.getByLabel('Data de fim').fill('2028-01-06');

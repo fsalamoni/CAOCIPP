@@ -64,10 +64,10 @@ export const previewJurisImport = ({ organizationId, fileData, fileName, policy 
     );
 
 /** Aplica a importação previamente analisada. */
-export const commitJurisImport = ({ organizationId, fileData, fileName, policy }) =>
+export const commitJurisImport = ({ organizationId, fileData, fileName, policy, selecao }) =>
     call(
         'importJurisFromExcel',
-        { organizationId, fileData, fileName, policy, mode: 'commit' },
+        { organizationId, fileData, fileName, policy, selecao, mode: 'commit' },
         { timeout: 540000 }
     );
 
