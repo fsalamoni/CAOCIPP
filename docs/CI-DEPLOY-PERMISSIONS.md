@@ -30,7 +30,7 @@ Este papel dá as permissões:
 ## Estado atual
 
 - **Avisos automáticos das Parcerias**: schema, UI e backend ativos em produção.
-- **Cloud Function agendada `checkPartnershipNoticeDeadlines`**: **exportada** em `functions-v2/src/index.ts` desde 19/08/2026, e os deploys de `main` concluem com sucesso (último verificado: 23/09/2026). Quando as functions vão ser publicadas, o workflow remove antes toda função agendada declarada no código (`export const X = onSchedule(`; hoje no ar: esta, `verificarUsoDiario`, `secretariaAlertaPrazos` e, desde 02/12/2026, `laboratorioFilaAcervo`), com o job do Scheduler, por `.github/scripts/delete_scheduler_job.py`, e o deploy as recria: a conta do CI consegue *criar* função agendada, mas não *atualizar* (o Firebase lê a permissão de quem chama o serviço do Cloud Run, `run.services.getIamPolicy`, que a conta não tem). Em 01/12/2026 tirar esse passo fez a publicação falhar em "Failed to set invoker" em cada agendada que mudou. Para dispensar o passo: dar à conta do CI o papel *Cloud Run Admin* e removê-lo do workflow.
+- **Cloud Function agendada `checkPartnershipNoticeDeadlines`**: **exportada** em `functions-v2/src/index.ts` desde 19/08/2026, e os deploys de `main` concluem com sucesso (último verificado: 23/09/2026). O deploy atualiza as funções agendadas (hoje `checkPartnershipNoticeDeadlines`, `verificarUsoDiario`, `secretariaAlertaPrazos` e `laboratorioFilaAcervo`) direto, porque a conta do CI tem *Cloud Run Admin* desde 07/12/2026. Antes disso o workflow removia e recriava cada agendada (a atualização falhava em "Failed to set invoker"); esse passo saiu.
 - **Limpeza de imagens das functions**: depois de publicar as functions, o workflow roda `firebase functions:artifacts:setpolicy --location southamerica-east1 --days 3 --force`. Se a conta de serviço não puder mexer no Artifact Registry (papel *Artifact Registry Administrator*), o passo só avisa e a publicação segue.
 - **Issues automáticas**: falha da publicação abre a issue "Publicação em produção falhou"; falha do CI no `main` abre "Testes falharam no main". Usam o `GITHUB_TOKEN` com `issues: write`, sem papel extra no Google.
 - **Outras três agendadas** (`autoEscalateStalledUrgent`, `sendDailyUrgentSummary`, `sendWeeklyOrgReport`) continuam **comentadas** em `functions-v2/src/index.ts`. Para reativá-las: confirmar que a API `cloudscheduler.googleapis.com` está habilitada e a conta de serviço tem *Cloud Scheduler Admin*, descomentar as exportações e fazer o deploy.
@@ -42,7 +42,7 @@ O workflow **Serviços de documento** (`.github/workflows/servicos-documento.yml
 - APIs ligadas: **Cloud Run Admin API** (`run.googleapis.com`) e **Artifact Registry API** (`artifactregistry.googleapis.com`);
 - papéis: **Cloud Run Admin** (`roles/run.admin`), **Service Account User** (`roles/iam.serviceAccountUser`) e **Artifact Registry Administrator** (`roles/artifactregistry.admin`, também usado pela limpeza de imagens acima).
 
-Sem isso, o workflow termina verde com o aviso "Serviços de documento não implantados", dizendo o que falta, e não muda nada. Com o Cloud Run Admin dado, o passo que recria as funções agendadas no deploy pode sair (ver acima).
+Sem isso, o workflow termina verde com o aviso "Serviços de documento não implantados", dizendo o que falta, e não muda nada.
 
 ## Para o sensor de uso e custo (tela Custos e uso e ocorrências de custo)
 
