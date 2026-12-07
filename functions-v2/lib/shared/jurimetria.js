@@ -30,6 +30,7 @@ exports.resolveJurimetriaSettings = resolveJurimetriaSettings;
 exports.sanitizeJuriInput = sanitizeJuriInput;
 exports.historicoDosFatos = historicoDosFatos;
 const eprocPauta_1 = require("./eprocPauta");
+const fechamentoConfig_1 = require("./tribunal/fechamentoConfig");
 // ----------------------------------------------------------------------------
 // Listas oficiais (origem: planilha do CAOJúri — MP/RS)
 // ----------------------------------------------------------------------------
@@ -459,6 +460,7 @@ exports.JURIMETRIA_DEFAULT_SETTINGS = {
     expediente: exports.JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: exports.JURIMETRIA_REALIZACOES_PADRAO,
     eproc: eprocPauta_1.EPROC_PADRAO,
+    fechamento: fechamentoConfig_1.FECHAMENTO_PADRAO,
 };
 // ----------------------------------------------------------------------------
 // Normalização de texto e correspondência aproximada
@@ -913,6 +915,10 @@ function sanitizeJurimetriaSettings(input) {
         expediente: sanitizeExpediente(cfg.expediente),
         realizacoes,
         eproc: (0, eprocPauta_1.sanitizeEproc)(cfg.eproc, realizacoes.filter((o) => o.ativa).map((o) => o.value)),
+        fechamento: (0, fechamentoConfig_1.sanitizeFechamento)(cfg.fechamento, {
+            siglas: tipos.map((t) => t.sigla),
+            realizacoes: realizacoes.map((o) => o.value),
+        }),
     };
 }
 /**

@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { EprocConfig, EPROC_PADRAO, sanitizeEproc } from './eprocPauta';
+import { FechamentoConfig, FECHAMENTO_PADRAO, sanitizeFechamento } from './tribunal/fechamentoConfig';
 
 // ----------------------------------------------------------------------------
 // Listas oficiais (origem: planilha do CAOJúri — MP/RS)
@@ -545,6 +546,8 @@ export interface JurimetriaSettings {
     realizacoes: JurimetriaRealizacaoOpcao[];
     /** Busca de novos júris na pauta pública do eproc (shared/eprocPauta.ts). */
     eproc: EprocConfig;
+    /** Fechamento do mês pelo eproc logado (shared/tribunal/fechamentoConfig.ts). */
+    fechamento: FechamentoConfig;
 }
 
 export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
@@ -563,6 +566,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
     eproc: EPROC_PADRAO,
+    fechamento: FECHAMENTO_PADRAO,
 };
 
 // ----------------------------------------------------------------------------
@@ -1042,6 +1046,10 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
         expediente: sanitizeExpediente(cfg.expediente),
         realizacoes,
         eproc: sanitizeEproc(cfg.eproc, realizacoes.filter((o) => o.ativa).map((o) => o.value)),
+        fechamento: sanitizeFechamento(cfg.fechamento, {
+            siglas: tipos.map((t) => t.sigla),
+            realizacoes: realizacoes.map((o) => o.value),
+        }),
     };
 }
 

@@ -740,6 +740,70 @@ export function resolveEproc(cfg) {
 }
 
 /**
+ * Fechamento do mês pelo eproc logado (automações de tribunal). Espelha
+ * `FECHAMENTO_PADRAO` em functions-v2/src/shared/tribunal/fechamentoConfig.ts
+ * (um teste em src/lib/jurimetriaFechamento.test.js confere que são iguais);
+ * o servidor valida tudo de novo.
+ */
+export const JURIMETRIA_FECHAMENTO_PADRAO = {
+    ativo: false,
+    modos: { pc: true, extensao: true },
+    eprocUrl: 'https://eproc1g.tjrs.jus.br/eproc/',
+    campoPesquisa: 'txtNumProcessoPesquisaRapida',
+    seletores: { tabelaEventos: 'tblEventos', classeDocumento: 'infraLinkDocumento' },
+    regras: {
+        eventoSessao: 'sessão do tribunal do júri',
+        docSentenca: ['SENT'],
+        docAta: ['ATAJURI', 'ATA'],
+        docDenuncia: ['DENUNCIA', 'DEN'],
+        docDigitalizado: ['PROCJUDIC'],
+        tipos: [
+            { sigla: 'F', padroes: ['feminic[ií]dio', '121-A', 'art\\.?\\s*121\\s*,?\\s*§\\s*2[ºo°]?\\s*,?\\s*(inc(iso|\\.)?\\s*)?VI\\b(?!I)', 'condi[çc][ãa]o de sexo feminino'] },
+            { sigla: 'CP', padroes: ['v[ií]tima[^.;]{0,80}\\b(policial|policiais|brigadiano|guarda municipal|agente penitenci[áa]rio)', 'art\\.?\\s*121\\s*,?\\s*§\\s*2[ºo°]?\\s*,?\\s*(inc(iso|\\.)?\\s*)?VII\\b'] },
+            { sigla: 'PP', padroes: ['(denunciad|acusad|r[ée]u)[oa]?s?[^.;]{0,80}\\b(policial militar|policial civil|policiais militares|brigadiano|soldado da brigada|sargento|guarda municipal)'] },
+            { sigla: 'CM', padroes: ['v[ií]tima[^.;]{0,80}\\b(menor de (idade|14|quatorze|catorze|18|dezoito)|crian[çc]a|adolescente|beb[êe]|rec[ée]m-nascid)', 'v[ií]tima[^.;]{0,60}\\b(com|de)\\s+(\\d|1[0-7])\\s+anos', 'menor de 14 anos'] },
+            { sigla: 'D', padroes: ['viol[êe]ncia dom[ée]stica', 'Lei\\s*(n[ºo°.]*\\s*)?11\\.?340', '\\b(ex-)?(companheir[oa]|c[ôo]njuge|esposa|marido|namorad[oa])\\b'] },
+            { sigla: 'T', padroes: ['tr[áa]fico', 'Lei\\s*(n[ºo°.]*\\s*)?11\\.?343', 'fac[çc][ãa]o', 'pontos? de (venda|tr[áa]fico) de drogas', 'disputa (por|pelo) (territ[óo]rio|ponto)'] },
+        ],
+        tipoPadrao: 'FC',
+        toleranciaDias: 5,
+    },
+    realizacoes: { realizado: 'realizado', redesignado: 'redesignado', cancelado: 'cancelado', pendente: 'pendente' },
+    intervaloSegundos: 8,
+    retencaoDias: 90,
+};
+
+/** Configuração efetiva do fechamento, com os padrões onde o órgão não mexeu. */
+export function resolveFechamento(cfg) {
+    const P = JURIMETRIA_FECHAMENTO_PADRAO;
+    const c = cfg && typeof cfg === 'object' ? cfg : {};
+    const r = c.regras && typeof c.regras === 'object' ? c.regras : {};
+    const lista = (v, padrao) => (Array.isArray(v) && v.length ? v.map(String) : [...padrao]);
+    return {
+        ativo: c.ativo === true,
+        modos: { pc: c.modos?.pc !== false, extensao: c.modos?.extensao !== false },
+        eprocUrl: typeof c.eprocUrl === 'string' && c.eprocUrl.trim() ? c.eprocUrl.trim() : P.eprocUrl,
+        campoPesquisa: typeof c.campoPesquisa === 'string' && c.campoPesquisa ? c.campoPesquisa : P.campoPesquisa,
+        seletores: { ...P.seletores, ...(c.seletores && typeof c.seletores === 'object' ? c.seletores : {}) },
+        regras: {
+            eventoSessao: typeof r.eventoSessao === 'string' && r.eventoSessao.trim() ? r.eventoSessao : P.regras.eventoSessao,
+            docSentenca: lista(r.docSentenca, P.regras.docSentenca),
+            docAta: lista(r.docAta, P.regras.docAta),
+            docDenuncia: lista(r.docDenuncia, P.regras.docDenuncia),
+            docDigitalizado: lista(r.docDigitalizado, P.regras.docDigitalizado),
+            tipos: Array.isArray(r.tipos)
+                ? r.tipos.map((t) => ({ sigla: String(t?.sigla ?? ''), padroes: Array.isArray(t?.padroes) ? t.padroes.map(String) : [] }))
+                : P.regras.tipos.map((t) => ({ ...t, padroes: [...t.padroes] })),
+            tipoPadrao: typeof r.tipoPadrao === 'string' ? r.tipoPadrao : P.regras.tipoPadrao,
+            toleranciaDias: Number.isFinite(Number(r.toleranciaDias)) ? Number(r.toleranciaDias) : P.regras.toleranciaDias,
+        },
+        realizacoes: { ...P.realizacoes, ...(c.realizacoes && typeof c.realizacoes === 'object' ? c.realizacoes : {}) },
+        intervaloSegundos: Number.isFinite(Number(c.intervaloSegundos)) ? Number(c.intervaloSegundos) : P.intervaloSegundos,
+        retencaoDias: Number.isFinite(Number(c.retencaoDias)) ? Number(c.retencaoDias) : P.retencaoDias,
+    };
+}
+
+/**
  * Configuração padrão do módulo em um órgão que nunca foi configurado.
  * Espelha `JURIMETRIA_DEFAULT_SETTINGS` em functions-v2/src/shared/jurimetria.ts.
  */
@@ -759,6 +823,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS = {
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
     eproc: JURIMETRIA_EPROC_PADRAO,
+    fechamento: JURIMETRIA_FECHAMENTO_PADRAO,
 };
 
 
@@ -889,6 +954,7 @@ export function resolveJurimetriaSettings(organization) {
         expediente: resolveExpediente(cfg.expediente),
         realizacoes: resolveRealizacoes(cfg.realizacoes),
         eproc: resolveEproc(cfg.eproc),
+        fechamento: resolveFechamento(cfg.fechamento),
     };
 }
 

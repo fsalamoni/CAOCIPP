@@ -544,6 +544,10 @@ Tetos: 500 júris por `deleteJuris`/`bulkUpdateJuris`, 20.000 linhas por importa
 
 A função faz acesso de saída a um endereço configurado pelo órgão, então o endereço é restrito: só `https`, domínio terminado em `.jus.br`, sem porta nem usuário (`urlEprocPermitida`, na gravação da configuração e na chamada); um redirecionamento para fora disso é recusado. Exige membro ativo do órgão, não grava nada e devolve só número do processo, data, horário, comarca e realização (nome do réu e demais dados da pauta são descartados no servidor). Página `.html` enviada pelo usuário: até 15 MB, lida por expressões regulares como texto. Em teste, `EPROC_URL_TESTE` só vale com `FUNCTIONS_EMULATOR=true`.
 
+### Fechamento do mês pelo eproc logado (`jurisFechamento`)
+
+O servidor **não acessa o eproc** e não recebe senha: só organiza a fila. Quem lê é o computador da pessoa, com o login dela. Travas no servidor: flag `automacoes_tribunal_enabled`, módulo Jurimetria ativo no órgão e `fechamento.ativo`; membro ativo; modo permitido pelo órgão; no modo PC, um computador pareado e ativo da própria pessoa; `proximo`/`receber` só por quem iniciou, com reserva de 5 minutos por júri. O que volta passa por `sanitizeProposta` (só os campos conhecidos, valores validados, trecho de até 400 caracteres) e ajustes só aceitam valores das listas do órgão. Nada é gravado nos júris por esta função: a gravação é a da importação (prévia, seleção, histórico). `tribunalExecucoes` tem regras fechadas (só Admin SDK), entra na exportação e na exclusão do órgão, e os trechos-fonte são apagados por `tribunalRetencao` após `retencaoDias` (7 a 365, padrão 90). Expressões de matéria configuradas pelo órgão passam por `padraoSeguro` (tamanho e sem quantificador aninhado) contra retrocesso catastrófico.
+
 ### Feature flag `jurimetria_enabled`
 
 Default OFF (zero impacto em produção). O painel "Administração da plataforma" liga/desliga globalmente. Com a flag ligada e `custom_entities` também ligada, cada órgão ativa o módulo em *Páginas e Módulos* (`moduleConfig.jurimetria.enabled`).

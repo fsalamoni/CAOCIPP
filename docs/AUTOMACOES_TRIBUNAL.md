@@ -1,0 +1,105 @@
+# Automações de tribunal (eproc logado)
+
+Automações que leem um sistema de tribunal **com o login da própria pessoa, no
+computador dela**, e devolvem ao SIGO só campos e trechos curtos para
+conferência. O servidor do SIGO nunca entra no sistema do tribunal e nunca
+recebe senha.
+
+Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
+
+## Estado atual (o que existe no código)
+
+| Parte | Situação |
+| --- | --- |
+| Flag da plataforma `automacoes_tribunal_enabled` (padrão desligada) | Pronta |
+| Configuração do órgão: Painel Administrativo → Jurimetria → **Fechamento do mês** | Pronta (só aparece com a flag ligada) |
+| Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
+| Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
+| Cartão “Fim do mês” na Jurimetria (iniciar, acompanhar, conferir, mandar à prévia) | Ainda não existe |
+| Extensão do navegador (Edge/Chrome) | Ainda não existe |
+| Leitura do eproc pelo Conector de PC | Ainda não existe |
+| Sugestão por IA para campos “a conferir” | Ainda não existe |
+
+Os seletores do eproc (`txtNumProcessoPesquisaRapida`, `tblEventos`,
+`infraLinkDocumento`) vêm de pesquisa e do roteiro do usuário, **não foram
+conferidos numa sessão logada real**. Por isso todos são configuráveis na tela
+do órgão.
+
+## Como funciona
+
+1. Quem tem a Jurimetria escolhe o mês e o modo (Conector de PC ou extensão).
+   O servidor (`criar`) monta a fila com os júris **Pendentes** do mês que têm
+   número CNJ (até 300), mais antigos primeiro. Não abre duas leituras do mesmo
+   mês ao mesmo tempo.
+2. O computador da pessoa pede um júri por vez (`proximo`, reserva de 5 min),
+   pesquisa o processo pelo campo de pesquisa rápida, espera o número aparecer
+   na página (evita ler a página anterior), lê a tabela de eventos e as peças e
+   devolve a proposta (`receber`). Entre um processo e outro espera o intervalo
+   configurado (3 a 120 s).
+3. A leitura parte do evento **mais recente** “Sessão do Tribunal do Júri …”
+   na data do júri (tolerância configurável) e só usa documentos juntados a
+   partir dele; nunca a pronúncia.
+4. Cada campo volta com valor, certeza (`certo`, `provavel`, `conferir`),
+   trecho (até 400 caracteres) e fonte (evento/documento). O servidor valida
+   tudo de novo (`sanitizeProposta`) e descarta o resto.
+5. A pessoa confere e pode ajustar (`ajustar`, só valores das listas do órgão).
+   A `previa` monta linhas para a **importação normal** da Jurimetria: campos
+   “a conferir” sem ajuste ficam de fora, e campo não lido nunca apaga o que já
+   está gravado. Só a confirmação da importação grava nos júris, com histórico.
+
+### Regras de leitura
+
+| Campo | De onde |
+| --- | --- |
+| Realização | Complemento do evento da sessão (realizada, redesignada, cancelada, designada), traduzido pelo mapa do órgão |
+| Promotor(a) | Item “Pregão” (4) da ata |
+| Pedido do MP | Item “Debates” da ata |
+| Dissolução | Item “Incidentes” da ata |
+| Horário de término | Última linha da ata (“encerrada às …”) |
+| Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Sem o pedido do MP, ou com vários réus, fica “a conferir” |
+| Matéria | Denúncia do Evento 1 (ou processo digitalizado), pelas expressões de cada matéria, na ordem configurada |
+
+## Configuração do órgão (`jurimetriaSettings.fechamento`)
+
+Validada no servidor por `sanitizeFechamento`
+(`functions-v2/src/shared/tribunal/fechamentoConfig.ts`); o cliente espelha os
+padrões em `src/constants/jurimetria.js` (teste
+`src/lib/jurimetriaFechamento.test.js` confere que são iguais).
+
+| Chave | Padrão | Regra |
+| --- | --- | --- |
+| `ativo` | `false` | Liga no órgão |
+| `modos.pc`, `modos.extensao` | `true` | Modos permitidos |
+| `eprocUrl` | `https://eproc1g.tjrs.jus.br/eproc/` | Só https `.jus.br`, sem porta/usuário |
+| `campoPesquisa`, `seletores.*` | ids do eproc | Só `[A-Za-z][A-Za-z0-9_-]` |
+| `regras.eventoSessao` | `sessão do tribunal do júri` | Mínimo 5 letras |
+| `regras.doc*` | `ATAJURI, ATA`, `SENT`, `DENUNCIA, DEN`, `PROCJUDIC` | Até 10 prefixos alfanuméricos |
+| `regras.tipos` | F, CP, PP, CM, D, T | Só siglas do órgão; expressões curtas e sem quantificador aninhado (`padraoSeguro`) |
+| `regras.tipoPadrao` | `FC` | Sigla do órgão ou vazio (fica a conferir) |
+| `regras.toleranciaDias` | 5 | 0 a 30 |
+| `realizacoes` | identidade | Valores da lista de Realização do órgão |
+| `intervaloSegundos` | 8 | 3 a 120 |
+| `retencaoDias` | 90 | 7 a 365 |
+
+## Dados
+
+- `tribunalExecucoes/{id}` e `tribunalExecucoes/{id}/itens/{juriId}`: só as
+  Functions leem e escrevem (regras fechadas). Entram na exportação do órgão e
+  são apagadas com ele.
+- `tribunalRetencao` (todo dia, 03:45) apaga os trechos-fonte vencidos; os
+  valores ficam.
+
+## Novo módulo
+
+Um módulo novo entra em `AUTOMACOES_TRIBUNAL` (`fechamentoConfig.ts`) com o
+módulo do SIGO que recebe o resultado, o sistema lido e os modos, e ganha o
+seu leitor em `functions-v2/src/shared/tribunal/`. Os leitores são funções
+puras (texto/HTML → campos), para serem empacotados iguais no Conector de PC e
+na extensão.
+
+## Testes
+
+- `functions-v2/test/tribunalJuri.test.js` (leitores), `functions-v2/test/tribunalConfig.test.js` (configuração, proposta, linhas)
+- `src/lib/jurimetriaFechamento.test.js` (padrões cliente = servidor)
+- `scripts/e2e-fechamento-juris.mjs` (fila no emulador até a importação gravar)
+- `scripts/e2e-fechamento-config-tela.mjs` (tela de configuração, PC e celular)

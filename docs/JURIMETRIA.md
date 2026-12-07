@@ -442,6 +442,18 @@ plataforma. Nada é preenchido por padrão.
 Toda correção aparece na aba *Correções* e todo valor não ajustado na aba
 *Avisos* do relatório, antes da confirmação.
 
+### Fechamento do mês pelo eproc logado
+
+Com a flag `automacoes_tribunal_enabled` ligada, o Painel Administrativo →
+Jurimetria ganha a aba **Fechamento do mês** (`JurimetriaFechamentoConfig.jsx`):
+ligar no órgão, modos (Conector de PC, extensão), endereço e identificadores da
+tela do eproc, prefixos das peças, expressões de cada matéria (em ordem),
+matéria padrão, mapa da realização, intervalo e retenção dos trechos. A fila no
+servidor (`jurisFechamento`) monta os júris Pendentes do mês e entrega as
+propostas lidas à importação normal, com política *atualizar*. O cartão de uso
+na Jurimetria, a extensão e a leitura pelo Conector de PC ainda não existem.
+Detalhes em [AUTOMACOES_TRIBUNAL.md](./AUTOMACOES_TRIBUNAL.md).
+
 ### Buscar novos júris no eproc
 
 No alto da aba *Importação*, o cartão **Buscar novos júris no eproc** faz por
@@ -662,6 +674,8 @@ juris/delete.ts             exclusão individual e em massa
 juris/bulkUpdate.ts         alteração em massa (vários campos, inclusive realização)
 juris/eproc.ts              buscarJurisEproc: consulta a pauta do eproc ou lê a página salva
 shared/eprocPauta.ts        leitura do formulário e da tabela da pauta, filtro e configuração
+juris/fechamento.ts         jurisFechamento (fila do fechamento do mês) e tribunalRetencao
+shared/tribunal/            leitores do eproc logado e das peças, configuração do fechamento
 import/fromExcelJuris.ts    importação (preview + commit)
 jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
 ```

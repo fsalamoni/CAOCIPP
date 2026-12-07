@@ -59,6 +59,11 @@ assert.equal(await pedir(criador, 'GET', 'auditLogs/l1'), 200, 'criador lê audi
 // Secretaria: tudo fechado ao cliente.
 await semear('secProcessos/s1', { organization_id: org });
 assert.equal(await pedir(criador, 'GET', 'secProcessos/s1'), 403, 'secretaria só por Function');
+// Fechamento do mês pelo eproc: fila e trechos só pela Function, nem o criador do órgão lê.
+await semear('tribunalExecucoes/t1', { organization_id: org });
+await semear('tribunalExecucoes/t1/itens/j1', { numero_processo: '1' });
+assert.equal(await pedir(criador, 'GET', 'tribunalExecucoes/t1'), 403, 'fechamento só por Function');
+assert.equal(await pedir(criador, 'GET', 'tribunalExecucoes/t1/itens/j1'), 403, 'trechos só por Function');
 await semear('secUnidadeConfig/u1', { organization_id: org });
 assert.equal(await pedir(criador, 'GET', 'secUnidadeConfig/u1'), 403, 'timbrado de unidade só por Function');
 await semear('secConvitesEquipe/c1', { organization_id: org });

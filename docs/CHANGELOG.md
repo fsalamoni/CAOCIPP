@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: base do fechamento do mês pelo eproc logado
+- Nova flag da plataforma **Automações de tribunal (eproc logado)**, desligada por padrão. Ligada, o Painel Administrativo → Jurimetria ganha a aba **Fechamento do mês**, com tudo configurável (endereço e tela do eproc, peças, matérias, realização, ritmo, retenção).
+- Servidor: função `jurisFechamento` (fila dos júris Pendentes do mês, reserva, validação do que volta, conferência, prévia para a importação normal) e rotina `tribunalRetencao` (apaga trechos vencidos). Leitores do eproc e das peças em `shared/tribunal/`. Nova coleção `tribunalExecucoes` (regras fechadas).
+- Ainda não há o cartão de uso na Jurimetria, a extensão nem a leitura pelo Conector de PC.
+- Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalConfig.test.js`, `src/lib/jurimetriaFechamento.test.js`, `scripts/e2e-fechamento-juris.mjs`, `scripts/e2e-fechamento-config-tela.mjs`. Docs: `AUTOMACOES_TRIBUNAL.md` (novo), `JURIMETRIA.md`, `SECURITY_REFERENCE.md`, `ARCHITECTURE_REFERENCE.md`.
+
 ### 07/12/2026 — Jurimetria: a importação não inventa mais dados
 - Realização vazia na planilha não vira mais "realizado": o júri gravado mantém a sua e o novo fica sem o campo. Realização fora da lista ("Dissolvido", "Não") recusa a linha com o motivo, em vez de virar "realizado".
 - "Parcial procedência" sem a espécie deixou de virar "PARCIAL PROCEDÊNCIA (QUALIFICADORA)". Comarca, matéria, espécie e colunas de lista só são trocadas quando há um candidato claro; empate fica como veio.
