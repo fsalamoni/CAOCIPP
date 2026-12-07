@@ -15,6 +15,7 @@ import {
     normalizeTipo,
     normalizeResultado,
     normalizeRealizacao,
+    reconhecerRealizacao,
     comportamentoDaRealizacao,
     JURI_COMPARABLE_FIELDS,
     JURI_CAMPOS_DA_SESSAO,
@@ -372,6 +373,18 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             if (corrections.length >= 500) return;
             corrections.push({ row: rowNum, field, from, to });
         };
+        // Avisos: o que NÃO foi ajustado e fica como veio (fora da lista,
+        // ambíguo) ou ficou em branco por não ser legível. A pessoa vê na prévia.
+        const avisos: Array<{ row: number; field: string; value: string; motivo: string }> = [];
+        const noteAviso = (rowNum: number, field: string, value: string, motivo: string) => {
+            if (avisos.length < 500) avisos.push({ row: rowNum, field, value: value.slice(0, 120), motivo });
+        };
+        const noteForaDaLista = (rowNum: number, field: string, m: { value: string; ambiguo?: string[] }) => {
+            if (!m.value) return;
+            noteAviso(rowNum, field, m.value, m.ambiguo?.length
+                ? `parecido com mais de uma opção (${m.ambiguo.slice(0, 4).join(' / ')}); entra como veio`
+                : 'fora da lista do órgão; entra como veio');
+        };
 
         rawRows.forEach((raw, index) => {
             const rowNum = index + 2; // linha 1 é o cabeçalho
@@ -404,8 +417,21 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const dataJuri = parseJuriDate(dataOriginal);
             // Um júri cancelado não tem data — exigi-la rejeitaria linhas
             // legítimas. Nos demais casos a data continua obrigatória.
-            const realizacaoBruta = normalizeRealizacao(pick('realizacao'), settings.realizacoes);
-            if (!dataJuri && comportamentoDaRealizacao(realizacaoBruta) !== 'cancelado') {
+            // Realização: coluna opcional. Vazia não informa nada (o júri já
+            // gravado mantém a sua). Valor fora da lista NÃO vira "realizado":
+            // a linha é recusada para a pessoa corrigir a planilha ou cadastrar
+            // a opção na lista da Realização.
+            const realizacaoOriginal = String(pick('realizacao') ?? '').trim();
+            const realizacao = reconhecerRealizacao(realizacaoOriginal, settings.realizacoes) ?? '';
+            if (realizacaoOriginal && !realizacao) {
+                parsed.push({
+                    row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
+                    numero_processo_norm: numeroNorm, core: {}, values: {},
+                    error: `Realização não reconhecida: "${realizacaoOriginal.slice(0, 60)}" (corrija a planilha ou cadastre a opção na lista da Realização)`,
+                });
+                return;
+            }
+            if (!dataJuri && comportamentoDaRealizacao(realizacao || 'realizado') !== 'cancelado') {
                 parsed.push({
                     row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
                     numero_processo_norm: numeroNorm, core: {}, values: {},
@@ -416,10 +442,6 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 return;
             }
 
-            // Realização: coluna opcional. Ausente ou irreconhecível vira
-            // "realizado", que é o que a base sempre significou até aqui.
-            const realizacaoOriginal = String(pick('realizacao') ?? '').trim();
-            const realizacao = realizacaoBruta;
             if (realizacaoOriginal && normalizeText(realizacaoOriginal) !== realizacao) {
                 noteCorrection(rowNum, 'Realização', realizacaoOriginal, realizacao);
             }
@@ -427,14 +449,17 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const comarcaOriginal = String(pick('comarca') ?? '').trim();
             const comarcaMatch = fuzzyMatchFromList(comarcaOriginal, settings.comarcas, threshold);
             if (comarcaMatch.matched) noteCorrection(rowNum, 'Comarca', comarcaOriginal, comarcaMatch.value);
+            else noteForaDaLista(rowNum, 'Comarca', comarcaMatch);
 
             const tipoOriginal = String(pick('tipo') ?? '').trim();
             const tipoMatch = normalizeTipo(tipoOriginal, settings.tipos, threshold);
             if (tipoMatch.matched) noteCorrection(rowNum, 'Matéria / Tipo', tipoOriginal, tipoMatch.value);
+            else noteForaDaLista(rowNum, 'Matéria / Tipo', tipoMatch);
 
             const resultadoOriginal = String(pick('resultado') ?? '').trim();
             const resultadoMatch = normalizeResultado(resultadoOriginal, settings.resultados, threshold);
             if (resultadoMatch.matched) noteCorrection(rowNum, 'Espécie', resultadoOriginal, resultadoMatch.value);
+            else noteForaDaLista(rowNum, 'Espécie', resultadoMatch);
 
             const core: Record<string, string> = {
                 numero_processo: numeroOriginal.slice(0, 60),
@@ -455,27 +480,36 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const values: Record<string, unknown> = {};
             for (const field of settings.customFields) {
                 const rawValue = pick(field.key);
+                // Célula vazia não informa nada: nem "não" num campo sim/não.
                 if (rawValue === '' || rawValue === null || rawValue === undefined) {
-                    values[field.key] = field.type === 'boolean' ? false : '';
+                    values[field.key] = '';
                     continue;
                 }
                 switch (field.type) {
                     case 'number': {
                         const n = Number(String(rawValue).replace(/\./g, '').replace(',', '.'));
-                        values[field.key] = Number.isFinite(n) ? n : null;
+                        values[field.key] = Number.isFinite(n) ? n : '';
+                        if (!Number.isFinite(n)) noteAviso(rowNum, field.label, String(rawValue).trim(), 'não é um número; ficou em branco');
                         break;
                     }
                     case 'boolean': {
                         const s = normalizeText(rawValue);
-                        values[field.key] = rawValue === true || ['sim', 'true', '1', 'yes', 'x'].includes(s);
+                        if (rawValue === true || ['sim', 'true', '1', 'yes', 'x', 's'].includes(s)) values[field.key] = true;
+                        else if (rawValue === false || ['nao', 'false', '0', 'no', 'n'].includes(s)) values[field.key] = false;
+                        else {
+                            values[field.key] = '';
+                            noteAviso(rowNum, field.label, String(rawValue).trim(), 'não é sim nem não; ficou em branco');
+                        }
                         break;
                     }
                     case 'date':
                         values[field.key] = parseJuriDate(rawValue) || '';
+                        if (!values[field.key]) noteAviso(rowNum, field.label, String(rawValue).trim(), 'data inválida; ficou em branco');
                         break;
                     case 'select': {
                         const m = fuzzyMatchFromList(rawValue, field.options, threshold);
                         if (m.matched) noteCorrection(rowNum, field.label, String(rawValue).trim(), m.value);
+                        else noteForaDaLista(rowNum, field.label, m);
                         values[field.key] = m.value.slice(0, 160);
                         break;
                     }
@@ -642,6 +676,8 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             samples: Object.fromEntries(STATUS.map((s) => [s, sampleOf(s)])),
             corrections: corrections.slice(0, 200),
             correctionsTotal: corrections.length,
+            avisos: avisos.slice(0, 300),
+            avisosTotal: avisos.length,
             unmappedHeaders: unmappedHeaders.slice(0, 30),
             mappedColumns: columnMap,
         };
@@ -678,7 +714,8 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
         const fatosDe = (item: ParsedRow): FatoJuri[] => {
             const linha = (p: ParsedRow): FatoJuri => ({
                 data: p.core.data_juri || '',
-                realizacao: normalizeRealizacao(p.core.realizacao),
+                // Situação não informada na planilha fica não informada.
+                realizacao: p.core.realizacao ? normalizeRealizacao(p.core.realizacao, settings.realizacoes) : '',
                 origem: `"${sourceLabel}", linha ${p.row}`,
             });
             // Linhas mais antigas do mesmo processo no arquivo só entram se escolhidas.
@@ -739,10 +776,12 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const log = fatos.length > 0
                 ? [createEntry, logEntryFor(`${fatos.length} fato(s) anterior(es) de "${sourceLabel}" registrado(s) no histórico de datas`)]
                 : [createEntry];
+            const { realizacao: realizacaoDaLinha, ...semRealizacao } = item.core;
             batch.set(ref, {
                 id: ref.id,
                 organization_id: organizationId,
-                ...item.core,
+                ...semRealizacao,
+                ...(realizacaoDaLinha ? { realizacao: realizacaoDaLinha } : {}),
                 numero_processo_norm: item.numero_processo_norm,
                 values: item.values,
                 responsible_user_id: null,

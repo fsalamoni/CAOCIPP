@@ -64,6 +64,12 @@ mais abaixo.
   mesma data do estado atual é a mesma sessão e não entra.
 - A política "Preservar o banco" / "Atualizar com a planilha" passou a valer só
   para divergências da **mesma data**.
+- Integridade (dez/2026): célula vazia não informa nada (realização vazia não
+  vira `realizado`, sim/não vazio não vira "não"); realização fora da lista
+  recusa a linha; espécie, comarca e matéria só são trocadas por uma opção da
+  lista quando há **um** candidato claro, senão ficam como vieram e vão para a
+  aba *Avisos*; fato anterior sem situação fica "situação não informada".
+  Detalhes em `JURIMETRIA.md`, "Normalização automática".
 - A tela mostra os dois cartões novos ("Data mais recente" e "Fatos
   anteriores"), as linhas de cada um e, no resultado, quantos fatos foram
   registrados. O histórico de datas (ficha do júri e edição) ordena os fatos de
@@ -121,6 +127,10 @@ Usam `decidirLinha`:
 
 - `functions-v2/test/maisRecente.test.js` — datas, comparação, agrupamento,
   `decidirLinha` e o histórico do júri.
+- `functions-v2/test/importIntegridade.test.js` — realização, espécie ambígua,
+  listas, horário do Excel e fatos sem situação.
+- `scripts/e2e-importacao-integridade.mjs` — planilha com tipos reais do Excel
+  contra o emulador: nada inventado na gravação.
 - `src/lib/importarBase.test.js` — consolidação do Fluxo Recursal pela data.
 - `scripts/e2e-data-mais-recente.mjs` — Jurimetria, Consultas e Panorama contra
   o emulador do Firestore:

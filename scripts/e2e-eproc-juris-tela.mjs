@@ -50,6 +50,8 @@ const PREVIA = {
     },
     corrections: [{ row: 2, field: 'Comarca', from: 'Porto Alegre', to: 'Porto Alegre (0001)' }],
     correctionsTotal: 1, unmappedHeaders: [],
+    avisos: [{ row: 3, field: 'Comarca', value: 'Ronda Alta', motivo: 'fora da lista do órgão; entra como veio' }],
+    avisosTotal: 1,
 };
 
 const shot = (page, nome) => page.screenshot({ path: `${SHOTS}/${nome}.png` });
@@ -119,6 +121,12 @@ try {
         await page.getByText('2. Conferir o que será importado').scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
         await shot(page, `eproc-previa-${nome}`);
+
+        // 2a) Aba Avisos: o valor que não foi ajustado, como veio, com o motivo.
+        await page.getByRole('tab', { name: /Avisos/ }).click();
+        await page.getByRole('cell', { name: 'fora da lista do órgão; entra como veio' }).waitFor();
+        await shot(page, `importacao-avisos-${nome}`);
+        await page.getByRole('tab', { name: /Novos/ }).click();
 
         // 2b) Da busca no eproc nada vem marcado; só entra o que a pessoa marcar.
         const importar = (n) => page.getByRole('button', { name: `Importar ${n} registro(s)` });

@@ -36,7 +36,10 @@ export default function JuriDateHistory({ entries = [], compact = false, emptyHi
     return (
         <ol className={compact ? 'space-y-2' : 'space-y-3'}>
             {ordered.map((entry, index) => {
-                const meta = realizacaoMeta(entry.realizacao, settings);
+                // Fato importado sem a situação daquela sessão: não mostra "Realizado".
+                const meta = entry.realizacao
+                    ? realizacaoMeta(entry.realizacao, settings)
+                    : { label: 'Situação não informada', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200', comportamento: '' };
                 const cancelamento = meta.comportamento === 'cancelado' || !entry.to;
                 return (
                     <li

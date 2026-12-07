@@ -9,9 +9,10 @@
 // Mantenha as chaves e os defaults em sincronia entre os dois arquivos.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.JURI_CAMPOS_DA_SESSAO = exports.JURI_COMPARABLE_FIELDS = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_PADRAO = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_COMPORTAMENTOS = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
+exports.JURI_CAMPOS_DA_SESSAO = exports.JURI_COMPARABLE_FIELDS = exports.FUZZY_MARGEM = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_PADRAO = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_COMPORTAMENTOS = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
 exports.comportamentoDaRealizacao = comportamentoDaRealizacao;
 exports.normalizeRealizacao = normalizeRealizacao;
+exports.reconhecerRealizacao = reconhecerRealizacao;
 exports.opcaoDaRealizacao = opcaoDaRealizacao;
 exports.sanitizeRealizacoes = sanitizeRealizacoes;
 exports.resolveRealizacaoChange = resolveRealizacaoChange;
@@ -48,7 +49,6 @@ exports.JURIMETRIA_RESULTADOS = [
  * normalizadas (sem acento, minúsculas, espaços colapsados).
  */
 exports.JURIMETRIA_RESULTADO_ALIASES = {
-    'parcial procedencia': 'PARCIAL PROCEDÊNCIA (QUALIFICADORA)',
     'parcial (qualificadora)': 'PARCIAL PROCEDÊNCIA (QUALIFICADORA)',
     'parcial qualificadora': 'PARCIAL PROCEDÊNCIA (QUALIFICADORA)',
     'parcial (outros)': 'PARCIAL PROCEDÊNCIA (OUTROS)',
@@ -195,9 +195,18 @@ function comportamentoDaRealizacao(value) {
  * qualquer coisa fora disso vira o padrão.
  */
 function normalizeRealizacao(raw, opcoes = exports.JURIMETRIA_REALIZACOES_PADRAO) {
+    var _a;
+    return (_a = reconhecerRealizacao(raw, opcoes)) !== null && _a !== void 0 ? _a : exports.JURIMETRIA_REALIZACAO_PADRAO;
+}
+/**
+ * Como `normalizeRealizacao`, mas sem padrão: vazio ou irreconhecível devolve
+ * null. A importação usa esta: célula vazia não informa nada e valor estranho
+ * não pode virar "realizado" calado.
+ */
+function reconhecerRealizacao(raw, opcoes = exports.JURIMETRIA_REALIZACOES_PADRAO) {
     const bruto = String(raw !== null && raw !== void 0 ? raw : '').trim();
     if (!bruto)
-        return exports.JURIMETRIA_REALIZACAO_PADRAO;
+        return null;
     if (opcoes.some((o) => o.value === bruto))
         return bruto;
     if (exports.JURIMETRIA_COMPORTAMENTOS.includes(bruto) || VALOR_PERSONALIZADO.test(bruto)) {
@@ -221,7 +230,7 @@ function normalizeRealizacao(raw, opcoes = exports.JURIMETRIA_REALIZACOES_PADRAO
     if (['cancelada', 'cancelado', 'nao realizado', 'nao realizada', 'desmarcado', 'desmarcada'].includes(norm)) {
         return 'cancelado';
     }
-    return exports.JURIMETRIA_REALIZACAO_PADRAO;
+    return null;
 }
 /** Opção correspondente a um valor (nativa como rede de segurança). */
 function opcaoDaRealizacao(value, opcoes = exports.JURIMETRIA_REALIZACOES_PADRAO) {
@@ -502,43 +511,71 @@ function similarity(a, b) {
 /**
  * Casa um texto livre contra uma lista canônica. A ordem de tentativa é:
  *   1. igualdade exata após normalização;
- *   2. o texto é prefixo do canônico (ex.: "Porto Alegre" → "Porto Alegre (0001)");
- *   3. similaridade de Levenshtein acima do limiar configurado pelo órgão.
+ *   2. igualdade só de letras e dígitos ("Desclassificação MP" = "DESCLASSIFICAÇÃO-MP");
+ *   3. o texto é o canônico sem o CÓDIGO numérico final ("Porto Alegre" → "Porto Alegre (0001)");
+ *   4. similaridade de Levenshtein acima do limiar configurado pelo órgão,
+ *      desde que o melhor candidato fique claramente à frente do segundo.
+ * Em qualquer etapa, mais de um candidato = ambíguo: nada é escolhido.
  * Quando nada bate, devolve o texto original aparado (`matched: false`) — o
- * dado do usuário nunca é descartado por não estar na lista.
+ * dado do usuário nunca é descartado nem trocado por um palpite.
  */
 function fuzzyMatchFromList(raw, list, threshold = 0.7) {
+    var _a;
     const original = String(raw !== null && raw !== void 0 ? raw : '').trim();
     if (!original)
         return { value: '', matched: false, score: 0 };
     const norm = normalizeText(original);
-    for (const item of list) {
-        if (normalizeText(item) === norm) {
-            return { value: item, matched: true, score: 1 };
-        }
-    }
-    // Prefixo: cobre "Porto Alegre" vs "Porto Alegre (0001)".
-    for (const item of list) {
+    const lista = [...new Set(list)];
+    const etapa = (achados, score) => {
+        if (achados.length === 1)
+            return { value: achados[0], matched: true, score };
+        if (achados.length > 1)
+            return { value: original, matched: false, score, ambiguo: achados };
+        return null;
+    };
+    const exato = etapa(lista.filter((item) => normalizeText(item) === norm), 1);
+    if (exato)
+        return exato;
+    const compacto = compactar(norm);
+    const porCompacto = compacto
+        ? etapa(lista.filter((item) => compactar(normalizeText(item)) === compacto), 0.98)
+        : null;
+    if (porCompacto)
+        return porCompacto;
+    // Só código numérico: "Parcial procedência" NÃO vira "(QUALIFICADORA)".
+    const porPrefixo = etapa(lista.filter((item) => normalizeText(semCodigo(item)) === norm), 0.95);
+    if (porPrefixo)
+        return porPrefixo;
+    // O texto é o começo de MAIS DE UMA opção ("Parcial procedência" →
+    // QUALIFICADORA, OUTROS, – MP): faltou a parte que as distingue.
+    const comecoDe = lista.filter((item) => {
         const ni = normalizeText(item);
-        if (ni.startsWith(`${norm} (`) || ni === `${norm}`) {
-            return { value: item, matched: true, score: 0.95 };
-        }
+        return ni.length > norm.length && ni.startsWith(norm) && !/[a-z0-9]/.test(ni[norm.length]);
+    });
+    if (comecoDe.length > 1) {
+        return { value: original, matched: false, score: 0, ambiguo: comecoDe };
     }
-    let best = null;
-    let bestScore = 0;
-    for (const item of list) {
-        // Compara também contra o nome sem o código entre parênteses.
-        const semCodigo = item.replace(/\s*\([^)]*\)\s*$/, '');
-        const score = Math.max(similarity(original, item), similarity(original, semCodigo));
-        if (score > bestScore) {
-            bestScore = score;
-            best = item;
-        }
+    const notas = lista
+        .map((item) => ({ item, score: Math.max(similarity(original, item), similarity(original, semCodigo(item))) }))
+        .sort((x, y) => y.score - x.score);
+    const melhor = notas[0];
+    if (!melhor || melhor.score < threshold) {
+        return { value: original, matched: false, score: (_a = melhor === null || melhor === void 0 ? void 0 : melhor.score) !== null && _a !== void 0 ? _a : 0 };
     }
-    if (best && bestScore >= threshold) {
-        return { value: best, matched: true, score: bestScore };
+    const empatados = notas.filter((n) => melhor.score - n.score < exports.FUZZY_MARGEM);
+    if (empatados.length > 1) {
+        return { value: original, matched: false, score: melhor.score, ambiguo: empatados.map((n) => n.item) };
     }
-    return { value: original, matched: false, score: bestScore };
+    return { value: melhor.item, matched: true, score: melhor.score };
+}
+/** Vantagem mínima do melhor candidato sobre o segundo na aproximação. */
+exports.FUZZY_MARGEM = 0.08;
+function compactar(norm) {
+    return norm.replace(/[^a-z0-9]+/g, '');
+}
+/** Tira só um código numérico final entre parênteses: "Agudo (0154)" → "Agudo". */
+function semCodigo(item) {
+    return item.replace(/\s*\(\s*\d[^)]*\)\s*$/, '');
 }
 /**
  * Normaliza uma espécie de resultado: aceita a forma canônica, os apelidos
@@ -560,6 +597,7 @@ function normalizeResultado(raw, resultados, threshold = 0.7) {
  * O valor gravado é sempre a SIGLA.
  */
 function normalizeTipo(raw, tipos, threshold = 0.7) {
+    var _a;
     const original = String(raw !== null && raw !== void 0 ? raw : '').trim();
     if (!original)
         return { value: '', matched: false, score: 0 };
@@ -580,19 +618,14 @@ function normalizeTipo(raw, tipos, threshold = 0.7) {
                 return { value: t.sigla, matched: true, score: 0.95 };
         }
     }
-    let best = null;
-    let bestScore = 0;
-    for (const t of tipos) {
-        const score = similarity(original, t.descricao);
-        if (score > bestScore) {
-            bestScore = score;
-            best = t;
-        }
+    // Aproximação pela descrição, com a mesma proteção contra empate.
+    const porDescricao = fuzzyMatchFromList(original, tipos.map((t) => t.descricao), threshold);
+    if (porDescricao.matched) {
+        const t = tipos.find((x) => x.descricao === porDescricao.value);
+        return { value: t.sigla, matched: true, score: porDescricao.score };
     }
-    if (best && bestScore >= threshold) {
-        return { value: best.sigla, matched: true, score: bestScore };
-    }
-    return { value: original, matched: false, score: bestScore };
+    const ambiguo = (_a = porDescricao.ambiguo) === null || _a === void 0 ? void 0 : _a.map((d) => { var _a; return ((_a = tipos.find((x) => x.descricao === d)) === null || _a === void 0 ? void 0 : _a.sigla) || d; });
+    return Object.assign({ value: original, matched: false, score: porDescricao.score }, (ambiguo ? { ambiguo } : {}));
 }
 // ----------------------------------------------------------------------------
 // Datas e número de processo
@@ -657,6 +690,19 @@ function toIsoDate(year, month, day) {
 }
 /** Normaliza o horário para "HHhMM" quando reconhecível; senão devolve o texto. */
 function normalizeHorario(raw) {
+    // Célula de hora do Excel lida com cellDates: Date em 30/12/1899, montada
+    // no fuso local pelo leitor; por isso os getters locais.
+    if (raw instanceof Date) {
+        if (Number.isNaN(raw.getTime()))
+            return '';
+        const total = Math.round((raw.getHours() * 3600 + raw.getMinutes() * 60 + raw.getSeconds()) / 60) % 1440;
+        return hhmm(Math.floor(total / 60), total % 60);
+    }
+    // Hora como fração do dia (0,6458 = 15h30).
+    if (typeof raw === 'number' && raw >= 0 && raw < 1) {
+        const total = Math.round(raw * 1440) % 1440;
+        return hhmm(Math.floor(total / 60), total % 60);
+    }
     const s = String(raw !== null && raw !== void 0 ? raw : '').trim();
     if (!s)
         return '';
@@ -665,10 +711,13 @@ function normalizeHorario(raw) {
         const h = Number(m[1]);
         const min = m[2] === undefined ? 0 : Number(m[2]);
         if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
-            return `${String(h).padStart(2, '0')}h${String(min).padStart(2, '0')}`;
+            return hhmm(h, min);
         }
     }
     return s.slice(0, 40);
+}
+function hhmm(h, min) {
+    return `${String(h).padStart(2, '0')}h${String(min).padStart(2, '0')}`;
 }
 // ----------------------------------------------------------------------------
 // Sanitização da configuração do órgão
@@ -979,23 +1028,38 @@ const ROTULO_REALIZACAO = {
  * que reimportar a mesma planilha não duplique nada.
  */
 function historicoDosFatos(fatos, dataAtual, existentes, meta) {
-    const vistos = new Set((existentes || []).map((e) => `${String(e.from || '')}|${normalizeRealizacao(e.realizacao)}`));
+    // Já registrado = mesma data e mesma situação; situação não informada
+    // (de um lado ou do outro) casa com qualquer situação da mesma data.
+    const vistos = new Map();
+    const registrar = (data, realizacao) => {
+        if (!vistos.has(data))
+            vistos.set(data, new Set());
+        vistos.get(data).add(realizacao);
+    };
+    const jaVisto = (data, realizacao) => {
+        const daData = vistos.get(data);
+        if (!daData)
+            return false;
+        return !realizacao || daData.has('') || daData.has(realizacao);
+    };
+    for (const e of existentes || []) {
+        registrar(String(e.from || ''), String(e.realizacao || '').trim() ? normalizeRealizacao(e.realizacao) : '');
+    }
     const ordenados = fatos
         .filter((f) => !(f.data && f.data === dataAtual))
         .sort((a, b) => (a.data === b.data ? 0 : a.data < b.data ? -1 : 1));
     const out = [];
     ordenados.forEach((fato, i) => {
-        const chave = `${fato.data}|${fato.realizacao}`;
-        if (vistos.has(chave))
+        if (jaVisto(fato.data, fato.realizacao))
             return;
-        vistos.add(chave);
+        registrar(fato.data, fato.realizacao);
         const seguinte = i + 1 < ordenados.length ? ordenados[i + 1].data : dataAtual;
         const fmt = fato.data ? fato.data.split('-').reverse().join('/') : 'sem data';
         out.push({
             from: fato.data,
-            to: comportamentoDaRealizacao(fato.realizacao) === 'cancelado' ? '' : seguinte,
+            to: fato.realizacao && comportamentoDaRealizacao(fato.realizacao) === 'cancelado' ? '' : seguinte,
             realizacao: fato.realizacao,
-            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${ROTULO_REALIZACAO[comportamentoDaRealizacao(fato.realizacao)]}.`.slice(0, 1000),
+            justificativa: `Fato anterior (${fato.origem}): júri de ${fmt}, ${fato.realizacao ? ROTULO_REALIZACAO[comportamentoDaRealizacao(fato.realizacao)] : 'situação não informada'}.`.slice(0, 1000),
             changed_at: meta.agora,
             user_id: meta.userId,
             user_name: meta.userName,

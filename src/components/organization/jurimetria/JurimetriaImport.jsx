@@ -386,6 +386,18 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 </Alert>
                             )}
 
+                            {report.avisosTotal > 0 && (
+                                <Alert>
+                                    <AlertTriangle className="w-4 h-4" />
+                                    <AlertDescription className="text-xs">
+                                        <strong>{formatNumber(report.avisosTotal)}</strong> valor(es) não foram ajustados:
+                                        estão fora da lista do órgão, parecem com mais de uma opção ou não puderam ser
+                                        lidos. Eles entram como vieram (ou em branco, quando ilegíveis), sem palpite.
+                                        Confira na aba <em>Avisos</em> abaixo.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-3">
                                 <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
                                     <strong>{formatNumber(seraoGravados)}</strong> de {formatNumber(selecionaveis)} linha(s)
@@ -416,6 +428,14 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                             </Badge>
                                         </TabsTrigger>
                                     ))}
+                                    {report.avisosTotal > 0 && (
+                                        <TabsTrigger value="avisos" className="gap-2">
+                                            Avisos
+                                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
+                                                {report.avisosTotal}
+                                            </Badge>
+                                        </TabsTrigger>
+                                    )}
                                     {report.correctionsTotal > 0 && (
                                         <TabsTrigger value="correcoes" className="gap-2">
                                             Correções
@@ -440,6 +460,39 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                         />
                                     </TabsContent>
                                 ))}
+
+                                {report.avisosTotal > 0 && (
+                                    <TabsContent value="avisos" className="mt-3">
+                                        <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
+                                            <Table>
+                                                <TableHeader>
+                                                    <TableRow>
+                                                        <TableHead className="w-20">Linha</TableHead>
+                                                        <TableHead>Campo</TableHead>
+                                                        <TableHead>Na planilha</TableHead>
+                                                        <TableHead>O que acontece</TableHead>
+                                                    </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                    {(report.avisos || []).map((a, i) => (
+                                                        <TableRow key={`${a.row}-${a.field}-${i}`}>
+                                                            <TableCell className="text-xs tabular-nums">{a.row}</TableCell>
+                                                            <TableCell className="text-xs">{a.field}</TableCell>
+                                                            <TableCell className="text-xs font-medium">{a.value}</TableCell>
+                                                            <TableCell className="text-xs text-slate-600 dark:text-slate-300">{a.motivo}</TableCell>
+                                                        </TableRow>
+                                                    ))}
+                                                </TableBody>
+                                            </Table>
+                                        </ScrollArea>
+                                        {report.avisosTotal > (report.avisos?.length || 0) && (
+                                            <p className="text-xs text-slate-500 mt-2">
+                                                Exibindo os primeiros {report.avisos.length} de{' '}
+                                                {formatNumber(report.avisosTotal)} avisos.
+                                            </p>
+                                        )}
+                                    </TabsContent>
+                                )}
 
                                 {report.correctionsTotal > 0 && (
                                     <TabsContent value="correcoes" className="mt-3">
