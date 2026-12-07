@@ -79,6 +79,14 @@ export const commitJurisImport = ({ organizationId, fileData, fileName, policy, 
 export const buscarJurisEproc = ({ organizationId, dataInicio, dataFim, html, fileName }) =>
     call('buscarJurisEproc', { organizationId, dataInicio, dataFim, html, fileName }, { timeout: 300000 });
 
+/**
+ * Fechamento do mês pelo eproc logado (fila no servidor; quem lê é o
+ * computador da pessoa). `action`: listar, estado, computadores, criar,
+ * cancelar, ajustar, previa, proximo, receber.
+ */
+export const jurisFechamento = (organizationId, action, extra = {}) =>
+    call('jurisFechamento', { organizationId, action, ...extra }, { timeout: 120000 });
+
 // ---------------------------------------------------------------------------
 // Modelos de relatório dinâmico (compartilhados no órgão)
 // ---------------------------------------------------------------------------

@@ -26,6 +26,7 @@ import {
     prepareImportPayload, JURIMETRIA_ACCEPTED_EXTENSIONS, supportsDocx, rowsToBase64Json,
 } from '@/lib/jurimetriaFile';
 import JurimetriaEprocBusca from './JurimetriaEprocBusca';
+import JurimetriaFechamento from './JurimetriaFechamento';
 import {
     SITUACOES_SELECIONAVEIS, selecaoInicial, estaMarcada, quantasMarcadas, alternarLinha, marcarTodas,
     selecaoParaEnvio,
@@ -128,7 +129,19 @@ export default function JurimetriaImport({ organization, settings, onImported })
         }));
     };
 
-    const analisar = async (origem, preparar) => {
+    // Resultados lidos no eproc logado (fechamento do mês): mesmo caminho. A
+    // política é "atualizar", porque a realização Pendente da mesma data é
+    // trocada pela lida; as linhas vêm marcadas (a pessoa já conferiu).
+    const handleFechamento = async ({ linhas, fileName }) => {
+        if (inputRef.current) inputRef.current.value = '';
+        setPolicy('update');
+        await analisar({ name: fileName, fechamento: true }, async () => ({
+            fileData: rowsToBase64Json(linhas),
+            fileName,
+        }), 'update');
+    };
+
+    const analisar = async (origem, preparar, politica = policy) => {
         setFile(origem);
         setReport(null);
         setResult(null);
@@ -142,7 +155,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 organizationId: organization.id,
                 fileData: prepared.fileData,
                 fileName: prepared.fileName,
-                policy,
+                policy: politica,
             });
             setReport(response);
             // Da busca no eproc nada vem marcado: "Pendente" tanto é júri que
@@ -234,6 +247,14 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 settings={settings}
                 disabled={busy}
                 onLinhas={handleEproc}
+            />
+
+            {/* Fim do mês: resultados lidos no eproc logado (flag automacoes_tribunal_enabled) */}
+            <JurimetriaFechamento
+                organization={organization}
+                settings={settings}
+                disabled={busy}
+                onLinhas={handleFechamento}
             />
 
             {/* 1. Seleção do arquivo */}

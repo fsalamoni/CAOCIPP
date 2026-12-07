@@ -209,6 +209,15 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
     }
     // Daqui em diante, a automação precisa estar ligada.
     const ctx = await contextoDoOrgao(db, orgId);
+    // Computadores pareados da própria pessoa (para escolher no modo PC).
+    if (p.action === 'computadores') {
+        const s = await db.collection('labDispositivos').where('organization_id', '==', orgId).where('uid', '==', uid).limit(20).get();
+        return {
+            computadores: s.docs.filter((x) => x.data().ativo).map((x) => ({
+                id: x.id, nome: String(x.data().nome || 'Computador'), versao: String(x.data().versao || ''),
+            })),
+        };
+    }
     if (p.action === 'criar') {
         const mes = mesValido(p.mes);
         if (!mes)

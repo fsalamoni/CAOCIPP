@@ -1,0 +1,136 @@
+// Cartão "Fim do mês: resultados dos júris" (Jurimetria → Importação):
+//   bash scripts/vite-emulador.sh &   (em outro terminal)
+//   npx firebase emulators:exec --only auth,firestore --project demo-sigo "node scripts/e2e-fechamento-juris-tela.mjs"
+// Confere: o cartão só aparece com a flag e o fechamento ligado; inicia a leitura do mês pelo modo
+// escolhido; mostra o lido com certeza e trecho; o ajuste vai ao servidor; "Levar à prévia" entrega
+// as linhas à importação normal com a política "atualizar". As funções são respondidas aqui (o
+// backend tem e2e próprio: scripts/e2e-fechamento-juris.mjs). Capturas em E2E_SHOTS (padrão: /tmp).
+import { createRequire } from 'module';
+import assert from 'node:assert/strict';
+const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
+const admin = req('./lib/shared/admin.js');
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SITE = process.env.E2E_SITE || 'http://localhost:5173';
+const SHOTS = process.env.E2E_SHOTS || '/tmp';
+admin.initializeApp({ projectId: 'demo-sigo' });
+const db = admin.firestore();
+
+const user = await admin.auth().createUser({ email: 'admin@teste.dev', password: 'segredo123' })
+    .catch(() => admin.auth().getUserByEmail('admin@teste.dev'));
+const uid = user.uid;
+await db.doc('platformConfig/featureFlags').set({ flags: { jurimetria_enabled: true, automacoes_tribunal_enabled: true } });
+await db.doc(`users/${uid}`).set({ email: 'admin@teste.dev', full_name: 'Admin', accepted_terms: true, terms_accepted_at: new Date().toISOString() });
+await db.doc('organizations/org1').set({ name: 'CAOJÚRI', created_by: uid, stats: {}, jurimetriaSettings: { fechamento: { ativo: false } } });
+await db.doc(`userOrganizations/${uid}_org1`).set({ id: `${uid}_org1`, user_id: uid, organization_id: 'org1', role: 'creator', active: true, user_name: 'Admin', joined_at: new Date().toISOString() });
+
+const campo = (valor, certeza, trecho, fonte) => ({ valor, certeza, trecho, fonte });
+const ITEM_A = {
+    id: 'a', numero_processo: '5000001-11.2025.8.21.0001', data_juri: '2026-12-15', situacao: 'lido', erro: '', ajustes: {}, tentativas: 1,
+    proposta: { situacao: 'ok', avisos: [], campos: {
+        realizacao: campo('realizado', 'certo', 'Sessão do Tribunal do Júri realizada', 'Evento 10'),
+        resultado: campo('', 'conferir', 'CONDENO o réu às penas do art. 121, § 2º, II.', 'SENT1'),
+        promotor: campo('Carlos da Silva', 'certo', 'compareceram: o Promotor de Justiça CARLOS DA SILVA', 'ATAJURI1'),
+        horario: campo('18h45', 'provavel', 'Encerrada a sessão às 18h45.', 'ATAJURI1'),
+        tipo: campo('FC', 'provavel', 'matou a vítima (art. 121 do CP)', 'DENUNCIA1'),
+    } },
+};
+const ITEM_B = { id: 'b', numero_processo: '5000002-22.2025.8.21.0001', data_juri: '2026-12-16', situacao: 'na_fila', erro: '', ajustes: {}, tentativas: 0, proposta: null };
+const LINHAS = [{ 'Número do processo': ITEM_A.numero_processo, 'Data do júri': '2026-12-15', 'Realização': 'realizado', 'Espécie': 'PROCEDÊNCIA', 'Promotor': 'Carlos da Silva', 'Horário de conclusão': '18h45', 'Matéria': 'FC' }];
+const vazio = { novo: [], sem_mudanca: [], atualizacao: [], conflito: [], mais_recente: [], historico: [], invalido: [] };
+const PREVIA = {
+    success: true, mode: 'preview', total: 1, policy: 'update',
+    counts: { novo: 0, sem_mudanca: 0, atualizacao: 0, conflito: 1, mais_recente: 0, historico: 0, invalido: 0 },
+    samples: { ...vazio, conflito: [{ row: 2, numero_processo: ITEM_A.numero_processo, data_juri: '2026-12-15', realizacao: 'realizado', diffs: [] }] },
+    corrections: [], correctionsTotal: 0, unmappedHeaders: [], avisos: [], avisosTotal: 0,
+};
+
+const shot = (page, nome) => page.screenshot({ path: `${SHOTS}/${nome}.png`, fullPage: true });
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    for (const [nome, vp, esquema] of [['pc', { width: 1366, height: 900 }, 'light'], ['celular', { width: 390, height: 844 }, 'dark']]) {
+        await db.doc('organizations/org1').set({ jurimetriaSettings: { fechamento: { ativo: false } } }, { merge: true });
+        const page = await browser.newPage({ viewport: vp, colorScheme: esquema, deviceScaleFactor: 2 });
+        if (process.env.E2E_DEBUG) page.on('console', (m) => m.type() === 'error' && console.log('console:', m.text().slice(0, 300)));
+        const pedidos = [];
+        const previas = [];
+        let execucao = null;
+        let itemA = structuredClone(ITEM_A);
+        await page.route('**/jurisFechamento', async (route) => {
+            const d = JSON.parse(route.request().postData()).data;
+            pedidos.push(d);
+            let r = {};
+            if (d.action === 'listar') r = { execucoes: execucao ? [execucao] : [] };
+            if (d.action === 'computadores') r = { computadores: [{ id: 'pc1', nome: 'Gabinete', versao: '1.8.0' }] };
+            if (d.action === 'criar') {
+                execucao = { id: 'x1', mes: d.mes, modo: d.modo, situacao: 'em_andamento', total: 2, criado_por_nome: 'Admin', trechos_apagados: false };
+                r = { execucaoId: 'x1', total: 2, leitor: {} };
+            }
+            if (d.action === 'estado') r = { execucao, itens: [itemA, ITEM_B] };
+            if (d.action === 'ajustar') {
+                itemA = { ...itemA, ajustes: { ...itemA.ajustes, [d.campo]: d.valor } };
+                r = { ok: true };
+            }
+            if (d.action === 'previa') r = { linhas: LINHAS, fileName: 'Fechamento do mês 12/2026 (eproc)' };
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: r }) });
+        });
+        await page.route('**/importJurisFromExcel', async (route) => {
+            previas.push(JSON.parse(route.request().postData()).data);
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: PREVIA }) });
+        });
+        await page.goto(`${SITE}/`);
+        await page.waitForLoadState('load');
+        await page.evaluate(async () => {
+            const cfg = await import('/src/config/firebase.js');
+            const fonte = await (await fetch('/src/config/firebase.js')).text();
+            const url = fonte.match(/from\s+["']([^"']*firebase_auth[^"']*)["']/)[1];
+            const { signInWithEmailAndPassword } = await import(url);
+            await signInWithEmailAndPassword(cfg.auth, 'admin@teste.dev', 'segredo123');
+        });
+
+        // 1) Fechamento desligado no órgão: sem cartão.
+        await page.goto(`${SITE}/Organization?id=org1&tab=jurimetria`);
+        await page.getByRole('tab', { name: /Importação/ }).first().click({ timeout: 60000 });
+        await page.getByText('1. Escolher o arquivo').waitFor();
+        assert.equal(await page.getByText('Fim do mês: resultados dos júris').count(), 0);
+
+        // 2) Ligado: cartão aparece (a tela acompanha o órgão ao vivo).
+        await db.doc('organizations/org1').set({ jurimetriaSettings: { fechamento: { ativo: true, modos: { pc: true, extensao: true } } } }, { merge: true });
+        await page.getByText('Fim do mês: resultados dos júris').waitFor({ timeout: 30000 });
+        await page.getByLabel('Mês').fill('2026-12');
+        await page.getByRole('combobox', { name: 'Computador' }).waitFor();
+        await page.getByRole('button', { name: 'Iniciar leitura' }).click();
+        await page.getByText('Aguardando o Conector de PC').waitFor();
+        const criar = pedidos.find((p) => p.action === 'criar');
+        assert.deepEqual({ mes: criar.mes, modo: criar.modo, dispositivo: criar.dispositivo }, { mes: '2026-12', modo: 'pc', dispositivo: 'pc1' });
+        await page.getByText('Carlos da Silva').first().waitFor();
+        await page.getByText('a conferir').first().waitFor();
+        await shot(page, `fechamento-cartao-${nome}`);
+
+        // 3) Conferir: trecho e ajuste do resultado.
+        await page.getByRole('button', { name: `Conferir ${ITEM_A.numero_processo}` }).click();
+        await page.getByText('CONDENO o réu às penas').waitFor();
+        await shot(page, `fechamento-conferir-${nome}`);
+        await page.getByRole('combobox', { name: 'Ajustar Resultado' }).click();
+        await page.getByRole('option', { name: 'PROCEDÊNCIA', exact: true }).click();
+        await page.getByRole('button', { name: 'Voltar ao lido' }).waitFor();
+        const ajuste = pedidos.find((p) => p.action === 'ajustar');
+        assert.deepEqual({ itemId: ajuste.itemId, campo: ajuste.campo, valor: ajuste.valor }, { itemId: 'a', campo: 'resultado', valor: 'PROCEDÊNCIA' });
+        await page.getByRole('button', { name: 'Pronto' }).click();
+
+        // 4) Levar à prévia: importação normal, política "atualizar", linhas exatas.
+        await page.getByRole('button', { name: 'Levar à prévia da importação' }).click();
+        await page.getByText('2. Conferir o que será importado').waitFor({ timeout: 30000 });
+        assert.equal(previas.length, 1);
+        assert.equal(previas[0].policy, 'update');
+        assert.equal(previas[0].mode, 'preview');
+        assert.deepEqual(JSON.parse(Buffer.from(previas[0].fileData, 'base64').toString('utf8')), LINHAS);
+        await page.getByText('2. Conferir o que será importado').scrollIntoViewIfNeeded();
+        await shot(page, `fechamento-previa-${nome}`);
+        await page.close();
+        console.log(`ok: cartão do fim do mês (${nome})`);
+    }
+} finally {
+    await browser.close();
+}
+process.exit(0);

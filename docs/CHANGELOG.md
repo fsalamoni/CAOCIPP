@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: cartão "Fim do mês: resultados dos júris"
+- Na aba Importação (com a flag e o fechamento ligados): escolher mês, modo e computador, iniciar, acompanhar o andamento, conferir cada júri com o trecho de onde saiu cada campo, ajustar ou não usar, e levar à prévia da importação (política "atualizar", linhas marcadas).
+- Servidor: ação `computadores` em `jurisFechamento` (computadores pareados da própria pessoa).
+- A leitura no computador (Conector de PC e extensão) ainda não existe: a leitura criada fica aguardando.
+- Testes: `scripts/e2e-fechamento-juris-tela.mjs`. Docs: `AUTOMACOES_TRIBUNAL.md`, `JURIMETRIA.md`.
+
 ### 07/12/2026 — Jurimetria: base do fechamento do mês pelo eproc logado
 - Nova flag da plataforma **Automações de tribunal (eproc logado)**, desligada por padrão. Ligada, o Painel Administrativo → Jurimetria ganha a aba **Fechamento do mês**, com tudo configurável (endereço e tela do eproc, peças, matérias, realização, ritmo, retenção).
 - Servidor: função `jurisFechamento` (fila dos júris Pendentes do mês, reserva, validação do que volta, conferência, prévia para a importação normal) e rotina `tribunalRetencao` (apaga trechos vencidos). Leitores do eproc e das peças em `shared/tribunal/`. Nova coleção `tribunalExecucoes` (regras fechadas).

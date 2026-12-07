@@ -450,8 +450,11 @@ ligar no órgão, modos (Conector de PC, extensão), endereço e identificadores
 tela do eproc, prefixos das peças, expressões de cada matéria (em ordem),
 matéria padrão, mapa da realização, intervalo e retenção dos trechos. A fila no
 servidor (`jurisFechamento`) monta os júris Pendentes do mês e entrega as
-propostas lidas à importação normal, com política *atualizar*. O cartão de uso
-na Jurimetria, a extensão e a leitura pelo Conector de PC ainda não existem.
+propostas lidas à importação normal, com política *atualizar*. Na aba
+*Importação*, o cartão **Fim do mês: resultados dos júris**
+(`JurimetriaFechamento.jsx`) inicia a leitura do mês, acompanha o andamento,
+mostra cada campo com certeza e trecho, aceita ajustes e leva à prévia. A
+extensão e a leitura pelo Conector de PC ainda não existem.
 Detalhes em [AUTOMACOES_TRIBUNAL.md](./AUTOMACOES_TRIBUNAL.md).
 
 ### Buscar novos júris no eproc
