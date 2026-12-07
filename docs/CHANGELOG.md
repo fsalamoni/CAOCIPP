@@ -5,6 +5,9 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — IA local sobe no Cloud Run
+- O `sigo-ia-local` não subia ("container failed to start"): o `ADD` de URL do Dockerfile grava os modelos só para root, e o serviço roda como `nobody`. Agora o `ADD` usa `--chmod=755`. Conferido construindo a imagem e rodando como `nobody`: pronto em 5 s, `/nomes` e `/vetores` respondem.
+
 ### 06/12/2026 — Ligar fases no desenho do rito
 - No editor de rito, o bloco Fluxo ganha **Ligar no desenho**: arrastar de uma fase até outra liga as duas; selecionar uma seta e apertar Delete desliga. O desenho se arruma sozinho a cada mudança, nas raias das unidades, e clicar numa fase abre o cartão dela.
 - React Flow (xyflow, MIT) só para a interação, baixado apenas quando o editor é aberto. O elkjs do plano ficou de fora: o arranjo vem do mesmo `desenharFluxo` do diagrama e da exportação para o Bizagi.
