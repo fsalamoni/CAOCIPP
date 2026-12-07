@@ -371,7 +371,8 @@ Catálogo em `src/constants/featureFlags.js`; valores em
   Firestore ainda as desliga, como válvula de emergência.
 - **Opcionais** (desligadas por padrão, ligadas pelo super-admin):
   `global_search`, `assessor_goals`, `two_factor_auth`, `onboarding_tour`,
-  `jurimetria_enabled`, `panorama_enabled`.
+  `jurimetria_enabled`, `panorama_enabled`, `automacoes_tribunal_enabled`
+  (fechamento do mês pelo eproc logado; ver `AUTOMACOES_TRIBUNAL.md`).
 
 As flags são globais (valem para todos os órgãos). A ativação por órgão é
 feita pelo `moduleConfig`.

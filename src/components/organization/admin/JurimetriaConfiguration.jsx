@@ -21,8 +21,11 @@ import {
 import {
     Save, Loader2, Plus, Trash2, RotateCcw, Scale, ListChecks, Columns3,
     Percent, Upload, Info, AlertTriangle, Pencil, GripVertical, Palette, Clock,
-    CalendarOff, CalendarCheck, ArrowUp, ArrowDown,
+    CalendarOff, CalendarCheck, ArrowUp, ArrowDown, FileSearch,
 } from 'lucide-react';
+import { useFlag } from '@/lib/FeatureFlagsContext';
+import { FEATURE_FLAGS } from '@/constants/featureFlags';
+import JurimetriaFechamentoConfig from './JurimetriaFechamentoConfig';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { updateOrganization } from '@/services/functionsService';
@@ -45,6 +48,7 @@ import {
     JURIMETRIA_REALIZACOES_PADRAO,
     realizacoesDoOrgao,
     JURIMETRIA_EPROC_PADRAO,
+    resolveFechamento,
     resolveRealizacoes,
     valorDeNovaRealizacao,
 } from '@/constants/jurimetria';
@@ -332,6 +336,7 @@ export default function JurimetriaConfiguration({ organization }) {
     const remote = useMemo(() => resolveJurimetriaSettings(organization), [organization]);
 
     const [draft, setDraft] = useState(remote);
+    const automacoesOn = useFlag(FEATURE_FLAGS.AUTOMACOES_TRIBUNAL.key);
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);
 
@@ -623,6 +628,12 @@ export default function JurimetriaConfiguration({ organization }) {
                         <Upload className="w-4 h-4" />
                         Importação
                     </TabsTrigger>
+                    {automacoesOn && (
+                        <TabsTrigger value="fechamento" className="gap-2">
+                            <FileSearch className="w-4 h-4" />
+                            Fechamento do mês
+                        </TabsTrigger>
+                    )}
                 </TabsList>
 
                 {/* ---------------- Pontuação ---------------- */}
@@ -1302,6 +1313,18 @@ export default function JurimetriaConfiguration({ organization }) {
                         onChange={(eproc) => set({ eproc })}
                     />
                 </TabsContent>
+
+                {/* ---------------- Fechamento do mês (flag automacoes_tribunal_enabled) ---------------- */}
+                {automacoesOn && (
+                    <TabsContent value="fechamento" className="space-y-4 mt-0">
+                        <JurimetriaFechamentoConfig
+                            value={resolveFechamento(draft.fechamento)}
+                            tipos={draft.tipos}
+                            realizacoes={realizacoesDoOrgao(draft).filter((o) => o.ativa)}
+                            onChange={(fechamento) => set({ fechamento })}
+                        />
+                    </TabsContent>
+                )}
             </Tabs>
 
             {/* Diálogo de coluna personalizada */}

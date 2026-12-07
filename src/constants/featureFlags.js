@@ -381,6 +381,16 @@ export const FEATURE_FLAGS = {
         risk: 'high',
         default: false,
     },
+    // --- Automações de tribunal (leitura do eproc com o login da pessoa) ---
+    AUTOMACOES_TRIBUNAL: {
+        key: 'automacoes_tribunal_enabled',
+        label: 'Automações de tribunal (eproc logado)',
+        description:
+            'Habilita as automações que leem o eproc com o login da própria pessoa, no computador dela (Conector de PC ou extensão do navegador). Hoje: o fechamento do mês dos júris na Jurimetria (realização, resultado, promotor, horário de término e matéria, com trecho-fonte para conferir). O servidor do SIGO nunca entra no eproc nem recebe senha; nada é gravado sem a conferência e a importação. Com a flag ligada, cada órgão ainda precisa ligar o "Fechamento do mês" em Painel Administrativo → Jurimetria. Requer o módulo de Jurimetria.',
+        category: 'Funcionalidades',
+        risk: 'high',
+        default: false,
+    },
     // --- Laboratório (acervo e assistente com IA, por órgão) ---
     LABORATORIO: {
         key: 'laboratorio_enabled',
@@ -419,6 +429,8 @@ export const OPTIONAL_FLAG_KEYS = new Set([
     'panorama_enabled',
     // Laboratório: DESLIGADO até o super-admin ligar (também pelo painel do Laboratório).
     'laboratorio_enabled',
+    // Automações de tribunal (eproc logado): DESLIGADAS até o super-admin ligar.
+    'automacoes_tribunal_enabled',
 ]);
 
 // Uma flag é "integrada" (permanente/on por padrão) se NÃO está no conjunto

@@ -25,6 +25,7 @@ exports.ROTINAS = {
     laboratorioCatalogoDiario: { nome: 'Laboratório: conferência de preços e modelos com os provedores', agenda: 'Todo dia, 4h15', horas: 24 },
     laboratorioRetencao: { nome: 'Laboratório: retenção de conversas, lixeira, anexos e registro de uso', agenda: 'Todo dia, 3h30', horas: 24 },
     laboratorioRelatorioMensal: { nome: 'Laboratório: relatório mensal de governança (órgãos que ligaram)', agenda: 'Todo dia 1º, 4h', horas: 24 * 32 },
+    tribunalRetencao: { nome: 'Jurimetria: apagar trechos-fonte do fechamento do mês após a retenção', agenda: 'Todo dia, 3h45', horas: 26 },
     laboratorioQualidadeNoturna: { nome: 'Laboratório: qualidade contínua, amostra julgada (órgãos que ligaram)', agenda: 'Todo dia, 3h30', horas: 26 },
 };
 const HISTORICO = 10;

@@ -73,6 +73,9 @@ preguicoso(() => require('./juris/update'), ['updateJuri']);
 preguicoso(() => require('./juris/delete'), ['deleteJuris']);
 preguicoso(() => require('./juris/bulkUpdate'), ['bulkUpdateJuris']);
 preguicoso(() => require('./juris/eproc'), ['buscarJurisEproc']);
+// Fechamento do mês pelo eproc LOGADO (flag: automacoes_tribunal_enabled). O servidor só
+// organiza a fila; quem lê o eproc é o computador da pessoa (shared/tribunal/).
+preguicoso(() => require('./juris/fechamento'), ['jurisFechamento', 'tribunalRetencao']);
 // Modelos de relatório dinâmico, compartilhados dentro do órgão: todos usam,
 // só o autor e quem administra o módulo editam ou excluem.
 preguicoso(() => require('./jurimetriaTemplates/manage'), ['manageJurimetriaTemplate']);

@@ -375,6 +375,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ========== AUTOMAÇÕES DE TRIBUNAL (flag: automacoes_tribunal_enabled) ==========
+    // Fila do fechamento do mês e trechos-fonte lidos do eproc: só pela Function
+    // jurisFechamento (e pela porta do Conector de PC), que confere órgão e quem lê.
+    match /tribunalExecucoes/{id} {
+      allow read, write: if false;
+      match /{sub=**} {
+        allow read, write: if false;
+      }
+    }
+
     // ========== SECRETARIA PROCESSUAL ==========
     // Processos, movimentos, documentos, unidades, ritos e contadores ficam
     // fechados ao cliente: leitura E escrita só pelas Cloud Functions

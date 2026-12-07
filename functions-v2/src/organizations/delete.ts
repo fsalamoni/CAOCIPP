@@ -31,6 +31,8 @@ const ORG_SCOPED_COLLECTIONS = [
     // Base de júris do módulo de Jurimetria (flag `jurimetria_enabled`), com
     // a subcoleção `history` de cada júri.
     'juris',
+    // Fechamento do mês pelo eproc (subcoleção itens/ com os trechos-fonte).
+    'tribunalExecucoes',
     'userOrganizations',
     // Notificações (menções, escalonamento) também têm organization_id e
     // ficavam órfãs indefinidamente após a exclusão do órgão.

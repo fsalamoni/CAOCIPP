@@ -28,6 +28,8 @@ export const COLECOES_ORGAO = [
     'panoramaBases', 'panoramaRegistros', 'panoramaTemplates', 'userOrganizations',
     'secProcessos', 'secUnidades', 'secRitos', 'secTipos', 'secModelos', 'secUnidadeConfig', 'secConvitesEquipe',
     'auditLogs',
+    // Fechamento do mês pelo eproc (fila e trechos-fonte, com a subcoleção itens).
+    'tribunalExecucoes',
     // Laboratório (etapa 15). Ficam de fora os trechos com vetores (refeitos a partir dos documentos),
     // os computadores pareados e os códigos de pareamento (credenciais). Arquivos do Storage não entram no .json.
     'labDocs', 'labColecoes', 'labFontes', 'labConversas', 'labProjetos', 'labMemoria', 'labAutomacoes', 'labScripts', 'labUso',
