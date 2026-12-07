@@ -297,7 +297,7 @@ Cor de fundo da etiqueta de cada espécie, editável por órgão. Vale na tabela
 Desenho salvo de uma tabela dinâmica ou de um relatório descritivo (`jurimetriaTemplates`). É do **órgão**: qualquer membro aplica qualquer modelo, mas só quem criou — ou quem tem `configure_jurimetria` — pode editar ou excluir. Antes ficava no `localStorage` de cada navegador.
 
 ### Realização (da sessão)
-Se a sessão **aconteceu**: `realizado`, `redesignado` (remarcada para nova data) ou `cancelado` (sem nova data). É um plano anterior ao da espécie de resultado, que diz o que o julgamento produziu. Por padrão, painel e relatórios contam **apenas as realizadas** — os demais continuam na base e na tabela. Júri gravado antes do campo é lido como `realizado`.
+Se a sessão **aconteceu**: `realizado`, `pendente` (ainda não ocorreu; a data é a prevista), `redesignado` (remarcada para nova data) ou `cancelado` (sem nova data). A lista de opções é de cada órgão (Painel Administrativo → Jurimetria → Realização): as quatro nativas podem ser renomeadas e desativadas, e o órgão pode criar outras, cada uma funcionando como um desses quatro comportamentos. É um plano anterior ao da espécie de resultado, que diz o que o julgamento produziu. Por padrão, painel e relatórios contam **apenas as realizadas** — os demais continuam na base e na tabela. Júri gravado antes do campo é lido como `realizado`.
 
 ### Histórico de datas (`date_history`)
 Registro, dentro do próprio júri, de toda alteração da data da sessão: data anterior, nova data, realização que a motivou, justificativa, autor e momento. Gerado por qualquer caminho que mude a data (edição, redesignação, cancelamento, correção em massa, importação). Visível na ficha do júri e no modal de edição.

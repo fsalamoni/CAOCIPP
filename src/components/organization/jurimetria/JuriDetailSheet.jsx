@@ -64,7 +64,8 @@ export default function JuriDetailSheet({
     const dissolvido = isDissolucao(juri, settings);
     const peso = pesoDoResultado(juri.resultado, settings);
     const realizacao = getRealizacao(juri);
-    const realizacaoInfo = realizacaoMeta(realizacao);
+    const realizacaoInfo = realizacaoMeta(realizacao, settings);
+    const comportamento = realizacaoInfo.comportamento;
     const dateHistory = Array.isArray(juri.date_history) ? juri.date_history : [];
     const duracao = duracaoEmMinutos(juri);
     const expediente = expedienteMeta(situacaoExpediente(juri, settings?.expediente));
@@ -137,13 +138,15 @@ export default function JuriDetailSheet({
                         </div>
                     )}
 
-                    {realizacao !== 'realizado' && (
-                        <div className={`rounded-lg border p-3 mb-3 ${realizacao === 'cancelado'
+                    {comportamento !== 'realizado' && (
+                        <div className={`rounded-lg border p-3 mb-3 ${comportamento === 'cancelado'
                             ? 'border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40'
-                            : 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40'}`}
+                            : comportamento === 'pendente'
+                                ? 'border-sky-200 bg-sky-50 dark:border-sky-900 dark:bg-sky-950/40'
+                                : 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40'}`}
                         >
                             <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                                Sessão {realizacaoInfo.label.toLowerCase()}
+                                Sessão: {realizacaoInfo.label}
                             </p>
                             <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                                 {realizacaoInfo.description} Por padrão, fica de fora dos gráficos e
@@ -161,7 +164,9 @@ export default function JuriDetailSheet({
                     <Row
                         icon={CalendarDays}
                         label="Data do júri"
-                        value={juri.data_juri ? formatDateBR(juri.data_juri) : 'Sem data (júri cancelado)'}
+                        value={juri.data_juri
+                            ? `${formatDateBR(juri.data_juri)}${comportamento === 'pendente' ? ' (prevista)' : ''}`
+                            : 'Sem data (júri cancelado)'}
                     />
                     <Row icon={CalendarClock} label="Realização" value={realizacaoInfo.label} />
                     <Row icon={Clock} label="Horário de início" value={juri.horario_inicio} />
@@ -221,7 +226,7 @@ export default function JuriDetailSheet({
                                     {dateHistory.length}
                                 </Badge>
                             </h4>
-                            <JuriDateHistory entries={dateHistory} emptyHint={false} />
+                            <JuriDateHistory settings={settings} entries={dateHistory} emptyHint={false} />
                         </div>
                     </>
                 )}

@@ -20,6 +20,7 @@ import {
     JURIMETRIA_EXPEDIENTE_PADRAO,
     JURIMETRIA_FAIXAS_DURACAO,
     realizacaoMeta,
+    comportamentoDaRealizacao,
     expedienteMeta,
     resolveExpediente,
     getJuriFieldValue,
@@ -51,14 +52,22 @@ export function getRealizacao(juri) {
     return valor || JURIMETRIA_REALIZACAO_PADRAO;
 }
 
-/** A sessão aconteceu? (redesignada e cancelada não aconteceram) */
-export function isRealizado(juri) {
-    return getRealizacao(juri) === JURIMETRIA_REALIZACAO_PADRAO;
+/** Comportamento da realização (realizado, pendente, redesignado ou cancelado). */
+export function getComportamento(juri) {
+    return comportamentoDaRealizacao(getRealizacao(juri));
 }
 
-/** Rótulo da realização, pronto para exibição. */
-export function realizacaoLabel(juri) {
-    return realizacaoMeta(getRealizacao(juri)).label;
+/**
+ * A sessão aconteceu? Vale para as opções criadas pelo órgão também: o que
+ * conta é o comportamento da opção, não o valor gravado.
+ */
+export function isRealizado(juri) {
+    return getComportamento(juri) === JURIMETRIA_REALIZACAO_PADRAO;
+}
+
+/** Rótulo da realização, pronto para exibição (com a lista do órgão). */
+export function realizacaoLabel(juri, settings) {
+    return realizacaoMeta(getRealizacao(juri), settings).label;
 }
 
 /**
@@ -80,18 +89,20 @@ export function aplicarAnalise(juris, analysis) {
     return (juris || []).filter(isRealizado);
 }
 
-/** Separa o conjunto por realização (para os totais do painel). */
+/** Separa o conjunto por comportamento da realização (para os totais do painel). */
 export function splitRealizacao(juris) {
     const realizados = [];
+    const pendentes = [];
     const redesignados = [];
     const cancelados = [];
     for (const juri of juris || []) {
-        const r = getRealizacao(juri);
-        if (r === 'redesignado') redesignados.push(juri);
-        else if (r === 'cancelado') cancelados.push(juri);
+        const c = getComportamento(juri);
+        if (c === 'pendente') pendentes.push(juri);
+        else if (c === 'redesignado') redesignados.push(juri);
+        else if (c === 'cancelado') cancelados.push(juri);
         else realizados.push(juri);
     }
-    return { realizados, redesignados, cancelados };
+    return { realizados, pendentes, redesignados, cancelados };
 }
 
 /** Indica se o júri foi dissolvido, conforme a lista configurada pelo órgão. */
@@ -204,7 +215,7 @@ export function dimensionValue(juri, dimension, settings) {
         case 'promotor': return juri.promotor || SEM_VALOR;
         case 'tipo': return tipoLabel(juri.tipo, settings);
         case 'resultado': return juri.resultado || SEM_VALOR;
-        case 'realizacao': return realizacaoLabel(juri);
+        case 'realizacao': return realizacaoLabel(juri, settings);
         case 'vara': return juri.vara || SEM_VALOR;
         case 'responsavel': return juri.responsible_user_name || SEM_VALOR;
         case 'mes': {
@@ -562,14 +573,14 @@ export function filtrarJuris(juris, filtros = {}, settings = {}) {
 
 /**
  * Totais do período. Devolve DOIS planos de leitura:
- *   - o plano da SESSÃO (realizados / redesignados / cancelados), sempre sobre
+ *   - o plano da SESSÃO (realizados / pendentes / redesignados / cancelados), sempre sobre
  *     o recorte inteiro, para o painel mostrar o que aconteceu com as pautas;
  *   - o plano do RESULTADO (efetivos / dissolvidos / aproveitamento), sobre o
  *     conjunto que as opções de análise mandaram considerar.
  */
 export function computeTotais(juris, settings, analysis) {
     const base = juris || [];
-    const { realizados, redesignados, cancelados } = splitRealizacao(base);
+    const { realizados, pendentes, redesignados, cancelados } = splitRealizacao(base);
     const considerados = aplicarAnalise(base, analysis);
 
     const total = considerados.length;
@@ -588,9 +599,11 @@ export function computeTotais(juris, settings, analysis) {
         // Plano da sessão (recorte inteiro, independente das opções).
         totalBruto: base.length,
         realizados: realizados.length,
+        pendentes: pendentes.length,
         redesignados: redesignados.length,
         cancelados: cancelados.length,
         pctRealizados: base.length ? realizados.length / base.length : null,
+        pctPendentes: base.length ? pendentes.length / base.length : null,
         pctRedesignados: base.length ? redesignados.length / base.length : null,
         pctCancelados: base.length ? cancelados.length / base.length : null,
     };
@@ -1509,8 +1522,8 @@ export function buildDescritivo(juris, config, settings, analysis) {
     L.push(`${periodoTexto} Documento gerado em ${new Date().toLocaleString('pt-BR')}.`);
     L.push('');
     const notas = [opts.somenteRealizados
-        ? 'consideradas apenas as sessões **realizadas** (redesignadas e canceladas ficam de fora)'
-        : 'consideradas **todas** as sessões, inclusive redesignadas e canceladas'];
+        ? 'consideradas apenas as sessões **realizadas** (pendentes, redesignadas e canceladas ficam de fora)'
+        : 'consideradas **todas** as sessões, inclusive pendentes, redesignadas e canceladas'];
     if (opts.excluirNaoInformados) notas.push('grupos sem valor informado foram excluídos');
     L.push(`Critério de contagem: ${notas.join('; ')}.`);
     L.push('');
@@ -1812,9 +1825,11 @@ export function buildDescritivo(juris, config, settings, analysis) {
             + 'permanecendo computadas apenas no total do período.'
         );
         L.push('');
-        if (totais.redesignados > 0 || totais.cancelados > 0) {
+        if (totais.pendentes > 0 || totais.redesignados > 0 || totais.cancelados > 0) {
             L.push(
-                `No mesmo recorte, ${formatNumber(totais.redesignados)} `
+                `No mesmo recorte, ${formatNumber(totais.pendentes)} `
+                + `${plural(totais.pendentes, 'sessão estava pendente', 'sessões estavam pendentes')}, `
+                + `${formatNumber(totais.redesignados)} `
                 + `${plural(totais.redesignados, 'sessão foi redesignada', 'sessões foram redesignadas')} e `
                 + `${formatNumber(totais.cancelados)} `
                 + `${plural(totais.cancelados, 'foi cancelada', 'foram canceladas')}`

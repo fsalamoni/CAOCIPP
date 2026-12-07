@@ -15,6 +15,7 @@ import {
     normalizeTipo,
     normalizeResultado,
     normalizeRealizacao,
+    comportamentoDaRealizacao,
     JURI_COMPARABLE_FIELDS,
     JURI_CAMPOS_DA_SESSAO,
     FatoJuri,
@@ -365,8 +366,8 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             const dataJuri = parseJuriDate(dataOriginal);
             // Um júri cancelado não tem data — exigi-la rejeitaria linhas
             // legítimas. Nos demais casos a data continua obrigatória.
-            const realizacaoBruta = normalizeRealizacao(pick('realizacao'));
-            if (!dataJuri && realizacaoBruta !== 'cancelado') {
+            const realizacaoBruta = normalizeRealizacao(pick('realizacao'), settings.realizacoes);
+            if (!dataJuri && comportamentoDaRealizacao(realizacaoBruta) !== 'cancelado') {
                 parsed.push({
                     row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
                     numero_processo_norm: numeroNorm, core: {}, values: {},
@@ -537,7 +538,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
 
             item.existingId = existing.id;
             item.currentDate = String(existing.data.data_juri ?? '').trim();
-            item.currentRealizacao = normalizeRealizacao(existing.data.realizacao);
+            item.currentRealizacao = normalizeRealizacao(existing.data.realizacao, settings.realizacoes);
             item.currentHistory = Array.isArray(existing.data.date_history)
                 ? existing.data.date_history as Array<Record<string, unknown>>
                 : [];

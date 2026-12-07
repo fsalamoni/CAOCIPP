@@ -18,7 +18,8 @@ import { logger } from '@/utils/logger';
 import { createJuri, updateJuri } from '@/services/jurimetriaService';
 import {
     getJurimetriaFields, getJuriFieldValue,
-    JURIMETRIA_REALIZACOES, JURIMETRIA_REALIZACAO_PADRAO, realizacaoMeta,
+    JURIMETRIA_REALIZACAO_PADRAO, realizacaoMeta, realizacoesDoOrgao,
+    comportamentoDaRealizacao, JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA,
 } from '@/constants/jurimetria';
 import { formatDateBR, duracaoEmMinutos, formatDuracao } from '@/lib/jurimetriaEngine';
 import JuriDateHistory from './JuriDateHistory';
@@ -82,9 +83,20 @@ export default function JuriFormDialog({
         : JURIMETRIA_REALIZACAO_PADRAO;
 
     const realizacao = form.realizacao || JURIMETRIA_REALIZACAO_PADRAO;
-    const meta = realizacaoMeta(realizacao);
+    const meta = realizacaoMeta(realizacao, settings);
+    // As regras seguem o COMPORTAMENTO da opção; o órgão pode ter várias
+    // opções com o mesmo comportamento (ex.: "Cancelado — óbito do réu").
+    const comportamento = meta.comportamento;
+    const comportamentoAnterior = comportamentoDaRealizacao(realizacaoAnterior);
     const mudouRealizacao = realizacao !== realizacaoAnterior;
-    const exigeJustificativa = ['redesignado', 'cancelado'].includes(realizacao);
+    const exigeJustificativa = JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA.includes(comportamento);
+
+    // Opções ativas do órgão; a opção já gravada entra mesmo se foi
+    // desativada depois, para a ficha abrir sem trocar a realização sozinha.
+    const realizacaoOptions = useMemo(
+        () => realizacoesDoOrgao(settings).filter((r) => r.ativa || r.value === realizacaoAnterior),
+        [settings, realizacaoAnterior]
+    );
 
     // Duração mostrada enquanto se digita: erro de horário aparece aqui, antes
     // de virar uma média errada no relatório.
@@ -100,19 +112,20 @@ export default function JuriFormDialog({
      * histórico ao salvar. Ao cancelar, a data deixa de existir.
      */
     const handleRealizacaoChange = (proxima) => {
+        const c = comportamentoDaRealizacao(proxima);
         setForm((prev) => {
             const next = { ...prev, realizacao: proxima };
-            if (proxima === 'cancelado') {
-                next.data_juri = '';
-            } else if (proxima === 'redesignado' && proxima !== realizacaoAnterior) {
-                next.data_juri = '';
-            } else if (proxima === 'realizado' && realizacaoAnterior === 'cancelado') {
-                next.data_juri = '';
-            } else if (proxima === realizacaoAnterior) {
+            if (proxima === realizacaoAnterior) {
                 // Voltou ao estado original: restaura a data gravada.
                 next.data_juri = dataAnterior;
+            } else if (c === 'cancelado') {
+                next.data_juri = '';
+            } else if (c === 'redesignado' && c !== comportamentoAnterior) {
+                next.data_juri = '';
+            } else if (comportamentoAnterior === 'cancelado') {
+                next.data_juri = '';
             }
-            if (!['redesignado', 'cancelado'].includes(proxima)) {
+            if (!JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA.includes(c)) {
                 next.realizacao_justificativa = '';
             }
             return next;
@@ -172,19 +185,21 @@ export default function JuriFormDialog({
             toast.error('Informe o número do processo.');
             return;
         }
-        if (realizacao !== 'cancelado' && !form.data_juri) {
-            toast.error(realizacao === 'redesignado'
+        if (comportamento !== 'cancelado' && !form.data_juri) {
+            toast.error(comportamento === 'redesignado'
                 ? 'Informe a nova data do júri.'
-                : 'Informe a data do júri.');
+                : comportamento === 'pendente'
+                    ? 'Informe a data prevista do júri.'
+                    : 'Informe a data do júri.');
             return;
         }
         if (exigeJustificativa && mudouRealizacao && !form.realizacao_justificativa.trim()) {
-            toast.error(realizacao === 'cancelado'
+            toast.error(comportamento === 'cancelado'
                 ? 'Informe a justificativa do cancelamento.'
                 : 'Informe a justificativa da redesignação.');
             return;
         }
-        if (realizacao === 'redesignado' && mudouRealizacao
+        if (comportamento === 'redesignado' && comportamento !== comportamentoAnterior
             && dataAnterior && form.data_juri === dataAnterior) {
             toast.error('A nova data da redesignação deve ser diferente da anterior.');
             return;
@@ -333,11 +348,12 @@ export default function JuriFormDialog({
                                     <Select value={realizacao} onValueChange={handleRealizacaoChange}>
                                         <SelectTrigger><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            {JURIMETRIA_REALIZACOES.map((r) => (
+                                            {realizacaoOptions.map((r) => (
                                                 <SelectItem key={r.value} value={r.value}>
                                                     <span className="flex items-center gap-2">
                                                         <span className={`w-2 h-2 rounded-full ${r.dot}`} />
                                                         {r.label}
+                                                        {!r.ativa && <span className="text-[11px] text-slate-400">(desativada)</span>}
                                                     </span>
                                                 </SelectItem>
                                             ))}
@@ -348,7 +364,7 @@ export default function JuriFormDialog({
                             </div>
 
                             {/* Bloco da data — muda conforme o desfecho da sessão. */}
-                            {realizacao === 'cancelado' ? (
+                            {comportamento === 'cancelado' ? (
                                 <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 p-3 space-y-3">
                                     <p className="text-sm font-medium text-rose-800 dark:text-rose-200 flex items-center gap-2">
                                         <Ban className="w-4 h-4" />
@@ -361,7 +377,7 @@ export default function JuriFormDialog({
                                         </p>
                                     )}
                                 </div>
-                            ) : realizacao === 'redesignado' ? (
+                            ) : comportamento === 'redesignado' ? (
                                 <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 p-3 space-y-3">
                                     <p className="text-sm font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2">
                                         <CalendarClock className="w-4 h-4" />
@@ -395,7 +411,11 @@ export default function JuriFormDialog({
                                 </div>
                             ) : (
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="juri-data">{labelOf('data_juri', 'Data do júri')} *</Label>
+                                    <Label htmlFor="juri-data">
+                                        {comportamento === 'pendente'
+                                            ? 'Data prevista do júri'
+                                            : labelOf('data_juri', 'Data do júri')} *
+                                    </Label>
                                     <Input
                                         id="juri-data"
                                         type="date"
@@ -403,10 +423,15 @@ export default function JuriFormDialog({
                                         onChange={(e) => set({ data_juri: e.target.value })}
                                         required
                                     />
-                                    {realizacaoAnterior === 'cancelado' && (
+                                    {comportamentoAnterior === 'cancelado' && mudouRealizacao && (
                                         <p className="text-xs text-amber-600 dark:text-amber-400">
-                                            Este júri estava cancelado: informe a data em que ele passa a ser
-                                            considerado realizado.
+                                            Este júri estava cancelado: informe a
+                                            {comportamento === 'pendente' ? ' data prevista da sessão.' : ' data em que a sessão ocorreu.'}
+                                        </p>
+                                    )}
+                                    {comportamento === 'pendente' && (
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                            Quando a sessão acontecer, troque a realização para a opção de sessão realizada.
                                         </p>
                                     )}
                                 </div>
@@ -416,7 +441,7 @@ export default function JuriFormDialog({
                             {exigeJustificativa && (
                                 <div className="space-y-1.5">
                                     <Label htmlFor="juri-justificativa">
-                                        {realizacao === 'cancelado'
+                                        {comportamento === 'cancelado'
                                             ? 'Justificativa do cancelamento'
                                             : 'Justificativa da redesignação'}
                                         {mudouRealizacao ? ' *' : ''}
@@ -426,7 +451,7 @@ export default function JuriFormDialog({
                                         value={form.realizacao_justificativa}
                                         onChange={(e) => set({ realizacao_justificativa: e.target.value })}
                                         rows={2}
-                                        placeholder={realizacao === 'cancelado'
+                                        placeholder={comportamento === 'cancelado'
                                             ? 'Ex.: óbito do réu; extinção da punibilidade'
                                             : 'Ex.: réu não intimado; ausência de testemunha essencial'}
                                         required={mudouRealizacao}
@@ -639,7 +664,7 @@ export default function JuriFormDialog({
                                         <History className="w-3.5 h-3.5" />
                                         Histórico de datas ({juri.date_history.length})
                                     </p>
-                                    <JuriDateHistory entries={juri.date_history} compact emptyHint={false} />
+                                    <JuriDateHistory settings={settings} entries={juri.date_history} compact emptyHint={false} />
                                 </div>
                             )}
 

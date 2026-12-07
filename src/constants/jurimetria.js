@@ -380,28 +380,44 @@ export const JURIMETRIA_APROVEITAMENTO_FAIXAS = [
 // Realização da sessão
 // ----------------------------------------------------------------------------
 // Responde "a sessão aconteceu?", que é diferente de "qual foi o resultado?".
-// Um júri redesignado ou cancelado não tem julgamento de mérito, então fica
-// fora das análises por padrão — é o equivalente, no plano da sessão, do que a
-// dissolução é no plano do resultado.
+// Um júri pendente, redesignado ou cancelado não tem julgamento de mérito,
+// então fica fora das análises por padrão — é o equivalente, no plano da
+// sessão, do que a dissolução é no plano do resultado.
 //
 // Registros antigos não têm o campo. Ausente é lido como "realizado", que era
 // o comportamento até aqui — nenhum dado já gravado muda de significado.
+//
+// A LISTA é do órgão (`jurimetriaSettings.realizacoes`, editável no Painel
+// Administrativo). O COMPORTAMENTO de cada opção é um dos quatro abaixo e
+// decide a regra de data, a justificativa e a contagem nas análises. Opção
+// nativa grava o próprio comportamento; opção criada pelo órgão grava
+// `comportamento:chave` — o comportamento nunca muda depois de gravado.
+// Espelha functions-v2/src/shared/jurimetria.ts.
 
 export const JURIMETRIA_REALIZACAO_PADRAO = 'realizado';
 
-export const JURIMETRIA_REALIZACOES = [
+/** Os quatro comportamentos, com a aparência de cada um. */
+export const JURIMETRIA_COMPORTAMENTOS = [
     {
         value: 'realizado',
         label: 'Realizado',
-        description: 'A sessão ocorreu e produziu um resultado.',
+        regra: 'A data é a data em que a sessão ocorreu. Entra nas análises.',
         badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
         dot: 'bg-emerald-500',
         chart: '#10b981',
     },
     {
+        value: 'pendente',
+        label: 'Pendente',
+        regra: 'A data é a data prevista. Sem justificativa. Fica fora das análises por padrão.',
+        badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+        dot: 'bg-sky-500',
+        chart: '#0ea5e9',
+    },
+    {
         value: 'redesignado',
         label: 'Redesignado',
-        description: 'A sessão não ocorreu na data prevista e foi remarcada para uma nova data.',
+        regra: 'Exige nova data e justificativa; a data anterior vai para o histórico.',
         badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
         dot: 'bg-amber-500',
         chart: '#f59e0b',
@@ -409,22 +425,117 @@ export const JURIMETRIA_REALIZACOES = [
     {
         value: 'cancelado',
         label: 'Cancelado',
-        description: 'A sessão foi cancelada e não tem nova data marcada.',
+        regra: 'Exige justificativa; a data fica vazia e a anterior vai para o histórico.',
         badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
         dot: 'bg-rose-500',
         chart: '#f43f5e',
     },
 ];
 
-export const JURIMETRIA_REALIZACAO_VALUES = JURIMETRIA_REALIZACOES.map((r) => r.value);
+const COMPORTAMENTO_VALUES = JURIMETRIA_COMPORTAMENTOS.map((c) => c.value);
+const VALOR_PERSONALIZADO = /^(realizado|pendente|redesignado|cancelado):([a-z0-9_]{1,40})$/;
 
-/** Metadados de uma realização (aceita o valor ausente dos registros antigos). */
-export function realizacaoMeta(value) {
-    const alvo = value || JURIMETRIA_REALIZACAO_PADRAO;
-    return JURIMETRIA_REALIZACOES.find((r) => r.value === alvo) || JURIMETRIA_REALIZACOES[0];
+/** Opções nativas (lista padrão de um órgão que nunca mexeu nela). */
+export const JURIMETRIA_REALIZACOES_PADRAO = [
+    { value: 'realizado', label: 'Realizado', comportamento: 'realizado', descricao: 'A sessão ocorreu e produziu um resultado.', ativa: true },
+    { value: 'pendente', label: 'Pendente', comportamento: 'pendente', descricao: 'A sessão ainda não ocorreu: a data informada é a data prevista.', ativa: true },
+    { value: 'redesignado', label: 'Redesignado', comportamento: 'redesignado', descricao: 'A sessão não ocorreu na data prevista e foi remarcada para uma nova data.', ativa: true },
+    { value: 'cancelado', label: 'Cancelado', comportamento: 'cancelado', descricao: 'A sessão foi cancelada e não tem nova data marcada.', ativa: true },
+];
+
+/** Comportamento de um valor gravado (ausente ou desconhecido = realizado). */
+export function comportamentoDaRealizacao(value) {
+    const v = String(value ?? '').trim();
+    if (COMPORTAMENTO_VALUES.includes(v)) return v;
+    const m = VALOR_PERSONALIZADO.exec(v);
+    return m ? m[1] : JURIMETRIA_REALIZACAO_PADRAO;
 }
 
-/** Realizações que exigem justificativa e movem a data para o histórico. */
+/** Valor de uma nova opção do órgão a partir do rótulo e do comportamento. */
+export function valorDeNovaRealizacao(label, comportamento) {
+    const chave = String(label || '')
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40);
+    if (!chave || !COMPORTAMENTO_VALUES.includes(comportamento)) return '';
+    return `${comportamento}:${chave}`;
+}
+
+/** Lista de opções do órgão (mesma regra de `sanitizeRealizacoes` do servidor). */
+export function resolveRealizacoes(value) {
+    const raw = Array.isArray(value) ? value : [];
+    const out = [];
+    const vistos = new Set();
+    for (const item of raw.slice(0, 40)) {
+        if (!item || typeof item !== 'object') continue;
+        const v = String(item.value ?? '').trim();
+        const nativa = JURIMETRIA_REALIZACOES_PADRAO.find((o) => o.value === v);
+        if (!nativa && !VALOR_PERSONALIZADO.test(v)) continue;
+        if (vistos.has(v)) continue;
+        vistos.add(v);
+        out.push({
+            value: v,
+            label: String(item.label ?? '').trim().slice(0, 60) || nativa?.label || v.split(':')[1],
+            comportamento: comportamentoDaRealizacao(v),
+            descricao: String(item.descricao ?? '').trim().slice(0, 300),
+            ativa: item.ativa !== false,
+        });
+    }
+    for (const nativa of JURIMETRIA_REALIZACOES_PADRAO) {
+        if (!vistos.has(nativa.value)) out.push({ ...nativa });
+    }
+    if (!out.some((o) => o.ativa)) {
+        out.find((o) => o.value === JURIMETRIA_REALIZACAO_PADRAO).ativa = true;
+    }
+    return out;
+}
+
+/** Junta a opção com a aparência do comportamento dela. */
+function comAparencia(opcao) {
+    const visual = JURIMETRIA_COMPORTAMENTOS.find((c) => c.value === opcao.comportamento)
+        || JURIMETRIA_COMPORTAMENTOS[0];
+    return {
+        ...opcao,
+        description: opcao.descricao || visual.regra,
+        badge: visual.badge,
+        dot: visual.dot,
+        chart: visual.chart,
+    };
+}
+
+/** Opções do órgão, já com a aparência (para seleção, filtros e gráficos). */
+export function realizacoesDoOrgao(settings) {
+    return (settings?.realizacoes || JURIMETRIA_REALIZACOES_PADRAO).map(comAparencia);
+}
+
+/** Lista padrão com a aparência (para quem não tem a configuração em mãos). */
+export const JURIMETRIA_REALIZACOES = JURIMETRIA_REALIZACOES_PADRAO.map(comAparencia);
+
+export const JURIMETRIA_REALIZACAO_VALUES = JURIMETRIA_REALIZACOES.map((r) => r.value);
+
+/**
+ * Metadados de uma realização (aceita o valor ausente dos registros antigos).
+ * Sem a configuração do órgão, usa as opções nativas; um valor que o órgão
+ * não tem mais na lista cai no comportamento dele, nunca some.
+ */
+export function realizacaoMeta(value, settings) {
+    const alvo = String(value || '').trim() || JURIMETRIA_REALIZACAO_PADRAO;
+    const lista = settings?.realizacoes || JURIMETRIA_REALIZACOES_PADRAO;
+    const achada = lista.find((r) => r.value === alvo);
+    if (achada) return comAparencia(achada);
+    const comportamento = comportamentoDaRealizacao(alvo);
+    const nativa = JURIMETRIA_REALIZACOES_PADRAO.find((r) => r.value === comportamento);
+    return comAparencia({
+        ...nativa,
+        value: alvo,
+        label: alvo.includes(':') ? alvo.split(':')[1] : nativa.label,
+    });
+}
+
+/** Comportamentos que exigem justificativa e movem a data para o histórico. */
 export const JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = ['redesignado', 'cancelado'];
 
 // ----------------------------------------------------------------------------
@@ -511,7 +622,7 @@ export const JURIMETRIA_PIVOT_DIMENSIONS = [
     { key: 'promotor', label: 'Promotor(a)' },
     { key: 'tipo', label: 'Matéria / Tipo' },
     { key: 'resultado', label: 'Espécie de resultado' },
-    { key: 'realizacao', label: 'Realização (realizado/redesignado/cancelado)' },
+    { key: 'realizacao', label: 'Realização (realizado/pendente/redesignado/cancelado)' },
     { key: 'mes', label: 'Mês' },
     { key: 'ano', label: 'Ano' },
     { key: 'vara', label: 'Vara / Órgão julgador' },
@@ -549,8 +660,8 @@ export const JURIMETRIA_PIVOT_SHOW_AS = [
 // mostra tudo o que está gravado.
 
 export const JURIMETRIA_DEFAULT_ANALYSIS = {
-    // Em regra, a análise olha só as sessões que aconteceram: redesignadas e
-    // canceladas não produziram julgamento. Desligar inclui todas.
+    // Em regra, a análise olha só as sessões que aconteceram: pendentes,
+    // redesignadas e canceladas não produziram julgamento. Desligar inclui todas.
     somenteRealizados: true,
     // Remove dos agrupamentos os grupos "(não informado)" — útil quando a base
     // ainda tem lacunas e elas poluem rankings e gráficos.
@@ -616,6 +727,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS = {
     requireResponsible: false,
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
     expediente: JURIMETRIA_EXPEDIENTE_PADRAO,
+    realizacoes: JURIMETRIA_REALIZACOES_PADRAO,
 };
 
 
@@ -744,6 +856,7 @@ export function resolveJurimetriaSettings(organization) {
             ...((cfg.resultadoCores && typeof cfg.resultadoCores === 'object') ? cfg.resultadoCores : {}),
         },
         expediente: resolveExpediente(cfg.expediente),
+        realizacoes: resolveRealizacoes(cfg.realizacoes),
     };
 }
 

@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Search, Filter, FilterX, ChevronDown, X, SlidersHorizontal, Info } from 'lucide-react';
 import { tipoLabel, formatDuracao } from '@/lib/jurimetriaEngine';
 import {
-    JURIMETRIA_REALIZACOES, JURIMETRIA_DEFAULT_ANALYSIS,
+    realizacaoMeta, realizacoesDoOrgao, JURIMETRIA_DEFAULT_ANALYSIS,
     JURIMETRIA_EXPEDIENTE_SITUACOES, expedienteMeta,
 } from '@/constants/jurimetria';
 
@@ -93,7 +93,7 @@ export function describeFilters(filters, settings) {
     if (filters.resultados?.length) partes.push(`espécie(s): ${filters.resultados.join(', ')}`);
     if (filters.realizacoes?.length) {
         const rotulos = filters.realizacoes.map(
-            (v) => JURIMETRIA_REALIZACOES.find((r) => r.value === v)?.label || v
+            (v) => realizacaoMeta(v, settings).label
         );
         partes.push(`realização: ${rotulos.join(', ')}`);
     }
@@ -299,8 +299,11 @@ export default function JurimetriaFilters({
     );
 
     const realizacaoOptions = useMemo(
-        () => JURIMETRIA_REALIZACOES.map((r) => ({ value: r.value, label: r.label })),
-        []
+        () => realizacoesDoOrgao(settings).map((r) => ({
+            value: r.value,
+            label: r.ativa ? r.label : `${r.label} (desativada)`,
+        })),
+        [settings]
     );
 
     const expedienteOptions = useMemo(
@@ -514,8 +517,8 @@ export default function JurimetriaFilters({
                                         Somente sessões realizadas
                                     </span>
                                     <span className="block text-xs text-slate-500 dark:text-slate-400">
-                                        Deixa de fora as redesignadas e as canceladas, que não
-                                        produziram julgamento.
+                                        Deixa de fora as pendentes, as redesignadas e as canceladas,
+                                        que não produziram julgamento.
                                     </span>
                                 </span>
                                 <Switch

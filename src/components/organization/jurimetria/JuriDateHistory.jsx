@@ -12,7 +12,7 @@ import { realizacaoMeta } from '@/constants/jurimetria';
  * data da pauta?". Aparece tanto na ficha do júri quanto no modal de edição —
  * quem está prestes a redesignar precisa ver quantas vezes aquilo já aconteceu.
  */
-export default function JuriDateHistory({ entries = [], compact = false, emptyHint = true }) {
+export default function JuriDateHistory({ entries = [], compact = false, emptyHint = true, settings }) {
     // Mais recente primeiro: é a informação que se procura ao abrir. Fatos
     // anteriores trazidos pela mesma importação têm o mesmo registro de hora;
     // entre eles, vale a data do júri (mais recente primeiro).
@@ -36,8 +36,8 @@ export default function JuriDateHistory({ entries = [], compact = false, emptyHi
     return (
         <ol className={compact ? 'space-y-2' : 'space-y-3'}>
             {ordered.map((entry, index) => {
-                const meta = realizacaoMeta(entry.realizacao);
-                const cancelamento = entry.realizacao === 'cancelado' || !entry.to;
+                const meta = realizacaoMeta(entry.realizacao, settings);
+                const cancelamento = meta.comportamento === 'cancelado' || !entry.to;
                 return (
                     <li
                         key={`${entry.changed_at || index}-${index}`}

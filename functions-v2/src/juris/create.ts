@@ -64,6 +64,7 @@ export const createJuri = onCall<CreateJuriRequest>(
             userId,
             userName: userNameForLog,
             isCreate: true,
+            opcoes: settings.realizacoes,
         });
         if (transicao.error) {
             throw new HttpsError('invalid-argument', transicao.error);

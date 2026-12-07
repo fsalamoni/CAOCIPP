@@ -181,12 +181,17 @@ export default function JurimetriaReports({
                     </div>
 
                     {/* Desfecho das sessões — anterior ao resultado do julgamento. */}
-                    {(totais.redesignados > 0 || totais.cancelados > 0) && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    {(totais.pendentes > 0 || totais.redesignados > 0 || totais.cancelados > 0) && (
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Sessões realizadas</p>
                                 <p className="text-xl font-bold">{formatNumber(totais.realizados)}</p>
                                 <p className="text-xs text-slate-400">{formatPercent(totais.pctRealizados)} do recorte</p>
+                            </div>
+                            <div className="rounded-lg border border-sky-200 dark:border-sky-900 bg-sky-50/50 dark:bg-sky-950/30 p-3">
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Pendentes</p>
+                                <p className="text-xl font-bold">{formatNumber(totais.pendentes)}</p>
+                                <p className="text-xs text-slate-400">{formatPercent(totais.pctPendentes)} do recorte</p>
                             </div>
                             <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/50 dark:bg-amber-950/30 p-3">
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Redesignadas</p>

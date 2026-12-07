@@ -255,8 +255,8 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         const dataJuri = (0, jurimetria_1.parseJuriDate)(dataOriginal);
         // Um júri cancelado não tem data — exigi-la rejeitaria linhas
         // legítimas. Nos demais casos a data continua obrigatória.
-        const realizacaoBruta = (0, jurimetria_1.normalizeRealizacao)(pick('realizacao'));
-        if (!dataJuri && realizacaoBruta !== 'cancelado') {
+        const realizacaoBruta = (0, jurimetria_1.normalizeRealizacao)(pick('realizacao'), settings.realizacoes);
+        if (!dataJuri && (0, jurimetria_1.comportamentoDaRealizacao)(realizacaoBruta) !== 'cancelado') {
             parsed.push({
                 row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
                 numero_processo_norm: numeroNorm, core: {}, values: {},
@@ -414,7 +414,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         }
         item.existingId = existing.id;
         item.currentDate = String((_e = existing.data.data_juri) !== null && _e !== void 0 ? _e : '').trim();
-        item.currentRealizacao = (0, jurimetria_1.normalizeRealizacao)(existing.data.realizacao);
+        item.currentRealizacao = (0, jurimetria_1.normalizeRealizacao)(existing.data.realizacao, settings.realizacoes);
         item.currentHistory = Array.isArray(existing.data.date_history)
             ? existing.data.date_history
             : [];

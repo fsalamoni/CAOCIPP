@@ -54,7 +54,7 @@ export function buildJuriColumns(settings) {
             if (field.key === 'data_juri') return formatDateBR(raw);
             if (field.key === 'tipo') return raw ? tipoLabel(raw, settings) : '';
             // Júri anterior à coluna de realização: vale como realizado.
-            if (field.key === 'realizacao') return realizacaoMeta(getRealizacao(juri)).label;
+            if (field.key === 'realizacao') return realizacaoMeta(getRealizacao(juri), settings).label;
             if (field.type === 'date') return raw ? formatDateBR(raw) : '';
             if (raw === true) return 'Sim';
             if (raw === false) return 'Não';
@@ -423,7 +423,7 @@ export default function JuriTable({
                                                 );
                                             }
                                             if (column.key === 'realizacao') {
-                                                const meta = realizacaoMeta(getRealizacao(juri));
+                                                const meta = realizacaoMeta(getRealizacao(juri), settings);
                                                 return (
                                                     <TableCell key={column.key}>
                                                         <Badge className={`${meta.badge} border-0 text-[11px] font-medium whitespace-nowrap`}>

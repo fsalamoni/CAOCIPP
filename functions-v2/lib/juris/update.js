@@ -82,6 +82,7 @@ exports.updateJuri = (0, https_1.onCall)({ region: 'southamerica-east1' }, async
                 : juriData.realizacao_justificativa,
             userId,
             userName,
+            opcoes: settings.realizacoes,
         });
         if (transicao.error) {
             throw new https_1.HttpsError('invalid-argument', transicao.error);
