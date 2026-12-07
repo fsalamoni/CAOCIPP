@@ -5,6 +5,9 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — IA local sem estourar a memória
+- A busca por sentido parava com "serviço ia_local: HTTP 503": 32 trechos numa passada usavam 1,9 GiB e 4 pedidos juntos derrubavam a instância de 2 GiB. O `servidor.py` agora roda um modelo por vez, em lotes de 8, sem a reserva de memória do onnxruntime. Mesma carga: pico de 1,3 GiB, vetores iguais aos de antes. Docs: `SERVICOS_DOCUMENTOS.md`.
+
 ### 07/12/2026 — Endereços dos serviços gravados de novo
 - `scripts/registrar-servicos-documento.mjs` falhava ("reading 'cert'") com o firebase-admin 14, que não tem mais `admin.credential`; passa a usar `firebase-admin/app` e `firebase-admin/firestore`. Conferido no emulador do Firestore.
 
