@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: escolher linha a linha o que a importação grava
+- Na prévia da importação, caixa de seleção em cada linha (Novos, Atualizações, Conflitos, Data mais recente, Fatos anteriores), marcar/desmarcar por aba e geral, contagem `marcadas/total` por aba. Só o marcado é gravado.
+- Busca no eproc: nada vem marcado (Pendente não entra sozinho). Planilha: tudo marcado, como antes.
+- Servidor: `selecao` no `commit` de `importJurisFromExcel` (`criarSelecao`); prévia mostra até 1.000 linhas por situação e o horário de início. Testes: `functions-v2/test/importSelecao.test.js`, `src/lib/jurimetriaSelecao.test.js`, `scripts/e2e-eproc-juris.mjs`, `scripts/e2e-eproc-juris-tela.mjs`. Docs: `JURIMETRIA.md` (seção 8).
+
 ### 07/12/2026 — Jurimetria: buscar novos júris no eproc
 - Na aba Importação, **Buscar novos júris no eproc**: com as datas de início e fim, o servidor consulta a pauta pública do TJRS nas competências 902 (Júri) e 908 (Júri - Feminicídio), fica com as audiências cujo evento tem "sessão" e traz número do processo, data, horário de início e cidade da comarca, como Pendente. Tudo passa pela prévia da importação; só a confirmação grava, sem duplicar e com a data mais recente prevalecendo.
 - Se o eproc não responder ao servidor, o mesmo cartão aceita a página da pauta salva pelo navegador (.html).

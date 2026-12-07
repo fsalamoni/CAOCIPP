@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.importJurisFromExcel = void 0;
+exports.criarSelecao = criarSelecao;
 const cotas_1 = require("../shared/cotas");
 const vinculo_1 = require("../shared/vinculo");
 const admin = require("../shared/admin");
@@ -9,6 +10,33 @@ const XLSX = require("xlsx");
 const history_1 = require("../shared/history");
 const jurimetria_1 = require("../shared/jurimetria");
 const maisRecente_1 = require("../shared/maisRecente");
+/** Situações em que a pessoa escolhe linha a linha o que entra. */
+const SELECIONAVEIS = new Set(['novo', 'atualizacao', 'conflito', 'mais_recente', 'historico']);
+/** Monta o teste "esta linha foi escolhida?" a partir da seleção enviada. */
+function criarSelecao(selecao) {
+    if (!selecao || typeof selecao !== 'object')
+        return () => true;
+    const regras = new Map();
+    for (const [status, regra] of Object.entries(selecao)) {
+        if (!SELECIONAVEIS.has(status) || !regra || typeof regra !== 'object')
+            continue;
+        const r = regra;
+        const linhas = new Set((Array.isArray(r.linhas) ? r.linhas : [])
+            .slice(0, MAX_ROWS + 10)
+            .map((n) => Number(n))
+            .filter((n) => Number.isInteger(n) && n > 0));
+        regras.set(status, { todas: r.todas === true, linhas });
+    }
+    return (row, status) => {
+        // "Sem mudança" não grava dado próprio; só leva os fatos anteriores escolhidos.
+        if (status === 'sem_mudanca')
+            return true;
+        const regra = regras.get(status);
+        if (!regra)
+            return false;
+        return regra.todas ? !regra.linhas.has(row) : regra.linhas.has(row);
+    };
+}
 const STATUS = ['novo', 'sem_mudanca', 'atualizacao', 'conflito', 'mais_recente', 'historico', 'invalido'];
 /** Rótulos dos campos, para os registros de atividade ficarem legíveis. */
 const FIELD_LABELS = {
@@ -24,7 +52,8 @@ const FIELD_LABELS = {
     observacoes: 'Observações',
 };
 const MAX_ROWS = 20000;
-const SAMPLE_LIMIT = 300;
+// A prévia lista as linhas para a pessoa escolher uma a uma: até 1.000 por situação.
+const SAMPLE_LIMIT = 1000;
 const LOOKUP_CHUNK = 30;
 const WRITE_BATCH = 400;
 // ----------------------------------------------------------------------------
@@ -152,7 +181,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
     if (!request.auth) {
         throw new https_1.HttpsError('unauthenticated', 'Usuário deve estar autenticado');
     }
-    const { organizationId, fileData, fileName, mode = 'preview', policy, } = request.data || {};
+    const { organizationId, fileData, fileName, mode = 'preview', policy, selecao, } = request.data || {};
     if (!organizationId || !fileData) {
         throw new https_1.HttpsError('invalid-argument', 'organizationId e fileData são obrigatórios');
     }
@@ -459,6 +488,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         tipo: p.core.tipo || '',
         resultado: p.core.resultado || '',
         promotor: p.core.promotor || '',
+        horario_inicio: p.core.horario_inicio || '',
         realizacao: p.core.realizacao || '',
         diffs: (p.diffs || []).slice(0, 12),
         fills: (p.fills || []).slice(0, 12),
@@ -502,13 +532,21 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
     // Fatos anteriores de um júri: as linhas mais antigas do mesmo processo
     // no arquivo, a própria linha quando ela é mais antiga que o banco, e o
     // estado que estava gravado quando uma data mais recente o substitui.
+    // Só o que a pessoa marcou na prévia é gravado (ver criarSelecao).
+    const escolhida = criarSelecao(selecao);
+    // A própria linha pode ficar de fora e, mesmo assim, levar ao júri já
+    // gravado os fatos anteriores (linhas mais antigas) que foram marcados.
+    const propria = (item) => escolhida(item.row, item.status);
     const fatosDe = (item) => {
         const linha = (p) => ({
             data: p.core.data_juri || '',
             realizacao: (0, jurimetria_1.normalizeRealizacao)(p.core.realizacao),
             origem: `"${sourceLabel}", linha ${p.row}`,
         });
-        const fatos = (item.anteriores || []).map(linha);
+        // Linhas mais antigas do mesmo processo no arquivo só entram se escolhidas.
+        const fatos = (item.anteriores || []).filter((a) => escolhida(a.row, a.status)).map(linha);
+        if (!propria(item))
+            return fatos;
         if (item.status === 'historico' && item.existingId)
             fatos.push(linha(item));
         if (item.status === 'mais_recente' && item.existingId) {
@@ -520,17 +558,18 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         }
         return fatos;
     };
-    const dataAtualDe = (item) => item.status === 'historico' || item.status === 'sem_mudanca'
+    const dataAtualDe = (item) => !propria(item) || item.status === 'historico' || item.status === 'sem_mudanca'
         || (item.status === 'conflito' && effectivePolicy !== 'update')
         ? (item.currentDate || '')
         : (item.core.data_juri || '');
-    const toCreate = parsed.filter((p) => p.status === 'novo');
+    const toCreate = parsed.filter((p) => p.status === 'novo' && escolhida(p.row, p.status));
     // Enriquecimento (preencher campos VAZIOS) é sempre aplicado: não
     // sobrescreve nada e a alternativa seria descartar informação que a
     // planilha tem e o banco não. Data MAIS RECENTE prevalece sob qualquer
     // política. Já SOBRESCREVER valor da MESMA data continua dependendo da
     // política do órgão. Dado mais antigo vira fato anterior.
-    const toUpdate = parsed.filter((p) => !!p.existingId && p.status !== 'invalido');
+    const toUpdate = parsed.filter((p) => !!p.existingId && p.status !== 'invalido'
+        && (propria(p) || (p.anteriores || []).some((a) => escolhida(a.row, a.status))));
     let created = 0;
     let updated = 0;
     let enriched = 0;
@@ -569,9 +608,11 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         // mandar atualizar; nos demais casos, só as lacunas.
         const aplicaTudo = item.status === 'mais_recente'
             || (item.status === 'conflito' && effectivePolicy === 'update');
-        const aplicados = aplicaTudo
-            ? [...(item.diffs || []), ...(item.fills || [])]
-            : (item.fills || []);
+        const aplicados = !propria(item)
+            ? []
+            : aplicaTudo
+                ? [...(item.diffs || []), ...(item.fills || [])]
+                : (item.fills || []);
         const fatos = (0, jurimetria_1.historicoDosFatos)(fatosDe(item), dataAtualDe(item), item.currentHistory || [], metaFato);
         if (aplicados.length === 0 && fatos.length === 0)
             continue;
@@ -655,6 +696,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             older: counts.historico,
             prior_facts: fatosRegistrados,
             total: rawRows.length,
+            selection: !!selecao,
         },
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
     });

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
@@ -25,6 +26,10 @@ import {
     prepareImportPayload, JURIMETRIA_ACCEPTED_EXTENSIONS, supportsDocx, rowsToBase64Json,
 } from '@/lib/jurimetriaFile';
 import JurimetriaEprocBusca from './JurimetriaEprocBusca';
+import {
+    SITUACOES_SELECIONAVEIS, selecaoInicial, estaMarcada, quantasMarcadas, alternarLinha, marcarTodas,
+    selecaoParaEnvio,
+} from '@/lib/jurimetriaSelecao';
 import { JURIMETRIA_IMPORT_POLICIES, realizacaoMeta } from '@/constants/jurimetria';
 import { formatDateBR, formatNumber } from '@/lib/jurimetriaEngine';
 
@@ -32,7 +37,7 @@ const STATUS_META = {
     novo: {
         label: 'Novos', icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400',
         card: 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30',
-        hint: 'Serão adicionados à base do órgão.',
+        hint: 'Entram na base do órgão se marcados.',
     },
     sem_mudanca: {
         label: 'Sem mudança', icon: RefreshCw, tone: 'text-slate-500 dark:text-slate-400',
@@ -95,12 +100,15 @@ export default function JurimetriaImport({ organization, settings, onImported })
     const [analyzing, setAnalyzing] = useState(false);
     const [committing, setCommitting] = useState(false);
     const [result, setResult] = useState(null);
+    // O que a pessoa marcou para entrar (ver lib/jurimetriaSelecao).
+    const [selecao, setSelecao] = useState(null);
 
     const reset = () => {
         setFile(null);
         setPayload(null);
         setReport(null);
         setResult(null);
+        setSelecao(null);
         if (inputRef.current) inputRef.current.value = '';
     };
 
@@ -114,7 +122,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
     // planilha: prévia, conferência e só então a gravação.
     const handleEproc = async ({ linhas, fileName }) => {
         if (inputRef.current) inputRef.current.value = '';
-        await analisar({ name: fileName }, async () => ({
+        await analisar({ name: fileName, eproc: true }, async () => ({
             fileData: rowsToBase64Json(linhas),
             fileName,
         }));
@@ -137,6 +145,10 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 policy,
             });
             setReport(response);
+            // Da busca no eproc nada vem marcado: "Pendente" tanto é júri que
+            // ainda vai ocorrer quanto dado à espera de atualização, então quem
+            // decide o que entra é a pessoa. Planilha: tudo marcado, como antes.
+            setSelecao(selecaoInicial({ marcarTudo: !origem.eproc }));
 
             if ((response?.total || 0) === 0) {
                 toast.warning('O arquivo não tem nenhuma linha de dados.');
@@ -181,6 +193,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 fileData: payload.fileData,
                 fileName: payload.fileName,
                 policy,
+                selecao: selecaoParaEnvio(selecao),
             });
             setResult(response);
             toast.success(
@@ -202,11 +215,15 @@ export default function JurimetriaImport({ organization, settings, onImported })
     // qualquer política; a data mais recente sempre prevalece e o fato mais
     // antigo sempre vai ao histórico. Só o valor divergente da MESMA data
     // depende da política.
-    const seraoGravados = (counts.novo || 0)
-        + (counts.atualizacao || 0)
-        + (counts.mais_recente || 0)
-        + (counts.historico || 0)
-        + (policy === 'update' ? (counts.conflito || 0) : 0);
+    // Só entra o que está marcado. Conflito marcado com "preservar" só
+    // completa campos vazios; com "atualizar", substitui os divergentes.
+    const marcadas = Object.fromEntries(
+        SITUACOES_SELECIONAVEIS.map((s) => [s, quantasMarcadas(selecao, s, counts[s] || 0)])
+    );
+    const seraoGravados = SITUACOES_SELECIONAVEIS.reduce((soma, s) => soma + marcadas[s], 0);
+    const selecionaveis = SITUACOES_SELECIONAVEIS.reduce((soma, s) => soma + (counts[s] || 0), 0);
+    const toggleLinha = (status, row) => setSelecao((atual) => alternarLinha(atual, status, row));
+    const toggleTodas = (status, valor) => setSelecao((atual) => marcarTodas(atual, status, valor));
     const busy = analyzing || committing;
 
     return (
@@ -369,13 +386,33 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 </Alert>
                             )}
 
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-3">
+                                <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
+                                    <strong>{formatNumber(seraoGravados)}</strong> de {formatNumber(selecionaveis)} linha(s)
+                                    marcada(s) para entrar. Só o que estiver marcado é gravado.
+                                    {file?.eproc && ' Da busca no eproc nada vem marcado: confira e marque o que deve entrar.'}
+                                </p>
+                                <div className="flex gap-2 shrink-0">
+                                    <Button size="sm" variant="outline" onClick={() => toggleTodas(null, true)}
+                                        disabled={busy || seraoGravados === selecionaveis}>
+                                        Marcar tudo
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => toggleTodas(null, false)}
+                                        disabled={busy || seraoGravados === 0}>
+                                        Desmarcar tudo
+                                    </Button>
+                                </div>
+                            </div>
+
                             <Tabs defaultValue="novo">
                                 <TabsList className="flex-wrap h-auto">
                                     {Object.entries(STATUS_META).map(([key, meta]) => (
                                         <TabsTrigger key={key} value={key} className="gap-2">
                                             {meta.label}
                                             <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                                                {counts[key] || 0}
+                                                {SITUACOES_SELECIONAVEIS.includes(key)
+                                                    ? `${marcadas[key]}/${counts[key] || 0}`
+                                                    : counts[key] || 0}
                                             </Badge>
                                         </TabsTrigger>
                                     ))}
@@ -395,6 +432,11 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                             rows={report.samples?.[key] || []}
                                             status={key}
                                             total={counts[key] || 0}
+                                            selecao={SITUACOES_SELECIONAVEIS.includes(key) ? selecao : null}
+                                            marcadas={marcadas[key] || 0}
+                                            disabled={busy}
+                                            onToggle={(row) => toggleLinha(key, row)}
+                                            onToggleAll={(valor) => toggleTodas(key, valor)}
                                         />
                                     </TabsContent>
                                 ))}
@@ -445,27 +487,31 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 <p className="text-sm text-slate-500 dark:text-slate-400">
                                     {seraoGravados > 0 ? (
                                         <>
-                                            <strong>{formatNumber(counts.novo || 0)}</strong> júri(s) novo(s) serão adicionados
-                                            {counts.atualizacao > 0 && (
-                                                <>, <strong>{formatNumber(counts.atualizacao)}</strong> serão
-                                                complementados com os dados que faltavam</>
+                                            Marcados: <strong>{formatNumber(marcadas.novo)}</strong> júri(s) novo(s)
+                                            {marcadas.atualizacao > 0 && (
+                                                <>, <strong>{formatNumber(marcadas.atualizacao)}</strong> a
+                                                complementar com os dados que faltavam</>
                                             )}
-                                            {counts.mais_recente > 0 && (
-                                                <>, <strong>{formatNumber(counts.mais_recente)}</strong> passam a
+                                            {marcadas.mais_recente > 0 && (
+                                                <>, <strong>{formatNumber(marcadas.mais_recente)}</strong> que passam a
                                                 valer pela data mais recente</>
                                             )}
-                                            {counts.historico > 0 && (
-                                                <>, <strong>{formatNumber(counts.historico)}</strong> linha(s) de data
-                                                mais antiga entram como fatos anteriores</>
+                                            {marcadas.historico > 0 && (
+                                                <>, <strong>{formatNumber(marcadas.historico)}</strong> linha(s) de data
+                                                mais antiga como fatos anteriores</>
                                             )}
-                                            {policy === 'update' && counts.conflito > 0 && (
-                                                <> e <strong>{formatNumber(counts.conflito)}</strong> terão os valores
-                                                divergentes substituídos</>
+                                            {marcadas.conflito > 0 && (
+                                                <>, <strong>{formatNumber(marcadas.conflito)}</strong> conflito(s)
+                                                {policy === 'update'
+                                                    ? ' com os valores divergentes substituídos'
+                                                    : ' só com os campos vazios completados'}</>
                                             )}
-                                            . Os demais permanecem como estão.
+                                            . O que não está marcado fica como está.
                                         </>
+                                    ) : selecionaveis > 0 ? (
+                                        'Nada marcado. Marque nas abas acima as linhas que devem entrar.'
                                     ) : (
-                                        'Nada a gravar com a política atual — a base já está em dia com este arquivo.'
+                                        'Nada a gravar: a base já está em dia com este arquivo.'
                                     )}
                                 </p>
                             </div>
@@ -499,7 +545,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                             <Stat label="Atualizados" value={result.updated || 0} />
                             <Stat label="Fatos anteriores no histórico" value={result.fatosRegistrados || 0} />
                             <Stat label="Sem mudança" value={counts.sem_mudanca || 0} />
-                            <Stat label="Não importados" value={(counts.invalido || 0) + (policy === 'preserve' ? (counts.conflito || 0) : 0)} />
+                            <Stat label="Não marcados ou inválidos" value={(counts.invalido || 0) + selecionaveis - seraoGravados} />
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
                             Os júris já aparecem nas abas Júris, Painel e Relatórios. Cada registro importado guarda
@@ -525,7 +571,9 @@ function Stat({ label, value }) {
     );
 }
 
-function SampleTable({ rows, status, total, settings }) {
+function SampleTable({
+    rows, status, total, settings, selecao, marcadas, disabled, onToggle, onToggleAll,
+}) {
     if (total === 0) {
         return (
             <p className="text-sm text-slate-400 py-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
@@ -534,12 +582,47 @@ function SampleTable({ rows, status, total, settings }) {
         );
     }
 
+    const escolhe = !!selecao;
+    const todasMarcadas = marcadas === total;
+    const cabecalho = todasMarcadas ? true : marcadas > 0 ? 'indeterminate' : false;
+
     return (
         <>
+            {escolhe && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-xs text-slate-600 dark:text-slate-300">
+                    <span>
+                        <strong>{formatNumber(marcadas)}</strong> de {formatNumber(total)} marcada(s) nesta aba.
+                    </span>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => onToggleAll(true)} disabled={disabled || todasMarcadas}>
+                        Marcar todas desta aba
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => onToggleAll(false)} disabled={disabled || marcadas === 0}>
+                        Desmarcar todas desta aba
+                    </Button>
+                </div>
+            )}
+            {escolhe && status === 'historico' && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+                    Fato anterior de um júri <em>novo</em> só entra se a linha do júri novo também estiver marcada.
+                </p>
+            )}
             <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
                 <Table>
                     <TableHeader>
                         <TableRow>
+                            {escolhe && (
+                                <TableHead className="w-10">
+                                    <Checkbox
+                                        checked={cabecalho}
+                                        onCheckedChange={() => onToggleAll(!todasMarcadas)}
+                                        disabled={disabled}
+                                        aria-label="Marcar ou desmarcar todas as linhas desta aba"
+                                        className="data-[state=indeterminate]:bg-primary/40"
+                                    />
+                                </TableHead>
+                            )}
                             <TableHead className="w-20">Linha</TableHead>
                             <TableHead>Processo</TableHead>
                             {status === 'invalido' ? (
@@ -560,14 +643,28 @@ function SampleTable({ rows, status, total, settings }) {
                                 <>
                                     <TableHead>Data</TableHead>
                                     <TableHead>Comarca</TableHead>
+                                    <TableHead>Realização</TableHead>
                                     <TableHead>Espécie</TableHead>
                                 </>
                             )}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {rows.map((row) => (
-                            <TableRow key={`${row.row}-${row.numero_processo}`}>
+                        {rows.map((row) => {
+                            const marcada = escolhe && estaMarcada(selecao, status, row.row);
+                            return (
+                            <TableRow key={`${row.row}-${row.numero_processo}`}
+                                data-state={marcada ? 'selected' : undefined}>
+                                {escolhe && (
+                                    <TableCell>
+                                        <Checkbox
+                                            checked={marcada}
+                                            onCheckedChange={() => onToggle(row.row)}
+                                            disabled={disabled}
+                                            aria-label={`Importar a linha ${row.row} (${row.numero_processo || 'sem número'})`}
+                                        />
+                                    </TableCell>
+                                )}
                                 <TableCell className="text-xs tabular-nums text-slate-400">{row.row}</TableCell>
                                 <TableCell className="text-xs font-mono">{row.numero_processo || '—'}</TableCell>
                                 {status === 'invalido' ? (
@@ -614,6 +711,7 @@ function SampleTable({ rows, status, total, settings }) {
                                     <>
                                         <TableCell className="text-xs">
                                             {formatDateBR(row.data_juri)}
+                                            {row.horario_inicio ? ` ${row.horario_inicio}` : ''}
                                             {(row.anteriores || []).length > 0 && (
                                                 <span className="block text-[11px] text-violet-700 dark:text-violet-300">
                                                     + {row.anteriores.length} data(s) anterior(es) ao histórico
@@ -621,17 +719,20 @@ function SampleTable({ rows, status, total, settings }) {
                                             )}
                                         </TableCell>
                                         <TableCell className="text-xs">{row.comarca || '—'}</TableCell>
+                                        <TableCell className="text-xs">{row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}</TableCell>
                                         <TableCell className="text-xs">{row.resultado || '—'}</TableCell>
                                     </>
                                 )}
                             </TableRow>
-                        ))}
+                            );
+                        })}
                     </TableBody>
                 </Table>
             </ScrollArea>
             {total > rows.length && (
                 <p className="text-xs text-slate-400 mt-2">
                     Exibindo as primeiras {rows.length} de {formatNumber(total)} linhas desta categoria.
+                    {escolhe && ' "Marcar todas desta aba" inclui também as que não aparecem aqui.'}
                 </p>
             )}
         </>

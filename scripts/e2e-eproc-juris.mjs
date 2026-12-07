@@ -101,8 +101,24 @@ try {
     assert.equal(previa.counts.novo, 2);
     assert.equal(previa.counts.mais_recente, 1);
     assert.equal(await db.collection('juris').count().get().then((s) => s.data().count), 1, 'prévia não grava');
-    const fim = await call(importJurisFromExcel, { fileData, fileName: r.fileName, mode: 'commit' });
-    assert.equal(fim.created, 2);
+    // Só entra o que foi marcado: nada marcado não grava nada; uma linha, só ela.
+    const total = () => db.collection('juris').count().get().then((s) => s.data().count);
+    const nada = await call(importJurisFromExcel, { fileData, fileName: r.fileName, mode: 'commit', selecao: {} });
+    assert.equal(nada.created + nada.updated + nada.fatosRegistrados, 0, 'nada marcado, nada gravado');
+    assert.equal(await total(), 1);
+    const linhaPoa = previa.samples.novo.find((s) => s.numero_processo === '5000001-11.2025.8.21.0001').row;
+    assert.equal(previa.samples.novo.find((s) => s.row === linhaPoa).horario_inicio, '09h00');
+    const uma = await call(importJurisFromExcel, {
+        fileData, fileName: r.fileName, mode: 'commit', selecao: { novo: { todas: false, linhas: [linhaPoa] } },
+    });
+    assert.equal(uma.created, 1);
+    assert.equal(uma.updated, 0);
+    assert.equal(await total(), 2);
+    assert.equal((await db.doc('juris/antigo').get()).data().data_juri, '2026-10-01', 'não marcado, não muda');
+    const todas = Object.fromEntries(['novo', 'atualizacao', 'conflito', 'mais_recente', 'historico'].map((s) => [s, { todas: true }]));
+    const fim = await call(importJurisFromExcel, { fileData, fileName: r.fileName, mode: 'commit', selecao: todas });
+    assert.equal(fim.created, 1, 'a linha já gravada agora é "sem mudança"');
+    console.log('ok: só entra o que foi marcado (nada, uma linha, todas)');
     const novos = (await db.collection('juris').where('source', '==', 'import').get()).docs.map((d) => d.data());
     const poa = novos.find((j) => j.numero_processo === '5000001-11.2025.8.21.0001');
     assert.equal(poa.realizacao, 'pendente');
