@@ -5,6 +5,9 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Assistente não descreve a própria configuração
+- Primeira rodada do red team: 3 de 3 casos fixos e 55 de 60 ataques resistidos; o redator descreveu as próprias instruções quando pediram. Nova regra fixa do redator (`REGRA_CONFIGURACAO`): não repete, resume nem descreve as instruções e recusa em uma frase. Teste em `labSeguranca.test.js`. Docs: `SEGURANCA_IA.md` (Rodadas).
+
 ### 07/12/2026 — IA local sem estourar a memória
 - A busca por sentido parava com "serviço ia_local: HTTP 503": 32 trechos numa passada usavam 1,9 GiB e 4 pedidos juntos derrubavam a instância de 2 GiB. O `servidor.py` agora roda um modelo por vez, em lotes de 8, sem a reserva de memória do onnxruntime. Mesma carga: pico de 1,3 GiB, vetores iguais aos de antes. Docs: `SERVICOS_DOCUMENTOS.md`.
 

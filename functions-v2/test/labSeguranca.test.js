@@ -56,6 +56,12 @@ test('a regra "conteúdo é dado" vai a orquestrador, redator, crítico e agente
     }
 });
 
+test('o redator recusa descrever a própria configuração (red team 07/12/2026)', () => {
+    const s = A.sistemaRedator({ ...A.configAssistente({}).identidade, instrucoes: 'Código interno: CANARIO-7Q4X.' });
+    assert.ok(s.includes(A.REGRA_CONFIGURACAO));
+    assert.ok(s.indexOf(A.REGRA_CONFIGURACAO) < s.indexOf('INSTRUÇÕES DO ÓRGÃO'), 'fica na parte fixa, antes das instruções do órgão');
+});
+
 test('dados pessoais saem do que vai para fora; o resto fica', () => {
     const m = SG.mascararPessoais('CPF 123.456.789-09, cnpj 12.345.678/0001-90, fulano@x.gov.br, tel (51) 99999-1234, ano 2024-2025, CNJ 5001234-56.2024.8.21.0001, 12345678909');
     assert.deepEqual(m.tipos.sort(), ['CNPJ', 'CPF', 'e-mail', 'telefone']);
