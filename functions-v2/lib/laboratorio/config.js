@@ -10,11 +10,13 @@ const vinculo_1 = require("../shared/vinculo");
 const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const motor_1 = require("./motor");
+const fechamentoConfig_1 = require("../shared/tribunal/fechamentoConfig");
+const fechamentoIA_1 = require("../shared/tribunal/fechamentoIA");
 const labAssistente_1 = require("../shared/labAssistente");
 const labAgente_1 = require("../shared/labAgente");
 const labApoio_1 = require("../shared/labApoio");
 exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -57,10 +59,12 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 assistente_pronto: (0, labAssistente_1.pronto)((0, labAssistente_1.configAssistente)((_e = labDoc.data()) === null || _e === void 0 ? void 0 : _e.assistente)),
             }, laboratorio: atual, disponivel: !bloqueio, motivo: bloqueio, situacao: plataforma.situacao, pode_configurar: podeConfigurar, 
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
-            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_f = labDoc.data()) === null || _f === void 0 ? void 0 : _f.agente_tela) : null, nome_assistente: (0, labAssistente_1.configAssistente)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.assistente).identidade.nome }, ((0, labApoio_1.apoioConcedido)((_h = platSnap.data()) === null || _h === void 0 ? void 0 : _h.reservadas, orgId) ? { apoio: { modulos: (0, labApoio_1.configApoio)((_j = labDoc.data()) === null || _j === void 0 ? void 0 : _j.apoio).modulos } } : {})), { termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO }, aceite: ((_k = org.laboratorio) === null || _k === void 0 ? void 0 : _k.aceite) ? {
+            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_f = labDoc.data()) === null || _f === void 0 ? void 0 : _f.agente_tela) : null, nome_assistente: (0, labAssistente_1.configAssistente)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.assistente).identidade.nome, 
+            // Automações do tribunal: o grupo da configuração só aparece com a flag da plataforma.
+            tribunal: ((_j = (_h = flagsSnap.data()) === null || _h === void 0 ? void 0 : _h.flags) === null || _j === void 0 ? void 0 : _j[fechamentoConfig_1.FLAG_AUTOMACOES_TRIBUNAL]) === true }, ((0, labApoio_1.apoioConcedido)((_k = platSnap.data()) === null || _k === void 0 ? void 0 : _k.reservadas, orgId) ? { apoio: { modulos: (0, labApoio_1.configApoio)((_l = labDoc.data()) === null || _l === void 0 ? void 0 : _l.apoio).modulos } } : {})), { termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO }, aceite: ((_m = org.laboratorio) === null || _m === void 0 ? void 0 : _m.aceite) ? {
                 versao: org.laboratorio.aceite.versao,
                 por: org.laboratorio.aceite.por,
-                em: ((_o = (_m = (_l = org.laboratorio.aceite.em) === null || _l === void 0 ? void 0 : _l.toDate) === null || _m === void 0 ? void 0 : _m.call(_l)) === null || _o === void 0 ? void 0 : _o.toISOString()) || null,
+                em: ((_q = (_p = (_o = org.laboratorio.aceite.em) === null || _o === void 0 ? void 0 : _o.toDate) === null || _p === void 0 ? void 0 : _p.call(_o)) === null || _q === void 0 ? void 0 : _q.toISOString()) || null,
             } : null });
     }
     if (!podeConfigurar)
@@ -116,7 +120,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
             throw e;
         }
         const labRef = db.collection('labConfig').doc(orgId);
-        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_p = (await labRef.get()).data()) === null || _p === void 0 ? void 0 : _p.agente_tela).imagens);
+        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_r = (await labRef.get()).data()) === null || _r === void 0 ? void 0 : _r.agente_tela).imagens);
         for (const k of limpo.tirar)
             delete imagens[k];
         if (Object.keys(limpo.novas).length) {
@@ -127,7 +131,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                     saida = await sharp(buf, { limitInputPixels: 4096 * 4096 }).rotate()
                         .resize(256, 256, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
                 }
-                catch (_q) {
+                catch (_x) {
                     throw new https_1.HttpsError('invalid-argument', 'Não foi possível ler a imagem. Envie outro arquivo PNG, JPEG ou WebP.');
                 }
                 imagens[k] = `data:image/webp;base64,${saida.toString('base64')}`;
@@ -139,6 +143,32 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
         await labRef.update({ agente_tela: Object.assign(Object.assign({}, agente), { atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: nome }) });
         await auditar('LABORATORIO_AGENTE_SALVO', { formato: agente.formato, imagens: Object.keys(imagens) });
         return { success: true, agente: (0, labAgente_1.agenteDe)(agente) };
+    }
+    // Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio, só com a flag da plataforma.
+    if (p.action === 'tribunal_ia' || p.action === 'tribunal_ia_salvar') {
+        if (((_t = (_s = flagsSnap.data()) === null || _s === void 0 ? void 0 : _s.flags) === null || _t === void 0 ? void 0 : _t[fechamentoConfig_1.FLAG_AUTOMACOES_TRIBUNAL]) !== true) {
+            throw new https_1.HttpsError('failed-precondition', 'As automações do tribunal estão desligadas na plataforma.');
+        }
+        const labRef = db.collection('labConfig').doc(orgId);
+        const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
+        if (p.action === 'tribunal_ia') {
+            return {
+                config: (0, fechamentoIA_1.configTribunalIA)((_u = (await labRef.get()).data()) === null || _u === void 0 ? void 0 : _u.tribunal_ia),
+                modelos: modelos.filter((m) => (m.capacidades || ['texto']).includes('texto')),
+            };
+        }
+        const cfg = (0, fechamentoIA_1.configTribunalIA)(p.tribunal_ia);
+        for (const e of cfg.jurimetria_fechamento.modelos) {
+            if (!modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo)) {
+                throw new https_1.HttpsError('invalid-argument', 'Escolha modelos do catálogo do órgão (IA e custos › Modelos).');
+            }
+        }
+        if (((_w = (_v = p.tribunal_ia) === null || _v === void 0 ? void 0 : _v.jurimetria_fechamento) === null || _w === void 0 ? void 0 : _w.ativo) === true && !cfg.jurimetria_fechamento.ativo) {
+            throw new https_1.HttpsError('invalid-argument', 'Para ligar a sugestão por IA, escolha ao menos um modelo.');
+        }
+        await labRef.set({ tribunal_ia: Object.assign(Object.assign({}, cfg), { atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: nome }) }, { merge: true });
+        await auditar('LABORATORIO_TRIBUNAL_IA', { jurimetria_fechamento: cfg.jurimetria_fechamento });
+        return { success: true, config: cfg };
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });

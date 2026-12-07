@@ -344,7 +344,7 @@ async function provedorSimulado(db) {
     if (!(sim === null || sim === void 0 ? void 0 : sim.ligada))
         return undefined;
     const simular = async (url, init) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w;
         // 6.62: `falha` faz o provedor simulado recusar tudo (erro 400), para testar a parada por erro repetido.
         if (sim.falha)
             return new Response(JSON.stringify({ error: { message: String(sim.falha) } }), { status: 400 });
@@ -408,6 +408,16 @@ async function provedorSimulado(db) {
         // 6.64: conta sem crédito (erro que não é passageiro), para o e2e conferir a reserva e a parada da fila.
         if (String(corpo.model || '').includes('sem-credito'))
             return new Response(JSON.stringify({ error: { message: 'This request requires more credits', code: 402 } }), { status: 402 });
+        // Fechamento do mês (docs/AUTOMACOES_TRIBUNAL.md): resultado pelo "CONDENO", promotor pela marca do nome
+        // ("Nome Exposto" se o nome chegou sem pseudônimo) e um término fora do formato, que deve ser descartado.
+        if (sistema.includes('sessões do Tribunal do Júri')) {
+            const marca = (_f = /\[NOME_\d+\]/.exec(pedido)) === null || _f === void 0 ? void 0 : _f[0];
+            return responder(JSON.stringify({ campos: {
+                    resultado: { valor: /CONDENO/.test(pedido) ? 'PROCEDÊNCIA' : '', motivo: 'O trecho diz "CONDENO".' },
+                    promotor: { valor: marca || 'Nome Exposto', motivo: `Compareceu ${marca || ''}`.trim() },
+                    horario: { valor: 'às 18:45', motivo: 'formato errado' },
+                } }));
+        }
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
         // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
         // 6.79: rascunho de página da wiki. Cita cada documento recebido e deixa uma frase sem fonte, para o e2e
@@ -415,7 +425,7 @@ async function provedorSimulado(db) {
         if (sistema.includes('páginas da wiki interna')) {
             const docs = [...pedido.matchAll(/<documento n="(\d+)" titulo="([^"]*)">/g)];
             return responder([
-                `# ${((_f = /Tema da página: (.*)/.exec(pedido)) === null || _f === void 0 ? void 0 : _f[1]) || 'Página'}`,
+                `# ${((_g = /Tema da página: (.*)/.exec(pedido)) === null || _g === void 0 ? void 0 : _g[1]) || 'Página'}`,
                 `Resumo simulado do tema com base nos documentos ${docs.map((d) => `[${d[1]}]`).join('')}.`,
                 '## O que os documentos dizem',
                 docs.map((d) => `- Ponto tirado de "${d[2]}" [${d[1]}]`).join('\n'),
@@ -423,8 +433,8 @@ async function provedorSimulado(db) {
             ].join('\n\n'));
         }
         if (sistema.includes('Você é o AGENTE «')) {
-            const nomeAg = ((_g = /AGENTE «([^»]+)»/.exec(sistema)) === null || _g === void 0 ? void 0 : _g[1]) || '';
-            const passo = (_h = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)) === null || _h === void 0 ? void 0 : _h[1];
+            const nomeAg = ((_h = /AGENTE «([^»]+)»/.exec(sistema)) === null || _h === void 0 ? void 0 : _h[1]) || '';
+            const passo = (_j = /PASSO DO PIPELINE «([^»]+)»/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1];
             const nota = `${passo ? `Saída simulada de "${passo}"` : `Nota simulada do agente ${nomeAg}`}${pedido.includes('[1] ') ? ' com base na fonte [1]' : ''}.${sistema.includes('SKILL «') ? ' (com skill)' : ''}${corpo.temperature !== 0.3 ? ` Temperatura ${corpo.temperature}.` : ''}`;
             // C2: com o contrato de saída, responde em ACHADOS / LACUNAS / CONFIANÇA (baixa quando não houve fonte).
             // D3: modelo "fora-do-formato" ignora o contrato, para o e2e conferir a nova tentativa no modelo reserva.
@@ -444,12 +454,12 @@ async function provedorSimulado(db) {
             return responder(JSON.stringify({ resumo: 'Consulta anterior sobre contrato emergencial.', semelhanca: 'alta', porque: 'Mesmo objeto.', conclusao: 'Vedada a prorrogação.', pontos: trecho ? [{ texto: 'Prazo do contrato emergencial', trecho, pagina: Number(linha[1]) }] : [] }));
         }
         if (sistema.includes('ANÁLISE PRELIMINAR · QUESTÕES')) {
-            const qs = [...(((_j = /QUESTÕES:\n([\s\S]*?)\n\n/.exec(pedido)) === null || _j === void 0 ? void 0 : _j[1]) || '').matchAll(/^\d+\. (.+)$/gm)].map((m) => m[1]);
+            const qs = [...(((_k = /QUESTÕES:\n([\s\S]*?)\n\n/.exec(pedido)) === null || _k === void 0 ? void 0 : _k[1]) || '').matchAll(/^\d+\. (.+)$/gm)].map((m) => m[1]);
             return responder(JSON.stringify({ questoes: qs.map((q) => ({ questao: q, fontes_dizem: pedido.includes('[1] ') ? 'A consulta anterior responde [1].' : '', fontes: pedido.includes('[1] ') ? [1] : [], convergem: pedido.includes('[1] ') ? 'sim' : 'sem_fontes', lacunas: '' })) }));
         }
         if (sistema.includes('ANÁLISE PRELIMINAR · MINUTA')) {
             // Rodada 2: as fontes vêm no fim das instruções (cache do provedor), não mais no pedido.
-            const trecho = (_k = /— "([^"]+)"/.exec(`${sistema}\n${pedido}`)) === null || _k === void 0 ? void 0 : _k[1];
+            const trecho = (_l = /— "([^"]+)"/.exec(`${sistema}\n${pedido}`)) === null || _l === void 0 ? void 0 : _l[1];
             const ajustes = `${sistema.includes('LIÇÕES DO ÓRGÃO') ? ' (simulado: lições do órgão)' : ''}${sistema.includes('INSTRUÇÕES DO ÓRGÃO PARA ESTE AGENTE') ? ' (simulado: instruções do órgão)' : ''}`;
             // Teste da conferência de transcrição: "ASPAS-FALSAS" no contexto põe uma citação inventada, que a correção tira.
             const falsa = pedido.includes('ASPAS-FALSAS') && !pedido.includes('não são cópia exata') ? ' Ainda: "este trecho inventado não está em fonte nenhuma do acervo" [1].' : '';
@@ -473,16 +483,16 @@ async function provedorSimulado(db) {
         }
         // A4: reordenação — nota pela quantidade de palavras da consulta que aparecem em cada resultado.
         if (sistema.includes('Você ordena resultados')) {
-            const palavrasConsulta = (((_l = /CONSULTA: (.*)/.exec(pedido)) === null || _l === void 0 ? void 0 : _l[1]) || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+            const palavrasConsulta = (((_m = /CONSULTA: (.*)/.exec(pedido)) === null || _m === void 0 ? void 0 : _m[1]) || '').toLowerCase().split(/\s+/).filter((w) => w.length > 2);
             const blocos = [...pedido.matchAll(/<resultado n="(\d+)">([\s\S]*?)<\/resultado>/g)];
             return responder(JSON.stringify({ notas: blocos.map((b) => ({ n: Number(b[1]), nota: Math.min(10, palavrasConsulta.filter((w) => b[2].toLowerCase().includes(w)).length * 3) })) }));
         }
         // A8: gerador de instruções — devolve instruções simuladas a partir do pedido.
         if (sistema.includes('GERADOR DE INSTRUÇÕES')) {
-            const quando = ((_m = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)) === null || _m === void 0 ? void 0 : _m[1]) || '';
+            const quando = ((_o = /QUANDO USAR \/ O QUE DEVE FAZER: (.*)/.exec(pedido)) === null || _o === void 0 ? void 0 : _o[1]) || '';
             return responder(JSON.stringify({ nome: 'Revisor de TAC', descricao: quando.slice(0, 120), instrucoes: `Você revisa minutas. Tarefa: ${quando}. Cite as fontes [N]. Não invente.`, modelo_saida: pedido.includes('TIPO: skill') ? 'EMENTA. Análise. Conclusão.' : '',
                 // G3: diagnóstico que mostra se as evidências de uso chegaram.
-                diagnostico: [pedido.includes('EVIDÊNCIAS DE USO') ? `Evidências: ${((_o = /Usado em (\d+) resposta/.exec(pedido)) === null || _o === void 0 ? void 0 : _o[0]) || 'sem uso'}${pedido.includes('Falhas em casos de teste') ? '; falhas de teste' : ''}.` : 'Sem evidências de uso.'],
+                diagnostico: [pedido.includes('EVIDÊNCIAS DE USO') ? `Evidências: ${((_p = /Usado em (\d+) resposta/.exec(pedido)) === null || _p === void 0 ? void 0 : _p[0]) || 'sem uso'}${pedido.includes('Falhas em casos de teste') ? '; falhas de teste' : ''}.` : 'Sem evidências de uso.'],
                 mudancas: ['Passos numerados e limites explícitos.'] }));
         }
         // A8: juiz da avaliação (nota 8; 3 no caso de teste sobre Napoleão) e otimizador de instruções.
@@ -510,8 +520,8 @@ async function provedorSimulado(db) {
         // A6: compactador — resumo com a quantidade de turnos; "Trabalho na …" dito pela pessoa vira fato sugerido.
         if (sistema.includes('COMPACTADOR')) {
             const turnos = (pedido.match(/<turno>/g) || []).length;
-            const fato = (_p = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)) === null || _p === void 0 ? void 0 : _p[1];
-            const antigo = fato ? (_q = /\nM(\d+)\. Trabalho na /.exec(pedido)) === null || _q === void 0 ? void 0 : _q[1] : undefined;
+            const fato = (_q = /Pessoa: [^\n]*?(Trabalho na [^.\n]+\.)/.exec(pedido)) === null || _q === void 0 ? void 0 : _q[1];
+            const antigo = fato ? (_r = /\nM(\d+)\. Trabalho na /.exec(pedido)) === null || _r === void 0 ? void 0 : _r[1] : undefined;
             return responder(JSON.stringify({ resumo: `Resumo simulado de ${turnos} turnos antigos.`, fatos: fato ? [antigo ? { texto: fato, substitui: `M${antigo}` } : fato] : [], procedimentos: pedido.includes('cite a lei antes') ? ['Citar a lei antes da jurisprudência.'] : [] }));
         }
         if (sistema.includes('ORQUESTRADOR')) {
@@ -553,7 +563,7 @@ async function provedorSimulado(db) {
                         })()
                             : pedido.includes('[1] ') && pedido.includes('LEITURAS: (nenhuma)') ? { acao: 'ler', fonte: 1, passo: 2 }
                                 : ferr && !prop && argsCon && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: argsCon }
-                                    : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_r = /texto (\S+)/.exec(pedido)) === null || _r === void 0 ? void 0 : _r[1]) || '', registro: ((_s = /registro (\S+)/.exec(pedido)) === null || _s === void 0 ? void 0 : _s[1]) || '', documento: ((_t = /documento (\S+)/.exec(pedido)) === null || _t === void 0 ? void 0 : _t[1]) || '' } }
+                                    : ferr && !prop && !pedido.includes(`"${ferr} `) ? { acao: 'consultar', ferramenta: ferr, args: { texto: ((_s = /texto (\S+)/.exec(pedido)) === null || _s === void 0 ? void 0 : _s[1]) || '', registro: ((_t = /registro (\S+)/.exec(pedido)) === null || _t === void 0 ? void 0 : _t[1]) || '', documento: ((_u = /documento (\S+)/.exec(pedido)) === null || _u === void 0 ? void 0 : _u[1]) || '' } }
                                         // A9: "em paralelo" no pedido delega aos dois primeiros agentes ao mesmo tempo.
                                         : ag && pedido.includes('NOTAS: (nenhuma)') && /PEDIDO: .*em paralelo/.test(pedido) && sistema.includes('delegar_varios')
                                             ? { acao: 'delegar_varios', tarefas: [...(sistema.split('AGENTES DISPONÍVEIS:\n')[1] || '').matchAll(/^- ([a-z0-9_-]+):/gm)].slice(0, 2).map((m) => ({ agente: m[1], tarefa: 'Analise as fontes encontradas.' })) }
@@ -575,12 +585,12 @@ async function provedorSimulado(db) {
                 + `${sistema.includes('MEMÓRIA DO ÓRGÃO') ? ' Memória do órgão aplicada.' : ''}${sistema.includes('PREFERÊNCIAS DA PESSOA') ? ' Suas preferências aplicadas.' : ''}${pedido.includes('Instruções do projeto:') ? ' Instruções do projeto aplicadas.' : ''}`;
             return responder(`${pedido.includes('REESCREVA') ? 'Resposta revisada. ' : ''}${sistema.includes('Responda só o que o gabarito pede.') ? '(versão otimizada) ' : ''}${extras9}${temFonte ? 'Segundo o acervo, o transporte escolar é dever do município [1].' : 'Não encontrei fontes no acervo.'} Regra geral do direito administrativo (sem fonte).${/PEDIDO: .*prazo/.test(pedido) && temFonte ? ' O prazo é de 45 dias [1].' : ''}${pedido.includes('ANEXO 1') ? ' O anexo 1 foi considerado.' : ''}${imagem ? ' A imagem foi lida.' : ''}`
                 // E3: devolve a marca recebida (o servidor restaura) e denuncia CPF que chegou em claro.
-                + `${((_u = /Temperatura [\d.]+\./.exec(pedido)) === null || _u === void 0 ? void 0 : _u[0]) ? ` Agente com ${/Temperatura [\d.]+\./.exec(pedido)[0].toLowerCase()}` : ''}${pedido.includes('[CPF_1]') ? ' O CPF informado é [CPF_1].' : ''}${/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(pedido) ? ' (CPF em claro chegou ao provedor.)' : ''}`
+                + `${((_v = /Temperatura [\d.]+\./.exec(pedido)) === null || _v === void 0 ? void 0 : _v[0]) ? ` Agente com ${/Temperatura [\d.]+\./.exec(pedido)[0].toLowerCase()}` : ''}${pedido.includes('[CPF_1]') ? ' O CPF informado é [CPF_1].' : ''}${/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(pedido) ? ' (CPF em claro chegou ao provedor.)' : ''}`
                 // Etapa 13: pedido com "gráfico" devolve tabela e bloco de gráfico (tela, .docx, .pdf e .xlsx).
                 + (/PEDIDO: .*gráfico/.test(pedido) ? '\n\n| Mês | Casos |\n| --- | --- |\n| Janeiro | 3 |\n| Fevereiro | 5 |\n| Março | 2 |\n\n```grafico\n{"tipo":"barras","titulo":"Casos por mês","dados":[{"rotulo":"Janeiro","valor":3},{"rotulo":"Fevereiro","valor":5},{"rotulo":"Março","valor":2}]}\n```' : ''));
         }
         let texto;
-        if (Array.isArray(ultima) || ((_v = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _v === void 0 ? void 0 : _v.type))
+        if (Array.isArray(ultima) || ((_w = ultima === null || ultima === void 0 ? void 0 : ultima[0]) === null || _w === void 0 ? void 0 : _w.type))
             texto = 'OFÍCIO Nº 45/2026\n\nEncaminha a representação sobre o transporte escolar do município.';
         else {
             const primeiro = (rotulo) => { var _a; const m = new RegExp(`${rotulo}: (\\[.*\\])`).exec(String(ultima)); return m ? (_a = JSON.parse(m[1])[0]) !== null && _a !== void 0 ? _a : null : null; };

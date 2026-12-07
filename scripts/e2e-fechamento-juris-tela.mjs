@@ -19,7 +19,7 @@ const db = admin.firestore();
 const user = await admin.auth().createUser({ email: 'admin@teste.dev', password: 'segredo123' })
     .catch(() => admin.auth().getUserByEmail('admin@teste.dev'));
 const uid = user.uid;
-await db.doc('platformConfig/featureFlags').set({ flags: { jurimetria_enabled: true, automacoes_tribunal_enabled: true } });
+await db.doc('platformConfig/featureFlags').set({ flags: { jurimetria_enabled: true, laboratorio_enabled: true, automacoes_tribunal_enabled: true } });
 await db.doc(`users/${uid}`).set({ email: 'admin@teste.dev', full_name: 'Admin', accepted_terms: true, terms_accepted_at: new Date().toISOString() });
 await db.doc('organizations/org1').set({ name: 'CAOJÚRI', created_by: uid, stats: {}, jurimetriaSettings: { fechamento: { ativo: false } } });
 await db.doc(`userOrganizations/${uid}_org1`).set({ id: `${uid}_org1`, user_id: uid, organization_id: 'org1', role: 'creator', active: true, user_name: 'Admin', joined_at: new Date().toISOString() });
@@ -66,7 +66,11 @@ try {
                 execucao = { id: 'x1', mes: d.mes, modo: d.modo, situacao: 'em_andamento', total: 2, criado_por_nome: 'Admin', trechos_apagados: false };
                 r = { execucaoId: 'x1', total: 2, leitor: {} };
             }
-            if (d.action === 'estado') r = { execucao, itens: [itemA, ITEM_B] };
+            if (d.action === 'estado') r = { execucao, itens: [itemA, ITEM_B], ia_sugestao: true };
+            if (d.action === 'sugerir') {
+                itemA = { ...itemA, sugestoes: { resultado: { valor: 'PROCEDÊNCIA', motivo: 'O trecho diz "CONDENO".', modelo: 'm' } } };
+                r = { sugestoes: itemA.sugestoes, campos: ['resultado'] };
+            }
             if (d.action === 'ajustar') {
                 itemA = { ...itemA, ajustes: { ...itemA.ajustes, [d.campo]: d.valor } };
                 r = { ok: true };
@@ -111,11 +115,20 @@ try {
         // 3) Conferir: trecho e ajuste do resultado.
         await page.getByRole('button', { name: `Conferir ${ITEM_A.numero_processo}` }).click();
         await page.getByText('CONDENO o réu às penas').waitFor();
+        // Sugestão por IA: aparece no campo; só vira ajuste quando a pessoa usa.
+        await page.getByRole('button', { name: 'Sugerir com IA' }).click();
+        await page.getByText('Sugestão da IA:').waitFor();
+        assert.equal(pedidos.filter((p) => p.action === 'ajustar').length, 0);
         await shot(page, `fechamento-conferir-${nome}`);
+        await page.getByRole('button', { name: 'Usar a sugestão da IA em Resultado' }).click();
+        await page.getByRole('button', { name: 'Voltar ao lido' }).click();
+        await page.getByRole('button', { name: 'Usar a sugestão da IA em Resultado' }).waitFor();
+        const usar = pedidos.filter((p) => p.action === 'ajustar');
+        assert.deepEqual(usar.map((p) => [p.campo, p.valor ?? null, !!p.limpar]), [['resultado', 'PROCEDÊNCIA', false], ['resultado', null, true]]);
         await page.getByRole('combobox', { name: 'Ajustar Resultado' }).click();
         await page.getByRole('option', { name: 'PROCEDÊNCIA', exact: true }).click();
         await page.getByRole('button', { name: 'Voltar ao lido' }).waitFor();
-        const ajuste = pedidos.find((p) => p.action === 'ajustar');
+        const ajuste = pedidos.filter((p) => p.action === 'ajustar').at(-1);
         assert.deepEqual({ itemId: ajuste.itemId, campo: ajuste.campo, valor: ajuste.valor }, { itemId: 'a', campo: 'resultado', valor: 'PROCEDÊNCIA' });
         await page.getByRole('button', { name: 'Pronto' }).click();
 
@@ -198,6 +211,50 @@ try {
         await shot(page, 'fechamento-extensao-lendo');
         await page.close();
         console.log('ok: cartão conduz a leitura pela extensão');
+    }
+
+    // 6) Laboratório › Automações do tribunal: só com a flag; modelo, reservas e campos; salvar manda o escolhido.
+    for (const [nome, vp, esquema] of [['pc', { width: 1366, height: 900 }, 'light'], ['celular', { width: 390, height: 844 }, 'dark']]) {
+        const page = await browser.newPage({ viewport: vp, colorScheme: esquema, deviceScaleFactor: 2 });
+        const salvos = [];
+        const MODELO = { provedor: 'openai', id: 'gpt-4o-mini', nome: 'GPT-4o mini', entrada: 0.15, saida: 0.6, capacidades: ['texto'] };
+        await page.route('**/laboratorioConfig', async (route) => {
+            const d = JSON.parse(route.request().postData()).data;
+            let r = {};
+            if (d.action === 'estado') {
+                r = {
+                    ia: { provedores: 1, modelos: 1, orcamento: true, plataforma_autorizou: false, assistente_pronto: false },
+                    laboratorio: { ativo: true, acervo: { ativo: false }, assistente: { ativo: false }, agente_tela: { ativo: false } },
+                    disponivel: true, motivo: null, situacao: 'piloto', pode_configurar: true, agente: null, nome_assistente: 'Assistente',
+                    tribunal: true, termo: { versao: 1, texto: 'Termo' }, aceite: { versao: 1, por: 'Admin', em: null },
+                };
+            }
+            if (d.action === 'tribunal_ia') r = { config: { jurimetria_fechamento: { ativo: false, modelos: [], campos: ['realizacao', 'resultado', 'tipo', 'horario', 'promotor'] } }, modelos: [MODELO] };
+            if (d.action === 'tribunal_ia_salvar') { salvos.push(d.tribunal_ia); r = { success: true, config: d.tribunal_ia }; }
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: r }) });
+        });
+        await page.goto(`${SITE}/`);
+        await page.waitForLoadState('load');
+        await page.evaluate(async () => {
+            const cfg = await import('/src/config/firebase.js');
+            const fonte = await (await fetch('/src/config/firebase.js')).text();
+            const url = fonte.match(/from\s+["']([^"']*firebase_auth[^"']*)["']/)[1];
+            const { signInWithEmailAndPassword } = await import(url);
+            await signInWithEmailAndPassword(cfg.auth, 'admin@teste.dev', 'segredo123');
+        });
+        await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=tribunal_jurimetria`);
+        await page.getByText('Campos em que a IA pode sugerir').waitFor({ timeout: 60000 }).catch(async (e) => { await shot(page, 'lab-falha'); throw e; });
+        await page.getByRole('switch', { name: 'Sugestão por IA no fim do mês' }).click();
+        await page.getByText('Escolha um modelo para ligar a sugestão.').waitFor();
+        await page.locator('#trib-m0').click();
+        await page.locator('[data-escolha-modelo="trib-m0"] tr[data-modelo="gpt-4o-mini"]').click();
+        await page.getByRole('checkbox', { name: 'Promotor(a)' }).click();
+        await shot(page, `laboratorio-tribunal-${nome}`);
+        await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+        for (let i = 0; i < 40 && !salvos.length; i++) await page.waitForTimeout(250);
+        assert.deepEqual(salvos[0], { jurimetria_fechamento: { ativo: true, modelos: [{ provedor: 'openai', modelo: 'gpt-4o-mini' }], campos: ['realizacao', 'resultado', 'tipo', 'horario'] } });
+        await page.close();
+        console.log(`ok: Laboratório › Automações do tribunal (${nome})`);
     }
 } finally {
     await browser.close();

@@ -17,6 +17,11 @@ const jurimetria_1 = require("../shared/jurimetria");
 const modulos_1 = require("../shared/modulos");
 const rotinas_1 = require("../shared/rotinas");
 const fechamentoConfig_1 = require("../shared/tribunal/fechamentoConfig");
+const fechamentoIA_1 = require("../shared/tribunal/fechamentoIA");
+const SG = require("../shared/labSeguranca");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
+const motor_1 = require("../laboratorio/motor");
+const ia_1 = require("../laboratorio/ia");
 // ============================================================================
 // jurisFechamento — fechamento do mês dos júris pelo eproc logado
 // ----------------------------------------------------------------------------
@@ -67,6 +72,15 @@ function configDoLeitor(cfg) {
         regras: cfg.regras,
         intervaloSegundos: cfg.intervaloSegundos,
     };
+}
+/** Configuração da sugestão por IA, se o Laboratório do órgão está ligado e ela também; senão null. */
+async function iaDoFechamento(db, orgId) {
+    var _a, _b, _c;
+    const [org, lab] = await Promise.all([db.collection('organizations').doc(orgId).get(), db.collection('labConfig').doc(orgId).get()]);
+    if (((_b = (_a = org.data()) === null || _a === void 0 ? void 0 : _a.laboratorio) === null || _b === void 0 ? void 0 : _b.ativo) !== true)
+        return null;
+    const cfg = (0, fechamentoIA_1.configTribunalIA)((_c = lab.data()) === null || _c === void 0 ? void 0 : _c.tribunal_ia).jurimetria_fechamento;
+    return cfg.ativo ? cfg : null;
 }
 function mesValido(mes) {
     const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(mes || ''));
@@ -228,8 +242,11 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
                 return {
                     id: i.id, numero_processo: x.numero_processo, data_juri: x.data_juri, situacao: x.situacao,
                     erro: x.erro || '', proposta: x.proposta || null, ajustes: x.ajustes || {}, tentativas: x.tentativas || 0,
+                    sugestoes: x.sugestoes || {},
                 };
             }).sort((a, b) => String(a.data_juri).localeCompare(String(b.data_juri)) || a.numero_processo.localeCompare(b.numero_processo)),
+            // Sugestão por IA (Laboratório › Automações do tribunal) disponível neste órgão.
+            ia_sugestao: await iaDoFechamento(db, orgId).then((c) => !!c, () => false),
         };
     }
     if (p.action === 'previa') {
@@ -331,6 +348,57 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
         await itemRef.update({ [`ajustes.${campo}`]: valor, ajustado_por: nome, atualizado_em: firestore_1.FieldValue.serverTimestamp() });
         return { ok: true };
     }
+    // ---- sugestão por IA para os campos "a conferir" (Laboratório › Automações do tribunal).
+    // Só sugere: a pessoa decide e usa pelo ajuste. Vai só o trecho lido, pseudonimizado, como dado sensível.
+    if (p.action === 'sugerir') {
+        const cfgIA = await iaDoFechamento(db, orgId);
+        if (!cfgIA)
+            throw new https_1.HttpsError('failed-precondition', 'A sugestão por IA está desligada (Laboratório › Automações do tribunal).');
+        const itemRef = ref.collection('itens').doc(idValido(p.itemId) || '-');
+        const item = (await itemRef.get()).data();
+        if (!item || item.situacao !== 'lido')
+            throw new https_1.HttpsError('failed-precondition', 'Só dá para pedir sugestão de um júri já lido.');
+        if (d.trechos_apagados)
+            throw new https_1.HttpsError('failed-precondition', 'Os trechos desta leitura já foram apagados pelo prazo de retenção.');
+        const campos = (0, fechamentoIA_1.camposParaSugerir)(item.proposta, item.ajustes, cfgIA.campos);
+        if (!campos.length)
+            return { sugestoes: item.sugestoes || {}, campos: [] };
+        const pseud = SG.novosPseudonimos();
+        SG.registrarNomes(pseud, (0, fechamentoIA_1.nomesNosTrechos)(item.proposta));
+        const pedido = (0, fechamentoIA_1.pedidoSugestao)(campos, item.proposta, ctx.settings, String(item.data_juri));
+        await (0, servicosDocumento_1.aprenderNomes)(pseud, [pedido]).catch(() => undefined);
+        const conteudo = SG.pseudonimizar(pedido, pseud);
+        let ultimo = null;
+        for (const m of cfgIA.modelos) {
+            try {
+                const r = await (0, motor_1.executarIA)(db, {
+                    orgId, uid, nome, finalidade: 'jurimetria_fechamento', sensivel: true, provedor: m.provedor, modelo: m.modelo,
+                    sistema: fechamentoIA_1.SISTEMA_SUGESTAO, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 800, json: true, temperatura: 0,
+                });
+                const lidas = (0, fechamentoIA_1.lerSugestao)(SG.restaurar(r.texto, pseud), campos, (c, v) => valorAjusteValido(c, v, ctx.settings));
+                const quando = new Date().toISOString();
+                const sugestoes = Object.assign({}, (item.sugestoes || {}));
+                for (const c of campos)
+                    sugestoes[c] = lidas[c] ? Object.assign(Object.assign({}, lidas[c]), { modelo: m.modelo, em: quando }) : { valor: '', motivo: 'Os trechos não bastaram para sugerir.', modelo: m.modelo, em: quando };
+                await itemRef.update({ sugestoes, atualizado_em: firestore_1.FieldValue.serverTimestamp() });
+                await db.collection('auditLogs').add({
+                    organization_id: orgId, user_id: uid, user_name: nome, action: 'JURIMETRIA_FECHAMENTO_SUGESTAO_IA',
+                    details: { execucao: ref.id, item: itemRef.id, campos, sugeridos: Object.keys(lidas), modelo: m.modelo, custo_brl: +r.custo_brl.toFixed(6) },
+                    timestamp: firestore_1.FieldValue.serverTimestamp(),
+                });
+                return { sugestoes, campos };
+            }
+            catch (e) {
+                ultimo = e;
+                if (e instanceof ia_1.ErroIA && e.temporario)
+                    continue;
+                break;
+            }
+        }
+        if (ultimo instanceof motor_1.Recusa || ultimo instanceof ia_1.ErroIA)
+            throw new https_1.HttpsError('failed-precondition', ultimo.message);
+        throw ultimo;
+    }
     // ---- modo extensão: a tela do SIGO pede o próximo júri e entrega o resultado.
     if (p.action === 'proximo' || p.action === 'receber') {
         if (d.modo !== 'extensao')
@@ -362,7 +430,9 @@ async function apagarTrechosVencidos(db, agora = Date.now()) {
             const campos = Object.assign({}, (((_a = i.data().proposta) === null || _a === void 0 ? void 0 : _a.campos) || {}));
             for (const k of Object.keys(campos))
                 campos[k] = Object.assign(Object.assign({}, campos[k]), { trecho: '' });
-            batch.update(i.ref, { 'proposta.campos': campos });
+            // O motivo da sugestão por IA cita o trecho: sai junto; o valor sugerido fica.
+            const sugestoes = Object.fromEntries(Object.entries(i.data().sugestoes || {}).map(([k, s]) => [k, Object.assign(Object.assign({}, s), { motivo: '' })]));
+            batch.update(i.ref, { 'proposta.campos': campos, sugestoes });
         }
         batch.update(e.ref, { trechos_apagados: true, trechos_apagados_em: firestore_1.FieldValue.serverTimestamp() });
         await batch.commit();

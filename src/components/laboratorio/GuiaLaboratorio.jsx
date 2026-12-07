@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useBranding } from '@/lib/BrandingContext';
 import { useApoio } from './apoioLazy';
-import { GRUPOS_CONFIG, grupoDaAba } from '@/lib/labConfigGrupos';
+import { GRUPOS_CONFIG, GRUPO_TRIBUNAL, grupoDaAba } from '@/lib/labConfigGrupos';
 
 // Guia do Laboratório: implantação, uso por papel e o que fazer quando algo não
 // funciona. Texto igual ao de docs/GUIA_LABORATORIO.md.
@@ -29,6 +29,7 @@ export const PASSOS_LABORATORIO = [
     ['avaliacao', 'Avaliação (recomendado)', 'Cadastre perguntas reais com a resposta esperada e rode a avaliação: dá nota, fontes encontradas, custo e tempo. Compare outro redator ou outras instruções (A/B) e peça instruções melhores a partir dos erros, ou use Otimizar automaticamente com um teto em reais; nada muda sem Aplicar.'],
     ['qualidade', 'Qualidade (recomendado)', 'Ligue para que uma amostra pequena das respostas reais seja julgada toda noite. Veja a nota por semana e receba aviso quando cair. Comece com 5% e no máximo 10 por noite.'],
     ['governanca', 'Governança (recomendado)', 'Política de uso que cada pessoa aceita antes da primeira pergunta (a versão sobe quando o texto muda), ficha do assistente para transparência e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou todo dia 1º. A matriz de conformidade (OWASP para IA e LGPD) mostra o que já atende e o que fazer.'],
+    ['tribunal_jurimetria', 'Automações do tribunal (opcional)', 'Só aparece quando a plataforma liga as automações do tribunal. Em Jurimetria: fim do mês, escolha se a IA pode sugerir valor para os campos que a leitura do eproc deixou “a conferir”, com modelo, reservas e campos. A IA recebe só trechos curtos, sem nomes, como dado sensível; a sugestão só entra se quem confere usar.'],
     ['', 'Atribuições', 'Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver.'],
 ];
 
@@ -131,7 +132,7 @@ export default function GuiaLaboratorio({ orgId, onIr, className = '', variante 
                                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100" aria-hidden>{i + 1}</span>
                                         <div className="min-w-0 flex-1">
                                             <div className="font-medium text-slate-900 dark:text-white">{titulo}</div>
-                                            {aba && <div className="text-xs text-slate-500 dark:text-slate-400">{grupoDaAba(GRUPOS_CONFIG, aba)?.titulo}</div>}
+                                            {aba && <div className="text-xs text-slate-500 dark:text-slate-400">{grupoDaAba([...GRUPOS_CONFIG, GRUPO_TRIBUNAL], aba)?.titulo}</div>}
                                             <p>{texto}</p>
                                         </div>
                                         {onIr && aba && <Button type="button" variant="ghost" size="sm" onClick={() => ir(aba)} aria-label={`Abrir a aba ${titulo}`}>Abrir</Button>}

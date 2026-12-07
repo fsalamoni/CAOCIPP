@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Fechamento do mês: sugestão por IA no Laboratório
+- Laboratório › Configuração ganha o grupo “Automações do tribunal” (só com a flag `automacoes_tribunal_enabled`), com a aba “Jurimetria: fim do mês”: ligar a sugestão, modelo principal e até 2 reservas do catálogo, campos permitidos. Grava `labConfig/{org}.tribunal_ia` (ações `tribunal_ia` e `tribunal_ia_salvar` de `laboratorioConfig`, auditadas). Tipo indicado novo `fechamento` (equilibrado).
+- Na conferência do fim do mês, “Sugerir com IA” manda só os trechos dos campos “a conferir”, com nomes trocados por marcas (também sem a IA local: `nomesNosTrechos`), como dado sensível; a sugestão aparece no campo com o motivo e o botão Usar (ajuste comum). Valor fora das listas ou do formato é descartado. Nova ação `sugerir` em `jurisFechamento`; a retenção apaga o motivo com os trechos.
+- Testes: `functions-v2/test/tribunalIA.test.js`, `scripts/e2e-fechamento-ia.mjs`, `src/lib/labConfigGrupos.test.js`, sugestão e aba em `scripts/e2e-fechamento-juris-tela.mjs`. Docs: `AUTOMACOES_TRIBUNAL.md`, `LABORATORIO.md` (6.83), `SECURITY_REFERENCE.md`.
+
 ### 07/12/2026 — Fechamento do mês pela extensão do navegador
 - Extensão “SIGO — leitor do eproc” 1.0.0 (MV3, Edge e Chrome) em `tools/extensao-eproc/`: lê o júri na aba do eproc da pessoa com a mesma rotina do Conector (`lerJuri`), tira o texto do PDF no computador (sem OCR) e devolve campos e trechos à tela; não fala com o servidor do SIGO. Pacote gerado no build em `/laboratorio/sigo-eproc-extensao.zip`; textos da loja e justificativas em `tools/extensao-eproc/CHROMEWEBSTORE.md`; política de privacidade em `/laboratorio/extensao-privacidade.html`.
 - O cartão “Fim do mês” confere se a extensão responde, conduz a leitura de quem a iniciou (reserva só com login feito, uma aba por vez, Pausar) e mostra o andamento; `proximo` aceita `sondar` no modo extensão; o resumo da leitura traz `criado_por`.

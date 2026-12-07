@@ -127,6 +127,7 @@ export const TAREFAS = {
     vetores: { tipos: ['embedding'], porque: 'gera os vetores da busca por sentido: só serve modelo de embedding, e o mesmo guarda e busca.' },
     reordenar: { tipos: ['rapido'], porque: 'lê os 20 primeiros resultados a cada busca e os põe em ordem: roda muito, deve ser rápido e barato.' },
     avaliacao: { tipos: ['redacao'], porque: 'compara redatores na Avaliação: escolha outro modelo do mesmo tipo do redator para o A/B valer.' },
+    fechamento: { tipos: ['equilibrado'], porque: 'lê trechos curtos da ata e da sentença e escolhe um valor das listas do órgão: precisa entender o texto jurídico, sem raciocínio caro.' },
 };
 
 /**

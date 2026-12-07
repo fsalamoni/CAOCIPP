@@ -51,3 +51,13 @@ test('passos da implantação e próximo passo', () => {
     assert.equal(proximoPasso({ ...comAssistente, ia: { ...ia, assistente_pronto: true } }), null);
     assert.equal(proximoPasso({ ...estado, ia: { ...ia, orcamento: false } }).aba, 'orcamento');
 });
+
+test('Automações do tribunal: grupo só com a flag, depois dos outros, pede o módulo', () => {
+    assert.equal(grupoDaAba(gruposDoOrgao(), 'tribunal_jurimetria'), null);
+    assert.equal(abaValida(gruposDoOrgao(), 'tribunal_jurimetria'), 'modulo');
+    const g = gruposDoOrgao({ tribunal: true });
+    assert.equal(g.at(-1).id, 'tribunal');
+    assert.equal(abaValida(g, 'tribunal_jurimetria'), 'tribunal_jurimetria');
+    assert.equal(requisitoDaAba(g, 'tribunal_jurimetria'), 'modulo');
+    assert.ok(!ABAS_CONFIG.some(([a]) => a === 'tribunal_jurimetria'));
+});

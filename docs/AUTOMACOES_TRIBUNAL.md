@@ -19,7 +19,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Extensão do navegador “SIGO — leitor do eproc” 1.0.0 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
 | Leitura do eproc pelo Conector de PC (1.9.0, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
-| Sugestão por IA para campos “a conferir” | Ainda não existe |
+| Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
 
 Os seletores do eproc (`txtNumProcessoPesquisaRapida`, `tblEventos`,
 `infraLinkDocumento`) vêm de pesquisa e do roteiro do usuário, **não foram
@@ -127,6 +127,43 @@ extensão (“Permitir este eproc”). Montagem: `node tools/extensao-eproc/buil
 (também no `prebuild`/`predev`); detalhes, loja e TI em
 `tools/extensao-eproc/README.md` e `CHROMEWEBSTORE.md`.
 
+## Sugestão por IA (Laboratório › Automações do tribunal)
+
+A leitura não usa IA. Opcionalmente, quem confere pode pedir à IA uma
+sugestão para os campos que a leitura deixou “a conferir”.
+
+- **Onde se configura:** Laboratório › Configuração › grupo **Automações do
+  tribunal** › aba **Jurimetria: fim do mês** (`ConfigTribunal.jsx`). O grupo
+  só aparece com a flag `automacoes_tribunal_enabled`; mexe só quem tem
+  “Configurar o Laboratório”. Grava `labConfig/{org}.tribunal_ia`
+  (`laboratorioConfig`, ações `tribunal_ia` e `tribunal_ia_salvar`, auditadas
+  como `LABORATORIO_TRIBUNAL_IA`). Cada módulo futuro ganha a sua chave em
+  `tribunal_ia` e a sua aba no mesmo grupo (`GRUPO_TRIBUNAL`).
+- **Regras da configuração** (`shared/tribunal/fechamentoIA.ts`,
+  `configTribunalIA`): desligada por padrão; modelo principal e até 2 reservas,
+  só do catálogo do órgão e de texto; ligar sem modelo é recusado; campos
+  permitidos entre realização, resultado, promotor, término e matéria.
+- **Pedido** (`jurisFechamento`, ação `sugerir`): só com o Laboratório do órgão
+  ligado e a sugestão ligada; só para júri já lido e com os trechos ainda
+  guardados; só os campos “a conferir”, com trecho e sem ajuste da pessoa
+  (`camposParaSugerir`). Vão só os trechos (até 1.200 caracteres por campo),
+  as listas do órgão e os candidatos que a leitura achou.
+- **Dados pessoais:** os nomes que vêm depois de um papel (promotor, réu,
+  vítima, juiz, defensor, testemunha…) e os nomes já lidos são trocados por
+  marcas ([NOME_1]) mesmo sem o reconhecimento de nomes da IA local
+  (`nomesNosTrechos`); com ela no ar, os demais nomes também. CPF, CNPJ,
+  e-mail e telefone saem pela regra de sempre. A chamada é marcada como
+  **sensível** (vale a regra de residência do órgão), sai do orçamento em nome
+  de quem pediu, com temperatura 0, e as reservas entram quando o principal
+  falha de modo passageiro.
+- **Resposta:** só valor válido para o campo (lista do órgão, término no
+  formato 18h45, nome com letras) é guardado em `itens/{id}.sugestoes`, com
+  motivo, modelo e data; o resto é descartado. Auditoria
+  `JURIMETRIA_FECHAMENTO_SUGESTAO_IA` (campos, modelo e custo, sem texto).
+- **Uso:** a sugestão aparece no campo da conferência com o botão **Usar**,
+  que faz um ajuste comum. Nada vai à importação sem esse ajuste. A retenção
+  apaga o motivo junto com os trechos; o valor sugerido fica.
+
 ## Configuração do órgão (`jurimetriaSettings.fechamento`)
 
 Validada no servidor por `sanitizeFechamento`
@@ -177,3 +214,6 @@ na extensão.
 - `src/lib/extensaoEproc.test.js` (condução da leitura pela tela: só reserva com login, problema passageiro não vira erro)
 - `scripts/e2e-extensao-eproc.mjs` (extensão de verdade num Chromium sem janela, função de verdade no emulador, eproc sintético com PDF)
 - `scripts/e2e-fechamento-juris-tela.mjs` também confere o cartão no modo extensão
+- `functions-v2/test/tribunalIA.test.js` (configuração da IA, campos, pedido, nomes trocados, leitura da resposta)
+- `scripts/e2e-fechamento-ia.mjs` (sugestão por IA no emulador: flag, atribuição, catálogo, reserva, pseudônimo, descarte)
+- `scripts/e2e-fechamento-juris-tela.mjs` também confere "Sugerir com IA" na conferência e a aba do Laboratório (PC e celular)

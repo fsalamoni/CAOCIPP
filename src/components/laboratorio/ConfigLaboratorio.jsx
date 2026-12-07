@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Bot, CheckCircle2, Circle, Cpu, Gauge, Library, Loader2, Lock, Power, Search, ShieldCheck, Workflow } from 'lucide-react';
+import { Bot, CheckCircle2, Circle, Cpu, Gauge, Gavel, Library, Loader2, Lock, Power, Search, ShieldCheck, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -29,6 +29,7 @@ import { ConfigMemoria } from './Projetos';
 import { ConfigRetencao } from './ConversasExtras';
 import { ConfigConectores } from './ConfigConectores';
 import { ConfigAutomacao } from './ConfigAutomacao';
+import { ConfigTribunal } from './ConfigTribunal';
 import GuiaLaboratorio, { PASSOS_LABORATORIO } from './GuiaLaboratorio';
 import { abaValida, buscarConfig, grupoDaAba, gruposDoOrgao, passosImplantacao, requisitoDaAba } from '@/lib/labConfigGrupos';
 
@@ -204,7 +205,7 @@ function ConfigAcervo({ organization }) {
 
 const Carregando = () => <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
 
-const ICONES = { inicio: Power, ia: Cpu, acervo: Library, assistente: Bot, acoes: Workflow, qualidade: Gauge };
+const ICONES = { inicio: Power, ia: Cpu, acervo: Library, assistente: Bot, acoes: Workflow, qualidade: Gauge, tribunal: Gavel };
 
 const TOM = {
     ok: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
@@ -338,7 +339,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
     const [ocupado, setOcupado] = useState('');
     const ultimaDoGrupo = useRef({});
 
-    const grupos = useMemo(() => gruposDoOrgao({ apoio: !!q.data?.apoio }).map((g) => (g.id === 'acervo' ? { ...g, titulo: nomeAcervo } : g)), [q.data?.apoio, nomeAcervo]);
+    const grupos = useMemo(() => gruposDoOrgao({ apoio: !!q.data?.apoio, tribunal: !!q.data?.tribunal }).map((g) => (g.id === 'acervo' ? { ...g, titulo: nomeAcervo } : g)), [q.data?.apoio, q.data?.tribunal, nomeAcervo]);
     const nomes = { acervo: nomeAcervo, assistente: 'Assistente', agente_tela: 'Agente na tela' };
     const passos = passosImplantacao(q.data);
 
@@ -375,6 +376,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             return falta ? ['pendente', `${falta} pendente${falta > 1 ? 's' : ''}`] : ['ok', 'Pronto'];
         }
         if (g.id === 'assistente' && liberado.assistente && !q.data?.ia?.assistente_pronto) return ['pendente', 'Faltam os modelos'];
+        if (g.id === 'tribunal') return ['ok', 'Disponível'];
         if (liberado[g.parte]) return ['ok', 'Ligado'];
         return g.liga ? ['off', 'Desligado'] : ['off', 'Pede o Assistente'];
     };
@@ -424,6 +426,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             case 'avaliacao': return <ConfigAvaliacao organization={organization} />;
             case 'qualidade': return <ConfigQualidade organization={organization} />;
             case 'governanca': return <ConfigGovernanca organization={organization} />;
+            case 'tribunal_jurimetria': return <ConfigTribunal organization={organization} />;
             case 'analise': return <React.Suspense fallback={<Carregando />}><ConfigApoio organization={organization} onIr={mudarAba} /></React.Suspense>;
             default: return null;
         }
@@ -456,7 +459,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
                                     <Icone className={`mt-0.5 h-5 w-5 shrink-0 ${atual ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden />
                                     <span className="min-w-0 flex-1">
                                         <span className="block text-sm font-semibold text-slate-900 dark:text-white">{g.titulo}</span>
-                                        <span className="block text-xs text-slate-500 dark:text-slate-400">{g.abas.length > 1 ? g.abas.map(([, r]) => r).join(' · ') : 'Ligar, partes e situação'}</span>
+                                        <span className="block text-xs text-slate-500 dark:text-slate-400">{g.id === 'inicio' ? 'Ligar, partes e situação' : g.abas.map(([, r]) => r).join(' · ')}</span>
                                         {s && <span className="mt-1 block"><Selo tom={s[0]}>{s[1]}</Selo></span>}
                                     </span>
                                 </button>
