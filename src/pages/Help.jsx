@@ -67,6 +67,11 @@ export default function Help() {
             title="Importar planilhas: vale a data mais recente"
             description="Em toda importação (Jurimetria, Panorama, Consultas, Expedientes, Parcerias e a base do Fluxo Recursal), quando o mesmo registro aparece mais de uma vez, na planilha ou já no SIGO, fica valendo a informação de data mais recente, não a da última planilha enviada. As linhas de data mais antiga, mesmo que cheguem depois, entram no histórico do registro como fatos anteriores e só completam o que estiver vazio. Exemplo: júri remarcado em maio e realizado em agosto fica realizado em agosto, com a remarcação no histórico de datas, em qualquer ordem de importação. Reimportar a mesma planilha não repete nada."
           />
+          <HelpItem
+            number="6"
+            title="Jurimetria: fim do mês pelo eproc"
+            description="Quando a plataforma e o órgão ligam o fechamento do mês (Painel Administrativo › Jurimetria › Fechamento do mês), a aba Importação da Jurimetria ganha o cartão 'Fim do mês: resultados dos júris'. Ele lê no eproc, com o seu login e no seu computador, os júris Pendentes do mês e propõe realização, resultado, promotor(a), término e matéria, com o trecho de onde saiu cada um; você confere e leva à prévia da importação, e só a confirmação grava. Há dois jeitos de ler. Conector de PC (1.9.0 ou mais novo): escolha o computador pareado; ele abre o Edge ou o Chrome num perfil próprio e você entra no eproc nessa janela. Extensão do navegador: instale 'SIGO — leitor do eproc' no Edge ou no Chrome (a TI baixa o pacote em /laboratorio/sigo-eproc-extensao.zip enquanto a extensão não está na loja), entre no eproc numa aba e deixe a tela do SIGO aberta; o cartão mostra se a extensão respondeu, lê um júri por vez e tem o botão Pausar. Na extensão, PDF digitalizado sem texto não é lido (fica 'documento ilegível'); o Conector lê com OCR quando o computador tem. A senha e os documentos não saem do computador."
+          />
         </CardContent>
       </Card>
 

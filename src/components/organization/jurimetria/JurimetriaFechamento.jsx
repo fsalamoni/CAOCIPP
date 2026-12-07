@@ -22,6 +22,8 @@ import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { jurisFechamento } from '@/services/jurimetriaService';
 import { formatDateBR } from '@/lib/jurimetriaEngine';
+import { useAuth } from '@/lib/FirebaseAuthContext';
+import { lerPelaExtensao, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
 
 /**
  * "Fim do mês: resultados dos júris". Organiza a leitura dos júris Pendentes
@@ -63,16 +65,6 @@ const NAO_USAR = '__nao_usar';
 
 /** Versão do Conector de PC que lê o eproc. */
 export const CONECTOR_MINIMO = '1.9.0';
-
-/** a < b em versão x.y.z (vazio conta como antiga). */
-export function versaoMenor(a, b) {
-    const pa = String(a || '0').split('.').map(Number);
-    const pb = String(b).split('.').map(Number);
-    for (let i = 0; i < 3; i++) {
-        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
-    }
-    return false;
-}
 
 function mesAtual() {
     const d = new Date();
@@ -244,6 +236,10 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     const [computador, setComputador] = useState('');
     const [ocupado, setOcupado] = useState(false);
     const [conferindo, setConferindo] = useState(null);
+    const { user } = useAuth();
+    const [extAviso, setExtAviso] = useState(null);
+    const [pausado, setPausado] = useState(false);
+    const [extVersao, setExtVersao] = useState(null);
 
     const listar = useCallback(async () => {
         try {
@@ -275,6 +271,14 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
         }).catch((e) => logger.error('[jurimetria] fechamento: computadores', e));
     }, [ativo, modo, orgId]);
 
+    useEffect(() => {
+        if (!ativo || modo !== 'extensao') return undefined;
+        let vivo = true;
+        setExtVersao(null);
+        pedirExtensao('versao', null, 2500).then((r) => r?.versao || '', () => '').then((v) => { if (vivo) setExtVersao(v); });
+        return () => { vivo = false; };
+    }, [ativo, modo]);
+
     // Acompanha ao vivo enquanto a leitura está em andamento.
     const emAndamento = estado?.execucao?.situacao === 'em_andamento';
     useEffect(() => {
@@ -282,6 +286,43 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
         const t = setInterval(() => carregar(atualId), 6000);
         return () => clearInterval(t);
     }, [emAndamento, atualId, carregar, conferindo]);
+
+    // Modo extensão: esta tela conduz a leitura de quem a iniciou, enquanto estiver aberta.
+    const leioPelaExtensao = emAndamento && estado?.execucao?.modo === 'extensao' && estado?.execucao?.criado_por === user?.uid;
+    useEffect(() => {
+        if (!leioPelaExtensao || pausado) { setExtAviso(null); return undefined; }
+        let parar = false;
+        const execId = atualId;
+        const esperar = async (ms) => {
+            const fim = Date.now() + ms;
+            while (!parar && Date.now() < fim) await new Promise((ok) => setTimeout(ok, 500));
+        };
+        const rodar = async () => {
+            try {
+                const r = await lerPelaExtensao({
+                    servidor: (action, extra) => jurisFechamento(orgId, action, { execucaoId: execId, ...extra }),
+                    pedir: pedirExtensao,
+                    avisar: (texto, tipo) => { if (!parar) setExtAviso({ texto, tipo }); },
+                    deveParar: () => parar,
+                    esperar,
+                });
+                if (!parar && r === 'parado') carregar(execId);
+            } catch (e) {
+                logger.error('[jurimetria] fechamento: extensão', e);
+                if (!parar) setExtAviso({ texto: `A leitura parou: ${e?.message || 'erro'}`, tipo: 'problema' });
+            }
+        };
+        // Uma aba só conduz a leitura (duas abas do SIGO não leem o mesmo eproc ao mesmo tempo).
+        if (navigator.locks?.request) {
+            navigator.locks.request(`sigo-eproc-${execId}`, { ifAvailable: true }, async (trava) => {
+                if (!trava) { setExtAviso({ texto: 'A leitura já está andando em outra aba do SIGO neste navegador.', tipo: 'info' }); return; }
+                await rodar();
+            }).catch(() => undefined);
+        } else {
+            rodar();
+        }
+        return () => { parar = true; };
+    }, [leioPelaExtensao, pausado, atualId, orgId, carregar]);
 
     if (!ativo) return null;
 
@@ -412,6 +453,15 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                         Iniciar leitura
                     </Button>
                 </div>
+                {modo === 'extensao' && !emAndamento && (
+                    <p className={`text-xs ${extVersao ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'}`}>
+                        {extVersao === null
+                            ? 'Conferindo a extensão neste navegador…'
+                            : extVersao
+                                ? `Extensão “SIGO — leitor do eproc” encontrada neste navegador (versão ${extVersao}). Depois de iniciar, deixe esta tela aberta e entre no eproc numa aba.`
+                                : 'A extensão “SIGO — leitor do eproc” não respondeu neste navegador (Edge ou Chrome). Instale-a antes de iniciar: veja a Central de ajuda, ou recarregue a página se acabou de instalar.'}
+                    </p>
+                )}
                 {conectorAntigo && (
                     <p className="text-xs text-amber-700 dark:text-amber-300">
                         O conector de “{escolhido.nome}” é a versão {escolhido.versao || 'antiga'}; a leitura do eproc precisa da {CONECTOR_MINIMO} ou mais nova.
@@ -452,12 +502,28 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                                 <span className="text-slate-500 tabular-nums">{feitos}/{total} · {lidos} lido(s) · {erros} com erro · {aConferir} a conferir</span>
                             </div>
                             <Progress value={total ? (feitos / total) * 100 : 0} aria-label="Andamento da leitura" />
-                            {emAndamento && (
+                            {emAndamento && exec.modo === 'pc' && (
                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                    {exec.modo === 'pc'
-                                        ? 'Aguardando o Conector de PC: a leitura anda quando o computador escolhido estiver ligado, com o eproc aberto e o seu login feito.'
-                                        : 'Aguardando a extensão do SIGO neste navegador, com o eproc aberto e o seu login feito.'}
+                                    Aguardando o Conector de PC: a leitura anda quando o computador escolhido estiver ligado, com o eproc aberto e o seu login feito.
                                 </p>
+                            )}
+                            {emAndamento && exec.modo === 'extensao' && exec.criado_por !== user?.uid && (
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Leitura pela extensão do navegador de {exec.criado_por_nome || 'quem a iniciou'}: anda enquanto a tela do SIGO dessa pessoa estiver aberta.
+                                </p>
+                            )}
+                            {leioPelaExtensao && (
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                    <p role="status" aria-live="polite" className={`text-xs flex-1 ${extAviso?.tipo === 'problema' && !pausado ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                                        {pausado
+                                            ? 'Leitura pausada neste navegador. O que já foi lido continua aqui.'
+                                            : extAviso?.texto || 'Conferindo a extensão “SIGO — leitor do eproc”…'}
+                                        {!pausado && ' Deixe esta tela aberta: a extensão lê um júri por vez, com o seu login no eproc.'}
+                                    </p>
+                                    <Button variant="outline" size="sm" className="self-start sm:self-auto" onClick={() => setPausado((v) => !v)}>
+                                        {pausado ? 'Continuar a leitura' : 'Pausar'}
+                                    </Button>
+                                </div>
                             )}
                             {exec.trechos_apagados && (
                                 <p className="text-xs text-slate-500">Os trechos-fonte já foram apagados pelo prazo de retenção; os valores continuam.</p>

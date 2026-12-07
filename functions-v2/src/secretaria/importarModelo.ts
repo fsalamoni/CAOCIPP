@@ -2,6 +2,7 @@ import type JSZip = require('jszip');
 // mammoth e jszip carregados só quando usados (partida a frio das functions).
 const mammoth = () => require('mammoth') as typeof import('mammoth');
 const jszip = () => require('jszip') as typeof import('jszip');
+import { LinhaPdf, PedacoPdf, linhasDaPagina } from '../shared/pdfLinhas';
 import { pathToFileURL } from 'url';
 import { No, sanitizeDoc } from '../shared/documento';
 import { MIME_DOCX, htmlParaDoc } from './conversao';
@@ -188,7 +189,7 @@ export async function preencherDocx(buf: Buffer, valores: Record<string, string>
 
 // ---------- PDF ----------
 
-type Linha = { y: number; x: number; texto: string; altura: number };
+type Linha = LinhaPdf;
 
 export async function linhasPdf(buf: Buffer, maxPaginas = 30): Promise<{ paginas: Linha[][]; alturaPagina: number }> {
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
@@ -201,24 +202,7 @@ export async function linhasPdf(buf: Buffer, maxPaginas = 30): Promise<{ paginas
     for (let i = 1; i <= Math.min(doc.numPages, maxPaginas); i++) {
         const pg = await doc.getPage(i);
         if (i === 1) alturaPagina = pg.getViewport({ scale: 1 }).height;
-        const itens = (await pg.getTextContent()).items as Array<{ str: string; transform: number[]; height: number; width: number }>;
-        const porY = new Map<number, Array<{ x: number; w: number; s: string; h: number }>>();
-        for (const it of itens) {
-            if (!it.str) continue;
-            const y = Math.round(it.transform[5]);
-            const chave = [...porY.keys()].find((k) => Math.abs(k - y) <= 2) ?? y;
-            porY.set(chave, [...(porY.get(chave) || []), { x: it.transform[4], w: it.width || 0, s: it.str, h: it.height || Math.abs(it.transform[3]) }]);
-        }
-        paginas.push([...porY.entries()].sort((a, b) => b[0] - a[0]).map(([y, ps]) => {
-            ps.sort((a, b) => a.x - b.x);
-            // Pedaços separados por um vão visível ganham espaço ("2." + "Nome" → "2. Nome").
-            const texto = ps.reduce((acc, p, i) => {
-                const ant = ps[i - 1];
-                const vao = ant ? p.x - (ant.x + ant.w) : 0;
-                return acc + (ant && vao > Math.max(1, p.h * 0.15) && !/\s$/.test(acc) && !/^\s/.test(p.s) ? ' ' : '') + p.s;
-            }, '');
-            return { y, x: ps[0].x, texto: texto.replace(/\s+/g, ' ').trim(), altura: Math.max(...ps.map((p) => p.h)) };
-        }).filter((l) => l.texto));
+        paginas.push(linhasDaPagina((await pg.getTextContent()).items as PedacoPdf[]));
     }
     await doc.destroy();
     return { paginas, alturaPagina };

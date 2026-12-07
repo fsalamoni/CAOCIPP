@@ -4,6 +4,7 @@ exports.blocosDoDoc = blocosDoDoc;
 exports.extrairTexto = extrairTexto;
 exports.leituraDe = leituraDe;
 const labAcervo_1 = require("../shared/labAcervo");
+const pdfLinhas_1 = require("../shared/pdfLinhas");
 /**
  * Acervo do Laboratório (etapa 3): texto estruturado (JSON v2) e versão de
  * leitura em PDF de um arquivo enviado. Sem IA: imagem fica sem texto até o
@@ -70,7 +71,7 @@ function blocosDoDoc(doc) {
 async function dePdf(buf) {
     const { linhasPdf } = require('../secretaria/importarModelo');
     const { paginas } = await linhasPdf(buf, MAX_PAGINAS_PDF);
-    return { versao: 2, paginas: paginas.map((ls, i) => ({ n: i + 1, blocos: ls.length ? [{ t: 'p', texto: ls.map((l) => l.texto).join('\n') }] : [] })) };
+    return (0, pdfLinhas_1.estruturaDoPdf)(paginas);
 }
 function dePlanilha(buf) {
     const XLSX = require('xlsx');
