@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.tribunalRetencao = exports.jurisFechamento = exports.COL_EXEC = void 0;
 exports.contextoDoOrgao = contextoDoOrgao;
 exports.configDoLeitor = configDoLeitor;
+exports.leiturasDoComputador = leiturasDoComputador;
+exports.tribunalPeloComputador = tribunalPeloComputador;
 exports.reservarProximo = reservarProximo;
 exports.receberResultado = receberResultado;
 exports.apagarTrechosVencidos = apagarTrechosVencidos;
@@ -82,6 +84,38 @@ async function execucaoDoOrgao(db, orgId, execucaoId) {
     if (!d || d.organization_id !== orgId || d.automacao !== AUTOMACAO)
         throw new https_1.HttpsError('not-found', 'Execução não encontrada.');
     return { ref, d };
+}
+/** Leituras em andamento que este computador deve fazer (modo PC, criadas pela dona do computador). */
+async function leiturasDoComputador(db, orgId, dispositivoId, uid) {
+    const s = await db.collection(exports.COL_EXEC).where('dispositivo_id', '==', dispositivoId).where('situacao', '==', 'em_andamento').limit(5).get();
+    return s.docs.filter((d) => {
+        const x = d.data();
+        return x.organization_id === orgId && x.automacao === AUTOMACAO && x.modo === 'pc' && x.criado_por === uid;
+    }).map((d) => d.id);
+}
+/**
+ * Porta do Conector de PC (laboratorioPC, ações tribunal_*): o computador pede o
+ * próximo júri e entrega o que leu. Só a leitura deste computador, criada pela
+ * dona dele, com as travas do órgão valendo a cada pedido.
+ */
+async function tribunalPeloComputador(db, disp, p) {
+    const ctx = await contextoDoOrgao(db, disp.organization_id);
+    if (!ctx.cfg.modos.pc)
+        throw new https_1.HttpsError('failed-precondition', 'O Conector de PC não está permitido no fechamento deste órgão.');
+    const { ref, d } = await execucaoDoOrgao(db, disp.organization_id, p.execucao);
+    if (d.modo !== 'pc' || d.dispositivo_id !== disp.id || d.criado_por !== disp.uid) {
+        throw new https_1.HttpsError('permission-denied', 'Esta leitura não é deste computador.');
+    }
+    const quem = `d:${disp.id}`;
+    if (p.action === 'tribunal_proximo') {
+        // sondar: só a configuração, sem reservar (o conector confere o login antes).
+        if (p.sondar === true)
+            return { item: null, leitor: configDoLeitor(ctx.cfg) };
+        return { item: await reservarProximo(db, ref, quem), leitor: configDoLeitor(ctx.cfg) };
+    }
+    if (p.action === 'tribunal_receber')
+        return receberResultado(db, ref, p.itemId, quem, p.proposta, p.erro);
+    throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 }
 /** Reserva o próximo júri da fila (ou um "lendo" cuja reserva venceu). */
 async function reservarProximo(db, execRef, quem) {

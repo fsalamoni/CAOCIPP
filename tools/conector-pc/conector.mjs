@@ -10,6 +10,7 @@
 //   node conector-pc.mjs pastas remover CAMINHO
 //   node conector-pc.mjs [rodar] [--intervalo 10] [--intervalo-acervo 15] [--uma-vez]
 //   node conector-pc.mjs acervo                    (varre agora as pastas da rede que o SIGO deu a este computador)
+//   node conector-pc.mjs navegador [CAMINHO]       (Edge/Chrome usado na leitura do eproc; sem caminho, mostra o atual)
 //   --config ARQUIVO troca o arquivo de configuração (padrão: ~/.sigo-conector/config.json)
 
 import { spawn } from 'node:child_process';
@@ -19,8 +20,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 import { ocr } from './ocr.mjs';
+import { NavegadorConector, lerFilaTribunal, acharNavegador } from './tribunal.mjs';
 
-const VERSAO = '1.8.0';
+const VERSAO = '1.9.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -429,6 +431,17 @@ async function principal() {
         console.log(cfg.pastas?.length ? cfg.pastas.map((p, i) => `${i ? '  ' : '* '}${p}`).join('\n') : 'Nenhuma pasta autorizada.');
         return;
     }
+    if (cmd === 'navegador') {
+        // Fechamento do mês (eproc): Edge ou Chrome usado, num perfil próprio do conector.
+        if (sub) {
+            const real = await fs.realpath(path.resolve(sub)).catch(() => null);
+            if (!real || !(await fs.stat(real)).isFile()) throw new Error(`Programa não encontrado: ${sub}`);
+            cfg.navegador = real;
+            await salvarConfig(cfg);
+        }
+        console.log(await acharNavegador(cfg).catch((e) => e.message));
+        return;
+    }
     if (cmd !== 'rodar' && cmd !== 'acervo') throw new Error(`Comando desconhecido: ${cmd}`);
     if (!cfg.token) throw new Error('Este computador ainda não foi pareado (node conector-pc.mjs parear CODIGO --servidor URL).');
     if (cmd === 'acervo') { await sincronizarAcervo(cfg); return mandarOriginais(cfg); }
@@ -437,6 +450,8 @@ async function principal() {
     log(`Conector de PC ${VERSAO} ligado como "${cfg.nome}". Pastas: ${(cfg.pastas || []).join(', ') || 'nenhuma'}. Ctrl+C para parar.`);
     // A varredura do acervo roda ao lado dos comandos (não os atrasa): ao ligar, a cada intervalo e quando o SIGO pede.
     let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null; let originalVisto = 0; let mandando = null;
+    // Fechamento do mês pelo eproc (tribunal.mjs): roda ao lado, um júri por vez.
+    const nav = new NavegadorConector(cfg, path.dirname(ARQ), log); const estadoTribunal = {}; let lendo = null;
     for (;;) {
         try {
             // Pasta autorizada depois de ligar (instalador, "Autorizar pasta") vale sem reiniciar.
@@ -448,6 +463,10 @@ async function principal() {
                 originalVisto = original;
                 mandando = mandarOriginais(cfg).catch((e) => log('Original:', e.message)).finally(() => { mandando = null; });
             }
+            if (!r?.pausa && !lendo && r?.tribunal?.length) {
+                lendo = lerFilaTribunal({ cfg, chamar, doDisp, execucoes: r.tribunal, nav, log, estado: estadoTribunal })
+                    .catch((e) => log('Fechamento do mês:', e.message)).finally(() => { lendo = null; });
+            }
             if (!r?.pausa && !varrendo && (Date.now() - ultimoAcervo >= intervaloAcervo || pedido > pedidoVisto)) {
                 ultimoAcervo = Date.now(); pedidoVisto = Math.max(pedido, pedidoVisto);
                 varrendo = sincronizarAcervo(cfg).catch((e) => log('Acervo:', e.message)).finally(() => { varrendo = null; });
@@ -456,7 +475,7 @@ async function principal() {
             log('Erro:', e.message);
             if (/não pareado ou revogado/.test(e.message)) process.exit(2);
         }
-        if (args.includes('--uma-vez')) { await varrendo; await mandando; return; }
+        if (args.includes('--uma-vez')) { await varrendo; await mandando; await lendo; nav.aba?.fechar(); return; }
         await new Promise((ok) => setTimeout(ok, intervalo));
     }
 }

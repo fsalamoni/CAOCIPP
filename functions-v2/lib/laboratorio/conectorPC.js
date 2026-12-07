@@ -98,12 +98,23 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             return P.fimMovimento(db, ref.id, orgId, q);
         throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
     }
+    // ---- fechamento do mês pelo eproc logado (juris/fechamento.ts; docs/AUTOMACOES_TRIBUNAL.md)
+    if (String(p.action || '').startsWith('tribunal_')) {
+        const { pausa } = await pausaAgora();
+        if (pausa)
+            throw new https_1.HttpsError('failed-precondition', pausa);
+        const F = require('../juris/fechamento');
+        return F.tribunalPeloComputador(db, { id: ref.id, organization_id: orgId, uid: String(disp.uid) }, p);
+    }
     if (p.action === 'buscar') {
         await ref.update({ ultimo_contato: firestore_1.FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
         const { pausa } = await pausaAgora();
         // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
         if (pausa)
-            return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0 };
+            return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0, tribunal: [] };
+        // Leituras do fechamento do mês que este computador deve fazer (a trava da flag vale de novo em tribunal_*).
+        const F = require('../juris/fechamento');
+        const tribunal = await F.leiturasDoComputador(db, orgId, ref.id, String(disp.uid)).catch(() => []);
         const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
         const comandos = [];
         for (const c of fila.docs) {
@@ -127,7 +138,7 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             const cmd = { id: c.id, passos: d.passos, dominios: (d.dominios || []), expira_em: Number(d.expira_em) };
             comandos.push(Object.assign(Object.assign({}, cmd), { script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) }));
         }
-        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0 };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0, tribunal };
     }
     if (p.action === 'resultado') {
         const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');

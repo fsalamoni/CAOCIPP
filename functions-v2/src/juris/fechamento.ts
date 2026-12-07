@@ -112,6 +112,41 @@ async function execucaoDoOrgao(db: admin.firestore.Firestore, orgId: string, exe
     return { ref, d };
 }
 
+/** Leituras em andamento que este computador deve fazer (modo PC, criadas pela dona do computador). */
+export async function leiturasDoComputador(db: admin.firestore.Firestore, orgId: string, dispositivoId: string, uid: string): Promise<string[]> {
+    const s = await db.collection(COL_EXEC).where('dispositivo_id', '==', dispositivoId).where('situacao', '==', 'em_andamento').limit(5).get();
+    return s.docs.filter((d) => {
+        const x = d.data();
+        return x.organization_id === orgId && x.automacao === AUTOMACAO && x.modo === 'pc' && x.criado_por === uid;
+    }).map((d) => d.id);
+}
+
+/**
+ * Porta do Conector de PC (laboratorioPC, ações tribunal_*): o computador pede o
+ * próximo júri e entrega o que leu. Só a leitura deste computador, criada pela
+ * dona dele, com as travas do órgão valendo a cada pedido.
+ */
+export async function tribunalPeloComputador(
+    db: admin.firestore.Firestore,
+    disp: { id: string; organization_id: string; uid: string },
+    p: { action?: string; execucao?: unknown; itemId?: unknown; proposta?: unknown; erro?: unknown; sondar?: unknown }
+) {
+    const ctx = await contextoDoOrgao(db, disp.organization_id);
+    if (!ctx.cfg.modos.pc) throw new HttpsError('failed-precondition', 'O Conector de PC não está permitido no fechamento deste órgão.');
+    const { ref, d } = await execucaoDoOrgao(db, disp.organization_id, p.execucao);
+    if (d.modo !== 'pc' || d.dispositivo_id !== disp.id || d.criado_por !== disp.uid) {
+        throw new HttpsError('permission-denied', 'Esta leitura não é deste computador.');
+    }
+    const quem = `d:${disp.id}`;
+    if (p.action === 'tribunal_proximo') {
+        // sondar: só a configuração, sem reservar (o conector confere o login antes).
+        if (p.sondar === true) return { item: null, leitor: configDoLeitor(ctx.cfg) };
+        return { item: await reservarProximo(db, ref, quem), leitor: configDoLeitor(ctx.cfg) };
+    }
+    if (p.action === 'tribunal_receber') return receberResultado(db, ref, p.itemId, quem, p.proposta, p.erro);
+    throw new HttpsError('invalid-argument', 'Ação desconhecida.');
+}
+
 /** Reserva o próximo júri da fila (ou um "lendo" cuja reserva venceu). */
 export async function reservarProximo(
     db: admin.firestore.Firestore,

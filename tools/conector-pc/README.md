@@ -19,7 +19,19 @@ com o leitor que o computador já tem (`ocr.mjs`): o Tesseract, se o comando `te
 `pdftoppm` do Poppler), ou o leitor do Windows 10 ou 11. O conector não instala nada; sem leitor, o arquivo entra só
 pelo nome e a tela avisa. `SIGO_OCR=nenhum|tesseract|windows` força a escolha. O leitor do Windows não foi testado.
 
-Arquivos desta pasta: `conector.mjs` (fonte), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com
+**Fechamento do mês pelo eproc (1.9.0, `docs/AUTOMACOES_TRIBUNAL.md`).** Quando a pessoa inicia, na Jurimetria, a
+leitura do mês escolhendo este computador, o conector abre o **Edge ou o Chrome num perfil próprio**
+(`navegador-eproc`, ao lado da configuração), com a porta de controle só em `127.0.0.1`, escolhida pelo navegador. A
+pessoa entra no eproc nessa janela com o login dela; enquanto não entrar, nada é reservado. Depois o conector pesquisa
+um processo por vez pelo campo de pesquisa rápida, espera a página nova do processo (confere o número), lê os eventos
+e só os documentos a partir da sessão do júri (com a sessão dela, só endereços do próprio eproc, só consulta), extrai
+o texto aqui (OCR se o computador tiver) e manda ao SIGO campos e trechos curtos. Senha e documentos não saem do
+computador. Precisa do **Node.js 22** ou mais novo (o instalador já usa o 24). `node conector-pc.mjs navegador
+"CAMINHO"` escolhe o programa do navegador se o Edge e o Chrome não estiverem nos lugares de sempre. Leitura do
+`laboratorioPC`: ações `tribunal_proximo` e `tribunal_receber`; a resposta de `buscar` traz `tribunal` (as leituras
+deste computador). Testado com um eproc sintético (`scripts/e2e-conector-eproc.mjs`), não com o eproc real.
+
+Arquivos desta pasta: `conector.mjs` (fonte), `tribunal.mjs` (navegador do eproc e fila do fechamento do mês), `extrair.ts` e `antes.ts` (extrator de texto, o mesmo das functions, com
 o pdfjs empacotado) e `build.mjs`, que junta tudo num arquivo só em `public/laboratorio/conector-pc.mjs` (gerado no
 `npm run build` e no `npm run dev`; não vai ao Git). Para gerar à mão: `node tools/conector-pc/build.mjs` (precisa das
 dependências da raiz e de `functions-v2` instaladas).
@@ -71,7 +83,7 @@ autorizadas (o instalador usa para perguntar).
 
 ## Instalar à mão (TI)
 
-Precisa do [Node.js](https://nodejs.org) 18 ou mais novo. O programa é um arquivo só, `conector-pc.mjs`
+Precisa do [Node.js](https://nodejs.org) 18 ou mais novo (22 ou mais novo para a leitura do eproc). O programa é um arquivo só, `conector-pc.mjs`
 (no repositório em `public/laboratorio/conector-pc.mjs`; o SIGO o serve em `/laboratorio/conector-pc.mjs` e a tela
 *Meus computadores* tem o botão **Baixar o conector**). Salve-o numa pasta do computador.
 

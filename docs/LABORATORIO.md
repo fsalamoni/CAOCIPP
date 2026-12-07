@@ -1125,7 +1125,7 @@ rascunho). Quem usa o assistente roda só a versão publicada.
 ao resultado nem à trilha (é trocado por "•••"). Scripts de PC não usam o cofre.
 
 **Conector de PC** (desligado por padrão; quem configura liga em *Automação*). É um programa de um arquivo
-(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo) que a pessoa baixa em *Meus computadores*. A fonte
+(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo; 22 para a leitura do eproc) que a pessoa baixa em *Meus computadores*. A fonte
 fica em `tools/conector-pc/conector.mjs`; `tools/conector-pc/build.mjs` (roda no `prebuild` e no `predev`) empacota com
 esbuild a fonte e o extrator de texto do servidor (6.46) nesse arquivo único, que não vai ao Git:
 
@@ -1843,7 +1843,7 @@ pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço 
     --servidor …`). No Mac, a linha evita o bloqueio do Gatekeeper a arquivos `.command` baixados.
   - Só entram no instalador valores com forma conhecida (código de 8 letras e números, endereços sem aspas nem espaços).
 - **O que o instalador faz** (`public/laboratorio/instalar.ps1` e `instalar.sh`, servidos pelo site):
-  1. usa o Node.js do computador (18 ou mais novo) ou baixa o **Node.js portátil oficial** (24.23.0, de
+  1. usa o Node.js do computador (22 ou mais novo, desde a 1.9.0) ou baixa o **Node.js portátil oficial** (24.23.0, de
      `nodejs.org`), **conferido pelo SHA-256** fixado no script; arquivo que não confere é apagado e nada é instalado;
   2. baixa o conector do site do SIGO para `%LOCALAPPDATA%\SIGO\Conector` (Windows), `~/Library/Application
      Support/SIGO Conector` (Mac) ou `~/.local/share/sigo-conector` (Linux);
@@ -1864,7 +1864,7 @@ pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço 
   quando vem de arquivo PAC) e o passa ao `parear` (`--proxy URL`, ou `nenhum` para limpar); com proxy gravado, o
   conector chama o SIGO pelo `curl.exe` do Windows com `--proxy-anyauth --proxy-user :` (NTLM ou Kerberos da conta
   logada), porque o Node.js não faz esse login. Os scripts de web do conector (6.17) não passam pelo proxy.
-- **Limites:** se a rede bloquear `nodejs.org`, o computador precisa de Node.js 18+ instalado (a TI pode liberar o
+- **Limites:** se a rede bloquear `nodejs.org`, o computador precisa de Node.js 22+ instalado (a TI pode liberar o
   endereço). Proxy que pede usuário e senha digitados (e não a conta do Windows) ou que bloqueia o site por categoria
   continua barrando: a TI libera `sigo-caocipp.web.app`, o endereço do conector e `nodejs.org`. Mac e Linux não
   descobrem o proxy sozinhos. Política de grupo do Windows que proíbe PowerShell ou scripts acima do processo (`MachinePolicy`)
