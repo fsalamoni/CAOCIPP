@@ -231,11 +231,8 @@ Sem os obrigatórios, o deploy termina verde **sem publicar nada**.
 - **Site legado.** `consultascao` serve `dist-redirect/` e redireciona tudo
   (301) para `https://sigo-caocipp.web.app`.
 - **Funções agendadas.** O deploy cria e atualiza os jobs do Cloud Scheduler;
-  a conta de serviço precisa do papel *Cloud Scheduler Admin*. A conta do CI
-  não consegue *atualizar* função agendada (falta ler a permissão do Cloud
-  Run), então, quando as functions vão ser publicadas, o workflow remove toda
-  função declarada com `onSchedule(` no código (com o job) e o deploy as
-  recria (`.github/scripts/delete_scheduler_job.py`) — ver
+  a conta de serviço precisa dos papéis *Cloud Scheduler Admin* e *Cloud Run
+  Admin* (este para o Firebase ler e gravar quem chama a função) — ver
   [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md).
 - **Domínio próprio.** `*.web.app` não pode ser domínio personalizado de outro
   site. Para um endereço como `sigo.mp.rs.gov.br`, é preciso registrar o

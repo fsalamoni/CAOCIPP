@@ -5,6 +5,9 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Deploy atualiza as funções agendadas direto
+- Com o papel Cloud Run Admin dado à conta do CI, o deploy deixa de remover e recriar as funções agendadas antes de publicar (saíram o passo do workflow e `.github/scripts/delete_scheduler_job.py`). Docs: `CI-DEPLOY-PERMISSIONS.md`, `DEVELOPMENT_GUIDE.md`.
+
 ### 07/12/2026 — IA local sobe no Cloud Run
 - O `sigo-ia-local` não subia ("container failed to start"): o `ADD` de URL do Dockerfile grava os modelos só para root, e o serviço roda como `nobody`. Agora o `ADD` usa `--chmod=755`. Conferido construindo a imagem e rodando como `nobody`: pronto em 5 s, `/nomes` e `/vetores` respondem.
 
