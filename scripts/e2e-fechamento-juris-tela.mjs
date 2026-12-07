@@ -131,6 +131,74 @@ try {
         await page.close();
         console.log(`ok: cartão do fim do mês (${nome})`);
     }
+
+    // 5) Modo extensão: a tela confere a extensão, inicia e conduz a leitura (reserva, pede, entrega).
+    //    A "extensão" aqui é uma resposta à ponte por postMessage; a de verdade: scripts/e2e-extensao-eproc.mjs.
+    {
+        const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 });
+        await page.addInitScript(() => {
+            addEventListener('message', (ev) => {
+                const m = ev.data;
+                if (ev.source !== window || m?.sigoEproc !== 'pedido') return;
+                const resposta = m.tipo === 'versao' ? { versao: '1.0.0' } : m.tipo === 'estado' ? { ok: true }
+                    : { proposta: { situacao: 'ok', avisos: [], campos: { realizacao: { valor: 'realizado', certeza: 'certo', trecho: 'Sessão realizada', fonte: 'Evento 10' } } }, numero: m.dados.item.numero_processo };
+                window.__pedidosExtensao = [...(window.__pedidosExtensao || []), m.tipo];
+                postMessage({ sigoEproc: 'resposta', id: m.id, resposta }, location.origin);
+            });
+        });
+        const pedidos = [];
+        let execucao = null;
+        let entregue = false;
+        await page.route('**/jurisFechamento', async (route) => {
+            const d = JSON.parse(route.request().postData()).data;
+            pedidos.push(d);
+            let r = {};
+            if (d.action === 'listar') r = { execucoes: execucao ? [execucao] : [] };
+            if (d.action === 'criar') {
+                execucao = { id: 'x2', mes: d.mes, modo: d.modo, situacao: 'em_andamento', total: 1, criado_por: uid, criado_por_nome: 'Admin', trechos_apagados: false };
+                r = { execucaoId: 'x2', total: 1, leitor: {} };
+            }
+            if (d.action === 'estado') r = { execucao, itens: [ITEM_B] };
+            if (d.action === 'proximo') {
+                r = { item: d.sondar || entregue ? null : { id: 'b', numero_processo: ITEM_B.numero_processo, data_juri: ITEM_B.data_juri },
+                    leitor: { eprocUrl: 'https://eproc1g.tjrs.jus.br/eproc/', campoPesquisa: 'txtNumProcessoPesquisaRapida', intervaloSegundos: 3, seletores: {}, regras: {} } };
+            }
+            if (d.action === 'receber') { entregue = true; execucao = { ...execucao, situacao: 'concluida' }; r = { ok: true }; }
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: r }) });
+        });
+        await page.goto(`${SITE}/`);
+        await page.waitForLoadState('load');
+        await page.evaluate(async () => {
+            const cfg = await import('/src/config/firebase.js');
+            const fonte = await (await fetch('/src/config/firebase.js')).text();
+            const url = fonte.match(/from\s+["']([^"']*firebase_auth[^"']*)["']/)[1];
+            const { signInWithEmailAndPassword } = await import(url);
+            await signInWithEmailAndPassword(cfg.auth, 'admin@teste.dev', 'segredo123');
+        });
+        await page.goto(`${SITE}/Organization?id=org1&tab=jurimetria`);
+        await page.getByRole('tab', { name: /Importação/ }).first().click({ timeout: 60000 });
+        await page.getByText('Fim do mês: resultados dos júris').waitFor({ timeout: 30000 });
+        await page.getByLabel('Mês').fill('2026-12');
+        await page.getByRole('combobox', { name: 'Ler pelo' }).click();
+        await page.getByRole('option', { name: 'Extensão do navegador' }).click();
+        await page.getByText('encontrada neste navegador (versão 1.0.0)').waitFor();
+        await shot(page, 'fechamento-extensao-antes');
+        await page.getByRole('button', { name: 'Iniciar leitura' }).click();
+        await page.waitForFunction(() => (window.__pedidosExtensao || []).includes('ler'), null, { timeout: 30000 });
+        for (let i = 0; i < 40 && !pedidos.some((p) => p.action === 'receber'); i++) await page.waitForTimeout(250);
+        const criar = pedidos.find((p) => p.action === 'criar');
+        assert.equal(criar.modo, 'extensao');
+        assert.equal(criar.dispositivo, undefined);
+        const fluxo = pedidos.filter((p) => ['proximo', 'receber'].includes(p.action)).map((p) => p.action + (p.sondar ? ':sondar' : ''));
+        assert.deepEqual(fluxo.slice(0, 3), ['proximo:sondar', 'proximo', 'receber']);
+        const receber = pedidos.find((p) => p.action === 'receber');
+        assert.equal(receber.itemId, 'b');
+        assert.equal(receber.execucaoId, 'x2');
+        assert.equal(receber.proposta.campos.realizacao.valor, 'realizado');
+        await shot(page, 'fechamento-extensao-lendo');
+        await page.close();
+        console.log('ok: cartão conduz a leitura pela extensão');
+    }
 } finally {
     await browser.close();
 }

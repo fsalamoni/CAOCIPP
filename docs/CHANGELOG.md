@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Fechamento do mês pela extensão do navegador
+- Extensão “SIGO — leitor do eproc” 1.0.0 (MV3, Edge e Chrome) em `tools/extensao-eproc/`: lê o júri na aba do eproc da pessoa com a mesma rotina do Conector (`lerJuri`), tira o texto do PDF no computador (sem OCR) e devolve campos e trechos à tela; não fala com o servidor do SIGO. Pacote gerado no build em `/laboratorio/sigo-eproc-extensao.zip`; textos da loja e justificativas em `tools/extensao-eproc/CHROMEWEBSTORE.md`; política de privacidade em `/laboratorio/extensao-privacidade.html`.
+- O cartão “Fim do mês” confere se a extensão responde, conduz a leitura de quem a iniciou (reserva só com login feito, uma aba por vez, Pausar) e mostra o andamento; `proximo` aceita `sondar` no modo extensão; o resumo da leitura traz `criado_por`.
+- Agrupamento de linhas do PDF passou a `shared/pdfLinhas.ts` (servidor, Conector e extensão dão o mesmo texto). Central de ajuda: item “Jurimetria: fim do mês pelo eproc”.
+- Testes: `src/lib/extensaoEproc.test.js`, `scripts/e2e-extensao-eproc.mjs` (Chromium e extensão de verdade, eproc sintético com PDF), cartão no modo extensão em `scripts/e2e-fechamento-juris-tela.mjs`.
+
 ### 07/12/2026 — Fechamento do mês pelo Conector de PC (1.9.0)
 - O conector lê o eproc num perfil próprio do Edge/Chrome, com o login da pessoa: pesquisa rápida, espera a página nova do processo, lê só os documentos a partir da sessão do júri, extrai o texto no computador e devolve campos e trechos. Sem login feito, nada é reservado.
 - Rotina de leitura comum ao conector e à futura extensão (`shared/tribunal/lerJuri.ts`); `laboratorioPC` ganha `tribunal_proximo` e `tribunal_receber`, e `buscar` traz as leituras do computador.

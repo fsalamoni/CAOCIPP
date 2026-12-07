@@ -13,6 +13,7 @@ exports.interpretarModelo = interpretarModelo;
 // mammoth e jszip carregados só quando usados (partida a frio das functions).
 const mammoth = () => require('mammoth');
 const jszip = () => require('jszip');
+const pdfLinhas_1 = require("../shared/pdfLinhas");
 const url_1 = require("url");
 const documento_1 = require("../shared/documento");
 const conversao_1 = require("./conversao");
@@ -197,7 +198,6 @@ async function preencherDocx(buf, valores) {
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 async function linhasPdf(buf, maxPaginas = 30) {
-    var _a;
     // pdfjs é ESM; o import dinâmico fica fora do alcance do tsc (CommonJS).
     // O Conector de PC (tools/conector-pc) empacota o pdfjs e o entrega em globalThis.__sigoPdfjs.
     const pdfjs = globalThis.__sigoPdfjs
@@ -209,25 +209,7 @@ async function linhasPdf(buf, maxPaginas = 30) {
         const pg = await doc.getPage(i);
         if (i === 1)
             alturaPagina = pg.getViewport({ scale: 1 }).height;
-        const itens = (await pg.getTextContent()).items;
-        const porY = new Map();
-        for (const it of itens) {
-            if (!it.str)
-                continue;
-            const y = Math.round(it.transform[5]);
-            const chave = (_a = [...porY.keys()].find((k) => Math.abs(k - y) <= 2)) !== null && _a !== void 0 ? _a : y;
-            porY.set(chave, [...(porY.get(chave) || []), { x: it.transform[4], w: it.width || 0, s: it.str, h: it.height || Math.abs(it.transform[3]) }]);
-        }
-        paginas.push([...porY.entries()].sort((a, b) => b[0] - a[0]).map(([y, ps]) => {
-            ps.sort((a, b) => a.x - b.x);
-            // Pedaços separados por um vão visível ganham espaço ("2." + "Nome" → "2. Nome").
-            const texto = ps.reduce((acc, p, i) => {
-                const ant = ps[i - 1];
-                const vao = ant ? p.x - (ant.x + ant.w) : 0;
-                return acc + (ant && vao > Math.max(1, p.h * 0.15) && !/\s$/.test(acc) && !/^\s/.test(p.s) ? ' ' : '') + p.s;
-            }, '');
-            return { y, x: ps[0].x, texto: texto.replace(/\s+/g, ' ').trim(), altura: Math.max(...ps.map((p) => p.h)) };
-        }).filter((l) => l.texto));
+        paginas.push((0, pdfLinhas_1.linhasDaPagina)((await pg.getTextContent()).items));
     }
     await doc.destroy();
     return { paginas, alturaPagina };

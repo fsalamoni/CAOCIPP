@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SIGO — leitor do eproc</title>
+<style>
+    :root { color-scheme: light dark; --fundo: #fff; --texto: #0f172a; --suave: #475569; --borda: #e2e8f0; --marca: #1d4ed8; --aviso: #92400e; --aviso-fundo: #fef3c7; }
+    @media (prefers-color-scheme: dark) { :root { --fundo: #0f172a; --texto: #e2e8f0; --suave: #94a3b8; --borda: #334155; --marca: #93c5fd; --aviso: #fcd34d; --aviso-fundo: #422006; } }
+    body { margin: 0; width: 340px; font: 13px/1.45 system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+    main { padding: 14px 16px; }
+    h1 { font-size: 15px; margin: 0 0 2px; }
+    .versao { color: var(--suave); font-size: 12px; margin: 0 0 10px; }
+    ol { margin: 6px 0 10px; padding-left: 18px; }
+    li { margin: 3px 0; }
+    .aviso { background: var(--aviso-fundo); color: var(--aviso); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+    button { font: inherit; border: 0; border-radius: 6px; padding: 7px 12px; background: var(--marca); color: var(--fundo); cursor: pointer; margin-top: 6px; }
+    button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+    .suave { color: var(--suave); font-size: 12px; border-top: 1px solid var(--borda); padding-top: 8px; margin-top: 10px; }
+    code { font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+    <h1>SIGO — leitor do eproc</h1>
+    <p class="versao" id="versao"></p>
+    <div id="pedido" class="aviso" hidden>
+        <div>O SIGO pediu para ler <code id="origem"></code>, que ainda não foi permitido.</div>
+        <button id="permitir" type="button">Permitir este eproc</button>
+    </div>
+    <p id="resultado" class="aviso" hidden></p>
+    <strong>Como usar</strong>
+    <ol>
+        <li>No SIGO, abra <em>Jurimetria › Importação › Fim do mês</em> e inicie a leitura escolhendo <em>Extensão do navegador</em>.</li>
+        <li>Numa aba deste navegador, entre no eproc com o seu login.</li>
+        <li>Deixe a tela do SIGO aberta: ela pede um júri por vez, no intervalo do órgão.</li>
+    </ol>
+    <p class="suave">Só consulta. A senha e os documentos não saem deste computador: o SIGO recebe só os campos e trechos curtos para você conferir. A extensão não guarda nada.</p>
+</main>
+<script src="janela.js"></script>
+</body>
+</html>

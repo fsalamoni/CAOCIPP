@@ -16,7 +16,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
 | Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
-| Extensão do navegador (Edge/Chrome) | Ainda não existe |
+| Extensão do navegador “SIGO — leitor do eproc” 1.0.0 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
 | Leitura do eproc pelo Conector de PC (1.9.0, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” | Ainda não existe |
@@ -90,6 +90,43 @@ dona do computador e com este computador escolhido, e passam pelas mesmas
 travas do Conector (parada de emergência, Conector ligado, pessoa no órgão com
 a atribuição) e do fechamento (flag, Jurimetria, fechamento e modo PC ligados).
 
+## Modo extensão do navegador
+
+Requisitos: a extensão **SIGO — leitor do eproc** (1.0.0 ou mais nova) no Edge
+ou no Chrome (116+), o eproc aberto numa aba desse navegador com o login feito
+e a tela do SIGO aberta. A extensão não fala com o servidor do SIGO e não
+guarda nada: quem conduz é a tela (`src/lib/extensaoEproc.js`), com o login
+da pessoa no SIGO.
+
+1. A tela conversa com a extensão por `window.postMessage`; a ponte da
+   extensão (`ponte.js`) só roda nas páginas do SIGO
+   (`sigo-caocipp.web.app`, `sigo-caocipp.firebaseapp.com`) e o fundo só
+   aceita pedidos vindos delas.
+2. Com a leitura do modo extensão em andamento e criada pela própria pessoa, o
+   cartão pede a configuração (`proximo` com `sondar`, sem reservar) e
+   confere com a extensão (`estado`) a permissão do endereço do eproc, a aba
+   do eproc e o login (o campo de pesquisa rápida na página). Sem aba, a
+   extensão abre o eproc uma vez por sessão do navegador. **Enquanto falta
+   algo, nada é reservado**; o cartão mostra o motivo.
+3. Com tudo pronto: `proximo` reserva um júri, a extensão o lê na aba da
+   pessoa com a mesma `lerJuri` do Conector (pesquisa rápida, documento novo
+   por `performance.timeOrigin` e `readyState`, conferência do número,
+   documentos só do mesmo endereço do eproc com a sessão dela) e a tela entrega
+   (`receber`). PDF vira texto num documento fora da tela da extensão, com o
+   mesmo agrupamento de linhas do servidor e do Conector
+   (`shared/pdfLinhas.ts`); **sem OCR**: PDF digitalizado fica sem texto.
+4. Problema passageiro (login caiu, extensão sem resposta) não vira erro do
+   júri: a reserva vence em 5 minutos e ele volta à fila. Cada júri tem 4
+   minutos (limite do service worker). Uma aba do SIGO só conduz por vez
+   (`navigator.locks`), e o cartão tem **Pausar**.
+
+Permissões: `scripting`, `offscreen`, `storage` (só da sessão: o eproc
+pedido e se já abriu a aba); hosts `eproc1g` e `eproc2g.tjrs.jus.br`; outro
+eproc `*.jus.br` configurado no órgão é pedido à pessoa pelo ícone da
+extensão (“Permitir este eproc”). Montagem: `node tools/extensao-eproc/build.mjs`
+(também no `prebuild`/`predev`); detalhes, loja e TI em
+`tools/extensao-eproc/README.md` e `CHROMEWEBSTORE.md`.
+
 ## Configuração do órgão (`jurimetriaSettings.fechamento`)
 
 Validada no servidor por `sanitizeFechamento`
@@ -137,3 +174,6 @@ na extensão.
 - `scripts/e2e-fechamento-juris-tela.mjs` (cartão: iniciar, conferir, ajustar, prévia; PC e celular)
 - `functions-v2/test/tribunalLerJuri.test.js` (rotina de leitura com navegador de mentira)
 - `scripts/e2e-conector-eproc.mjs` (Conector de PC de verdade, Chromium sem janela, eproc sintético)
+- `src/lib/extensaoEproc.test.js` (condução da leitura pela tela: só reserva com login, problema passageiro não vira erro)
+- `scripts/e2e-extensao-eproc.mjs` (extensão de verdade num Chromium sem janela, função de verdade no emulador, eproc sintético com PDF)
+- `scripts/e2e-fechamento-juris-tela.mjs` também confere o cartão no modo extensão

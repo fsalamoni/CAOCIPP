@@ -181,7 +181,7 @@ function resumoExecucao(id, d) {
     const ts = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : null);
     return {
         id, mes: d.mes, modo: d.modo, situacao: d.situacao, total: d.total || 0,
-        criado_por_nome: d.criado_por_nome || '', criado_em: ts(d.criado_em), atualizado_em: ts(d.atualizado_em),
+        criado_por: d.criado_por || '', criado_por_nome: d.criado_por_nome || '', criado_em: ts(d.criado_em), atualizado_em: ts(d.atualizado_em),
         dispositivo_id: d.dispositivo_id || null, trechos_apagados: d.trechos_apagados === true,
     };
 }
@@ -338,6 +338,9 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
         if (d.criado_por !== uid)
             throw new https_1.HttpsError('permission-denied', 'Só quem iniciou a leitura pode continuá-la.');
         if (p.action === 'proximo') {
+            // sondar: só a configuração, sem reservar (a tela confere a extensão e o login antes).
+            if (p.sondar === true)
+                return { item: null, leitor: configDoLeitor(ctx.cfg) };
             const item = await reservarProximo(db, ref, `u:${uid}`);
             return { item, leitor: configDoLeitor(ctx.cfg) };
         }

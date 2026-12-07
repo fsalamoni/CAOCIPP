@@ -212,6 +212,9 @@ agenda, modos, assinatura de comando); `laboratorio/automacoes.ts` atende a conf
 conversa da responsável, com `turno.automacao`) e fecha a execução quando o turno termina (`fecharExecucao`, chamado pelo
 assistente); `laboratorio/conectorPC.ts` é o canal do programa `public/laboratorio/conector-pc.mjs`, que puxa comandos (nunca
 recebe conexão). A rotina `laboratorioFilaAcervo` chama `rodarAutomacoes` depois de retomar os turnos.
+O fechamento do mês da Jurimetria lê o eproc logado pelo Conector (`tools/conector-pc/tribunal.mjs`) ou pela extensão
+de navegador `tools/extensao-eproc/` (MV3, conduzida pela tela via `src/lib/extensaoEproc.js`); as duas usam
+`shared/tribunal/lerJuri.ts` e `shared/pdfLinhas.ts` (docs/AUTOMACOES_TRIBUNAL.md).
 
 Operação (etapa 15): regras puras em `shared/labOperacao.ts` (retenção, saúde dos modelos, fontes que precisam ser
 conferidas para compartilhar, totais, texto do RIPD); `platform/laboratorioOperacao.ts` atende o painel do super-admin

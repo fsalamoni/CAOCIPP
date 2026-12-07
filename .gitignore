@@ -72,3 +72,5 @@ debug-*.ts
 /redteam/fixos.json
 # Cópia de segurança local do mantenedor (robocopy); não vai ao GitHub.
 Repositório original/
+/public/laboratorio/sigo-eproc-extensao.zip
+/tools/extensao-eproc/pacote

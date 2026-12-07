@@ -1,5 +1,6 @@
 import type { No } from '../shared/documento';
 import { Bloco, TextoEstruturado, paraTexto, rtfParaTexto, textoEmBlocos } from '../shared/labAcervo';
+import { estruturaDoPdf } from '../shared/pdfLinhas';
 
 /**
  * Acervo do Laboratório (etapa 3): texto estruturado (JSON v2) e versão de
@@ -51,7 +52,7 @@ export function blocosDoDoc(doc: No): Bloco[] {
 async function dePdf(buf: Buffer): Promise<TextoEstruturado> {
     const { linhasPdf } = require('../secretaria/importarModelo') as typeof import('../secretaria/importarModelo');
     const { paginas } = await linhasPdf(buf, MAX_PAGINAS_PDF);
-    return { versao: 2, paginas: paginas.map((ls, i) => ({ n: i + 1, blocos: ls.length ? [{ t: 'p' as const, texto: ls.map((l) => l.texto).join('\n') }] : [] })) };
+    return estruturaDoPdf(paginas);
 }
 
 function dePlanilha(buf: Buffer): TextoEstruturado {

@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node tools/conector-pc/build.mjs",
+    "predev": "node tools/conector-pc/build.mjs && node tools/extensao-eproc/build.mjs",
     "dev": "vite",
-    "prebuild": "node tools/conector-pc/build.mjs",
+    "prebuild": "node tools/conector-pc/build.mjs && node tools/extensao-eproc/build.mjs",
     "build": "vite build",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
