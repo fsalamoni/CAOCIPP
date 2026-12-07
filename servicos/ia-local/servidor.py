@@ -9,6 +9,7 @@
 import json
 import os
 import re
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
@@ -19,8 +20,15 @@ MODELOS = os.environ.get("MODELOS", "/modelos")
 LIMITE_TEXTO = 200_000
 LIMITE_TEXTOS = 64
 JANELA = 510  # tokens por pedaço (mais [CLS] e [SEP])
+# Memória: 32 trechos de 512 tokens numa só passada chegam a 1,9 GiB, e 4 pedidos
+# juntos estouravam os 2 GiB do Cloud Run (instância morta, HTTP 503). Por isso:
+# lotes internos de 8, sem a reserva de memória do onnxruntime e um modelo rodando
+# por vez (com 2 CPUs, rodar em paralelo não ganha tempo).
+LOTE = 8
+_TRAVA = threading.Lock()
 _opcoes = ort.SessionOptions()
 _opcoes.intra_op_num_threads = int(os.environ.get("THREADS", "2"))
+_opcoes.enable_cpu_mem_arena = False
 
 
 def _carregar(pasta):
@@ -53,7 +61,8 @@ def entidades(texto):
         ids = [cls] + enc.ids[ini:ini + JANELA] + [sep]
         offs = enc.offsets[ini:ini + JANELA]
         arr = np.array([ids], dtype=np.int64)
-        logits = NER.run(None, _entradas(NER_ENTRADAS, arr, np.ones_like(arr)))[0][0][1:-1]
+        with _TRAVA:
+            logits = NER.run(None, _entradas(NER_ENTRADAS, arr, np.ones_like(arr)))[0][0][1:-1]
         atual = None
         for (a, b), rot in zip(offs, (ROTULOS[int(i)] for i in logits.argmax(-1))):
             tipo = rot[2:] if rot != "O" else None
@@ -80,13 +89,17 @@ def entidades(texto):
 
 
 def vetores(textos, tipo):
-    enc = E5_TOK.encode_batch([f"{tipo}: {t}" for t in textos])
-    ids = np.array([e.ids for e in enc], dtype=np.int64)
-    mascara = np.array([e.attention_mask for e in enc], dtype=np.int64)
-    saida = E5.run(None, _entradas(E5_ENTRADAS, ids, mascara))[0]
-    m = mascara[..., None].astype(np.float32)
-    media = (saida * m).sum(1) / np.clip(m.sum(1), 1e-9, None)
-    return (media / np.linalg.norm(media, axis=1, keepdims=True)).astype(np.float64).round(6).tolist()
+    out = []
+    for i in range(0, len(textos), LOTE):
+        enc = E5_TOK.encode_batch([f"{tipo}: {t}" for t in textos[i:i + LOTE]])
+        ids = np.array([e.ids for e in enc], dtype=np.int64)
+        mascara = np.array([e.attention_mask for e in enc], dtype=np.int64)
+        with _TRAVA:
+            saida = E5.run(None, _entradas(E5_ENTRADAS, ids, mascara))[0]
+        m = mascara[..., None].astype(np.float32)
+        media = (saida * m).sum(1) / np.clip(m.sum(1), 1e-9, None)
+        out += (media / np.linalg.norm(media, axis=1, keepdims=True)).astype(np.float64).round(6).tolist()
+    return out
 
 
 class Servico(BaseHTTPRequestHandler):

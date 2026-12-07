@@ -119,6 +119,12 @@ documento → Run workflow). Ele:
 | sigo-languagetool | 2 GiB / 1 | 10 | 60 s | 2 |
 | sigo-ia-local | 2 GiB / 2 | 4 | 120 s | 3 |
 
+No `sigo-ia-local`, os pedidos ao mesmo tempo esperam a vez: um modelo roda
+por vez, os vetores saem em lotes de 8 trechos e o onnxruntime não guarda
+reserva de memória. Medido em 07/12/2026 (2 GiB, 2 CPUs): 4 pedidos de 32
+trechos longos juntos levam ~21 s, com pico de 1,3 GiB; antes, a mesma carga
+estourava a memória e a instância caía (HTTP 503 na busca por sentido).
+
 O que precisa existir no projeto antes (feito por quem administra o Google
 Cloud): APIs **Cloud Run Admin** (`run.googleapis.com`) e **Artifact
 Registry** (`artifactregistry.googleapis.com`) ligadas, e, na conta do
