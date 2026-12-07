@@ -15,7 +15,7 @@ import {
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { CalendarCheck, Loader2, Play, XCircle, ArrowRight, Info, RefreshCw } from 'lucide-react';
+import { CalendarCheck, Loader2, Play, XCircle, ArrowRight, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { useFlag } from '@/lib/FeatureFlagsContext';
@@ -119,11 +119,16 @@ function opcoesDoCampo(campo, settings) {
 }
 
 /** Diálogo de conferência de um júri: trecho de cada campo e ajuste. */
-function Conferencia({ item, settings, aberto, onFechar, onAjustar, salvando }) {
+function Conferencia({ item, settings, aberto, onFechar, onAjustar, salvando, iaSugestao, onSugerir }) {
     const [textos, setTextos] = useState({});
     useEffect(() => { setTextos({}); }, [item?.id]);
     if (!item) return null;
     const p = item.proposta || {};
+    // Mesma regra do servidor (camposParaSugerir): "a conferir", com trecho e sem ajuste.
+    const podeSugerir = iaSugestao && CAMPOS.some(([c]) => {
+        const x = p.campos?.[c];
+        return x?.certeza === 'conferir' && String(x.trecho || '').trim() && typeof item.ajustes?.[c] !== 'string';
+    });
     return (
         <Dialog open={aberto} onOpenChange={(v) => { if (!v) onFechar(); }}>
             <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -139,6 +144,17 @@ function Conferencia({ item, settings, aberto, onFechar, onAjustar, salvando }) 
                         <Info className="h-4 w-4" />
                         <AlertDescription className="text-xs">{p.avisos.join(' · ')}</AlertDescription>
                     </Alert>
+                )}
+                {podeSugerir && (
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/40">
+                        <Button variant="outline" size="sm" onClick={onSugerir} disabled={salvando}>
+                            {salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="mr-2 h-4 w-4" aria-hidden />}
+                            Sugerir com IA
+                        </Button>
+                        <span className="text-xs text-slate-700 dark:text-slate-300">
+                            Envia só os trechos dos campos a conferir, sem nomes. A sugestão aparece no campo; nada muda até você usar.
+                        </span>
+                    </div>
                 )}
                 <div className="space-y-3">
                     {CAMPOS.map(([campo, rotulo]) => {
@@ -163,6 +179,24 @@ function Conferencia({ item, settings, aberto, onFechar, onAjustar, salvando }) 
                                     </blockquote>
                                 ) : (
                                     <p className="text-xs text-slate-400">Sem trecho{c.fonte ? ` (${c.fonte})` : ''}.</p>
+                                )}
+                                {item.sugestoes?.[campo] && (
+                                    <div data-sugestao={campo} className="flex flex-wrap items-center gap-2 rounded-md bg-violet-50 px-2 py-1.5 text-xs text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+                                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                                        {item.sugestoes[campo].valor ? (
+                                            <>
+                                                <span>Sugestão da IA: <strong>{rotuloValor(campo, item.sugestoes[campo].valor)}</strong></span>
+                                                {item.sugestoes[campo].motivo && <span className="text-violet-800/80 dark:text-violet-300/80">({item.sugestoes[campo].motivo})</span>}
+                                                {ajuste !== item.sugestoes[campo].valor && (
+                                                    <Button variant="outline" size="sm" className="h-7" disabled={salvando} onClick={() => onAjustar(campo, item.sugestoes[campo].valor)} aria-label={`Usar a sugestão da IA em ${rotulo}`}>
+                                                        Usar
+                                                    </Button>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <span>IA: {item.sugestoes[campo].motivo || 'sem valor seguro nos trechos.'}</span>
+                                        )}
+                                    </div>
                                 )}
                                 <div className="flex flex-col sm:flex-row gap-2">
                                     {opcoes ? (
@@ -377,6 +411,24 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
             setConferindo(novo.itens.find((i) => i.id === conferindo.id) || null);
         } catch (e) {
             toast.error(e?.message || 'Não foi possível ajustar.');
+        } finally {
+            setOcupado(false);
+        }
+    };
+
+    // Sugestão por IA (Laboratório › Automações do tribunal): só preenche `sugestoes`; usar é um ajuste normal.
+    const sugerir = async () => {
+        if (!conferindo) return;
+        setOcupado(true);
+        try {
+            const r = await jurisFechamento(orgId, 'sugerir', { execucaoId: atualId, itemId: conferindo.id });
+            const novo = await jurisFechamento(orgId, 'estado', { execucaoId: atualId });
+            setEstado(novo);
+            setConferindo(novo.itens.find((i) => i.id === conferindo.id) || null);
+            if (!r?.campos?.length) toast.info('Não há campo a conferir com trecho para a IA analisar.');
+            else if (!r.campos.some((c) => r.sugestoes?.[c]?.valor)) toast.info('A IA não achou valor seguro nos trechos.');
+        } catch (e) {
+            toast.error(e?.message || 'Não foi possível pedir a sugestão.');
         } finally {
             setOcupado(false);
         }
@@ -597,6 +649,8 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                 onFechar={() => setConferindo(null)}
                 onAjustar={ajustar}
                 salvando={ocupado}
+                iaSugestao={!!estado?.ia_sugestao && !estado?.execucao?.trechos_apagados}
+                onSugerir={sugerir}
             />
         </Card>
     );

@@ -429,6 +429,16 @@ export async function provedorSimulado(db: admin.firestore.Firestore): Promise<B
         if (String(corpo.model || '').includes('fora-do-ar')) return new Response('indisponível', { status: 503 });
         // 6.64: conta sem crédito (erro que não é passageiro), para o e2e conferir a reserva e a parada da fila.
         if (String(corpo.model || '').includes('sem-credito')) return new Response(JSON.stringify({ error: { message: 'This request requires more credits', code: 402 } }), { status: 402 });
+        // Fechamento do mês (docs/AUTOMACOES_TRIBUNAL.md): resultado pelo "CONDENO", promotor pela marca do nome
+        // ("Nome Exposto" se o nome chegou sem pseudônimo) e um término fora do formato, que deve ser descartado.
+        if (sistema.includes('sessões do Tribunal do Júri')) {
+            const marca = /\[NOME_\d+\]/.exec(pedido)?.[0];
+            return responder(JSON.stringify({ campos: {
+                resultado: { valor: /CONDENO/.test(pedido) ? 'PROCEDÊNCIA' : '', motivo: 'O trecho diz "CONDENO".' },
+                promotor: { valor: marca || 'Nome Exposto', motivo: `Compareceu ${marca || ''}`.trim() },
+                horario: { valor: 'às 18:45', motivo: 'formato errado' },
+            } }));
+        }
         // Assistente (etapa 7): orquestrador planeja, busca, lê a fonte 1 e finaliza; crítico dá nota; redator cita [1].
         // Etapa 9: agente do órgão (também nos passos de pipeline) responde com a tarefa recebida.
         // 6.79: rascunho de página da wiki. Cita cada documento recebido e deixa uma frase sem fonte, para o e2e

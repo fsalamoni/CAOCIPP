@@ -8,7 +8,9 @@ import {
     FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, labDoOrgao, mesclarPlataforma, motivoBloqueio,
 } from '../shared/laboratorio';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
-import { lerConfig } from './motor';
+import { lerConfig, modelosDoOrgao } from './motor';
+import { FLAG_AUTOMACOES_TRIBUNAL } from '../shared/tribunal/fechamentoConfig';
+import { configTribunalIA } from '../shared/tribunal/fechamentoIA';
 import { configAssistente, pronto } from '../shared/labAssistente';
 import { InvalidoAgente, agenteDe, agenteLimpo } from '../shared/labAgente';
 import { apoioConcedido, configApoio } from '../shared/labApoio';
@@ -28,7 +30,8 @@ import { apoioConcedido, configApoio } from '../shared/labApoio';
 
 interface Pedido {
     organizationId?: string;
-    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar';
+    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar' | 'tribunal_ia' | 'tribunal_ia_salvar';
+    tribunal_ia?: unknown;
     agente?: Record<string, unknown>;
     aceite_versao?: number;
     submodulos?: Record<string, unknown>;
@@ -83,6 +86,8 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
             agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
             nome_assistente: configAssistente(labDoc.data()?.assistente).identidade.nome,
+            // Automações do tribunal: o grupo da configuração só aparece com a flag da plataforma.
+            tribunal: flagsSnap.data()?.flags?.[FLAG_AUTOMACOES_TRIBUNAL] === true,
             // Função reservada (docs/ANALISE_PRELIMINAR.md): o bloco só existe no órgão a que o super-admin concedeu.
             ...(apoioConcedido(platSnap.data()?.reservadas, orgId) ? { apoio: { modulos: configApoio(labDoc.data()?.apoio).modulos } } : {}),
             termo: { versao: TERMO_VERSAO, texto: TERMO_TEXTO },
@@ -164,6 +169,33 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         await labRef.update({ agente_tela: { ...agente, atualizado_em: FieldValue.serverTimestamp(), atualizado_por: nome } });
         await auditar('LABORATORIO_AGENTE_SALVO', { formato: agente.formato, imagens: Object.keys(imagens) });
         return { success: true, agente: agenteDe(agente) };
+    }
+
+    // Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio, só com a flag da plataforma.
+    if (p.action === 'tribunal_ia' || p.action === 'tribunal_ia_salvar') {
+        if (flagsSnap.data()?.flags?.[FLAG_AUTOMACOES_TRIBUNAL] !== true) {
+            throw new HttpsError('failed-precondition', 'As automações do tribunal estão desligadas na plataforma.');
+        }
+        const labRef = db.collection('labConfig').doc(orgId);
+        const modelos = await modelosDoOrgao(db, orgId);
+        if (p.action === 'tribunal_ia') {
+            return {
+                config: configTribunalIA((await labRef.get()).data()?.tribunal_ia),
+                modelos: modelos.filter((m) => (m.capacidades || ['texto']).includes('texto')),
+            };
+        }
+        const cfg = configTribunalIA(p.tribunal_ia);
+        for (const e of cfg.jurimetria_fechamento.modelos) {
+            if (!modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo)) {
+                throw new HttpsError('invalid-argument', 'Escolha modelos do catálogo do órgão (IA e custos › Modelos).');
+            }
+        }
+        if ((p.tribunal_ia as any)?.jurimetria_fechamento?.ativo === true && !cfg.jurimetria_fechamento.ativo) {
+            throw new HttpsError('invalid-argument', 'Para ligar a sugestão por IA, escolha ao menos um modelo.');
+        }
+        await labRef.set({ tribunal_ia: { ...cfg, atualizado_em: FieldValue.serverTimestamp(), atualizado_por: nome } }, { merge: true });
+        await auditar('LABORATORIO_TRIBUNAL_IA', { jurimetria_fechamento: cfg.jurimetria_fechamento });
+        return { success: true, config: cfg };
     }
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');

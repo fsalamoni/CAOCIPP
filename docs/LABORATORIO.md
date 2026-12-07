@@ -2940,6 +2940,19 @@ da tarefa. Antes ficava na fila para sempre, relido a cada rodada da rotina, e a
 
 Testes: `e2e-laboratorio-pastas.mjs` (motivo do vazio, maiúsculas, subpasta errada na tela, excluído na fila).
 
+### 6.83 Automações do tribunal: IA de apoio às leituras do eproc
+
+Grupo novo na configuração, **Automações do tribunal** (`GRUPO_TRIBUNAL` em `src/lib/labConfigGrupos.js`), que só
+entra quando a flag da plataforma `automacoes_tribunal_enabled` está ligada (`laboratorioConfig/estado` devolve
+`tribunal`). Pede o módulo ligado e a atribuição "Configurar o Laboratório". Cada automação ganha uma aba; a primeira é
+**Jurimetria: fim do mês** (`ConfigTribunal.jsx`): sugestão ligada ou não, modelo principal e até 2 reservas (só de texto
+e do catálogo do órgão; tipo indicado `fechamento`, equilibrado) e os campos em que a IA pode sugerir. Fica em
+`labConfig/{org}.tribunal_ia.jurimetria_fechamento`; auditoria `LABORATORIO_TRIBUNAL_IA`.
+
+A chamada usa `executarIA` com `finalidade: 'jurimetria_fechamento'` e `sensivel: true`: orçamento, residência e recusa
+são os de sempre. O que vai, o que volta e como a pessoa usa estão em `docs/AUTOMACOES_TRIBUNAL.md` (Sugestão por IA).
+O provedor simulado do emulador responde a esse pedido para os e2e (`scripts/e2e-fechamento-ia.mjs`).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda
