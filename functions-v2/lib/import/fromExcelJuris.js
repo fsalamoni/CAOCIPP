@@ -1,4 +1,15 @@
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.importJurisFromExcel = void 0;
 exports.criarSelecao = criarSelecao;
@@ -253,8 +264,23 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             return;
         corrections.push({ row: rowNum, field, from, to });
     };
+    // Avisos: o que NÃO foi ajustado e fica como veio (fora da lista,
+    // ambíguo) ou ficou em branco por não ser legível. A pessoa vê na prévia.
+    const avisos = [];
+    const noteAviso = (rowNum, field, value, motivo) => {
+        if (avisos.length < 500)
+            avisos.push({ row: rowNum, field, value: value.slice(0, 120), motivo });
+    };
+    const noteForaDaLista = (rowNum, field, m) => {
+        var _a;
+        if (!m.value)
+            return;
+        noteAviso(rowNum, field, m.value, ((_a = m.ambiguo) === null || _a === void 0 ? void 0 : _a.length)
+            ? `parecido com mais de uma opção (${m.ambiguo.slice(0, 4).join(' / ')}); entra como veio`
+            : 'fora da lista do órgão; entra como veio');
+    };
     rawRows.forEach((raw, index) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
         const rowNum = index + 2; // linha 1 é o cabeçalho
         const pick = (key) => {
             for (const [header, target] of Object.entries(columnMap)) {
@@ -284,8 +310,21 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         const dataJuri = (0, jurimetria_1.parseJuriDate)(dataOriginal);
         // Um júri cancelado não tem data — exigi-la rejeitaria linhas
         // legítimas. Nos demais casos a data continua obrigatória.
-        const realizacaoBruta = (0, jurimetria_1.normalizeRealizacao)(pick('realizacao'), settings.realizacoes);
-        if (!dataJuri && (0, jurimetria_1.comportamentoDaRealizacao)(realizacaoBruta) !== 'cancelado') {
+        // Realização: coluna opcional. Vazia não informa nada (o júri já
+        // gravado mantém a sua). Valor fora da lista NÃO vira "realizado":
+        // a linha é recusada para a pessoa corrigir a planilha ou cadastrar
+        // a opção na lista da Realização.
+        const realizacaoOriginal = String((_b = pick('realizacao')) !== null && _b !== void 0 ? _b : '').trim();
+        const realizacao = (_c = (0, jurimetria_1.reconhecerRealizacao)(realizacaoOriginal, settings.realizacoes)) !== null && _c !== void 0 ? _c : '';
+        if (realizacaoOriginal && !realizacao) {
+            parsed.push({
+                row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
+                numero_processo_norm: numeroNorm, core: {}, values: {},
+                error: `Realização não reconhecida: "${realizacaoOriginal.slice(0, 60)}" (corrija a planilha ou cadastre a opção na lista da Realização)`,
+            });
+            return;
+        }
+        if (!dataJuri && (0, jurimetria_1.comportamentoDaRealizacao)(realizacao || 'realizado') !== 'cancelado') {
             parsed.push({
                 row: rowNum, status: 'invalido', numero_processo: numeroOriginal,
                 numero_processo_norm: numeroNorm, core: {}, values: {},
@@ -295,25 +334,27 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             });
             return;
         }
-        // Realização: coluna opcional. Ausente ou irreconhecível vira
-        // "realizado", que é o que a base sempre significou até aqui.
-        const realizacaoOriginal = String((_b = pick('realizacao')) !== null && _b !== void 0 ? _b : '').trim();
-        const realizacao = realizacaoBruta;
         if (realizacaoOriginal && (0, jurimetria_1.normalizeText)(realizacaoOriginal) !== realizacao) {
             noteCorrection(rowNum, 'Realização', realizacaoOriginal, realizacao);
         }
-        const comarcaOriginal = String((_c = pick('comarca')) !== null && _c !== void 0 ? _c : '').trim();
+        const comarcaOriginal = String((_d = pick('comarca')) !== null && _d !== void 0 ? _d : '').trim();
         const comarcaMatch = (0, jurimetria_1.fuzzyMatchFromList)(comarcaOriginal, settings.comarcas, threshold);
         if (comarcaMatch.matched)
             noteCorrection(rowNum, 'Comarca', comarcaOriginal, comarcaMatch.value);
-        const tipoOriginal = String((_d = pick('tipo')) !== null && _d !== void 0 ? _d : '').trim();
+        else
+            noteForaDaLista(rowNum, 'Comarca', comarcaMatch);
+        const tipoOriginal = String((_e = pick('tipo')) !== null && _e !== void 0 ? _e : '').trim();
         const tipoMatch = (0, jurimetria_1.normalizeTipo)(tipoOriginal, settings.tipos, threshold);
         if (tipoMatch.matched)
             noteCorrection(rowNum, 'Matéria / Tipo', tipoOriginal, tipoMatch.value);
-        const resultadoOriginal = String((_e = pick('resultado')) !== null && _e !== void 0 ? _e : '').trim();
+        else
+            noteForaDaLista(rowNum, 'Matéria / Tipo', tipoMatch);
+        const resultadoOriginal = String((_f = pick('resultado')) !== null && _f !== void 0 ? _f : '').trim();
         const resultadoMatch = (0, jurimetria_1.normalizeResultado)(resultadoOriginal, settings.resultados, threshold);
         if (resultadoMatch.matched)
             noteCorrection(rowNum, 'Espécie', resultadoOriginal, resultadoMatch.value);
+        else
+            noteForaDaLista(rowNum, 'Espécie', resultadoMatch);
         const core = {
             numero_processo: numeroOriginal.slice(0, 60),
             data_juri: dataJuri || '',
@@ -322,38 +363,52 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             comarca: comarcaMatch.value.slice(0, 160),
             tipo: tipoMatch.value.slice(0, 40),
             resultado: resultadoMatch.value.slice(0, 80),
-            promotor: String((_f = pick('promotor')) !== null && _f !== void 0 ? _f : '').trim().slice(0, 160),
+            promotor: String((_g = pick('promotor')) !== null && _g !== void 0 ? _g : '').trim().slice(0, 160),
             horario_inicio: (0, jurimetria_1.normalizeHorario)(pick('horario_inicio')),
             horario: (0, jurimetria_1.normalizeHorario)(pick('horario')),
-            vara: String((_g = pick('vara')) !== null && _g !== void 0 ? _g : '').trim().slice(0, 160),
-            observacoes: String((_h = pick('observacoes')) !== null && _h !== void 0 ? _h : '').trim().slice(0, 2000),
+            vara: String((_h = pick('vara')) !== null && _h !== void 0 ? _h : '').trim().slice(0, 160),
+            observacoes: String((_j = pick('observacoes')) !== null && _j !== void 0 ? _j : '').trim().slice(0, 2000),
         };
         // Colunas personalizadas do órgão presentes na planilha.
         const values = {};
         for (const field of settings.customFields) {
             const rawValue = pick(field.key);
+            // Célula vazia não informa nada: nem "não" num campo sim/não.
             if (rawValue === '' || rawValue === null || rawValue === undefined) {
-                values[field.key] = field.type === 'boolean' ? false : '';
+                values[field.key] = '';
                 continue;
             }
             switch (field.type) {
                 case 'number': {
                     const n = Number(String(rawValue).replace(/\./g, '').replace(',', '.'));
-                    values[field.key] = Number.isFinite(n) ? n : null;
+                    values[field.key] = Number.isFinite(n) ? n : '';
+                    if (!Number.isFinite(n))
+                        noteAviso(rowNum, field.label, String(rawValue).trim(), 'não é um número; ficou em branco');
                     break;
                 }
                 case 'boolean': {
                     const s = (0, jurimetria_1.normalizeText)(rawValue);
-                    values[field.key] = rawValue === true || ['sim', 'true', '1', 'yes', 'x'].includes(s);
+                    if (rawValue === true || ['sim', 'true', '1', 'yes', 'x', 's'].includes(s))
+                        values[field.key] = true;
+                    else if (rawValue === false || ['nao', 'false', '0', 'no', 'n'].includes(s))
+                        values[field.key] = false;
+                    else {
+                        values[field.key] = '';
+                        noteAviso(rowNum, field.label, String(rawValue).trim(), 'não é sim nem não; ficou em branco');
+                    }
                     break;
                 }
                 case 'date':
                     values[field.key] = (0, jurimetria_1.parseJuriDate)(rawValue) || '';
+                    if (!values[field.key])
+                        noteAviso(rowNum, field.label, String(rawValue).trim(), 'data inválida; ficou em branco');
                     break;
                 case 'select': {
                     const m = (0, jurimetria_1.fuzzyMatchFromList)(rawValue, field.options, threshold);
                     if (m.matched)
                         noteCorrection(rowNum, field.label, String(rawValue).trim(), m.value);
+                    else
+                        noteForaDaLista(rowNum, field.label, m);
                     values[field.key] = m.value.slice(0, 160);
                     break;
                 }
@@ -509,6 +564,8 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         samples: Object.fromEntries(STATUS.map((s) => [s, sampleOf(s)])),
         corrections: corrections.slice(0, 200),
         correctionsTotal: corrections.length,
+        avisos: avisos.slice(0, 300),
+        avisosTotal: avisos.length,
         unmappedHeaders: unmappedHeaders.slice(0, 30),
         mappedColumns: columnMap,
     };
@@ -540,7 +597,8 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
     const fatosDe = (item) => {
         const linha = (p) => ({
             data: p.core.data_juri || '',
-            realizacao: (0, jurimetria_1.normalizeRealizacao)(p.core.realizacao),
+            // Situação não informada na planilha fica não informada.
+            realizacao: p.core.realizacao ? (0, jurimetria_1.normalizeRealizacao)(p.core.realizacao, settings.realizacoes) : '',
             origem: `"${sourceLabel}", linha ${p.row}`,
         });
         // Linhas mais antigas do mesmo processo no arquivo só entram se escolhidas.
@@ -592,7 +650,8 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         const log = fatos.length > 0
             ? [createEntry, logEntryFor(`${fatos.length} fato(s) anterior(es) de "${sourceLabel}" registrado(s) no histórico de datas`)]
             : [createEntry];
-        batch.set(ref, Object.assign(Object.assign({ id: ref.id, organization_id: organizationId }, item.core), { numero_processo_norm: item.numero_processo_norm, values: item.values, responsible_user_id: null, responsible_user_name: null, source: 'import', imported_from: sourceLabel, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, date_history: fatos, activity_log: log }));
+        const _h = item.core, { realizacao: realizacaoDaLinha } = _h, semRealizacao = __rest(_h, ["realizacao"]);
+        batch.set(ref, Object.assign(Object.assign(Object.assign({ id: ref.id, organization_id: organizationId }, semRealizacao), (realizacaoDaLinha ? { realizacao: realizacaoDaLinha } : {})), { numero_processo_norm: item.numero_processo_norm, values: item.values, responsible_user_id: null, responsible_user_name: null, source: 'import', imported_from: sourceLabel, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, date_history: fatos, activity_log: log }));
         for (const entry of log)
             historyTargets.push({ ref, entry });
         created += 1;

@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Jurimetria: a importação não inventa mais dados
+- Realização vazia na planilha não vira mais "realizado": o júri gravado mantém a sua e o novo fica sem o campo. Realização fora da lista ("Dissolvido", "Não") recusa a linha com o motivo, em vez de virar "realizado".
+- "Parcial procedência" sem a espécie deixou de virar "PARCIAL PROCEDÊNCIA (QUALIFICADORA)". Comarca, matéria, espécie e colunas de lista só são trocadas quando há um candidato claro; empate fica como veio.
+- Hora em célula de hora do Excel grava `15h30` (antes gravava um texto de data de 1899). Sim/não vazio não vira "não". Fato anterior sem situação fica "situação não informada".
+- Nova aba **Avisos** na prévia com tudo que não foi ajustado. Testes: `functions-v2/test/importIntegridade.test.js`, `scripts/e2e-importacao-integridade.mjs`. Docs: `JURIMETRIA.md` (seção 8), `IMPORTACAO_DE_DADOS.md`.
+
 ### 07/12/2026 — Jurimetria: escolher linha a linha o que a importação grava
 - Na prévia da importação, caixa de seleção em cada linha (Novos, Atualizações, Conflitos, Data mais recente, Fatos anteriores), marcar/desmarcar por aba e geral, contagem `marcadas/total` por aba. Só o marcado é gravado.
 - Busca no eproc: nada vem marcado (Pendente não entra sozinho). Planilha: tudo marcado, como antes.

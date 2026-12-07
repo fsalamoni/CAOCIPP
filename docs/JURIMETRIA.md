@@ -59,7 +59,7 @@ esteja `true` no órgão.
 | `numero_processo` | string | Número CNJ, como digitado/importado |
 | `numero_processo_norm` | string | Só os dígitos — **chave natural** do órgão |
 | `data_juri` | string | `YYYY-MM-DD`. Fica **vazio** quando a sessão é cancelada |
-| `realizacao` | string | Opção da lista do órgão: `realizado` \| `pendente` \| `redesignado` \| `cancelado` ou `comportamento:chave` (opção criada pelo órgão). Ausente = `realizado` |
+| `realizacao` | string | Opção da lista do órgão: `realizado` \| `pendente` \| `redesignado` \| `cancelado` ou `comportamento:chave` (opção criada pelo órgão). Ausente = lido como `realizado` (registros antigos e júri importado sem a coluna) |
 | `realizacao_justificativa` | string | Motivo da redesignação/cancelamento (até 1000 caracteres) |
 | `date_history` | array | Histórico de datas — ver seção 5 |
 | `comarca` | string | Lista oficial do órgão |
@@ -409,15 +409,38 @@ anterior.
 > nenhuma biblioteca nova no projeto. Onde a API não existe, o restante
 > continua funcionando e a interface avisa.
 
-### Normalização automática
+### Normalização automática (só forma, nunca palpite)
 
-- **Comarca / Matéria / Espécie** — correspondência exata → prefixo → distância
-  de Levenshtein acima do `fuzzyThreshold` do órgão. Sem correspondência, o
-  valor original é mantido (o dado do usuário nunca é descartado).
+O dado entra **como veio**; a importação só ajusta a forma ao padrão da
+plataforma. Nada é preenchido por padrão.
+
+- **Comarca / Matéria / Espécie / colunas de lista** (`fuzzyMatchFromList`) —
+  igualdade exata → igualdade só de letras e dígitos ("Desclassificação MP" =
+  "DESCLASSIFICAÇÃO-MP") → nome sem o **código numérico** final ("Porto Alegre"
+  → "Porto Alegre (0001)") → distância de Levenshtein acima do `fuzzyThreshold`
+  do órgão. Em qualquer etapa, **mais de um candidato = ambíguo** e nada é
+  escolhido: texto que é o começo de várias opções ("Parcial procedência" →
+  QUALIFICADORA, OUTROS ou – MP) ou aproximação em que o segundo candidato fica
+  a menos de `FUZZY_MARGEM` (0,08) do primeiro. Sem correspondência ou ambíguo,
+  o valor original é mantido e aparece na aba *Avisos*.
+- **Realização** (`reconhecerRealizacao`) — célula vazia **não informa nada**:
+  o júri já gravado mantém a sua, e o júri novo é gravado **sem** o campo (a
+  leitura trata ausente como `realizado`, a convenção da base, mas o dado não é
+  inventado na gravação). Valor fora da lista ("Dissolvido", "Não") **recusa a
+  linha** com o motivo, para corrigir a planilha ou cadastrar a opção na lista
+  da Realização. Antes, vazio e valor estranho viravam `realizado`.
 - **Data** — `dd/mm/aaaa` (com `/`, `-` ou `.`), ISO e serial do Excel.
+- **Horário** — "15:30", "15h30", "9h", a célula de hora do Excel (lida como
+  data de 1899) e a fração do dia (0,6458) viram `HHhMM`. Antes, a célula de
+  hora do Excel gravava um texto de data ("Sun Dec 31 1899 …").
 - **Matéria** — aceita sigla, descrição ou "SIGLA — DESCRIÇÃO"; grava a sigla.
+- **Colunas próprias** — sim/não vazio não vira "não"; número, data ou sim/não
+  ilegível fica em branco e aparece nos *Avisos*.
+- **Fatos anteriores** sem realização na planilha entram no histórico como
+  "situação não informada" (antes, "realizado").
 
-Toda correção aparece na aba *Correções* do relatório, antes da confirmação.
+Toda correção aparece na aba *Correções* e todo valor não ajustado na aba
+*Avisos* do relatório, antes da confirmação.
 
 ### Buscar novos júris no eproc
 
