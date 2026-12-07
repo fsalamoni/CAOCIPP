@@ -540,6 +540,10 @@ Toda função do módulo confere o `organization_id` do documento contra o `orga
 
 Tetos: 500 júris por `deleteJuris`/`bulkUpdateJuris`, 20.000 linhas por importação, 10 MB por arquivo.
 
+### Busca no eproc (`buscarJurisEproc`)
+
+A função faz acesso de saída a um endereço configurado pelo órgão, então o endereço é restrito: só `https`, domínio terminado em `.jus.br`, sem porta nem usuário (`urlEprocPermitida`, na gravação da configuração e na chamada); um redirecionamento para fora disso é recusado. Exige membro ativo do órgão, não grava nada e devolve só número do processo, data, horário, comarca e realização (nome do réu e demais dados da pauta são descartados no servidor). Página `.html` enviada pelo usuário: até 15 MB, lida por expressões regulares como texto. Em teste, `EPROC_URL_TESTE` só vale com `FUNCTIONS_EMULATOR=true`.
+
 ### Feature flag `jurimetria_enabled`
 
 Default OFF (zero impacto em produção). O painel "Administração da plataforma" liga/desliga globalmente. Com a flag ligada e `custom_entities` também ligada, cada órgão ativa o módulo em *Páginas e Módulos* (`moduleConfig.jurimetria.enabled`).

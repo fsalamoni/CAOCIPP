@@ -28,6 +28,7 @@ exports.sanitizeJurimetriaSettings = sanitizeJurimetriaSettings;
 exports.resolveJurimetriaSettings = resolveJurimetriaSettings;
 exports.sanitizeJuriInput = sanitizeJuriInput;
 exports.historicoDosFatos = historicoDosFatos;
+const eprocPauta_1 = require("./eprocPauta");
 // ----------------------------------------------------------------------------
 // Listas oficiais (origem: planilha do CAOJúri — MP/RS)
 // ----------------------------------------------------------------------------
@@ -448,6 +449,7 @@ exports.JURIMETRIA_DEFAULT_SETTINGS = {
     resultadoCores: exports.JURIMETRIA_RESULTADO_CORES_PADRAO,
     expediente: exports.JURIMETRIA_EXPEDIENTE_PADRAO,
     realizacoes: exports.JURIMETRIA_REALIZACOES_PADRAO,
+    eproc: eprocPauta_1.EPROC_PADRAO,
 };
 // ----------------------------------------------------------------------------
 // Normalização de texto e correspondência aproximada
@@ -843,6 +845,7 @@ function sanitizeJurimetriaSettings(input) {
         .filter((k) => knownKeys.has(k) && !exports.JURIMETRIA_LOCKED_FIELD_KEYS.includes(k))
         .slice(0, 40);
     const fuzzyRaw = Number(cfg.fuzzyThreshold);
+    const realizacoes = sanitizeRealizacoes(cfg.realizacoes);
     return {
         comarcas,
         tipos,
@@ -859,7 +862,8 @@ function sanitizeJurimetriaSettings(input) {
         requireResponsible: cfg.requireResponsible === true,
         resultadoCores: sanitizeResultadoCores(cfg.resultadoCores, resultados),
         expediente: sanitizeExpediente(cfg.expediente),
-        realizacoes: sanitizeRealizacoes(cfg.realizacoes),
+        realizacoes,
+        eproc: (0, eprocPauta_1.sanitizeEproc)(cfg.eproc, realizacoes.filter((o) => o.ativa).map((o) => o.value)),
     };
 }
 /**

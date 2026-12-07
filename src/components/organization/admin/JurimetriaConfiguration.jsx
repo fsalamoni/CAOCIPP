@@ -44,6 +44,7 @@ import {
     JURIMETRIA_COMPORTAMENTOS,
     JURIMETRIA_REALIZACOES_PADRAO,
     realizacoesDoOrgao,
+    JURIMETRIA_EPROC_PADRAO,
     resolveRealizacoes,
     valorDeNovaRealizacao,
 } from '@/constants/jurimetria';
@@ -1294,6 +1295,12 @@ export default function JurimetriaConfiguration({ organization }) {
                             </div>
                         </CardContent>
                     </Card>
+
+                    <EprocEditor
+                        value={draft.eproc || JURIMETRIA_EPROC_PADRAO}
+                        realizacoes={realizacoesDoOrgao(draft).filter((o) => o.ativa)}
+                        onChange={(eproc) => set({ eproc })}
+                    />
                 </TabsContent>
             </Tabs>
 
@@ -1416,6 +1423,179 @@ export default function JurimetriaConfiguration({ organization }) {
 }
 
 /** Formulário de duas entradas para acrescentar uma matéria. */
+/**
+ * Busca de novos júris no eproc: endereço da pauta, competências consultadas,
+ * palavra procurada no evento e a realização dada aos júris encontrados.
+ * O servidor valida de novo (endereço só https em .jus.br).
+ */
+function EprocEditor({ value, realizacoes, onChange }) {
+    const [codigo, setCodigo] = useState('');
+    const [rotulo, setRotulo] = useState('');
+    const patch = (p) => onChange({ ...value, ...p });
+    const urlValida = /^https:\/\/[^/?#:@]+\.jus\.br(\/|$)/i.test(String(value.url || '').trim());
+
+    const adicionar = () => {
+        const c = codigo.replace(/\D/g, '');
+        if (!c) {
+            toast.error('Informe o código numérico da competência (ex.: 902).');
+            return;
+        }
+        if (value.competencias.some((x) => x.codigo === c)) {
+            toast.error('Esta competência já está na lista.');
+            return;
+        }
+        if (value.competencias.length >= 10) {
+            toast.error('No máximo 10 competências.');
+            return;
+        }
+        patch({ competencias: [...value.competencias, { codigo: c, rotulo: rotulo.trim() }] });
+        setCodigo('');
+        setRotulo('');
+    };
+
+    return (
+        <Card className="border-slate-200 dark:border-slate-700">
+            <CardHeader className="pb-3">
+                <CardTitle className="text-base">Busca de novos júris no eproc</CardTitle>
+                <CardDescription>
+                    O botão “Buscar no eproc” da aba Importação consulta a pauta pública de audiências do TJRS, uma vez por
+                    competência, e traz as audiências cujo evento contém a palavra abaixo. Os júris encontrados passam pela
+                    prévia da importação antes de qualquer gravação.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+                <div className="flex items-start justify-between gap-4 rounded-lg border border-slate-200 dark:border-slate-700 p-3">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">Mostrar a busca no eproc</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Desligada, o botão some da aba Importação. A importação de planilhas continua igual.
+                        </p>
+                    </div>
+                    <Switch
+                        checked={value.ativa !== false}
+                        onCheckedChange={(ativa) => patch({ ativa })}
+                        aria-label="Mostrar a busca no eproc"
+                    />
+                </div>
+
+                <div className="space-y-1.5">
+                    <Label htmlFor="eproc-url">Endereço da pauta de audiências</Label>
+                    <div className="flex gap-2">
+                        <Input
+                            id="eproc-url"
+                            value={value.url}
+                            onChange={(e) => patch({ url: e.target.value })}
+                            className="font-mono text-xs"
+                        />
+                        <Button
+                            variant="outline" size="sm" className="shrink-0 gap-1.5"
+                            disabled={value.url === JURIMETRIA_EPROC_PADRAO.url}
+                            onClick={() => patch({ url: JURIMETRIA_EPROC_PADRAO.url })}
+                        >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Padrão
+                        </Button>
+                    </div>
+                    {!urlValida && (
+                        <p className="text-xs text-rose-600 dark:text-rose-400">
+                            Use um endereço https de tribunal (terminado em .jus.br). Outro endereço não é aceito e a
+                            busca volta ao endereço padrão.
+                        </p>
+                    )}
+                </div>
+
+                <div className="space-y-2">
+                    <Label>Competências consultadas</Label>
+                    {value.competencias.length === 0 ? (
+                        <p className="text-xs text-amber-700 dark:text-amber-300">
+                            Nenhuma competência: o botão de busca fica desabilitado.
+                        </p>
+                    ) : (
+                        <ul className="space-y-1.5">
+                            {value.competencias.map((c, i) => (
+                                <li
+                                    key={c.codigo}
+                                    className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5"
+                                >
+                                    <span className="font-mono text-sm tabular-nums w-12">{c.codigo}</span>
+                                    <Input
+                                        value={c.rotulo}
+                                        aria-label={`Nome da competência ${c.codigo}`}
+                                        onChange={(e) => patch({
+                                            competencias: value.competencias.map((x, j) => (
+                                                j === i ? { ...x, rotulo: e.target.value } : x
+                                            )),
+                                        })}
+                                        className="h-8 text-sm"
+                                    />
+                                    <Button
+                                        variant="ghost" size="icon" className="h-8 w-8 shrink-0"
+                                        aria-label={`Tirar a competência ${c.codigo}`}
+                                        onClick={() => patch({ competencias: value.competencias.filter((_, j) => j !== i) })}
+                                    >
+                                        <Trash2 className="w-4 h-4 text-rose-500" />
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                        <Input
+                            value={codigo}
+                            onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="Código (ex.: 909)"
+                            aria-label="Código da nova competência"
+                            inputMode="numeric"
+                            className="sm:w-40"
+                        />
+                        <Input
+                            value={rotulo}
+                            onChange={(e) => setRotulo(e.target.value)}
+                            placeholder="Nome (ex.: Júri (Poa))"
+                            aria-label="Nome da nova competência"
+                            onKeyDown={(e) => { if (e.key === 'Enter') adicionar(); }}
+                        />
+                        <Button variant="outline" onClick={adicionar} className="gap-1.5 shrink-0">
+                            <Plus className="w-4 h-4" />
+                            Adicionar
+                        </Button>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        O código é o número que aparece antes do nome no campo “Competência” do eproc.
+                    </p>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="eproc-termo">Palavra procurada no evento</Label>
+                        <Input
+                            id="eproc-termo"
+                            value={value.termo}
+                            onChange={(e) => patch({ termo: e.target.value })}
+                            placeholder="sessão"
+                        />
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Sem diferença de acento ou maiúsculas. Só o evento conta (“Sessão do Tribunal do Júri
+                            designada”), não a observação.
+                        </p>
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label>Realização dos júris encontrados</Label>
+                        <Select value={value.realizacao} onValueChange={(realizacao) => patch({ realizacao })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {realizacoes.map((o) => (
+                                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 function TipoAdder({ onAdd }) {
     const [sigla, setSigla] = useState('');
     const [descricao, setDescricao] = useState('');
