@@ -99,6 +99,7 @@ try {
         await page.getByText('Fim do mês: resultados dos júris').waitFor({ timeout: 30000 });
         await page.getByLabel('Mês').fill('2026-12');
         await page.getByRole('combobox', { name: 'Computador' }).waitFor();
+        await page.getByText('precisa da 1.9.0 ou mais nova').waitFor();
         await page.getByRole('button', { name: 'Iniciar leitura' }).click();
         await page.getByText('Aguardando o Conector de PC').waitFor();
         const criar = pedidos.find((p) => p.action === 'criar');

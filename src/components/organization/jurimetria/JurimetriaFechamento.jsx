@@ -61,6 +61,19 @@ const CERTEZA = {
 
 const NAO_USAR = '__nao_usar';
 
+/** Versão do Conector de PC que lê o eproc. */
+export const CONECTOR_MINIMO = '1.9.0';
+
+/** a < b em versão x.y.z (vazio conta como antiga). */
+export function versaoMenor(a, b) {
+    const pa = String(a || '0').split('.').map(Number);
+    const pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+    }
+    return false;
+}
+
 function mesAtual() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -346,6 +359,8 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
 
     const exec = estado?.execucao;
     const semComputador = modo === 'pc' && computadores.length === 0;
+    const escolhido = computadores.find((c) => c.id === computador);
+    const conectorAntigo = modo === 'pc' && escolhido && versaoMenor(escolhido.versao, CONECTOR_MINIMO);
 
     return (
         <Card className="border-slate-200 dark:border-slate-700">
@@ -397,6 +412,12 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                         Iniciar leitura
                     </Button>
                 </div>
+                {conectorAntigo && (
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                        O conector de “{escolhido.nome}” é a versão {escolhido.versao || 'antiga'}; a leitura do eproc precisa da {CONECTOR_MINIMO} ou mais nova.
+                        Rode o instalador de novo nesse computador (Laboratório › Automação › Meus computadores).
+                    </p>
+                )}
                 {semComputador && (
                     <p className="text-xs text-amber-700 dark:text-amber-300">
                         Você não tem computador pareado. Pareie em Laboratório › Automação › Meus computadores.

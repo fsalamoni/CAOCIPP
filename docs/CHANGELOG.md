@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 07/12/2026 — Fechamento do mês pelo Conector de PC (1.9.0)
+- O conector lê o eproc num perfil próprio do Edge/Chrome, com o login da pessoa: pesquisa rápida, espera a página nova do processo, lê só os documentos a partir da sessão do júri, extrai o texto no computador e devolve campos e trechos. Sem login feito, nada é reservado.
+- Rotina de leitura comum ao conector e à futura extensão (`shared/tribunal/lerJuri.ts`); `laboratorioPC` ganha `tribunal_proximo` e `tribunal_receber`, e `buscar` traz as leituras do computador.
+- O cartão avisa quando o conector do computador escolhido é anterior à 1.9.0. Instaladores passam a exigir Node.js 22+ (o portátil já é o 24).
+- Testes: `functions-v2/test/tribunalLerJuri.test.js`, `scripts/e2e-conector-eproc.mjs` (Chromium de verdade, eproc sintético). Docs: `AUTOMACOES_TRIBUNAL.md`, `SECURITY_REFERENCE.md`, `LABORATORIO.md`, `tools/conector-pc/README.md`.
+
 ### 07/12/2026 — Jurimetria: cartão "Fim do mês: resultados dos júris"
 - Na aba Importação (com a flag e o fechamento ligados): escolher mês, modo e computador, iniciar, acompanhar o andamento, conferir cada júri com o trecho de onde saiu cada campo, ajustar ou não usar, e levar à prévia da importação (política "atualizar", linhas marcadas).
 - Servidor: ação `computadores` em `jurisFechamento` (computadores pareados da própria pessoa).

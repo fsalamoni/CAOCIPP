@@ -15,9 +15,10 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Configuração do órgão: Painel Administrativo → Jurimetria → **Fechamento do mês** | Pronta (só aparece com a flag ligada) |
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
-| Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`); sem o leitor no computador, a leitura fica “aguardando” |
+| Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
 | Extensão do navegador (Edge/Chrome) | Ainda não existe |
-| Leitura do eproc pelo Conector de PC | Ainda não existe |
+| Leitura do eproc pelo Conector de PC (1.9.0, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
+| Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” | Ainda não existe |
 
 Os seletores do eproc (`txtNumProcessoPesquisaRapida`, `tblEventos`,
@@ -61,6 +62,33 @@ do órgão.
 | Horário de término | Última linha da ata (“encerrada às …”) |
 | Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Sem o pedido do MP, ou com vários réus, fica “a conferir” |
 | Matéria | Denúncia do Evento 1 (ou processo digitalizado), pelas expressões de cada matéria, na ordem configurada |
+
+## Modo Conector de PC
+
+Requisitos: Laboratório ligado no órgão, Conector de PC ligado (Painel
+Administrativo › Laboratório › Automação), a pessoa com a atribuição “Usar o
+assistente”, um computador pareado com o conector **1.9.0** ou mais novo
+(Node.js 22+) e o Edge ou o Chrome instalado.
+
+1. Ao iniciar a leitura com este computador, o `buscar` do conector passa a
+   trazer a leitura em `tribunal`.
+2. O conector abre o Edge/Chrome num perfil próprio (`navegador-eproc`, ao lado
+   da configuração do conector), com a porta de controle só em `127.0.0.1`.
+   A pessoa entra no eproc nessa janela; **enquanto o campo de pesquisa rápida
+   não aparece, nada é reservado** e o conector avisa no registro.
+3. Com o login feito, pede um júri (`tribunal_proximo`), pesquisa o número,
+   espera um documento novo carregar (`performance.timeOrigin` diferente e
+   `readyState` completo), confere que a página é do processo pedido e roda
+   `lerJuri`. Documentos são baixados com a sessão da pessoa e só do mesmo
+   endereço do eproc; página que só embrulha o documento (iframe/embed/object)
+   é seguida uma vez; PDF sem texto passa pelo OCR do computador, se houver.
+4. Entrega a proposta ou o motivo do erro (`tribunal_receber`) e espera o
+   intervalo do órgão antes do próximo.
+
+As ações `tribunal_*` do `laboratorioPC` valem só para a leitura criada pela
+dona do computador e com este computador escolhido, e passam pelas mesmas
+travas do Conector (parada de emergência, Conector ligado, pessoa no órgão com
+a atribuição) e do fechamento (flag, Jurimetria, fechamento e modo PC ligados).
 
 ## Configuração do órgão (`jurimetriaSettings.fechamento`)
 
@@ -107,3 +135,5 @@ na extensão.
 - `scripts/e2e-fechamento-juris.mjs` (fila no emulador até a importação gravar)
 - `scripts/e2e-fechamento-config-tela.mjs` (tela de configuração, PC e celular)
 - `scripts/e2e-fechamento-juris-tela.mjs` (cartão: iniciar, conferir, ajustar, prévia; PC e celular)
+- `functions-v2/test/tribunalLerJuri.test.js` (rotina de leitura com navegador de mentira)
+- `scripts/e2e-conector-eproc.mjs` (Conector de PC de verdade, Chromium sem janela, eproc sintético)

@@ -3,7 +3,7 @@
 # O SIGO entrega um "Instalar Conector do SIGO.cmd" pronto (Meus computadores) que baixa e roda este arquivo:
 #   powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm SITE/laboratorio/instalar.ps1))) -Site SITE -Codigo X -Servidor URL"
 # Também: -Pastas (só autorizar outra pasta) e -Remover (tirar do computador).
-# O que faz: usa o Node.js do computador (18+) ou baixa o Node.js portátil oficial, conferido pelo SHA-256; baixa o
+# O que faz: usa o Node.js do computador (22+) ou baixa o Node.js portátil oficial, conferido pelo SHA-256; baixa o
 # conector do site do SIGO; pareia com o código; abre a janela de escolher pasta; liga o conector, escondido, agora e
 # sempre que a pessoa entra no Windows (atalho em Inicializar).
 param([string]$Site = '', [string]$Codigo = '', [string]$Servidor = '', [string]$Pasta = '', [switch]$Pastas, [switch]$Remover, [switch]$SemJanela)
@@ -96,12 +96,12 @@ if (-not $Site -or -not $Codigo -or -not $Servidor) { Falha 'faltam o site, o c�
 $Site = $Site.TrimEnd('/')
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 
-# 1) Node.js: o do computador (18+) ou o portátil oficial, conferido.
+# 1) Node.js: o do computador (22+) ou o portátil oficial, conferido.
 Diz 'Preparando o Node.js'
 if (-not (Test-Path $Node)) {
     $sistema = Get-Command node.exe -ErrorAction SilentlyContinue
     $ok = $false
-    if ($sistema) { & $sistema.Source -e 'process.exit(+process.versions.node.split(''.'')[0] >= 18 ? 0 : 1)'; $ok = ($LASTEXITCODE -eq 0) }
+    if ($sistema) { & $sistema.Source -e 'process.exit(+process.versions.node.split(''.'')[0] >= 22 ? 0 : 1)'; $ok = ($LASTEXITCODE -eq 0) }
     if ($ok) {
         New-Item -ItemType Directory -Force -Path (Split-Path $Node) | Out-Null
         Copy-Item $sistema.Source $Node
@@ -111,7 +111,7 @@ if (-not (Test-Path $Node)) {
         $zip = Join-Path $Dir 'node.zip'
         Write-Host "Baixando o Node.js $NodeVer portátil (cerca de 35 MB, uma vez só)..."
         try { Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/v$NodeVer/node-v$NodeVer-win-$arq.zip" -OutFile $zip }
-        catch { Falha 'não deu para baixar o Node.js de nodejs.org (a rede pode bloquear; peça à TI para liberar nodejs.org ou instalar o Node.js 18+).' }
+        catch { Falha 'não deu para baixar o Node.js de nodejs.org (a rede pode bloquear; peça à TI para liberar nodejs.org ou instalar o Node.js 22+).' }
         if ((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower() -ne $NodeSha[$arq]) { Remove-Item $zip; Falha 'o Node.js baixado não confere (SHA-256); nada foi instalado.' }
         $tmp = Join-Path $Dir 'node-tmp'
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp, (Join-Path $Dir 'node')

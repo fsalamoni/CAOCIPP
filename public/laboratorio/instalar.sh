@@ -4,7 +4,7 @@
 #   curl -fsSL https://SITE/laboratorio/instalar.sh | sh -s -- --site https://SITE --codigo ABCD2345 --servidor URL
 #   sh instalar.sh --pastas      (só autorizar outra pasta)       sh instalar.sh --remover   (tirar do computador)
 #   --pasta CAMINHO e --sim respondem sem perguntar (testes e TI).
-# O que faz: usa o Node.js do computador (18+) ou baixa um Node.js portátil oficial, conferido pelo SHA-256; baixa o
+# O que faz: usa o Node.js do computador (22+) ou baixa um Node.js portátil oficial, conferido pelo SHA-256; baixa o
 # conector do site do SIGO; pareia com o código; pergunta a pasta de trabalho; liga o conector ao entrar na sessão.
 set -eu
 
@@ -96,10 +96,10 @@ fi
 [ -n "$SITE" ] && [ -n "$CODIGO" ] && [ -n "$SERVIDOR" ] || falha "faltam --site, --codigo e --servidor (copie a linha pronta em Meus computadores)."
 mkdir -p "$DIR"
 
-# 1) Node.js: o do computador (18+) ou o portátil oficial, conferido.
+# 1) Node.js: o do computador (22+) ou o portátil oficial, conferido.
 diz "Preparando o Node.js"
 SISTEMA_NODE=$(command -v node || true)
-if [ ! -x "$NODE" ] && [ -n "$SISTEMA_NODE" ] && "$SISTEMA_NODE" -e 'process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)' 2>/dev/null; then
+if [ ! -x "$NODE" ] && [ -n "$SISTEMA_NODE" ] && "$SISTEMA_NODE" -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' 2>/dev/null; then
   mkdir -p "$DIR/node/bin"; ln -sf "$SISTEMA_NODE" "$NODE"; echo "Usando o Node.js já instalado ($SISTEMA_NODE)."
 fi
 if [ ! -x "$NODE" ]; then
@@ -108,11 +108,11 @@ if [ ! -x "$NODE" ]; then
     Darwin-x86_64) ARQ=darwin-x64; SHA=fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666 ;;
     Linux-aarch64|Linux-arm64) ARQ=linux-arm64; SHA=bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd ;;
     Linux-x86_64) ARQ=linux-x64; SHA=87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a ;;
-    *) falha "sistema sem Node.js portátil ($SO $(uname -m)); instale o Node.js 18+ e rode de novo." ;;
+    *) falha "sistema sem Node.js portátil ($SO $(uname -m)); instale o Node.js 22+ e rode de novo." ;;
   esac
   PACOTE="$DIR/node.tar.gz"
   echo "Baixando o Node.js $NODE_VER portátil (cerca de 50 MB, uma vez só)..."
-  curl -fSL --retry 3 -o "$PACOTE" "https://nodejs.org/dist/v$NODE_VER/node-v$NODE_VER-$ARQ.tar.gz" || falha "não deu para baixar o Node.js de nodejs.org (a rede pode bloquear; peça à TI ou instale o Node.js 18+)."
+  curl -fSL --retry 3 -o "$PACOTE" "https://nodejs.org/dist/v$NODE_VER/node-v$NODE_VER-$ARQ.tar.gz" || falha "não deu para baixar o Node.js de nodejs.org (a rede pode bloquear; peça à TI ou instale o Node.js 22+)."
   if command -v sha256sum >/dev/null 2>&1; then CONTA=$(sha256sum "$PACOTE" | cut -d' ' -f1); else CONTA=$(shasum -a 256 "$PACOTE" | cut -d' ' -f1); fi
   [ "$CONTA" = "$SHA" ] || { rm -f "$PACOTE"; falha "o Node.js baixado não confere (SHA-256); nada foi instalado."; }
   rm -rf "$DIR/node"; mkdir -p "$DIR/node"
