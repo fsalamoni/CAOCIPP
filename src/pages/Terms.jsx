@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useBranding } from '@/lib/BrandingContext';
-import Politica, { APreencher, Secao } from '@/components/politicas/Politica';
+import Politica, { CanalContato, Secao } from '@/components/politicas/Politica';
 
 // Termos publicados pela administração da plataforma (Admin › Identidade)
 // substituem o texto padrão; o aceite obrigatório fica no TermosGate.
@@ -29,11 +29,16 @@ function TermosPadrao() {
             <Secao id="plataforma" titulo="1. A plataforma">
                 <p>
                     O SIGO é uma plataforma de gestão de processos e procedimentos (consultas, expedientes, parcerias, processo
-                    eletrônico, fluxo recursal, jurimetria, panorama e laboratório de IA). Ela é criada e mantida por seu titular, uma
+                    eletrônico, fluxo recursal, jurimetria, panorama e laboratório de IA). Ela é criada e mantida por seu autor, uma
                     pessoa física, e não é sistema oficial de nenhuma instituição. Cada órgão usuário decide quais módulos usa e quem
                     participa da sua equipe.
                 </p>
-                <p><APreencher>identificação do titular da plataforma e forma de cessão de uso aos órgãos usuários.</APreencher></p>
+                <p>
+                    O autor é o titular dos direitos sobre o programa (Lei nº 9.609/1998). O uso é cedido aos órgãos de forma
+                    gratuita, não exclusiva e revogável, sem transferência de titularidade, do código-fonte ou de outros direitos
+                    sobre o software. Os dados registrados pertencem a cada órgão, que é o controlador deles; o autor é o operador
+                    (ver a <Link to="/Privacidade#quem">política de privacidade</Link>).
+                </p>
             </Secao>
 
             <Secao id="acesso" titulo="2. Acesso e conta">
@@ -69,12 +74,16 @@ function TermosPadrao() {
                     <li>Prazos processuais e obrigações legais continuam sendo responsabilidade de quem os acompanha; alertas e cálculos da plataforma são auxiliares.</li>
                     <li>Os limites técnicos conhecidos estão descritos na <Link to="/Privacidade#seguranca">política de privacidade</Link>.</li>
                 </ul>
-                <p><APreencher>regras de responsabilidade, suporte e encerramento do uso, combinadas entre o titular da plataforma e os órgãos usuários.</APreencher></p>
+                <ul>
+                    <li>O autor responde, como operador, nos limites dos arts. 42 e 43 da LGPD. Não responde pelo conteúdo que os usuários inserem nem pelas decisões tomadas com base na plataforma, que cabem a quem as toma.</li>
+                    <li>O suporte é prestado pelo canal da plataforma, sem prazo garantido. <CanalContato /></li>
+                    <li>O órgão pode deixar de usar o SIGO a qualquer momento. O autor pode encerrar a cessão com aviso de 30 dias, ou de imediato por motivo de segurança, garantido ao órgão o tempo para exportar seus dados.</li>
+                </ul>
             </Secao>
 
             <Secao id="mudancas" titulo="6. Mudanças">
                 <p>Estes termos podem mudar. Quando a administração da plataforma publica uma nova versão com aceite obrigatório, a pessoa vê o texto novo ao entrar e só continua depois de aceitar.</p>
-                <p><APreencher>foro e legislação aplicável, se houver.</APreencher></p>
+                <p>Aplica-se a legislação brasileira.</p>
             </Secao>
         </Politica>
     );
