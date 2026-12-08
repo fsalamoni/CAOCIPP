@@ -1,14 +1,14 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, PenLine } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import Logo from '@/components/Logo';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useBranding } from '@/lib/BrandingContext';
 import { cn } from '@/lib/utils';
 
 // Páginas públicas de políticas (docs/POLITICAS.md). Abrem sem login; logado, o
-// Layout põe o menu ao redor. O texto descreve o que o código faz hoje; o que
-// só o titular da plataforma ou o órgão podem dizer aparece como "A preencher".
+// Layout põe o menu ao redor. O texto descreve o que o código faz hoje; papéis
+// da LGPD: órgão usuário controlador, autor da plataforma operador.
 
 export const POLITICAS = [
     { pagina: 'Terms', rotulo: 'Termos de uso' },
@@ -20,14 +20,19 @@ export const POLITICAS = [
 /** Data da versão destas páginas (mudar junto com o texto). */
 export const VERSAO_POLITICAS = '08/12/2026';
 
-/** Marca o que ainda depende de decisão ou dado do titular (nunca inventado). */
-export function APreencher({ children }) {
-    return (
-        <span className="inline-flex items-start gap-1 rounded border border-dashed border-amber-500 bg-amber-50 px-1.5 py-0.5 text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100">
-            <PenLine className="w-3.5 h-3.5 mt-1 shrink-0" aria-hidden />
-            <span><strong>A preencher:</strong> {children}</span>
-        </span>
-    );
+/**
+ * Canal da plataforma: o suporte cadastrado em Admin › Identidade (platformConfig/branding.suporte).
+ * Sem suporte cadastrado, o canal é a administração do órgão, que todo usuário tem.
+ */
+export function CanalContato() {
+    const { suporte } = useBranding();
+    const meios = [
+        suporte?.email && <a key="e" href={`mailto:${suporte.email}`}>{suporte.email}</a>,
+        suporte?.telefone && <span key="t">{suporte.telefone}</span>,
+        suporte?.site && <a key="s" href={suporte.site} target="_blank" rel="noopener noreferrer">{suporte.site.replace(/^https:\/\//, '')}</a>,
+    ].filter(Boolean);
+    if (!meios.length) return <span>Canal da plataforma: a administração do seu órgão, que encaminha ao autor do SIGO.</span>;
+    return <span>Canal da plataforma: {meios.reduce((acc, m, i) => (i ? [...acc, ' · ', m] : [m]), [])}.</span>;
 }
 
 export function Secao({ id, titulo, children }) {

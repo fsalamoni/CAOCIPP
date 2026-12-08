@@ -1,5 +1,5 @@
 import React from 'react';
-import Politica, { APreencher, Secao } from '@/components/politicas/Politica';
+import Politica, { CanalContato, Secao } from '@/components/politicas/Politica';
 
 // Declaração de acessibilidade. Fatos: scripts/e2e-acessibilidade.mjs,
 // docs/DEVELOPMENT_GUIDE.md e limites conhecidos (docs/POLITICAS.md).
@@ -40,7 +40,7 @@ export default function Acessibilidade() {
 
             <Secao id="relatar" titulo="4. Como relatar uma barreira">
                 <p>Se algo impedir você de usar o SIGO, informe a tela, o que tentou fazer e a tecnologia assistiva usada.</p>
-                <p><APreencher>canal para relatar barreiras de acessibilidade e prazo de resposta.</APreencher></p>
+                <p><CanalContato /> O relato recebe resposta com a correção prevista ou uma alternativa de acesso, e as barreiras confirmadas entram nos limites conhecidos acima até serem corrigidas.</p>
             </Secao>
         </Politica>
     );

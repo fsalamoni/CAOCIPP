@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import Politica, { APreencher, Secao } from '@/components/politicas/Politica';
+import Politica, { CanalContato, Secao } from '@/components/politicas/Politica';
 
 // Política de privacidade (LGPD). Fonte dos fatos: docs/SECURITY_REFERENCE.md,
 // docs/LABORATORIO.md, docs/SERVICOS_DOCUMENTOS.md e o código. Ver docs/POLITICAS.md.
@@ -21,26 +21,27 @@ export default function Privacidade() {
         <Politica
             pagina="Privacidade"
             titulo="Política de privacidade e proteção de dados"
-            resumo="Como o SIGO trata dados pessoais, onde eles ficam, com quem são compartilhados e como exercer os seus direitos previstos na Lei Geral de Proteção de Dados Pessoais (LGPD, Lei nº 13.709/2018). O texto descreve o que a plataforma faz hoje; os pontos marcados “A preencher” dependem de definição formal e serão completados."
+            resumo="Como o SIGO trata dados pessoais, onde eles ficam, com quem são compartilhados e como exercer os seus direitos previstos na Lei Geral de Proteção de Dados Pessoais (LGPD, Lei nº 13.709/2018). O texto descreve o que a plataforma faz hoje."
         >
             <Secao id="quem" titulo="1. Quem trata os dados">
                 <p>
-                    O SIGO é uma plataforma de gestão de processos e procedimentos criada e mantida por seu titular, uma pessoa
+                    O SIGO é uma plataforma de gestão de processos e procedimentos criada e mantida por seu autor, uma pessoa
                     física. Os órgãos que usam a plataforma (por exemplo, unidades do Ministério Público) cadastram as próprias
                     equipes e registram nela os dados do seu trabalho. O SIGO não é um sistema oficial de nenhuma instituição.
                 </p>
-                <p>
-                    <APreencher>definição de quem é o controlador e quem é o operador dos dados (art. 5º, VI e VII, da LGPD) em
-                        relação ao titular da plataforma e a cada órgão usuário, com nome e identificação de cada um.</APreencher>
-                </p>
+                <ul>
+                    <li><strong>Controlador</strong> (art. 5º, VI, da LGPD): cada órgão usuário, que decide quem participa da equipe, que módulos usa, que dados registra, para que finalidade e por quanto tempo os mantém. É ele quem responde aos titulares pelos dados que registra.</li>
+                    <li><strong>Operador</strong> (art. 5º, VII, da LGPD): o autor da plataforma, que fornece e mantém o SIGO e trata os dados apenas para prestar esse serviço ao órgão, segundo as configurações e instruções do próprio órgão, sem usá-los para fins próprios.</li>
+                </ul>
             </Secao>
 
-            <Secao id="encarregado" titulo="2. Encarregado pelo tratamento de dados (DPO)">
-                <p>O encarregado é o canal de comunicação entre os titulares dos dados, os agentes de tratamento e a Autoridade Nacional de Proteção de Dados (ANPD), nos termos do art. 41 da LGPD.</p>
-                <ul>
-                    <li>Nome: <APreencher>nome do encarregado.</APreencher></li>
-                    <li>Contato: <APreencher>e-mail ou formulário de contato do encarregado.</APreencher></li>
-                </ul>
+            <Secao id="encarregado" titulo="2. Encarregado e canal de contato">
+                <p>
+                    O encarregado pelo tratamento de dados (art. 41 da LGPD) é o do órgão controlador: procure a administração do
+                    seu órgão ou o encarregado de dados da instituição a que ele pertence. Como operador, o autor da plataforma não é
+                    obrigado a indicar encarregado (art. 6º da Resolução CD/ANPD nº 18/2024) e atende pelo canal abaixo.
+                </p>
+                <p><CanalContato /></p>
             </Secao>
 
             <Secao id="dados" titulo="3. Que dados pessoais o SIGO trata">
@@ -60,9 +61,12 @@ export default function Privacidade() {
                 <p>Os dados são usados para identificar quem acessa, controlar o acesso de cada pessoa aos dados do seu órgão, registrar e acompanhar processos e procedimentos, gerar relatórios e documentos, enviar avisos e comunicações processuais, manter a auditoria e a segurança da plataforma e, quando o órgão liga o Laboratório, apoiar o trabalho com inteligência artificial.</p>
                 <p>O SIGO não vende dados, não faz publicidade e não usa os dados para traçar perfil de consumo.</p>
                 <p>
-                    <APreencher>bases legais de cada tratamento (arts. 7º, 11 e 23 da LGPD), definidas pelo controlador. Para os
-                        órgãos do Ministério Público, aplica-se também a Resolução CNMP nº 281/2023, que instituiu a Política Nacional de
-                        Proteção de Dados Pessoais no Ministério Público.</APreencher>
+                    A base legal de cada tratamento é definida pelo órgão controlador. Para órgãos públicos, as hipóteses em regra
+                    aplicáveis são o cumprimento de obrigação legal ou regulatória e a execução das suas competências legais e de
+                    políticas públicas (art. 7º, II e III, e art. 23 da LGPD), o exercício regular de direitos em processo judicial,
+                    administrativo ou arbitral (art. 7º, VI) e, para dados sensíveis, as hipóteses correspondentes do art. 11, II.
+                    Para os órgãos do Ministério Público, aplica-se também a Resolução CNMP nº 281/2023, que instituiu a Política
+                    Nacional de Proteção de Dados Pessoais no Ministério Público.
                 </p>
             </Secao>
 
@@ -70,7 +74,7 @@ export default function Privacidade() {
                 <ul>
                     <li>O SIGO é hospedado no Google Firebase e no Google Cloud. O banco de dados (Cloud Firestore), os arquivos (Cloud Storage) e as contas (Firebase Authentication) ficam nesses serviços.</li>
                     <li>As funções do servidor (Cloud Functions) e os serviços de documento (conversão de arquivos, leitura de texto em PDF digitalizado, revisão de texto, IA local e acervo de legislação, no Cloud Run) rodam na região de São Paulo (<code>southamerica-east1</code>). Esses serviços de documento são do próprio SIGO, privados, sem IA de terceiros e não guardam o que recebem.</li>
-                    <li>Localização do banco de dados e dos arquivos: <APreencher>região do Firestore e do Cloud Storage, conferida no console do Firebase.</APreencher></li>
+                    <li>A região do banco de dados e dos arquivos foi escolhida na criação do projeto e não está registrada no código. Por cautela, esta política considera que eles podem ficar fora do Brasil, em servidores do Google, que declara suas garantias nos termos de tratamento de dados do Google Cloud.</li>
                     <li>
                         <strong>Projeto compartilhado:</strong> o SIGO roda num projeto do Firebase (<code>protagonista-rpg</code>) que
                         também hospeda outros aplicativos. O banco, o armazenamento de arquivos, o cadastro de contas e
@@ -129,8 +133,10 @@ export default function Privacidade() {
                     </table>
                 </div>
                 <p>
-                    Escolher um provedor fora do Brasil implica transferência internacional de dados (arts. 33 a 36 da LGPD).{' '}
-                    <APreencher>mecanismo que ampara cada transferência internacional (Resolução CD/ANPD nº 19/2024), definido pelo controlador.</APreencher>
+                    Escolher um provedor fora do Brasil implica transferência internacional de dados (arts. 33 a 36 da LGPD). A
+                    escolha do provedor e do mecanismo que ampara a transferência (Resolução CD/ANPD nº 19/2024) é do órgão
+                    controlador. Para documentos restritos e registros sigilosos, recomenda-se ligar no Laboratório a exigência de
+                    tratamento só no Brasil.
                 </p>
             </Secao>
 
@@ -141,7 +147,12 @@ export default function Privacidade() {
                     <li>Arquivos enviados ao Processo Eletrônico e ainda não juntados são apagados em até um dia; tarefas da barra de IA, após 30 dias; trechos lidos no fechamento dos júris, no prazo que o órgão define.</li>
                     <li>Conversas do Laboratório seguem a retenção configurada pelo órgão.</li>
                 </ul>
-                <p><APreencher>tabela de temporalidade geral (prazo de guarda de cada tipo de dado e dos registros técnicos) definida pelo controlador.</APreencher></p>
+                <p>
+                    O prazo de guarda dos registros é o da tabela de temporalidade a que o órgão controlador está sujeito; a
+                    conservação para cumprir obrigação legal é permitida pelo art. 16 da LGPD. Ao fim do uso da plataforma, os dados do
+                    órgão podem ser exportados e o órgão, excluído. Os registros técnicos do Google Cloud seguem a retenção
+                    padrão do provedor.
+                </p>
             </Secao>
 
             <Secao id="seguranca" titulo="9. Segurança">
@@ -165,7 +176,7 @@ export default function Privacidade() {
                 <ul>
                     <li>Nome de exibição e e-mail de notificação podem ser alterados em Meu Perfil.</li>
                     <li>Dados registrados por um órgão são corrigidos pelo próprio órgão; procure a administração do órgão que conduz o registro.</li>
-                    <li>A plataforma ainda não tem exclusão de conta pelo próprio usuário. Pedidos de acesso, cópia ou eliminação vão ao encarregado: <APreencher>canal e prazo de resposta.</APreencher></li>
+                    <li>A plataforma ainda não tem exclusão de conta pelo próprio usuário. Pedidos de acesso, cópia ou eliminação vão ao órgão controlador (administração do órgão ou encarregado da instituição), que responde no prazo do art. 19 da LGPD (declaração completa em até 15 dias). O autor da plataforma apoia o órgão no atendimento. <CanalContato /></li>
                     <li>Você também pode peticionar à Autoridade Nacional de Proteção de Dados (ANPD), em <a href="https://www.gov.br/anpd" target="_blank" rel="noopener noreferrer">gov.br/anpd</a>.</li>
                 </ul>
             </Secao>

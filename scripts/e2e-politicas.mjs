@@ -26,7 +26,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
 
-    // 1) Sem login: cada página abre, com as abas entre as políticas e o "A preencher" visível.
+    // 1) Sem login: cada página abre, com as abas entre as políticas.
     for (const [rota, titulo] of PAGINAS) {
         await page.goto(`${SITE}${rota}`);
         await page.getByRole('heading', { level: 1, name: titulo }).waitFor({ timeout: 20000 });
@@ -36,8 +36,17 @@ try {
     }
     await page.goto(`${SITE}/Privacidade`);
     await page.getByText('protagonista-rpg').first().waitFor();
-    assert.ok(await page.getByText('A preencher:').count() >= 5, 'pendências marcadas');
-    console.log('ok: as quatro páginas abrem sem login');
+    assert.equal(await page.getByText('A preencher').count(), 0, 'nada pendente');
+    await page.getByText('Controlador', { exact: true }).waitFor();
+    await page.getByText('Canal da plataforma: a administração do seu órgão').first().waitFor();
+    console.log('ok: as quatro páginas abrem sem login, papéis da LGPD e canal sem suporte cadastrado');
+
+    // Com suporte cadastrado (Admin › Identidade), o canal mostra o e-mail.
+    await db.doc('platformConfig/branding').set({ suporte: { email: 'suporte@exemplo.dev' } }, { merge: true });
+    await page.goto(`${SITE}/Acessibilidade`);
+    await page.getByRole('link', { name: 'suporte@exemplo.dev' }).waitFor({ timeout: 20000 });
+    await db.doc('platformConfig/branding').set({ suporte: { email: '' } }, { merge: true });
+    console.log('ok: canal com o suporte cadastrado');
 
     // 2) Tela de entrada: aviso com links e rodapé com as quatro políticas.
     await page.goto(`${SITE}/`);

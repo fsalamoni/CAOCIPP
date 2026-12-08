@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Políticas preenchidas: órgão controlador, autor operador
+- Privacidade: cada órgão usuário é o **controlador** e o autor do SIGO é o **operador** (art. 5º, VI e VII, da LGPD); encarregado, bases legais, transferência internacional, retenção e atendimento aos direitos ficam com o órgão, com o prazo do art. 19, II. Região do banco tratada por cautela como possivelmente fora do Brasil.
+- Termos: titularidade do autor (Lei 9.609/1998), cessão de uso gratuita, não exclusiva e revogável, responsabilidade nos limites dos arts. 42 e 43, encerramento com aviso de 30 dias e tempo para exportar, legislação brasileira.
+- Canal de contato (`CanalContato`): mostra o suporte de Admin › Identidade; sem ele, indica a administração do órgão. Nenhum "A preencher" restante. Decisões e motivos em `POLITICAS.md`.
+
 ### 08/12/2026 — Páginas públicas de políticas e revisão das entregas de 07 e 08/12
 - Novas páginas sem login: **Privacidade e LGPD** (`/Privacidade`), **Cookies e armazenamento** (`/Cookies`) e **Acessibilidade** (`/Acessibilidade`); **Termos de uso** reescritos (o texto padrão tinha afirmações sem base, como "não compartilhamos com terceiros" e "exclua seus dados a qualquer momento"). Fatos tirados do código e dos docs, inclusive o projeto Firebase compartilhado e os países dos provedores de IA; o que depende do titular ou do órgão aparece como "A preencher". Links no rodapé da tela inicial, abaixo de todo formulário de entrada, no menu ("Termos e políticas") e na busca rápida.
 - Correção: a rotina `tribunalRetencao` deixava a execução já apagada na consulta (40 por vez); depois de 40, os trechos das novas nunca seriam apagados.
