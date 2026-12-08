@@ -22,8 +22,9 @@ Contado no índice montado em 08/12/2026 (70.928 normas, 347.388 trechos indexad
   arquivos e vai junto no índice (`LICENSE` do acervo).
 - **Complementos:** normas que vieram incompletas no acervo são trocadas pelo texto atualizado de fonte oficial
   (`servicos/legislacao/complementos.json`). Hoje: Lei 14.133/2021, da página "norma atualizada" da Câmara dos
-  Deputados (o site do Planalto não respondeu ao ambiente de montagem). O workflow falha se o texto baixado tiver
-  menos artigos que o mínimo do arquivo.
+  Deputados e, se ela não responder (não respondeu ao GitHub Actions em 08/12/2026), do Planalto (`alternativas`).
+  Cada fonte tem 2 tentativas de 60 s; a usada fica no campo `fonte` da norma. O workflow falha se nenhuma fonte
+  servir ou se o texto baixado tiver menos artigos que o mínimo do arquivo.
 - **Não tem:** decretos, portarias, instruções normativas, leis municipais, legislação de outros estados,
   acórdãos. Não achar uma norma aqui não prova que ela não existe, e as telas e o assistente dizem isso.
 

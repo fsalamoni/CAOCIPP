@@ -57,7 +57,7 @@ def html_para_linhas(html):
 
 def baixar(url):
     req = urllib.request.Request(url, headers={"User-Agent": "SIGO-legislacao/1.0"})
-    with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 - só https da lista revisada
+    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 - só https da lista revisada
         bruto, tipo = r.read(), r.headers.get("Content-Type", "")
     m = re.search(r"charset=([\w-]+)", tipo) or re.search(rb'charset=["\']?([\w-]+)', bruto[:3000])
     cod = (m.group(1).decode() if isinstance(m.group(1), bytes) else m.group(1)) if m else "utf-8"
@@ -82,17 +82,33 @@ def principal(arquivo, saida):
     os.makedirs(saida, exist_ok=True)
     hoje = time.strftime("%Y-%m-%d")
     for item in itens:
-        if not item["url"].startswith("https://"):
+        # Fontes em ordem (a da Câmara não responde a todo lugar, ex.: GitHub Actions); 2 tentativas cada.
+        urls = [item["url"], *item.get("alternativas", [])]
+        if any(not u.startswith("https://") for u in urls):
             raise SystemExit(f"{item['titulo']}: só https")
-        linhas = html_para_linhas(baixar(item["url"]))
-        md = markdown(item, linhas, hoje)
-        corpo = md.split("\n")
-        n = len({s[0] for s in artigos_de(corpo, 0) if s[0]})
-        if n < item["min_artigos"]:
-            raise SystemExit(f"{item['titulo']}: só {n} artigos (mínimo {item['min_artigos']}); nada foi trocado")
+        motivos = []
+        for url in urls:
+            for tentativa in (1, 2):
+                try:
+                    md = markdown({**item, "url": url}, html_para_linhas(baixar(url)), hoje)
+                except OSError as e:  # URLError e timeout são OSError
+                    motivos.append(f"{url} ({tentativa}ª): {e}")
+                    continue
+                n = len({s[0] for s in artigos_de(md.split("\n"), 0) if s[0]})
+                if n >= item["min_artigos"]:
+                    break
+                motivos.append(f"{url}: só {n} artigos (mínimo {item['min_artigos']})")
+                md = None
+                break
+            else:
+                md = None
+            if md:
+                break
+        if not md:
+            raise SystemExit(f"{item['titulo']}: nenhuma fonte serviu; nada foi trocado\n" + "\n".join(motivos))
         nome = re.sub(r"[^a-z0-9-]+", "-", item["caminho"].lower()).strip("-") + ".md"
         open(os.path.join(saida, nome), "w", encoding="utf-8").write(md)
-        print(f"{item['titulo']}: {n} artigos")
+        print(f"{item['titulo']}: {n} artigos, de {url}")
 
 
 if __name__ == "__main__":
