@@ -8,7 +8,8 @@ cada mudança está nas mensagens de commit (`git log`).
 ### 08/12/2026 — Legislação no SIGO, etapa 1: biblioteca v5 e casos de norma inventada
 - Biblioteca do SIGO versão 5: regra comum sobre vigência (redação na data dos fatos; não achar não prova que não existe), cuidados de licitação no agente Contratos e licitações (Lei 14.133, art. 190; limite de dispensa por decreto; TCU não é lei) e artigo possivelmente inexistente no Verificador de citações. Ideias do juridico-open (MIT).
 - Red team: 4 casos fixos novos (art. 9999, precedentes sem número nas fontes, Lei 8.666 como vigente, limite de dispensa sem decreto), conferidos por expressão regular.
-- Testes: `functions-v2/test/labBibliotecaSigo.test.js`, `scripts/e2e-laboratorio-perso.mjs`. Docs: `LABORATORIO.md` (6.84), `SEGURANCA_IA.md`, `ARCHITECTURE_REFERENCE.md`.
+- Busca por palavras do acervo: número de lei com ponto ("10.406") também é indexado inteiro ("10406"), e a busca por "Lei 10406" acha o texto com ponto.
+- Testes: `functions-v2/test/labBibliotecaSigo.test.js`, `functions-v2/test/labAcervo.test.js`, `scripts/e2e-laboratorio-perso.mjs`. Docs: `LABORATORIO.md` (6.84), `SEGURANCA_IA.md`, `ARCHITECTURE_REFERENCE.md`.
 
 ### 08/12/2026 — Fechamento do mês: resultado geral da sessão e tipo do crime da lista
 - Decisão do Flavio: importa o resultado geral da sessão, não o de cada réu. Condenação de todos = procedência; condenação e absolvição juntas = parcial; absolvição de todos = improcedência; o “-MP” segue o pedido do MP. Saiu o aviso “Mais de um réu na sentença”. Vale para o Conector e a extensão gerados a partir deste build.

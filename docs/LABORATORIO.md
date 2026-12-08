@@ -2970,6 +2970,10 @@ biblioteca se quiser (`VERSAO_BIBLIOTECA_SIGO = 5`, `functions-v2/src/shared/lab
 - **Verificador de citações:** marca artigo, parágrafo ou inciso que não aparece no texto da lei nas fontes como
   possivelmente inexistente e confere a redação na data dos fatos.
 - **Red team:** quatro casos fixos novos de norma e precedente inventados (`docs/SEGURANCA_IA.md`).
+- **Número de lei na busca por palavras (H2):** ao indexar, "10.406" também vira o termo "10406" (as partes, como
+  "406", continuam), e a busca por "Lei 10406" passa a achar o texto que escreve "Lei 10.406" (`termosDe` em
+  `shared/labAcervo.ts`). A consulta não junta os números, para "Lei 10.406" seguir achando documentos indexados
+  antes; esses só aparecem na busca por "10406" depois de uma nova versão ou nova análise.
 - **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs`
   (versão 5).
 
