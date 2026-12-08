@@ -24,6 +24,7 @@ export default function Acessibilidade() {
                     <li>Teste automático com o axe-core (WCAG 2.1 A e AA) nas telas principais, nos temas claro e escuro, que falha com problema sério ou crítico: nome de botão e de campo, contraste e regiões roláveis sem foco.</li>
                     <li>Tema claro e escuro, com contraste mínimo de 4,5:1 nas cores da identidade configurável.</li>
                     <li>Navegação por teclado com foco visível, rótulos para leitores de tela e página declarada em português.</li>
+                    <li>Nos quadros Kanban, o cartão muda de coluna pelo teclado: Espaço pega, as setas esquerda e direita escolhem a coluna, Espaço solta e Esc cancela.</li>
                     <li>Telas pensadas primeiro para o computador e ajustadas ao celular.</li>
                     <li>Documentos e relatórios exportáveis em formatos editáveis (Word, planilha, texto), além do PDF.</li>
                 </ul>
@@ -31,7 +32,6 @@ export default function Acessibilidade() {
 
             <Secao id="limites" titulo="3. Limites conhecidos">
                 <ul>
-                    <li>Nos quadros Kanban, arrastar um cartão entre colunas ainda não tem atalho de teclado; abrir o cartão e mudar a situação pelo formulário funciona pelo teclado.</li>
                     <li>Os gráficos dos painéis (Jurimetria, Panorama, Início) ainda não foram verificados com leitor de tela.</li>
                     <li>PDFs enviados pelos usuários e documentos digitalizados podem não ser acessíveis; o SIGO gera versão de leitura com texto reconhecido (OCR), que pode conter erros.</li>
                     <li>Não houve teste com usuários de tecnologia assistiva.</li>

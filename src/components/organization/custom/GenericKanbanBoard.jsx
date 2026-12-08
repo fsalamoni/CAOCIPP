@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
-    DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin,
+    DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
+import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -21,7 +22,7 @@ export default function GenericKanbanBoard({
     entityType, records = [], isLoading, members = [], canEdit, canCreate,
     onCreate, onOpen, onChanged, pe = null,
 }) {
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, opcoesTeclado));
     const [activeId, setActiveId] = useState(null);
 
     const membersById = useMemo(
@@ -130,7 +131,8 @@ export default function GenericKanbanBoard({
             )}
             <DndContext
                 sensors={sensors}
-                collisionDetection={pointerWithin}
+                collisionDetection={colisaoKanban}
+                accessibility={acessibilidadeKanban}
                 onDragStart={(e) => setActiveId(e.active.id)}
                 onDragEnd={handleDragEnd}
                 onDragCancel={() => setActiveId(null)}
@@ -218,7 +220,7 @@ function DraggableCard({ record, primaryFields, membersById, typesByKey, onOpen,
             ref={setNodeRef}
             {...(draggable ? { ...listeners, ...attributes } : {})}
             onClick={() => onOpen?.(record)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(record); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || (e.key === ' ' && !draggable)) { e.preventDefault(); onOpen?.(record); } else if (draggable) listeners?.onKeyDown?.(e); }}
             role="button"
             tabIndex={0}
             className={`rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${isDragging ? 'opacity-40' : ''} ${draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}

@@ -56,7 +56,15 @@ em Admin › Identidade; conferir no console a região do Firestore e do Storage
 (se for no Brasil, a §5 pode dizer isso); formalizar com cada órgão um termo
 simples de cessão de uso que repita os papéis acima.
 
+## Arquivos públicos do site
+
+- `public/robots.txt`: o SIGO é interno; só as quatro políticas podem ser indexadas.
+- `public/security.txt` (RFC 9116), servido também em `/.well-known/security.txt` por um rewrite do `firebase.json` (o Hosting ignora pastas com ponto). O contato aponta para a seção 2 da Privacidade. O campo `Expires` precisa ser renovado todo ano; `src/lib/arquivosPublicos.test.js` falha 30 dias antes.
+
 ## Testes
+
+Os dois scripts abaixo rodam no CI (job `telas`), junto com `e2e-kanban-teclado.mjs`.
+
 
 - `scripts/e2e-politicas.mjs`: as quatro páginas sem login, papéis da LGPD,
   canal com e sem suporte cadastrado, links da tela de entrada, âncora e

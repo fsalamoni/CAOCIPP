@@ -3,11 +3,11 @@ import {
     DndContext,
     DragOverlay,
     PointerSensor,
+    KeyboardSensor,
     useSensor,
     useSensors,
-    pointerWithin,
-    closestCorners,
 } from '@dnd-kit/core';
+import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
 import {
     SortableContext,
     verticalListSortingStrategy,
@@ -479,7 +479,8 @@ export default function ParceriaKanbanBoard({
         return filteredParcerias.find((p) => p.id === activeId) || null;
     }, [activeId, filteredParcerias]);
 
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }));
+    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }),
+        useSensor(KeyboardSensor, opcoesTeclado));
     const getColumnIndex = (status) => columns_list.findIndex((c) => c.id === status);
 
     const activeFiltersCount = useMemo(() => {
@@ -1004,11 +1005,8 @@ export default function ParceriaKanbanBoard({
             {/* Kanban Board */}
             <DndContext
                 sensors={sensors}
-                collisionDetection={(args) => {
-                    const p = pointerWithin(args);
-                    if (p.length > 0) return p;
-                    return closestCorners(args);
-                }}
+                collisionDetection={colisaoKanban}
+                accessibility={acessibilidadeKanban}
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
                 onDragCancel={handleDragCancel}

@@ -1,0 +1,8 @@
+# SIGO: sistema interno, com login. Só as páginas públicas de políticas
+# podem ser indexadas; o resto fica fora dos buscadores.
+User-agent: *
+Allow: /Terms
+Allow: /Privacidade
+Allow: /Cookies
+Allow: /Acessibilidade
+Disallow: /

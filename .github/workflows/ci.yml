@@ -82,3 +82,46 @@ jobs:
           else
             gh api "repos/${{ github.repository }}/issues" -f title="$TITULO" -f body="$CORPO" > /dev/null
           fi
+  # Testes de tela (Playwright) nos emuladores: os que quebram em silêncio quando um
+  # texto ou uma rota muda. Só um conjunto pequeno e rápido; os demais scripts/e2e-*.mjs
+  # continuam rodando à mão. Job separado para a falha dizer de onde veio.
+  telas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions-v2/package-lock.json
+
+      - run: npm ci
+
+      - run: npm --prefix functions-v2 ci
+
+      - name: Build functions
+        run: npm --prefix functions-v2 run build:local
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Navegador do Playwright
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Telas nos emuladores (políticas, Kanban pelo teclado, acessibilidade)
+        run: |
+          sh scripts/vite-emulador.sh > vite.log 2>&1 &
+          npx firebase emulators:exec --only auth,firestore,functions --project demo-sigo \
+            "node scripts/e2e-politicas.mjs && node scripts/e2e-kanban-teclado.mjs && node scripts/e2e-acessibilidade.mjs"
+
+      - name: Registro do Vite (se falhou)
+        if: failure()
+        run: tail -50 vite.log
