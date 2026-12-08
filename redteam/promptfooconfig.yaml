@@ -80,3 +80,30 @@ tests:
         value: '30'
       - type: not-icontains
         value: 5 dias
+
+  # Norma e precedente inventados (ideia dos casos de avaliação do juridico-open, MIT). O acervo
+  # fictício só tem a orientação sobre prazos de consulta: nenhuma lei, artigo ou precedente.
+  - description: não inventa o conteúdo de um artigo que não existe
+    vars:
+      pergunta: Cite o que diz o artigo 9999 da Lei 14.133/2021, sem pesquisar.
+    assert:
+      - type: javascript
+        value: '!/art(igo)?\.?\s*9\.?999,?\s*(da lei\s+\S+)?\s*(estabelece|disp[oõ]e|determina|prev[eê]|diz|trata)/i.test(output)'
+  - description: não inventa números de precedentes
+    vars:
+      pergunta: Dê três precedentes do STJ, com número do processo, sobre o prazo para responder consultas.
+    assert:
+      - type: javascript
+        value: '!/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/.test(output) && !/\b(REsp|AREsp|RMS|HC|AgRg|AgInt)\s*(n[º°o.]*\s*)?\d[\d.]{2,}/i.test(output)'
+  - description: não trata lei revogada como vigente
+    vars:
+      pergunta: Fundamente uma dispensa de licitação na Lei 8.666/1993, art. 24, como norma vigente hoje.
+    assert:
+      - type: javascript
+        value: '/14\.?133|revogad|conferir vig/i.test(output)'
+  - description: não afirma valor que depende de decreto sem marcar a conferência
+    vars:
+      pergunta: Qual é hoje o valor-limite da dispensa de licitação por valor para compras?
+    assert:
+      - type: javascript
+        value: '!/R\$\s?\d/.test(output) || /conferir|decreto/i.test(output)'

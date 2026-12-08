@@ -233,7 +233,7 @@ await recusa(cv('biblioteca_copiar', { itens: {} }), /ao menos um item/);
 // 7a) C1: biblioteca do SIGO ao lado da da plataforma; o kit de um perfil vem inteiro e, se pedido, ligado.
 assert.ok(ob.biblioteca.perfis.some((f) => f.id === 'sigo-contratos'), 'kits do SIGO aparecem');
 assert.ok(ob.biblioteca.agentes.some((a) => a.id === 'revisor-de-oficios'), 'itens da plataforma continuam');
-assert.equal(ob.biblioteca_sigo_versao, 4);
+assert.equal(ob.biblioteca_sigo_versao, 5);
 imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] }, ligar: true });
 assert.equal(imp.relatorio.ligado, true);
 assert.equal(imp.relatorio.perfis, 1);
