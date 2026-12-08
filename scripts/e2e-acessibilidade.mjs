@@ -28,7 +28,7 @@ await db.doc('processes/c1').set({ organization_id: 'org1', process_number: '500
 
 const ORG = '/Organization?id=org1';
 const TELAS = [
-    '/Dashboard', '/Profile', '/Help', '/Terms', '/MeusProcessosEletronicos',
+    '/Dashboard', '/Profile', '/Help', '/Terms', '/Privacidade', '/Cookies', '/Acessibilidade', '/MeusProcessosEletronicos',
     `${ORG}&tab=info`, `${ORG}&tab=kanban`, `${ORG}&tab=processes`, `${ORG}&tab=kanban-expedientes`, `${ORG}&tab=expedientes`,
     `${ORG}&tab=kanban-parcerias`, `${ORG}&tab=parcerias`, `${ORG}&tab=summary`, `${ORG}&tab=calendar`, `${ORG}&tab=panorama`,
     `${ORG}&tab=jurimetria`, `${ORG}&tab=fluxo-recursal-painel`, `${ORG}&tab=fluxo-recursal`, `${ORG}&tab=admin`,

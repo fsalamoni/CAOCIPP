@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Páginas públicas de políticas e revisão das entregas de 07 e 08/12
+- Novas páginas sem login: **Privacidade e LGPD** (`/Privacidade`), **Cookies e armazenamento** (`/Cookies`) e **Acessibilidade** (`/Acessibilidade`); **Termos de uso** reescritos (o texto padrão tinha afirmações sem base, como "não compartilhamos com terceiros" e "exclua seus dados a qualquer momento"). Fatos tirados do código e dos docs, inclusive o projeto Firebase compartilhado e os países dos provedores de IA; o que depende do titular ou do órgão aparece como "A preencher". Links no rodapé da tela inicial, abaixo de todo formulário de entrada, no menu ("Termos e políticas") e na busca rápida.
+- Correção: a rotina `tribunalRetencao` deixava a execução já apagada na consulta (40 por vez); depois de 40, os trechos das novas nunca seriam apagados.
+- Correção: na Legislação, buscar uma lei pelo número que não está no acervo (ou um artigo que ela não tem) trazia outras leis pela busca por palavras; agora volta vazio, com o aviso de que não achar não prova que não exista.
+- Legislação aberta pelo link do assistente: o texto ocupa a largura toda, sem a coluna vazia de resultados.
+- Testes: `scripts/e2e-politicas.mjs` e `scripts/e2e-legislacao-tela.mjs` (novos; o segundo é o primeiro teste da tela logada), `scripts/e2e-fechamento-juris.mjs`, `servicos/legislacao/teste_legislacao.py`; `scripts/e2e-acessibilidade.mjs` passa a incluir as políticas. Docs: `POLITICAS.md` (novo), `README.md`, `SECURITY_REFERENCE.md`, `LEGISLACAO.md`, `AUTOMACOES_TRIBUNAL.md`, `ARCHITECTURE_REFERENCE.md`, `VISAO_GERAL.md`.
+
 ### 08/12/2026 — Legislação no SIGO: serviço por artigo, ferramenta do assistente, aviso de citação e tela
 - Serviço `sigo-legislacao` (Cloud Run, privado, `servicos/legislacao/`): acervo ctresb/leis (MIT) numa versão fixa, com a Constituição, leis federais, leis do RS e súmulas e temas do STF e do STJ (70.928 normas), mais a Lei 14.133/2021 atualizada da Câmara; índice por artigo (SQLite FTS5), busca, leitura e conferência de citações. Workflow próprio, `Legislação`.
 - Assistente: ferramenta **Consultar a legislação** (`legislacao_buscar`, `legislacao_ler`), ligada uma vez nos perfis salvos antes; todo texto vem com o aviso da versão (original ou compilada, revogada).

@@ -154,8 +154,9 @@ def buscar(p):
                 if not q or not out:
                     out += [resultado(doc, a) for a in banco().execute(
                         "SELECT * FROM artigos WHERE doc_id=? ORDER BY id LIMIT 2", (doc["id"],))]
-        if out:
-            return {"resultados": out[:limite], "referencia": {k: ref[k] for k in ("tipos", "numero", "ano", "artigo")}}
+        # Norma citada pelo número: sem ela (ou sem o artigo) no acervo, a resposta é vazia. A busca livre
+        # traria outras leis com a palavra "lei" ou outro "art. N", e isso pareceria a norma pedida.
+        return {"resultados": out[:limite], "referencia": {k: ref[k] for k in ("tipos", "numero", "ano", "artigo")}}
     q = consulta_fts(consulta)
     if not q:
         return {"resultados": []}

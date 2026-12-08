@@ -138,6 +138,8 @@ export default function CommandPalette() {
             { key: 'Profile', label: 'Meu Perfil', icon: User },
             { key: 'Help', label: 'Ajuda', icon: HelpCircle },
             { key: 'Terms', label: 'Termos de Uso', icon: FileText },
+            { key: 'Privacidade', label: 'Privacidade e LGPD', icon: ShieldCheck },
+            { key: 'Acessibilidade', label: 'Acessibilidade', icon: HelpCircle },
         ];
         if (isPlatformAdmin) {
             list.push({ key: 'Admin', label: 'Administração da plataforma', icon: ShieldCheck });

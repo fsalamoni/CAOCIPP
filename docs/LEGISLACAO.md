@@ -48,7 +48,9 @@ Contado no índice montado em 08/12/2026 (70.928 normas, 347.388 trechos indexad
   não guarda o que recebe.
   - `POST /buscar {consulta, limite?, uf?, esfera?, excluir_revogadas?}`: entende "art. 75 da Lei 14.133/2021",
     "Lei 8.429/92, art. 11", "CF art. 37", "Súmula Vinculante 13"; com lei e artigo, vai direto ao artigo; sem
-    isso, busca por palavras (todas; se nada, qualquer uma), com texto compilado na frente.
+    isso, busca por palavras (todas; se nada, qualquer uma), com texto compilado na frente. Norma citada pelo número
+    que não está no acervo, ou artigo que ela não tem, dá resposta vazia (desde 08/12/2026): antes a busca caía nas
+    palavras e trazia outras leis, que pareciam a norma pedida.
   - `POST /ler {caminho, artigo?}`: o artigo inteiro (todas as ocorrências do número, quando a norma tem anexo ou
     texto repetido) ou o começo da norma (até 60 mil caracteres) com a lista dos artigos.
   - `POST /conferir {citacoes:[{tipo, numero, ano?, artigo?, uf?}]}`: para cada citação, `confirmado`,
@@ -101,5 +103,8 @@ instância).
   busca, leitura, conferência e HTTP).
 - Functions: `npm --prefix functions-v2 test` (`test/labLegislacao.test.js`: aviso, link, citações, argumentos da
   ferramenta e perfil antigo; `test/labOperacao.test.js`: linha do RIPD).
+- Tela logada: `scripts/e2e-legislacao-tela.mjs` com o servidor real sobre o acervo sintético
+  (`PORT=8099 python3 -I servicos/legislacao/servir_teste.py`; como rodar no topo do script): busca, leitura pelo
+  link do assistente com o aviso da versão, norma inexistente e recusa a quem não é membro.
 - Local, com o índice montado: `INDICE=servicos/legislacao/dados/legislacao.sqlite python3 -I servicos/legislacao/servidor.py`
   e `SIGO_SERVICO_LEGISLACAO=http://localhost:8080` nas Functions do emulador.

@@ -101,7 +101,7 @@ Os demais módulos estão integrados ao produto.
 | `/Disputas` | Disputas de preços do fornecedor: convite, aviso, proposta, sala de lances e resultado. |
 | `/Conferir` | Conferência pública de documento pelo código de verificação. |
 | `/Admin` | Administração da plataforma (somente super-admin). |
-| `/Help`, `/Terms` | Central de ajuda e Termos de Uso. |
+| `/Help`, `/Terms`, `/Privacidade`, `/Cookies`, `/Acessibilidade` | Central de ajuda e páginas públicas de termos, privacidade e LGPD, cookies e acessibilidade ([POLITICAS.md](./POLITICAS.md)). |
 
 ---
 

@@ -14,6 +14,7 @@
 | [INICIO.md](./INICIO.md) | Meu Início, início do órgão e visão geral da plataforma: fila por exceção, guia por perfil, acesso, custo de leitura e limites |
 | [ADMIN_PLATAFORMA.md](./ADMIN_PLATAFORMA.md) | Guia prático da Administração da plataforma (super-admin): como se achar e para que serve cada seção |
 | [GLOSSARY.md](./GLOSSARY.md) | Termos de negócio, técnicos e siglas |
+| [POLITICAS.md](./POLITICAS.md) | Páginas públicas de termos, privacidade e LGPD, cookies e acessibilidade: o que dizem, de onde vêm os fatos e o que está "A preencher" |
 | [IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md) | Regra de todas as importações de planilha: a data mais recente prevalece, as mais antigas viram fatos anteriores |
 | [CHANGELOG.md](./CHANGELOG.md) | Histórico das entregas |
 

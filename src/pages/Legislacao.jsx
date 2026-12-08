@@ -131,7 +131,8 @@ export default function Legislacao() {
                 </form>
             )}
 
-            <div className={`grid gap-5 ${l || leitura.carregando || leitura.erro ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}`}>
+            {/* Duas colunas só com busca e leitura juntas; pelo link do assistente (só a leitura), o texto ocupa a largura. */}
+            <div className={`grid gap-5 ${(l || leitura.carregando || leitura.erro) && (busca.dados || busca.carregando || busca.erro) ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}`}>
                 <section aria-label="Resultados" className="space-y-2 min-w-0">
                     {busca.carregando && <p role="status" className="flex gap-2 items-center text-sm text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Buscando…</p>}
                     {busca.erro && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{busca.erro} <Button variant="link" size="sm" className="gap-1 px-1" onClick={() => buscar()}><RefreshCw className="w-3 h-3" aria-hidden /> Tentar de novo</Button></p>}
