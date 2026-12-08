@@ -52,7 +52,9 @@ contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e repla
 uso, **no ar** (seção 6.53); G4, biblioteca do SIGO versão 4, com 4 agentes, 8 skills e 3 pipelines novos (seção 6.54).
 
 **Legislação dentro do SIGO** (08/12/2026, H1 em diante, ideias do juridico-open): H1, biblioteca do SIGO versão 5 com
-regras de vigência e artigo inexistente e casos fixos de norma inventada no red team (seção 6.84).
+regras de vigência e artigo inexistente e casos fixos de norma inventada no red team (seção 6.84); H3 a H6, serviço
+de legislação por artigo, ferramenta Consultar a legislação, aviso de artigo inexistente e lei revogada e tela
+Legislação (seção 6.85, `docs/LEGISLACAO.md`).
 
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
@@ -2976,6 +2978,26 @@ biblioteca se quiser (`VERSAO_BIBLIOTECA_SIGO = 5`, `functions-v2/src/shared/lab
   antes; esses só aparecem na busca por "10406" depois de uma nova versão ou nova análise.
 - **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs`
   (versão 5).
+
+### 6.85 Legislação como fonte e conferência de citações (H3 a H6)
+
+O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACAO.md](./LEGISLACAO.md). No Laboratório:
+
+- **Ferramenta Consultar a legislação** (H4): grupo `legislacao` em `GRUPOS` (`shared/labFerramentas.ts`), com
+  `legislacao_buscar {texto, uf}` e `legislacao_ler {caminho, artigo}`. Não lê nada do órgão; vale quando o serviço
+  está no ar (`gruposAtivos`). O texto que volta ao modelo traz a norma, o artigo, o caminho (para ler) e o aviso da
+  versão (original ou compilada, revogada); a fonte abre a tela Legislação no artigo.
+- **Perfis antigos:** o perfil guarda a lista de ferramentas que viu; os salvos antes ganham a legislação ligada uma
+  vez (`VERSAO_FERRAMENTAS = 2`, campo `ferramentas_v` do perfil, `shared/labPerso.ts`). Perfil novo já nasce com a
+  marca, e desligar depois vale.
+- **Aviso de artigo inexistente e lei revogada** (H5): a checagem da peça (seção 6.34) do assistente e da minuta da
+  Análise preliminar soma os avisos de `avisosLegislacao` (`laboratorio/ferramentas.ts`): as citações "art. X da Lei
+  N/AAAA" e "Lei N/AAAA, art. X" vão ao serviço, e voltam como "confira:" o artigo que não existe no texto compilado
+  e a lei marcada como revogada. Só avisa; serviço fora do ar ou erro = nenhum aviso.
+- **Tela Legislação** (H6): `/Legislacao`, para membros de algum órgão (Function `legislacao`).
+- **RIPD:** o resumo diz se a Legislação do SIGO está no ar e que ela só recebe a busca e as citações, sem guardar.
+- **Teste:** `functions-v2/test/labLegislacao.test.js`, `labFerramentas.test.js`, `labPerso.test.js`,
+  `labOperacao.test.js` e `servicos/legislacao/teste_legislacao.py`.
 
 ## 7. Piloto
 

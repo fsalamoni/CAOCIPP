@@ -14,6 +14,10 @@ guardam nada.
 | `sigo-languagetool` | [LanguageTool](https://github.com/languagetool-org/languagetool) 6.6 (LGPL-2.1), servidor HTTP oficial (`servicos/languagetool/`) | Botão **Revisar** do editor de documentos |
 | `sigo-ia-local` | Dois modelos em ONNX, sem GPU, num servidor de 130 linhas em Python (`servicos/ia-local/`): [anonimato-ner-ptbr](https://huggingface.co/inples-tech/anonimato-ner-ptbr) (Apache-2.0; pessoas, organizações, lugares e endereços em português) e [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT; vetores de 384 dimensões). Versões fixadas pelo commit do Hugging Face | Nomes na pseudonimização do Laboratório, nomes e endereços na anonimização das Consultas, e o modelo de busca "multilingual-e5-small (IA local do SIGO)" da busca por sentido |
 
+O serviço `sigo-legislacao` (acervo de leis por artigo) usa a mesma chamada
+autenticada e o mesmo documento de endereços (`urls.legislacao`), mas tem
+workflow e documento próprios: [LEGISLACAO.md](./LEGISLACAO.md).
+
 ## Como funciona hoje
 
 - **Endereços:** o workflow grava em `platformConfig/servicosDocumento`

@@ -56,7 +56,7 @@ test('protocolo: ação consultar e a lista de ferramentas no orquestrador', () 
 test('perfil liga as ferramentas dos módulos; agente só as do acervo', () => {
     const p = P.persoLimpa({
         agentes: [{ nome: 'Analista', descricao: 'd', instrucoes: 'i', ferramentas: ['acervo_buscar', 'consultas'] }],
-        perfis: [{ nome: 'Completo', descricao: 'd', agentes: ['analista'], ferramentas: ['acervo_buscar', 'consultas', 'nao_existe'], padrao: true }],
+        perfis: [{ nome: 'Completo', descricao: 'd', agentes: ['analista'], ferramentas: ['acervo_buscar', 'consultas', 'nao_existe'], padrao: true, ferramentas_v: 2 }],
     }, new Set());
     assert.deepEqual(p.agentes[0].ferramentas, ['acervo_buscar']);
     assert.deepEqual(p.perfis[0].ferramentas, ['acervo_buscar', 'consultas']);

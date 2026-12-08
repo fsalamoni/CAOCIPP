@@ -930,6 +930,12 @@ experiência em vez de falhar visivelmente.
   e o acesso no SIGO segue a regra da pasta (como as pastas da rede). O original é baixado na hora, sem cópia, por
   `entregar` (sem `firebasestorage.googleapis.com` no navegador); download auditado. Endereço do Google falso só nos
   emuladores (`labTeste/google`).
+- **Legislação (`docs/LEGISLACAO.md`):** a Function `legislacao` exige conta e vínculo ativo (`vinculoBloqueado`) com
+  algum órgão; não lê nem grava dado de órgão. O serviço `sigo-legislacao` é privado (`--no-allow-unauthenticated`,
+  só a conta das Functions invoca), só lê um índice público, não guarda o que recebe e não sai para a internet. Corpo
+  do pedido até 64 KB; busca até 300 caracteres; conferência até 60 citações. A ferramenta do assistente manda ao
+  serviço só a busca do modelo; a conferência manda só tipo, número, ano e artigo das citações. O link da fonte
+  oficial só abre se for `https://`.
 - **Etapa 6 (fontes internas):** regras só por `configure_laboratorio` (`laboratorioFontes`, auditado); `labFontes`
   sem regra (negada ao navegador, testado). Itens de fonte guardam só o índice, nunca cópia do arquivo (D7). O
   acesso é conferido AO VIVO no módulo em toda lista, busca e abertura (`fontesVisiveis`): PE pelo `podeVer` dos

@@ -42,7 +42,7 @@ export interface Passo { id: string; titulo: string; agente: string; instrucao: 
 /** D1: `skill` = skill da peça final (vai ao redator dos passos e traz a checagem); vazia = nenhuma. */
 export interface Pipeline { id: string; nome: string; descricao: string; passos: Passo[]; ativo: boolean; revisar: boolean; skill: string }
 /** C6: `unidades` e `pessoas` dizem quem vê o perfil (vazias = todos do órgão). */
-export interface Perfil { id: string; nome: string; descricao: string; agentes: string[]; skills: string[]; pipelines: string[]; ferramentas: Ferramenta[]; padrao: boolean; unidades: string[]; pessoas: string[] }
+export interface Perfil { id: string; nome: string; descricao: string; agentes: string[]; skills: string[]; pipelines: string[]; ferramentas: Ferramenta[]; padrao: boolean; unidades: string[]; pessoas: string[]; ferramentas_v?: number }
 export interface Perso { agentes: Agente[]; skills: Skill[]; pipelines: Pipeline[]; perfis: Perfil[] }
 
 export const PERSO_VAZIA: Perso = Object.freeze({ agentes: [], skills: [], pipelines: [], perfis: [] }) as Perso;
@@ -57,7 +57,19 @@ const escolhas = (v: unknown): Escolha[] => (Array.isArray(v) ? v : [])
     .map((e: any) => ({ provedor: linha(e?.provedor, 40), modelo: linha(e?.modelo, 200) }))
     .filter((e) => e.provedor && e.modelo).slice(0, 3);
 const ferramentas = (v: unknown) => FERRAMENTAS.filter((f) => Array.isArray(v) && v.includes(f));
-const ferramentasAgente = (v: unknown) => FERRAMENTAS_ACERVO.filter((f) => Array.isArray(v) && v.includes(f)) as Ferramenta[];
+/**
+ * Ferramenta nova entra ligada nos perfis salvos antes dela (o perfil guarda a lista que viu).
+ * `ferramentas_v` marca a versão da lista que o perfil já conhece; desligar depois fica valendo.
+ * v2 = 'legislacao' (docs/LEGISLACAO.md).
+ */
+export const VERSAO_FERRAMENTAS = 2;
+const NOVAS_FERRAMENTAS: Record<number, Ferramenta[]> = { 2: ['legislacao'] };
+function ferramentasPerfil(f: any): Ferramenta[] {
+    const v = Number(f?.ferramentas_v) || 1;
+    const novas = Object.entries(NOVAS_FERRAMENTAS).filter(([n]) => Number(n) > v).flatMap(([, l]) => l);
+    return ferramentas([...(Array.isArray(f?.ferramentas) ? f.ferramentas : []), ...novas]);
+}
+const ferramentasAgente =(v: unknown) => FERRAMENTAS_ACERVO.filter((f) => Array.isArray(v) && v.includes(f)) as Ferramenta[];
 
 /** Id estável: o enviado (se válido) ou um tirado do nome, sem repetir na lista. */
 function idDe(v: unknown, nome: string, usados: Set<string>): string {
@@ -93,8 +105,8 @@ export function persoDe(s: any): Perso {
     });
     const perfis = (Array.isArray(s?.perfis) ? s.perfis : []).slice(0, LIMITES.perfis).map((f: any): Perfil => ({
         id: idDe(f?.id, linha(f?.nome, 60), u.f), nome: linha(f?.nome, 60), descricao: linha(f?.descricao, 300),
-        agentes: ids(f?.agentes), skills: ids(f?.skills), pipelines: ids(f?.pipelines), ferramentas: ferramentas(f?.ferramentas), padrao: f?.padrao === true,
-        unidades: idsDoc(f?.unidades), pessoas: idsDoc(f?.pessoas),
+        agentes: ids(f?.agentes), skills: ids(f?.skills), pipelines: ids(f?.pipelines), ferramentas: ferramentasPerfil(f), padrao: f?.padrao === true,
+        unidades: idsDoc(f?.unidades), pessoas: idsDoc(f?.pessoas), ferramentas_v: VERSAO_FERRAMENTAS,
     }));
     return { agentes, skills, pipelines, perfis };
 }

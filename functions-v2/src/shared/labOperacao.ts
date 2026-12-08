@@ -114,7 +114,7 @@ export interface DadosRipd {
     gerado_em: string; situacao: string; inicio_piloto: string | null; disponivel: boolean;
     orgaos: Array<{ nome: string; ligado: boolean; partes: string[]; provedores: Array<{ nome: string; fonte: string; pais?: string }>; residencia?: string; conformidade?: string; conectores: string[]; pc: boolean; automacoes: number; retencao_dias: number; restrito: boolean; docs: number; conversas: number }>;
     /** `ia_local`: serviço sigo-ia-local no ar (nomes na pseudonimização e vetores sem provedor, docs/SERVICOS_DOCUMENTOS.md). */
-    plataforma: { provedores: string[]; irreversiveis: boolean; ia_local?: boolean };
+    plataforma: { provedores: string[]; irreversiveis: boolean; ia_local?: boolean; legislacao?: boolean };
     /** Análise preliminar (função reservada): órgãos concedidos, módulos ligados e análises no mês. */
     apoio?: Array<{ nome: string; modulos: string[]; analises_mes: number }>;
 }
@@ -128,7 +128,8 @@ export function ripdMarkdown(d: DadosRipd): string {
     l.push(`- Chave geral da plataforma ligada: ${sim(d.disponivel)}.`);
     l.push(`- Órgãos com o Laboratório ligado: ${d.orgaos.filter((o) => o.ligado).length} de ${d.orgaos.length} com configuração.`);
     l.push(`- Provedores com chave da plataforma: ${d.plataforma.provedores.join(', ') || 'nenhum'}. Ações irreversíveis em ações automáticas liberadas: ${sim(d.plataforma.irreversiveis)}.`);
-    l.push(`- Serviço de IA local do SIGO (reconhecimento de nomes e vetores de busca no próprio projeto, sem provedor) no ar: ${sim(d.plataforma.ia_local === true)}.`, '');
+    l.push(`- Serviço de IA local do SIGO (reconhecimento de nomes e vetores de busca no próprio projeto, sem provedor) no ar: ${sim(d.plataforma.ia_local === true)}.`,
+        `- Legislação do SIGO (acervo público de leis no próprio projeto; recebe só a busca digitada e as citações de lei e artigo achadas nas respostas, sem guardar) no ar: ${sim(d.plataforma.legislacao === true)}.`, '');
     l.push('## 2. Dados tratados', '');
     l.push('- **Acervo:** documentos enviados pelo órgão ou ligados por fontes internas (processos e registros dos módulos, sem cópia). Podem conter dados pessoais de partes, servidores e terceiros; dados sensíveis só quando o órgão os envia. Documentos marcados "Não enviar à IA" não saem do SIGO.');
     l.push('- **Conversas:** perguntas, respostas, trechos citados, anexos e a trilha do que foi consultado, guardadas para a pessoa que perguntou (e para quem ela compartilhou, só leitura).');

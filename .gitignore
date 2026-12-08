@@ -74,3 +74,5 @@ debug-*.ts
 Repositório original/
 /public/laboratorio/sigo-eproc-extensao.zip
 /tools/extensao-eproc/pacote
+servicos/legislacao/dados/
+__pycache__/

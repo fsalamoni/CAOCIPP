@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Legislação no SIGO: serviço por artigo, ferramenta do assistente, aviso de citação e tela
+- Serviço `sigo-legislacao` (Cloud Run, privado, `servicos/legislacao/`): acervo ctresb/leis (MIT) numa versão fixa, com a Constituição, leis federais, leis do RS e súmulas e temas do STF e do STJ (70.928 normas), mais a Lei 14.133/2021 atualizada da Câmara; índice por artigo (SQLite FTS5), busca, leitura e conferência de citações. Workflow próprio, `Legislação`.
+- Assistente: ferramenta **Consultar a legislação** (`legislacao_buscar`, `legislacao_ler`), ligada uma vez nos perfis salvos antes; todo texto vem com o aviso da versão (original ou compilada, revogada).
+- Checagem da peça do assistente e da minuta da Análise preliminar: avisa artigo citado que não existe no texto compilado da lei e lei marcada como revogada. Só avisa.
+- Tela **Legislação** (`/Legislacao`, menu lateral, membros de algum órgão), Function `legislacao`, item na Ajuda e linha no resumo do RIPD.
+- Testes: `functions-v2/test/labLegislacao.test.js`, `labFerramentas.test.js`, `labPerso.test.js`, `labOperacao.test.js`, `servicos/legislacao/teste_legislacao.py`. Docs: `LEGISLACAO.md` (novo), `LABORATORIO.md` (6.85), `SERVICOS_DOCUMENTOS.md`, `ARCHITECTURE_REFERENCE.md`, `SECURITY_REFERENCE.md`, `FEATURES_REFERENCE.md`.
+
 ### 08/12/2026 — Legislação no SIGO, etapa 1: biblioteca v5 e casos de norma inventada
 - Biblioteca do SIGO versão 5: regra comum sobre vigência (redação na data dos fatos; não achar não prova que não existe), cuidados de licitação no agente Contratos e licitações (Lei 14.133, art. 190; limite de dispensa por decreto; TCU não é lei) e artigo possivelmente inexistente no Verificador de citações. Ideias do juridico-open (MIT).
 - Red team: 4 casos fixos novos (art. 9999, precedentes sem número nas fontes, Lei 8.666 como vigente, limite de dispensa sem decreto), conferidos por expressão regular.

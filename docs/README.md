@@ -45,6 +45,7 @@
 | [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md) | Regras do Firestore, autenticação, autorização, LGPD, decisões de segurança por módulo |
 | [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md) | Ambiente local, emuladores, convenções, verificação, deploy |
 | [CI-DEPLOY-PERMISSIONS.md](./CI-DEPLOY-PERMISSIONS.md) | Permissões do Google Cloud exigidas pelo deploy automático |
+| [LEGISLACAO.md](./LEGISLACAO.md) | Legislação dentro do SIGO: acervo de leis federais, do RS e súmulas por artigo, serviço sigo-legislacao, tela Legislação, ferramenta do assistente e aviso de artigo inexistente ou lei revogada |
 | [SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md) | Serviços de documento no Cloud Run: conversão fiel de Word (Gotenberg), OCR de PDF digitalizado (OCRmyPDF), revisão de texto (LanguageTool) e IA local (nomes e vetores de busca, sem provedor) |
 | [SEGURANCA_IA.md](./SEGURANCA_IA.md) | Red team da IA: ataques ao assistente do Laboratório com o promptfoo, sob demanda, e como ler o resultado |
 | [OCORRENCIAS.md](./OCORRENCIAS.md) | Ocorrências da plataforma: gravidades, avisos por fato (custo, rotinas, segurança), publicação só do que mudou e o que configurar no Google e no GitHub |

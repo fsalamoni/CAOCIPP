@@ -28,6 +28,9 @@ export const labApoio = (organizationId, action, extra = {}) =>
 export const labFontes = (organizationId, action, extra = {}) =>
     call('laboratorioFontes', { organizationId, action, ...extra });
 
+/** Legislação da plataforma (docs/LEGISLACAO.md): acao 'buscar' { consulta, uf? } ou 'ler' { caminho, artigo? }. */
+export const legislacao = (acao, extra = {}) => call('legislacao', { acao, ...extra });
+
 /** Pastas da rede no acervo (docs/LABORATORIO.md, seção 6.46): estado, salvar, excluir, varrer. */
 export const labPastas = (organizationId, action, extra = {}) =>
     call('laboratorioPastas', { organizationId, action, ...extra });

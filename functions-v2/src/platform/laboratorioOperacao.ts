@@ -153,7 +153,7 @@ async function ripd(db: Db) {
         inicio_piloto: aceites[0] ? new Date(aceites[0]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null,
         disponivel: flags.data()?.flags?.[FLAG_LABORATORIO] === true,
         orgaos: orgaos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => PROVEDORES[id]?.nome || id), irreversiveis: p.agir.irreversiveis_automaticas, ia_local: !!(await urlDoServico('ia_local')) },
+        plataforma: { provedores: Object.keys(pc.provedores || {}).map((id) => PROVEDORES[id]?.nome || id), irreversiveis: p.agir.irreversiveis_automaticas, ia_local: !!(await urlDoServico('ia_local')), legislacao: !!(await urlDoServico('legislacao')) },
         apoio,
     };
     return { markdown: O.ripdMarkdown(dados), orgaos: dados.orgaos.length };

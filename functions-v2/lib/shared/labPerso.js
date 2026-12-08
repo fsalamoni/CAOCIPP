@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.CAMPOS_USO = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.temperaturaDe = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.CAMPOS_USO = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.VERSAO_FERRAMENTAS = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.temperaturaDe = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.perfilVisivel = perfilVisivel;
@@ -59,6 +59,18 @@ const escolhas = (v) => (Array.isArray(v) ? v : [])
     .map((e) => ({ provedor: linha(e === null || e === void 0 ? void 0 : e.provedor, 40), modelo: linha(e === null || e === void 0 ? void 0 : e.modelo, 200) }))
     .filter((e) => e.provedor && e.modelo).slice(0, 3);
 const ferramentas = (v) => exports.FERRAMENTAS.filter((f) => Array.isArray(v) && v.includes(f));
+/**
+ * Ferramenta nova entra ligada nos perfis salvos antes dela (o perfil guarda a lista que viu).
+ * `ferramentas_v` marca a versão da lista que o perfil já conhece; desligar depois fica valendo.
+ * v2 = 'legislacao' (docs/LEGISLACAO.md).
+ */
+exports.VERSAO_FERRAMENTAS = 2;
+const NOVAS_FERRAMENTAS = { 2: ['legislacao'] };
+function ferramentasPerfil(f) {
+    const v = Number(f === null || f === void 0 ? void 0 : f.ferramentas_v) || 1;
+    const novas = Object.entries(NOVAS_FERRAMENTAS).filter(([n]) => Number(n) > v).flatMap(([, l]) => l);
+    return ferramentas([...(Array.isArray(f === null || f === void 0 ? void 0 : f.ferramentas) ? f.ferramentas : []), ...novas]);
+}
 const ferramentasAgente = (v) => exports.FERRAMENTAS_ACERVO.filter((f) => Array.isArray(v) && v.includes(f));
 /** Id estável: o enviado (se válido) ou um tirado do nome, sem repetir na lista. */
 function idDe(v, nome, usados) {
@@ -98,8 +110,8 @@ function persoDe(s) {
     });
     const perfis = (Array.isArray(s === null || s === void 0 ? void 0 : s.perfis) ? s.perfis : []).slice(0, exports.LIMITES.perfis).map((f) => ({
         id: idDe(f === null || f === void 0 ? void 0 : f.id, linha(f === null || f === void 0 ? void 0 : f.nome, 60), u.f), nome: linha(f === null || f === void 0 ? void 0 : f.nome, 60), descricao: linha(f === null || f === void 0 ? void 0 : f.descricao, 300),
-        agentes: ids(f === null || f === void 0 ? void 0 : f.agentes), skills: ids(f === null || f === void 0 ? void 0 : f.skills), pipelines: ids(f === null || f === void 0 ? void 0 : f.pipelines), ferramentas: ferramentas(f === null || f === void 0 ? void 0 : f.ferramentas), padrao: (f === null || f === void 0 ? void 0 : f.padrao) === true,
-        unidades: idsDoc(f === null || f === void 0 ? void 0 : f.unidades), pessoas: idsDoc(f === null || f === void 0 ? void 0 : f.pessoas),
+        agentes: ids(f === null || f === void 0 ? void 0 : f.agentes), skills: ids(f === null || f === void 0 ? void 0 : f.skills), pipelines: ids(f === null || f === void 0 ? void 0 : f.pipelines), ferramentas: ferramentasPerfil(f), padrao: (f === null || f === void 0 ? void 0 : f.padrao) === true,
+        unidades: idsDoc(f === null || f === void 0 ? void 0 : f.unidades), pessoas: idsDoc(f === null || f === void 0 ? void 0 : f.pessoas), ferramentas_v: exports.VERSAO_FERRAMENTAS,
     }));
     return { agentes, skills, pipelines, perfis };
 }

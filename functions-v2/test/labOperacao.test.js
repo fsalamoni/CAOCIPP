@@ -90,6 +90,8 @@ test('RIPD: IA local e pseudonimização de nomes aparecem conforme o serviço',
     assert.match(com, /no ar: sim\./);
     assert.match(com, /nomes de pessoas e endereços reconhecidos pela IA local/);
     assert.match(com, /Red team da IA/);
+    assert.match(sem, /Legislação do SIGO .* no ar: não\./);
+    assert.match(O.ripdMarkdown({ ...base, plataforma: { ...base.plataforma, legislacao: true } }), /Legislação do SIGO .* no ar: sim\./);
 });
 
 test('RIPD: a análise preliminar só aparece quando há órgão concedido', () => {

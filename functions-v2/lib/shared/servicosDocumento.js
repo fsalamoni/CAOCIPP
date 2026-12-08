@@ -11,6 +11,7 @@ exports.apontamentosDe = apontamentosDe;
 exports.revisarComLanguageTool = revisarComLanguageTool;
 exports.aprenderNomes = aprenderNomes;
 exports.entidadesDe = entidadesDe;
+exports.chamarLegislacao = chamarLegislacao;
 exports.vetoresLocais = vetoresLocais;
 // ============================================================================
 // Serviços de documento no Cloud Run (docs/SERVICOS_DOCUMENTOS.md)
@@ -19,6 +20,8 @@ exports.vetoresLocais = vetoresLocais;
 //   conversao    → Gotenberg (LibreOffice): Word/planilha/apresentação em PDF fiel
 //   ocr          → OCRmyPDF (Tesseract, português): texto em PDF digitalizado
 //   languagetool → revisão de ortografia e gramática em pt-BR
+//   ia_local     → nomes (NER) e vetores e5, sem IA externa
+//   legislacao   → busca por artigo nas leis (workflow "Legislação", docs/LEGISLACAO.md)
 // O workflow grava os endereços em platformConfig/servicosDocumento. Sem o
 // endereço, cada uso cai no caminho de antes (nada quebra). Variáveis
 // SIGO_SERVICO_<NOME> valem por cima (emulador e testes).
@@ -184,6 +187,21 @@ async function entidadesDe(texto) {
     catch (e) {
         console.warn('[servicos] entidades não reconhecidas', e);
         return null;
+    }
+}
+// ---- Legislação (servicos/legislacao): busca por artigo, leitura e conferência de citações.
+/** Chama o serviço de legislação; null se ele não está no ar ou se a norma pedida não existe (HTTP 404). Lança nos outros erros. */
+async function chamarLegislacao(caminho, corpo) {
+    if (!(await urlDoServico('legislacao')))
+        return null;
+    try {
+        const r = await chamarServico('legislacao', caminho, { body: JSON.stringify(corpo), headers: { 'Content-Type': 'application/json' }, tempoMs: 20000 });
+        return (await r.json());
+    }
+    catch (e) {
+        if (/HTTP 404/.test(String(e === null || e === void 0 ? void 0 : e.message)))
+            return null;
+        throw e;
     }
 }
 exports.MODELO_VETORES_LOCAL = 'multilingual-e5-small';

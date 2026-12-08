@@ -10,6 +10,8 @@ import { valorTexto } from '../shared/camposProcesso';
 import { dataIso, linhaDoRegistro, MODULOS_PANORAMA, ModuloPanorama, COLECAO_MODULO } from '../shared/panoramaModulos';
 import { NOME_SITUACAO_PE, restrito as restritoFonte } from '../shared/labFontes';
 import { paraTexto } from '../shared/labAcervo';
+import { chamarLegislacao, urlDoServico } from '../shared/servicosDocumento';
+import { Busca, Conferida, Leitura, avisoConferida, citacoesDe, textoBusca, textoLeitura } from '../shared/labLegislacao';
 import {
     Args, GRUPOS, Grupo, MAX_ITENS, OPERACAO, casa, contar, cortar, ficha, norm, numeroNorm, textoContagem, venceEntre,
 } from '../shared/labFerramentas';
@@ -62,6 +64,8 @@ export async function gruposAtivos(db: Db, org: Dados): Promise<Record<Grupo, bo
         calendario: flags.deadline_calendar === true && (legado || cfg.calendar?.enabled !== false),
         estrutura: true,
         modelos: pe,
+        // Legislação: serviço da plataforma (servicos/legislacao), vale em todo órgão quando está no ar.
+        legislacao: !!(await urlDoServico('legislacao').catch(() => null)),
     } satisfies Record<(typeof GRUPOS)[number], boolean>;
     // 6.71: as ações sobre a IA do órgão (módulo "laboratorio" de labAcoes) valem com o Acervo ligado.
     return { ...grupos, laboratorio: org?.laboratorio?.ativo === true && org?.laboratorio?.acervo?.ativo === true };
@@ -452,6 +456,42 @@ async function modelos(c: CtxFerramentas, a: Args): Promise<Resultado> {
  * Roda uma operação. Recusa operação fora do catálogo, do perfil ou de módulo
  * desligado. Erro de acesso ou registro não achado volta como AvisoFerramenta.
  */
+// ---------------------------------------------------------------- Legislação (docs/LEGISLACAO.md)
+// Acervo público da plataforma: não lê nada do órgão, só o serviço sigo-legislacao.
+
+async function legislacaoBuscar(a: Args): Promise<Resultado> {
+    if (!a.texto) throw new AvisoFerramenta('Diga a lei e o artigo, ou as palavras a buscar.');
+    const b = await chamarLegislacao<Busca>('/buscar', { consulta: a.texto, uf: a.uf || undefined, limite: 8 });
+    if (!b) throw new AvisoFerramenta('A legislação do SIGO está fora do ar agora.');
+    return textoBusca(a.texto, b);
+}
+
+async function legislacaoLer(a: Args): Promise<Resultado> {
+    if (!a.caminho) throw new AvisoFerramenta('Diga o caminho da norma (vem na busca da legislação).');
+    const l = await chamarLegislacao<Leitura>('/ler', { caminho: a.caminho, artigo: a.artigo || undefined });
+    if (!l) throw new AvisoFerramenta(`A norma "${a.caminho}" não está no acervo de legislação.`);
+    return textoLeitura(l, a.artigo || undefined);
+}
+
+/**
+ * Etapa 5 da legislação: confere "art. X da Lei N" do texto no acervo e devolve avisos
+ * (artigo que não existe no texto compilado; lei revogada). Só avisa, nunca bloqueia;
+ * serviço fora do ar ou erro = sem avisos. `jaAvisadas`: avisos já dados (REVOGADAS), para não repetir a lei revogada.
+ */
+export async function avisosLegislacao(texto: string, jaAvisadas: string[] = []): Promise<string[]> {
+    const cits = citacoesDe(texto);
+    if (!cits.length) return [];
+    try {
+        const r = await chamarLegislacao<{ citacoes: Conferida[] }>('/conferir', { citacoes: cits.map(({ texto: _t, ...c }) => c) });
+        return (r?.citacoes || [])
+            .filter((c) => !(c.situacao === 'confirmado' && jaAvisadas.some((a) => a.replace(/\./g, '').includes(`Lei ${c.numero}`))))
+            .map(avisoConferida).filter((x): x is string => !!x);
+    } catch (e) {
+        console.warn('[legislacao] conferência das citações falhou', (e as Error)?.message);
+        return [];
+    }
+}
+
 export async function consultarModulo(c: CtxFerramentas, op: string, a: Args, permitidos: readonly string[], ativos: Record<Grupo, boolean>): Promise<Resultado> {
     const o = OPERACAO.get(op);
     if (!o) throw new AvisoFerramenta(`A ferramenta "${op}" não existe.`);
@@ -469,6 +509,8 @@ export async function consultarModulo(c: CtxFerramentas, op: string, a: Args, pe
         case 'calendario': return calendario(c, a, ativos);
         case 'estrutura': return estrutura(c, a);
         case 'modelos': return modelos(c, a);
+        case 'legislacao_buscar': return legislacaoBuscar(a);
+        case 'legislacao_ler': return legislacaoLer(a);
         default: throw new AvisoFerramenta(`A ferramenta "${op}" não existe.`);
     }
 }

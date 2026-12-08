@@ -10,7 +10,7 @@
 /** Grupos que o perfil liga (um por módulo). Ferramentas novas só entram por código. */
 export const GRUPOS = [
     'processo_eletronico', 'fluxo_recursal', 'consultas', 'expedientes', 'parcerias',
-    'jurimetria', 'panorama', 'calendario', 'estrutura', 'modelos',
+    'jurimetria', 'panorama', 'calendario', 'estrutura', 'modelos', 'legislacao',
 ] as const;
 export type Grupo = typeof GRUPOS[number];
 export const NOME_GRUPO: Record<Grupo, string> = {
@@ -24,6 +24,7 @@ export const NOME_GRUPO: Record<Grupo, string> = {
     calendario: 'Ler o Calendário de Vencimentos',
     estrutura: 'Ler a Estrutura do órgão',
     modelos: 'Ler os modelos de documento',
+    legislacao: 'Consultar a legislação',
 };
 
 export interface Operacao { id: string; grupo: Grupo; args: string; descricao: string }
@@ -45,6 +46,8 @@ export const OPERACOES: Operacao[] = [
     { id: 'calendario', grupo: 'calendario', args: '{"dias":30}', descricao: 'o que vence nos próximos dias em Consultas, Expedientes, Parcerias e nos prazos do Processo Eletrônico' },
     { id: 'estrutura', grupo: 'estrutura', args: '{"texto":"nome de pessoa ou unidade (opcional)"}', descricao: 'órgãos internos, unidades, quem está lotado onde e a função de cada membro (sem e-mails)' },
     { id: 'modelos', grupo: 'modelos', args: '{"texto":"palavras (opcional)"}', descricao: 'modelos de documento do Processo Eletrônico (nome, espécie, descrição)' },
+    { id: 'legislacao_buscar', grupo: 'legislacao', args: '{"texto":"lei e artigo (ex.: art. 75 da Lei 14.133/2021) ou palavras","uf":"RS (opcional, só leis estaduais)"}', descricao: 'artigos da Constituição, de leis federais e do RS e súmulas e temas do STF e do STJ, com o aviso da versão do texto' },
+    { id: 'legislacao_ler', grupo: 'legislacao', args: '{"caminho":"caminho devolvido pela busca","artigo":"número do artigo (opcional; sem ele, o começo da norma)"}', descricao: 'texto de um artigo da norma (ou o começo dela e a lista dos artigos)' },
 ];
 export const OPERACAO = new Map(OPERACOES.map((o) => [o.id, o]));
 
@@ -52,7 +55,7 @@ export const OPERACAO = new Map(OPERACOES.map((o) => [o.id, o]));
 export const operacoesDe = (grupos: readonly string[], ativos: Partial<Record<Grupo, boolean>>) =>
     OPERACOES.filter((o) => grupos.includes(o.grupo) && ativos[o.grupo] === true);
 
-export interface Args { texto: string; situacao: string; registro: string; documento: string; coluna: string; agrupar: string; base: string; desde: string; ate: string; dias: number }
+export interface Args { texto: string; situacao: string; registro: string; documento: string; coluna: string; agrupar: string; base: string; desde: string; ate: string; dias: number; caminho: string; artigo: string; uf: string }
 
 const linha = (v: unknown, max: number) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max);
 const data = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(linha(v, 10)) ? linha(v, 10) : '');
@@ -65,6 +68,8 @@ export function argsLimpos(o: unknown): Args {
         texto: linha(a.texto, 200), situacao: linha(a.situacao, 80), registro: linha(a.registro ?? a.processo, 120),
         documento: linha(a.documento, 200), coluna: linha(a.coluna, 80), agrupar: linha(a.agrupar, 80), base: linha(a.base, 120),
         desde: data(a.desde), ate: data(a.ate), dias: Number.isFinite(dias) && dias > 0 ? Math.min(dias, 365) : 30,
+        caminho: linha(a.caminho, 300), artigo: linha(a.artigo, 20).replace(/^art(?:igo)?\.?\s*/i, '').replace(/[º°]/g, '').trim(),
+        uf: /^[A-Za-z]{2}$/.test(linha(a.uf, 10)) ? linha(a.uf, 2).toUpperCase() : '',
     };
 }
 

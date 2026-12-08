@@ -16,7 +16,7 @@ name: Serviços de documento
 on:
   push:
     branches: [main]
-    paths: ['servicos/**', '.github/workflows/servicos-documento.yml', 'scripts/registrar-servicos-documento.mjs']
+    paths: ['servicos/**', '!servicos/legislacao/**', '.github/workflows/servicos-documento.yml', 'scripts/registrar-servicos-documento.mjs']
   workflow_dispatch:
 
 permissions:
