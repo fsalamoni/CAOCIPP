@@ -123,7 +123,11 @@ test('sentença: condenação, absolvição, desclassificação, parcial e vári
     const parc = J.lerSentenca(SENT('CONDENO o réu por homicídio simples, afastada a qualificadora do motivo fútil pelos jurados.'));
     assert.equal(parc.desfecho.valor, 'parcial');
     assert.equal(parc.qualificadoraAfastada, true);
-    assert.equal(J.lerSentenca(SENT('CONDENO os réus FULANO e BELTRANO.')).variosReus, true);
+    // Vários réus: vale o resultado geral da sessão.
+    assert.equal(d('CONDENO os réus FULANO e BELTRANO às penas do art. 121, § 2º, II, do CP.'), 'condenacao');
+    assert.equal(d('CONDENO o réu FULANO às penas do art. 121 e ABSOLVO o réu BELTRANO, com fundamento no art. 386, VII, do CPP.'), 'parcial');
+    assert.equal(d('ABSOLVO os réus FULANO e BELTRANO, com fundamento no art. 492, II, do CPP.'), 'absolvicao');
+    assert.equal('variosReus' in J.lerSentenca(SENT('CONDENO os réus.')), false);
 });
 
 test('espécie do resultado: as nove hipóteses pela sentença e pelo pedido do MP', () => {
@@ -133,8 +137,8 @@ test('espécie do resultado: as nove hipóteses pela sentença e pelo pedido do 
         dissolucao: { valor: dissolvido ? 'sim' : 'nao', certeza: 'certo', trecho: 'dissolvido', fonte: 'ata' },
         termino: { valor: '', certeza: 'conferir', trecho: '', fonte: '' },
     });
-    const sent = (valor, qualif = false, varios = false) => ({
-        desfecho: { valor, certeza: 'certo', trecho: 'S', fonte: 'SENT1' }, qualificadoraAfastada: qualif, variosReus: varios,
+    const sent = (valor, qualif = false) => ({
+        desfecho: { valor, certeza: 'certo', trecho: 'S', fonte: 'SENT1' }, qualificadoraAfastada: qualif,
     });
     const R = (a, s) => J.especieDoResultado(a, s);
     assert.equal(R(ata('condenacao'), sent('condenacao')).valor, 'PROCEDÊNCIA');
@@ -151,8 +155,6 @@ test('espécie do resultado: as nove hipóteses pela sentença e pelo pedido do 
     const semPedido = R(ata(''), sent('absolvicao'));
     assert.equal(semPedido.certeza, 'conferir');
     assert.deepEqual(semPedido.candidatos, ['IMPROCEDÊNCIA', 'IMPROCEDÊNCIA-MP']);
-    // Vários réus: sempre conferir.
-    assert.equal(R(ata('condenacao'), sent('condenacao', false, true)).certeza, 'conferir');
 });
 
 test('tipo pela denúncia: prioridade, padrão e conflito', () => {

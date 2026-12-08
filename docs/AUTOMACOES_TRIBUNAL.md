@@ -42,7 +42,8 @@ do órgão.
    partir dele; nunca a pronúncia.
 4. Cada campo volta com valor, certeza (`certo`, `provavel`, `conferir`),
    trecho (até 400 caracteres) e fonte (evento/documento). O servidor valida
-   tudo de novo (`sanitizeProposta`) e descarta o resto.
+   tudo de novo (`sanitizeProposta`) e descarta o resto; resultado e tipo do
+   crime fora das listas do órgão viram “a conferir”, com o trecho.
 5. A pessoa confere e pode ajustar (`ajustar`, só valores das listas do órgão).
    A `previa` monta linhas para a **importação normal** da Jurimetria: campos
    “a conferir” sem ajuste ficam de fora, e campo não lido nunca apaga o que já
@@ -60,7 +61,7 @@ do órgão.
 | Pedido do MP | Item “Debates” da ata |
 | Dissolução | Item “Incidentes” da ata |
 | Horário de término | Última linha da ata (“encerrada às …”) |
-| Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Sem o pedido do MP, ou com vários réus, fica “a conferir” |
+| Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Um resultado geral por sessão, mesmo com vários réus (condenação e absolvição juntas = parcial). Sem o pedido do MP, fica “a conferir” |
 | Matéria | Denúncia do Evento 1 (ou processo digitalizado), pelas expressões de cada matéria, na ordem configurada |
 
 ## Modo Conector de PC

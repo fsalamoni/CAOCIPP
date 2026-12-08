@@ -328,7 +328,10 @@ function lerAta(texto, fonte = 'ata') {
         termino: terminoDaAta(t, fonte),
     };
 }
-/** Desfecho no dispositivo ("Ante o exposto", "julgo", "condeno", "absolvo"). */
+/**
+ * Desfecho no dispositivo ("Ante o exposto", "julgo", "condeno", "absolvo"). É o resultado geral da sessão,
+ * mesmo com vários réus (decisão do Flavio, 08/12/2026): condenação e absolvição juntas = parcial.
+ */
 function lerSentenca(texto, fonte = 'sentença') {
     const t = String(texto || '');
     const disp = achar(t, /ante o exposto|isso posto|isto posto|diante do exposto|pelo exposto|em face do exposto|dispositivo/);
@@ -343,7 +346,6 @@ function lerSentenca(texto, fonte = 'sentença') {
     const conden = /\bcondeno\b|\bcondenar\b|condena[çc][ãa]o\s+d[oa]\s+(reu|re|acusad)/.test(np);
     const absolv = /\babsolvo\b|\babsolver\b|absolvid[oa]/.test(np);
     const qualificadoraAfastada = /(afastad|nao reconhec|negad|rejeitad|exclu|decotad)[^.;]{0,60}qualificadora|qualificadoras?[^.;]{0,80}(afastad|nao reconhecid|negad|rejeitad|exclu|decotad)/.test(nt);
-    const variosReus = /\b(os|as)\s+(reus|res|acusad[oa]s|denunciad[oa]s)\b|\bcorreus?\b/.test(np);
     let valor = '';
     if (jParc || (conden && (absolv || qualificadoraAfastada)))
         valor = 'parcial';
@@ -361,7 +363,6 @@ function lerSentenca(texto, fonte = 'sentença') {
     return {
         desfecho: { valor, certeza: !valor ? 'conferir' : (explicito && disp ? 'certo' : 'provavel'), trecho: valor ? recorte(t, ponto, ponto + 1, 40) : '', fonte },
         qualificadoraAfastada,
-        variosReus,
     };
 }
 // ---------------------------------------------------------------------------
@@ -398,7 +399,8 @@ function especieDoResultado(ata, sent) {
     }
     const pedido = (ata === null || ata === void 0 ? void 0 : ata.pedidoMP.valor) || '';
     const certezaPedido = pedido ? ata.pedidoMP.certeza : 'provavel';
-    const base = (valor, certeza, candidatos) => (Object.assign({ valor, certeza: sent.variosReus ? 'conferir' : certeza, trecho: [sent.desfecho.trecho, pedido ? ata.pedidoMP.trecho : ''].filter(Boolean).join(' | ').slice(0, exports.TRECHO_MAX * 2), fonte: [sent.desfecho.fonte, pedido ? ata.pedidoMP.fonte : ''].filter(Boolean).join(' + ') }, (candidatos ? { candidatos } : {})));
+    const base = (valor, certeza, candidatos) => (Object.assign({ valor,
+        certeza, trecho: [sent.desfecho.trecho, pedido ? ata.pedidoMP.trecho : ''].filter(Boolean).join(' | ').slice(0, exports.TRECHO_MAX * 2), fonte: [sent.desfecho.fonte, pedido ? ata.pedidoMP.fonte : ''].filter(Boolean).join(' + ') }, (candidatos ? { candidatos } : {})));
     const c = menor(sent.desfecho.certeza, certezaPedido);
     switch (sent.desfecho.valor) {
         case 'desclassificacao':
@@ -532,8 +534,6 @@ function propostaDoJuri(dataJuri, eventos, textos, regras = exports.FECHAMENTO_R
     }
     else {
         sent = lerSentenca(textos.sentenca, textos.sentencaNome || 'SENT');
-        if (sent.variosReus)
-            avisos.push('Mais de um réu na sentença: confira o resultado.');
     }
     if (!ata.promotor.valor)
         avisos.push('Promotor(a) não encontrado(a) no item 4 da ata.');

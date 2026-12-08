@@ -382,10 +382,12 @@ export type Desfecho = 'condenacao' | 'parcial' | 'absolvicao' | 'desclassificac
 export interface SentencaLida {
     desfecho: CampoLido & { valor: Desfecho };
     qualificadoraAfastada: boolean;
-    variosReus: boolean;
 }
 
-/** Desfecho no dispositivo ("Ante o exposto", "julgo", "condeno", "absolvo"). */
+/**
+ * Desfecho no dispositivo ("Ante o exposto", "julgo", "condeno", "absolvo"). É o resultado geral da sessão,
+ * mesmo com vários réus (decisão do Flavio, 08/12/2026): condenação e absolvição juntas = parcial.
+ */
 export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     const t = String(texto || '');
     const disp = achar(t, /ante o exposto|isso posto|isto posto|diante do exposto|pelo exposto|em face do exposto|dispositivo/);
@@ -400,7 +402,6 @@ export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     const conden = /\bcondeno\b|\bcondenar\b|condena[çc][ãa]o\s+d[oa]\s+(reu|re|acusad)/.test(np);
     const absolv = /\babsolvo\b|\babsolver\b|absolvid[oa]/.test(np);
     const qualificadoraAfastada = /(afastad|nao reconhec|negad|rejeitad|exclu|decotad)[^.;]{0,60}qualificadora|qualificadoras?[^.;]{0,80}(afastad|nao reconhecid|negad|rejeitad|exclu|decotad)/.test(nt);
-    const variosReus = /\b(os|as)\s+(reus|res|acusad[oa]s|denunciad[oa]s)\b|\bcorreus?\b/.test(np);
 
     let valor: Desfecho = '';
     if (jParc || (conden && (absolv || qualificadoraAfastada))) valor = 'parcial';
@@ -415,7 +416,6 @@ export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     return {
         desfecho: { valor, certeza: !valor ? 'conferir' : (explicito && disp ? 'certo' : 'provavel'), trecho: valor ? recorte(t, ponto, ponto + 1, 40) : '', fonte },
         qualificadoraAfastada,
-        variosReus,
     };
 }
 
@@ -458,7 +458,7 @@ export function especieDoResultado(ata: AtaLida | null, sent: SentencaLida | nul
     const certezaPedido: Certeza = pedido ? ata!.pedidoMP.certeza : 'provavel';
     const base = (valor: string, certeza: Certeza, candidatos?: string[]): CampoLido => ({
         valor,
-        certeza: sent.variosReus ? 'conferir' : certeza,
+        certeza,
         trecho: [sent.desfecho.trecho, pedido ? ata!.pedidoMP.trecho : ''].filter(Boolean).join(' | ').slice(0, TRECHO_MAX * 2),
         fonte: [sent.desfecho.fonte, pedido ? ata!.pedidoMP.fonte : ''].filter(Boolean).join(' + '),
         ...(candidatos ? { candidatos } : {}),
@@ -629,7 +629,6 @@ export function propostaDoJuri(
         avisos.push('Sentença sem texto legível.');
     } else {
         sent = lerSentenca(textos.sentenca, textos.sentencaNome || 'SENT');
-        if (sent.variosReus) avisos.push('Mais de um réu na sentença: confira o resultado.');
     }
     if (!ata.promotor.valor) avisos.push('Promotor(a) não encontrado(a) no item 4 da ata.');
     if (!ata.termino.valor) avisos.push('Horário de término não encontrado no fim da ata.');
