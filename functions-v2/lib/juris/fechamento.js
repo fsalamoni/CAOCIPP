@@ -423,8 +423,12 @@ async function apagarTrechosVencidos(db, agora = Date.now()) {
     const vencidas = await db.collection(exports.COL_EXEC).where('apagar_trechos_em', '<=', firestore_1.Timestamp.fromMillis(agora)).limit(40).get();
     let n = 0;
     for (const e of vencidas.docs) {
-        if (e.data().trechos_apagados === true)
+        // Já apagada: tira o prazo, senão ela volta sempre nesta consulta e,
+        // passadas 40, as execuções novas nunca seriam alcançadas.
+        if (e.data().trechos_apagados === true) {
+            await e.ref.update({ apagar_trechos_em: firestore_1.FieldValue.delete() });
             continue;
+        }
         const itens = await e.ref.collection('itens').where('situacao', '==', 'lido').limit(MAX_ITENS).get();
         const batch = db.batch();
         for (const i of itens.docs) {
@@ -435,7 +439,7 @@ async function apagarTrechosVencidos(db, agora = Date.now()) {
             const sugestoes = Object.fromEntries(Object.entries(i.data().sugestoes || {}).map(([k, s]) => [k, Object.assign(Object.assign({}, s), { motivo: '' })]));
             batch.update(i.ref, { 'proposta.campos': campos, sugestoes });
         }
-        batch.update(e.ref, { trechos_apagados: true, trechos_apagados_em: firestore_1.FieldValue.serverTimestamp() });
+        batch.update(e.ref, { trechos_apagados: true, trechos_apagados_em: firestore_1.FieldValue.serverTimestamp(), apagar_trechos_em: firestore_1.FieldValue.delete() });
         await batch.commit();
         n += 1;
     }

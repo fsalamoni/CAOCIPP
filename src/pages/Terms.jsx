@@ -1,132 +1,81 @@
 import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { FileText } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useBranding } from '@/lib/BrandingContext';
+import Politica, { APreencher, Secao } from '@/components/politicas/Politica';
 
-// Termos publicados pela administração da plataforma substituem o texto padrão.
+// Termos publicados pela administração da plataforma (Admin › Identidade)
+// substituem o texto padrão; o aceite obrigatório fica no TermosGate.
 export default function Terms() {
-  const { termos, nome_curto } = useBranding();
-  if (!termos?.texto) return <TermosPadrao />;
-  const data = termos.publicado_em?.toDate?.();
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Termos de Uso</h1>
-        <p className="text-slate-600 dark:text-slate-300">
-          {nome_curto} · versão {termos.versao}{data ? ` · publicada em ${data.toLocaleDateString('pt-BR')}` : ''}
-        </p>
-      </div>
-      <article className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-6 text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
-        {termos.texto}
-      </article>
-    </div>
-  );
+    const { termos } = useBranding();
+    if (!termos?.texto) return <TermosPadrao />;
+    const data = termos.publicado_em?.toDate?.();
+    return (
+        <Politica
+            pagina="Terms" titulo="Termos de uso"
+            resumo={`Versão ${termos.versao}${data ? `, publicada em ${data.toLocaleDateString('pt-BR')}` : ''}.`}
+        >
+            <div className="whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-slate-100">{termos.texto}</div>
+        </Politica>
+    );
 }
 
 function TermosPadrao() {
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Termos de Uso</h1>
-        <p className="text-slate-600 dark:text-slate-300">Última atualização: Janeiro de 2025</p>
-      </div>
+    return (
+        <Politica
+            pagina="Terms"
+            titulo="Termos de uso"
+            resumo="Regras para usar o SIGO. Ao entrar na plataforma, você declara que leu e concorda com estes termos e com a política de privacidade."
+        >
+            <Secao id="plataforma" titulo="1. A plataforma">
+                <p>
+                    O SIGO é uma plataforma de gestão de processos e procedimentos (consultas, expedientes, parcerias, processo
+                    eletrônico, fluxo recursal, jurimetria, panorama e laboratório de IA). Ela é criada e mantida por seu titular, uma
+                    pessoa física, e não é sistema oficial de nenhuma instituição. Cada órgão usuário decide quais módulos usa e quem
+                    participa da sua equipe.
+                </p>
+                <p><APreencher>identificação do titular da plataforma e forma de cessão de uso aos órgãos usuários.</APreencher></p>
+            </Secao>
 
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5" />
-            1. Aceitação dos Termos
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>
-            Ao acessar e usar esta plataforma de gerenciamento de processos jurídicos, você aceita
-            e concorda em ficar vinculado aos termos e condições deste acordo. Se você não concordar
-            com qualquer parte destes termos, não deverá usar a plataforma.
-          </p>
-        </CardContent>
-      </Card>
+            <Secao id="acesso" titulo="2. Acesso e conta">
+                <ul>
+                    <li>A entrada é pessoal, com conta Google ou e-mail e senha. Não compartilhe sua conta.</li>
+                    <li>O acesso aos dados de um órgão depende de convite e vínculo ativo com ele; o papel, a lotação e as atribuições definidos pelo órgão limitam o que cada pessoa vê e faz.</li>
+                    <li>Partes, advogados e participantes de disputas de preços acessam só o que lhes foi enviado pelo órgão, pelo portal.</li>
+                    <li>Avise a administração do seu órgão se suspeitar de uso indevido da sua conta.</li>
+                </ul>
+            </Secao>
 
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle>2. Uso da Plataforma</CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>Esta plataforma destina-se ao gerenciamento de processos jurídicos e deve ser utilizada apenas para fins legítimos e em conformidade com todas as leis aplicáveis.</p>
-          <ul className="space-y-2 mt-4">
-            <li>Você é responsável por manter a confidencialidade de sua conta e senha</li>
-            <li>Você concorda em notificar imediatamente sobre qualquer uso não autorizado</li>
-            <li>Você não deve usar a plataforma para qualquer finalidade ilegal</li>
-            <li>Você é responsável por todo o conteúdo que criar ou compartilhar</li>
-          </ul>
-        </CardContent>
-      </Card>
+            <Secao id="uso" titulo="3. Uso adequado">
+                <ul>
+                    <li>Use a plataforma só para as atribuições do seu órgão e conforme a lei, inclusive as regras de sigilo e de proteção de dados aplicáveis.</li>
+                    <li>Registre apenas os dados pessoais necessários à finalidade de cada registro.</li>
+                    <li>Não tente acessar dados de outros órgãos, burlar controles de acesso ou sobrecarregar o serviço.</li>
+                    <li>Quem registra responde pelo conteúdo que insere, envia ou exporta.</li>
+                </ul>
+            </Secao>
 
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle>3. Privacidade e Proteção de Dados</CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>
-            Levamos a privacidade a sério e estamos comprometidos em proteger seus dados pessoais.
-            Todos os dados são armazenados de forma segura e criptografada. Não compartilhamos
-            suas informações com terceiros sem seu consentimento.
-          </p>
-          <ul className="space-y-2 mt-4">
-            <li>Os dados são isolados por organização (multi-tenancy)</li>
-            <li>Apenas membros autorizados podem acessar dados da organização</li>
-            <li>Mantemos logs de auditoria para rastreabilidade</li>
-            <li>Você pode solicitar a exclusão de seus dados a qualquer momento</li>
-          </ul>
-        </CardContent>
-      </Card>
+            <Secao id="ia" titulo="4. Inteligência artificial">
+                <p>
+                    O Laboratório usa inteligência artificial só quando o órgão o liga e escolhe o provedor. Respostas, sugestões e
+                    análises da IA são apoio: podem conter erros, inclusive em citações de normas e fatos, e devem ser conferidas por
+                    quem as usa. Nenhuma decisão é tomada só pela IA. Os dados enviados à IA seguem a{' '}
+                    <Link to="/Privacidade#ia">política de privacidade</Link>.
+                </p>
+            </Secao>
 
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle>4. Organizações e Membros</CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>
-            Ao criar uma organização, você se torna o "criador" e tem permissões adicionais para
-            gerenciar membros e configurações. Membros convidados têm acesso aos processos mas
-            permissões limitadas de administração.
-          </p>
-        </CardContent>
-      </Card>
+            <Secao id="disponibilidade" titulo="5. Disponibilidade e limites">
+                <ul>
+                    <li>O SIGO é oferecido como está, sem garantia de funcionamento ininterrupto. Pode haver manutenção, com aviso na tela quando possível.</li>
+                    <li>Prazos processuais e obrigações legais continuam sendo responsabilidade de quem os acompanha; alertas e cálculos da plataforma são auxiliares.</li>
+                    <li>Os limites técnicos conhecidos estão descritos na <Link to="/Privacidade#seguranca">política de privacidade</Link>.</li>
+                </ul>
+                <p><APreencher>regras de responsabilidade, suporte e encerramento do uso, combinadas entre o titular da plataforma e os órgãos usuários.</APreencher></p>
+            </Secao>
 
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle>5. Limitação de Responsabilidade</CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>
-            A plataforma é fornecida "como está" sem garantias de qualquer tipo. Não nos
-            responsabilizamos por perda de dados, interrupções de serviço ou danos decorrentes
-            do uso da plataforma.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700">
-        <CardHeader>
-          <CardTitle>6. Modificações dos Termos</CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-slate max-w-none">
-          <p>
-            Reservamo-nos o direito de modificar estes termos a qualquer momento. Mudanças
-            significativas serão notificadas através da plataforma. O uso continuado após
-            modificações constitui aceitação dos novos termos.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-sm border-slate-200 dark:border-slate-700 bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950 dark:to-violet-950">
-        <CardContent className="p-6">
-          <p className="text-sm text-slate-700 dark:text-slate-200">
-            Se você tiver dúvidas sobre estes termos, entre em contato através do suporte da plataforma.
-          </p>
-        </CardContent>
-      </Card>
-    </div>
-  );
+            <Secao id="mudancas" titulo="6. Mudanças">
+                <p>Estes termos podem mudar. Quando a administração da plataforma publica uma nova versão com aceite obrigatório, a pessoa vê o texto novo ao entrar e só continua depois de aceitar.</p>
+                <p><APreencher>foro e legislação aplicável, se houver.</APreencher></p>
+            </Secao>
+        </Politica>
+    );
 }

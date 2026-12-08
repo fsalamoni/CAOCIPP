@@ -48,8 +48,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 const ComunicacoesPendentes = React.lazy(() => import('@/components/secretaria/ComunicacoesPendentes'));
 const AgenteNaTela = React.lazy(() => import('@/components/laboratorio/AgenteNaTela'));
 
-const publicPages = ['Landing', 'Help', 'Terms', 'Portal', 'Disputas', 'Conferir'];
-const PAGES_WITH_MENU_WHEN_LOGGED = ['Help', 'Terms'];
+const POLITICAS = ['Terms', 'Privacidade', 'Cookies', 'Acessibilidade'];
+const publicPages = ['Landing', 'Help', 'Portal', 'Disputas', 'Conferir', ...POLITICAS];
+const PAGES_WITH_MENU_WHEN_LOGGED = ['Help', ...POLITICAS];
 
 /* Campos do documento do órgão que decidem quais abas aparecem. São os únicos
    que o documento em tempo real sobrepõe ao objeto vindo do vínculo — tudo o
@@ -74,6 +75,9 @@ const PAGE_TITLES = {
   Admin: 'Administração da plataforma',
   Help: 'Ajuda',
   Terms: 'Termos de Uso',
+  Privacidade: 'Privacidade e LGPD',
+  Cookies: 'Cookies e armazenamento',
+  Acessibilidade: 'Acessibilidade',
   Legislacao: 'Legislação',
 };
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'caocipp_sidebar_collapsed';
@@ -353,8 +357,8 @@ export default function Layout({ children, currentPageName }) {
                 <NavItem
                   to="Terms"
                   icon={FileText}
-                  label="Termos de Uso"
-                  active={currentPageName === 'Terms'}
+                  label="Termos e políticas"
+                  active={POLITICAS.includes(currentPageName)}
                   onClick={() => setSidebarOpen(false)}
                   collapsed={isCollapsed}
                 />

@@ -125,6 +125,10 @@ class Servidor(Base):
         self.assertTrue(self.S.buscar({"consulta": "estatuto servidores 10098"})["resultados"])
         self.assertTrue(self.S.buscar({"consulta": "Lei Complementar 10.098 servidores", "uf": "RS"})["resultados"])
 
+    def test_norma_citada_inexistente_nao_traz_outras(self):
+        self.assertEqual(self.S.buscar({"consulta": "Lei 99.999/2099"})["resultados"], [])
+        self.assertEqual(self.S.buscar({"consulta": "Lei 8.429/1992, art. 500"})["resultados"], [])
+
     def test_constituicao(self):
         r = self.S.buscar({"consulta": "art. 37 da Constituição Federal"})["resultados"]
         self.assertEqual((r[0]["tipo"], r[0]["artigo"]), ("Constituição", "37"))

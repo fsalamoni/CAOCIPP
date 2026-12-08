@@ -132,6 +132,9 @@ assert.equal((await call({ action: 'estado', execucaoId: jan.execucaoId })).exec
 assert.equal((await call({ action: 'proximo', execucaoId: jan.execucaoId })).item, null);
 await db.doc(`tribunalExecucoes/${id}`).update({ apagar_trechos_em: admin.firestore.Timestamp.fromMillis(Date.now() - 1000) });
 assert.equal(await apagarTrechosVencidos(db), 1);
+// A já apagada sai da consulta (não ocupa a vaga das próximas).
+assert.equal((await db.doc(`tribunalExecucoes/${id}`).get()).data().apagar_trechos_em, undefined);
+assert.equal(await apagarTrechosVencidos(db), 0);
 const depois = await call({ action: 'estado', execucaoId: id });
 assert.equal(depois.execucao.trechos_apagados, true);
 assert.equal(depois.itens[0].proposta.campos.promotor.trecho, '');

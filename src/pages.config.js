@@ -64,6 +64,9 @@ const Disputas = lazy(() => import('./pages/Disputas'));
 const MeusProcessosEletronicos = lazy(() => import('./pages/MeusProcessosEletronicos'));
 const Conferir = lazy(() => import('./pages/Conferir'));
 const Legislacao = lazy(() => import('./pages/Legislacao'));
+const Privacidade = lazy(() => import('./pages/Privacidade'));
+const Cookies = lazy(() => import('./pages/Cookies'));
+const Acessibilidade = lazy(() => import('./pages/Acessibilidade'));
 import __Layout from './Layout.jsx';
 
 
@@ -82,6 +85,9 @@ export const PAGES = {
     "MeusProcessosEletronicos": MeusProcessosEletronicos,
     "Conferir": Conferir,
     "Legislacao": Legislacao,
+    "Privacidade": Privacidade,
+    "Cookies": Cookies,
+    "Acessibilidade": Acessibilidade,
 }
 
 export const pagesConfig = {

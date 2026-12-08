@@ -9,6 +9,7 @@ import Logo from '@/components/Logo';
 import { useBranding, useAvisos } from '@/lib/BrandingContext';
 import { AvisoPlataforma } from '@/components/AvisoPlataforma';
 import { Entrar } from '@/components/EntrarComEmail';
+import { LinksPoliticas } from '@/components/politicas/Politica';
 import { logger } from '@/utils/logger';
 
 export default function Landing() {
@@ -110,7 +111,7 @@ export default function Landing() {
             <Entrar
               titulo="Acesse sua conta"
               texto="Entre com sua conta Google ou com e-mail e senha. Primeira vez? Use “Criar conta com senha”."
-              rodape="Ao continuar, você concorda com nossos Termos de Uso e Política de Privacidade."
+              rodape={null}
             />
           </div>
         </div>
@@ -159,7 +160,7 @@ export default function Landing() {
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 dark:bg-green-900/20 rounded-full">
             <Shield className="w-5 h-5 text-green-600 dark:text-green-400" />
             <span className="text-sm font-medium text-green-700 dark:text-green-300">
-              Autenticado via Firebase • Dados criptografados
+              Entrada pelo Firebase • Conexão e armazenamento cifrados
             </span>
           </div>
         </div>
@@ -177,6 +178,7 @@ export default function Landing() {
               {marca.suporte.site && <>{suporte.length > 0 ? ' · ' : ''}<a href={marca.suporte.site} target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-900 dark:hover:text-white">{marca.suporte.site.replace(/^https:\/\//, '')}</a></>}
             </p>
           )}
+          <LinksPoliticas className="mt-3" />
         </div>
       </footer>
     </div>

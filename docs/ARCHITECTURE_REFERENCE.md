@@ -75,7 +75,7 @@ sabe como são chamados).
 ```
 CAOCIPP/
 ├── src/                      Aplicação React
-│   ├── pages/                Páginas (Landing, Dashboard, Organization, Profile, Admin, Help, Terms)
+│   ├── pages/                Páginas (Landing, Dashboard, Organization, Profile, Admin, Help, Legislacao e as políticas públicas: Terms, Privacidade, Cookies, Acessibilidade)
 │   ├── pages.config.js       Registro das páginas e página inicial
 │   ├── Layout.jsx            Barra lateral, cabeçalho e navegação por órgão
 │   ├── components/

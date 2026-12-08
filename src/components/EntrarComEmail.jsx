@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 import {
     createUserWithEmailAndPassword, isSignInWithEmailLink, sendEmailVerification, sendPasswordResetEmail, sendSignInLinkToEmail,
     signInWithEmailAndPassword, signInWithEmailLink, updateProfile,
@@ -139,6 +140,10 @@ export function Entrar({ convite, titulo, texto, rodape = RODAPE_PORTAL }) {
                 </CardContent>
             </Card>
             {rodape && <p className="text-xs text-slate-600 dark:text-slate-400 text-center">{rodape}</p>}
+            <p className="text-xs text-slate-600 dark:text-slate-400 text-center">
+                Ao entrar, você concorda com os <Link to="/Terms" className="underline underline-offset-2">Termos de uso</Link> e
+                {' '}a <Link to="/Privacidade" className="underline underline-offset-2">Política de privacidade</Link>.
+            </p>
         </div>
     );
 }

@@ -456,7 +456,12 @@ export async function apagarTrechosVencidos(db: admin.firestore.Firestore, agora
     const vencidas = await db.collection(COL_EXEC).where('apagar_trechos_em', '<=', Timestamp.fromMillis(agora)).limit(40).get();
     let n = 0;
     for (const e of vencidas.docs) {
-        if (e.data().trechos_apagados === true) continue;
+        // Já apagada: tira o prazo, senão ela volta sempre nesta consulta e,
+        // passadas 40, as execuções novas nunca seriam alcançadas.
+        if (e.data().trechos_apagados === true) {
+            await e.ref.update({ apagar_trechos_em: FieldValue.delete() });
+            continue;
+        }
         const itens = await e.ref.collection('itens').where('situacao', '==', 'lido').limit(MAX_ITENS).get();
         const batch = db.batch();
         for (const i of itens.docs) {
@@ -466,7 +471,7 @@ export async function apagarTrechosVencidos(db: admin.firestore.Firestore, agora
             const sugestoes = Object.fromEntries(Object.entries(i.data().sugestoes || {}).map(([k, s]: [string, any]) => [k, { ...s, motivo: '' }]));
             batch.update(i.ref, { 'proposta.campos': campos, sugestoes });
         }
-        batch.update(e.ref, { trechos_apagados: true, trechos_apagados_em: FieldValue.serverTimestamp() });
+        batch.update(e.ref, { trechos_apagados: true, trechos_apagados_em: FieldValue.serverTimestamp(), apagar_trechos_em: FieldValue.delete() });
         await batch.commit();
         n += 1;
     }

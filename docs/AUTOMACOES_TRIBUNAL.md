@@ -193,7 +193,9 @@ padrões em `src/constants/jurimetria.js` (teste
   Functions leem e escrevem (regras fechadas). Entram na exportação do órgão e
   são apagadas com ele.
 - `tribunalRetencao` (todo dia, 03:45) apaga os trechos-fonte vencidos; os
-  valores ficam.
+  valores ficam. A execução apagada perde o campo `apagar_trechos_em` (desde
+  08/12/2026): antes ela voltava sempre na consulta, que lê 40 por vez, e,
+  passadas 40 apagadas, as novas nunca seriam alcançadas.
 
 ## Novo módulo
 
