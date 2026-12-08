@@ -111,7 +111,10 @@ Os três rodam no CI. Ao mudar uma regra do Firestore, acrescente o caso em
 
 Os testes de ponta a ponta (`scripts/e2e-*.mjs`) rodam à mão, nos emuladores,
 com o site de `sh scripts/vite-emulador.sh` (porta 5173); cada script diz no
-topo como rodar. Não rodam no CI.
+topo como rodar. O CI (job `telas`) roda só três, os que quebram em silêncio
+quando um texto ou uma rota muda: `e2e-politicas`, `e2e-kanban-teclado` e
+`e2e-acessibilidade`. Os demais continuam à mão: ao mudar texto de tela,
+procure em `scripts/`.
 
 **Acessibilidade:** `scripts/e2e-acessibilidade.mjs` passa o axe-core
 (WCAG 2.1 A e AA) em 25 telas principais, nos temas claro e escuro, a 1440 px,

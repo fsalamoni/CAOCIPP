@@ -1,0 +1,10 @@
+# Relato de falha de segurança no SIGO (RFC 9116).
+# O canal de contato está na política de privacidade. Renove "Expires" todo ano
+# (o teste src/lib/arquivosPublicos.test.js avisa 30 dias antes). O Hosting ignora
+# pastas com ponto: o arquivo fica na raiz e o firebase.json o serve também em
+# /.well-known/security.txt.
+Contact: https://sigo-caocipp.web.app/Privacidade#encarregado
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: pt-BR, en
+Canonical: https://sigo-caocipp.web.app/.well-known/security.txt
+Policy: https://sigo-caocipp.web.app/Privacidade#seguranca

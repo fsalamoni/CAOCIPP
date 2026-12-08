@@ -3,11 +3,11 @@ import {
     DndContext,
     DragOverlay,
     PointerSensor,
+    KeyboardSensor,
     useSensor,
     useSensors,
-    pointerWithin,
-    closestCorners,
 } from '@dnd-kit/core';
+import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
 import {
     SortableContext,
     verticalListSortingStrategy,
@@ -472,7 +472,8 @@ export default function KanbanBoard({
     }, [activeId, filteredProcesses]);
 
     const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: 3 } })
+        useSensor(PointerSensor, { activationConstraint: { distance: 3 } }),
+        useSensor(KeyboardSensor, opcoesTeclado)
     );
 
     const getColumnIndex = (status) =>
@@ -964,13 +965,8 @@ export default function KanbanBoard({
             {/* Kanban Board */}
             <DndContext
                 sensors={sensors}
-                collisionDetection={(args) => {
-                    // Try pointerWithin first (most intuitive for columns)
-                    const pointerCollisions = pointerWithin(args);
-                    if (pointerCollisions.length > 0) return pointerCollisions;
-                    // Fallback to closestCorners for edge cases
-                    return closestCorners(args);
-                }}
+                collisionDetection={colisaoKanban}
+                accessibility={acessibilidadeKanban}
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
                 onDragCancel={handleDragCancel}

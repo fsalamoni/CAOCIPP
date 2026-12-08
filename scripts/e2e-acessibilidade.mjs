@@ -56,7 +56,15 @@ try {
             await page.goto(`${SITE}${tela}`);
             await page.waitForLoadState('load');
             await page.waitForTimeout(2500);
-            const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+            // O Vite recarrega a página quando descobre uma dependência nova (primeira visita de uma tela,
+            // comum no CI): se a varredura cair no meio da recarga, espera e repete.
+            const varrer = () => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+            const r = await varrer().catch(async (e) => {
+                if (!/context was destroyed|navigation/i.test(String(e))) throw e;
+                await page.waitForLoadState('load');
+                await page.waitForTimeout(4000);
+                return varrer();
+            });
             const tema = escuro ? 'escuro' : 'claro';
             for (const v of r.violations) {
                 const grave = v.impact === 'serious' || v.impact === 'critical';

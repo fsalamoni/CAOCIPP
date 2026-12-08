@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Kanban pelo teclado, testes de tela no CI e arquivos públicos do site
+- Os quatro quadros Kanban (Consultas, Expedientes, Parcerias e módulos personalizados) movem cartão pelo teclado: Espaço pega, setas esquerda e direita escolhem a coluna, Espaço solta, Esc cancela; avisos do leitor de tela em português (`src/lib/kanbanTeclado.js`). Era o primeiro limite da declaração de acessibilidade.
+- CI: novo job `telas` roda `e2e-politicas`, `e2e-kanban-teclado` (novo) e `e2e-acessibilidade` nos emuladores a cada PR.
+- Site: `robots.txt` (só as políticas são indexáveis), `security.txt` (RFC 9116, também em `/.well-known/security.txt`; um teste avisa 30 dias antes de vencer), descrição da página e aviso para navegador sem JavaScript.
+
 ### 08/12/2026 — Políticas preenchidas: órgão controlador, autor operador
 - Privacidade: cada órgão usuário é o **controlador** e o autor do SIGO é o **operador** (art. 5º, VI e VII, da LGPD); encarregado, bases legais, transferência internacional, retenção e atendimento aos direitos ficam com o órgão, com o prazo do art. 19, II. Região do banco tratada por cautela como possivelmente fora do Brasil.
 - Termos: titularidade do autor (Lei 9.609/1998), cessão de uso gratuita, não exclusiva e revogável, responsabilidade nos limites dos arts. 42 e 43, encerramento com aviso de 30 dias e tempo para exportar, legislação brasileira.
