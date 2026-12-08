@@ -131,6 +131,7 @@ preguicoso(() => require('./laboratorio/provedores'), ['laboratorioIA']);
 preguicoso(() => require('./laboratorio/acervo'), ['laboratorioAcervo']);
 preguicoso(() => require('./laboratorio/analise'), ['laboratorioFilaAcervo', 'laboratorioRetencao']);
 preguicoso(() => require('./laboratorio/fontes'), ['laboratorioFontes']);
+preguicoso(() => require('./laboratorio/legislacao'), ['legislacao']);
 preguicoso(() => require('./laboratorio/pastas'), ['laboratorioPastas']);
 preguicoso(() => require('./laboratorio/drive'), ['platformLaboratorioGoogle']);
 preguicoso(() => require('./laboratorio/apoio'), ['laboratorioApoio']);

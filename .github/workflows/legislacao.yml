@@ -1,0 +1,129 @@
+# Legislação do SIGO no Cloud Run (docs/LEGISLACAO.md): baixa a versão fixa do
+# acervo ctresb/leis (servicos/legislacao/ACERVO e PASTAS), troca as normas que
+# vieram incompletas pelo texto atualizado (complementos.json), monta o índice por
+# artigo, implanta o serviço privado sigo-legislacao e grava o endereço em
+# platformConfig/servicosDocumento (urls.legislacao), onde as Functions leem.
+#
+# Roda quando servicos/legislacao ou este arquivo mudam no main, e sob demanda.
+# Usa as mesmas permissões do workflow "Serviços de documento"; sem elas termina
+# VERDE com um aviso e nada muda (o SIGO segue sem a legislação).
+name: Legislação
+
+on:
+  push:
+    branches: [main]
+    paths: ['servicos/legislacao/**', '.github/workflows/legislacao.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legislacao
+  cancel-in-progress: false
+
+env:
+  REGIAO: southamerica-east1
+  REPO: sigo-servicos
+
+jobs:
+  implantar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Testes do índice e do serviço
+        working-directory: servicos/legislacao
+        run: python3 -I teste_legislacao.py
+
+      - name: Conta de serviço
+        id: sa
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning title=Legislação pulada::Sem FIREBASE_SERVICE_ACCOUNT."; exit 0; fi
+          printf '%s' "$SA" > "${RUNNER_TEMP}/sa.json"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+          echo "projeto=$(jq -r .project_id "${RUNNER_TEMP}/sa.json")" >> "$GITHUB_OUTPUT"
+          echo "email=$(jq -r .client_email "${RUNNER_TEMP}/sa.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Entrar no Google Cloud
+        if: steps.sa.outputs.ok == 'true'
+        run: |
+          gcloud auth activate-service-account --key-file="${RUNNER_TEMP}/sa.json" --quiet
+          gcloud config set project "${{ steps.sa.outputs.projeto }}" --quiet
+
+      - name: Conferir permissões
+        id: pode
+        if: steps.sa.outputs.ok == 'true'
+        run: |
+          FALTA=""
+          gcloud run services list --region "$REGIAO" --limit 1 >/dev/null 2>&1 || FALTA="$FALTA Cloud-Run-Admin"
+          gcloud artifacts repositories describe "$REPO" --location "$REGIAO" >/dev/null 2>&1 || FALTA="$FALTA Artifact-Registry(repositório $REPO; rode antes o workflow Serviços de documento)"
+          if [ -n "$FALTA" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Legislação não implantada::Falta na conta ${{ steps.sa.outputs.email }}:$FALTA. Nada foi mudado."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Baixar o acervo e montar o índice
+        id: indice
+        if: steps.pode.outputs.ok == 'true'
+        working-directory: servicos/legislacao
+        run: |
+          set -e
+          ./baixar_acervo.sh "${RUNNER_TEMP}/leis"
+          python3 -I baixar_complementos.py complementos.json "${RUNNER_TEMP}/complementos"
+          mkdir -p dados
+          COMMIT="$(grep -v '^#' ACERVO | head -1 | tr -d '[:space:]')"
+          python3 -I indexar.py --corpus "${RUNNER_TEMP}/leis" --complementos "${RUNNER_TEMP}/complementos" \
+            --saida dados/legislacao.sqlite --commit "$COMMIT" $(sed 's/#.*//' PASTAS | grep -v -e '^\s*$' -e '^LICENSE$') | tee "${RUNNER_TEMP}/contagem.json"
+          echo "tamanho=$(du -h dados/legislacao.sqlite | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Construir, enviar e implantar
+        id: run
+        if: steps.pode.outputs.ok == 'true'
+        run: |
+          set -e
+          gcloud auth configure-docker "${REGIAO}-docker.pkg.dev" --quiet
+          IMG="${REGIAO}-docker.pkg.dev/${{ steps.sa.outputs.projeto }}/${REPO}/legislacao:${GITHUB_SHA::12}"
+          docker build -t "$IMG" servicos/legislacao
+          docker push "$IMG"
+          NUM=$(gcloud projects describe "${{ steps.sa.outputs.projeto }}" --format 'value(projectNumber)')
+          gcloud run deploy sigo-legislacao --image "$IMG" --region "$REGIAO" --no-allow-unauthenticated --min-instances 0 \
+            --memory 512Mi --cpu 1 --concurrency 20 --timeout 30 --max-instances 3 --quiet
+          gcloud run services add-iam-policy-binding sigo-legislacao --region "$REGIAO" \
+            --member "serviceAccount:${NUM}-compute@developer.gserviceaccount.com" --role roles/run.invoker --quiet >/dev/null
+          echo "url=$(gcloud run services describe sigo-legislacao --region "$REGIAO" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
+          # Cada imagem tem ~1 GB (o índice vai dentro): guarda só as 2 mais novas para não acumular custo.
+          gcloud artifacts docker images list "${IMG%%:*}" --sort-by=~CREATE_TIME --format 'value(version)' 2>/dev/null | tail -n +3 \
+            | while read -r d; do gcloud artifacts docker images delete "${IMG%%:*}@$d" --delete-tags --quiet >/dev/null 2>&1 || true; done
+
+      - uses: actions/setup-node@v5
+        if: steps.pode.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions-v2/package-lock.json
+
+      - name: Gravar o endereço para as Functions
+        if: steps.pode.outputs.ok == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          URL_LEGISLACAO: ${{ steps.run.outputs.url }}
+          VERSAO: ${{ github.sha }}
+        run: |
+          npm --prefix functions-v2 ci --omit=dev --ignore-scripts
+          node scripts/registrar-servicos-documento.mjs
+          {
+            echo "### Legislação no ar"
+            echo "- Acervo: \`$(grep -v '^#' servicos/legislacao/ACERVO | head -1)\`"
+            echo "- Índice: ${{ steps.indice.outputs.tamanho }} — $(cat "${RUNNER_TEMP}/contagem.json")"
+            echo "- Serviço: ${{ steps.run.outputs.url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

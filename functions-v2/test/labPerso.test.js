@@ -38,7 +38,7 @@ test('persoLimpa: ids, referências, padrão e validação', () => {
 test('resolverPerfil, preencher e prompts', () => {
     const p = P.persoLimpa(base(), cat);
     let r = P.resolverPerfil(p, 'contratos');
-    assert.deepEqual([r.agentes.length, r.skills.length, r.pipelines.length, r.ferramentas], [1, 0, 1, ['acervo_buscar']]);
+    assert.deepEqual([r.agentes.length, r.skills.length, r.pipelines.length, r.ferramentas], [1, 0, 1, ['acervo_buscar', 'legislacao']], 'perfil antigo ganha a legislação');
     r = P.resolverPerfil({ ...p, perfis: [] }, null);
     assert.deepEqual([r.perfil, r.skills.length, r.ferramentas.length], [null, 1, P.FERRAMENTAS.length]);
     p.agentes[0].ativo = false;

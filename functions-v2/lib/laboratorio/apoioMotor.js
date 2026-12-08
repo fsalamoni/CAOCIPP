@@ -43,6 +43,7 @@ const acervoDados_1 = require("./acervoDados");
 const fontes_1 = require("./fontes");
 const assistente_1 = require("./assistente");
 const tarefasAcao_1 = require("./tarefasAcao");
+const ferramentas_1 = require("./ferramentas");
 exports.COL_APOIO = 'labApoio';
 exports.COL_APOIO_MES = 'labApoioMes';
 /** T8: fichas guardadas (TTL do Firestore em `expira_em`). */
@@ -575,6 +576,8 @@ async function rodarApoio(db, id, ate) {
                     avisos.push(`${transcricao.problemas.length} trecho(s) entre aspas não conferem palavra por palavra com a fonte.`);
                 // Checagem da peça sem IA: as regras da skill do módulo e as do órgão, e o aviso de norma revogada (D1).
                 const checagem = CH.checar(texto, [{ nome: peca.nome, checagem: peca.checagem }]);
+                // E o artigo citado que não existe na lei e a lei revogada, pelo acervo de legislação (docs/LEGISLACAO.md); fora do ar, nada muda.
+                checagem.avisos.push(...await (0, ferramentas_1.avisosLegislacao)(texto, checagem.avisos));
                 if (checagem.falhas.length || checagem.avisos.length)
                     avisos.push(`A checagem da peça apontou ${checagem.falhas.length + checagem.avisos.length} ponto(s) para revisar.`);
                 if (corrigida)

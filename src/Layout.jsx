@@ -27,7 +27,8 @@ import {
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
-  Scale
+  Scale,
+  BookOpen
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -73,6 +74,7 @@ const PAGE_TITLES = {
   Admin: 'Administração da plataforma',
   Help: 'Ajuda',
   Terms: 'Termos de Uso',
+  Legislacao: 'Legislação',
 };
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'caocipp_sidebar_collapsed';
 
@@ -254,6 +256,17 @@ export default function Layout({ children, currentPageName }) {
                     icon={Scale}
                     label="Meus Processos Eletrônicos"
                     active={currentPageName === 'MeusProcessosEletronicos'}
+                    onClick={() => setSidebarOpen(false)}
+                    collapsed={isCollapsed}
+                  />
+                )}
+                {/* Legislação (docs/LEGISLACAO.md): acervo da plataforma, para quem é membro de algum órgão. */}
+                {organizations.length > 0 && (
+                  <NavItem
+                    to="Legislacao"
+                    icon={BookOpen}
+                    label="Legislação"
+                    active={currentPageName === 'Legislacao'}
                     onClick={() => setSidebarOpen(false)}
                     collapsed={isCollapsed}
                   />

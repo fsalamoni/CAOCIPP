@@ -5,6 +5,8 @@
 //   conversao    → Gotenberg (LibreOffice): Word/planilha/apresentação em PDF fiel
 //   ocr          → OCRmyPDF (Tesseract, português): texto em PDF digitalizado
 //   languagetool → revisão de ortografia e gramática em pt-BR
+//   ia_local     → nomes (NER) e vetores e5, sem IA externa
+//   legislacao   → busca por artigo nas leis (workflow "Legislação", docs/LEGISLACAO.md)
 // O workflow grava os endereços em platformConfig/servicosDocumento. Sem o
 // endereço, cada uso cai no caminho de antes (nada quebra). Variáveis
 // SIGO_SERVICO_<NOME> valem por cima (emulador e testes).
@@ -14,7 +16,7 @@
 import * as admin from './admin';
 import { registrarNomes, type Pseudonimos } from './labSeguranca';
 
-export type Servico = 'conversao' | 'ocr' | 'languagetool' | 'ia_local';
+export type Servico = 'conversao' | 'ocr' | 'languagetool' | 'ia_local' | 'legislacao';
 export const DOC_SERVICOS = 'servicosDocumento';
 
 let cache: { em: number; urls: Partial<Record<Servico, string>> } | null = null;
@@ -164,6 +166,20 @@ export async function entidadesDe(texto: string): Promise<Array<{ tipo: string; 
     } catch (e) {
         console.warn('[servicos] entidades não reconhecidas', e);
         return null;
+    }
+}
+
+// ---- Legislação (servicos/legislacao): busca por artigo, leitura e conferência de citações.
+
+/** Chama o serviço de legislação; null se ele não está no ar ou se a norma pedida não existe (HTTP 404). Lança nos outros erros. */
+export async function chamarLegislacao<T>(caminho: '/buscar' | '/ler' | '/conferir', corpo: Record<string, unknown>): Promise<T | null> {
+    if (!(await urlDoServico('legislacao'))) return null;
+    try {
+        const r = await chamarServico('legislacao', caminho, { body: JSON.stringify(corpo), headers: { 'Content-Type': 'application/json' }, tempoMs: 20_000 });
+        return (await r.json()) as T;
+    } catch (e) {
+        if (/HTTP 404/.test(String((e as Error)?.message))) return null;
+        throw e;
     }
 }
 

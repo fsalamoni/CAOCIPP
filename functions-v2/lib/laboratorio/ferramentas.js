@@ -1,4 +1,15 @@
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ABRIR_DO_MODULO = exports.numeroDo = exports.registrosDo = exports.linkAba = exports.linkPE = exports.sec = exports.pe = exports.AvisoFerramenta = void 0;
 exports.gruposAtivos = gruposAtivos;
@@ -6,6 +17,7 @@ exports.chamarTela = chamarTela;
 exports.listarPE = listarPE;
 exports.idDoProcesso = idDoProcesso;
 exports.acharRegistro = acharRegistro;
+exports.avisosLegislacao = avisosLegislacao;
 exports.consultarModulo = consultarModulo;
 const https_1 = require("firebase-functions/v2/https");
 const fields_1 = require("../shared/fields");
@@ -18,6 +30,8 @@ const camposProcesso_1 = require("../shared/camposProcesso");
 const panoramaModulos_1 = require("../shared/panoramaModulos");
 const labFontes_1 = require("../shared/labFontes");
 const labAcervo_1 = require("../shared/labAcervo");
+const servicosDocumento_1 = require("../shared/servicosDocumento");
+const labLegislacao_1 = require("../shared/labLegislacao");
 const labFerramentas_1 = require("../shared/labFerramentas");
 /** Erro que vira aviso na trilha (a ferramenta não achou ou não pode). */
 class AvisoFerramenta extends Error {
@@ -46,6 +60,8 @@ async function gruposAtivos(db, org) {
         calendario: flags.deadline_calendar === true && (legado || ((_c = cfg.calendar) === null || _c === void 0 ? void 0 : _c.enabled) !== false),
         estrutura: true,
         modelos: pe,
+        // Legislação: serviço da plataforma (servicos/legislacao), vale em todo órgão quando está no ar.
+        legislacao: !!(await (0, servicosDocumento_1.urlDoServico)('legislacao').catch(() => null)),
     };
     // 6.71: as ações sobre a IA do órgão (módulo "laboratorio" de labAcoes) valem com o Acervo ligado.
     return Object.assign(Object.assign({}, grupos), { laboratorio: ((_d = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _d === void 0 ? void 0 : _d.ativo) === true && ((_f = (_e = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _e === void 0 ? void 0 : _e.acervo) === null || _f === void 0 ? void 0 : _f.ativo) === true });
@@ -464,6 +480,47 @@ async function modelos(c, a) {
  * Roda uma operação. Recusa operação fora do catálogo, do perfil ou de módulo
  * desligado. Erro de acesso ou registro não achado volta como AvisoFerramenta.
  */
+// ---------------------------------------------------------------- Legislação (docs/LEGISLACAO.md)
+// Acervo público da plataforma: não lê nada do órgão, só o serviço sigo-legislacao.
+async function legislacaoBuscar(a) {
+    if (!a.texto)
+        throw new AvisoFerramenta('Diga a lei e o artigo, ou as palavras a buscar.');
+    const b = await (0, servicosDocumento_1.chamarLegislacao)('/buscar', { consulta: a.texto, uf: a.uf || undefined, limite: 8 });
+    if (!b)
+        throw new AvisoFerramenta('A legislação do SIGO está fora do ar agora.');
+    return (0, labLegislacao_1.textoBusca)(a.texto, b);
+}
+async function legislacaoLer(a) {
+    if (!a.caminho)
+        throw new AvisoFerramenta('Diga o caminho da norma (vem na busca da legislação).');
+    const l = await (0, servicosDocumento_1.chamarLegislacao)('/ler', { caminho: a.caminho, artigo: a.artigo || undefined });
+    if (!l)
+        throw new AvisoFerramenta(`A norma "${a.caminho}" não está no acervo de legislação.`);
+    return (0, labLegislacao_1.textoLeitura)(l, a.artigo || undefined);
+}
+/**
+ * Etapa 5 da legislação: confere "art. X da Lei N" do texto no acervo e devolve avisos
+ * (artigo que não existe no texto compilado; lei revogada). Só avisa, nunca bloqueia;
+ * serviço fora do ar ou erro = sem avisos. `jaAvisadas`: avisos já dados (REVOGADAS), para não repetir a lei revogada.
+ */
+async function avisosLegislacao(texto, jaAvisadas = []) {
+    const cits = (0, labLegislacao_1.citacoesDe)(texto);
+    if (!cits.length)
+        return [];
+    try {
+        const r = await (0, servicosDocumento_1.chamarLegislacao)('/conferir', { citacoes: cits.map((_a) => {
+                var { texto: _t } = _a, c = __rest(_a, ["texto"]);
+                return c;
+            }) });
+        return ((r === null || r === void 0 ? void 0 : r.citacoes) || [])
+            .filter((c) => !(c.situacao === 'confirmado' && jaAvisadas.some((a) => a.replace(/\./g, '').includes(`Lei ${c.numero}`))))
+            .map(labLegislacao_1.avisoConferida).filter((x) => !!x);
+    }
+    catch (e) {
+        console.warn('[legislacao] conferência das citações falhou', e === null || e === void 0 ? void 0 : e.message);
+        return [];
+    }
+}
 async function consultarModulo(c, op, a, permitidos, ativos) {
     const o = labFerramentas_1.OPERACAO.get(op);
     if (!o)
@@ -488,6 +545,8 @@ async function consultarModulo(c, op, a, permitidos, ativos) {
         case 'calendario': return calendario(c, a, ativos);
         case 'estrutura': return estrutura(c, a);
         case 'modelos': return modelos(c, a);
+        case 'legislacao_buscar': return legislacaoBuscar(a);
+        case 'legislacao_ler': return legislacaoLer(a);
         default: throw new AvisoFerramenta(`A ferramenta "${op}" não existe.`);
     }
 }

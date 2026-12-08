@@ -874,9 +874,12 @@ async function executarTurno(db, convId, turnoId, ate) {
         };
         // ---- D1: checagem da peça sem IA (regras das skills em uso e normas revogadas).
         const checarPeca = async (r) => {
-            if (!skillsEmUso.some((k) => k.checagem.length) && !CK.checar(r, []).avisos.length)
-                return null;
             const c = CK.checar(r, skillsEmUso);
+            // Etapa 5 da legislação: artigo citado que não existe na lei e lei revogada, pelo acervo (docs/LEGISLACAO.md).
+            if (ativosMod.legislacao)
+                c.avisos.push(...await (0, ferramentas_1.avisosLegislacao)(r, c.avisos));
+            if (!skillsEmUso.some((k) => k.checagem.length) && !c.avisos.length)
+                return null;
             await ev('conferencia', CK.resumoChecagem(c));
             return c;
         };

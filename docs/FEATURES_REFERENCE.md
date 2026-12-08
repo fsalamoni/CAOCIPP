@@ -258,6 +258,12 @@ de documento, sem nada que identifique o órgão de origem. Ver
 
 Todos integrados ao produto, salvo indicação:
 
+- **Legislação** (`/Legislacao`, menu lateral, para quem é membro de algum
+  órgão): Constituição, leis federais, leis do RS e súmulas e temas do STF e
+  do STJ por artigo, com o aviso da versão do texto e o link da fonte oficial;
+  o assistente do Laboratório consulta o mesmo acervo. Ver
+  [LEGISLACAO.md](LEGISLACAO.md).
+
 - **Kanban com arrastar e soltar** e **listas** com colunas fixas, ordenação
   por tipo de dado, paginação e filtros salvos (visões nomeadas).
 - **Filtros no endereço** (Consultas, Expedientes e Parcerias;

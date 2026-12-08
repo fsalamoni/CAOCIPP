@@ -17,7 +17,7 @@ const AJUDA = 'text-xs text-slate-500 dark:text-slate-400';
 const BASE = [{ id: 'redator', nome: 'Redator (padrão)' }, { id: 'pesquisador', nome: 'Pesquisador do acervo (padrão)' }];
 
 const TIPOS = {
-    perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false, unidades: [], pessoas: [] }) },
+    perfis: { nome: 'Perfil', plural: 'Perfis', icone: Users, novo: () => ({ nome: '', descricao: '', agentes: [], skills: [], pipelines: [], ferramentas: ['acervo_buscar', 'acervo_ler'], padrao: false, unidades: [], pessoas: [], ferramentas_v: 2 }) },
     agentes: { nome: 'Agente', plural: 'Agentes', icone: Bot, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelos: [], ferramentas: [], skills: [], ativo: true }) },
     skills: { nome: 'Skill', plural: 'Skills', icone: BookOpenCheck, novo: () => ({ nome: '', descricao: '', instrucoes: '', modelo_saida: '', referencias: [], ativo: true, checagem: [] }) },
     pipelines: { nome: 'Pipeline', plural: 'Pipelines', icone: Workflow, novo: () => ({ nome: '', descricao: '', revisar: false, skill: '', passos: [{ titulo: 'Passo 1', agente: 'redator', instrucao: '', buscar: '', paralelo: false }], ativo: true }) },

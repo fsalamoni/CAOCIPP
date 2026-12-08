@@ -1,0 +1,4 @@
+c9f21b4ab11aa0d7ca6fe861d75028e94219c2d6
+# Versão fixa do acervo https://github.com/ctresb/leis (MIT nos scripts; os textos
+# de lei são atos oficiais, sem proteção autoral, Lei 9.610/1998, art. 8º, IV).
+# Para atualizar: troque o commit, rode o workflow "Legislação" e confira o resumo.

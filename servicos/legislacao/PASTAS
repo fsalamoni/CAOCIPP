@@ -1,0 +1,14 @@
+# Pastas do acervo que entram no índice (uma por linha). Decretos federais
+# (110 mil, quase todos na redação original) e outros estados ficam de fora.
+LICENSE
+constituicao.md
+federal/leis-ordinarias/
+federal/leis-complementares/
+federal/decretos-lei/
+federal/leis-delegadas/
+jurisprudencia/stf/sumulas-vinculantes/
+jurisprudencia/stf/sumulas/
+jurisprudencia/stf/repercussao-geral/
+jurisprudencia/stj/sumulas/
+jurisprudencia/stj/repetitivos/
+estaduais/RS/

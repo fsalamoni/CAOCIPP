@@ -277,6 +277,10 @@ Conectores e artefatos (etapa 13): regras puras em `shared/labConectores.ts` (co
 HTML → texto) e `shared/labArtefatos.ts` (Markdown → documento do editor, tabelas, gráfico); `laboratorio/conectores.ts` faz as
 chamadas externas por `buscarSeguro` e atende a configuração; o turno lista os conectores prontos ao orquestrador junto com as
 ferramentas dos módulos. `artefato` reaproveita `docParaDocx` e `renderizarDocumento` (timbre de `lerConfigDocumento`) e o `xlsx`.
+Legislação (`docs/LEGISLACAO.md`): serviço `sigo-legislacao` no Cloud Run (`servicos/legislacao/`, índice SQLite por
+artigo), chamado por `chamarLegislacao` (`shared/servicosDocumento.ts`); texto aos modelos e citações em
+`shared/labLegislacao.ts`; ferramenta `legislacao` e `avisosLegislacao` em `laboratorio/ferramentas.ts`; Function
+`legislacao` (`laboratorio/legislacao.ts`) para a página `/Legislacao` (`src/pages/Legislacao.jsx`).
 `laboratorioFontes` (regras em `labFontes`, regras puras em `shared/labFontes.ts`), sincronização em
 `laboratorio/fontes.ts` pela mesma rotina, itens em `labDocs` com `fonte` e acesso conferido ao vivo no módulo
 (`fontesVisiveis`). Pastas da rede: `laboratorioPastas` (regras em `labPastas`, puras em `shared/labPastas.ts`) e as
