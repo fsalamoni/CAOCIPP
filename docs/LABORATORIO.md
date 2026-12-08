@@ -51,6 +51,9 @@ D3, nova tentativa no modelo reserva quando o agente sai do formato (seção 6.3
 contexto enxuto do orquestrador, **no ar** (seção 6.51); G2, verificar e replanejar, **no ar** (seção 6.52); G3, engenheiro de prompts com evidências de
 uso, **no ar** (seção 6.53); G4, biblioteca do SIGO versão 4, com 4 agentes, 8 skills e 3 pipelines novos (seção 6.54).
 
+**Legislação dentro do SIGO** (08/12/2026, H1 em diante, ideias do juridico-open): H1, biblioteca do SIGO versão 5 com
+regras de vigência e artigo inexistente e casos fixos de norma inventada no red team (seção 6.84).
+
 **A regra que vale para todas as etapas:** nada usa IA sem provedor, chave,
 modelo no catálogo e orçamento configurados; se não está configurado, não
 existe. Nesta etapa a única chamada de IA que existe é o **teste de conexão**
@@ -2952,6 +2955,27 @@ e do catálogo do órgão; tipo indicado `fechamento`, equilibrado) e os campos 
 A chamada usa `executarIA` com `finalidade: 'jurimetria_fechamento'` e `sensivel: true`: orçamento, residência e recusa
 são os de sempre. O que vai, o que volta e como a pessoa usa estão em `docs/AUTOMACOES_TRIBUNAL.md` (Sugestão por IA).
 O provedor simulado do emulador responde a esse pedido para os e2e (`scripts/e2e-fechamento-ia.mjs`).
+
+### 6.84 Biblioteca do SIGO versão 5: vigência e artigo inexistente (H1)
+
+Primeira etapa da legislação dentro do SIGO (pedido do Flavio de 08/12/2026, a partir do repositório juridico-open,
+MIT). Só texto das instruções; nada muda sozinho no órgão: quem instalou um kit mantém a sua cópia e copia de novo da
+biblioteca se quiser (`VERSAO_BIBLIOTECA_SIGO = 5`, `functions-v2/src/shared/labBibliotecaSigo.ts`).
+
+- **Regra comum de todo agente:** texto de norma nas fontes pode estar desatualizado ou revogado; para fatos passados
+  vale a redação vigente na data dos fatos; não achar a norma nas fontes não prova que ela não existe.
+- **Contratos e licitações:** conferir a data da contratação (contrato pela Lei 8.666/1993 segue regido por ela, Lei
+  14.133/2021, art. 190); não afirmar o limite de dispensa sem o decreto vigente; decisão do TCU orienta, não é lei;
+  ler o edital.
+- **Verificador de citações:** marca artigo, parágrafo ou inciso que não aparece no texto da lei nas fontes como
+  possivelmente inexistente e confere a redação na data dos fatos.
+- **Red team:** quatro casos fixos novos de norma e precedente inventados (`docs/SEGURANCA_IA.md`).
+- **Número de lei na busca por palavras (H2):** ao indexar, "10.406" também vira o termo "10406" (as partes, como
+  "406", continuam), e a busca por "Lei 10406" passa a achar o texto que escreve "Lei 10.406" (`termosDe` em
+  `shared/labAcervo.ts`). A consulta não junta os números, para "Lei 10.406" seguir achando documentos indexados
+  antes; esses só aparecem na busca por "10406" depois de uma nova versão ou nova análise.
+- **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs`
+  (versão 5).
 
 ## 7. Piloto
 

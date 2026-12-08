@@ -28,6 +28,12 @@ test('busca: termos sem acento, sem palavras vazias; consulta põe o mais longo 
     assert.ok(t.includes('acao') && t.includes('improbidade') && t.includes('municipio') && t.includes('2026'));
     assert.ok(!t.includes('de'));
     assert.deepEqual(A.termosDaBusca('ANPC improbidade'), ['improbidade', 'anpc']);
+    // H2: número de lei com ponto também indexado inteiro; as partes continuam (documentos indexados antes).
+    const lei = A.termosDe('Lei nº 10.406, de 2002, e Lei 8.666/1993; processo 1.234.567');
+    for (const x of ['10406', '406', '8666', '666', '1993', '1234567']) assert.ok(lei.includes(x), x);
+    assert.deepEqual(A.termosDaBusca('Lei 10406'), ['10406', 'lei']);
+    assert.deepEqual(A.termosDaBusca('Lei 10.406'), ['lei', '406'], 'a consulta com ponto acha documentos novos e antigos');
+    assert.ok(A.termosDe('versão 2.5 e R$ 3,50').every((x) => !x.includes('.')));
     assert.match(A.trechoCom('Lorem ipsum. O acordo de não persecução foi firmado.', ['persecucao']), /persecução/);
 });
 

@@ -3,7 +3,7 @@
 // Só dados: nenhum modelo (D2) nem documento; o órgão instala o kit inteiro ou escolhe itens e revisa.
 import { FERRAMENTAS, persoDe, type Perso } from './labPerso';
 
-export const VERSAO_BIBLIOTECA_SIGO = 4;
+export const VERSAO_BIBLIOTECA_SIGO = 5;
 export const PREFIXO_SIGO = 'sigo-';
 
 /** Regras comuns a todo agente da biblioteca (entram no fim das instruções de cada um). */
@@ -11,6 +11,8 @@ const COMUM = [
     'Regras: use só o que está nas FONTES e no pedido; cite [N] em cada afirmação tirada de uma fonte.',
     'Lei ou norma que não esteja nas fontes pode ser mencionada só com a marca "(conferir vigência e redação)". Nunca invente número de processo, data, valor, nome, ementa ou jurisprudência.',
     'Separe fato comprovado de alegação. Se faltar informação para concluir, diga o que falta em vez de supor.',
+    // H1 (biblioteca v5, ideias do juridico-open): texto obtido não prova vigência, e não achar não prova que não existe.
+    'Texto de norma nas fontes pode estar desatualizado ou revogado: para fatos passados vale a redação vigente na data dos fatos. Não achar uma norma nas fontes não prova que ela não existe; diga que não localizou.',
 ].join('\n');
 
 /** E4/E7: temperatura por papel — baixa para extrair e conferir, mais alta para argumentar e reescrever. Sem entrada: a do motor. */
@@ -88,6 +90,7 @@ Verifique, conforme as fontes permitirem:
 4. Execução: fiscal e gestor designados, medições, pagamentos, reajuste ou repactuação, garantias, penalidades.
 5. Aditivos: objeto, valor e prazo; acréscimos e supressões dentro dos limites legais; prorrogações fundamentadas.
 6. Sinais de alerta: sobrepreço, fracionamento, direcionamento, pagamento sem medição, aditivos sucessivos, empresa sem capacidade.
+Cuidados: confira a data da contratação (contrato firmado pela Lei 8.666/1993 segue regido por ela, Lei 14.133/2021, art. 190); o valor-limite de dispensa muda por decreto, então não o afirme sem o decreto vigente nas fontes; decisão do TCU orienta, não é lei; leia o edital, que é a regra concreta da disputa.
 Para cada achado, diga a gravidade (alta, média ou baixa) e a providência sugerida.`, ['checklist-contrato']),
     ag('parcerias', 'Parcerias e convênios', 'Analisar parcerias com organizações da sociedade civil (Lei 13.019/2014) e convênios entre entes públicos: plano de trabalho, seleção, execução e prestação de contas.', `
 Você analisa parcerias e convênios.
@@ -141,6 +144,8 @@ Você confere citações; não acrescenta novas.
 1. Lei e artigo: número, ano e alcance coerentes com o que se afirma; norma revogada (ex.: Lei 8.666/1993, Lei 10.520/2002) só para atos ainda regidos por ela.
 2. Precedente: se o número, a turma ou a data não estiverem nas fontes, troque por linguagem prudente ("há precedentes no sentido de…", "buscar precedente sobre…").
 3. Doutrina: não atribua ideia a autor sem fonte.
+4. Artigo que não aparece no texto da lei nas fontes (número além do último artigo, parágrafo ou inciso que não existe): marque como possivelmente inexistente.
+5. Fatos passados: a redação citada é a vigente na data dos fatos? Texto compilado mistura redações de épocas diferentes.
 Responda com "Resumo da verificação" (itens conferidos, correções) e "Correções" (antes, depois, motivo). Sem correções, diga isso.`),
     ag('estrutura', 'Planejador da peça', 'Antes de redigir peça longa (ação, recurso, parecer extenso): planejar as seções, a ordem e a linha de raciocínio de cada uma.', `
 Você planeja a peça; não a redige.

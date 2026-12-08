@@ -277,9 +277,13 @@ const PARADAS = new Set('a o e de da do das dos em no na nos nas um uma para por
 export const normalizar = (s: string): string => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Palavras únicas de busca (3+ letras, sem palavras vazias), até `max`. */
-export function termosDe(s: string, max = 3000): string[] {
+export function termosDe(s: string, max = 3000, inteiros = true): string[] {
     const out = new Set<string>();
-    for (const w of normalizar(s).split(/[^a-z0-9]+/)) {
+    const n = normalizar(s);
+    // H2: "10.406" também vira "10406", para a busca por "Lei 10406" achar o texto que escreve "Lei 10.406". As partes
+    // ("406") continuam indexadas; a consulta (termosDaBusca) não junta, para "10.406" seguir achando documentos indexados antes.
+    const numeros = !inteiros ? [] : (n.match(/\b\d{1,3}(?:\.\d{3})+\b/g) || []).map((x) => x.replace(/\./g, ''));
+    for (const w of [...numeros, ...n.split(/[^a-z0-9]+/)]) {
         if (w.length < 3 || w.length > 40 || PARADAS.has(w)) continue;
         out.add(w);
         if (out.size >= max) break;
@@ -288,7 +292,7 @@ export function termosDe(s: string, max = 3000): string[] {
 }
 
 /** Termos da consulta da pessoa (o mais longo primeiro: costuma ser o mais raro e vai à consulta do banco). */
-export const termosDaBusca = (q: string): string[] => termosDe(q, 8).sort((a, b) => b.length - a.length);
+export const termosDaBusca = (q: string): string[] => termosDe(q, 8, false).sort((a, b) => b.length - a.length);
 
 /** Trecho do texto em volta da primeira ocorrência de um termo. */
 export function trechoCom(texto: string, termos: string[], tam = 220): string {
