@@ -67,6 +67,20 @@ test('proposta do computador: só o que o SIGO aceita', () => {
     assert.equal('extra' in p, false);
 });
 
+test('proposta do computador: resultado e tipo do crime só das listas do órgão', () => {
+    const listas = { resultados: ['PROCEDÊNCIA', 'IMPROCEDÊNCIA'], tipos: ['HQ', 'FEM'] };
+    const p = C.sanitizeProposta({ situacao: 'ok', campos: {
+        resultado: { valor: 'PROCEDÊNCIA', certeza: 'certo', candidatos: ['PROCEDÊNCIA', 'INVENTADO'] },
+        tipo: { valor: 'XYZ', certeza: 'certo', trecho: 'art. 121' },
+    } }, listas);
+    assert.equal(p.campos.resultado.valor, 'PROCEDÊNCIA');
+    assert.equal(p.campos.resultado.certeza, 'certo');
+    assert.deepEqual(p.campos.resultado.candidatos, ['PROCEDÊNCIA']);
+    assert.equal(p.campos.tipo.valor, '');
+    assert.equal(p.campos.tipo.certeza, 'conferir');
+    assert.equal(p.campos.tipo.trecho, 'art. 121');
+});
+
 test('linha da importação: "a conferir" fica de fora; ajuste da pessoa vale', () => {
     const campo = (valor, certeza) => ({ valor, certeza, trecho: '', fonte: '' });
     const proposta = { situacao: 'ok', avisos: [], campos: {

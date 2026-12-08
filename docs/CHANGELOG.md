@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Fechamento do mês: resultado geral da sessão e tipo do crime da lista
+- Decisão do Flavio: importa o resultado geral da sessão, não o de cada réu. Condenação de todos = procedência; condenação e absolvição juntas = parcial; absolvição de todos = improcedência; o “-MP” segue o pedido do MP. Saiu o aviso “Mais de um réu na sentença”. Vale para o Conector e a extensão gerados a partir deste build.
+- Ao receber a leitura do computador (`receberResultado`), resultado e tipo do crime fora das listas do órgão viram “a conferir”, com o trecho, para a pessoa escolher na lista; candidatos de fora saem.
+- Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalConfig.test.js`. Docs: `AUTOMACOES_TRIBUNAL.md`.
+
 ### 07/12/2026 — Fechamento do mês: sugestão por IA no Laboratório
 - Laboratório › Configuração ganha o grupo “Automações do tribunal” (só com a flag `automacoes_tribunal_enabled`), com a aba “Jurimetria: fim do mês”: ligar a sugestão, modelo principal e até 2 reservas do catálogo, campos permitidos. Grava `labConfig/{org}.tribunal_ia` (ações `tribunal_ia` e `tribunal_ia_salvar` de `laboratorioConfig`, auditadas). Tipo indicado novo `fechamento` (equilibrado).
 - Na conferência do fim do mês, “Sugerir com IA” manda só os trechos dos campos “a conferir”, com nomes trocados por marcas (também sem a IA local: `nomesNosTrechos`), como dado sensível; a sugestão aparece no campo com o motivo e o botão Usar (ajuste comum). Valor fora das listas ou do formato é descartado. Nova ação `sugerir` em `jurisFechamento`; a retenção apaga o motivo com os trechos.

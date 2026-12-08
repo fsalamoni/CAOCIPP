@@ -128,7 +128,7 @@ async function tribunalPeloComputador(db, disp, p) {
         return { item: await reservarProximo(db, ref, quem), leitor: configDoLeitor(ctx.cfg) };
     }
     if (p.action === 'tribunal_receber')
-        return receberResultado(db, ref, p.itemId, quem, p.proposta, p.erro);
+        return receberResultado(db, ref, p.itemId, quem, p.proposta, p.erro, ctx.settings);
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 }
 /** Reserva o próximo júri da fila (ou um "lendo" cuja reserva venceu). */
@@ -167,7 +167,8 @@ async function talvezConcluir(execRef) {
     }
 }
 /** Grava o que o computador leu (proposta validada) ou o erro daquele júri. */
-async function receberResultado(db, execRef, itemId, quem, proposta, erro) {
+async function receberResultado(db, execRef, itemId, quem, proposta, erro, settings) {
+    const listas = { resultados: settings.resultados, tipos: settings.tipos.map((t) => t.sigla) };
     const itemRef = execRef.collection('itens').doc(idValido(itemId) || '-');
     await db.runTransaction(async (tx) => {
         const x = (await tx.get(itemRef)).data();
@@ -182,7 +183,7 @@ async function receberResultado(db, execRef, itemId, quem, proposta, erro) {
         }
         else {
             tx.update(itemRef, {
-                situacao: 'lido', proposta: (0, fechamentoConfig_1.sanitizeProposta)(proposta), erro: '', reservado_ate: 0,
+                situacao: 'lido', proposta: (0, fechamentoConfig_1.sanitizeProposta)(proposta, listas), erro: '', reservado_ate: 0,
                 lido_em: firestore_1.FieldValue.serverTimestamp(), atualizado_em: firestore_1.FieldValue.serverTimestamp(),
             });
         }
@@ -412,7 +413,7 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
             const item = await reservarProximo(db, ref, `u:${uid}`);
             return { item, leitor: configDoLeitor(ctx.cfg) };
         }
-        return receberResultado(db, ref, p.itemId, `u:${uid}`, p.proposta, p.erro);
+        return receberResultado(db, ref, p.itemId, `u:${uid}`, p.proposta, p.erro, ctx.settings);
     }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });

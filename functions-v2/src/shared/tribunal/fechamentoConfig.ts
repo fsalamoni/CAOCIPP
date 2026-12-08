@@ -203,8 +203,23 @@ function campoLimpo(v: unknown, max: number, valido: (s: string) => boolean): Ca
     };
 }
 
-/** Proposta recebida do computador, só com o que o SIGO aceita. */
-export function sanitizeProposta(input: unknown): PropostaJuri {
+/** Só valores da lista: valor de fora vira "a conferir" (o trecho fica); candidatos de fora saem. */
+function daLista(c: CampoLido, lista?: string[]): CampoLido {
+    if (!lista) return c;
+    const { candidatos: todos, ...resto } = c;
+    const candidatos = (todos || []).filter((x) => lista.includes(x));
+    const fora = !!c.valor && !lista.includes(c.valor);
+    return { ...resto, ...(fora ? { valor: '', certeza: 'conferir' as Certeza } : {}), ...(candidatos.length ? { candidatos } : {}) };
+}
+
+/** Listas oficiais do órgão: resultado e matéria só entram se forem uma delas. */
+export interface ListasDoOrgao { resultados: string[]; tipos: string[] }
+
+/**
+ * Proposta recebida do computador, só com o que o SIGO aceita. Com `listas`, resultado e matéria fora das
+ * listas do órgão viram "a conferir", com o trecho para a pessoa escolher na lista.
+ */
+export function sanitizeProposta(input: unknown, listas?: ListasDoOrgao): PropostaJuri {
     const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     const c = (o.campos && typeof o.campos === 'object' ? o.campos : {}) as Record<string, unknown>;
     const situacao = SITUACOES.includes(o.situacao as SituacaoItem) ? (o.situacao as SituacaoItem) : 'sem_sessao';
@@ -212,10 +227,10 @@ export function sanitizeProposta(input: unknown): PropostaJuri {
         situacao,
         campos: {
             realizacao: campoLimpo(c.realizacao, 20, (s) => ['realizado', 'redesignado', 'cancelado', 'pendente'].includes(s)),
-            resultado: campoLimpo(c.resultado, 80, () => true),
+            resultado: daLista(campoLimpo(c.resultado, 80, () => true), listas?.resultados),
             promotor: campoLimpo(c.promotor, 160, (s) => /^[\p{L}' .-]{3,160}$/u.test(s)),
             horario: campoLimpo(c.horario, 5, (s) => /^([01]\d|2[0-3])h[0-5]\d$/.test(s)),
-            tipo: campoLimpo(c.tipo, 40, () => true),
+            tipo: daLista(campoLimpo(c.tipo, 40, () => true), listas?.tipos),
         },
         avisos: Array.isArray(o.avisos) ? o.avisos.map((a) => texto(a, 300)).filter(Boolean).slice(0, 12) : [],
     };

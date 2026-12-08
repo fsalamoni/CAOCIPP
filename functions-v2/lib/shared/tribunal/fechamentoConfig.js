@@ -9,6 +9,17 @@
 // um: o fechamento do mês dos júris (Jurimetria, eproc TJRS). Um módulo novo
 // entra em AUTOMACOES_TRIBUNAL com o seu leitor em shared/tribunal/.
 // ============================================================================
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CAMPOS_PROPOSTA = exports.FECHAMENTO_PADRAO = exports.FLAG_AUTOMACOES_TRIBUNAL = exports.AUTOMACOES_TRIBUNAL = void 0;
 exports.padraoSeguro = padraoSeguro;
@@ -157,8 +168,20 @@ function campoLimpo(v, max, valido) {
     const candidatos = Array.isArray(o.candidatos) ? o.candidatos.map((c) => texto(c, max)).filter(Boolean).slice(0, 6) : undefined;
     return Object.assign({ valor: valor && valido(valor) ? valor : '', certeza: valor && valido(valor) ? certeza : 'conferir', trecho: texto(o.trecho, juriFechamento_1.TRECHO_MAX * 2 + 10), fonte: texto(o.fonte, 120) }, (candidatos && candidatos.length ? { candidatos } : {}));
 }
-/** Proposta recebida do computador, só com o que o SIGO aceita. */
-function sanitizeProposta(input) {
+/** Só valores da lista: valor de fora vira "a conferir" (o trecho fica); candidatos de fora saem. */
+function daLista(c, lista) {
+    if (!lista)
+        return c;
+    const { candidatos: todos } = c, resto = __rest(c, ["candidatos"]);
+    const candidatos = (todos || []).filter((x) => lista.includes(x));
+    const fora = !!c.valor && !lista.includes(c.valor);
+    return Object.assign(Object.assign(Object.assign({}, resto), (fora ? { valor: '', certeza: 'conferir' } : {})), (candidatos.length ? { candidatos } : {}));
+}
+/**
+ * Proposta recebida do computador, só com o que o SIGO aceita. Com `listas`, resultado e matéria fora das
+ * listas do órgão viram "a conferir", com o trecho para a pessoa escolher na lista.
+ */
+function sanitizeProposta(input, listas) {
     const o = (input && typeof input === 'object' ? input : {});
     const c = (o.campos && typeof o.campos === 'object' ? o.campos : {});
     const situacao = SITUACOES.includes(o.situacao) ? o.situacao : 'sem_sessao';
@@ -166,10 +189,10 @@ function sanitizeProposta(input) {
         situacao,
         campos: {
             realizacao: campoLimpo(c.realizacao, 20, (s) => ['realizado', 'redesignado', 'cancelado', 'pendente'].includes(s)),
-            resultado: campoLimpo(c.resultado, 80, () => true),
+            resultado: daLista(campoLimpo(c.resultado, 80, () => true), listas === null || listas === void 0 ? void 0 : listas.resultados),
             promotor: campoLimpo(c.promotor, 160, (s) => /^[\p{L}' .-]{3,160}$/u.test(s)),
             horario: campoLimpo(c.horario, 5, (s) => /^([01]\d|2[0-3])h[0-5]\d$/.test(s)),
-            tipo: campoLimpo(c.tipo, 40, () => true),
+            tipo: daLista(campoLimpo(c.tipo, 40, () => true), listas === null || listas === void 0 ? void 0 : listas.tipos),
         },
         avisos: Array.isArray(o.avisos) ? o.avisos.map((a) => texto(a, 300)).filter(Boolean).slice(0, 12) : [],
     };
