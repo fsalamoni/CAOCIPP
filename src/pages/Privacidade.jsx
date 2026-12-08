@@ -143,7 +143,8 @@ export default function Privacidade() {
             <Secao id="retencao" titulo="8. Por quanto tempo os dados ficam">
                 <ul>
                     <li>Registros dos módulos e trilhas de auditoria ficam enquanto o órgão os mantiver ou enquanto durar o uso da plataforma; excluir um órgão apaga os registros dele no banco de dados.</li>
-                    <li>Consultas arquivadas podem ser anonimizadas pelo criador do órgão após o prazo que ele define (padrão de 365 dias).</li>
+                    <li>Consultas arquivadas podem ser anonimizadas pelo criador do órgão após o prazo que ele define (padrão de 365 dias): o consulente é substituído e os dados pessoais saem dos textos, do histórico e dos comentários do registro. Anexos e os demais módulos não são anonimizados.</li>
+                    <li>Ao encerrar a conta em Meu Perfil, o perfil, as preferências e os avisos da pessoa são apagados na hora; o nome continua nos registros e no histórico dos órgãos em que atuou.</li>
                     <li>Arquivos enviados ao Processo Eletrônico e ainda não juntados são apagados em até um dia; tarefas da barra de IA, após 30 dias; trechos lidos no fechamento dos júris, no prazo que o órgão define.</li>
                     <li>Conversas do Laboratório seguem a retenção configurada pelo órgão.</li>
                 </ul>
@@ -176,7 +177,8 @@ export default function Privacidade() {
                 <ul>
                     <li>Nome de exibição e e-mail de notificação podem ser alterados em Meu Perfil.</li>
                     <li>Dados registrados por um órgão são corrigidos pelo próprio órgão; procure a administração do órgão que conduz o registro.</li>
-                    <li>A plataforma ainda não tem exclusão de conta pelo próprio usuário. Pedidos de acesso, cópia ou eliminação vão ao órgão controlador (administração do órgão ou encarregado da instituição), que responde no prazo do art. 19 da LGPD (declaração completa em até 15 dias). O autor da plataforma apoia o órgão no atendimento. <CanalContato /></li>
+                    <li>Em Meu Perfil, “Baixar meus dados” entrega em um arquivo o que a plataforma guarda sobre a sua conta (cadastro, preferências, vínculos com órgãos, avisos e registro das suas ações), e “Encerrar minha conta” tira você de todos os órgãos e apaga perfil, preferências e avisos. A identidade de entrada (conta Google ou e-mail e senha) não é apagada, porque o projeto do Firebase é compartilhado com outros aplicativos (seção 5).</li>
+                    <li>Pedidos de acesso, cópia ou eliminação de dados que estão nos registros dos órgãos vão ao órgão controlador (administração do órgão ou encarregado da instituição), que responde no prazo do art. 19 da LGPD (declaração completa em até 15 dias). O autor da plataforma apoia o órgão no atendimento. <CanalContato /></li>
                     <li>Você também pode peticionar à Autoridade Nacional de Proteção de Dados (ANPD), em <a href="https://www.gov.br/anpd" target="_blank" rel="noopener noreferrer">gov.br/anpd</a>.</li>
                 </ul>
             </Secao>

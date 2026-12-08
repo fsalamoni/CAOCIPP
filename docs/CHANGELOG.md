@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 08/12/2026 — Direitos do titular no Perfil e anonimização do histórico
+- Meu Perfil ganhou o cartão **Meus dados e privacidade**: "Baixar meus dados" (JSON com cadastro, preferências, vínculos, avisos e ações registradas) e "Encerrar minha conta" (sai de todos os órgãos e apaga perfil, preferências e avisos; pede a palavra ENCERRAR). A identidade de entrada e o nome nos registros dos órgãos ficam; criadora de órgão não encerra sem antes passar ou excluir o órgão. Function `minhaConta`.
+- A anonimização das Consultas agora limpa também o histórico e os comentários do registro (nome do consulente, CPF, CNPJ, e-mail e telefone), mantendo quem agiu e quando; e o nome do consulente sai dos textos livres mesmo sem a IA local.
+- Privacidade (seções 8 e 10) e docs atualizados. Testes: `scripts/e2e-minha-conta.mjs`, `scripts/e2e-anonimizacao.mjs`, `functions-v2/test/anonimizarHistorico.test.js`.
+
 ### 08/12/2026 — Kanban pelo teclado, testes de tela no CI e arquivos públicos do site
 - Os quatro quadros Kanban (Consultas, Expedientes, Parcerias e módulos personalizados) movem cartão pelo teclado: Espaço pega, setas esquerda e direita escolhem a coluna, Espaço solta, Esc cancela; avisos do leitor de tela em português (`src/lib/kanbanTeclado.js`). Era o primeiro limite da declaração de acessibilidade.
 - CI: novo job `telas` roda `e2e-politicas`, `e2e-kanban-teclado` (novo) e `e2e-acessibilidade` nos emuladores a cada PR.

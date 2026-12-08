@@ -13,6 +13,7 @@ exports.mascararPessoais = mascararPessoais;
 exports.registrarNomes = registrarNomes;
 exports.pseudonimizar = pseudonimizar;
 exports.anonimizarTexto = anonimizarTexto;
+exports.limparEntrada = limparEntrada;
 exports.restaurar = restaurar;
 exports.restaurarParcial = restaurarParcial;
 exports.mascararArgs = mascararArgs;
@@ -134,6 +135,25 @@ function anonimizarTexto(t, entidades = []) {
     const m = mascararPessoais(texto);
     m.tipos.forEach((x) => tipos.add(x));
     return { texto: m.texto, tipos: [...tipos] };
+}
+/** Campos do histórico e dos comentários que identificam quem AGIU (servidor), não o consulente: ficam. */
+const PRESERVAR = new Set(['user_id', 'user_name', 'author_id', 'author_name', 'mentioned_user_ids', 'date', 'time', 'timestamp', 'created_at']);
+/**
+ * Limpa uma entrada do histórico ou um comentário: tira o nome do consulente e CPF, CNPJ,
+ * e-mail e telefone de todo texto, em qualquer profundidade. Sem reconhecimento de nomes
+ * por IA aqui (o histórico pode ter centenas de entradas): outros nomes citados ficam.
+ */
+function limparEntrada(v, consulente, chave = '') {
+    if (PRESERVAR.has(chave))
+        return v;
+    if (typeof v === 'string')
+        return anonimizarTexto(v, [{ tipo: 'PESSOA', texto: consulente }]).texto;
+    if (Array.isArray(v))
+        return v.map((x) => limparEntrada(x, consulente));
+    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, limparEntrada(x, consulente, k)]));
+    }
+    return v;
 }
 /** Devolve os dados no lugar das marcas. Marca que o modelo inventou (fora do mapa) fica como veio. */
 function restaurar(t, p) {

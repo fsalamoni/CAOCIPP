@@ -1,7 +1,7 @@
 import * as admin from '../shared/admin';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { vinculoBloqueado } from '../shared/vinculo';
-import { anonimizarTexto } from '../shared/labSeguranca';
+import { anonimizarTexto, limparEntrada } from '../shared/labSeguranca';
 import { entidadesDe } from '../shared/servicosDocumento';
 
 /** Campos de texto livre das Consultas que a anonimização também limpa. */
@@ -102,7 +102,7 @@ export const runAnonymization = onCall<{ organizationId: string; ids: string[] }
         const refs = ids.map((id) => db.collection('processes').doc(id));
         const snaps = await db.getAll(...refs);
 
-        const batch = db.batch();
+        const batch = db.bulkWriter();
         let anonymizedCount = 0;
         const now = admin.firestore.FieldValue.serverTimestamp();
 
@@ -113,14 +113,28 @@ export const runAnonymization = onCall<{ organizationId: string; ids: string[] }
 
             // Textos livres: CPF, CNPJ, e-mail e telefone sempre; nomes de pessoas e endereços
             // quando a IA local está no ar (docs/SERVICOS_DOCUMENTOS.md).
+            // O nome do consulente é conhecido: sai dos textos mesmo sem a IA local.
+            const consulente = String(data.consultant || '');
             const textos: Record<string, string> = {};
             for (const campo of CAMPOS_LIVRES) {
                 if (typeof data[campo] !== 'string' || !data[campo].trim()) continue;
-                const r = anonimizarTexto(data[campo], (await entidadesDe(data[campo])) || []);
+                const r = anonimizarTexto(data[campo], [...((await entidadesDe(data[campo])) || []), { tipo: 'PESSOA', texto: consulente }]);
                 if (r.texto !== data[campo]) textos[campo] = r.texto;
             }
-            batch.update(snap.ref, {
+            // Histórico (lista no registro e subcoleção) e comentários: o nome antigo do consulente
+            // e os dados pessoais de formato fixo saem também de lá.
+            const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+            const historico = Array.isArray(data.activity_log) ? { activity_log: limparEntrada(data.activity_log, consulente) } : {};
+            for (const sub of ['history', 'comments']) {
+                const itens = await snap.ref.collection(sub).get();
+                for (const d of itens.docs) {
+                    const novo = limparEntrada(d.data(), consulente);
+                    if (!igual(novo, d.data())) void batch.set(d.ref, novo);
+                }
+            }
+            void batch.update(snap.ref, {
                 ...textos,
+                ...historico,
                 consultant: 'Consulente anonimizado (LGPD)',
                 anonymized: true,
                 anonymized_at: now,
@@ -133,7 +147,7 @@ export const runAnonymization = onCall<{ organizationId: string; ids: string[] }
             return { success: true, anonymizedCount: 0 };
         }
 
-        await batch.commit();
+        await batch.close();
 
         await db.collection('auditLogs').add({
             organization_id: organizationId,

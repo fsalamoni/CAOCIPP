@@ -116,11 +116,11 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
 
-      - name: Telas nos emuladores (políticas, Kanban pelo teclado, acessibilidade)
+      - name: Telas nos emuladores (políticas, Kanban, conta, anonimização, acessibilidade)
         run: |
           sh scripts/vite-emulador.sh > vite.log 2>&1 &
           npx firebase emulators:exec --only auth,firestore,functions --project demo-sigo \
-            "node scripts/e2e-politicas.mjs && node scripts/e2e-kanban-teclado.mjs && node scripts/e2e-acessibilidade.mjs"
+            "node scripts/e2e-politicas.mjs && node scripts/e2e-kanban-teclado.mjs && node scripts/e2e-minha-conta.mjs && node scripts/e2e-anonimizacao.mjs && node scripts/e2e-acessibilidade.mjs"
 
       - name: Registro do Vite (se falhou)
         if: failure()
