@@ -56,6 +56,15 @@ em Admin › Identidade; conferir no console a região do Firestore e do Storage
 (se for no Brasil, a §5 pode dizer isso); formalizar com cada órgão um termo
 simples de cessão de uso que repita os papéis acima.
 
+## Direitos do titular no Perfil
+
+O cartão "Meus dados e privacidade" de Meu Perfil (`src/components/perfil/MeusDados.jsx`, Function `minhaConta`) dá a quem tem conta, sem depender de pedido:
+
+- **Baixar meus dados:** arquivo JSON com o que a plataforma (operador) guarda sobre a conta. Registros de trabalho são do órgão (controlador) e não entram.
+- **Encerrar minha conta:** sai de todos os órgãos e apaga perfil, preferências e avisos. A identidade no Firebase Auth fica, porque o projeto é compartilhado com outros aplicativos e a mesma conta pode estar em uso neles; o nome nos registros e no histórico dos órgãos fica, pela guarda do controlador (art. 16, I).
+
+Detalhe em [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md#3-lgpd-e-proteção-de-dados). Teste: `scripts/e2e-minha-conta.mjs`.
+
 ## Arquivos públicos do site
 
 - `public/robots.txt`: o SIGO é interno; só as quatro políticas podem ser indexadas.
@@ -63,7 +72,7 @@ simples de cessão de uso que repita os papéis acima.
 
 ## Testes
 
-Os dois scripts abaixo rodam no CI (job `telas`), junto com `e2e-kanban-teclado.mjs`.
+Os dois scripts abaixo rodam no CI (job `telas`), junto com `e2e-kanban-teclado.mjs`, `e2e-minha-conta.mjs` e `e2e-anonimizacao.mjs`.
 
 
 - `scripts/e2e-politicas.mjs`: as quatro páginas sem login, papéis da LGPD,

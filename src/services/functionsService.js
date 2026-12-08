@@ -213,6 +213,9 @@ export const updateProfile = async (data) => {
     }
 };
 
+/** Direitos do titular no Perfil: { acao: 'exportar' | 'encerrar', confirmacao? }. */
+export const minhaConta = async (data) => (await httpsCallable(functions, 'minhaConta')(data)).data;
+
 export const backfillProcessLogs = async (organizationId) => {
     try {
         const backfillFn = httpsCallable(functions, 'backfillProcessLogs', { timeout: 600000 });

@@ -39,6 +39,7 @@ preguicoso(() => require('./processes/delete'), ['deleteProcess']);
 preguicoso(() => require('./processes/calculateStatus'), ['calculateProcessStatus']);
 preguicoso(() => require('./processes/backfillLogs'), ['backfillProcessLogs']);
 preguicoso(() => require('./user/updateProfile'), ['updateProfile']);
+preguicoso(() => require('./user/minhaConta'), ['minhaConta']);
 preguicoso(() => require('./user/migrateMemberFunctions'), ['migrateMemberFunctions']);
 preguicoso(() => require('./import/fromExcel'), ['importProcessesFromExcel']);
 preguicoso(() => require('./expedientes/create'), ['createExpediente']);

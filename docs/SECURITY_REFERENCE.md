@@ -164,7 +164,8 @@ dependem de autorização expressa; nenhuma foi feita.
 | **Mínimo privilégio na administração** | Configurações sensíveis exigem atribuição específica; retenção, webhooks, automação e IA são exclusivas do criador. |
 | **Restrição de acesso** (`access_restriction` nas Consultas) | Marca o registro como sigiloso na interface e, ao abri-lo, grava um evento de acesso. |
 | **Log de acesso e exportação** (`access_audit_log`, integrado) | `logAccess` registra aberturas de registros restritos e exportações de tabela em `auditLogs`; `getOrgAccessLog` permite ao criador ou a admins consultar e exportar o histórico. |
-| **Retenção e anonimização** (`data_retention_policy`, integrado) | Duas etapas, sempre manuais e só pelo criador: `previewAnonymization` lista as Consultas arquivadas há mais de `retentionConfig.anonymizeAfterDays` (padrão 365 dias); `runAnonymization` anonimiza apenas os IDs confirmados (até 300 por vez), revalidando a elegibilidade no servidor. Substitui o campo **consulente** por "Consulente anonimizado (LGPD)"; nos textos livres (objeto, decisão e observações) tira CPF, CNPJ, e-mail e telefone e, com a IA local no ar, nomes de pessoas e endereços ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)); registra em `auditLogs`. |
+| **Retenção e anonimização** (`data_retention_policy`, integrado) | Duas etapas, sempre manuais e só pelo criador: `previewAnonymization` lista as Consultas arquivadas há mais de `retentionConfig.anonymizeAfterDays` (padrão 365 dias); `runAnonymization` anonimiza apenas os IDs confirmados (até 300 por vez), revalidando a elegibilidade no servidor. Substitui o campo **consulente** por "Consulente anonimizado (LGPD)"; nos textos livres (objeto, decisão e observações) tira CPF, CNPJ, e-mail e telefone e, com a IA local no ar, nomes de pessoas e endereços ([SERVICOS_DOCUMENTOS.md](./SERVICOS_DOCUMENTOS.md)); no histórico (`activity_log` e subcoleção `history`) e nos comentários, tira o nome antigo do consulente e CPF, CNPJ, e-mail e telefone, mantendo quem agiu e quando (`limparEntrada`, sem reconhecimento de nomes por IA); registra em `auditLogs`. |
+| **Direitos do titular no Perfil** (`minhaConta`) | "Baixar meus dados" devolve em JSON só o que é da conta: Auth, `users`, `userPreferences`, vínculos, avisos, ações em `auditLogs` e processos em que é parte (até 500 por lista); registros dos órgãos não entram. "Encerrar minha conta" (confirmação digitada) desativa todos os vínculos, apaga `users`, `userPreferences`, `otpCodes`, avisos e presença. Não apaga nem revoga a identidade do Firebase Auth (projeto compartilhado com outros apps) nem o nome nos registros e no histórico dos órgãos. Criadora de órgão e administração da plataforma não encerram por ali. |
 | **Exportações no navegador** | PDF, Excel, CSV, Word, JSON e Markdown são gerados localmente; nenhum dado vai a serviço externo. Valores de célula iniciados por `=`, `+`, `-`, `@` recebem `'` (proteção contra injeção de fórmulas). |
 | **Preferências locais** | `localStorage` guarda preferências de exibição (chaveadas por órgão), a última busca das tabelas (que pode ser um número de registro), marcações de leitura dos autos e o rascunho de proposta de rito; nunca o conteúdo dos registros. Inventário na página pública `/Cookies` ([POLITICAS.md](./POLITICAS.md)). |
 | **Políticas públicas** | Termos, privacidade e LGPD, cookies e acessibilidade abrem sem login ([POLITICAS.md](./POLITICAS.md)); o órgão usuário é o controlador e o autor do SIGO, o operador. |
@@ -209,8 +210,10 @@ dependem de autorização expressa; nenhuma foi feita.
 5. **Anonimização parcial.** O consulente é substituído e os textos livres
    (objeto, decisão, observações) perdem CPF, CNPJ, e-mail, telefone e, com a
    IA local no ar, nomes de pessoas e endereços achados pelo reconhecimento de
-   entidades, que pode errar. Histórico, anexos e os demais módulos não são
-   anonimizados.
+   entidades, que pode errar. O histórico e os comentários perdem o nome do
+   consulente e os dados de formato fixo, mas outros nomes citados neles
+   ficam. Anexos e os demais módulos (Expedientes, Parcerias, Processo
+   Eletrônico, Jurimetria) não são anonimizados.
 6. **Sem criptografia em nível de campo** além da criptografia em repouso
    padrão do Google Cloud.
 7. **Desenvolvimento sem `.env` usa produção.** `src/config/firebase.js` cai

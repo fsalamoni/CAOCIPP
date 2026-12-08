@@ -91,7 +91,7 @@ exports.runAnonymization = (0, https_1.onCall)(
     // que uma lista de IDs desatualizada/manipulada anonimize algo indevido).
     const refs = ids.map((id) => db.collection('processes').doc(id));
     const snaps = await db.getAll(...refs);
-    const batch = db.batch();
+    const batch = db.bulkWriter();
     let anonymizedCount = 0;
     const now = admin.firestore.FieldValue.serverTimestamp();
     for (const snap of snaps) {
@@ -102,21 +102,35 @@ exports.runAnonymization = (0, https_1.onCall)(
             continue;
         // Textos livres: CPF, CNPJ, e-mail e telefone sempre; nomes de pessoas e endereços
         // quando a IA local está no ar (docs/SERVICOS_DOCUMENTOS.md).
+        // O nome do consulente é conhecido: sai dos textos mesmo sem a IA local.
+        const consulente = String(data.consultant || '');
         const textos = {};
         for (const campo of exports.CAMPOS_LIVRES) {
             if (typeof data[campo] !== 'string' || !data[campo].trim())
                 continue;
-            const r = (0, labSeguranca_1.anonimizarTexto)(data[campo], (await (0, servicosDocumento_1.entidadesDe)(data[campo])) || []);
+            const r = (0, labSeguranca_1.anonimizarTexto)(data[campo], [...((await (0, servicosDocumento_1.entidadesDe)(data[campo])) || []), { tipo: 'PESSOA', texto: consulente }]);
             if (r.texto !== data[campo])
                 textos[campo] = r.texto;
         }
-        batch.update(snap.ref, Object.assign(Object.assign({}, textos), { consultant: 'Consulente anonimizado (LGPD)', anonymized: true, anonymized_at: now, anonymized_by: userId }));
+        // Histórico (lista no registro e subcoleção) e comentários: o nome antigo do consulente
+        // e os dados pessoais de formato fixo saem também de lá.
+        const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const historico = Array.isArray(data.activity_log) ? { activity_log: (0, labSeguranca_1.limparEntrada)(data.activity_log, consulente) } : {};
+        for (const sub of ['history', 'comments']) {
+            const itens = await snap.ref.collection(sub).get();
+            for (const d of itens.docs) {
+                const novo = (0, labSeguranca_1.limparEntrada)(d.data(), consulente);
+                if (!igual(novo, d.data()))
+                    void batch.set(d.ref, novo);
+            }
+        }
+        void batch.update(snap.ref, Object.assign(Object.assign(Object.assign({}, textos), historico), { consultant: 'Consulente anonimizado (LGPD)', anonymized: true, anonymized_at: now, anonymized_by: userId }));
         anonymizedCount += 1;
     }
     if (anonymizedCount === 0) {
         return { success: true, anonymizedCount: 0 };
     }
-    await batch.commit();
+    await batch.close();
     await db.collection('auditLogs').add({
         organization_id: organizationId,
         user_id: userId,

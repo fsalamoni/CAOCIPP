@@ -34,6 +34,7 @@ import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { formatPersonName } from '@/utils/nameUtils';
 import { roleLabel } from '@/constants';
+import MeusDados from '@/components/perfil/MeusDados';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -449,6 +450,8 @@ export default function Profile() {
             </div>
           </CardContent>
         </Card>
+
+        <MeusDados onEncerrada={handleSignOut} />
       </div>
     </div>
   );
