@@ -52,7 +52,8 @@ try {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(300);
     await page.keyboard.press('Space');
-    await page.getByRole('dialog').waitFor({ timeout: 5000 });
+    // O diálogo é carregado sob demanda: no servidor de desenvolvimento frio, a primeira compilação passa de 5 s.
+    await page.getByRole('dialog').waitFor({ timeout: 30000 });
     console.log('ok: o cartão vai à coluna vizinha pelo teclado e abre a transição');
     console.log('\ntudo certo');
 } finally {
