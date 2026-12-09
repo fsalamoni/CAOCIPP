@@ -49,9 +49,14 @@ try {
     // Cada tecla espera o efeito da anterior (pausa fixa falhava no CI, que é mais lento): o cartão pego fica
     // aria-pressed; depois, o aviso do leitor de tela diz sobre que coluna ele está.
     const aviso = (re) => page.locator('[aria-live]').filter({ hasText: re }).first().waitFor({ state: 'attached', timeout: 10000 });
-    await cartao.focus();
-    await page.keyboard.press('Space');
-    await page.locator('[aria-roledescription="sortable"][aria-pressed="true"]').waitFor({ timeout: 10000 });
+    // O quadro ainda pode se redesenhar (dados chegando) e tirar o foco do cartão: foca e pega de novo até pegar.
+    const pego = page.locator('[aria-roledescription="sortable"][aria-pressed="true"]');
+    for (let i = 0; i < 5 && !(await pego.count()); i++) {
+        await cartao.focus();
+        await page.keyboard.press('Space');
+        await pego.waitFor({ timeout: 2000 }).catch(() => undefined);
+    }
+    await pego.waitFor({ timeout: 1000 });
     await aviso(/Sobre a coluna Pendente/);
     await page.keyboard.press('ArrowRight');
     await aviso(/Sobre a coluna Em elaboração/);
