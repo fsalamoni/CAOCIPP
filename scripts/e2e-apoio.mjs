@@ -575,6 +575,63 @@ try {
     await browser6.close();
 }
 
+// ── Documentos enviados no próprio pedido (ficha): texto lido uma vez, guardado estruturado e compactado ──
+await como('admin@teste.dev');
+await salvarCfg({ quem_pede: { modo: 'todos', pessoas: [], unidades: [] } });
+{
+    const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+    // 1) Servidor: o envio grava o original e o texto em páginas e blocos (JSON com gzip) ao lado; a lista diz quantos caracteres.
+    const { id: ap1 } = await rd('upload', { papel: 'anexo', titulo: 'Prova do consulente', mime: 'text/plain', nomeArquivo: 'prova.txt', base64: b64('A prova mostra que o contrato emergencial venceu em março e não houve nova licitação.') });
+    const g1 = (await db.doc(`processes/outra/documentos/${ap1}`).get()).data();
+    assert.match(g1.texto_path, /\.texto\.json\.gz$/, JSON.stringify(g1));
+    assert.ok(g1.texto_caracteres > 40, `caracteres lidos: ${g1.texto_caracteres}`);
+    const [gz] = await admin.storage().bucket().file(g1.texto_path).download();
+    const lido = JSON.parse(createRequire(import.meta.url)('zlib').gunzipSync(gz).toString('utf8'));
+    assert.ok(lido.paginas?.[0]?.blocos?.length >= 1, 'texto estruturado em páginas e blocos');
+    assert.equal((await rd('listar')).documentos.find((d) => d.id === ap1).texto_caracteres, g1.texto_caracteres);
+    // 2) Documento longo: a análise lê o começo e avisa; o texto inteiro segue guardado.
+    const longo = `${'Fato relevante do caso, com detalhes da prova documental. '.repeat(900)}FIM-DO-DOCUMENTO`;
+    const { id: ap2 } = await rd('upload', { papel: 'anexo', titulo: 'Documento longo', mime: 'text/plain', nomeArquivo: 'longo.txt', base64: b64(longo) });
+    assert.ok((await db.doc(`processes/outra/documentos/${ap2}`).get()).data().texto_caracteres >= longo.length - 10);
+    const { id: a12 } = await ap('pedir', { registroId: 'outra', pedido: { ...PEDIDO, anexos: [ap1, ap2] } });
+    await ap('rodar', { id: a12 });
+    const r12 = (await ap('obter', { registroId: 'outra', id: a12 })).analise;
+    assert.deepEqual(r12.saidas.preparo.anexos.map((x) => x.id), [ap1, ap2], JSON.stringify(r12.saidas.preparo));
+    assert.ok((r12.avisos || []).some((a) => /Documento longo.*primeiros 40\.000 caracteres/.test(a)), JSON.stringify(r12.avisos));
+    console.log('E2E análise preliminar, documentos no pedido (servidor): ok');
+}
+// 3) Tela: na ficha, o pedido escolhe anexos já na consulta E envia arquivos novos, no mesmo lugar.
+const browserDocs = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+try {
+    const page = await browserDocs.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => erros.push(e.message));
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=processes&abrir=outra');
+    const ficha = page.getByRole('dialog').filter({ hasText: 'Análise preliminar do assistente' }).first();
+    await ficha.getByRole('button', { name: 'Pedir nova versão' }).click({ timeout: 60_000 });
+    const dp = page.getByRole('dialog', { name: 'Pedir análise preliminar ao assistente' });
+    await dp.getByText('Já anexados da consulta').waitFor({ timeout: 30_000 });
+    await dp.getByRole('checkbox', { name: /Prova do consulente/ }).click();
+    await dp.locator('#apoio-arquivos').setInputFiles({ name: 'oficio-do-consulente.txt', mimeType: 'text/plain', buffer: Buffer.from('Ofício do consulente: pede parecer sobre a prorrogação do contrato emergencial de transporte escolar.') });
+    await dp.getByText('oficio-do-consulente.txt').waitFor();
+    await dp.getByText(/Custo estimado: cerca de/).waitFor({ timeout: 30_000 });
+    await foto(page, 'ficha-pedido-documentos-pc');
+    await dp.getByRole('button', { name: 'Pedir análise' }).click();
+    await page.getByText('Análise preliminar pedida.').first().waitFor({ timeout: 60_000 });
+    const novo = (await db.collection('processes/outra/documentos').where('nome_arquivo', '==', 'oficio-do-consulente.txt').get()).docs[0];
+    assert.ok(novo, 'arquivo enviado pela ficha virou anexo da consulta');
+    assert.match(novo.data().texto_path, /\.texto\.json\.gz$/);
+    const ult = (await db.collection('labApoio').where('registro_id', '==', 'outra').get()).docs.map((x) => x.data()).sort((a, b) => b.versao - a.versao)[0];
+    assert.equal(ult.pedido.anexos.length, 2, JSON.stringify(ult.pedido.anexos));
+    assert.ok(ult.pedido.anexos.includes(novo.id), 'o novo arquivo entrou no pedido');
+    assert.deepEqual(erros, [], 'sem erros de página');
+    console.log('E2E análise preliminar, documentos no pedido (tela): ok');
+} catch (err) {
+    for (const [i, pg] of browserDocs.contexts().flatMap((cx) => cx.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/falha-docs-${i}.png`, fullPage: true }).catch(() => undefined);
+    throw err;
+} finally {
+    await browserDocs.close();
+}
+
 // ── Etapa 7: ensaio, pertinente/não pertinente, linha de uso ──
 await como('admin@teste.dev');
 await salvarCfg({ quem_pede: { modo: 'todos', pessoas: [], unidades: [] } });

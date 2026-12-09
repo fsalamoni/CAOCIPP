@@ -20,6 +20,9 @@ import { renderizarDocumento } from '../secretaria/pdfDocumento';
 import { docParaDocx } from '../secretaria/docxExportar';
 import { arquivoParaEditor } from '../secretaria/paraEditor';
 import { caminhoRegistro } from './arquivosDoRegistro';
+import { extrairTexto } from '../laboratorio/extrair';
+import { guardarTexto } from '../laboratorio/acervoDados';
+import { paraTexto } from '../shared/labAcervo';
 import { COL } from '../secretaria/context';
 import { UM, aprovadores, avisar, numeroDe } from './avisosDocumentos';
 
@@ -171,6 +174,8 @@ export const registroDocumento = onCall<Pedido>(
                 tamanho: d.tamanho, sha256: d.sha256, ordem: d.ordem, autor_nome: d.autor_nome, autor_uid: d.autor_uid, criado_em: d.criado_em,
                 editado_em: d.editado_em, editado_por_nome: d.editado_por_nome, aprovado_em: d.aprovado_em, aprovado_por_nome: d.aprovado_por_nome,
                 assinatura: d.assinatura || null, correcao: d.correcao || null, versoes_qtd: d.versoes_qtd || 0, rotulo: rotulo(d, docs),
+                // Caracteres do texto lido na entrada (null: arquivo antigo ou do editor; 0: sem texto, como imagem).
+                texto_caracteres: typeof (d as Record<string, any>).texto_caracteres === 'number' ? (d as Record<string, any>).texto_caracteres : null,
                 assistente: (d as Record<string, any>).assistente ? { versao: (d as Record<string, any>).assistente.versao, sem_edicao: (d as Record<string, any>).assistente.sha256 === d.sha256 } : null,
             })).sort((a, b) => ordem(a) - ordem(b) || (a.papel === 'anexo'
                 ? anexosEmOrdem(docs).findIndex((x) => x.id === a.id) - anexosEmOrdem(docs).findIndex((x) => x.id === b.id)
@@ -311,10 +316,21 @@ export const registroDocumento = onCall<Pedido>(
                     leitura = { leitura_path: `${path}.leitura.pdf`, leitura_tamanho: v.length };
                 }
             } catch (e) { console.warn('[registroDocumento] versão de leitura não gerada', e); }
+            // Texto lido uma vez, na entrada: estruturado (páginas e blocos) e compactado (gzip) ao lado do original,
+            // para a análise preliminar e o acervo não relerem o arquivo a cada uso. Se falhar, eles leem o original.
+            let lido: { texto_path: string; texto_caracteres: number } | null = null;
+            try {
+                const t = await extrairTexto(buf, mime);
+                if (t) {
+                    await guardarTexto(`${path}.texto.json.gz`, t);
+                    lido = { texto_path: `${path}.texto.json.gz`, texto_caracteres: paraTexto(t).trim().length };
+                }
+            } catch (e) { console.warn('[registroDocumento] texto não lido', e); }
             try {
                 await ref.set({
                     ...comum, origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path,
                     paginas: await paginasDeArquivo(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: FONTES_ATUAIS, ...guardado, ...(leitura || {}),
+                    ...(lido || {}),
                 });
             } catch (e) {
                 await bucket.deleteFiles({ prefix: path }).catch(() => undefined);
@@ -344,7 +360,7 @@ export const registroDocumento = onCall<Pedido>(
                 tx.update(ref, {
                     ...campos, sha256: novoSha, titulo: t, ...(texto(p.tipo, 60) ? { tipo: texto(p.tipo, 60) } : {}), editado_em: agoraIso, editado_por: uid, editado_por_nome: userName,
                     ...(anterior ? { versoes_qtd: FieldValue.increment(1) } : {}),
-                    ...(converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: FieldValue.delete(), nome_arquivo: FieldValue.delete(), storage_path: FieldValue.delete(), compactado: FieldValue.delete(), tamanho: FieldValue.delete(), tamanho_armazenado: FieldValue.delete(), leitura_path: FieldValue.delete(), leitura_tamanho: FieldValue.delete() } : {}),
+                    ...(converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: FieldValue.delete(), nome_arquivo: FieldValue.delete(), storage_path: FieldValue.delete(), compactado: FieldValue.delete(), tamanho: FieldValue.delete(), tamanho_armazenado: FieldValue.delete(), leitura_path: FieldValue.delete(), leitura_tamanho: FieldValue.delete(), texto_path: FieldValue.delete(), texto_caracteres: FieldValue.delete() } : {}),
                     // Corrigida: a devolução fica no histórico do documento.
                     ...(doc.correcao ? { correcao: FieldValue.delete(), correcao_anterior: { ...doc.correcao, corrigida_em: agoraIso, corrigida_por: userName } } : {}),
                 });

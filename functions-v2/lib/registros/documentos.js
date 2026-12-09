@@ -19,6 +19,9 @@ const pdfDocumento_1 = require("../secretaria/pdfDocumento");
 const docxExportar_1 = require("../secretaria/docxExportar");
 const paraEditor_1 = require("../secretaria/paraEditor");
 const arquivosDoRegistro_1 = require("./arquivosDoRegistro");
+const extrair_1 = require("../laboratorio/extrair");
+const acervoDados_1 = require("../laboratorio/acervoDados");
+const labAcervo_1 = require("../shared/labAcervo");
 const context_1 = require("../secretaria/context");
 const avisosDocumentos_1 = require("./avisosDocumentos");
 /**
@@ -153,6 +156,8 @@ exports.registroDocumento = (0, https_1.onCall)(
             tamanho: d.tamanho, sha256: d.sha256, ordem: d.ordem, autor_nome: d.autor_nome, autor_uid: d.autor_uid, criado_em: d.criado_em,
             editado_em: d.editado_em, editado_por_nome: d.editado_por_nome, aprovado_em: d.aprovado_em, aprovado_por_nome: d.aprovado_por_nome,
             assinatura: d.assinatura || null, correcao: d.correcao || null, versoes_qtd: d.versoes_qtd || 0, rotulo: (0, registroDocumentos_1.rotulo)(d, docs),
+            // Caracteres do texto lido na entrada (null: arquivo antigo ou do editor; 0: sem texto, como imagem).
+            texto_caracteres: typeof d.texto_caracteres === 'number' ? d.texto_caracteres : null,
             assistente: d.assistente ? { versao: d.assistente.versao, sem_edicao: d.assistente.sha256 === d.sha256 } : null,
         })).sort((a, b) => ordem(a) - ordem(b) || (a.papel === 'anexo'
             ? (0, registroDocumentos_1.anexosEmOrdem)(docs).findIndex((x) => x.id === a.id) - (0, registroDocumentos_1.anexosEmOrdem)(docs).findIndex((x) => x.id === b.id)
@@ -315,8 +320,21 @@ exports.registroDocumento = (0, https_1.onCall)(
         catch (e) {
             console.warn('[registroDocumento] versão de leitura não gerada', e);
         }
+        // Texto lido uma vez, na entrada: estruturado (páginas e blocos) e compactado (gzip) ao lado do original,
+        // para a análise preliminar e o acervo não relerem o arquivo a cada uso. Se falhar, eles leem o original.
+        let lido = null;
         try {
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})));
+            const t = await (0, extrair_1.extrairTexto)(buf, mime);
+            if (t) {
+                await (0, acervoDados_1.guardarTexto)(`${path}.texto.json.gz`, t);
+                lido = { texto_path: `${path}.texto.json.gz`, texto_caracteres: (0, labAcervo_1.paraTexto)(t).trim().length };
+            }
+        }
+        catch (e) {
+            console.warn('[registroDocumento] texto não lido', e);
+        }
+        try {
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})), (lido || {})));
         }
         catch (e) {
             await bucket.deleteFiles({ prefix: path }).catch(() => undefined);
@@ -350,7 +368,7 @@ exports.registroDocumento = (0, https_1.onCall)(
             if (anterior)
                 tx.set(ref.collection('versoes').doc(), Object.assign(Object.assign(Object.assign({}, anterior), (converte ? {} : (0, arquivos_1.copiaDoConteudo)(doc))), { substituida_em: agoraIso, substituida_por: userName }));
             const t = (0, secretaria_1.texto)(p.titulo) || String(doc.titulo);
-            tx.update(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, campos), { sha256: novoSha, titulo: t }), ((0, secretaria_1.texto)(p.tipo, 60) ? { tipo: (0, secretaria_1.texto)(p.tipo, 60) } : {})), { editado_em: agoraIso, editado_por: uid, editado_por_nome: userName }), (anterior ? { versoes_qtd: firestore_1.FieldValue.increment(1) } : {})), (converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: firestore_1.FieldValue.delete(), nome_arquivo: firestore_1.FieldValue.delete(), storage_path: firestore_1.FieldValue.delete(), compactado: firestore_1.FieldValue.delete(), tamanho: firestore_1.FieldValue.delete(), tamanho_armazenado: firestore_1.FieldValue.delete(), leitura_path: firestore_1.FieldValue.delete(), leitura_tamanho: firestore_1.FieldValue.delete() } : {})), (doc.correcao ? { correcao: firestore_1.FieldValue.delete(), correcao_anterior: Object.assign(Object.assign({}, doc.correcao), { corrigida_em: agoraIso, corrigida_por: userName }) } : {})));
+            tx.update(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, campos), { sha256: novoSha, titulo: t }), ((0, secretaria_1.texto)(p.tipo, 60) ? { tipo: (0, secretaria_1.texto)(p.tipo, 60) } : {})), { editado_em: agoraIso, editado_por: uid, editado_por_nome: userName }), (anterior ? { versoes_qtd: firestore_1.FieldValue.increment(1) } : {})), (converte ? { origem: 'editor', convertido_de: String(doc.nome_arquivo || ''), mime: firestore_1.FieldValue.delete(), nome_arquivo: firestore_1.FieldValue.delete(), storage_path: firestore_1.FieldValue.delete(), compactado: firestore_1.FieldValue.delete(), tamanho: firestore_1.FieldValue.delete(), tamanho_armazenado: firestore_1.FieldValue.delete(), leitura_path: firestore_1.FieldValue.delete(), leitura_tamanho: firestore_1.FieldValue.delete(), texto_path: firestore_1.FieldValue.delete(), texto_caracteres: firestore_1.FieldValue.delete() } : {})), (doc.correcao ? { correcao: firestore_1.FieldValue.delete(), correcao_anterior: Object.assign(Object.assign({}, doc.correcao), { corrigida_em: agoraIso, corrigida_por: userName }) } : {})));
             return { titulo: t, devolveu: doc.correcao ? String(doc.correcao.por_uid || '') : '' };
         });
         await registrar(`Minuta editada: ${titulo}`);

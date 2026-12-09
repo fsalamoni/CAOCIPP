@@ -16,11 +16,16 @@ export const termosDoDoc = (d: { titulo?: string; descricao?: string; etiquetas?
     // 6.75: os números achados por regra (processo, CNPJ) entram também só com os dígitos.
     termosDe([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, textoDosCampos(extrairCampos(plano, d.titulo)), plano].filter(Boolean).join(' '));
 
+/** O texto estruturado como foi gravado (JSON compactado com gzip), sem limpeza. */
+export async function lerTextoBruto(path: string): Promise<TextoEstruturado> {
+    const [buf] = await bucket().file(path).download();
+    return JSON.parse(gunzipSync(buf).toString('utf8'));
+}
+
 export async function textoGuardado(arquivo: { texto_path?: string | null }): Promise<TextoEstruturado | null> {
     if (!arquivo?.texto_path) return null;
-    const [buf] = await bucket().file(arquivo.texto_path).download();
     // 6.56: o PDF guardado linha por linha sai em leitura limpa (sem cabeçalho e rodapé, parágrafos, notas).
-    return limparTexto(JSON.parse(gunzipSync(buf).toString('utf8')));
+    return limparTexto(await lerTextoBruto(arquivo.texto_path));
 }
 
 export async function guardarTexto(path: string, t: TextoEstruturado): Promise<void> {

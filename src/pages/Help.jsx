@@ -444,7 +444,7 @@ export default function Help() {
                 icon={FlaskConical}
                 title="Análise preliminar do assistente"
                 items={[
-                  "Pedido: no cadastro da consulta (Pedir análise preliminar ao assistente) ou na ficha de uma consulta, expediente ou parceria. Escreva o contexto, as questões (opcional), escolha os anexos e a base; a estimativa de custo aparece antes. O aviso chega no sino em geral de 2 a 8 minutos",
+                  "Pedido: no cadastro da consulta (Pedir análise preliminar ao assistente) ou na ficha de uma consulta, expediente ou parceria. Escreva o contexto, as questões (opcional), anexe ali mesmo os documentos (o do próprio registro, provas, questões; até 5) ou marque os já anexados, e escolha a base; a estimativa de custo aparece antes. O aviso chega no sino em geral de 2 a 8 minutos",
                   "Resultado: na ficha, Ver a análise mostra a minuta com as fontes [N] ao lado, os registros semelhantes (marque Pertinente ou Não pertinente), outros documentos, a análise por questão e a conferência. Refazer só a minuta gera nova versão com a mesma pesquisa",
                   "Levar ao editor cria a minuta nos Documentos do registro. Para aprovar sem alterar, marque Revisei esta minuta. A análise é sempre preliminar: confira as fontes",
                   "Quem configura: Painel Administrativo › Laboratório › Análise preliminar. Siga o diagnóstico, escolha os módulos, quem pede e quem vê, a base, os tetos e o estilo do órgão; use o ensaio com consultas já respondidas para medir a qualidade",

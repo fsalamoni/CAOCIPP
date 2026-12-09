@@ -145,7 +145,7 @@ export function pedidoEntendimento(consulta: string, p: PedidoApoio, anexos: Arr
     return [
         `CONSULTA (cadastro):\n${emDocumento('consulta', 'modulo', consulta)}`,
         `CONTEXTO DADO POR QUEM PEDIU:\n${emDocumento('contexto', 'anexo', p.contexto)}`,
-        blocoAnexos(anexos, 3000),
+        blocoAnexos(anexos, 20_000),
         `QUESTÕES DE QUEM PEDIU:\n${p.questoes.length ? p.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') : '(nenhuma: deduza do contexto)'}`,
     ].filter(Boolean).join('\n\n');
 }

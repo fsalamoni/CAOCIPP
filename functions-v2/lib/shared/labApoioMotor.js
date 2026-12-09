@@ -150,7 +150,7 @@ function pedidoEntendimento(consulta, p, anexos = []) {
     return [
         `CONSULTA (cadastro):\n${(0, labSeguranca_1.emDocumento)('consulta', 'modulo', consulta)}`,
         `CONTEXTO DADO POR QUEM PEDIU:\n${(0, labSeguranca_1.emDocumento)('contexto', 'anexo', p.contexto)}`,
-        blocoAnexos(anexos, 3000),
+        blocoAnexos(anexos, 20000),
         `QUESTÕES DE QUEM PEDIU:\n${p.questoes.length ? p.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') : '(nenhuma: deduza do contexto)'}`,
     ].filter(Boolean).join('\n\n');
 }

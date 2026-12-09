@@ -50,7 +50,7 @@ export const COL_APOIO_CACHE = 'labApoioCache';
 const PRAZO_PULSO_MS = 12 * 60_000;
 const MAX_LEITURA = 12_000;
 const MAX_ESTILO = 3_000;
-const MAX_ANEXO = 12_000;
+const MAX_ANEXO = 40_000;
 
 const PESQUISA_VAZIA: Partial<Record<M.Passo, Dados>> = { semelhantes: { itens: [] }, fichas: { fichas: [] }, outros: { itens: [] }, questoes: { questoes: [] } };
 
@@ -256,10 +256,11 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 for (const docId of pedido.anexos || []) {
                     const s = await regSnap.ref.collection('documentos').doc(docId).get();
                     const x = s.data();
-                    if (!x || x.papel !== 'anexo' || x.excluido) { avisos.push('Um documento anexado ao pedido não está mais na consulta e ficou de fora.'); continue; }
+                    if (!x || x.papel !== 'anexo' || x.excluido) { avisos.push(`Um documento anexado ao pedido não está mais ${perfil.nesta} e ficou de fora.`); continue; }
                     const t = await textoDoDocumento(x).catch(() => null);
                     const texto = t ? t.paginas.map((p) => p.blocos.map((b) => b.texto).join('\n')).join('\n') : '';
                     if (!texto.trim()) { avisos.push(`O anexo "${String(x.titulo || x.nome_arquivo || 'documento')}" não tem texto lido (imagem ou arquivo sem texto) e ficou de fora.`); continue; }
+                    if (texto.length > MAX_ANEXO) avisos.push(`O anexo "${String(x.titulo || x.nome_arquivo || 'documento')}" é longo: o assistente leu os primeiros ${MAX_ANEXO.toLocaleString('pt-BR')} caracteres (de ${texto.length.toLocaleString('pt-BR')}). O documento inteiro segue guardado ${perfil.nesta}.`);
                     anexos.push({ id: s.id, titulo: String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200), texto: texto.slice(0, MAX_ANEXO) });
                 }
                 return { consulta: capaDe(perfil.fonte, regSnap.id, d).slice(0, 6000), restrita: restrito(perfil.fonte, d), anexos };
@@ -451,7 +452,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 const conteudo = [
                     `CONSULTA:\n${SG.emDocumento('consulta', 'modulo', String(consulta || ''))}`,
                     `CONTEXTO DE QUEM PEDIU:\n${SG.emDocumento('contexto', 'anexo', pedido.contexto)}`,
-                    M.blocoAnexos(anexos, 6000),
+                    M.blocoAnexos(anexos, 12_000),
                     `ENTENDIMENTO: ${e.resumo}\nQUESTÕES:\n${e.questoes.map((q, i) => `${i + 1}. ${q}`).join('\n') || '(nenhuma)'}\nLACUNAS: ${e.lacunas.join('; ') || 'nenhuma'}`,
                     (questoes as M.Questao[]).length ? `ANÁLISE POR QUESTÃO (trabalho intermediário):\n${(questoes as M.Questao[]).map((q) => `- ${q.questao}: ${q.fontes_dizem || '(sem fontes)'}${q.lacunas ? ` Lacunas: ${q.lacunas}` : ''}`).join('\n')}` : '',
                     (modelos as Array<{ titulo: string; texto: string }>).length ? `MODELOS DE ESTILO (não são fonte):\n${(modelos as Array<{ titulo: string; texto: string }>).map((m, i) => SG.emDocumento(`estilo ${i + 1}`, 'acervo', `${m.titulo}\n${m.texto}`)).join('\n')}` : '',
