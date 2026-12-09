@@ -16,7 +16,7 @@ import {
 import { estimarBrl } from '../shared/labAnalise';
 import { extrairCampos } from '../shared/labCampos';
 import { estimarVetoresBrl, modeloParaVetorizar } from '../shared/labTrechos';
-import { COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, lerIAdoAcervo, termosDoDoc } from './acervoDados';
+import { COL_DOCS, bucket, guardarTexto, classificacaoPorRegra, lerIAdoAcervo, lerTextoBruto, termosDoDoc } from './acervoDados';
 import { livreParaRegra } from '../shared/labRegras';
 import { apagarTrechosDoDoc, lerVetores } from './vetores';
 import { bloqueioDoOrgao, dolar, modelosDoOrgao } from './motor';
@@ -67,6 +67,8 @@ async function documentosDe(ref: admin.firestore.DocumentReference, modulo: Modu
 /** Texto estruturado de um documento do módulo (editor ou arquivo enviado). */
 export async function textoDoDocumento(d: Dados): Promise<TextoEstruturado | null> {
     if (d.origem === 'editor') return { versao: 2, paginas: [{ n: 1, blocos: blocosDoDoc(await conteudoDoDocumento(d)) }] };
+    // Arquivo enviado em Consultas, Expedientes e Parcerias já tem o texto lido na entrada (texto_path); sem ele, lê agora.
+    if (d.texto_path) { const t = await lerTextoBruto(String(d.texto_path)).catch(() => null); if (t) return t; }
     if (d.storage_path && d.mime) return extrairTexto(await lerOriginal(d), String(d.mime));
     return null;
 }

@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
-import { prepararEnvio, TIPOS_ENVIO } from '@/services/secretariaService';
+import { MAX_ENVIO_MB, mimeDoArquivo, prepararEnvio, TIPOS_ENVIO } from '@/services/secretariaService';
 import { useLabEstado } from './comum';
 import { ResultadoApoioDialog } from './ResultadoApoio';
 import { perfilApoio } from './apoioLazy';
@@ -77,17 +77,31 @@ function Estimativa({ orgId, modulo, registroId, valor, restrita, anexosQtd }) {
 }
 
 /**
- * Campos do pedido. `arquivos`/`setArquivos`: arquivos novos (cadastro); `anexosDoRegistro`: anexos já na consulta
- * (ficha), com `anexosEscolhidos`/`setAnexosEscolhidos`.
+/**
+ * Campos do pedido. `arquivos`/`setArquivos`: arquivos novos, enviados como anexos do registro antes do pedido
+ * (no cadastro e na ficha); `anexosDoRegistro`: anexos já no registro (ficha), com `anexosEscolhidos`/`setAnexosEscolhidos`.
+ * O limite de documentos (`limites.anexos`) vale para a soma dos dois.
  */
-export function CamposPedidoApoio({ orgId, modulo = 'processes', form, valor, onChange, registroId, restrita, arquivos, setArquivos, anexosDoRegistro, anexosEscolhidos, setAnexosEscolhidos }) {
+export function CamposPedidoApoio({ orgId, modulo = 'processes', form, valor, onChange, registroId, restrita, arquivos, setArquivos, anexosDoRegistro, anexosEscolhidos, setAnexosEscolhidos, semEnvio }) {
     const [avancado, setAvancado] = useState(false);
     const pf = perfilApoio(modulo);
     const set = (patch) => onChange({ ...valor, ...patch });
     const lim = form.limites;
     const nQuestoes = valor.questoes.split('\n').filter((q) => q.trim()).length;
-    const anexosQtd = arquivos ? arquivos.length : (anexosEscolhidos || []).length;
+    const anexosQtd = (arquivos?.length || 0) + (anexosEscolhidos?.length || 0);
+    const cabe = lim.anexos - anexosQtd;
     const aceitos = Object.keys(TIPOS_ENVIO).map((x) => `.${x}`).join(',');
+    const escolher = (lista) => {
+        const bons = [];
+        for (const f of lista) {
+            if (!Object.values(TIPOS_ENVIO).includes(mimeDoArquivo(f))) toast.error(`${f.name}: tipo de arquivo não aceito.`);
+            else if (f.size > MAX_ENVIO_MB * 1024 * 1024) toast.error(`${f.name} passa de ${MAX_ENVIO_MB} MB.`);
+            else if (!f.size) toast.error(`${f.name} está vazio.`);
+            else bons.push(f);
+        }
+        if (bons.length > cabe) toast.warning(`Cabem mais ${cabe} documento(s) neste pedido (até ${lim.anexos} no total).`);
+        setArquivos([...arquivos, ...bons.slice(0, Math.max(0, cabe))]);
+    };
     return (
         <div className="space-y-3">
             {form.impedimento && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert">{form.impedimento}</p>}
@@ -107,42 +121,55 @@ export function CamposPedidoApoio({ orgId, modulo = 'processes', form, valor, on
                     {nQuestoes} de até {lim.questoes} questões. Sem questões, o assistente deduz do contexto.
                 </p>
             </div>
-            {setArquivos && (
-                <div className="space-y-1">
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Documentos para o assistente ler (opcional, até {lim.anexos})</p>
-                    <input id="apoio-arquivos" type="file" multiple accept={aceitos} className="peer sr-only"
-                        onChange={(e) => { setArquivos([...arquivos, ...Array.from(e.target.files || [])].slice(0, lim.anexos)); e.target.value = ''; }} />
-                    {arquivos.length < lim.anexos && (
-                        <label htmlFor="apoio-arquivos" className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                            <Paperclip className="h-4 w-4" aria-hidden /> Escolher arquivos
-                        </label>
-                    )}
-                    {arquivos.length > 0 && (
-                        <ul className="space-y-1">
-                            {arquivos.map((f, i) => (
-                                <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-sm">
-                                    <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
-                                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                                    <Button type="button" size="sm" variant="ghost" className="h-6 px-1.5" aria-label={`Tirar ${f.name}`} onClick={() => setArquivos(arquivos.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></Button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Os arquivos entram como anexos {pf.da} (Documentos) e o assistente lê o texto deles. Imagem sem texto não é lida.</p>
-                </div>
-            )}
-            {anexosDoRegistro && anexosDoRegistro.length > 0 && (
-                <fieldset className="space-y-1">
-                    <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Anexos {pf.da} que o assistente deve ler (até {lim.anexos})</legend>
-                    {anexosDoRegistro.map((a) => (
-                        <label key={a.id} className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={anexosEscolhidos.includes(a.id)} disabled={!anexosEscolhidos.includes(a.id) && anexosEscolhidos.length >= lim.anexos}
-                                onCheckedChange={() => setAnexosEscolhidos(anexosEscolhidos.includes(a.id) ? anexosEscolhidos.filter((x) => x !== a.id) : [...anexosEscolhidos, a.id])} />
-                            <span className="truncate">{a.rotulo ? `${a.rotulo}: ` : ''}{a.titulo}</span>
-                        </label>
-                    ))}
-                </fieldset>
-            )}
+            <fieldset className="space-y-2 rounded-md border border-slate-200 p-3 dark:border-slate-800">
+                <legend className="px-1 text-sm font-medium text-slate-800 dark:text-slate-200">Documentos para o assistente ler (opcional, até {lim.anexos})</legend>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                    O documento {pf.da}, provas, questões ou o que ajude a entender o caso. O assistente usa esses documentos como fatos do caso, não como fonte do acervo.
+                </p>
+                {anexosDoRegistro && anexosDoRegistro.length > 0 && (
+                    <div className="space-y-1">
+                        <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Já anexados {pf.da}</p>
+                        {anexosDoRegistro.map((a) => {
+                            const marcado = anexosEscolhidos.includes(a.id);
+                            return (
+                                <label key={a.id} className="flex items-center gap-2 text-sm">
+                                    <Checkbox checked={marcado} disabled={!marcado && cabe <= 0}
+                                        onCheckedChange={() => setAnexosEscolhidos(marcado ? anexosEscolhidos.filter((x) => x !== a.id) : [...anexosEscolhidos, a.id])} />
+                                    <span className="min-w-0 flex-1 truncate">{a.rotulo ? `${a.rotulo}: ` : ''}{a.titulo}</span>
+                                    {a.texto_caracteres === 0 && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">sem texto lido</span>}
+                                </label>
+                            );
+                        })}
+                    </div>
+                )}
+                {semEnvio && <p className="text-xs text-amber-800 dark:text-amber-200">{semEnvio}</p>}
+                {setArquivos && (
+                    <div className="space-y-1">
+                        <input id="apoio-arquivos" type="file" multiple accept={aceitos} className="peer sr-only"
+                            onChange={(e) => { escolher(Array.from(e.target.files || [])); e.target.value = ''; }} />
+                        {cabe > 0 && (
+                            <label htmlFor="apoio-arquivos" className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                                <Paperclip className="h-4 w-4" aria-hidden /> {anexosDoRegistro?.length ? 'Enviar outros arquivos' : 'Escolher arquivos'}
+                            </label>
+                        )}
+                        {arquivos.length > 0 && (
+                            <ul className="space-y-1" aria-label="Arquivos que serão enviados">
+                                {arquivos.map((f, i) => (
+                                    <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-sm">
+                                        <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden />
+                                        <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                                        <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`}</span>
+                                        <Button type="button" size="sm" variant="ghost" className="h-6 px-1.5" aria-label={`Tirar ${f.name}`} onClick={() => setArquivos(arquivos.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            PDF, Word, planilha, texto ou imagem, até {MAX_ENVIO_MB} MB cada. Os arquivos entram como anexos {pf.da} (Documentos): o original fica guardado intacto e compactado, e o texto é lido uma vez e guardado em páginas e parágrafos para o assistente. Imagem sem texto não é lida.
+                        </p>
+                    </div>
+                )}
+            </fieldset>
             <fieldset className="space-y-1">
                 <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">Base da análise</legend>
                 <RadioGroup value={valor.base} onValueChange={(v) => set({ base: v })} className="gap-1.5">
@@ -205,15 +232,17 @@ export function faltaNoPedido(form, valor, restrita) {
  * Envia os arquivos como anexos da consulta, pede a análise e já a põe para rodar (a rotina continua se a tela fechar).
  * Devolve { ok, id, avisos } e nunca lança: a consulta já existe, então a tela só diz o que não deu certo.
  */
-export async function enviarPedidoApoio(orgId, registroId, valor, { arquivos = [], anexos = [], modulo = 'processes' } = {}) {
+export async function enviarPedidoApoio(orgId, registroId, valor, { arquivos = [], anexos = [], modulo = 'processes', onEtapa } = {}) {
     const avisos = [];
     const ids = [...anexos];
-    for (const f of arquivos) {
+    for (const [i, f] of arquivos.entries()) {
+        onEtapa?.(`Enviando ${i + 1} de ${arquivos.length}: ${f.name}`);
         try {
             const r = await regDocumento(orgId, { modulo, registroId }, 'upload', { papel: 'anexo', titulo: f.name.replace(/\.[^.]+$/, ''), ...await prepararEnvio(f) });
             if (r?.id) ids.push(r.id);
         } catch (e) { avisos.push(`O arquivo ${f.name} não foi anexado (${e?.message || 'erro'}); a análise segue sem ele.`); }
     }
+    onEtapa?.('Pedindo a análise…');
     try {
         const { id } = await labApoio(orgId, 'pedir', { modulo, registroId, pedido: paraServidor(valor, ids) });
         labApoio(orgId, 'rodar', { modulo, id }).catch(() => undefined);
@@ -223,13 +252,15 @@ export async function enviarPedidoApoio(orgId, registroId, valor, { arquivos = [
     }
 }
 
-/** Pedido pela ficha, para consulta já cadastrada. */
+/** Pedido pela ficha, para registro já cadastrado: escolhe anexos que já estão nele e/ou envia arquivos novos. */
 export function PedirApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', form, registro, onPedido }) {
     const pf = perfilApoio(modulo);
     const restrita = modulo === 'processes' && (String(registro?.access_restriction || '').toLowerCase().trim() === 'sim' || registro?.access_restriction === true);
     const [valor, setValor] = useState(() => pedidoVazio(form, registro?.[pf.objeto] || ''));
     const [escolhidos, setEscolhidos] = useState([]);
-    const [enviando, setEnviando] = useState(false);
+    const [arquivos, setArquivos] = useState([]);
+    const [enviando, setEnviando] = useState(null);
+    const qc = useQueryClient();
     const alvo = useMemo(() => ({ modulo, registroId: registro?.id }), [modulo, registro?.id]);
     const anexosQ = useQuery({
         queryKey: ['reg-docs', orgId, modulo, registro?.id],
@@ -237,13 +268,20 @@ export function PedirApoioDialog({ open, onOpenChange, orgId, modulo = 'processe
         enabled: open && !!registro?.id,
         retry: false,
     });
-    useEffect(() => { if (open) { setValor(pedidoVazio(form, registro?.[pf.objeto] || '')); setEscolhidos([]); } }, [open, form, registro?.id, registro, pf.objeto]);
+    useEffect(() => { if (open) { setValor(pedidoVazio(form, registro?.[pf.objeto] || '')); setEscolhidos([]); setArquivos([]); } }, [open, form, registro?.id, registro, pf.objeto]);
     const anexos = (anexosQ.data?.documentos || []).filter((d) => d.papel === 'anexo');
+    // Enviar arquivo novo é inserir anexo no registro: vale a regra dos Documentos do módulo (o servidor confere de novo).
+    const pd = anexosQ.data?.pode;
+    const podeEnviar = !!(pd?.redige && (pd.elaboracao || pd.aprovacao));
+    const semEnvio = !anexosQ.data?.config?.enabled
+        ? `Para enviar arquivos novos, o administrador do órgão liga os Documentos neste módulo.`
+        : `Você não pode inserir anexos ${pf.nesta} na fase "${anexosQ.data?.fase}"; escolha entre os já anexados.`;
     const falta = faltaNoPedido(form, valor, restrita);
     const pedir = async () => {
-        setEnviando(true);
-        const r = await enviarPedidoApoio(orgId, registro.id, valor, { anexos: escolhidos, modulo });
-        setEnviando(false);
+        setEnviando('Preparando…');
+        const r = await enviarPedidoApoio(orgId, registro.id, valor, { anexos: escolhidos, arquivos, modulo, onEtapa: setEnviando });
+        setEnviando(null);
+        if (arquivos.length) qc.invalidateQueries({ queryKey: ['reg-docs', orgId, modulo, registro.id] });
         r.avisos.forEach((a) => toast.warning(a));
         if (!r.ok) { toast.error(`A análise não começou: ${r.motivo}`); return; }
         toast.success('Análise preliminar pedida. Você recebe um aviso no sino quando ficar pronta.');
@@ -260,10 +298,12 @@ export function PedirApoioDialog({ open, onOpenChange, orgId, modulo = 'processe
                     </DialogDescription>
                 </DialogHeader>
                 <CamposPedidoApoio orgId={orgId} modulo={modulo} form={form} valor={valor} onChange={setValor} registroId={registro?.id} restrita={restrita}
-                    anexosDoRegistro={anexos} anexosEscolhidos={escolhidos} setAnexosEscolhidos={setEscolhidos} />
+                    anexosDoRegistro={anexos} anexosEscolhidos={escolhidos} setAnexosEscolhidos={setEscolhidos} arquivos={arquivos} setArquivos={podeEnviar ? setArquivos : null}
+                    semEnvio={anexosQ.data && !podeEnviar ? semEnvio : null} />
+                {enviando && <p className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {enviando}</p>}
                 <DialogFooter className="gap-2">
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-                    <Button onClick={pedir} disabled={enviando || !!falta} title={falta || undefined}>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={!!enviando}>Cancelar</Button>
+                    <Button onClick={pedir} disabled={!!enviando || !!falta} title={falta || undefined}>
                         {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}Pedir análise
                     </Button>
                 </DialogFooter>

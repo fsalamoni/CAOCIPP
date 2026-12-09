@@ -192,7 +192,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
             const estimado = M.estimarApoioBrl(
-                { contexto: pedido.contexto.length + 2000 + 8000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
+                { contexto: pedido.contexto.length + 2000 + 32_000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade },
                 { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao,
             );
             return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: restrito(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base };

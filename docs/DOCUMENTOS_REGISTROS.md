@@ -54,7 +54,7 @@ anexos, como no Processo Eletrônico. A fase é a calculada pelo Kanban
 |---|---|---|
 | `listar` | qualquer membro | Documentos com o rótulo, a fase, a regra e o que a pessoa pode fazer |
 | `criarMinuta` | quem redige | Minuta no editor (JSON do editor, saneado; no banco até 700 KB, acima disso compactado no Storage). Em Consultas, Expedientes e Parcerias, com `assistente: <id da análise preliminar>` (função reservada), o texto vem da própria análise e a minuta leva o selo `assistente` (ANALISE_PRELIMINAR.md, seções 8 e 10; a análise tem de ser do mesmo módulo e registro) |
-| `upload` | quem redige | Arquivo até 50 MB como **minuta** ou **anexo**. O original fica intacto (SHA-256 do original; gzip sem perda quando economiza 5%) e ganha uma versão de leitura em PDF |
+| `upload` | quem redige | Arquivo até 50 MB como **minuta** ou **anexo**. O original fica intacto (SHA-256 do original; gzip sem perda quando economiza 5%) e ganha uma versão de leitura em PDF. O texto é lido uma vez, na entrada, em páginas e blocos, e guardado com gzip em `{caminho}.texto.json.gz` (`texto_path`, `texto_caracteres`; o `listar` devolve `texto_caracteres`), para a análise preliminar e o acervo não relerem o arquivo; se a leitura falhar, o envio segue sem ele |
 | `converter`, `paraEditor` | quem redige | Traz um arquivo, ou a minuta enviada, para o editor, sem gravar |
 | `editarMinuta` | quem redige | Salva o texto. Arquivo aberto no editor vira texto e o original fica como versão anterior; texto de outra pessoa também fica guardado. Se a minuta estava devolvida, a devolução vai para `correcao_anterior` |
 | `ordenarAnexos` | quem redige | Nova ordem, com todos os anexos uma vez cada |

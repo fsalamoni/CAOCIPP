@@ -171,7 +171,7 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 
 | Passo | O que faz | IA |
 |---|---|---|
-| `preparo` | lê a capa da consulta (`capaDe`), se ela é restrita e o texto dos anexos pedidos (`textoDoDocumento`, até 12 mil caracteres cada; anexo sumido ou sem texto vira aviso). Os anexos entram no entendimento e na minuta como fatos do caso, citados "(anexo K)", nunca como fonte `[N]`; o texto fica no servidor | não |
+| `preparo` | lê a capa da consulta (`capaDe`), se ela é restrita e o texto dos anexos pedidos (`textoDoDocumento`: o texto guardado na entrada, `texto_path`, ou, em arquivo enviado antes de 09/12/2026, lido do original na hora; até 40 mil caracteres cada; anexo sumido, sem texto ou cortado vira aviso). Os anexos entram no entendimento (até 20 mil caracteres cada) e na minuta (até 12 mil) como fatos do caso, citados "(anexo K)", nunca como fonte `[N]`; o texto fica no servidor | não |
 | `entendimento` | matéria, resumo, questões, palavras-chave, normas e lacunas (JSON) | orquestrador |
 | `semelhantes` | junta, por RRF, até 4 buscas no acervo (frase toda, matéria, 2 palavras-chave; palavras + sentido, com o acesso de quem pediu, só itens da fonte interna de Consultas) e a **busca estruturada** nas consultas do órgão (palavras da matéria, das palavras-chave e do objeto atual no objeto de cada consulta, com prefixo de 5 letras; mesma categoria de matéria soma; até 3.000 consultas lidas). Agrupa por consulta; tira a própria; respeita o período; restrita só com a marcação (senão avisa quantas ficaram de fora); até `max_semelhantes`. Cada item diz `no_acervo`. Antes do corte, as marcações anteriores e o **reordenador** (seção 12) | reordenador (pesquisador), se ligado e com mais de 3 candidatas |
 | `fichas` | para cada semelhante, lê a capa e os documentos dela no acervo (até 4, até 12 mil caracteres); fora do acervo, a capa do registro. Pede resumo, grau de semelhança, conclusão e até 5 pontos com o **trecho exato** e a página; o servidor marca `literal` quando o trecho está mesmo no texto lido. **Cache (T8):** a mesma consulta, com o mesmo texto, as mesmas questões e os mesmos modelos reaproveita a ficha por 90 dias (`labApoioCache`, TTL), contada em `do_cache`. Em lotes de 3 ao mesmo tempo | pesquisador (reserva: orquestrador) |
@@ -231,14 +231,30 @@ não está em "quem pede" (`formulario` devolve `pode: false`).
   consulta fica criada e o pedido pode ser refeito pela ficha.
 - **Ficha da consulta** (`ProcessDetailSheet.jsx`): bloco *Análise preliminar do assistente* com a situação da
   última versão (`ia_analise`) e *Pedir análise preliminar* / *Pedir nova versão* (fora de andamento), que abre o
-  mesmo formulário; ali os anexos são escolhidos entre os anexos já na consulta. Consulta com restrição de acesso
-  pede a marcação "Confirmo enviá-la ao assistente".
+  mesmo formulário (o mesmo vale nas fichas de Expedientes e Parcerias, seção 10). No bloco *Documentos para o
+  assistente ler*, a pessoa marca anexos que já estão no registro (*Já anexados*; o que não tem texto lido aparece
+  como "sem texto lido") **e/ou envia arquivos novos ali mesmo** (*Enviar outros arquivos*): o documento do próprio
+  registro, provas, questões. O limite de 5 vale para a soma. A tela recusa na hora tipo não aceito, arquivo vazio
+  ou acima de 50 MB. Enviar arquivo novo é inserir anexo no registro, então segue a regra dos Documentos do módulo
+  (ligados, fase de elaboração ou aprovação e atribuição de redigir, conferidas pelo `listar` e de novo no servidor);
+  sem ela, o botão some e a tela diz por quê. Durante o envio, a tela mostra "Enviando 1 de N: nome". Consulta com
+  restrição de acesso pede a marcação "Confirmo enviá-la ao assistente".
+- **Como o arquivo é guardado** (`registros/documentos.ts`, ação `upload`): o original fica byte a byte (gzip
+  quando economiza, `compactado`), com a versão de leitura em PDF, como no Processo Eletrônico; e o texto é lido
+  **uma vez, na entrada** (`extrairTexto`), em páginas e blocos (`TextoEstruturado`: títulos, parágrafos, listas,
+  tabelas), e guardado compactado com gzip em `{caminho}.texto.json.gz` (`texto_path`, `texto_caracteres` no
+  documento; o `listar` devolve `texto_caracteres`). A análise preliminar e a fonte interna do acervo leem esse texto
+  (`textoDoDocumento` em `laboratorio/fontes.ts`) em vez de reler o arquivo. Se a leitura falhar, o envio segue e
+  elas leem o original. Abrir o arquivo no editor (vira documento do editor) apaga `texto_path`; excluir o documento
+  apaga o texto junto (mesmo prefixo no Storage).
 - Depois de pedir, a tela já chama `rodar` (sem esperar); se a tela fechar, a rotina continua. O resultado fica na
   ficha (seção 8).
 
 **Limites conhecidos:** a Nova Consulta não tem o campo de restrição de acesso (vem na edição), então a marcação de
 restrita só aparece na ficha; anexo enviado no cadastro depende da regra de Documentos das Consultas (sem ela, a
-análise segue sem o arquivo e avisa); sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
+análise segue sem o arquivo e avisa); a análise lê até 40 mil caracteres de cada anexo (cerca de 15 páginas;
+o resto fica guardado e a análise avisa do corte); imagem e PDF escaneado sem camada de texto não são lidos (sem OCR
+neste envio); arquivos enviados antes desta mudança não têm `texto_path` e são lidos do original a cada uso; sem pesquisa na web (a base `acervo_web` hoje funciona como "acervo e
 conhecimento geral"); a busca estruturada é por sobreposição de palavras (sinônimos ficam com a busca por sentido do
 acervo, quando ligada) e lê até 3.000 consultas; Consultas não têm aditivos no SIGO, então o agrupamento é por
 consulta.

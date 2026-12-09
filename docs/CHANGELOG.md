@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 09/12/2026 — Documentos enviados no próprio pedido de análise preliminar
+- Na ficha de Consultas, Expedientes e Parcerias, o pedido de análise preliminar agora envia arquivos novos ali mesmo (o documento do registro, provas, questões), além de marcar os anexos que já estão no registro; o limite de 5 vale para a soma. Antes, enviar só dava no cadastro da Consulta.
+- Todo arquivo enviado aos Documentos desses módulos tem o texto lido uma vez, na entrada, em páginas e blocos, guardado com gzip ao lado do original (`texto_path`); a análise e a fonte interna do acervo leem esse texto. O original segue intacto.
+- A análise lê mais de cada anexo (até 40 mil caracteres; 20 mil no entendimento e 12 mil na minuta, antes 12, 3 e 6 mil) e avisa quando corta. Docs: ANALISE_PRELIMINAR.md (seções 6 e 7), DOCUMENTOS_REGISTROS.md. Teste: `scripts/e2e-apoio.mjs`.
+
 ### 08/12/2026 — Direitos do titular no Perfil e anonimização do histórico
 - Meu Perfil ganhou o cartão **Meus dados e privacidade**: "Baixar meus dados" (JSON com cadastro, preferências, vínculos, avisos e ações registradas) e "Encerrar minha conta" (sai de todos os órgãos e apaga perfil, preferências e avisos; pede a palavra ENCERRAR). A identidade de entrada e o nome nos registros dos órgãos ficam; criadora de órgão não encerra sem antes passar ou excluir o órgão. Function `minhaConta`.
 - A anonimização das Consultas agora limpa também o histórico e os comentários do registro (nome do consulente, CPF, CNPJ, e-mail e telefone), mantendo quem agiu e quando; e o nome do consulente sai dos textos livres mesmo sem a IA local.

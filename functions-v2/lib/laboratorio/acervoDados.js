@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.esquecerRegras = exports.termosDoDoc = exports.bucket = exports.COL_COLECOES = exports.COL_DOCS = void 0;
+exports.lerTextoBruto = lerTextoBruto;
 exports.textoGuardado = textoGuardado;
 exports.guardarTexto = guardarTexto;
 exports.lerIAdoAcervo = lerIAdoAcervo;
@@ -21,12 +22,16 @@ const termosDoDoc = (d, plano) =>
 // 6.75: os números achados por regra (processo, CNPJ) entram também só com os dígitos.
 (0, labAcervo_1.termosDe)([d.titulo, d.descricao, (d.etiquetas || []).join(' '), d.nome, (0, labCampos_1.textoDosCampos)((0, labCampos_1.extrairCampos)(plano, d.titulo)), plano].filter(Boolean).join(' '));
 exports.termosDoDoc = termosDoDoc;
+/** O texto estruturado como foi gravado (JSON compactado com gzip), sem limpeza. */
+async function lerTextoBruto(path) {
+    const [buf] = await (0, exports.bucket)().file(path).download();
+    return JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8'));
+}
 async function textoGuardado(arquivo) {
     if (!(arquivo === null || arquivo === void 0 ? void 0 : arquivo.texto_path))
         return null;
-    const [buf] = await (0, exports.bucket)().file(arquivo.texto_path).download();
     // 6.56: o PDF guardado linha por linha sai em leitura limpa (sem cabeçalho e rodapé, parágrafos, notas).
-    return (0, labAcervo_1.limparTexto)(JSON.parse((0, zlib_1.gunzipSync)(buf).toString('utf8')));
+    return (0, labAcervo_1.limparTexto)(await lerTextoBruto(arquivo.texto_path));
 }
 async function guardarTexto(path, t) {
     await (0, exports.bucket)().file(path).save((0, zlib_1.gzipSync)(Buffer.from(JSON.stringify(t), 'utf8')), { resumable: false, contentType: 'application/gzip' });

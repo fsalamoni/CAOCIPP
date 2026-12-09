@@ -64,6 +64,12 @@ async function documentosDe(ref, modulo) {
 async function textoDoDocumento(d) {
     if (d.origem === 'editor')
         return { versao: 2, paginas: [{ n: 1, blocos: (0, extrair_1.blocosDoDoc)(await (0, autos_1.conteudoDoDocumento)(d)) }] };
+    // Arquivo enviado em Consultas, Expedientes e Parcerias já tem o texto lido na entrada (texto_path); sem ele, lê agora.
+    if (d.texto_path) {
+        const t = await (0, acervoDados_1.lerTextoBruto)(String(d.texto_path)).catch(() => null);
+        if (t)
+            return t;
+    }
     if (d.storage_path && d.mime)
         return (0, extrair_1.extrairTexto)(await (0, arquivos_1.lerOriginal)(d), String(d.mime));
     return null;
