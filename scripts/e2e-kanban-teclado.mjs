@@ -46,14 +46,18 @@ try {
     console.log('ok: Esc cancela');
 
     // Espaço, seta direita, Espaço: abre o diálogo de Pendente para Em elaboração.
+    // Cada tecla espera o efeito da anterior (pausa fixa falhava no CI, que é mais lento): o cartão pego fica
+    // aria-pressed; depois, o aviso do leitor de tela diz sobre que coluna ele está.
+    const aviso = (re) => page.locator('[aria-live]').filter({ hasText: re }).first().waitFor({ state: 'attached', timeout: 10000 });
     await cartao.focus();
     await page.keyboard.press('Space');
-    await page.waitForTimeout(300);
+    await page.locator('[aria-roledescription="sortable"][aria-pressed="true"]').waitFor({ timeout: 10000 });
+    await aviso(/Sobre a coluna Pendente/);
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(300);
+    await aviso(/Sobre a coluna Em elaboração/);
     await page.keyboard.press('Space');
-    // O diálogo é carregado sob demanda: no servidor de desenvolvimento frio, a primeira compilação passa de 5 s.
-    await page.getByRole('dialog').waitFor({ timeout: 30000 });
+    await aviso(/Cartão solto na coluna Em elaboração/);
+    await page.getByRole('dialog').waitFor({ timeout: 10000 });
     console.log('ok: o cartão vai à coluna vizinha pelo teclado e abre a transição');
     console.log('\ntudo certo');
 } finally {
