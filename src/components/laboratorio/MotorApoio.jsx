@@ -110,7 +110,7 @@ export default function MotorApoio({ orgId, d, motor, onChange }) {
                 </ul>
             </Secao>
 
-            <Secao titulo="A peça de cada módulo" descricao="A estrutura que o redator segue quando os modelos de estilo não mostram outra, e a checagem sem IA feita na minuta pronta (custo zero). Em branco, vale a estrutura padrão.">
+            <Secao titulo="A peça de cada módulo" descricao="A estrutura que o redator segue e a checagem sem IA feita na minuta pronta (custo zero). Em branco, vale a estrutura padrão, a do método do parecerista: só o conteúdo e a análise do caso, sem cabeçalho, ementa, fecho nem assinatura.">
                 {d.pecas.filter((p) => d.modulos.find((m) => m.id === p.modulo)?.liberado).map((p) => {
                     const nomeModulo = d.modulos.find((m) => m.id === p.modulo)?.nome;
                     return (

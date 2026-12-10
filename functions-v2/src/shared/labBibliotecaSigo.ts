@@ -2,8 +2,9 @@
 // Ministério Público, mantidos no código (com versão) e oferecidos a todo órgão ao lado da biblioteca da plataforma.
 // Só dados: nenhum modelo (D2) nem documento; o órgão instala o kit inteiro ou escolhe itens e revisa.
 import { FERRAMENTAS, persoDe, type Perso } from './labPerso';
+import { ESTRUTURA_PARECERISTA, METODO_PARECERISTA } from './labParecerista';
 
-export const VERSAO_BIBLIOTECA_SIGO = 5;
+export const VERSAO_BIBLIOTECA_SIGO = 6;
 export const PREFIXO_SIGO = 'sigo-';
 
 /** Regras comuns a todo agente da biblioteca (entram no fim das instruções de cada um). */
@@ -269,23 +270,21 @@ Lembre: o arquivamento exige cientificar o noticiante, que pode recorrer.`, ['no
 // ---------------------------------------------------------------- skills
 
 const SKILLS = [
-    sk('parecer', 'Parecer', 'Redigir parecer ou manifestação técnico-jurídica com relatório, fundamentação e conclusão.', `
-Estrutura: ementa (3 a 5 linhas), relatório (fatos e pedido, com [N]), fundamentação (uma seção por questão: regra, aplicação, conclusão parcial) e conclusão objetiva com as providências. Tom impessoal. Não decida o que cabe a outra autoridade: opine.`, `
-PARECER Nº ___/____
+    // v6 (10/12/2026): método do parecerista (labParecerista.ts) — só o conteúdo material e a análise do caso concreto.
+    sk('parecer', 'Parecer', 'Redigir parecer ou manifestação técnico-jurídica pelo método do parecerista: direto ao caso, uma parte por quesito, precedentes analisados e conclusão calibrada. Importante em todo pedido de parecer ou manifestação.', `
+${METODO_PARECERISTA}
 
-EMENTA: …
+Estrutura: ${ESTRUTURA_PARECERISTA} Não decida o que cabe a outra autoridade: opine.`, `
+[A questão decisiva e a resposta em síntese.]
 
-I. RELATÓRIO
+1. [Título que espelha o primeiro quesito]
 …
 
-II. FUNDAMENTAÇÃO
-1. …
+2. [Título que espelha o segundo quesito]
+…
 
-III. CONCLUSÃO
-Ante o exposto, opina-se …
-
-Local, data.
-[Nome e cargo]`, [['deve_ter', 'EMENTA', 'ementa do parecer'], ['deve_ter', 'CONCLUSAO|opina-se', 'conclusão do parecer']]),
+CONCLUSÃO
+[Resposta a cada quesito, na ordem, com condicionantes e o que ficou pendente.]`, [['deve_ter', 'CONCLUSAO|opina-se', 'conclusão do parecer'], ['nao_pode_ter', 'ratio decidendi|no caso em tela, tal qual', 'o método do parecerista analisa o precedente em vez de aplicar fórmula']]),
     sk('despacho', 'Despacho', 'Redigir despacho de andamento ou decisão interna em procedimento.', `
 Curto e direto: referência ao procedimento, o que foi analisado, o que se determina (cada providência em item, com prazo e responsável) e encaminhamento.`, `
 DESPACHO
@@ -710,7 +709,7 @@ const PIPELINES = [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna as fontes do acervo sobre: {entrada}'],
         ['fatos', 'Fatos', 'fatos', 'Organize os fatos do caso: {entrada}\n\nPesquisa:\n{passo:pesquisa}'],
         ['direito', 'Fundamentação', 'juridico', 'Monte a fundamentação para: {entrada}\n\nPesquisa:\n{passo:pesquisa}', true],
-        ['minuta', 'Minuta', 'redator', 'Redija o parecer (estrutura: ementa, relatório, fundamentação, conclusão) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamentação:\n{passo:direito}'],
+        ['minuta', 'Minuta', 'redator', 'Redija o parecer pelo método do parecerista (direto ao caso, uma parte por quesito, conclusão; sem preâmbulo, ementa, identificação nem assinatura) para: {entrada}\n\nFatos:\n{passo:fatos}\n\nFundamentação:\n{passo:direito}'],
     ], 'parecer'),
     pip('pip-contrato', 'Análise de contratação', 'Contrato, licitação, dispensa ou aditivo a analisar: achados por gravidade, prazos e relatório; pesquisa de novo se a análise vier com confiança baixa.', true, [
         ['pesquisa', 'Pesquisa no acervo', 'pesquisador', 'Reúna os documentos da contratação: {entrada}'],

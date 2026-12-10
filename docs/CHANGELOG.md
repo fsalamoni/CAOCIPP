@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 10/12/2026 — Manifestações pelo método do parecerista
+- A minuta da análise preliminar (Consultas, Expedientes e Parcerias) segue o método do parecerista do Flavio, adaptado ao SIGO: só o conteúdo material e a análise do caso concreto, sem preâmbulo, identificação, número de processo, ementa, fecho ou assinatura; abre pela questão decisiva, responde quesito por quesito, analisa cada precedente (resultado, fundamentos, pertinência, distinções, consequências) e marca `[FUNDAMENTAÇÃO PENDENTE: …]` onde falta fonte. A checagem sem IA recusa "ratio decidendi" e "no caso em tela, tal qual". O juiz do ensaio não tira nota pela falta das partes de forma.
+- No assistente do Laboratório, todo pedido de parecer ou manifestação leva o método ao redator. Biblioteca do SIGO versão 6: a skill Parecer e o pipeline Parecer completo seguem o método. Docs: ANALISE_PRELIMINAR.md (seção 13), LABORATORIO.md (6.86). Teste: `functions-v2/test/labParecerista.test.js`.
+
 ### 09/12/2026 — Documentos enviados no próprio pedido de análise preliminar
 - Na ficha de Consultas, Expedientes e Parcerias, o pedido de análise preliminar agora envia arquivos novos ali mesmo (o documento do registro, provas, questões), além de marcar os anexos que já estão no registro; o limite de 5 vale para a soma. Antes, enviar só dava no cadastro da Consulta.
 - Todo arquivo enviado aos Documentos desses módulos tem o texto lido uma vez, na entrada, em páginas e blocos, guardado com gzip ao lado do original (`texto_path`); a análise e a fonte interna do acervo leem esse texto. O original segue intacto.

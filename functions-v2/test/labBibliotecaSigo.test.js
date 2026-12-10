@@ -66,7 +66,7 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
 test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
     const CK = require('../lib/shared/labChecagem');
     const b = BS.BIBLIOTECA_SIGO;
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 5);
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 6);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     for (const x of b.pipelines) if (x.skill) {
         assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);

@@ -178,7 +178,7 @@ No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para
 | `outros` | outros documentos do acervo (não de Consultas), até 5, nas coleções pedidas, com a mesma regra de acesso do grupo | não |
 | `questoes` | o que as fontes numeradas `[N]` dizem sobre cada questão, se convergem e as lacunas | orquestrador |
 | `estilo` | **T9**: os modelos de estilo são os documentos fixados pelo órgão e o parecer aprovado das 3 consultas semelhantes mais bem colocadas (`modelo_id` da ficha: documento da consulta no acervo que não é capa nem anexo), sem repetir, lidos com a mesma regra de acesso do grupo (até 3 mil caracteres cada), e o guia. Sem modelo e sem guia, avisa. O texto dos modelos fica no servidor (`obter` devolve só título, `doc_id` e `origem`: `fixado` ou `semelhante`) | não |
-| `minuta` | minuta de parecer preliminar: trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, "(sem fonte do acervo)" fora do acervo, estrutura dos modelos de estilo (que não são fonte e não são citados) ou, sem eles, a da peça do módulo (seção 12); as fontes vão no fim das instruções, para o cache do provedor | redator |
+| `minuta` | minuta de parecer preliminar pelo **método do parecerista** (seção 13): só o conteúdo material e a análise do caso, na estrutura da peça do módulo (seção 12); trechos das fontes entre aspas com `[N]`, `[COMPLETAR: …]` onde falta dado, `[FUNDAMENTAÇÃO PENDENTE: …]` onde falta fonte, "(sem fonte do acervo)" fora do acervo; dos modelos de estilo (que não são fonte e não são citados) vem só a linguagem, nunca cabeçalho, ementa, fecho ou assinatura; as fontes vão no fim das instruções, para o cache do provedor | redator |
 | `conferencia` | **T10, conferência de transcrição** (sem IA): todo trecho entre aspas (15+ caracteres) seguido de `[N]` tem de estar, palavra por palavra, numa fonte citada, comparando sem acento, caixa, espaços, tipo de aspas e marcas de página; supressões `[...]` dividem o trecho em partes. Trecho que não confere leva a **uma reescrita** da minuta, em qualquer profundidade, e a conferência é refeita (`transcricao`, `transcricao_antes`, `corrigida`; o que restar vira aviso). Depois, as citações por regras (B1); na *Profunda*, também o verificador e uma correção. Por fim, a **checagem da peça** sem IA (seção 12) | redator (só se uma transcrição não conferir); crítico e redator na profunda |
 | `entrega` | lista das fontes; status final; selo; histórico; sino; auditoria | não |
 
@@ -435,14 +435,15 @@ item; a aba de semelhantes do resultado mostra a linha correspondente.
 
 ### A peça de cada módulo (skills) e a checagem sem IA
 
-`SKILLS_APOIO` tem uma peça por módulo, com a estrutura que o redator segue quando os modelos de estilo não
-mostram outra e a checagem feita na minuta pronta:
+`SKILLS_APOIO` tem uma peça por módulo, com a estrutura que o redator segue e a checagem feita na minuta pronta.
+Desde 10/12/2026 as três seguem o método do parecerista (seção 13): nenhuma tem cabeçalho, ementa, relatório de
+identificação, fecho ou assinatura; todas abrem com a questão decisiva e a resposta em síntese.
 
 | Módulo | Peça | Checagem padrão |
 |---|---|---|
-| Consultas | Parecer preliminar de consulta | começa por MINUTA; tem conclusão; sem frase de "modelo de linguagem" |
-| Expedientes | Minuta de resposta de expediente (sem ementa) | as mesmas |
-| Parcerias | Parecer preliminar sobre parceria (plano de trabalho, regularidade, riscos) | as mesmas e "plano de trabalho" |
+| Consultas | Parecer preliminar de consulta: síntese, uma parte por quesito, CONCLUSÃO | começa por MINUTA; tem conclusão; sem frase de "modelo de linguagem"; sem "ratio decidendi" nem "no caso em tela, tal qual" |
+| Expedientes | Minuta de resposta de expediente: síntese, resposta ponto a ponto, providências (sem destinatário, referência nem fecho) | MINUTA, sem fala do modelo e sem as fórmulas do método |
+| Parcerias | Parecer preliminar sobre parceria: síntese, plano de trabalho, regularidade, riscos, CONCLUSÃO E RECOMENDAÇÕES | as de Consultas e "plano de trabalho" |
 
 O órgão pode trocar a estrutura (até 2.500 caracteres; em branco, vale a padrão) e somar regras de checagem, uma
 por linha: `deve ter: termo` ou `não pode ter: termo`. A checagem usa o mesmo verificador sem IA do Laboratório
@@ -465,3 +466,39 @@ auditoria `ANALISE_PRELIMINAR_LICOES`. O aprendiz não lê minutas nem consultas
 - As marcações só valem entre versões da análise do mesmo registro; não ensinam a busca de outros registros.
 - A base "acervo e pesquisa na web" segue sem efeito no motor, e os outros documentos do acervo seguem sem ficha.
 - O reordenador lê capas, não o texto dos documentos.
+
+## 13. Método do parecerista (10/12/2026)
+
+O Flavio pediu que a análise preliminar, que na prática é uma manifestação, siga a skill "Parecerista Jurídico" que
+ele usa no Manus (dossiê de replicação de 03/12/2026: instrução-mestra da seção 2, regras da seção 3, divergências
+da seção 4 e controle de qualidade da seção 8), e que essa skill seja a referência sempre que se pedir parecer ou
+manifestação. O texto gerado não se ocupa de preâmbulo, identificação de órgão ou solicitante, número de processo,
+assinatura e afins: o foco é o conteúdo material e a análise do caso concreto.
+
+O método fica em `functions-v2/src/shared/labParecerista.ts` (`METODO_PARECERISTA`, `ESTRUTURA_PARECERISTA`,
+`CHECAGEM_PARECERISTA`, `pedeParecer`) e traz: foco só no conteúdo; identificar a questão decisiva, os quesitos e os
+fatos comprovados, alegados e controvertidos sem completar lacunas; fundamentar pelo que resolve o caso (decisões
+vinculantes ou qualificadas primeiro, sem abertura constitucional obrigatória; redação da norma na data dos fatos);
+analisar cada precedente por resultado, fundamentos, pertinência, distinções e consequências, sem a fórmula "No caso em
+tela, tal qual…" e sem "ratio decidendi"; transcrever só o trecho pertinente; estilo formal, impessoal e direto, sem
+latinismo evitável nem alongamento; conclusão calibrada; controle final antes de entregar.
+
+**Adaptações ao SIGO.** A skill original manda pesquisar legislação e jurisprudência em repositórios oficiais; aqui a
+pesquisa é nas fontes numeradas `[N]` (acervo, anexos, módulos), com as regras de fidelidade e a conferência de
+transcrição de sempre. O que precisa de fonte e não tem é marcado no lugar com `[FUNDAMENTAÇÃO PENDENTE: …]` (dado do
+caso que falta segue `[COMPLETAR: …]`). Ficaram de fora, como no próprio dossiê: os modelos antigos do CAOPP (PGEA,
+vocativo, Ordem de Serviço, assinatura), a ementa obrigatória, as metas de páginas, os conectivos obrigatórios e os
+scripts da skill (heurísticas que não conferem fonte; o SIGO já tem a checagem sem IA e a conferência de transcrição).
+A palavra "MINUTA" no começo continua: marca que o texto é preliminar e é conferida pela checagem.
+
+**Onde vale.**
+
+| Lugar | Como |
+|---|---|
+| Análise preliminar (Consultas, Expedientes, Parcerias) | sempre: `sistemaMinuta` leva o método; a estrutura padrão das três peças (`SKILLS_APOIO`) é a do método; dos modelos de estilo e do guia vem só a linguagem; a checagem sem IA recusa as fórmulas proibidas. Estrutura escrita pelo órgão em *A peça de cada módulo* continua valendo no lugar da padrão |
+| Juiz do ensaio | a falta de preâmbulo, identificação, ementa, fecho ou assinatura não tira nota |
+| Assistente do Laboratório | quando o pedido fala em parecer, manifestação ou opinativo (`pedeParecer`, sem custo; "manifestação" de cidadão ou ouvidoria fica de fora), o método entra nas instruções do redator, também nos passos de redator dos pipelines e na reescrita do pipeline; não se repete se uma skill em uso já o traz |
+| Biblioteca do SIGO (versão 6) | a skill **Parecer** (`sigo-parecer`) passou a ser o método, sem ementa nem assinatura no modelo de saída e com a checagem das fórmulas; o pipeline *Parecer completo* pede a minuta pelo método. Quem já copiou a skill antes mantém a cópia antiga (que ainda pede EMENTA) até copiar de novo |
+
+Teste: `functions-v2/test/labParecerista.test.js`. Não medido com modelo real: a qualidade das minutas pelo método se
+confere nos ensaios do órgão (seção 9).
