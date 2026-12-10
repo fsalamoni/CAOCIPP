@@ -23,6 +23,7 @@ import { NOME_FONTE } from '../shared/labFontes';
 import * as P from '../shared/labPerso';
 import * as CK from '../shared/labChecagem';
 import * as BS from '../shared/labBibliotecaSigo';
+import * as PR from '../shared/labParecerista';
 import * as F from '../shared/labFerramentas';
 import { ABRIR_DO_MODULO, AvisoFerramenta, CtxFerramentas, avisosLegislacao, consultarModulo, gruposAtivos } from './ferramentas';
 import { consultarCentral } from './central';
@@ -202,6 +203,8 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         if (impedimento) { await ev('erro', impedimento); return await fechar('erro', { erro: impedimento }); }
         const nome = String(vinculo!.user_name || 'Usuário');
         const pergunta = String(turno.pergunta || '');
+        // 10/12/2026: pedido de parecer ou manifestação leva o método do parecerista ao redator (sem custo para decidir).
+        const metodoParecer = PR.pedeParecer(pergunta) ? PR.METODO_PARECERISTA : '';
         const esforcoId: A.EsforcoId = (A.ESFORCOS as readonly string[]).includes(turno.esforco) ? turno.esforco : cfg.esforco_padrao;
         // Ação automática: a pesquisa usa até 60% do teto por execução (o resto fica para o redator).
         const esf = au ? { ...cfg.esforcos[esforcoId], teto_brl: Math.min(cfg.esforcos[esforcoId].teto_brl, au.teto_brl * 0.6) } : cfg.esforcos[esforcoId];
@@ -360,6 +363,8 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const usoBaixas = new Set<string>(); const usoLacunas = new Set<string>();
         let notaCritico: A.NotaCritico | null = null;
         const skillsEmUso: P.Skill[] = [];
+        /** Método do parecerista para o redator, sem repetir quando uma skill em uso já o traz (a "Parecer" da biblioteca v6). */
+        const metodo = () => (skillsEmUso.some((k) => k.instrucoes.includes(PR.METODO_PARECERISTA)) ? '' : metodoParecer);
         let plano: Array<{ texto: string; feito: boolean }> = [];
         const buscas: Array<{ consulta: string; achou: number; filtros?: string }> = [];
         // G1: a taxonomia do órgão dá os filtros que o orquestrador pode pedir na busca.
@@ -572,7 +577,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                     if (ag) return [ps.id, await rodarAgente(ag, instr, `ENTRADA: ${entrada}`)] as const;
                     await ev('agente', `Pipeline ${pl.nome}, ${ps.titulo}: ${ps.agente === 'redator' ? 'Redator' : 'Pesquisador'}.`);
                     const papel: A.Papel = ps.agente === 'pesquisador' ? 'pesquisador' : 'redator';
-                    const sistema = papel === 'redator' ? [A.sistemaRedator(cfg.identidade), blocoMem, ...skillsEmUso.map(P.blocoSkill)].filter(Boolean).join('\n\n')
+                    const sistema = papel === 'redator' ? [A.sistemaRedator(cfg.identidade), blocoMem, metodo(), ...skillsEmUso.map(P.blocoSkill)].filter(Boolean).join('\n\n')
                         : 'Você é o PESQUISADOR. Extraia das fontes só o que a instrução pede, fiel ao original, citando [N] e a página. Até 400 palavras.';
                     const t = await chamar(papel, sistema, [{ role: 'user', content: `ENTRADA: ${entrada}\n\n${instr}\n\n${A.blocoFontes(fontes, leituras, anexos, notas)}` }], esf.max_tokens);
                     return [ps.id, t.trim()] as const;
@@ -817,7 +822,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 else await ev('critica', `Crítico: ${A.textoNota(nota)}${nota.problemas.length ? `. Observações: ${nota.problemas.join('; ')}` : '.'}`);
                 const motivos = [...(nota && nota.nota < cfg.nota_minima ? nota.problemas : []), ...(conferenciaP?.problemas.length ? [`citações a conferir: ${CF.pedidoCorrecao(conferenciaP)}`] : []), ...motivosChecagem(checagemP)];
                 if ((nota && nota.nota < cfg.nota_minima) || conferenciaP?.problemas.length || checagemP?.falhas.length) {
-                    const nova = (await chamar('redator', [A.sistemaRedator(cfg.identidade), blocoMem].filter(Boolean).join('\n\n'), [{ role: 'user', content: `${baseP}\n\nRASCUNHO DO PIPELINE:\n${resposta}\n\nREESCREVA mantendo a estrutura e corrigindo: ${motivos.join('; ') || 'fidelidade às fontes'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".` }], esf.max_tokens)).trim();
+                    const nova = (await chamar('redator', [A.sistemaRedator(cfg.identidade), blocoMem, metodo()].filter(Boolean).join('\n\n'), [{ role: 'user', content: `${baseP}\n\nRASCUNHO DO PIPELINE:\n${resposta}\n\nREESCREVA mantendo a estrutura e corrigindo: ${motivos.join('; ') || 'fidelidade às fontes'}. Cada número, data, artigo e norma tem de estar na fonte que você cita; se não estiver, tire a afirmação ou marque "(sem fonte)".` }], esf.max_tokens)).trim();
                     if (nova) { resposta = nova; await ev('critica', 'Saída do pipeline reescrita com as observações da revisão.'); conferenciaP = await conferirTexto(resposta, true); checagemP = await checarPeca(resposta); }
                 }
             }
@@ -980,7 +985,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const pedidoFinal = (texto: string): Mensagem => ({ role: 'user', content: imagens.length ? [{ tipo: 'texto', texto }, ...imagens] : texto });
         // 6.80 (cache de prompt): do que menos muda para o que mais muda. Regras fixas e do órgão, mapa do órgão, memória
         // (órgão, depois pessoa), e só então o que é do turno (skills em uso, relatório, ações).
-        const sistemaRedator = [A.sistemaRedator(cfg.identidade), CT.REGRA_REDATOR, mapa, blocoMem, ...skillsEmUso.map(P.blocoSkill), relatorios.length ? RL.REGRA_REDATOR_RELATORIO : '',
+        const sistemaRedator = [A.sistemaRedator(cfg.identidade), CT.REGRA_REDATOR, mapa, blocoMem, metodo(), ...skillsEmUso.map(P.blocoSkill), relatorios.length ? RL.REGRA_REDATOR_RELATORIO : '',
             propostas.length ? 'AÇÕES: a nota "Ações nos módulos" diz o que foi preparado ou feito. Conte isso à pessoa em uma ou duas frases; se está aguardando aprovação, diga que ela aprova ou recusa no cartão logo abaixo. Nunca diga que fez o que só foi preparado.' : '',
         ].filter(Boolean).join('\n\n');
         // A3: o texto do redator aparece na tela enquanto é escrito (campo `parcial` do turno, gravado no máximo a cada

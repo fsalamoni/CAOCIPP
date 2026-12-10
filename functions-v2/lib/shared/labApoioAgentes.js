@@ -11,6 +11,7 @@ exports.pedidoAprendiz = pedidoAprendiz;
 exports.lerOperacoes = lerOperacoes;
 exports.aplicarOperacoes = aplicarOperacoes;
 const labChecagem_1 = require("./labChecagem");
+const labParecerista_1 = require("./labParecerista");
 exports.AGENTES_IDS = ['entendimento', 'reordenador', 'fichador', 'analista', 'redator', 'verificador', 'juiz', 'estilista', 'aprendiz'];
 const ag = (id, nome, papel, temperatura, max_tokens, json, descricao) => ({ id, nome, descricao, papel, temperatura, max_tokens, json });
 exports.AGENTES_APOIO = [
@@ -18,7 +19,7 @@ exports.AGENTES_APOIO = [
     ag('reordenador', 'Reordenador de candidatas', 'pesquisador', 0, 900, true, 'Lê só a capa das candidatas achadas pela busca e diz quais têm relação com o caso, da mais próxima à mais distante. Evita gastar uma ficha com registro sem relação. Uma chamada por análise.'),
     ag('fichador', 'Fichador de precedentes', 'pesquisador', 0, 1500, true, 'Lê cada registro anterior semelhante e faz a ficha: resumo, grau de semelhança, conclusão e pontos pertinentes, com o trecho copiado palavra por palavra. Uma chamada por registro (as fichas iguais vêm do que já foi lido).'),
     ag('analista', 'Analista das questões', 'orquestrador', 0.1, 2500, true, 'Para cada questão, diz o que as fontes numeradas respondem, se convergem e o que falta. Uma chamada por análise.'),
-    ag('redator', 'Redator da minuta', 'redator', 0.3, 4000, false, 'Redige a minuta na estrutura da peça do módulo e no estilo do órgão, reaproveitando as palavras das fontes. Também corrige a minuta quando a conferência aponta problema.'),
+    ag('redator', 'Redator da minuta', 'redator', 0.3, 4000, false, 'Redige a minuta pelo método do parecerista (só o conteúdo material e a análise do caso), na estrutura da peça do módulo e na linguagem do órgão, reaproveitando as palavras das fontes. Também corrige a minuta quando a conferência aponta problema.'),
     ag('verificador', 'Verificador de afirmações', 'critico', 0, 1500, true, 'Só na profundidade "Profunda": confere, afirmação por afirmação, se a fonte citada diz mesmo aquilo.'),
     ag('juiz', 'Juiz do ensaio', 'critico', 0, 600, true, 'Só no ensaio: compara a minuta com o parecer que o órgão aprovou e dá a nota e os problemas.'),
     ag('estilista', 'Autor do guia de estilo', 'redator', 0.2, 1500, false, 'Em "Gerar guia de estilo": lê pareceres do órgão e descreve como os membros escrevem.'),
@@ -74,21 +75,23 @@ function comAjustes(sistema, c, id) {
 }
 const NAO_PODE = { tipo: 'nao_pode_ter', texto: 'como modelo de linguagem|como inteligência artificial|como uma IA|não tenho acesso', motivo: 'fala do modelo que não cabe numa peça' };
 const MARCA = { tipo: 'deve_ter', texto: 'MINUTA', motivo: 'a peça é preliminar e começa pela palavra MINUTA' };
+// 10/12/2026: as três peças seguem o método do parecerista (labParecerista.ts): só o conteúdo material, sem preâmbulo,
+// identificação, número, ementa, fecho nem assinatura.
 exports.SKILLS_APOIO = {
     processes: {
         id: 'parecer-consulta', nome: 'Parecer preliminar de consulta', modulo: 'processes',
-        estrutura: 'EMENTA (o tema e a conclusão em uma ou duas linhas); I. RELATÓRIO (quem consulta, o que pergunta e os fatos informados); II. ANÁLISE (uma parte por questão: o que as fontes dizem, com a transcrição do trecho que resolve, e a aplicação ao caso); III. CONCLUSÃO (a resposta a cada questão, na ordem, e o que ficou [COMPLETAR]).',
-        checagem: [MARCA, { tipo: 'deve_ter', texto: 'conclus', motivo: 'o parecer fecha com a conclusão' }, NAO_PODE],
+        estrutura: labParecerista_1.ESTRUTURA_PARECERISTA,
+        checagem: [MARCA, { tipo: 'deve_ter', texto: 'conclus', motivo: 'o parecer fecha com a conclusão' }, NAO_PODE, ...labParecerista_1.CHECAGEM_PARECERISTA],
     },
     expedientes: {
         id: 'resposta-expediente', nome: 'Minuta de resposta de expediente', modulo: 'expedientes',
-        estrutura: 'Destinatário e referência ao expediente (número e assunto; o que não constar vira [COMPLETAR]); síntese do que foi pedido; resposta ponto a ponto, com o que o órgão já respondeu em expedientes anteriores semelhantes; providências e encaminhamentos (quem faz o quê e em que prazo, se as fontes disserem); fecho no padrão do órgão. Sem ementa.',
-        checagem: [MARCA, NAO_PODE],
+        estrutura: 'Sem destinatário, referência, número, ementa nem fecho. Abra com o que foi pedido e a resposta em síntese (um parágrafo). Depois, a resposta ponto a ponto, cada ponto com título que o espelhe, fundamentada e com o que o órgão já respondeu em expedientes anteriores semelhantes. Termine com as providências e os encaminhamentos (quem faz o quê e em que prazo, se as fontes disserem) e o que ficou [COMPLETAR].',
+        checagem: [MARCA, NAO_PODE, ...labParecerista_1.CHECAGEM_PARECERISTA],
     },
     parcerias: {
         id: 'parecer-parceria', nome: 'Parecer preliminar sobre parceria', modulo: 'parcerias',
-        estrutura: 'EMENTA; I. RELATÓRIO (parceiro, tipo de instrumento, objeto, valor e vigência; o que não constar vira [COMPLETAR]); II. ANÁLISE, em três partes: (a) plano de trabalho: objeto, metas, etapas, cronograma e valores, apontando o que falta; (b) regularidade: instrumento adequado, habilitação do parceiro, contrapartida e prestação de contas; (c) riscos e pendências, com o que parcerias anteriores do mesmo tipo mostraram; III. CONCLUSÃO E RECOMENDAÇÕES (o que ajustar antes de seguir).',
-        checagem: [MARCA, { tipo: 'deve_ter', texto: 'plano de trabalho', motivo: 'o parecer de parceria examina o plano de trabalho' }, { tipo: 'deve_ter', texto: 'conclus', motivo: 'o parecer fecha com a conclusão' }, NAO_PODE],
+        estrutura: 'Sem cabeçalho, ementa, relatório de identificação ou fecho. Abra com a questão decisiva sobre a parceria e a resposta em síntese (um parágrafo). Depois, a análise em três partes: (a) plano de trabalho: objeto, metas, etapas, cronograma e valores, apontando o que falta; (b) regularidade: instrumento adequado, habilitação do parceiro, contrapartida e prestação de contas; (c) riscos e pendências, com o que parcerias anteriores do mesmo tipo mostraram. Termine com CONCLUSÃO E RECOMENDAÇÕES (o que ajustar antes de seguir, com condicionantes e o que ficou [COMPLETAR] ou [FUNDAMENTAÇÃO PENDENTE]).',
+        checagem: [MARCA, { tipo: 'deve_ter', texto: 'plano de trabalho', motivo: 'o parecer de parceria examina o plano de trabalho' }, { tipo: 'deve_ter', texto: 'conclus', motivo: 'o parecer fecha com a conclusão' }, NAO_PODE, ...labParecerista_1.CHECAGEM_PARECERISTA],
     },
 };
 /** A peça em uso num módulo: a estrutura do órgão (se escreveu) e as regras da skill mais as do órgão. */

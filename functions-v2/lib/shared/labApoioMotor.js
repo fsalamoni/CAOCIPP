@@ -25,6 +25,7 @@ exports.sistemaMinuta = sistemaMinuta;
 // que vão ao modelo. Regras puras, sem Firestore (docs/ANALISE_PRELIMINAR.md).
 const labApoio_1 = require("./labApoio");
 const labSeguranca_1 = require("./labSeguranca");
+const labParecerista_1 = require("./labParecerista");
 exports.PASSOS = ['preparo', 'entendimento', 'semelhantes', 'fichas', 'outros', 'questoes', 'estilo', 'minuta', 'conferencia', 'entrega'];
 exports.NOME_PASSO = {
     preparo: 'Preparo', entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes',
@@ -319,9 +320,11 @@ function sistemaMinuta(base, guia, estrutura = '') {
         BASE_TEXTO[base],
         'FIDELIDADE: reaproveite as palavras exatas das fontes. Quando uma fonte já diz o que precisa ser dito, transcreva entre aspas, com o número [N] logo depois. Paráfrase também leva [N].',
         'Toda afirmação de fato, norma ou entendimento leva [N] de uma fonte; fato do caso tirado de um documento anexado à consulta leva (anexo K). Onde falta dado da consulta, escreva [COMPLETAR: o que falta]. Nunca invente número de processo, data, artigo ou nome.',
-        'ESTILO: escreva como os membros do órgão escrevem nos MODELOS DE ESTILO (estrutura, tratamento, fecho, tamanho das frases). Os modelos não são fonte: não cite [N] deles nem copie fatos deles.',
-        guia ? `GUIA DE ESTILO DO ÓRGÃO:\n${guia}` : '',
-        `Estrutura da peça, se os modelos de estilo não mostrarem outra: ${estrutura || 'EMENTA; I. RELATÓRIO; II. ANÁLISE (uma parte por questão); III. CONCLUSÃO.'} Comece pela palavra "MINUTA".`,
+        // 10/12/2026: a minuta segue o método do parecerista (labParecerista.ts) e é só o conteúdo material.
+        labParecerista_1.METODO_PARECERISTA,
+        'ESTILO DO ÓRGÃO: siga a linguagem dos membros nos MODELOS DE ESTILO (vocabulário, tratamento, pessoa verbal, como citam, tamanho das frases), mas não copie deles cabeçalho, preâmbulo, identificação, ementa, fecho nem assinatura. Os modelos não são fonte: não cite [N] deles nem copie fatos deles.',
+        guia ? `GUIA DE ESTILO DO ÓRGÃO (vale no que não contrariar o método acima):\n${guia}` : '',
+        `Estrutura da peça: ${estrutura || labParecerista_1.ESTRUTURA_PARECERISTA} Comece pela palavra "MINUTA" (marca de texto preliminar) e passe direto ao conteúdo.`,
     ].filter(Boolean).join('\n\n');
 }
 //# sourceMappingURL=labApoioMotor.js.map

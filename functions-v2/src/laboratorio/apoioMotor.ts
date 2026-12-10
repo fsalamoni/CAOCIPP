@@ -526,7 +526,8 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 if (real) {
                     const { texto = '' } = await lerSaida('minuta');
                     try {
-                        const n = A.lerNota(await chamar('juiz', 'entrega', AV.SISTEMA_JUIZ,
+                        // Método do parecerista: a minuta não tem preâmbulo, identificação nem fecho; isso não tira nota.
+                        const n = A.lerNota(await chamar('juiz', 'entrega', `${AV.SISTEMA_JUIZ}\nA minuta é só o conteúdo material: a falta de preâmbulo, cabeçalho, identificação do órgão ou do solicitante, número de processo, ementa, relatório de identificação, fecho ou assinatura não tira nota.`,
                             AV.pedidoJuiz({ pergunta: [pedido.contexto, ...pedido.questoes].join('\n'), esperado: real.texto, resposta: String(texto) }), false));
                         ensaio = { nota: n?.nota ?? null, problemas: n ? n.problemas : ['O juiz não deu uma nota legível.'], parecer_id: real.id };
                     } catch (x) {

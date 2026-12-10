@@ -268,7 +268,7 @@ export default function ConfigApoio({ organization, onIr }) {
                 </p>
                 {lidosGuia && <p className="text-xs text-slate-600 dark:text-slate-300" role="status">Guia proposto a partir de: {lidosGuia.join('; ')}. Revise e salve.</p>}
                 <Textarea id="apoio-guia" rows={6} maxLength={d.limites.guia} value={c.estilo.guia} onChange={(e) => set({ estilo: { ...c.estilo, guia: e.target.value } })}
-                    placeholder="Ex.: Parecer com EMENTA em caixa alta; relatório em terceira pessoa; fundamentação por tópicos numerados; conclusão iniciada por 'Ante o exposto, opina-se…'." />
+                    placeholder="Ex.: terceira pessoa; frases curtas; cita o dispositivo antes de transcrever; tópicos numerados por quesito; conclusão iniciada por 'Ante o exposto, opina-se…'. Cabeçalho, ementa, fecho e assinatura não entram na minuta." />
                 <p className="text-xs text-slate-500 dark:text-slate-400">{c.estilo.guia.length} de {d.limites.guia} caracteres.</p>
             </Secao>
 

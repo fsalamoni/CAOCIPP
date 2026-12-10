@@ -2979,6 +2979,16 @@ biblioteca se quiser (`VERSAO_BIBLIOTECA_SIGO = 5`, `functions-v2/src/shared/lab
 - **Teste:** `functions-v2/test/labBibliotecaSigo.test.js` e o passo da biblioteca em `scripts/e2e-laboratorio-perso.mjs`
   (versão 5).
 
+### 6.86 Biblioteca do SIGO versão 6 e método do parecerista no assistente (10/12/2026)
+
+A skill **Parecer** da biblioteca (`sigo-parecer`) passou a ser o método do parecerista (`shared/labParecerista.ts`):
+só o conteúdo material e a análise do caso, uma parte por quesito, precedentes analisados (resultado, fundamentos,
+pertinência, distinções, consequências), `[FUNDAMENTAÇÃO PENDENTE: …]` onde falta fonte e conclusão calibrada; sem
+ementa, preâmbulo, identificação nem assinatura. O pipeline *Parecer completo* pede a minuta pelo método
+(`VERSAO_BIBLIOTECA_SIGO = 6`). No assistente, todo pedido de parecer, manifestação ou opinativo leva o método às
+instruções do redator, mesmo sem a skill instalada. Detalhe e adaptações: [ANALISE_PRELIMINAR.md](./ANALISE_PRELIMINAR.md)
+seção 13. Teste: `functions-v2/test/labParecerista.test.js`.
+
 ### 6.85 Legislação como fonte e conferência de citações (H3 a H6)
 
 O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACAO.md](./LEGISLACAO.md). No Laboratório:

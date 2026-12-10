@@ -65,7 +65,7 @@ test('peça do módulo: skill padrão, estrutura do órgão e checagem sem IA', 
     assert.equal(p.do_orgao, false);
     assert.match(p.estrutura, /plano de trabalho/);
     assert.match(M.sistemaMinuta('acervo', '', p.estrutura), /Estrutura da peça[^\n]*plano de trabalho[^\n]*Comece pela palavra "MINUTA"/);
-    assert.match(M.sistemaMinuta('acervo', ''), /EMENTA; I\. RELATÓRIO/, 'sem estrutura, a de sempre');
+    assert.match(M.sistemaMinuta('acervo', ''), /Estrutura da peça: Sem cabeçalho, ementa/, 'sem estrutura, a do método do parecerista');
     const o = G.pecaEmUso(G.configMotor({ pecas: { processes: { estrutura: 'I. FATOS; II. DIREITO.', checagem: [{ tipo: 'deve_ter', texto: 'opina-se', motivo: 'fecho do órgão' }] } } }), 'processes');
     assert.equal(o.do_orgao, true);
     assert.equal(o.estrutura, 'I. FATOS; II. DIREITO.');
@@ -74,7 +74,7 @@ test('peça do módulo: skill padrão, estrutura do órgão e checagem sem IA', 
     const ruim = CH.checar('Como modelo de linguagem, não posso opinar. Lei 8.666/93.', [{ nome: o.nome, checagem: o.checagem }]);
     assert.equal(ruim.falhas.length, 4, 'sem MINUTA, sem conclusão, sem o fecho do órgão e com fala do modelo');
     assert.equal(ruim.avisos.length, 1, 'norma revogada');
-    assert.match(G.SKILLS_APOIO.expedientes.estrutura, /Sem ementa/);
+    assert.match(G.SKILLS_APOIO.expedientes.estrutura, /Sem destinatário, referência, número, ementa nem fecho/);
 });
 
 test('reordenador: lê a ordem, ignora lixo e nunca some com candidata por omissão', () => {
