@@ -140,6 +140,7 @@ preguicoso(() => require('./laboratorio/apoioMotor'), ['laboratorioFilaApoio']);
 preguicoso(() => require('./laboratorio/assistente'), ['laboratorioConversa', 'laboratorioFilaAvaliacao']);
 preguicoso(() => require('./laboratorio/automacoes'), ['laboratorioAutomacoes']);
 preguicoso(() => require('./laboratorio/conectorPC'), ['laboratorioPC']);
+preguicoso(() => require('./organizations/computadores'), ['orgComputadores']);
 preguicoso(() => require('./laboratorio/governanca'), ['laboratorioRelatorioMensal']);
 preguicoso(() => require('./laboratorio/qualidade'), ['laboratorioQualidadeNoturna']);
 preguicoso(() => require('./laboratorio/catalogo'), ['laboratorioCatalogoDiario']);

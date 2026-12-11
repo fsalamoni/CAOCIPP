@@ -43,7 +43,7 @@ Os passos abaixo seguem a ordem da implantação; a coluna *Aba* diz onde fica c
 | 11 | Ações do assistente (opcional) | Ações do assistente | Tudo começa desligado. Ligue só as ações que o órgão quer e diga quem pode comandá-las (pessoas ou unidades) e se podem rodar no modo automático. |
 | 12 | Memória e retenção | Memória e retenção | O que o assistente deve sempre lembrar sobre o órgão, se a memória pessoal fica ligada e por quanto tempo as conversas ficam guardadas. O item que vocês tirarem ou mudarem vai ao histórico, com a data; só os vigentes vão ao assistente. |
 | 13 | Conectores (opcional) | Conectores | Pesquisa na web, DataJud, leitura de páginas de domínios permitidos, GitHub e servidores MCP (com token ou OAuth), todos só de leitura. |
-| 14 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais; Conector de PC. Comece no modo Só propor e simule antes. |
+| 14 | Automação (opcional) | Automação | Ações automáticas por agenda, por registro novo ou por botão, sempre com uma pessoa responsável e tetos; cofre de credenciais (o Conector de PC fica em Painel Administrativo › Computadores do órgão). Comece no modo Só propor e simule antes. |
 | 15 | Agente na tela (opcional) | Agente na tela | Aparência do personagem, balão e em que páginas ele aparece. |
 | 16 | Governança (recomendado) | Governança | Política de uso que cada pessoa aceita antes da primeira pergunta (a versão sobe quando o texto muda), ficha do assistente para transparência e relatório mensal para o encarregado de dados e o RIPD, sob pedido ou todo dia 1º. A matriz de conformidade (OWASP para IA e LGPD) mostra o que já atende e o que fazer. |
 | 17 | Atribuições | Atribuições especiais | Em Painel Administrativo, Atribuições especiais, área Laboratório: Usar o assistente, Enviar ao acervo, Curar o acervo, Criar scripts e automações e Configurar o Laboratório. Sem elas, a pessoa só lista e abre os documentos que já pode ver. |
@@ -85,7 +85,7 @@ Os passos abaixo seguem a ordem da implantação; a coluna *Aba* diz onde fica c
 
 - Scripts são passos simples, sem código: abrir um endereço, extrair um trecho, montar o resultado; no PC, listar, ler, mover e renomear nas pastas autorizadas.
 - Você escreve e testa o rascunho; quem configura o Laboratório publica. Credenciais ficam no cofre e nunca vão à IA.
-- O Conector de PC só age nas pastas que a pessoa autorizou e pede aprovação no computador. Para instalar, cada pessoa usa *Meus computadores › Instalar em um computador*: no Windows, um arquivo de duplo clique; no Mac e no Linux, uma linha no Terminal. Não precisa de administrador.
+- O Conector de PC só age nas pastas que a pessoa autorizou e pede aprovação no computador. Para instalar, cada pessoa usa *Perfil › Meus computadores › Instalar em um computador*: no Windows, um arquivo de duplo clique; no Mac e no Linux, uma linha no Terminal. Não precisa de administrador.
 
 ## 6. Segurança e privacidade
 

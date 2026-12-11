@@ -814,7 +814,7 @@ export const laboratorioPastas = onCall<Dados>({ region: REGION, timeoutSeconds:
                 if (!antes || regra.ativa) await (require('./drive') as typeof import('./drive')).infoPasta(db, orgId, regra.drive_pasta_id);
             } else {
                 const disp = (await db.collection(COL_DISP).doc(regra.dispositivo_id).get()).data();
-                if (!disp || disp.organization_id !== orgId || !disp.ativo) throw new InvalidoPasta('Computador não encontrado ou revogado. Pareie-o em Laboratório › Automação › Meus computadores.');
+                if (!disp || disp.organization_id !== orgId || !disp.ativo) throw new InvalidoPasta('Computador não encontrado ou revogado. Pareie-o em Perfil › Meus computadores.');
             }
             if (!antes && (await db.collection(COL_PASTAS).where('organization_id', '==', orgId).count().get()).data().count >= LIMITES_PASTA.regras) {
                 throw new InvalidoPasta(`Até ${LIMITES_PASTA.regras} pastas por órgão.`);

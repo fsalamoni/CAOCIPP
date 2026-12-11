@@ -32,14 +32,23 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
     assert.deepEqual(chaves({ membership, organization: {}, flags: TODAS }), ['matters', 'stagetime', 'automation']);
     const tudo = { role: 'member', permissions: Object.fromEntries(ORG_PERMISSION_KEYS.map((k) => [k, true])) };
     const vistas = chaves({ membership: tudo, organization: {}, flags: TODAS });
-    for (const exclusiva of ['members', 'permissions', 'security', 'danger']) assert.ok(!vistas.includes(exclusiva), exclusiva);
+    for (const exclusiva of ['members', 'permissions', 'security', 'webhooks', 'danger']) assert.ok(!vistas.includes(exclusiva), exclusiva);
 });
 
 test('Laboratório: seção com a chave geral e configure_laboratorio; atribuições de uso não abrem o Painel', () => {
     const com = (permissions, flags = TODAS) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
-    assert.deepEqual(com({ configure_laboratorio: true }), ['laboratorio']);
+    assert.deepEqual(com({ configure_laboratorio: true }), ['laboratorio', 'computadores']);
     assert.deepEqual(com({ configure_laboratorio: true }, { ...TODAS, laboratorio: false }), []);
     assert.deepEqual(com({ laboratorio_usar: true, acervo_enviar: true, acervo_curar: true, laboratorio_scripts: true }), []);
+});
+
+test('Computadores do órgão: fora do Laboratório, com a flag do Laboratório ou a das automações do tribunal', () => {
+    const com = (permissions, flags) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
+    assert.deepEqual(com({ configure_integracoes: true }, TODAS), ['computadores']);
+    // Só a Jurimetria lê o eproc: a seção aparece sem o Laboratório liberado na plataforma.
+    assert.deepEqual(com({ configure_integracoes: true }, { automacoesTribunal: true }), ['computadores']);
+    assert.deepEqual(com({ configure_integracoes: true }, { webhooks: true }), []);
+    assert.deepEqual(com({ configure_laboratorio: true }, { automacoesTribunal: true }), ['computadores']);
 });
 
 test('estrutura e equipes: abre com manage_structure ou com configure_secretaria', () => {
@@ -53,7 +62,7 @@ test('estrutura e equipes: abre com manage_structure ou com configure_secretaria
 test('flag global desligada esconde a seção; módulo desligado só marca moduleOff', () => {
     const criador = { role: 'creator' };
     const semFlags = chaves({ membership: criador, organization: {}, flags: {} });
-    for (const k of ['modules', 'jurimetria', 'panorama', 'stagetime', 'automation', 'security']) assert.ok(!semFlags.includes(k), k);
+    for (const k of ['modules', 'jurimetria', 'panorama', 'stagetime', 'automation', 'security', 'computadores', 'webhooks']) assert.ok(!semFlags.includes(k), k);
     assert.ok(chaves({ membership: criador, organization: {}, flags: { reports: true } }).includes('automation'));
 
     const org = { moduleConfig: { processes: { enabled: true }, expedientes: { enabled: false } } };

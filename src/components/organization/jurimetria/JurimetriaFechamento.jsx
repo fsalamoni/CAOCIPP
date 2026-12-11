@@ -256,6 +256,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     const cfg = settings?.fechamento;
     const ativo = flagOn && cfg?.ativo;
     const orgId = organization?.id;
+    const linkMeusComputadores = `/Profile?orgao=${encodeURIComponent(orgId || '')}#meus-computadores`;
     const modosPermitidos = useMemo(() => [
         ...(cfg?.modos?.pc ? [['pc', 'Conector de PC']] : []),
         ...(cfg?.modos?.extensao ? [['extensao', 'Extensão do navegador']] : []),
@@ -524,12 +525,12 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                 {conectorAntigo && (
                     <p className="text-xs text-amber-700 dark:text-amber-300">
                         O conector de “{escolhido.nome}” é a versão {escolhido.versao || 'antiga'}; a leitura do eproc precisa da {CONECTOR_MINIMO} ou mais nova.
-                        Rode o instalador de novo nesse computador (Laboratório › Automação › Meus computadores).
+                        Rode o instalador de novo nesse computador (<a className="font-medium underline" href={linkMeusComputadores}>Perfil › Meus computadores</a>).
                     </p>
                 )}
                 {semComputador && (
                     <p className="text-xs text-amber-700 dark:text-amber-300">
-                        Você não tem computador pareado. Pareie em Laboratório › Automação › Meus computadores.
+                        Você não tem computador pareado. <a className="font-medium underline" href={linkMeusComputadores}>Parear em Perfil › Meus computadores</a>; volte aqui depois.
                     </p>
                 )}
 

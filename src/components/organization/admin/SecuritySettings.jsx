@@ -225,7 +225,7 @@ function DataRetentionSection({ organization }) {
     );
 }
 
-function WebhooksSection({ organization }) {
+export function WebhooksSection({ organization }) {
     const [config, setConfig] = useState(organization.webhookConfig || { enabled: false, url: '', events: ['urgent_created', 'archived'] });
     // Mesma razão da correção equivalente em DataRetentionSection: sem isto,
     // trocar de órgão podia salvar o webhook de um órgão em outro.
@@ -317,15 +317,14 @@ function WebhooksSection({ organization }) {
 }
 
 // Painel administrativo (só Criador): log de acesso/auditoria, retenção e
-// anonimização, e webhooks de integração externa. Cada seção só aparece se a
+// anonimização (webhooks: seção própria em Computadores e integrações). Cada seção só aparece se a
 // respectiva flag de plataforma estiver ligada. A autenticação em duas etapas
 // é uma preferência PESSOAL (não do órgão) — configurada em Meu Perfil.
 export default function SecuritySettings({ organization }) {
     const isAccessAuditLogOn = useFlag(FEATURE_FLAGS.ACCESS_AUDIT_LOG.key);
     const isRetentionOn = useFlag(FEATURE_FLAGS.DATA_RETENTION_POLICY.key);
-    const isWebhooksOn = useFlag(FEATURE_FLAGS.OUTBOUND_WEBHOOKS.key);
 
-    if (!isAccessAuditLogOn && !isRetentionOn && !isWebhooksOn) {
+    if (!isAccessAuditLogOn && !isRetentionOn) {
         return (
             <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
                 Nenhuma funcionalidade de segurança adicional está habilitada na plataforma no momento.
@@ -337,7 +336,6 @@ export default function SecuritySettings({ organization }) {
         <div className="space-y-6">
             {isAccessAuditLogOn && <AccessAuditLogSection organization={organization} />}
             {isRetentionOn && <DataRetentionSection organization={organization} />}
-            {isWebhooksOn && <WebhooksSection organization={organization} />}
         </div>
     );
 }

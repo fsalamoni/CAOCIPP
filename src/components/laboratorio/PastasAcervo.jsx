@@ -276,10 +276,10 @@ export function ConfigPastas({ organization }) {
                 <Button id="pasta-nova" disabled={!dispositivos.length && !driveConectado} onClick={() => setEditando({})}><Plus className="w-4 h-4 mr-2" aria-hidden />Nova pasta</Button>
             </div>
             <ConexaoDrive organization={organization} drive={drive} recarregar={() => q.refetch()} />
-            {!pcLigado && !!dispositivos.length && <Alert><AlertDescription>O Conector de PC está desligado no órgão. Ligue em Painel Administrativo › Laboratório › Automação para os computadores lerem as pastas da rede.</AlertDescription></Alert>}
+            {!pcLigado && !!dispositivos.length && <Alert><AlertDescription>O Conector de PC está desligado no órgão. Ligue em Painel Administrativo › Computadores do órgão para os computadores lerem as pastas da rede.</AlertDescription></Alert>}
             {!dispositivos.length && (
                 <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">
-                    Para pastas da rede: nenhum computador pareado no órgão. Na máquina que tem acesso à pasta, abra Laboratório › Automação › Meus computadores e instale o Conector de PC.
+                    Para pastas da rede: nenhum computador pareado no órgão. Na máquina que tem acesso à pasta, abra Perfil › Meus computadores e instale o Conector de PC.
                 </p>
             )}
             {(!!dispositivos.length || driveConectado) && !pastas.length && <p className="rounded-md border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-600 dark:text-slate-300">Nenhuma pasta. O acervo tem só o que for enviado e as fontes internas.</p>}
