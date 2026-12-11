@@ -26,6 +26,7 @@ import {
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import JurimetriaFechamentoConfig from './JurimetriaFechamentoConfig';
+import JurimetriaFechamentoIA from './JurimetriaFechamentoIA';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { updateOrganization } from '@/services/functionsService';
@@ -337,6 +338,8 @@ export default function JurimetriaConfiguration({ organization }) {
 
     const [draft, setDraft] = useState(remote);
     const automacoesOn = useFlag(FEATURE_FLAGS.AUTOMACOES_TRIBUNAL.key);
+    // ?aba=fechamento abre direto o fechamento do mês (link antigo do Laboratório › Automações do tribunal).
+    const [abaInicial] = useState(() => (new URLSearchParams(window.location.search).get('aba') === 'fechamento' ? 'fechamento' : 'pontuacao'));
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);
 
@@ -598,7 +601,7 @@ export default function JurimetriaConfiguration({ organization }) {
                 </Alert>
             )}
 
-            <Tabs defaultValue="pontuacao" className="space-y-4">
+            <Tabs defaultValue={automacoesOn ? abaInicial : 'pontuacao'} className="space-y-4">
                 <TabsList className="flex-wrap h-auto">
                     <TabsTrigger value="pontuacao" className="gap-2">
                         <Percent className="w-4 h-4" />
@@ -1323,6 +1326,7 @@ export default function JurimetriaConfiguration({ organization }) {
                             realizacoes={realizacoesDoOrgao(draft).filter((o) => o.ativa)}
                             onChange={(fechamento) => set({ fechamento })}
                         />
+                        <JurimetriaFechamentoIA organization={organization} />
                     </TabsContent>
                 )}
             </Tabs>

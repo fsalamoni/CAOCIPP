@@ -8,7 +8,7 @@ const ANTIGAS = ['modulo', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistent
 
 test('IA saiu para o Painel; as outras abas de antes continuam, em um só grupo', () => {
     assert.deepEqual(ABAS_IA.map(([v]) => v), ['provedores', 'modelos', 'orcamento', 'uso']);
-    assert.ok(ABAS_IA.every(([v]) => ehAbaIA(v) && !grupoDaAba(gruposDoOrgao({ apoio: true, tribunal: true }), v)));
+    assert.ok(ABAS_IA.every(([v]) => ehAbaIA(v) && !grupoDaAba(gruposDoOrgao({ apoio: true }), v)));
     assert.equal(ehAbaIA('acervo'), false);
     const ids = ABAS_CONFIG.map(([v]) => v);
     assert.deepEqual([...ids].sort(), [...ANTIGAS].sort());
@@ -55,12 +55,9 @@ test('passos da implantação e próximo passo', () => {
     assert.equal(proximoPasso({ ...estado, ia: { ...ia, orcamento: false } }).aba, 'orcamento');
 });
 
-test('Automações do tribunal: grupo só com a flag, depois dos outros, pede o módulo', () => {
+test('Automações do tribunal saíram do Laboratório (Painel › Jurimetria › Fechamento do mês)', () => {
     assert.equal(grupoDaAba(gruposDoOrgao(), 'tribunal_jurimetria'), null);
     assert.equal(abaValida(gruposDoOrgao(), 'tribunal_jurimetria'), 'modulo');
-    const g = gruposDoOrgao({ tribunal: true });
-    assert.equal(g.at(-1).id, 'tribunal');
-    assert.equal(abaValida(g, 'tribunal_jurimetria'), 'tribunal_jurimetria');
-    assert.equal(requisitoDaAba(g, 'tribunal_jurimetria'), 'modulo');
+    assert.ok(!gruposDoOrgao({ apoio: true }).some((g) => g.id === 'tribunal'));
     assert.ok(!ABAS_CONFIG.some(([a]) => a === 'tribunal_jurimetria'));
 });

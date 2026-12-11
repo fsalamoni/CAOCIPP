@@ -46,6 +46,8 @@ await db.doc(`platformAdmins/${user.uid}`).set({ active: true });
 await pessoa('le@teste.dev', 'Só Lê', { role: 'member', permissions: {} });
 await pessoa('usa@teste.dev', 'Usa o Assistente', { role: 'member', permissions: { laboratorio_usar: true, acervo_enviar: true } });
 await pessoa('cura@teste.dev', 'Cura o Acervo', { role: 'member', permissions: { acervo_curar: true, laboratorio_scripts: true } });
+// Configura só a IA do órgão (Painel › Inteligência artificial), sem "Configurar o Laboratório".
+await pessoa('confia@teste.dev', 'Configura a IA', { role: 'member', permissions: { configure_ia: true } });
 await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
 await cfg('ligar', { aceite_versao: 1 });
 await cfg('submodulos', { submodulos: { acervo: true, assistente: true, agente_tela: true } });
@@ -81,9 +83,13 @@ const TELAS = {
             'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
             .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),
         ['config-guia', '/Organization?id=org1&tab=admin&secao=laboratorio', { botao: 'Guia do Laboratório' }],
+        // Configurações que saíram do Laboratório (docs/COMPUTADORES.md, docs/IA_DO_ORGAO.md).
+        ['painel-computadores', '/Organization?id=org1&tab=admin&secao=computadores', null],
+        ['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null],
         ['plataforma', '/Admin?secao=laboratorio', null],
     ],
-    usa: [['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
+    confia: ['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
+    usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     cura: [['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     le: [['lab', '/Organization?id=org1&tab=laboratorio', null], ['guia', '/Organization?id=org1&tab=laboratorio', { botao: 'Guia do Laboratório' }]],
 };
@@ -127,6 +133,8 @@ try {
                     await tab.click();
                 }
                 await page.waitForTimeout(1800);
+                // Só "Configurar a inteligência artificial": vê a seção inteira, sem precisar do Laboratório.
+                if (conta === 'confia') await page.getByRole('tab', { name: 'Provedores e chaves', exact: true }).waitFor({ timeout: 20_000 });
                 const achado = await page.evaluate(() => {
                     const largura = document.documentElement.scrollWidth - window.innerWidth;
                     const semNome = [...document.querySelectorAll('button, [role="button"], a[href]')]

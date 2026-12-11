@@ -2948,6 +2948,10 @@ Testes: `e2e-laboratorio-pastas.mjs` (motivo do vazio, maiúsculas, subpasta err
 
 ### 6.83 Automações do tribunal: IA de apoio às leituras do eproc
 
+> Desde 11/12/2026 essa configuração saiu do Laboratório: fica em Painel Administrativo › Jurimetria › Fechamento do mês
+> (`JurimetriaFechamentoIA.jsx`) e o grupo `GRUPO_TRIBUNAL` deixou de existir; ver `docs/AUTOMACOES_TRIBUNAL.md`. O texto
+> abaixo é o registro de como foi feito.
+
 Grupo novo na configuração, **Automações do tribunal** (`GRUPO_TRIBUNAL` em `src/lib/labConfigGrupos.js`), que só
 entra quando a flag da plataforma `automacoes_tribunal_enabled` está ligada (`laboratorioConfig/estado` devolve
 `tribunal`). Pede o módulo ligado e a atribuição "Configurar o Laboratório". Cada automação ganha uma aba; a primeira é

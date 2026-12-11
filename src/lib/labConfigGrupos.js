@@ -24,23 +24,10 @@ export const ehAbaIA = (aba) => ABAS_IA.some(([v]) => v === aba);
 /** Todas as abas, na ordem dos grupos. */
 export const ABAS_CONFIG = GRUPOS_CONFIG.flatMap((g) => g.abas);
 
-/**
- * Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio às leituras do eproc, um módulo por aba
- * (hoje, Jurimetria: fim do mês). Só aparece com a flag da plataforma `automacoes_tribunal_enabled`.
- */
-export const GRUPO_TRIBUNAL = {
-    id: 'tribunal', titulo: 'Automações do tribunal', parte: 'modulo',
-    resumo: 'IA de apoio às leituras feitas no eproc pelo computador de cada pessoa: modelos e campos, por módulo.',
-    abas: [['tribunal_jurimetria', 'Jurimetria: fim do mês']],
-};
-
 /** Grupos do órgão: a Análise preliminar (função reservada) entra em Qualidade e governança só onde foi concedida. */
-export const gruposDoOrgao = ({ apoio = false, tribunal = false } = {}) => [
-    ...(apoio
-        ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
-        : GRUPOS_CONFIG),
-    ...(tribunal ? [GRUPO_TRIBUNAL] : []),
-];
+export const gruposDoOrgao = ({ apoio = false } = {}) => (apoio
+    ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
+    : GRUPOS_CONFIG);
 
 export const grupoDaAba = (grupos, aba) => grupos.find((g) => g.abas.some(([v]) => v === aba)) || null;
 

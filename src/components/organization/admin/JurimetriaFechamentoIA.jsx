@@ -9,8 +9,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConfig } from '@/services/laboratorioService';
 import { TAREFAS } from '@/lib/labModelos';
-import { BarraSalvar } from './comum';
-import { SeletorModelo, TipoIndicado } from './EscolhaModelo';
+import { BarraSalvar } from '@/components/laboratorio/comum';
+import { SeletorModelo, TipoIndicado } from '@/components/laboratorio/EscolhaModelo';
 
 /** Campos da leitura do fim do mês em que a IA pode sugerir (mesma ordem da tela da Jurimetria). */
 const CAMPOS_IA = [
@@ -25,11 +25,12 @@ const chave = (e) => (e ? `${e.provedor}::${e.modelo}` : '');
 const escolha = (s) => (s ? { provedor: s.split('::')[0], modelo: s.split('::').slice(1).join('::') } : null);
 
 /**
- * Automações do tribunal › Jurimetria: fim do mês (docs/AUTOMACOES_TRIBUNAL.md). A IA só sugere valor para campo
+ * Painel Administrativo › Jurimetria › Fechamento do mês › Sugestão por IA (docs/AUTOMACOES_TRIBUNAL.md).
+ * Salva à parte da configuração da Jurimetria (labConfig/{org}.tribunal_ia, function laboratorioConfig). A IA só sugere valor para campo
  * que a leitura deixou "a conferir", a partir dos trechos já lidos, pseudonimizados e como dado sensível.
  * A sugestão aparece ao lado do campo; quem confere decide se usa.
  */
-export function ConfigTribunal({ organization }) {
+export default function JurimetriaFechamentoIA({ organization }) {
     const qc = useQueryClient();
     const chaveQ = ['lab-tribunal-ia', organization.id];
     const q = useQuery({ queryKey: chaveQ, queryFn: () => labConfig(organization.id, 'tribunal_ia'), retry: false });
@@ -50,24 +51,24 @@ export function ConfigTribunal({ organization }) {
             });
             setForm(null);
             await qc.invalidateQueries({ queryKey: chaveQ });
-            toast.success('IA do fim do mês salva.');
+            toast.success('Sugestão por IA salva.');
         } catch (e) { toast.error(e?.message || 'Não foi possível salvar'); } finally { setSalvando(false); }
     };
     const marcar = (c, x) => set('campos', x ? CAMPOS_IA.map(([k]) => k).filter((k) => k === c || v.campos.includes(k)) : v.campos.filter((k) => k !== c));
     return (
-        <div className="max-w-4xl space-y-4">
+        <div className="space-y-4">
             <Alert>
                 <AlertDescription className="text-sm">
-                    A leitura do fim do mês (Jurimetria › Importar) é feita no computador de quem a inicia, pelo Conector de PC ou pela
+                    A leitura do fim do mês é feita no computador de quem a inicia, pelo Conector de PC ou pela
                     extensão do navegador, sem IA. Aqui você escolhe se a IA pode <strong>sugerir</strong> um valor para os campos que a
                     leitura deixou “a conferir”. Ela recebe só os trechos curtos já lidos, com os nomes trocados por marcas, e como dado
                     sensível (só provedores com residência permitida). A sugestão nunca entra sozinha: quem confere vê o motivo e decide se
-                    usa. O custo sai do orçamento do órgão, em nome de quem pediu.
+                    usa. O custo sai do orçamento do órgão, em nome de quem pediu. Esta parte tem o próprio botão Salvar.
                 </AlertDescription>
             </Alert>
             {!modelos.length && <Alert><AlertDescription>Nenhum modelo de texto no catálogo do órgão. Configure em Painel Administrativo › Inteligência artificial (Provedores e chaves e Modelos).</AlertDescription></Alert>}
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-                <h4 className="font-semibold text-slate-900 dark:text-white">Jurimetria: fim do mês</h4>
+                <h4 className="font-semibold text-slate-900 dark:text-white">Sugestão por IA</h4>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">
                     <Switch checked={!!v.ativo} onCheckedChange={(x) => set('ativo', x)} aria-label="Sugestão por IA no fim do mês" disabled={!modelos.length} />
                     <span>Sugestão por IA nos campos “a conferir”<span className="block text-xs text-slate-500 dark:text-slate-400">Desligada, a conferência segue só com o que a leitura achou. Pede ao menos um modelo.</span></span>

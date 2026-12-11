@@ -5,7 +5,7 @@ import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import {
-    FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio,
+    FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio, PERMISSOES_IA,
 } from '../shared/laboratorio';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
 import { lerConfig, modelosDoOrgao } from './motor';
@@ -86,8 +86,6 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
             agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
             nome_assistente: configAssistente(labDoc.data()?.assistente).identidade.nome,
-            // Automações do tribunal: o grupo da configuração só aparece com a flag da plataforma.
-            tribunal: flagsSnap.data()?.flags?.[FLAG_AUTOMACOES_TRIBUNAL] === true,
             // Função reservada (docs/ANALISE_PRELIMINAR.md): o bloco só existe no órgão a que o super-admin concedeu.
             ...(apoioConcedido(platSnap.data()?.reservadas, orgId) ? { apoio: { modulos: configApoio(labDoc.data()?.apoio).modulos } } : {}),
             termo: { versao: TERMO_VERSAO, texto: TERMO_TEXTO },
@@ -99,7 +97,12 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         };
     }
 
-    if (!podeConfigurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o módulo.');
+    // Sugestão por IA do fechamento do mês (Painel › Jurimetria › Fechamento do mês): quem configura a Jurimetria ou a IA.
+    const tribunal = p.action === 'tribunal_ia' || p.action === 'tribunal_ia_salvar';
+    if (tribunal && !(['configure_jurimetria', ...PERMISSOES_IA] as const).some((x) => hasOrgPermission(vinculo, x))) {
+        throw new HttpsError('permission-denied', 'Só quem configura a Jurimetria ou a inteligência artificial altera a sugestão por IA do fechamento.');
+    }
+    if (!podeConfigurar && !tribunal) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o módulo.');
     const nome = String(vinculo?.user_name || request.auth.token.name || 'Usuário');
     const ref = db.collection('organizations').doc(orgId);
     const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
@@ -175,7 +178,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
     }
 
     // Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio, só com a flag da plataforma.
-    if (p.action === 'tribunal_ia' || p.action === 'tribunal_ia_salvar') {
+    if (tribunal) {
         if (flagsSnap.data()?.flags?.[FLAG_AUTOMACOES_TRIBUNAL] !== true) {
             throw new HttpsError('failed-precondition', 'As automações do tribunal estão desligadas na plataforma.');
         }
@@ -190,7 +193,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         const cfg = configTribunalIA(p.tribunal_ia);
         for (const e of cfg.jurimetria_fechamento.modelos) {
             if (!modelos.some((m) => m.provedor === e.provedor && m.id === e.modelo)) {
-                throw new HttpsError('invalid-argument', 'Escolha modelos do catálogo do órgão (IA e custos › Modelos).');
+                throw new HttpsError('invalid-argument', 'Escolha modelos do catálogo do órgão (Painel Administrativo › Inteligência artificial › Modelos).');
             }
         }
         if ((p.tribunal_ia as any)?.jurimetria_fechamento?.ativo === true && !cfg.jurimetria_fechamento.ativo) {

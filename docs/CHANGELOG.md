@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Sugestão por IA do fechamento do mês na Jurimetria
+- A configuração da sugestão por IA do fechamento do mês saiu do Laboratório (grupo Automações do tribunal, removido) para Painel Administrativo › Jurimetria › Fechamento do mês, bloco Sugestão por IA, com o próprio botão Salvar. Link antigo é redirecionado.
+- Quem configura a Jurimetria (`configure_jurimetria`) ou a IA (`configure_ia`, `configure_laboratorio`) pode alterar; não exige o Laboratório ligado.
+- Docs: AUTOMACOES_TRIBUNAL.md, LABORATORIO.md (6.83). Teste: seção 6 de `scripts/e2e-fechamento-juris-tela.mjs`.
+
 ### 11/12/2026 — Seção "Inteligência artificial" no Painel Administrativo
 - Nova seção do Painel: liga e desliga a IA do órgão (com o termo) e reúne Provedores e chaves, Modelos, Orçamento e Uso, que saíram da configuração do Laboratório (agora em 5 grupos, com um cartão que leva para lá; links antigos são redirecionados).
 - `laboratorioIA` passa a aceitar a atribuição `configure_ia`. Textos do assistente, das automações do tribunal e da Ajuda apontam para a nova seção.
