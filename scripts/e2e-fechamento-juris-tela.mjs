@@ -198,6 +198,7 @@ try {
         await page.getByRole('combobox', { name: 'Ler pelo' }).click();
         await page.getByRole('option', { name: 'Extensão do navegador' }).click();
         await page.getByText('encontrada neste navegador (versão 1.0.0)').waitFor();
+        assert.equal(await page.getByRole('link', { name: 'Baixar a versão atual (.zip)' }).getAttribute('href'), '/laboratorio/sigo-eproc-extensao.zip');
         await shot(page, 'fechamento-extensao-antes');
         await page.getByRole('button', { name: 'Iniciar leitura' }).click();
         await page.waitForFunction(() => (window.__pedidosExtensao || []).includes('ler'), null, { timeout: 30000 });

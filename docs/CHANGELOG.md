@@ -5,6 +5,9 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Link da extensão no cartão "Fim do mês"
+- No modo extensão, o cartão "Fim do mês" da Jurimetria tem o link "Baixar a extensão (.zip)" (ou "Baixar a versão atual", quando a extensão já respondeu), além do botão em Painel Administrativo › Computadores do órgão. Docs: AUTOMACOES_TRIBUNAL.md.
+
 ### 11/12/2026 — IA do órgão separada do Laboratório (servidor)
 - A IA do órgão virou um serviço comum: `organizations.ia.ativo` liga ou desliga a IA para todos os módulos, e sem ele vale o Laboratório, como antes. Function nova `orgIA` (estado, ligar com o aceite do termo, desligar) e atribuição nova `configure_ia` ("Configurar a inteligência artificial"; `configure_laboratorio` também liga).
 - Chamadas a provedor e a configuração de provedores, chaves, modelos e orçamento passam a exigir a IA ligada, não o Laboratório; a sugestão por IA do fechamento do mês funciona com o Laboratório desligado. Ligar o Laboratório com a IA desligada de propósito é recusado. A tela vem na etapa 4.
