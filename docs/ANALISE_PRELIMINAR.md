@@ -30,7 +30,7 @@ Este documento descreve **o que existe hoje**.
 ```
 Super-admin (Administração da plataforma › Laboratório › Funções reservadas)
  └─ Análise preliminar do assistente: Conceder / Revogar por órgão, com motivo opcional
-      Admin do órgão com "Configurar o Laboratório" (Painel Administrativo › Laboratório › Análise preliminar)
+      Admin do órgão com "Configurar o Laboratório" (Painel Administrativo › Qualidade e governança › Análise preliminar)
        └─ liga nas Consultas, nos Expedientes e nas Parcerias e configura (seções 3 e 10)
 ```
 
@@ -58,7 +58,7 @@ mesmo carregada à parte. Não consegue usar nada: toda ação passa pelo servid
 
 ## 3. Configuração do órgão
 
-Painel Administrativo › Laboratório › *Análise preliminar* (`labConfig/{org}.apoio`, regras em
+Painel Administrativo › Qualidade e governança › *Análise preliminar* (`labConfig/{org}.apoio`, regras em
 `functions-v2/src/shared/labApoio.ts`; auditado `ANALISE_PRELIMINAR_CONFIG`). Começa tudo desligado.
 
 | Campo | O que é | Padrão |

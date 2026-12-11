@@ -15,7 +15,7 @@ export interface Taxonomia { tipos: string[]; areas: string[]; assuntos: string[
 export const CAMPOS_TAXONOMIA = ['tipos', 'areas', 'assuntos', 'naturezas'] as const;
 export const CAMPO_CLASSIFICACAO: Record<typeof CAMPOS_TAXONOMIA[number], 'tipo' | 'area' | 'assunto' | 'natureza'> = { tipos: 'tipo', areas: 'area', assuntos: 'assunto', naturezas: 'natureza' };
 
-/** Padrão ajustado ao Ministério Público; o órgão edita em Painel Administrativo › Laboratório › IA do acervo. */
+/** Padrão ajustado ao Ministério Público; o órgão edita em Painel Administrativo › Acervo › IA do acervo. */
 export const TAXONOMIA_PADRAO: Taxonomia = {
     tipos: [
         'Parecer', 'Despacho', 'Decisão', 'Sentença', 'Acórdão', 'Petição inicial', 'Manifestação', 'Recomendação', 'Ofício',

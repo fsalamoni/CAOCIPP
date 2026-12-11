@@ -6,7 +6,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { comRegistro } from '../shared/rotinas';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao } from '../shared/laboratorio';
 import * as A from '../shared/labAssistente';
@@ -92,7 +92,7 @@ const pessoaDe = (uid: string, vinculo: Record<string, any>, nome: string): Pess
     uid, nome,
     curador: hasOrgPermission(vinculo as any, 'acervo_curar'),
     enviar: hasOrgPermission(vinculo as any, 'acervo_enviar'),
-    configurar: hasOrgPermission(vinculo as any, 'configure_laboratorio'),
+    configurar: hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE),
 });
 
 export async function lerConfigAssistente(db: Db, orgId: string): Promise<A.ConfigAssistente> {
@@ -227,7 +227,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
             return await fechar('concluido', { resposta: A.respostaForaEscopo(cfg), fontes: [], fora_escopo: termoFora });
         }
         if (!A.pronto(cfg)) {
-            const m = 'O assistente ainda não foi configurado: falta escolher os modelos do orquestrador e do redator (Painel Administrativo › Laboratório › Assistente).';
+            const m = 'O assistente ainda não foi configurado: falta escolher os modelos do orquestrador e do redator (Painel Administrativo › Assistente).';
             await ev('erro', m);
             return await fechar('erro', { erro: m });
         }
@@ -1138,7 +1138,7 @@ export async function retomarAvaliacoes(db: Db, ate: number): Promise<number> {
         const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
         const nome = String(vinculo?.user_name || 'Usuário');
         const ctx = { db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c: string, t: string, a: number) => executarTurno(db, c, t, a), nomesDocs: async () => ({}) };
-        const semAcesso = !vinculo || vinculoBloqueado(vinculo) || !hasOrgPermission(vinculo as any, 'configure_laboratorio') ? 'quem iniciou não configura mais o Laboratório deste órgão' : (await bloqueioDoOrgao(db, orgId)).motivo;
+        const semAcesso = !vinculo || vinculoBloqueado(vinculo) || !hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE) ? 'quem iniciou não configura mais o Laboratório deste órgão' : (await bloqueioDoOrgao(db, orgId)).motivo;
         try {
             if (semAcesso) {
                 await acoesAvaliacao(ctx, { action: otim ? 'aval_otimizar_parar' : 'aval_parar', rodada: s.id });
@@ -1184,7 +1184,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
     const { motivo, org } = await bloqueioDoOrgao(db, orgId);
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
-    const configurar = hasOrgPermission(vinculo as any, 'configure_laboratorio');
+    const configurar = hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE);
     const usar = hasOrgPermission(vinculo as any, 'laboratorio_usar');
     const convs = db.collection(COL_CONVERSAS);
 
@@ -1232,7 +1232,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         // ---- Etapa 9: agentes, skills, pipelines, perfis, biblioteca e pacote (quem configura).
         // ---- Etapa 11: ações do assistente e quem pode comandá-las (D5; quem configura).
         if (p.action === 'acoes_obter' || p.action === 'acoes_salvar') {
-            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura as ações do assistente.');
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura as ações do assistente.');
             if (p.action === 'acoes_salvar') {
                 const itens = L.configAcoesLimpa(p.itens);
                 await db.collection('labConfig').doc(orgId).set({ acoes: { itens, por: uid, em: FieldValue.serverTimestamp() } }, { merge: true });
@@ -1270,7 +1270,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         };
         // ---- A8: conjunto de avaliação, A/B e otimização reflexiva (quem configura).
         if (ACOES_AVALIACAO.includes(p.action)) {
-            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" avalia o assistente.');
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" avalia o assistente.');
             return await acoesAvaliacao({ db, orgId, uid, nome, lerConfig: () => lerConfigAssistente(db, orgId), executarTurno: (c, t, ate) => executarTurno(db, c, t, ate), nomesDocs }, p);
         }
         // ---- B2: qualidade contínua (quem configura).
@@ -1285,7 +1285,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             const lerBiblioteca = async () => BS.bibliotecaCompleta(P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca));
-            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura agentes, skills e pipelines.');
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura agentes, skills e pipelines.');
             const labRef = db.collection('labConfig').doc(orgId);
             const catalogo = async () => new Set((await modelosDoOrgao(db, orgId)).map((m) => `${m.provedor}::${m.id}`));
             const gravar = async (novo: P.Perso, acao: string, detalhes: Record<string, unknown>) => {
@@ -1392,12 +1392,12 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
 
         // ---- Etapa 13: conectores (quem configura).
         if (['conectores_obter', 'conectores_salvar', 'conector_chave', 'conector_testar', 'mcp_ferramentas'].includes(p.action)) {
-            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura os conectores.');
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura os conectores.');
             return await acoesConectores({ db, orgId, uid, nome }, p);
         }
 
         if (p.action === 'config_salvar') {
-            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura o assistente.');
+            if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura o assistente.');
             const cfg = A.configAssistenteLimpa(p.config);
             const existe = new Set((await modelosDoOrgao(db, orgId)).map((m) => `${m.provedor}::${m.id}`));
             for (const papel of A.PAPEIS) {

@@ -78,7 +78,7 @@ await como('le@teste.dev');
 let e = await cv('estado');
 assert.deepEqual([e.disponivel, e.pode.usar, e.pode.configurar, e.config], [true, false, false, undefined]);
 await recusa(cv('enviar', { pergunta: 'oi' }), /Usar o assistente/);
-await recusa(cv('config_salvar', { config: { identidade: { nome: 'X' } } }), /Configurar o Laboratório/);
+await recusa(cv('config_salvar', { config: { identidade: { nome: 'X' } } }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 
 // 2) "Quem é você" responde pela identidade, sem IA; sem modelos, o resto dá erro claro.
@@ -358,7 +358,7 @@ await cv('config_salvar', { config: {
 // 9c) A8: conjunto de avaliação — casos, rodada (cada caso num turno oculto, apagado no fim), juiz, recall,
 // otimização reflexiva (só propõe), comparação A/B e aplicar (auditado). Só quem configura.
 await como('usa@teste.dev');
-await recusa(cv('aval_obter'), /Configurar o Laboratório/);
+await recusa(cv('aval_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 await recusa(cv('aval_iniciar'), /ao menos um caso/);
 await recusa(cv('aval_casos_salvar', { casos: [{ pergunta: 'x' }] }), /gabarito/);
@@ -527,7 +527,7 @@ try {
     await page.keyboard.press('Escape');
 
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
-    await page.getByRole('tab', { name: 'Assistente', exact: true }).click();
+    await page.getByRole('tab', { name: 'Respostas e modelos', exact: true, selected: true }).waitFor();
     await page.locator('#asst-nome').waitFor();
     assert.equal(await page.locator('#asst-nome').inputValue(), 'Lia');
     assert.equal(await page.locator('#asst-orquestrador-1').getAttribute('data-valor'), 'openai::gpt-4o-mini');

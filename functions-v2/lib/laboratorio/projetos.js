@@ -48,7 +48,7 @@ async function sugerirMemoria(db, orgId, uid, conversa, novas) {
 async function lembrar(db, orgId, uid, texto) {
     const mem = await lerMemoria(db, orgId, uid);
     if (!mem.pessoal_ligada)
-        return 'A memória pessoal está desligada neste órgão: não guardei nada. Quem configura o Laboratório pode ligá-la em Painel Administrativo › Laboratório › Memória.';
+        return 'A memória pessoal está desligada neste órgão: não guardei nada. Quem configura o Laboratório pode ligá-la em Painel Administrativo › Assistente › Memória e retenção.';
     if (mem.pessoal.some((x) => x.texto.toLowerCase() === texto.toLowerCase()))
         return `Isso já está na sua memória: "${texto}"`;
     if (mem.pessoal.length >= PJ.LIMITES.memoria)
@@ -253,7 +253,7 @@ async function acoesProjetos(c, p) {
         case 'memoria_orgao_obter':
         case 'memoria_orgao_salvar': {
             if (!c.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" edita a memória do órgão.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" edita a memória do órgão.');
             const ref = db.collection('labConfig').doc(orgId);
             const atual = PJ.configMemoria((_b = (await ref.get()).data()) === null || _b === void 0 ? void 0 : _b.memoria);
             if (p.action === 'memoria_orgao_obter')

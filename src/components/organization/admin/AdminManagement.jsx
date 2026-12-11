@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, LayoutDashboard, Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,7 @@ import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { ORG_PERMISSIONS, ORG_PERMISSION_KEYS } from '@/constants/orgPermissions';
 import { ADMIN_GROUPS, resolveAdminSections, searchAdminSections } from '@/lib/adminSections';
+import { destinoConfig } from '@/lib/labConfigGrupos';
 
 import OrganizationDetails from './OrganizationDetails';
 import MemberManagement from './MemberManagement';
@@ -48,7 +49,10 @@ const SECTION_COMPONENTS = {
     panorama: PanoramaConfiguration,
     secretaria: ProcessoEletronicoAdmin,
     fluxo_recursal: ConfigFluxoRecursal,
-    laboratorio: ConfigLaboratorio,
+    assistente: (p) => <ConfigLaboratorio {...p} secao="assistente" />,
+    acervo: (p) => <ConfigLaboratorio {...p} secao="acervo" />,
+    qualidade_ia: (p) => <ConfigLaboratorio {...p} secao="qualidade_ia" />,
+    automacoes_assistente: (p) => <ConfigLaboratorio {...p} secao="automacoes_assistente" />,
     stagetime: StageTimeSettings,
     automation: AutomationSettings,
     padronizacao: BulkReplaceTool,
@@ -86,14 +90,14 @@ export default function AdminManagement({ organization, members, onReloadMembers
     const [searchParams, setSearchParams] = useSearchParams();
     const [busca, setBusca] = useState('');
 
-    const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
+    const { acervo: nomeAcervo } = useBranding().modulos.laboratorio;
     const sections = useMemo(
         () => resolveAdminSections({
             membership: isCreator ? { ...userMembership, role: 'creator' } : userMembership,
             organization,
             flags: JSON.parse(flagsKey),
-        }).map((s) => (s.key === 'laboratorio' ? { ...s, label: nomeLaboratorio } : s)),
-        [isCreator, userMembership, organization, flagsKey, nomeLaboratorio]
+        }).map((s) => (s.key === 'acervo' ? { ...s, label: nomeAcervo } : s)),
+        [isCreator, userMembership, organization, flagsKey, nomeAcervo]
     );
     const groups = useMemo(
         () => ADMIN_GROUPS
@@ -101,6 +105,18 @@ export default function AdminManagement({ organization, members, onReloadMembers
             .filter((g) => g.sections.length > 0),
         [sections]
     );
+
+    // A antiga seção Laboratório virou Assistente, Acervo, Qualidade e governança e Automações do assistente:
+    // um link antigo (&secao=laboratorio&aba=…) abre a seção nova, na mesma aba.
+    const pedidaLab = searchParams.get('secao') === 'laboratorio';
+    useEffect(() => {
+        if (!pedidaLab) return;
+        const d = destinoConfig(searchParams.get('aba'));
+        const next = new URLSearchParams(searchParams);
+        next.set('secao', d.secao);
+        if (d.aba) next.set('aba', d.aba); else next.delete('aba');
+        setSearchParams(next, { replace: true });
+    }, [pedidaLab]);
 
     if (sections.length === 0) {
         return (
@@ -132,7 +148,10 @@ export default function AdminManagement({ organization, members, onReloadMembers
         if (s.key === 'permissions') return { text: comAtribuicoes === 0 ? 'Ninguém delegado' : `${comAtribuicoes} com atribuições`, tone: comAtribuicoes === 0 ? 'muted' : undefined };
         if (s.key === 'secretaria') return { text: peLigado ? 'Ligado' : 'Desligado', tone: peLigado ? 'on' : 'muted' };
         if (s.key === 'fluxo_recursal') return peLigado && organization?.fluxoRecursal?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
-        if (s.key === 'laboratorio') return organization?.laboratorio?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
+        if (s.key === 'assistente' || s.key === 'acervo') {
+            const l = organization?.laboratorio;
+            return l?.ativo === true && l?.[s.key]?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
+        }
         if (s.key === 'estrutura') return { text: 'Vale para todo o órgão', tone: 'muted' };
         return null;
     };

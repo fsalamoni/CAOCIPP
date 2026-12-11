@@ -11,7 +11,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConversa } from '@/services/laboratorioService';
 
 /**
- * Painel Administrativo › Laboratório › Ações do assistente (etapa 11, D5).
+ * Painel Administrativo › Assistente › Ações do assistente (etapa 11, D5).
  * Por ação: ligada, se pode rodar no modo automático e quem pode comandá-la
  * (pessoas ou unidades de lotação). Tudo começa desligado e sem ninguém.
  */

@@ -117,7 +117,7 @@ r = await perguntar('use consultas_buscar texto merenda');
 assert.match(r.texto, /00123\/2026/);
 assert.doesNotMatch(r.texto, /00999\/2026/);
 assert.equal(r.mod[0].link, '/Organization?id=org1&tab=processes&abrir=c1');
-await recusa(cv('ferramentas_salvar', { restrito: true }), /Configurar o Laboratório/);
+await recusa(cv('ferramentas_salvar', { restrito: true }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 await cv('ferramentas_salvar', { restrito: true });
 assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_FERRAMENTAS_SALVAS').get()).size === 1);

@@ -79,7 +79,7 @@ export async function buscarSeguro(url: string, init: RequestInit = {}, dominios
 }
 
 const json = (corpo: string) => { try { return JSON.parse(corpo); } catch { return null; } };
-const falha = (nome: string, status: number) => new AvisoFerramenta(status === 401 || status === 403 ? `${nome} recusou a chave (confira em Painel Administrativo › Laboratório › Conectores).`
+const falha = (nome: string, status: number) => new AvisoFerramenta(status === 401 || status === 403 ? `${nome} recusou a chave (confira em Painel Administrativo › Assistente › Conectores).`
     : status === 429 ? `${nome} limitou as chamadas agora (cota do plano). Tente mais tarde.` : `${nome} respondeu com erro ${status}.`);
 
 // ---------------------------------------------------------------- operações

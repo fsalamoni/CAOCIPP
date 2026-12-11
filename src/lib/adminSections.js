@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical, Monitor, Webhook, Sparkles,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -19,7 +19,7 @@ export const ADMIN_GROUPS = [
     { key: 'modulos', label: 'Módulos de trabalho', description: 'Listas, campos e regras de cada página de trabalho.' },
     { key: 'regras', label: 'Regras e automação', description: 'Prazos, metas, alertas e relatórios automáticos.' },
     { key: 'integracoes', label: 'Computadores e integrações', description: 'Computadores que leem o eproc e pastas da rede, extensão do navegador e envio a sistemas externos.' },
-    { key: 'ia', label: 'Inteligência artificial', description: 'IA do órgão para todos os módulos: liga e desliga, provedores, modelos, orçamento e uso.' },
+    { key: 'ia', label: 'Inteligência artificial', description: 'IA do órgão (liga e desliga, provedores, modelos, orçamento e uso), o assistente e o acervo.' },
     { key: 'dados', label: 'Dados e segurança', description: 'Correção em massa, auditoria, retenção, integrações e exclusão.' },
 ];
 
@@ -101,16 +101,16 @@ export const ADMIN_SECTIONS = [
         keywords: 'recurso recursal kanban painel planilha colunas cores etiquetas prazo fatal réu preso minutas',
     },
     {
-        // Rótulo trocado pelo nome do módulo (platformConfig/branding) na tela.
-        key: 'laboratorio', group: 'modulos', label: 'Laboratório', icon: FlaskConical, permission: 'configure_laboratorio',
-        flags: ['laboratorio'],
-        description: 'Liga o Laboratório (acervo e assistente com IA) com aceite do termo e escolhe as partes ligadas.',
-        keywords: 'laboratório inteligência artificial ia assistente acervo chatbot agente termo aceite piloto',
-    },
-    {
         key: 'stagetime', group: 'regras', label: 'Indicador de tempo', icon: Timer, permission: 'configure_automation', flags: ['stageTime'],
         description: 'Limites de dias e cores do selo que mostra há quanto tempo um item está na etapa.',
         keywords: 'dias úteis corridos cores selo etapa prazo alerta',
+    },
+    {
+        // Pedidos fixos ao assistente (docs/LABORATORIO.md 6.17): exigem o Assistente ligado.
+        key: 'automacoes_assistente', group: 'regras', label: 'Automações do assistente', icon: Bot,
+        permission: 'configure_assistente', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
+        description: 'Pedidos fixos ao assistente que rodam por agenda, por registro novo ou por botão, com responsável e tetos, e os scripts publicados.',
+        keywords: 'automação automática agenda registro novo botão script cofre credenciais simular propor',
     },
     {
         key: 'automation', group: 'regras', label: 'Metas, alertas e relatórios', icon: Zap, permission: 'configure_automation',
@@ -137,6 +137,26 @@ export const ADMIN_SECTIONS = [
         permission: 'configure_ia', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
         description: 'Liga a IA do órgão com aceite do termo, provedores e chaves, modelos, orçamento do mês e quanto já foi gasto.',
         keywords: 'ia inteligência artificial provedor chave api openai anthropic gemini modelos catálogo orçamento custo gasto uso termo',
+    },
+    {
+        // Configuração do assistente (docs/LABORATORIO.md 6.87). Rótulo trocado pelo nome do assistente na tela.
+        key: 'assistente', group: 'ia', label: 'Assistente', icon: Bot,
+        permission: 'configure_assistente', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
+        description: 'Liga o assistente e define como ele responde, agentes e skills, memória, agente na tela, ações nos módulos e conectores.',
+        keywords: 'assistente chatbot conversa orquestrador redator identidade saudação agentes skills pipelines memória retenção personagem agente na tela ações conectores web datajud mcp github cpf pseudonimização',
+    },
+    {
+        // Rótulo trocado pelo nome do acervo (platformConfig/branding) na tela.
+        key: 'acervo', group: 'ia', label: 'Acervo', icon: Library,
+        permission: 'configure_acervo', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
+        description: 'Liga o acervo e define as regras dos documentos, a leitura e a busca com IA, as fontes internas e as pastas da rede e do Drive.',
+        keywords: 'acervo documentos biblioteca lixeira tamanho classificação taxonomia ementa busca por sentido embedding fontes internas pastas rede drive google',
+    },
+    {
+        key: 'qualidade_ia', group: 'ia', label: 'Qualidade e governança', icon: ClipboardCheck,
+        permission: 'configure_assistente', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
+        description: 'Avaliação com gabarito, nota das respostas reais, política de uso, ficha do assistente e relatório para o encarregado de dados.',
+        keywords: 'avaliação gabarito nota qualidade governança política de uso ficha ripd lgpd owasp relatório encarregado análise preliminar',
     },
     {
         key: 'padronizacao', group: 'dados', label: 'Padronização em bloco', icon: Replace, permission: 'bulk_standardize',

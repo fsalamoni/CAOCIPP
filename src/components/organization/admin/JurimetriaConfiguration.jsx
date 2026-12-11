@@ -338,7 +338,7 @@ export default function JurimetriaConfiguration({ organization }) {
 
     const [draft, setDraft] = useState(remote);
     const automacoesOn = useFlag(FEATURE_FLAGS.AUTOMACOES_TRIBUNAL.key);
-    // ?aba=fechamento abre direto o fechamento do mês (link antigo do Laboratório › Automações do tribunal).
+    // ?aba=fechamento abre direto o fechamento do mês (link antigo do Painel Administrativo › Jurimetria › Fechamento do mês).
     const [abaInicial] = useState(() => (new URLSearchParams(window.location.search).get('aba') === 'fechamento' ? 'fechamento' : 'pontuacao'));
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);

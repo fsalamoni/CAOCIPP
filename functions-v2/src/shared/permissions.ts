@@ -26,6 +26,8 @@ export type OrgPermissionKey =
     | 'configure_laboratorio'
     | 'configure_integracoes'
     | 'configure_ia'
+    | 'configure_assistente'
+    | 'configure_acervo'
     | 'acervo_enviar'
     | 'acervo_curar'
     | 'laboratorio_usar'
@@ -48,6 +50,8 @@ export const ORG_PERMISSION_KEYS: OrgPermissionKey[] = [
     'configure_laboratorio',
     'configure_integracoes',
     'configure_ia',
+    'configure_assistente',
+    'configure_acervo',
     'acervo_enviar',
     'acervo_curar',
     'laboratorio_usar',
@@ -73,6 +77,18 @@ export function hasOrgPermission(
     if (!membership) return false;
     if (membership.role === 'creator') return true;
     return membership.permissions?.[key] === true;
+}
+
+/**
+ * Configurar o assistente / o acervo (Painel Administrativo › Assistente, Acervo, Qualidade e governança,
+ * Automações do assistente). "Configurar o Laboratório" continua valendo pelas duas (docs/SECURITY_REFERENCE.md).
+ */
+export const PERMISSOES_ASSISTENTE = ['configure_assistente', 'configure_laboratorio'] as const;
+export const PERMISSOES_ACERVO = ['configure_acervo', 'configure_laboratorio'] as const;
+
+/** Tem ao menos uma das permissões? */
+export function hasAnyOrgPermission(membership: MembershipLike | undefined | null, keys: readonly OrgPermissionKey[]): boolean {
+    return keys.some((k) => hasOrgPermission(membership, k));
 }
 
 /**

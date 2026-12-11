@@ -77,8 +77,8 @@ await conversa('c2', { avaliacao: 'rodada1' }, [turno({})]);
 
 // 1) Só quem configura.
 await como('usa@teste.dev');
-await recusa(cv('qual_obter'), /Configurar o Laboratório/);
-await recusa(cv('qual_rodar'), /Configurar o Laboratório/);
+await recusa(cv('qual_obter'), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(cv('qual_rodar'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 let q = await cv('qual_obter');
 assert.deepEqual([q.config.ligada, q.config.amostra_pct, q.semanas.length, q.ontem], [false, 5, 0, ontem.dia]);

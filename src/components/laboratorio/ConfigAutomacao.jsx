@@ -14,7 +14,7 @@ import { labAutomacoes } from '@/services/laboratorioService';
 import { BotoesExecutar, Execucoes, SEL, SituacaoAuto, brl, dataHora, descreverGatilho } from './Automacao';
 
 /**
- * Painel Administrativo › Laboratório › Automação (etapa 14, docs/LABORATORIO.md 6.17):
+ * Painel Administrativo › Automações do assistente (etapa 14, docs/LABORATORIO.md 6.17):
  * ações automáticas (criar, simular, rodar, histórico, retomar) e o cofre de credenciais dos scripts.
  * Conector de PC, computadores e parada de emergência: Painel › Computadores do órgão (docs/COMPUTADORES.md).
  * Scripts se escrevem em Laboratório › Automação › Scripts.

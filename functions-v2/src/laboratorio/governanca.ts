@@ -159,7 +159,7 @@ export async function acoesGovernanca(c: CtxGov, p: Record<string, any>): Promis
     const { db, orgId, uid, nome } = c;
     const ref = db.collection('labConfig').doc(orgId);
     const auditar = (action: string, details: Record<string, unknown>) => db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action, details, timestamp: FieldValue.serverTimestamp() });
-    const soQuemConfigura = () => { if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida da governança.'); };
+    const soQuemConfigura = () => { if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" cuida da governança.'); };
 
     if (p.action === 'politica_aceitar') {
         if (!c.usar) throw new HttpsError('permission-denied', 'Você não tem a atribuição "Usar o assistente".');

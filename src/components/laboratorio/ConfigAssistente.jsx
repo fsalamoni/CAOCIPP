@@ -28,7 +28,7 @@ const ESFORCO_NOME = { rapido: 'Rápido', medio: 'Médio', profundo: 'Profundo',
 const chave = (m) => (m ? `${m.provedor}::${m.modelo}` : '');
 const escolha = (s) => (s ? { provedor: s.split('::')[0], modelo: s.split('::').slice(1).join('::') } : null);
 
-/** Painel Administrativo › Laboratório › Assistente: identidade, modelos por papel (com reservas) e esforço. */
+/** Painel Administrativo › Assistente: identidade, modelos por papel (com reservas) e esforço. */
 export function ConfigAssistente({ organization }) {
     const qc = useQueryClient();
     const q = useQuery({ queryKey: ['lab-assist-estado', organization.id], queryFn: () => labConversa(organization.id, 'estado'), retry: false });
@@ -39,7 +39,7 @@ export function ConfigAssistente({ organization }) {
     const [gerando, setGerando] = useState(false);
     if (q.isLoading) return <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</div>;
     if (q.isError) return <ErroQuery q={q} />;
-    if (!q.data.config) return <Alert><AlertDescription>Só quem tem a atribuição "Configurar o Laboratório" configura o assistente.</AlertDescription></Alert>;
+    if (!q.data.config) return <Alert><AlertDescription>Só quem tem a atribuição "Configurar o assistente" configura o assistente.</AlertDescription></Alert>;
     const cfg = q.data.config;
     const modelos = q.data.modelos || [];
     const v = form || {

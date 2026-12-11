@@ -1,63 +1,61 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ABAS_CONFIG, ABAS_IA, abaValida, ehAbaIA, buscarConfig, grupoDaAba, gruposDoOrgao, passosImplantacao, proximoPasso, requisitoDaAba } from './labConfigGrupos.js';
+import { ABAS_CONFIG, ABAS_IA, GRUPOS_CONFIG, abaValida, destinoConfig, ehAbaIA, grupoDaAba, gruposDoOrgao, passosImplantacao, proximoPasso, requisitoDaAba } from './labConfigGrupos.js';
 
-const ANTIGAS = ['modulo', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'avaliacao',
+const ANTIGAS = ['acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'avaliacao',
     'qualidade', 'acoes', 'memoria', 'conectores', 'automacao', 'agente', 'governanca'];
 
-test('IA saiu para o Painel; as outras abas de antes continuam, em um só grupo', () => {
+test('as abas de antes continuam, cada uma numa seção do Painel; a IA ficou na seção dela', () => {
+    assert.deepEqual(GRUPOS_CONFIG.map((g) => g.id), ['assistente', 'acervo', 'qualidade_ia', 'automacoes_assistente']);
     assert.deepEqual(ABAS_IA.map(([v]) => v), ['provedores', 'modelos', 'orcamento', 'uso']);
     assert.ok(ABAS_IA.every(([v]) => ehAbaIA(v) && !grupoDaAba(gruposDoOrgao({ apoio: true }), v)));
-    assert.equal(ehAbaIA('acervo'), false);
     const ids = ABAS_CONFIG.map(([v]) => v);
     assert.deepEqual([...ids].sort(), [...ANTIGAS].sort());
     assert.equal(new Set(ids).size, ids.length, 'sem aba repetida');
+    assert.deepEqual(GRUPOS_CONFIG.find((g) => g.id === 'assistente').abas.map(([v]) => v), ['assistente', 'perso', 'memoria', 'agente', 'acoes', 'conectores']);
 });
 
 test('Análise preliminar só no órgão concedido, em Qualidade e governança', () => {
     assert.equal(grupoDaAba(gruposDoOrgao(), 'analise'), null);
-    assert.equal(grupoDaAba(gruposDoOrgao({ apoio: true }), 'analise').id, 'qualidade');
-    assert.equal(abaValida(gruposDoOrgao(), 'analise'), 'modulo');
-    assert.equal(abaValida(gruposDoOrgao(), 'xyz'), 'modulo');
-    assert.equal(abaValida(gruposDoOrgao(), 'acervo_ia'), 'acervo_ia');
+    assert.equal(grupoDaAba(gruposDoOrgao({ apoio: true }), 'analise').id, 'qualidade_ia');
+    const acervo = gruposDoOrgao().find((g) => g.id === 'acervo');
+    assert.equal(abaValida(acervo, 'xyz'), 'acervo', 'aba desconhecida abre a primeira da seção');
+    assert.equal(abaValida(acervo, 'assistente'), 'acervo', 'aba de outra seção não vale aqui');
+    assert.equal(abaValida(acervo, 'acervo_ia'), 'acervo_ia');
 });
 
 test('requisito de cada aba', () => {
     const g = gruposDoOrgao();
-    assert.equal(requisitoDaAba(g, 'modulo'), null);
     assert.equal(requisitoDaAba(g, 'acervo_ia'), 'acervo');
     assert.equal(requisitoDaAba(g, 'pastas'), 'acervo');
     assert.equal(requisitoDaAba(g, 'conectores'), 'assistente');
+    assert.equal(requisitoDaAba(g, 'automacao'), 'assistente');
     assert.equal(requisitoDaAba(g, 'agente'), 'agente_tela');
 });
 
-test('busca por nome, por texto do guia e sem acento', () => {
-    const g = gruposDoOrgao();
-    assert.deepEqual(buscarConfig(g, 'fontes').map((r) => r.aba), ['fontes']);
-    assert.deepEqual(buscarConfig(g, 'cpf', { assistente: 'troca de CPF, CNPJ' }).map((r) => r.aba), ['assistente']);
-    const r = buscarConfig(g, 'memoria', { acervo_ia: 'Memória de leitura' }).map((x) => x.aba);
-    assert.equal(r[0], 'memoria', 'nome da aba vem antes do texto do guia');
-    assert.ok(r.includes('acervo_ia'));
-    assert.deepEqual(buscarConfig(g, ' '), []);
+test('link antigo (?secao=laboratorio&aba=…) acha a seção nova', () => {
+    assert.deepEqual(destinoConfig('pastas'), { secao: 'acervo', aba: 'pastas' });
+    assert.deepEqual(destinoConfig('conectores'), { secao: 'assistente', aba: 'conectores' });
+    assert.deepEqual(destinoConfig('governanca'), { secao: 'qualidade_ia', aba: 'governanca' });
+    assert.deepEqual(destinoConfig('analise'), { secao: 'qualidade_ia', aba: 'analise' });
+    assert.deepEqual(destinoConfig('automacao'), { secao: 'automacoes_assistente', aba: 'automacao' });
+    assert.deepEqual(destinoConfig('orcamento'), { secao: 'ia', aba: 'orcamento' });
+    assert.deepEqual(destinoConfig('tribunal_jurimetria'), { secao: 'jurimetria', aba: 'fechamento' });
+    assert.deepEqual(destinoConfig('modulo'), { secao: 'assistente', aba: null });
+    assert.deepEqual(destinoConfig(null), { secao: 'assistente', aba: null });
 });
 
 test('passos da implantação e próximo passo', () => {
     assert.deepEqual(passosImplantacao({}).filter((p) => p.feito), []);
-    assert.equal(proximoPasso({}).aba, 'modulo');
+    assert.equal(proximoPasso({}).id, 'ia');
     const ia = { provedores: 1, modelos: 3, orcamento: true, assistente_pronto: false };
-    const estado = { laboratorio: { ativo: true, acervo: { ativo: true }, assistente: { ativo: false } }, ia };
-    assert.deepEqual(passosImplantacao(estado).filter((p) => p.feito).map((p) => p.id), ['modulo', 'provedor', 'modelos', 'orcamento', 'acervo']);
+    const estado = { ia_ativa: true, laboratorio: { ativo: true, acervo: { ativo: true }, assistente: { ativo: false } }, ia };
+    assert.deepEqual(passosImplantacao(estado).filter((p) => p.feito).map((p) => p.id), ['ia', 'provedor', 'modelos', 'orcamento', 'acervo']);
     assert.equal(proximoPasso(estado), null, 'sem o Assistente, os modelos dele não são essenciais');
     const comAssistente = { ...estado, laboratorio: { ...estado.laboratorio, assistente: { ativo: true } } };
     assert.equal(proximoPasso(comAssistente).id, 'assistente_modelos');
     assert.equal(proximoPasso({ ...comAssistente, ia: { ...ia, assistente_pronto: true } }), null);
     assert.equal(proximoPasso({ ...estado, ia: { ...ia, orcamento: false } }).aba, 'orcamento');
-});
-
-test('Automações do tribunal saíram do Laboratório (Painel › Jurimetria › Fechamento do mês)', () => {
-    assert.equal(grupoDaAba(gruposDoOrgao(), 'tribunal_jurimetria'), null);
-    assert.equal(abaValida(gruposDoOrgao(), 'tribunal_jurimetria'), 'modulo');
-    assert.ok(!gruposDoOrgao({ apoio: true }).some((g) => g.id === 'tribunal'));
-    assert.ok(!ABAS_CONFIG.some(([a]) => a === 'tribunal_jurimetria'));
+    assert.equal(destinoConfig(proximoPasso({}).aba).secao, 'ia', 'ligar a IA leva à seção da IA');
 });

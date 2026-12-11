@@ -60,10 +60,10 @@ await cv('config_salvar', { config: { identidade: { nome: 'Lia', descricao: 'Aju
 // 1) Permissões: governança é de quem configura; a ficha é de quem usa ou configura.
 await como('le@teste.dev');
 await recusa(cv('gov_ficha'), /acesso ao assistente/);
-await recusa(cv('gov_obter'), /Configurar o Laboratório/);
+await recusa(cv('gov_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('usa@teste.dev');
-await recusa(cv('gov_salvar', { politica: 'x' }), /Configurar o Laboratório/);
-await recusa(cv('gov_relatorio', { mes }), /Configurar o Laboratório/);
+await recusa(cv('gov_salvar', { politica: 'x' }), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(cv('gov_relatorio', { mes }), /Configurar o (Laboratório|assistente|acervo)/);
 let e = await cv('estado');
 assert.deepEqual([e.politica, e.politica_aceita], [null, true], 'sem política não há aceite');
 const ficha = await cv('gov_ficha');
@@ -130,7 +130,7 @@ assert.match(rel.markdown, /## Conformidade \(na data do relatório\)/, 'B7: mat
 
 // 3b) B7: matriz de conformidade, só para quem configura, montada da configuração em vigor.
 await como('usa@teste.dev');
-await recusa(cv('gov_matriz'), /Configurar o Laboratório/);
+await recusa(cv('gov_matriz'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 let mz = await cv('gov_matriz');
 const sit = (r) => mz.itens.find((x) => x.ref === r).situacao;

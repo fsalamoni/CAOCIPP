@@ -12,7 +12,7 @@ import { labAcervo, labConversa } from '@/services/laboratorioService';
 import PersoEditor from './PersoEditor';
 
 /**
- * Painel Administrativo › Laboratório › Agentes e skills (etapa 9): perfis, agentes,
+ * Painel Administrativo › Assistente › Agentes e skills (etapa 9): perfis, agentes,
  * skills e pipelines do órgão; kits prontos do SIGO (C1) e cópia da biblioteca; pacote para outro órgão.
  */
 const NOME_GRUPO = { perfis: 'Perfis (kits completos)', agentes: 'Agentes', skills: 'Skills', pipelines: 'Pipelines' };

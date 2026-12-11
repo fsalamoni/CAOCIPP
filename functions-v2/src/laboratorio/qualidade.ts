@@ -81,14 +81,14 @@ async function alertarSeCaiu(db: Db, orgId: string, cfg: Q.ConfigQualidade, dia:
     });
     if (ja) return;
     await notificarConfiguradores(db, orgId, 'qualidade', 'Laboratório: a qualidade das respostas caiu nesta semana',
-        `Semana de ${semana.split('-').reverse().join('/')}: ${motivos.join('; ')}.`, 'Veja em Painel Administrativo › Laboratório › Qualidade.').catch((e) => console.error('laboratorio: alerta de qualidade', e));
+        `Semana de ${semana.split('-').reverse().join('/')}: ${motivos.join('; ')}.`, 'Veja em Painel Administrativo › Qualidade e governança › Qualidade.').catch((e) => console.error('laboratorio: alerta de qualidade', e));
 }
 
 export interface CtxQualidade { db: Db; orgId: string; uid: string; nome: string; configurar: boolean }
 
 export async function acoesQualidade(c: CtxQualidade, p: Record<string, any>): Promise<unknown> {
     const { db, orgId } = c;
-    if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" acompanha a qualidade.');
+    if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" acompanha a qualidade.');
     if (p.action === 'qual_obter') {
         const cfg = await lerQualidade(db, orgId);
         const desde = Q.semanaDe(Q.diaDe(new Date(Date.now() - SEMANAS_PAINEL * 7 * 86_400_000)));

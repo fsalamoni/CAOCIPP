@@ -65,8 +65,8 @@ const idModelo = (await ac('enviar', { base64: b64('MODELO DE EMENTA DO CAO. Ass
 
 // 1) Quem configura; a biblioteca é do super-admin.
 await como('usa@teste.dev');
-await recusa(cv('perso_obter'), /Configurar o Laboratório/);
-await recusa(cv('perso_salvar', { perso: {} }), /Configurar o Laboratório/);
+await recusa(cv('perso_obter'), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(cv('perso_salvar', { perso: {} }), /Configurar o (Laboratório|assistente|acervo)/);
 await recusa(plat('biblioteca_obter'), /.+/);
 await como('admin@teste.dev');
 await recusa(plat('biblioteca_salvar', { biblioteca: { agentes: [{ nome: 'Sem descrição', instrucoes: 'x' }] } }), /quando usar/);
@@ -245,7 +245,7 @@ assert.ok(ob.perso.perfis.some((f) => f.id === 'sigo-contratos' && f.agentes.inc
 await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-contratos'] } }), /já está no órgão/);
 assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_BIBLIOTECA_COPIADA').where('details.ligado', '==', true).get()).size === 1);
 await como('usa@teste.dev');
-await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-geral'] } }), /Configurar o Laboratório/);
+await recusa(cv('biblioteca_copiar', { itens: { perfis: ['sigo-geral'] } }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 // 7a') E7: biblioteca v3 — o kit de investigação traz os agentes novos, com a temperatura do papel, e o pipeline com a skill da peça.
 imp = await cv('biblioteca_copiar', { itens: { perfis: ['sigo-investigacao'] }, ligar: true });
@@ -279,8 +279,8 @@ const gerAss = await cv('perso_gerar', { tipo: 'assistente', rascunho: 'Responda
 assert.ok(gerAss.gerado.instrucoes.length > 20 && /falhas de teste/.test(gerAss.gerado.diagnostico[0]), 'assistente: todas as falhas, sem "quando usar"');
 assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_INSTRUCOES_GERADAS').get()).size === 3);
 await como('usa@teste.dev');
-await recusa(cv('perso_gerar', { tipo: 'agente', descricao: 'Revisar minutas de TAC' }), /Configurar o Laboratório/);
-await recusa(cv('perso_gerar', { tipo: 'assistente' }), /Configurar o Laboratório/);
+await recusa(cv('perso_gerar', { tipo: 'agente', descricao: 'Revisar minutas de TAC' }), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(cv('perso_gerar', { tipo: 'assistente' }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 
 // 8) Telas.

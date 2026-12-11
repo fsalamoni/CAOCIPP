@@ -324,12 +324,12 @@ async function avisarAdmins(db, orgId, fonte, nivel) {
     const mensagem = nivel >= 100
         ? `${qual} para o Laboratório acabou. Novas chamadas de IA estão recusadas até o próximo mês ou até o orçamento subir.`
         : `${qual} para o Laboratório chegou a ${nivel}% neste mês.`;
-    await notificarConfiguradores(db, orgId, 'orcamento', titulo, mensagem, 'O uso aparece em Painel Administrativo › Laboratório › Uso.');
+    await notificarConfiguradores(db, orgId, 'orcamento', titulo, mensagem, 'O uso aparece em Painel Administrativo › Inteligência artificial › Uso.');
 }
-/** Aviso no sino e por e-mail para quem tem "Configurar o Laboratório" no órgão (orçamento, B2 qualidade). */
+/** Aviso no sino e por e-mail para quem configura a IA ou o assistente no órgão (orçamento, B2 qualidade). */
 async function notificarConfiguradores(db, orgId, subtype, titulo, mensagem, onde) {
     const mems = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
-    const alvos = mems.docs.map((d) => d.data()).filter((m) => !(0, vinculo_1.vinculoBloqueado)(m) && (0, permissions_1.hasOrgPermission)(m, 'configure_laboratorio'));
+    const alvos = mems.docs.map((d) => d.data()).filter((m) => !(0, vinculo_1.vinculoBloqueado)(m) && (0, permissions_1.hasAnyOrgPermission)(m, ['configure_ia', 'configure_assistente', 'configure_laboratorio']));
     if (!alvos.length)
         return;
     const batch = db.batch();

@@ -155,7 +155,7 @@ async function acoesConversas(c, p) {
     // Retenção do órgão (quem configura).
     if (p.action === 'retencao_obter' || p.action === 'retencao_salvar') {
         if (!c.configurar)
-            throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" define a retenção.');
+            throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" define a retenção.');
         const ref = db.collection('labConfig').doc(orgId);
         if (p.action === 'retencao_obter')
             return Object.assign({ conversas_dias: O.diasDeConversa((_a = (await ref.get()).data()) === null || _a === void 0 ? void 0 : _a.retencao) }, O.RETENCAO);

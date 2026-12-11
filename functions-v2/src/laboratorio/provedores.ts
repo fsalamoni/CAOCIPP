@@ -17,7 +17,7 @@ import { COL, LabConfig, Recusa, bloqueioIA, destino, executarIA, lerConfig, med
 
 /**
  * laboratorioIA — provedores, chaves, catálogo, orçamento e uso de IA do órgão
- * (docs/LABORATORIO.md, etapa 2). Tudo exige a atribuição "Configurar o Laboratório".
+ * (docs/LABORATORIO.md, etapa 2). Tudo exige "Configurar a inteligência artificial" (ou "Configurar o Laboratório").
  *
  *  - obter:            cadastro de provedores, o que o órgão configurou (sem a chave),
  *                      o que a plataforma autorizou, catálogo, orçamento e o total do mês

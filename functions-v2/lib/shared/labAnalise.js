@@ -22,7 +22,7 @@ class InvalidoAnalise extends Error {
 exports.InvalidoAnalise = InvalidoAnalise;
 exports.CAMPOS_TAXONOMIA = ['tipos', 'areas', 'assuntos', 'naturezas'];
 exports.CAMPO_CLASSIFICACAO = { tipos: 'tipo', areas: 'area', assuntos: 'assunto', naturezas: 'natureza' };
-/** Padrão ajustado ao Ministério Público; o órgão edita em Painel Administrativo › Laboratório › IA do acervo. */
+/** Padrão ajustado ao Ministério Público; o órgão edita em Painel Administrativo › Acervo › IA do acervo. */
 exports.TAXONOMIA_PADRAO = {
     tipos: [
         'Parecer', 'Despacho', 'Decisão', 'Sentença', 'Acórdão', 'Petição inicial', 'Manifestação', 'Recomendação', 'Ofício',

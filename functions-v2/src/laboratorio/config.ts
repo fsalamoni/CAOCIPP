@@ -2,7 +2,7 @@ import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { PERMISSOES_ACERVO, PERMISSOES_ASSISTENTE, hasAnyOrgPermission, hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import {
     FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio, PERMISSOES_IA,
@@ -23,7 +23,9 @@ import { apoioConcedido, configApoio } from '../shared/labApoio';
  *  - estado:     o que o órgão tem ligado, se a plataforma permite e o termo de aceite.
  *  - ligar:      exige `configure_laboratorio`, a plataforma permitir e o aceite do termo na versão atual.
  *  - desligar:   esconde as telas; nada é apagado.
- *  - submodulos: liga/desliga Acervo, Assistente e Agente na tela (este exige o Assistente).
+ *  - submodulos: liga/desliga Acervo (Configurar o acervo) e Assistente e Agente na tela (Configurar o
+ *    assistente; o Agente exige o Assistente). Ligar uma parte pede a IA do órgão ligada, cujo termo é o
+ *    mesmo: o Laboratório liga junto, com aquele aceite. Desligar a última parte desliga o Laboratório.
  *  - agente_salvar: aparência do Agente na tela (`labConfig/{org}.agente_tela`); imagens
  *    reduzidas no servidor para WebP de até 256 px.
  */
@@ -63,6 +65,8 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         orgSuspensa: orgSuspensa(org),
     });
     const podeConfigurar = hasOrgPermission(vinculo, 'configure_laboratorio');
+    const podeAssistente = hasAnyOrgPermission(vinculo, PERMISSOES_ASSISTENTE);
+    const podeAcervo = hasAnyOrgPermission(vinculo, PERMISSOES_ACERVO);
     const atual = labDoOrgao(org);
 
     if (p.action === 'estado') {
@@ -83,6 +87,9 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             motivo: bloqueio,
             situacao: plataforma.situacao,
             pode_configurar: podeConfigurar,
+            pode_assistente: podeAssistente,
+            pode_acervo: podeAcervo,
+            ia_ativa: iaDoOrgao(org).ativo,
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
             agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
             nome_assistente: configAssistente(labDoc.data()?.assistente).identidade.nome,
@@ -102,7 +109,17 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
     if (tribunal && !(['configure_jurimetria', ...PERMISSOES_IA] as const).some((x) => hasOrgPermission(vinculo, x))) {
         throw new HttpsError('permission-denied', 'Só quem configura a Jurimetria ou a inteligência artificial altera a sugestão por IA do fechamento.');
     }
-    if (!podeConfigurar && !tribunal) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o módulo.');
+    // Cada parte com a sua atribuição; "Configurar o Laboratório" vale por todas.
+    const pedidas = p.action === 'submodulos' ? Object.keys(p.submodulos || {}) : [];
+    const pode = tribunal
+        || (p.action === 'agente_salvar' && podeAssistente)
+        || (p.action === 'submodulos' && pedidas.every((k) => (k === 'acervo' ? podeAcervo : podeAssistente)))
+        || podeConfigurar;
+    if (!pode) {
+        throw new HttpsError('permission-denied', p.action === 'submodulos' && pedidas.includes('acervo')
+            ? 'Só quem tem a atribuição "Configurar o acervo" liga ou desliga o acervo.'
+            : 'Só quem tem a atribuição "Configurar o assistente" altera o assistente.');
+    }
     const nome = String(vinculo?.user_name || request.auth.token.name || 'Usuário');
     const ref = db.collection('organizations').doc(orgId);
     const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
@@ -135,16 +152,27 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
     if (p.action === 'submodulos') {
         const prox = aplicarSubmodulos(atual, p.submodulos || {});
         const ligando = (['acervo', 'assistente', 'agente_tela'] as const).some((k) => prox[k].ativo && !atual[k].ativo);
-        if (ligando && (bloqueio || !atual.ativo)) throw new HttpsError('failed-precondition', bloqueio || 'Ligue o Laboratório antes dos submódulos.');
+        const ia = iaDoOrgao(org);
+        if (ligando && bloqueio) throw new HttpsError('failed-precondition', bloqueio);
+        if (ligando && !ia.ativo) {
+            throw new HttpsError('failed-precondition', 'Ligue antes a inteligência artificial do órgão, com o aceite do termo (Painel Administrativo › Inteligência artificial).');
+        }
+        // O Laboratório acompanha as partes: liga com a primeira (o termo é o mesmo da IA, já aceito) e
+        // desliga com a última. Órgão antigo, cuja IA seguia o Laboratório, fica com a IA ligada de forma explícita.
+        const ativo = prox.acervo.ativo || prox.assistente.ativo;
+        const aceite = org.ia?.aceite || org.laboratorio?.aceite;
         await ref.update({
             'laboratorio.acervo': prox.acervo,
             'laboratorio.assistente': prox.assistente,
             'laboratorio.agente_tela': prox.agente_tela,
+            'laboratorio.ativo': ativo,
+            ...(ativo && !atual.ativo && aceite ? { 'laboratorio.aceite': aceite } : {}),
+            ...(!ia.explicita && ia.ativo ? { 'ia.ativo': true, ...(aceite ? { 'ia.aceite': aceite } : {}) } : {}),
             'laboratorio.atualizado_em': FieldValue.serverTimestamp(),
             'laboratorio.atualizado_por': nome,
         });
         await auditar('LABORATORIO_SUBMODULOS', { acervo: prox.acervo.ativo, assistente: prox.assistente.ativo, agente_tela: prox.agente_tela.ativo });
-        return { success: true, laboratorio: prox };
+        return { success: true, laboratorio: { ...prox, ativo } };
     }
 
     if (p.action === 'agente_salvar') {

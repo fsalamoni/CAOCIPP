@@ -10,8 +10,9 @@
 //   - demais memberships  => só possuem a permissão se membership.permissions[key] === true.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ORG_PERMISSION_KEYS = void 0;
+exports.PERMISSOES_ACERVO = exports.PERMISSOES_ASSISTENTE = exports.ORG_PERMISSION_KEYS = void 0;
 exports.hasOrgPermission = hasOrgPermission;
+exports.hasAnyOrgPermission = hasAnyOrgPermission;
 exports.sanitizePermissions = sanitizePermissions;
 exports.ORG_PERMISSION_KEYS = [
     'edit_details',
@@ -30,6 +31,8 @@ exports.ORG_PERMISSION_KEYS = [
     'configure_laboratorio',
     'configure_integracoes',
     'configure_ia',
+    'configure_assistente',
+    'configure_acervo',
     'acervo_enviar',
     'acervo_curar',
     'laboratorio_usar',
@@ -46,6 +49,16 @@ function hasOrgPermission(membership, key) {
     if (membership.role === 'creator')
         return true;
     return ((_a = membership.permissions) === null || _a === void 0 ? void 0 : _a[key]) === true;
+}
+/**
+ * Configurar o assistente / o acervo (Painel Administrativo › Assistente, Acervo, Qualidade e governança,
+ * Automações do assistente). "Configurar o Laboratório" continua valendo pelas duas (docs/SECURITY_REFERENCE.md).
+ */
+exports.PERMISSOES_ASSISTENTE = ['configure_assistente', 'configure_laboratorio'];
+exports.PERMISSOES_ACERVO = ['configure_acervo', 'configure_laboratorio'];
+/** Tem ao menos uma das permissões? */
+function hasAnyOrgPermission(membership, keys) {
+    return keys.some((k) => hasOrgPermission(membership, k));
 }
 /**
  * Sanitiza um mapa de permissões recebido do cliente: mantém apenas as chaves

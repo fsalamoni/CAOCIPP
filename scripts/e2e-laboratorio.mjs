@@ -48,7 +48,7 @@ const p = await plat('obter');
 assert.equal(p.disponivel, true);
 assert.equal(p.orgs.find((o) => o.id === 'org1').autorizado, true);
 await recusa(cfg('ligar', { aceite_versao: 0 }), /aceite o termo/);
-await recusa(cfg('submodulos', { submodulos: { acervo: true } }), /Ligue o Laboratório/);
+await recusa(cfg('submodulos', { submodulos: { acervo: true } }), /Ligue antes a inteligência artificial/);
 
 const entrar = async (page, url, email = 'admin@teste.dev') => {
     await page.goto(`${SITE}/`);
@@ -66,21 +66,32 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
-    // 3) Admin do órgão liga pela tela, com o termo.
+    // 3) Admin do órgão: o link antigo da seção Laboratório abre Assistente; ligar pede a IA do órgão,
+    // cujo termo se aceita uma vez em Inteligência artificial; depois o Acervo liga no alto da seção dele.
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(page, '/Organization?id=org1&tab=admin&secao=laboratorio');
+    await page.waitForURL(/secao=assistente/);
+    await page.getByText('Para ligar, a IA do órgão precisa estar ligada').waitFor();
+    assert.equal(await page.locator('#lab-parte-assistente').isDisabled(), true, 'sem a IA ligada, o assistente não liga');
+    await page.getByRole('button', { name: 'Abrir Inteligência artificial' }).click();
+    await page.waitForURL(/secao=ia/);
     await page.getByRole('button', { name: 'Ler o termo e ligar' }).click();
-    await page.getByText('Termo de uso do Laboratório IA').waitFor();
+    await page.getByText('Termo de uso da inteligência artificial').waitFor();
     await foto(page, 'termo');
     const aceitar = page.getByRole('button', { name: 'Aceitar e ligar' });
     assert.equal(await aceitar.isDisabled(), true, 'sem marcar o aceite, não liga');
     await page.getByRole('checkbox').click();
     await aceitar.click();
     await page.getByText('Termo (versão 1) aceito por Admin').waitFor();
-    assert.equal(await page.locator('#lab-agente_tela').isDisabled(), true, 'agente na tela exige o assistente');
-    await page.locator('#lab-acervo').click();
-    await page.waitForFunction(() => document.querySelector('#lab-acervo')?.getAttribute('data-state') === 'checked');
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=acervo`);
+    await page.locator('#lab-parte-acervo').waitFor();
+    await page.locator('#lab-parte-acervo').click();
+    await page.waitForFunction(() => document.querySelector('#lab-parte-acervo')?.getAttribute('data-state') === 'checked');
+    await page.getByRole('tab', { name: 'Regras' }).waitFor();
     await foto(page, 'config');
+    // O Agente na tela pede o Assistente: a aba dele diz isso e liga o Assistente ali.
+    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=assistente&aba=agente`);
+    await page.getByText('pede o Assistente ligado antes').waitFor();
 
     // 4) A aba aparece com o nome trocado pela plataforma.
     await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
@@ -90,7 +101,9 @@ try {
     const org = (await db.doc('organizations/org1').get()).data();
     assert.equal(org.laboratorio.ativo, true);
     assert.equal(org.laboratorio.acervo.ativo, true);
-    const audit = await db.collection('auditLogs').where('organization_id', '==', 'org1').where('action', '==', 'LABORATORIO_LIGADO').get();
+    assert.equal(org.ia.ativo, true);
+    assert.equal(org.laboratorio.aceite.versao, 1, 'o Laboratório guarda o aceite da IA');
+    const audit = await db.collection('auditLogs').where('organization_id', '==', 'org1').where('action', '==', 'IA_LIGADA').get();
     assert.equal(audit.size, 1, 'aceite auditado');
 
     // 5) Escuro.
@@ -111,7 +124,7 @@ try {
 
     // 8) Quem só usa o assistente não liga nada nem vê o Painel Administrativo.
     await signInWithEmailAndPassword(auth, 'membro@teste.dev', 'segredo123');
-    await recusa(cfg('desligar'), /Configurar o Laboratório/);
+    await recusa(cfg('desligar'), /Configurar o (Laboratório|assistente|acervo)/);
     const e = await cfg('estado');
     assert.equal(e.pode_configurar, false);
     const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });

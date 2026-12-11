@@ -75,9 +75,11 @@ Super-admin (Administração da plataforma › Laboratório)
  ├─ Quem pode ligar: só os órgãos marcados (padrão) ou todos
  ├─ Situação: piloto (padrão) ou definitivo
  └─ Pausa de emergência em todos os órgãos, com motivo
-      Admin do órgão com "Configurar o Laboratório" (Painel Administrativo › Laboratório)
-       ├─ Ligar (lendo e aceitando o termo) e desligar (não apaga nada)
-       └─ Partes: Acervo, Assistente, Agente na tela (exige o Assistente)
+      Admin do órgão (Painel Administrativo, seção 6.87)
+       ├─ Inteligência artificial ("Configurar a inteligência artificial"): liga a IA lendo e aceitando o termo
+       ├─ Assistente ("Configurar o assistente"): liga o Assistente e o Agente na tela (exige o Assistente)
+       └─ Acervo ("Configurar o acervo"): liga o Acervo
+         O Laboratório liga com a primeira parte e desliga com a última (não apaga nada)
 ```
 
 - **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`
@@ -85,19 +87,23 @@ Super-admin (Administração da plataforma › Laboratório)
 - A aba do órgão aparece com a chave geral ligada e `laboratorio.ativo`. Se a
   plataforma retirar a autorização ou pausar, a página continua e diz o motivo, e a
   function recusa ligar partes novas.
-- O aceite grava versão do termo, nome, uid e data em `organizations.laboratorio.aceite`
-  e o evento `LABORATORIO_LIGADO` na auditoria do órgão. Subir `TERMO_VERSAO`
+- O termo é um só (`TERMO_VERSAO`), aceito em Painel Administrativo › Inteligência artificial (`organizations.ia.aceite`,
+  evento `IA_LIGADA`). Ligar a primeira parte copia esse aceite para `organizations.laboratorio.aceite` e liga
+  `laboratorio.ativo`; desligar a última desliga. A ação antiga `ligar` (com `aceite_versao`, evento `LABORATORIO_LIGADO`)
+  continua no servidor, sem tela. Subir `TERMO_VERSAO`
   (`functions-v2/src/shared/laboratorio.ts`) exige aceite novo para religar.
 
 ## 2. Atribuições
 
 | Chave | Rótulo | Hoje permite |
 |---|---|---|
-| `configure_laboratorio` | Configurar o Laboratório | ligar, desligar, aceitar o termo, partes do módulo; provedores, chaves, modelos, orçamento e uso de IA do órgão |
+| `configure_assistente` | Configurar o assistente | ligar o Assistente e o Agente na tela; seções Assistente, Qualidade e governança e Automações do assistente; publicar scripts (seção 6.87) |
+| `configure_acervo` | Configurar o acervo | ligar o Acervo; seção Acervo (regras, IA do acervo e busca, fontes internas, pastas da rede e Drive) (seção 6.87) |
+| `configure_laboratorio` | Configurar IA, assistente e acervo (tudo) | atribuição antiga: vale por `configure_ia`, `configure_assistente` e `configure_acervo` juntas |
 | `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
 | `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
 | `laboratorio_usar` | Usar o assistente | conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
-| `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_laboratorio`; seção 6.17) |
+| `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_assistente`; seção 6.17) |
 
 Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
 (`USO_SEM_PAINEL` em `src/constants/orgPermissions.js`).
@@ -112,12 +118,13 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e um atalho para *Perfil › Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma e a lista de passos, com *Configurar* em cada passo pendente. Botão *Configurar*
   para quem tem a atribuição, que abre a configuração da parte que está na tela.
-- **Painel Administrativo › Laboratório**, em 5 grupos de abas (seção 6.66): Início (Módulo e situação da
-  implantação); Acervo (Acervo, IA do acervo, Fontes
-  internas, Pastas da rede); Assistente (Assistente, Agentes e skills, Memória e retenção, Agente na tela); Ações e
-  integrações (Ações do assistente, Conectores, Automação); Qualidade e governança (Avaliação, Qualidade, Governança,
-  Análise preliminar no órgão concedido). `GRUPOS_CONFIG` em `src/lib/labConfigGrupos.js`. A aba aberta fica no
-  endereço (`&aba=`), há busca de configuração no alto, e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
+- **Painel Administrativo**, em quatro seções (seção 6.87; não há mais seção Laboratório): no grupo *Inteligência
+  artificial*, **Assistente** (Respostas e modelos, Agentes e skills, Memória e retenção, Agente na tela, Ações do
+  assistente, Conectores), **Acervo** (Regras, IA do acervo, Fontes internas, Pastas da rede e Drive) e **Qualidade e
+  governança** (Avaliação, Qualidade, Governança, Análise preliminar no órgão concedido); no grupo *Regras e automação*,
+  **Automações do assistente**. `GRUPOS_CONFIG` em `src/lib/labConfigGrupos.js` (o `id` é a chave da seção). Assistente
+  e Acervo têm o liga/desliga no alto. A aba aberta fica no endereço (`&aba=`), a busca do Painel acha cada seção pelo
+  que ela faz, e o botão *Guia do Laboratório* tem *Abrir* em cada passo:
   - *Acervo*: tamanho máximo por arquivo, quem vê por padrão e dias na lixeira (seção 6.6). A wiki do órgão não tem
     configuração própria: fica na tela do Acervo, para quem cura (seção 6.79).
   - *IA do acervo*: leitor de imagens, analista, pontos relevantes, análise automática e taxonomia (seção 6.7), e busca por sentido (seção 6.8).
@@ -127,12 +134,10 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Memória e retenção*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15); por quanto tempo as conversas ficam guardadas (seção 6.18).
   - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
-  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar; pedido ao assistente ou relatório agendado sem IA, seção 6.78), cofre de credenciais e um aviso quando a parada de emergência está ligada. O liga/desliga do Conector de PC, a lista de computadores e a parada de emergência ficam em *Painel Administrativo › Computadores do órgão* (`docs/COMPUTADORES.md`).
+  - *Automações do assistente* (antes aba *Automação*): parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar; pedido ao assistente ou relatório agendado sem IA, seção 6.78), cofre de credenciais e um aviso quando a parada de emergência está ligada. O liga/desliga do Conector de PC, a lista de computadores e a parada de emergência ficam em *Painel Administrativo › Computadores do órgão* (`docs/COMPUTADORES.md`).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
-  - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
-    partes com o motivo quando apagados, atalho para Atribuições especiais.
-  - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* (seção 5). Aparecem com o
-    módulo ligado.
+  - *Provedores e chaves*, *Modelos*, *Orçamento* e *Uso* ficam em *Painel Administrativo › Inteligência artificial*
+    ([IA_DO_ORGAO.md](IA_DO_ORGAO.md)).
 - **Agente na tela** (sobre as páginas do órgão e do Processo Eletrônico): personagem flutuante que abre o assistente num painel (seção 6.11).
 - **Administração da plataforma › Laboratório**: chave geral, nomes, situação, órgãos
   autorizados a ligar (com busca e marca de "ligado no órgão"), **IA da plataforma**
@@ -147,7 +152,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 
 | Function | Ações |
 |---|---|
-| `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
+| `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar` (exigem `configure_laboratorio`), `submodulos` (Acervo com `configure_acervo`, Assistente e Agente na tela com `configure_assistente`; ligar pede a IA do órgão ligada; seção 6.87), `agente_salvar` (`configure_assistente`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
 | `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `emergencia`, `pc_*` são repassadas a `acoesComputadores` (mesmas regras de `orgComputadores`, `docs/COMPUTADORES.md`) |
 | `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47), `acervo_entradas`, `acervo_entrada`, `acervo_entrada_fim` (Entrada SIGO, seção 6.50) |
@@ -578,7 +583,7 @@ em *Editar dados*: o documento nunca entra na fila, nem em lote, nem com "analis
   restrito) e dias na lixeira; auditada como `LABORATORIO_ACERVO_CONFIG`.
 
 ### 6.7 IA no acervo (etapa 4)
-**Configuração** (Painel Administrativo › Laboratório › *IA do acervo*, quem tem
+**Configuração** (Painel Administrativo › Acervo › *IA do acervo*, quem tem
 *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_IA`):
 - *Leitor de imagens* e *Analista*: modelos do catálogo do órgão (próprios ou da plataforma,
   quando autorizada). Sem modelo, o passo não acontece; o servidor recusa modelo fora do catálogo.
@@ -620,7 +625,7 @@ JBIG2) não é lido; documento maior que o contexto do modelo é analisado só n
 estimativa usa o tamanho do texto e o preço do catálogo (o valor real fica em *Uso*).
 
 ### 6.8 Busca por sentido (etapa 5)
-**Configuração** (Painel Administrativo › Laboratório › *IA do acervo* › *Busca por sentido*,
+**Configuração** (Painel Administrativo › Acervo › *IA do acervo* › *Busca por sentido*,
 quem tem *Configurar o Laboratório*; auditada como `LABORATORIO_ACERVO_BUSCA`):
 - *Modelo de busca*: um modelo de vetores (embedding) do catálogo do órgão, no formato OpenAI
   ou Ollama (que têm `/embeddings`), ou, quando o serviço de IA local está no ar, o
@@ -675,7 +680,7 @@ de fora; o filtro do índice é por órgão e modelo, e os demais filtros são c
 dedicado de *rerank*).
 
 ### 6.9 Fontes internas (etapa 6)
-**Regras** (Painel Administrativo › Laboratório › *Fontes internas*, quem tem *Configurar o Laboratório*;
+**Regras** (Painel Administrativo › Acervo › *Fontes internas*, quem tem *Configurar o Laboratório*;
 auditadas como `LABORATORIO_FONTE_SALVA` e `LABORATORIO_FONTE_EXCLUIDA`). Cada regra é de um módulo:
 
 | Módulo | Filtros | O que entra |
@@ -719,7 +724,7 @@ outro caminho no PE, não veem esses itens no acervo.
 ### 6.10 Assistente (etapa 7)
 **Quem usa:** quem tem *Usar o assistente* (`laboratorio_usar`), com o Laboratório e o Assistente ligados. Cada conversa é
 só da pessoa que a abriu: ninguém mais lê (nem o administrador), e a regra do Firestore só deixa a dona ler, enquanto
-for membro ativo. **Quem configura:** *Configurar o Laboratório*, em Painel Administrativo › Laboratório › *Assistente*
+for membro ativo. **Quem configura:** *Configurar o Laboratório*, em Painel Administrativo › *Assistente*
 (auditado como `LABORATORIO_ASSISTENTE_SALVO`):
 
 - **Identidade:** nome (até 40), descrição, saudação, até 6 sugestões de perguntas, tom (formal, cordial, direto),
@@ -762,7 +767,7 @@ esforço, modelos e nota mínima). A mesma pessoa, com tudo igual, recebe a resp
 (com o acesso de agora), o redator e o crítico não. A trilha avisa e diz como obter outra versão (mudar o pedido ou o
 esforço). Nunca entre pessoas; imagens anexadas e ações automáticas ficam fora. O TTL do Firestore apaga o vencido.
 
-**Avaliação do assistente (aprimoramento A8):** Painel Administrativo › Laboratório › *Avaliação* (exige *Configurar o
+**Avaliação do assistente (aprimoramento A8):** Painel Administrativo › Qualidade e governança › *Avaliação* (exige *Configurar o
 Laboratório*; o servidor confere).
 
 - **Casos:** até 30 perguntas com a resposta esperada (gabarito) e até 5 fontes esperadas do acervo (escolhidas pela
@@ -809,7 +814,7 @@ página entre as escolhidas pelo administrador (todas, ou abas do órgão; o Pro
 `processo-eletronico`). Nunca aparece na própria página do Laboratório, onde o assistente já está em tela cheia (o
 personagem cobria a trilha). Ligar ou desligar no Painel aparece sem recarregar a página.
 
-**Aparência** (Painel Administrativo › Laboratório › *Agente na tela*, com prévia ao vivo): formato (círculo, quadrado,
+**Aparência** (Painel Administrativo › Assistente › *Agente na tela*, com prévia ao vivo): formato (círculo, quadrado,
 gota ou livre, só a imagem), cor (contraste mínimo de 4,5:1 com o branco, conferido na tela e no servidor), tamanho
 (56, 80 ou 128 px), canto (direito ou esquerdo), animação enquanto pensa (respeita "reduzir movimento" do sistema),
 balão de saudação (até 140 caracteres; nunca, uma vez por dia ou ao abrir cada página) e imagens: principal e por estado
@@ -846,7 +851,7 @@ toda a tela e não há atalho de teclado.
 
 ### 6.12 Agentes, skills, pipelines e perfis (etapa 9)
 
-Painel Administrativo › Laboratório › *Agentes e skills* (exige *Configurar o Laboratório*). Tudo é **só dado**
+Painel Administrativo › Assistente › *Agentes e skills* (exige *Configurar o Laboratório*). Tudo é **só dado**
 (texto e escolhas em listas): nenhum código de fora roda no SIGO. Mudanças valem depois de *Salvar* (auditado,
 `LABORATORIO_PERSONALIZACAO_SALVA`).
 
@@ -961,7 +966,7 @@ o histórico do módulo e os autos registram o ato.
 | Processo Eletrônico | Tramitar (`pe_tramitar`) | | sim | |
 | Consultas, Expedientes, Parcerias | Preencher campos (`*_preencher`; os campos do histórico da tela, mais *Responsável* pelo nome; datas mudam a situação no quadro) | sim | | sim |
 
-**Três chaves, todas abertas:** (1) a ação está ligada em *Painel Administrativo › Laboratório › Ações do assistente*
+**Três chaves, todas abertas:** (1) a ação está ligada em *Painel Administrativo › Assistente › Ações do assistente
 (tudo começa desligado); (2) a pessoa está marcada naquela ação, pelo nome ou por uma unidade em que está lotada (ter o
 Laboratório não dá direito de agir, nem ao criador do órgão); (3) a função da tela aceita o ato (posse, lotação, fase,
 sigilo). As chaves 1 e 2 são conferidas ao preparar e de novo ao executar e ao desfazer; o módulo precisa estar ligado.
@@ -1007,7 +1012,7 @@ projeto das conversas, que continuam. Escolha do projeto: seletor *Projeto* ao l
 mudar a conversa aberta); a lista filtra por projeto. Criar, salvar e excluir são auditados (`LABORATORIO_PROJETO_SALVO`,
 `LABORATORIO_PROJETO_EXCLUIDO`).
 
-**Memória do órgão** (*Painel Administrativo › Laboratório › Memória*, só quem configura; até 50 itens de 500 caracteres):
+**Memória do órgão** (*Painel Administrativo › Assistente › Memória, só quem configura; até 50 itens de 500 caracteres):
 fatos e preferências que vão ao redator em toda resposta (ex.: "Nossas peças citam o STJ antes do STF"). Auditada
 (`LABORATORIO_MEMORIA_SALVA`). O texto vai ao provedor de IA: não guarde dado pessoal nem sigiloso.
 
@@ -1042,7 +1047,7 @@ dentro dele.
 
 ### 6.16 Conectores e artefatos (etapa 13)
 
-**Conectores** (*Painel Administrativo › Laboratório › Conectores*, só quem configura). Todos começam desligados e só leem:
+**Conectores** (*Painel Administrativo › Assistente › Conectores, só quem configura). Todos começam desligados e só leem:
 
 | Conector | O que faz | O que sai do SIGO |
 |---|---|---|
@@ -1090,7 +1095,7 @@ A leitura de endereço não lê PDF nem arquivos (esses vão ao acervo; pastas d
 
 Nada aqui existe sem ser criado na configuração (D6), e tudo o que é feito tem uma pessoa responsável (D5).
 
-**Ações automáticas** (*Painel Administrativo › Laboratório › Automação*, só quem configura). Cada uma é um pedido fixo ao
+**Ações automáticas** (*Painel Administrativo › Automações do assistente, só quem configura). Cada uma é um pedido fixo ao
 assistente, com:
 
 | Campo | O que é |
@@ -1183,7 +1188,7 @@ padrão 300, contadas no horário de Brasília; ações automáticas contam para
 chave da plataforma que chega a 100% no mês (`laboratorio:orcamento:…`, custos) e chave guardada que não pôde ser
 decifrada (`laboratorio:cifra:…`, segurança, alta: a chave-mestra mudou; guarde a chave de novo).
 
-**Retenção** (*Painel Administrativo › Laboratório › Memória e retenção*, quem configura): por quantos dias uma conversa
+**Retenção** (*Painel Administrativo › Assistente › Memória e retenção, quem configura): por quantos dias uma conversa
 parada fica guardada, de 30 a 1.825 (padrão 365). A rotina `laboratorioRetencao` (todo dia, 3h30) apaga as conversas
 paradas além do prazo (nunca uma que está respondendo), as que estão na lixeira há mais de 30 dias, os anexos de conversa
 com mais de 30 dias e o registro de uso com mais de 5 anos. Auditoria `LABORATORIO_RETENCAO`.
@@ -1353,7 +1358,7 @@ A memória (pessoal e do órgão) passa a ter início e fim:
   (M1, M2…) e pode devolver `{"texto": "...", "substitui": "M2"}`. A sugestão mostra "Substitui: …"; nada muda sem a
   aprovação da pessoa. Aprovada, o item antigo vai ao histórico (`substituido`) e o novo entra no lugar, sem contar no
   limite de 50.
-- **Tela:** "Sua memória" e Painel Administrativo › Laboratório › Memória e retenção mostram o histórico recolhido, com o
+- **Tela:** "Sua memória" e Painel Administrativo › Assistente › Memória e retenção mostram o histórico recolhido, com o
   período em que cada item valeu, e o botão "Apagar o histórico de vez".
 
 **Limites conhecidos:** "Lembre que…" (sem IA) não detecta contradição: só o compactador sugere trocas; a pessoa pode
@@ -1738,7 +1743,7 @@ texto que vira vetor é **título + resumo do documento + trecho**. O resumo é 
 (classificação e ementa, `textoDaAnalise`, até 600 caracteres). Um trecho do meio de um relatório, que não repete o
 assunto, passa a ser achado pelo assunto do documento.
 
-- **Onde liga:** Painel Administrativo › Laboratório › IA do acervo › Busca por sentido, "Incluir o resumo do documento
+- **Onde liga:** Painel Administrativo › Acervo › IA do acervo › Busca por sentido, "Incluir o resumo do documento
   em cada trecho" (`labConfig/{órgão}.vetores.contexto`, desligado por padrão). Quem tem "Configurar o Laboratório".
 - **Custo:** nenhuma chamada nova; cada vetorização gasta cerca de 15% a mais de tokens de entrada (a estimativa usa
   margem 1,3 em vez de 1,15, `margemVetores`). Ao ligar, os documentos já vetorizados **que têm análise** voltam à
@@ -1768,7 +1773,7 @@ Para não enviar ao SIGO milhares de arquivos (GB ou TB), o acervo pode indexar 
 fica na pasta, e só o texto extraído e os metadados entram no SIGO. Pedido do Flavio de 03/12/2026 (opção A do estudo
 "Acervo sem upload"; a opção B, Google Drive, está na seção 6.49).
 
-- **Configuração** (*Painel Administrativo › Laboratório › Pastas da rede*, `configure_laboratorio`, até 20 por órgão):
+- **Configuração** (*Painel Administrativo › Acervo › Pastas da rede, `configure_laboratorio`, até 20 por órgão):
   nome, **computador pareado** que lê a pasta (Conector de PC, 6.17), **caminho** completo nesse computador
   (`\\servidor\acervo`, `Z:\Acervo` ou `/mnt/acervo`; não muda depois de criada), subpastas do 1º nível como coleções
   (padrão ligado; usa a coleção do órgão de mesmo nome, se houver), quem vê (todo o órgão ou só quem cura), etiquetas,
@@ -1892,7 +1897,7 @@ muda, move nem apaga nada no Drive.
   o super-admin cadastra o **cliente OAuth** do Google (ID terminado em `.apps.googleusercontent.com` e a chave
   secreta, cifrada no cofre e nunca devolvida à tela). A tela mostra os passos no Google Cloud e o **endereço de
   retorno** a cadastrar: `{site}/laboratorio/google-retorno.html`. Sem esse cadastro, o órgão vê "Ainda não disponível".
-- **No órgão** (*Painel Administrativo › Laboratório › Pastas da rede*, quem tem `configure_laboratorio`): *Conectar com o
+- **No órgão** (*Painel Administrativo › Acervo › Pastas da rede, quem tem `configure_laboratorio`): *Conectar com o
   Google* abre a janela de login do Google (PKCE; `access_type=offline`). A página de retorno devolve o código à tela
   do SIGO (`BroadcastChannel`, pois a página do Google corta o vínculo entre as janelas, e `postMessage` como reserva),
   e o servidor troca o código: exige o acesso permanente (`refresh_token`) e a permissão de ver o Drive, guarda o
@@ -2324,7 +2329,7 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
   filtram, filtros recolhidos, análise pedida e concluída dentro da janela, tarefa ampliada, `tarefa_detalhe` só da
   dona), com capturas de tela.
 
-### 6.66 Configuração em grupos (Painel Administrativo › Laboratório)
+### 6.66 Configuração em grupos (até 11/12/2026; hoje seções do Painel, 6.87)
 
 - **Pedido do Flavio (04/12/2026):** as 19 abas da configuração ficavam numa fileira só, e para ligar uma parte e
   ajustar o que ela pede era preciso ir de aba em aba. Agora as abas conexas ficam em **grupos** (6 até 11/12/2026, hoje 5), escolhidos por
@@ -2694,7 +2699,7 @@ da lista do que iria para a análise com IA. Desmarcada, nada muda no fluxo da 6
 o modelo a não usar nome de pessoa nem CPF como palavra de regra. Proposta com valor fora da taxonomia, sem palavra
 válida ou repetida é descartada.
 
-**Tela.** Painel Administrativo › Laboratório › IA do acervo › "Regras de classificação (sem IA)": lista editável,
+**Tela.** Painel Administrativo › Acervo › IA do acervo › "Regras de classificação (sem IA)": lista editável,
 "Sugerir regras com IA", "Testar sem gravar" (quantos seriam classificados e exemplos), "Salvar regras" e "Aplicar aos
 documentos". Na aba Análise do documento, a classificação mostra "Por regra, sem IA" e as regras usadas.
 
@@ -2758,7 +2763,7 @@ Testes: `functions-v2/test/labEmail.test.js`, `test/labPastas.test.js`; e2e `scr
 - **O que é:** uma ação automática (6.17) pode rodar um **relatório do órgão** (6.72) no lugar do pedido ao
   assistente. Não há chamada a modelo: não custa nada, não conta na cota de perguntas e funciona mesmo sem provedor
   de IA configurado.
-- **Onde:** *Painel Administrativo › Laboratório › Automação › Nova ação automática*, em "O que roda" escolha
+- **Onde:** *Painel Administrativo › Automações do assistente › Nova ação automática*, em "O que roda" escolha
   "Relatório do órgão". Campos: sobre (os 8 temas do 6.72), período (tudo, último dia, 7, 30, 90 dias, 12 meses),
   filtros opcionais (situação, responsável, palavras), agrupar por uma coluna e a entrega (notificação, e-mail ou os
   dois). Roda por agenda ou pelo botão; por evento não. Pedido, perfil, script, modo e tetos de custo não se aplicam.
@@ -3013,6 +3018,36 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **RIPD:** o resumo diz se a Legislação do SIGO está no ar e que ela só recebe a busca e as citações, sem guardar.
 - **Teste:** `functions-v2/test/labLegislacao.test.js`, `labFerramentas.test.js`, `labPerso.test.js`,
   `labOperacao.test.js` e `servicos/legislacao/teste_legislacao.py`.
+
+### 6.87 Assistente, Acervo, Qualidade e Automações como seções do Painel (11/12/2026)
+
+- **Pedido do Flavio (11/12/2026):** "o Laboratório não tem nada próprio"; configuração de assistente, acervo e
+  computadores toda no Painel, com lógica de admin e menos cliques. Primeira das 4 etapas aprovadas.
+- **Onde ficou:** a seção *Laboratório* do Painel saiu. No grupo *Inteligência artificial*: **Assistente**, **Acervo** e
+  **Qualidade e governança**; em *Regras e automação*: **Automações do assistente**. Cada seção mostra só as suas abas
+  (mesmos ids no endereço), o selo *Piloto*, *Faltam os modelos* quando o Assistente está ligado sem orquestrador e
+  redator, o *Guia do Laboratório* e, no Assistente, *Quem pode usar* (Atribuições especiais).
+- **Ligar:** o termo é um só e se aceita uma vez, em *Inteligência artificial*. Assistente e Acervo ligam no alto da
+  própria seção; o interruptor fica apagado, com o motivo, enquanto a IA do órgão está desligada ou a plataforma não
+  libera. Uma aba que pede parte desligada mostra o motivo e *Ligar …* ali mesmo (com a IA desligada, *Abrir
+  Inteligência artificial*). No servidor, `submodulos` recusa ligar sem a IA do órgão ligada, liga `laboratorio.ativo`
+  com a primeira parte (copiando o aceite da IA) e desliga com a última; num órgão antigo, cuja IA seguia o
+  Laboratório, grava `ia.ativo` explícito para a IA não cair junto. Os passos da implantação começam por *Ligar a IA
+  do órgão* (`ia_ativa` no `estado`).
+- **Atribuições:** `configure_assistente` e `configure_acervo`, conferidas em cada function (`PERMISSOES_ASSISTENTE`
+  e `PERMISSOES_ACERVO` em `functions-v2/src/shared/permissions.ts`): Acervo em `laboratorioAcervo`, `laboratorioFontes`
+  e `laboratorioPastas`; assistente, qualidade, governança, memória, conectores, ações, automações, análise preliminar
+  e a central do assistente nas demais. `configure_laboratorio` continua valendo pelas duas e por `configure_ia`.
+  Avisos de orçamento, catálogo e qualidade vão a quem configura a IA ou o assistente.
+- **Links antigos:** `&secao=laboratorio&aba=X` abre a seção nova na mesma aba (`destinoConfig` em
+  `labConfigGrupos.js`, usado também pela página do Laboratório e pela barra de tarefas); sem aba, abre Assistente.
+- **Saiu:** a aba *Módulo* (termo, partes e situação da implantação) e a busca própria da configuração; a busca do
+  Painel acha as seções pelas palavras-chave (ex.: "pseudonimização" acha Assistente).
+- **Banco:** nada novo. `organizations.laboratorio.ativo` passa a acompanhar as partes.
+- **Testes:** `labConfigGrupos.test.js`, `adminSections.test.js`, `tarefasIA.test.js`, `functions-v2/test/laboratorio.test.js`;
+  e2e `e2e-laboratorio.mjs` (ligar pela IA e pelo Acervo, link antigo) e `e2e-usabilidade-laboratorio.mjs` (perfis só
+  assistente e só acervo).
+- **Próximas etapas:** páginas próprias de Assistente e Acervo no menu, sem a página Laboratório (etapa 2).
 
 ## 7. Piloto
 

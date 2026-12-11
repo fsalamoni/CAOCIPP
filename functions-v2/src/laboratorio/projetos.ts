@@ -51,7 +51,7 @@ export async function sugerirMemoria(db: Db, orgId: string, uid: string, convers
 /** "Lembre que…": guarda na memória pessoal. Devolve o texto de resposta ao turno. */
 export async function lembrar(db: Db, orgId: string, uid: string, texto: string): Promise<string> {
     const mem = await lerMemoria(db, orgId, uid);
-    if (!mem.pessoal_ligada) return 'A memória pessoal está desligada neste órgão: não guardei nada. Quem configura o Laboratório pode ligá-la em Painel Administrativo › Laboratório › Memória.';
+    if (!mem.pessoal_ligada) return 'A memória pessoal está desligada neste órgão: não guardei nada. Quem configura o Laboratório pode ligá-la em Painel Administrativo › Assistente › Memória e retenção.';
     if (mem.pessoal.some((x) => x.texto.toLowerCase() === texto.toLowerCase())) return `Isso já está na sua memória: "${texto}"`;
     if (mem.pessoal.length >= PJ.LIMITES.memoria) return `Sua memória já tem ${PJ.LIMITES.memoria} itens. Apague algum em "Sua memória" (acima da lista de conversas) e peça de novo.`;
     const itens = [...mem.pessoal, { id: `m${Date.now().toString(36)}`, texto, origem: 'assistente' as const, em: new Date().toISOString() }];
@@ -239,7 +239,7 @@ export async function acoesProjetos(c: CtxProjetos, p: Dados): Promise<unknown> 
 
         case 'memoria_orgao_obter':
         case 'memoria_orgao_salvar': {
-            if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" edita a memória do órgão.');
+            if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" edita a memória do órgão.');
             const ref = db.collection('labConfig').doc(orgId);
             const atual = PJ.configMemoria((await ref.get()).data()?.memoria);
             if (p.action === 'memoria_orgao_obter') return { ...atual, limites: PJ.LIMITES };

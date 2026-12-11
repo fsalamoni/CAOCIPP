@@ -90,7 +90,7 @@ const json = (corpo) => { try {
 catch (_a) {
     return null;
 } };
-const falha = (nome, status) => new ferramentas_1.AvisoFerramenta(status === 401 || status === 403 ? `${nome} recusou a chave (confira em Painel Administrativo › Laboratório › Conectores).`
+const falha = (nome, status) => new ferramentas_1.AvisoFerramenta(status === 401 || status === 403 ? `${nome} recusou a chave (confira em Painel Administrativo › Assistente › Conectores).`
     : status === 429 ? `${nome} limitou as chamadas agora (cota do plano). Tente mais tarde.` : `${nome} respondeu com erro ${status}.`);
 // ---------------------------------------------------------------- operações
 async function webBuscar(c, cfg, consulta) {

@@ -28,7 +28,7 @@ function contraste(hex) {
 }
 
 /**
- * Painel Administrativo › Laboratório › Agente na tela: aparência do personagem,
+ * Painel Administrativo › Assistente › Agente na tela: aparência do personagem,
  * balão de saudação, páginas onde aparece e imagens por estado, com prévia ao vivo.
  */
 export function ConfigAgente({ organization, estado }) {

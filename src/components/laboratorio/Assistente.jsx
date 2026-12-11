@@ -491,7 +491,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
         <div className={compacto ? 'flex h-full min-h-0 flex-col' : 'space-y-3'}>
             {!e.pronto && (
                 <Alert><AlertDescription>
-                    {nomeIA} ainda não foi configurado: falta escolher os modelos do orquestrador e do redator{e.pode.configurar ? ' em Painel Administrativo › Laboratório › Assistente' : '. Peça a quem configura o Laboratório'}.
+                    {nomeIA} ainda não foi configurado: falta escolher os modelos do orquestrador e do redator{e.pode.configurar ? ' em Painel Administrativo › Assistente' : '. Peça a quem configura o Laboratório'}.
                 </AlertDescription></Alert>
             )}
             <div className={compacto ? 'flex min-h-0 flex-1 flex-col' : `grid gap-3 lg:h-[72vh] ${trilhaAberta && sel ? 'lg:grid-cols-[15rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>

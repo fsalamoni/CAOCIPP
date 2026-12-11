@@ -68,7 +68,7 @@ export default function MotorApoio({ orgId, d, motor, onChange }) {
 
     return (
         <>
-            <Secao titulo="Agentes do motor" descricao="Cada passo da análise que usa IA é um agente, com o modelo do papel escolhido em Laboratório › Assistente. Você pode acrescentar instruções do órgão e mudar a temperatura (0 = mais fiel ao texto; 1 = mais livre). O formato da resposta e as regras de fonte e de citação de cada agente não mudam.">
+            <Secao titulo="Agentes do motor" descricao="Cada passo da análise que usa IA é um agente, com o modelo do papel escolhido em Painel Administrativo › Assistente. Você pode acrescentar instruções do órgão e mudar a temperatura (0 = mais fiel ao texto; 1 = mais livre). O formato da resposta e as regras de fonte e de citação de cada agente não mudam.">
                 <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="apoio-reordenar" className="font-normal">
                         <span className="font-medium">Reordenar as candidatas antes das fichas.</span> Uma chamada barata lê só as capas e tira o registro sem relação com o caso, para não gastar uma ficha com ele.

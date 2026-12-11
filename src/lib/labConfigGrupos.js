@@ -1,17 +1,16 @@
-// Configuração do Laboratório em grupos (docs/LABORATORIO.md, seção 6.66): as abas
-// conexas ficam juntas e cada aba mantém o id de antes no endereço (?aba=), então
-// links, guia e diagnóstico continuam valendo. Sem React, para testar com node --test.
+// Configuração do assistente e do acervo no Painel Administrativo (docs/LABORATORIO.md, seção 6.87):
+// cada grupo é uma seção do Painel (o `id` é a chave da seção, ?secao=) e cada aba mantém o id de
+// antes no endereço (?aba=), então links, guia e diagnóstico continuam valendo. Sem React, para testar com node --test.
 
 /**
- * Grupos na ordem da implantação. `parte`: submódulo que o grupo pede ligado
- * (o liga/desliga fica no próprio grupo quando `liga` é true).
+ * Seções na ordem do Painel. `parte`: submódulo que a seção pede ligado (o liga/desliga fica no alto
+ * da seção quando `liga` é true). `permissao`: atribuição que abre a seção (configure_laboratorio vale por todas).
  */
 export const GRUPOS_CONFIG = [
-    { id: 'inicio', titulo: 'Início', resumo: 'Ligar o módulo, escolher as partes e ver o que falta configurar.', abas: [['modulo', 'Módulo']] },
-    { id: 'acervo', titulo: 'Acervo', resumo: 'Regras dos documentos, leitura e busca com IA e de onde vêm os documentos.', parte: 'acervo', liga: true, abas: [['acervo', 'Acervo'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'], ['pastas', 'Pastas da rede']] },
-    { id: 'assistente', titulo: 'Assistente', resumo: 'Como o assistente responde, com que agentes e skills, o que lembra e o personagem na tela.', parte: 'assistente', liga: true, abas: [['assistente', 'Assistente'], ['perso', 'Agentes e skills'], ['memoria', 'Memória e retenção'], ['agente', 'Agente na tela']] },
-    { id: 'acoes', titulo: 'Ações e integrações', resumo: 'O que o assistente pode fazer nos módulos, as fontes externas e as automações.', parte: 'assistente', abas: [['acoes', 'Ações do assistente'], ['conectores', 'Conectores'], ['automacao', 'Automação']] },
-    { id: 'qualidade', titulo: 'Qualidade e governança', resumo: 'Medir as respostas, acompanhar a qualidade e prestar contas.', parte: 'assistente', abas: [['avaliacao', 'Avaliação'], ['qualidade', 'Qualidade'], ['governanca', 'Governança']] },
+    { id: 'assistente', titulo: 'Assistente', permissao: 'configure_assistente', resumo: 'Como o assistente responde, com que agentes e skills, o que lembra, o personagem na tela, o que pode fazer nos módulos e as fontes externas.', parte: 'assistente', liga: true, abas: [['assistente', 'Respostas e modelos'], ['perso', 'Agentes e skills'], ['memoria', 'Memória e retenção'], ['agente', 'Agente na tela'], ['acoes', 'Ações do assistente'], ['conectores', 'Conectores']] },
+    { id: 'acervo', titulo: 'Acervo', permissao: 'configure_acervo', resumo: 'Regras dos documentos, leitura e busca com IA e de onde vêm os documentos.', parte: 'acervo', liga: true, abas: [['acervo', 'Regras'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'], ['pastas', 'Pastas da rede e Drive']] },
+    { id: 'qualidade_ia', titulo: 'Qualidade e governança', permissao: 'configure_assistente', resumo: 'Medir as respostas do assistente, acompanhar a qualidade e prestar contas.', parte: 'assistente', abas: [['avaliacao', 'Avaliação'], ['qualidade', 'Qualidade'], ['governanca', 'Governança']] },
+    { id: 'automacoes_assistente', titulo: 'Automações do assistente', permissao: 'configure_assistente', resumo: 'Pedidos fixos ao assistente que rodam por agenda, por registro novo ou por botão, e os scripts publicados.', parte: 'assistente', abas: [['automacao', 'Ações automáticas e scripts']] },
 ];
 
 /**
@@ -21,54 +20,44 @@ export const GRUPOS_CONFIG = [
 export const ABAS_IA = [['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'], ['uso', 'Uso']];
 export const ehAbaIA = (aba) => ABAS_IA.some(([v]) => v === aba);
 
-/** Todas as abas, na ordem dos grupos. */
+/** Todas as abas, na ordem das seções. */
 export const ABAS_CONFIG = GRUPOS_CONFIG.flatMap((g) => g.abas);
 
-/** Grupos do órgão: a Análise preliminar (função reservada) entra em Qualidade e governança só onde foi concedida. */
+/** Seções do órgão: a Análise preliminar (função reservada) entra em Qualidade e governança só onde foi concedida. */
 export const gruposDoOrgao = ({ apoio = false } = {}) => (apoio
-    ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
+    ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade_ia' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
     : GRUPOS_CONFIG);
 
 export const grupoDaAba = (grupos, aba) => grupos.find((g) => g.abas.some(([v]) => v === aba)) || null;
 
-/** `?aba=` válido vence; senão Início. */
-export const abaValida = (grupos, pedida) => (grupoDaAba(grupos, pedida) ? pedida : 'modulo');
+/** `?aba=` da seção vence; senão a primeira aba da seção. */
+export const abaValida = (grupo, pedida) => (grupo.abas.some(([v]) => v === pedida) ? pedida : grupo.abas[0][0]);
 
-/** Submódulo que a aba pede ligado: 'modulo', 'acervo', 'assistente', 'agente_tela' ou null. */
+/** Submódulo que a aba pede ligado: 'acervo', 'assistente', 'agente_tela' ou null. */
 export const requisitoDaAba = (grupos, aba) => (aba === 'agente' ? 'agente_tela' : grupoDaAba(grupos, aba)?.parte || null);
 
-const normal = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 /**
- * Procura configurações pelo nome da aba e pelo texto do guia (`textos[aba]`).
- * Cada palavra precisa aparecer; nome da aba vem antes de texto do guia.
+ * Onde fica, no Painel, uma aba de configuração de antes (?secao=laboratorio&aba=…): a seção nova e a aba.
+ * IA do órgão vai para `ia`; o fechamento do mês para Jurimetria; o resto (e a antiga aba Módulo) para a seção dela.
  */
-export function buscarConfig(grupos, termo, textos = {}) {
-    const palavras = normal(termo).split(/\s+/).filter((p) => p.length > 1);
-    if (!palavras.length) return [];
-    const achados = [];
-    for (const g of grupos) {
-        for (const [aba, rotulo] of g.abas) {
-            const nome = normal(`${rotulo} ${g.titulo}`);
-            const tudo = `${nome} ${normal(textos[aba])}`;
-            if (!palavras.every((p) => tudo.includes(p))) continue;
-            achados.push({ aba, rotulo, grupo: g.titulo, peso: palavras.every((p) => nome.includes(p)) ? 0 : 1 });
-        }
-    }
-    return achados.sort((a, b) => a.peso - b.peso).map(({ peso, ...r }) => r);
+export function destinoConfig(aba) {
+    if (ehAbaIA(aba)) return { secao: 'ia', aba };
+    if (aba === 'tribunal_jurimetria') return { secao: 'jurimetria', aba: 'fechamento' };
+    const g = grupoDaAba(gruposDoOrgao({ apoio: true }), aba);
+    return g ? { secao: g.id, aba } : { secao: 'assistente', aba: null };
 }
 
 /**
  * Passos da implantação, com o que já está feito, pelo resumo `ia` de laboratorioConfig/estado
  * (contagens do servidor; chave e orçamento da plataforma contam para o órgão autorizado). A mesma
- * lista aparece em Início da configuração e no aviso da página do Laboratório.
+ * lista aparece no aviso da página do Laboratório.
  */
 export function passosImplantacao(estado) {
     const lab = estado?.laboratorio || {};
     const ia = estado?.ia || {};
     const assistente = !!lab.ativo && !!lab.assistente?.ativo;
     return [
-        { id: 'modulo', aba: 'modulo', titulo: 'Ligar o módulo', feito: !!lab.ativo, obrigatorio: true },
+        { id: 'ia', aba: 'provedores', titulo: 'Ligar a IA do órgão', feito: !!estado?.ia_ativa, obrigatorio: true },
         { id: 'provedor', aba: 'provedores', titulo: 'Provedor e chave', feito: (ia.provedores || 0) > 0, obrigatorio: true },
         { id: 'modelos', aba: 'modelos', titulo: 'Modelos marcados', feito: (ia.modelos || 0) > 0, obrigatorio: true },
         { id: 'orcamento', aba: 'orcamento', titulo: 'Orçamento do mês', feito: !!ia.orcamento, obrigatorio: true },

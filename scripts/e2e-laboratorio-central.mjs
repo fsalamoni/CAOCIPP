@@ -103,7 +103,7 @@ assert.match(r.texto, /Suas tarefas da IA/);
 assert.doesNotMatch(r.texto, /Análise dos pendentes/);
 r = await perguntar('consultar ia_uso {}');
 assert.doesNotMatch(r.texto, /IA do órgão: uso de/);
-assert.match(r.avisos, /Configurar o Laboratório|atribuição/);
+assert.match(r.avisos, /Configurar o (Laboratório|assistente|acervo)|atribuição/);
 
 // 4) Retomar: desligada não propõe; ligada e atribuída, prévia com quantidade e custo; nada muda antes de aprovar.
 await como('admin@teste.dev');
@@ -182,7 +182,7 @@ assert.match(r.texto, /Você vê só a sua linha/);
 assert.doesNotMatch(r.texto, /Responsável: Admin/);
 r = await perguntar('use relatorio {"sobre":"ia"}');
 assert.equal((r.t.relatorios || []).length, 0);
-assert.match(r.avisos, /Configurar o Laboratório|atribuição/);
+assert.match(r.avisos, /Configurar o (Laboratório|assistente|acervo)|atribuição/);
 await como('admin@teste.dev');
 // Cor da barra do painel (6.72): opcional, separada da cor do personagem.
 const ag = (await cfg('estado')).agente;

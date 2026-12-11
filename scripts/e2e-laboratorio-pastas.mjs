@@ -101,7 +101,7 @@ await writeFile(path.join(rede, 'Contratos', '~$contrato-transporte.docx'), 'tem
 
 // 1) Só quem configura cuida das pastas.
 await como('leitor@teste.dev');
-await recusa(pa('estado'), /Configurar o Laboratório/);
+await recusa(pa('estado'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 let est = await pa('estado');
 assert.deepEqual([est.pastas, est.dispositivos, est.pc_ligado], [[], [], false]);
@@ -393,7 +393,7 @@ for (const a of [a1, a2]) await db.doc(`labDocs/${a.id}`).update({ classificacao
 const trechosA1 = (await db.collection('labTrechos').where('doc_id', '==', a1.id).get()).size;
 assert.ok(trechosA1 >= 1, 'item vetorizado antes de mover');
 await como('leitor@teste.dev');
-await recusa(pa('organizar_propor', { id: R, origem: 'A organizar' }), /Configurar o Laboratório/);
+await recusa(pa('organizar_propor', { id: R, origem: 'A organizar' }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 const prop = await pa('organizar_propor', { id: R, origem: 'A organizar' });
 assert.deepEqual(prop.resumo, { pronto: 2, sem_analise: 1, igual: 0, movendo: 0 });
@@ -710,15 +710,15 @@ await pa('organizar_regras', { id: R, regras: {} });
             assert.match(await ap.locator('[data-abrir]').innerText(), /Abrir o registro/);
             const ot = page.locator('[data-tarefa="otim_e2e"]');
             assert.match(await ot.innerText(), /1 de 3 ciclo\(s\)[\s\S]*Agora: Ciclo 2 de 3: testando/);
-            assert.match(await ot.locator('[data-abrir]').getAttribute('href'), /secao=laboratorio&aba=avaliacao$/);
+            assert.match(await ot.locator('[data-abrir]').getAttribute('href'), /secao=qualidade_ia&aba=avaliacao$/);
             const ia = page.locator('[data-tarefa="ia_e2e"]');
             assert.match(await ia.innerText(), /0 de 1 pedido\(s\)[\s\S]*Agora: A IA está lendo 30 documento/);
-            assert.match(await ia.locator('[data-abrir]').getAttribute('href'), /secao=laboratorio&aba=acervo_ia$/);
+            assert.match(await ia.locator('[data-abrir]').getAttribute('href'), /secao=acervo&aba=acervo_ia$/);
             assert.match(await ia.locator('[data-abrir]').innerText(), /Abrir a configuração/);
             assert.match(await page.locator('[data-tarefa="turno_e2e"] [data-abrir]').getAttribute('href'), /tab=laboratorio&conversa=conv1$/);
             assert.match(await page.locator('[data-tarefa="turno_e2e"]').innerText(), /1 de 4 etapa\(s\) do plano/);
             assert.match(await page.locator('[data-tarefa="aval_e2e"]').innerText(), /5 de 5 caso\(s\) avaliado\(s\)/);
-            assert.match(await page.locator('[data-tarefa="aval_e2e"] [data-abrir]').getAttribute('href'), /secao=laboratorio&aba=avaliacao$/);
+            assert.match(await page.locator('[data-tarefa="aval_e2e"] [data-abrir]').getAttribute('href'), /secao=qualidade_ia&aba=avaliacao$/);
         }
         assert.match(await page.locator(`[data-tarefa="${pedidoIA.tarefa}"]`).innerText(), /100%/);
         await tirar(page, 'barra-tarefas');

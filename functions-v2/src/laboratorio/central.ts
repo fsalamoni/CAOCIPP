@@ -1,4 +1,4 @@
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { labDoOrgao } from '../shared/laboratorio';
 import { configAssistente } from '../shared/labAssistente';
 import { Args, cortar, ficha, norm, casa } from '../shared/labFerramentas';
@@ -36,7 +36,7 @@ const brl = (v: unknown) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}
 
 async function papeis(c: CtxFerramentas) {
     const v = (await c.db.collection('userOrganizations').doc(`${c.uid}_${c.orgId}`).get()).data() || {};
-    return { configurar: hasOrgPermission(v as any, 'configure_laboratorio'), curador: hasOrgPermission(v as any, 'acervo_curar') };
+    return { configurar: hasAnyOrgPermission(v as any, PERMISSOES_ASSISTENTE), curador: hasOrgPermission(v as any, 'acervo_curar') };
 }
 
 /** Tarefas que a pessoa vê: as dela; quem configura ou cura vê as do órgão. */
@@ -130,7 +130,7 @@ async function iaErros(c: CtxFerramentas, a: Args): Promise<Resultado> {
         partes.push(falhas.length
             ? `CHAMADAS A MODELOS COM ERRO nos últimos ${dias} dia(s), neste mês (${falhas.length}):\nPor modelo e motivo:\n${C.agruparMotivos(falhas.map((l) => `${l.modelo}: ${String(l.erro).slice(0, 120)}`), 8).map(([m, n]) => `- ${n}x ${m}`).join('\n')}\nMais recente: ${String(falhas[0].em).slice(0, 16).replace('T', ' ')} UTC.`
             : `CHAMADAS A MODELOS COM ERRO nos últimos ${dias} dia(s): nenhuma.`);
-    } else partes.push('As chamadas com erro de todo o órgão só vê quem tem a atribuição "Configurar o Laboratório".');
+    } else partes.push('As chamadas com erro de todo o órgão só vê quem tem a atribuição "Configurar o assistente".');
     return { titulo: `IA do órgão: erros recentes (${dias} dias)`, texto: cortar(partes.join('\n\n')), link: linkConfig(c, 'uso') };
 }
 
@@ -174,7 +174,7 @@ async function situacao(c: CtxFerramentas): Promise<Resultado> {
         ]),
         `Modelos do assistente: orquestrador ${modelo(asst.modelos.orquestrador?.[0])}; redator ${modelo(asst.modelos.redator?.[0])}; pesquisador ${modelo(asst.modelos.pesquisador?.[0])}; crítico ${modelo(asst.modelos.critico?.[0])}.`,
         `IA do acervo: leitura de imagem ${modelo(ia.leitura)}; classificação e ementa ${modelo(ia.analise)}; análise automática ao enviar ${ia.automatico ? 'ligada' : 'desligada'}.`,
-        `Ações que o assistente pode fazer, ligadas pelo órgão (${ligadas.length} de ${L.ACOES.length}): ${ligadas.map((x) => `${x.nome}${cfgAcoes[x.id].automatico ? ' (pode rodar no modo automático)' : ''}`).join('; ') || 'nenhuma'}. Ligar e dizer quem pode: Painel Administrativo › Laboratório › Ações do assistente.`,
+        `Ações que o assistente pode fazer, ligadas pelo órgão (${ligadas.length} de ${L.ACOES.length}): ${ligadas.map((x) => `${x.nome}${cfgAcoes[x.id].automatico ? ' (pode rodar no modo automático)' : ''}`).join('; ') || 'nenhuma'}. Ligar e dizer quem pode: Painel Administrativo › Assistente › Ações do assistente.`,
     ];
     if (p.configurar) {
         const autos = await tentar(() => autoTela(c, { action: 'auto_listar' }));

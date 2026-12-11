@@ -417,7 +417,7 @@ dependem de autorização expressa; nenhuma foi feita.
 `manage_metrics`, `manage_modules`, `bulk_standardize`, `delete_records`,
 `configure_secretaria`, `manage_structure`, e as do Laboratório (02/12/2026):
 `configure_laboratorio`, `acervo_enviar`, `acervo_curar`, `laboratorio_usar`,
-`laboratorio_scripts`. As quatro últimas são de uso e não abrem o Painel
+`laboratorio_scripts`, e (11/12/2026) `configure_ia`, `configure_assistente`, `configure_acervo`. As quatro últimas são de uso e não abrem o Painel
 Administrativo (`USO_SEM_PAINEL`). Ver a seção do Laboratório abaixo.
 `manage_structure` (30/11/2026)
 dá só as ações de estrutura do `secretariaConfig` (órgãos internos, unidades,
@@ -739,6 +739,16 @@ experiência em vez de falhar visivelmente.
 ---
 
 ## Laboratório (02/12/2026, etapas 1 a 4)
+
+- **Atribuições divididas (11/12/2026, `docs/LABORATORIO.md` 6.87):** onde abaixo se lê `configure_laboratorio` para
+  configurar o assistente (conversa, agentes e skills, memória, retenção, ações, conectores, automações e scripts,
+  avaliação, qualidade, governança, análise preliminar, central do assistente, agente na tela), o servidor aceita
+  `configure_assistente` **ou** `configure_laboratorio` (`PERMISSOES_ASSISTENTE`); para o acervo (regras, IA do acervo,
+  busca por sentido, fontes internas, pastas da rede e Drive), `configure_acervo` **ou** `configure_laboratorio`
+  (`PERMISSOES_ACERVO`, `functions-v2/src/shared/permissions.ts`). `submodulos` confere a atribuição de cada parte
+  pedida, recusa ligar sem a IA do órgão ligada e mantém `laboratorio.ativo` igual a "alguma parte ligada"
+  (ligar copia o aceite da IA; num órgão antigo grava `ia.ativo` explícito, para a IA não cair junto). Avisos de
+  orçamento, catálogo e qualidade vão a quem tem `configure_ia`, `configure_assistente` ou `configure_laboratorio`.
 
 - **Desligado por padrão em todo órgão**, inclusive os antigos sem `moduleConfig`:
   `organizations.laboratorio` ausente = desligado. Ligar exige a flag

@@ -236,7 +236,7 @@ export function AbaAnalise({ orgId, estado, doc, aoMudar }) {
                 {Object.values(a.ia?.passos || {}).filter((x) => x.situacao !== 'feito').map((x, i) => <p key={i} className="text-slate-600 dark:text-slate-300">{x.motivo}</p>)}
                 {a.ia?.atualizado_em && <p className="text-xs text-slate-500 dark:text-slate-400">Última análise em {dataHora(a.ia.atualizado_em)}{a.ia.pedido_por ? `, pedida por ${a.ia.pedido_por}` : ''}; custo {reais(a.ia.custo_brl)}.</p>}
                 {doc.sem_ia && <p className="text-slate-600 dark:text-slate-300">Este documento está marcado para não ir à IA.</p>}
-                {!configurado && <p className="text-slate-600 dark:text-slate-300">O órgão ainda não escolheu os modelos da IA do acervo (Painel Administrativo › Laboratório › IA do acervo). Sem isso, nada é analisado.</p>}
+                {!configurado && <p className="text-slate-600 dark:text-slate-300">O órgão ainda não escolheu os modelos da IA do acervo (Painel Administrativo › Acervo › IA do acervo). Sem isso, nada é analisado.</p>}
                 {doc.pode_editar && configurado && !doc.sem_ia && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                         {est ? (
@@ -331,7 +331,7 @@ export function AbaAnalise({ orgId, estado, doc, aoMudar }) {
     );
 }
 
-/** Painel Administrativo › Laboratório › IA do acervo: modelos, pontos, automático e taxonomia. */
+/** Painel Administrativo › Acervo › IA do acervo: modelos, pontos, automático e taxonomia. */
 export function ConfigIAAcervo({ organization }) {
     const qc = useQueryClient();
     const q = useQuery({ queryKey: ['lab-acervo-estado', organization.id], queryFn: () => labAcervo(organization.id, 'estado'), retry: false });

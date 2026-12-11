@@ -77,7 +77,7 @@ await db.doc('processes/c2').set({ organization_id: 'org1', process_number: '009
 
 // 1) Configuração: só quem configura; automático nunca em ação irreversível; tudo começa desligado.
 await como('usa@teste.dev');
-await recusa(cv('acoes_obter'), /Configurar o Laboratório/);
+await recusa(cv('acoes_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 assert.deepEqual((await cv('estado')).acoes, []);
 await como('admin@teste.dev');
 const ob = await cv('acoes_obter');

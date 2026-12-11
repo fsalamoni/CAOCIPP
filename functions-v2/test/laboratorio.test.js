@@ -53,3 +53,17 @@ test('atribuições do Laboratório: criador tem todas, delegado só as marcadas
     assert.equal(s.acervo_enviar, true);
     assert.equal('inventada' in s, false);
 });
+
+test('configurar o assistente e o acervo: cada um com a sua atribuição; configure_laboratorio vale pelas duas', () => {
+    const { hasAnyOrgPermission, PERMISSOES_ASSISTENTE, PERMISSOES_ACERVO, ORG_PERMISSION_KEYS } = require('../lib/shared/permissions');
+    const m = (permissions) => ({ role: 'member', permissions });
+    assert.ok(ORG_PERMISSION_KEYS.includes('configure_assistente') && ORG_PERMISSION_KEYS.includes('configure_acervo'));
+    assert.equal(hasAnyOrgPermission(m({ configure_assistente: true }), PERMISSOES_ASSISTENTE), true);
+    assert.equal(hasAnyOrgPermission(m({ configure_assistente: true }), PERMISSOES_ACERVO), false);
+    assert.equal(hasAnyOrgPermission(m({ configure_acervo: true }), PERMISSOES_ACERVO), true);
+    assert.equal(hasAnyOrgPermission(m({ configure_acervo: true }), PERMISSOES_ASSISTENTE), false);
+    assert.equal(hasAnyOrgPermission(m({ configure_laboratorio: true }), PERMISSOES_ASSISTENTE), true);
+    assert.equal(hasAnyOrgPermission(m({ configure_laboratorio: true }), PERMISSOES_ACERVO), true);
+    assert.equal(hasAnyOrgPermission(m({ configure_ia: true }), PERMISSOES_ASSISTENTE), false);
+    assert.equal(hasAnyOrgPermission({ role: 'creator' }, PERMISSOES_ACERVO), true);
+});

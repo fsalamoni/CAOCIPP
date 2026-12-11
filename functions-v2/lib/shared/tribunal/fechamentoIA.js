@@ -1,6 +1,6 @@
 "use strict";
 // ============================================================================
-// IA de apoio às automações do tribunal (Laboratório › Automações do tribunal).
+// IA de apoio às automações do tribunal (Painel Administrativo › Jurimetria › Fechamento do mês).
 // Primeiro módulo: Jurimetria, fechamento do mês. A IA só SUGERE valor para
 // campo que a leitura deixou "a conferir", a partir dos trechos já lidos
 // (nunca do documento inteiro), pseudonimizados e como dado sensível. A

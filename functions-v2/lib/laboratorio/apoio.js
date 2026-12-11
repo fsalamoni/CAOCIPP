@@ -437,7 +437,7 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
         orgId,
         orgSuspensa: (0, vinculo_1.orgSuspensa)(org),
     });
-    const configura = (0, permissions_1.hasOrgPermission)(vinc, 'configure_laboratorio');
+    const configura = (0, permissions_1.hasAnyOrgPermission)(vinc, permissions_1.PERMISSOES_ASSISTENTE);
     const labRef = db.collection('labConfig').doc(orgId);
     const labDoc = (await labRef.get()).data() || {};
     const nome = String((vinc === null || vinc === void 0 ? void 0 : vinc.user_name) || request.auth.token.name || 'Usuário');
@@ -445,7 +445,7 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
         return acoesDaAnalise(db, { p, orgId, uid, nome, org, vinc: vinc, configura, bloqueio, cfg: A.configApoio(labDoc.apoio), labDoc });
     }
     if (!configura) {
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura a análise preliminar.');
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura a análise preliminar.');
     }
     if (p.action === 'config_obter') {
         const c = A.configApoio(labDoc.apoio);
@@ -546,7 +546,7 @@ async function gerarGuia(db, orgId, uid, nome, c, pedidos) {
     var _a;
     const cfgAs = await (0, assistente_1.lerConfigAssistente)(db, orgId);
     if (!(0, labAssistente_1.pronto)(cfgAs))
-        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Painel Administrativo › Assistente).');
     const mes = Number((_a = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0;
     if (mes >= c.teto_mes_brl)
         throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
@@ -610,7 +610,7 @@ async function proporLicoes(db, orgId, uid, nome, c, daTela) {
     var _a;
     const cfgAs = await (0, assistente_1.lerConfigAssistente)(db, orgId);
     if (!(0, labAssistente_1.pronto)(cfgAs))
-        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+        throw new https_1.HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Painel Administrativo › Assistente).');
     const refMes = db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`);
     if ((Number((_a = (await refMes.get()).data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0) >= c.teto_mes_brl)
         throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');

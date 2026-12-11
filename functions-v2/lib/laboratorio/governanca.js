@@ -172,7 +172,7 @@ async function acoesGovernanca(c, p) {
     const ref = db.collection('labConfig').doc(orgId);
     const auditar = (action, details) => db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action, details, timestamp: firestore_1.FieldValue.serverTimestamp() });
     const soQuemConfigura = () => { if (!c.configurar)
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida da governança.'); };
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" cuida da governança.'); };
     if (p.action === 'politica_aceitar') {
         if (!c.usar)
             throw new https_1.HttpsError('permission-denied', 'Você não tem a atribuição "Usar o assistente".');

@@ -67,7 +67,7 @@ await recusa(salvar({ ativo: false, modelos: [] }), /configura a Jurimetria ou a
 await db.doc(`userOrganizations/${membro.uid}_org1`).update({ 'permissions.configure_jurimetria': true });
 assert.equal((await cfg('tribunal_ia')).config.jurimetria_fechamento.ativo, false);
 await salvar({ ativo: false, modelos: [], campos: ['realizacao', 'resultado', 'tipo', 'horario', 'promotor'] });
-await recusa(cfg('submodulos', { submodulos: { acervo: true } }), /Configurar o Laboratório/);
+await recusa(cfg('submodulos', { submodulos: { acervo: true } }), /Configurar o (Laboratório|assistente|acervo)/);
 await db.doc(`userOrganizations/${membro.uid}_org1`).update({ 'permissions.configure_jurimetria': false });
 await como('admin@teste.dev');
 console.log('ok: configuração (flag, atribuição, catálogo, modelo obrigatório)');
