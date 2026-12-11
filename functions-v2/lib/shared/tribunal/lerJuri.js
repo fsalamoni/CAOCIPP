@@ -9,6 +9,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ErroLeitura = void 0;
 exports.enderecoEmbutido = enderecoEmbutido;
+exports.pontosDePeca = pontosDePeca;
 exports.textoDoDocumento = textoDoDocumento;
 exports.lerJuri = lerJuri;
 const eprocProcesso_1 = require("./eprocProcesso");
@@ -28,6 +29,13 @@ function enderecoEmbutido(html) {
         ...[...html.matchAll(/<object\b[^>]*\bdata\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]),
     ].map((src) => src.replace(/&amp;/g, '&').trim()).filter((src) => src && !/^(about:|javascript:|data:)/i.test(src));
     return achados.find((src) => /documento|\.pdf\b/i.test(src)) || achados[0] || null;
+}
+/** Quanto o texto parece peça processual (cabeçalho, partes, assinatura), e não menus do visualizador. */
+function pontosDePeca(texto) {
+    const n = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return [/poder judiciario/, /tribunal do juri/, /ministerio publico/, /assinado eletronicamente/, /conselho de sentenca/,
+        /\b(reu|acusad[oa]|denunciad[oa])\b/, /promotor/, /\bart(igo)?\.? \d/, /jurados?\b/, /senten[cç]a|ata da sessao|denuncia/]
+        .filter((re) => re.test(n)).length;
 }
 /**
  * Texto de um documento do eproc: HTML direto, PDF (com OCR se preciso) ou o que a página embrulha.
@@ -52,7 +60,10 @@ async function textoDoDocumento(nav, doc, textoDePdf) {
         catch (_a) {
             interno = '';
         }
-        return interno.trim() || fora.trim().length < POUCO_TEXTO ? interno : fora;
+        // Vale o que parece peça processual; empate: o de dentro (o de fora costuma ser o visualizador).
+        if (!interno.trim())
+            return fora.trim().length < POUCO_TEXTO ? interno : fora;
+        return pontosDePeca(fora) > pontosDePeca(interno) ? fora : interno;
     };
     return ler(await nav.baixar(doc.href), 0);
 }
@@ -93,7 +104,7 @@ async function lerJuri(nav, item, leitor, textoDePdf) {
     const textos = {
         ata: ataTexto, ataNome: ata === null || ata === void 0 ? void 0 : ata.nome,
         sentenca: await ler(sentenca), sentencaNome: sentenca === null || sentenca === void 0 ? void 0 : sentenca.nome,
-        denuncia: await ler((den === null || den === void 0 ? void 0 : den.doc) || null), denunciaNome: den === null || den === void 0 ? void 0 : den.doc.nome, denunciaDigitalizada: den === null || den === void 0 ? void 0 : den.digitalizado,
+        denuncia: await ler((den === null || den === void 0 ? void 0 : den.doc) || null), denunciaNome: den === null || den === void 0 ? void 0 : den.doc.nome, denunciaEvento: den === null || den === void 0 ? void 0 : den.doc.evento, denunciaDigitalizada: den === null || den === void 0 ? void 0 : den.digitalizado,
     };
     const proposta = (0, juriFechamento_1.propostaDoJuri)(item.data_juri, eventos, textos, leitor.regras);
     if (!eventos.some((e) => e.numero === 1))

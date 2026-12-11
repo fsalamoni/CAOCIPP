@@ -14,7 +14,7 @@ function cenario({ itens, estados = [], leituras = {} }) {
         throw new Error(action);
     };
     const pedir = async (tipo, dados) => {
-        if (tipo === 'versao') return { versao: '1.0.3' };
+        if (tipo === 'versao') return { versao: '1.0.4' };
         if (tipo === 'estado') return estados.length ? estados.shift() : { ok: true };
         if (tipo === 'ler') return leituras[dados.item.id];
         throw new Error(tipo);

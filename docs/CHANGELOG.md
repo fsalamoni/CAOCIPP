@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Fim do mês: leitura do modelo de ata do TJRS com a sentença dentro
+- Com uma segunda ata real (sessão de 07/12/2026), o leitor passou a achar: a promotora em "a Promotora de Justiça, Dr(a). NOME"; o término no fecho "Sala da Sessão…, aos 07 dias…, às 20 horas" (antes vinha a hora da assinatura eletrônica); o resultado na sentença publicada dentro da ata, lida inteira (antes só 4.000 caracteres), com a desclassificação pelos jurados valendo sobre a condenação pelo crime que sobrou; a matéria pelo resumo da denúncia ou pelo título dos quesitos quando a denúncia não é achada (provável, com aviso). A denúncia é procurada em qualquer evento, não só no Evento 1.
+- Entre o visualizador do eproc e o quadro de dentro, vale o texto que mais parece peça processual. Extensão 1.0.4 e Conector 1.9.3 passam a ser o mínimo. Docs: AUTOMACOES_TRIBUNAL.md. Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalLerJuri.test.js`.
+
 ### 11/12/2026 — Sugestão por IA do fechamento do mês na Jurimetria
 - A configuração da sugestão por IA do fechamento do mês saiu do Laboratório (grupo Automações do tribunal, removido) para Painel Administrativo › Jurimetria › Fechamento do mês, bloco Sugestão por IA, com o próprio botão Salvar. Link antigo é redirecionado.
 - Quem configura a Jurimetria (`configure_jurimetria`) ou a IA (`configure_ia`, `configure_laboratorio`) pode alterar; não exige o Laboratório ligado.

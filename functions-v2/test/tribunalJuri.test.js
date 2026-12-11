@@ -273,3 +273,48 @@ a) DECLARO CONDENADO o réu FULANO pelo art. 121, § 2º;
 b) DECLARO ABSOLVIDO o réu BELTRANO.`, 'SENT1');
     assert.equal(s.desfecho.valor, 'parcial');
 });
+
+// Modelo de ata do TJRS com a sentença publicada em plenário (formato real, nomes trocados).
+const ATA_TJRS = `ATA DA 1º SESSÃO DE JULGAMENTO DA 2ª REUNIÃO ORDINÁRIA DO TRIBUNAL DO JÚRI
+1. ABERTURA DOS TRABALHOS
+Aos 07/12/2026 09:00:00, presente o Exmo. Sr. Dr. Fulano Juiz, MM. Juiz-Presidente do
+Tribunal do Júri, a Promotora de Justiça Dra. MARIA EXEMPLO SOUZA, e a advogada de defesa Dra. BELTRANA TAL.
+4. PREGÃO, RECOLHIMENTO DAS TESTEMUNHAS E ADVERTÊNCIA AOS JURADOS
+Feito o pregão de estilo, compareceram – a Promotora de Justiça, Dr(a). MARIA EXEMPLO SOUZA, a(o) Defensor(a) Dr(a). BELTRANA TAL e o acusado.
+8. DEBATES
+MINISTÉRIO PÚBLICO (Art. 476 caput) – usou da palavra das 14h07min às 15h37min, postulando a condenação nos termos da denúncia.
+Finda a acusação usou a palavra a Defesa, postulando a desclassificação.
+TERMO DE VOTAÇÃO DOS QUESITOS (Art. 488 do CPP)
+Primeira Série: FEMINICÍDIO
+2º quesito: O réu deu início à execução de crime de feminicídio? Resultado: ( ) SIM - ( X ) NÃO.
+Encerrada a votação e, as portas abertas, o MM. Juiz-Presidente publicou a sentença que lavrara de
+conformidade com a resposta do Colendo Conselho de Sentença que:
+O MINISTÉRIO PÚBLICO ofereceu denúncia contra FULANO, dando-o como incurso nas sanções do artigo 121-A, c/c artigo 14, II, do Código Penal (tentativa de feminicídio).
+${'Relatório e fundamentação. '.repeat(250)}
+Realizado o julgamento perante o Tribunal do Júri nesta data, os jurados desclassificaram o crime de tentativa de feminicídio.
+Ante o exposto, JULGO PROCEDENTES os pedidos e CONDENO o acusado pelo art. 129, § 13, do Código Penal.
+Sala da Sessão do Tribunal do Júri, aos 07 dias do mês de dezembro do ano de 2026, às 20 horas.
+Documento assinado eletronicamente por FULANO JUIZ, Juiz de Direito, em 07/12/2026, às 20:15:31.`;
+
+test('ata do TJRS com a sentença dentro: promotora Dr(a)., término no fecho, desclassificação pelos jurados, matéria', () => {
+    const a = J.lerAta(ATA_TJRS, 'ATAJURI1');
+    assert.equal(a.promotor.valor, 'Maria Exemplo Souza');
+    assert.equal(a.promotor.certeza, 'certo');
+    assert.equal(a.termino.valor, '20h00');
+    assert.equal(a.termino.certeza, 'certo');
+    assert.equal(a.pedidoMP.valor, 'condenacao');
+    const ev = [{ numero: 285, data: '2026-12-07', hora: '18:00', descricao: 'Sessão do Tribunal do Júri realizada', documentos: [] }];
+    const p = J.propostaDoJuri('2026-12-07', ev, { ata: ATA_TJRS, ataNome: 'ATAJURI1', sentenca: null, denuncia: null });
+    assert.equal(p.situacao, 'ok');
+    assert.equal(p.campos.resultado.valor, 'DESCLASSIFICAÇÃO');
+    assert.match(p.campos.resultado.trecho || '', /jurados desclassificaram/);
+    assert.equal(p.campos.tipo.valor, 'F');
+    assert.equal(p.campos.tipo.certeza, 'provavel');
+    assert.ok(p.avisos.some((x) => /Matéria lida do resumo/.test(x)));
+});
+
+test('denúncia fora do Evento 1: a primeira juntada vale', () => {
+    const ev = (numero, docs) => ({ numero, data: '', hora: '', descricao: '', documentos: docs.map((nome) => ({ nome, href: nome })) });
+    const d = J.documentoDaDenuncia([ev(40, ['DENUNCIA1']), ev(12, ['DENUNCIA1']), ev(1, ['INQ1'])]);
+    assert.equal(d.doc.evento, 12);
+});

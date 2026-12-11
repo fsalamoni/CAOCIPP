@@ -65,7 +65,7 @@ const NAO_USAR = '__nao_usar';
 
 /** Versão do Conector de PC que lê o eproc. */
 // Os leitores do eproc vão dentro do conector: abaixo disto ele lê com regras que já sabemos erradas.
-export const CONECTOR_MINIMO = '1.9.2';
+export const CONECTOR_MINIMO = '1.9.3';
 
 function mesAtual() {
     const d = new Date();
