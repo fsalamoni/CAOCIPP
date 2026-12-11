@@ -105,7 +105,7 @@ const SEM = { SIGO_OCR: 'nenhum' };
 const cod = await au('pc_codigo');
 assert.match(await conector(SEM, 'parear', cod.codigo, '--servidor', cod.endereco, '--nome', 'Servidor de arquivos'), /Pareado/);
 const { dispositivo, token } = JSON.parse(await readFile(cfgPC, 'utf8'));
-assert.equal((await db.doc(`labDispositivos/${dispositivo}`).get()).data().versao, '1.9.0');
+assert.equal((await db.doc(`labDispositivos/${dispositivo}`).get()).data().versao, '1.9.1');
 const regra = { nome: 'Digitalizados', dispositivo_id: dispositivo, caminho: rede };
 const { id: R } = await pa('salvar', { regra });
 await conector(SEM, 'pastas', 'adicionar', rede);

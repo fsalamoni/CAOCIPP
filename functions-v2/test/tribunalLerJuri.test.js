@@ -75,3 +75,39 @@ test('sem o Evento 1 na página: avisa que a matéria pode não ter sido lida', 
     assert.ok(p.avisos.some((a) => /Evento 1/.test(a)));
     assert.equal(p.campos.tipo.valor, '');
 });
+
+test('faltam eventos: busca a última página pela paginação do eproc (POST) e lê a denúncia', async () => {
+    const semUm = pagina(NUM).replace(/<tr><td>1<\/td>[\s\S]*?<\/tr>/, '')
+        + `<script>var urlPaginacao = 'controlador.php?acao=processo_selecionar_pagina&amp;hash=x'; totalPaginas = 3;</script>`;
+    const pedidos = [];
+    const nav = navegador({ html: semUm, docs: {
+        'doc?d=ata': htmlDoc(ATA),
+        'doc?d=sent': htmlDoc('<p>CONDENO o réu.</p>'),
+        'doc?d=den': htmlDoc('<p>matou a vítima (art. 121 do CP)</p>'),
+    } });
+    const baixar = nav.baixar;
+    nav.baixar = async (href, campos) => {
+        if (campos) {
+            pedidos.push([href, campos]);
+            return htmlDoc(`<table id="tblEventosNovos"><tr><td>1</td><td>05/01/2025 09:00</td><td>Distribu&iacute;do</td><td><a class="infraLinkDocumento" href="doc?d=den">DENUNCIA1</a></td></tr></table>`);
+        }
+        return baixar(href);
+    };
+    const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
+    assert.deepEqual(pedidos, [['controlador.php?acao=processo_selecionar_pagina&hash=x', { pagina: '3' }]]);
+    assert.equal(p.campos.tipo.valor, 'FC');
+    assert.equal(p.avisos.some((a) => /Evento 1/.test(a)), false);
+});
+
+test('duas atas: a primeira sem texto (digitalizada), vale a segunda', async () => {
+    const html = pagina(NUM).replace('href="doc?d=ata">ATAJURI1</a>', 'href="doc?d=ata1">ATAJURI1</a> <a class="infraLinkDocumento" href="doc?d=ata2">ATAJURI2</a>');
+    const nav = navegador({ html, docs: {
+        'doc?d=ata1': { tipo: 'pdf', bytes: new Uint8Array([9]) },
+        'doc?d=ata2': htmlDoc(ATA + '<p>' + 'texto da ata. '.repeat(30) + '</p>'),
+        'doc?d=sent': htmlDoc('<p>CONDENO o réu.</p>'),
+        'doc?d=den': htmlDoc('<p>matou a vítima (art. 121 do CP)</p>'),
+    } });
+    const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
+    assert.equal(p.campos.promotor.valor, 'Carlos da Silva');
+    assert.deepEqual(nav.baixados.slice(0, 2), ['doc?d=ata1', 'doc?d=ata2']);
+});
