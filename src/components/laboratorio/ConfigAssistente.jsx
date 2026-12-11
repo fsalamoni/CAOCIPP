@@ -81,7 +81,7 @@ export function ConfigAssistente({ organization }) {
     return (
         <div className="max-w-4xl space-y-4">
             {!q.data.disponivel && <Alert><AlertDescription>{q.data.motivo} A configuração pode ser feita assim mesmo.</AlertDescription></Alert>}
-            {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos nas abas Provedores e chaves e Modelos.</AlertDescription></Alert>}
+            {!modelos.length && <Alert><AlertDescription>Nenhum modelo no catálogo do órgão. Configure um provedor e marque modelos em Painel Administrativo › Inteligência artificial (Provedores e chaves e Modelos).</AlertDescription></Alert>}
 
             <section className={CAIXA} aria-labelledby="asst-identidade">
                 <h4 id="asst-identidade" className="font-semibold text-slate-900 dark:text-white">Identidade</h4>

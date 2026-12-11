@@ -112,8 +112,8 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e um atalho para *Perfil › Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma e a lista de passos, com *Configurar* em cada passo pendente. Botão *Configurar*
   para quem tem a atribuição, que abre a configuração da parte que está na tela.
-- **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.66): Início (Módulo e situação da
-  implantação); IA e custos (Provedores e chaves, Modelos, Orçamento, Uso); Acervo (Acervo, IA do acervo, Fontes
+- **Painel Administrativo › Laboratório**, em 5 grupos de abas (seção 6.66): Início (Módulo e situação da
+  implantação); Acervo (Acervo, IA do acervo, Fontes
   internas, Pastas da rede); Assistente (Assistente, Agentes e skills, Memória e retenção, Agente na tela); Ações e
   integrações (Ações do assistente, Conectores, Automação); Qualidade e governança (Avaliação, Qualidade, Governança,
   Análise preliminar no órgão concedido). `GRUPOS_CONFIG` em `src/lib/labConfigGrupos.js`. A aba aberta fica no
@@ -2327,13 +2327,14 @@ livros e revistas trazia cabeçalho, rodapé, número de página, pontilhado e a
 ### 6.66 Configuração em grupos (Painel Administrativo › Laboratório)
 
 - **Pedido do Flavio (04/12/2026):** as 19 abas da configuração ficavam numa fileira só, e para ligar uma parte e
-  ajustar o que ela pede era preciso ir de aba em aba. Agora as abas conexas ficam em **6 grupos**, escolhidos por
+  ajustar o que ela pede era preciso ir de aba em aba. Agora as abas conexas ficam em **grupos** (6 até 11/12/2026, hoje 5), escolhidos por
   cartões no alto (ícone, nome, abas que contém e situação):
   - *Início*: Módulo (ligar com o termo, partes, quem usa) e a **Situação da implantação** (ligar o módulo,
     provedor e chave, modelos marcados, orçamento do mês; Acervo e Assistente como opcionais), com barra de progresso
     e *Configurar*/*Ajustar* em cada passo.
-  - *IA e custos*: Provedores e chaves, Modelos, Orçamento, Uso. A situação do cartão diz quantos passos essenciais
-    faltam ou *Pronto*.
+  - Desde 11/12/2026, Provedores e chaves, Modelos, Orçamento e Uso ficam em **Painel Administrativo › Inteligência
+    artificial** ([IA_DO_ORGAO.md](IA_DO_ORGAO.md)); o Laboratório tem um cartão que leva para lá e redireciona os
+    links antigos dessas abas.
   - *Acervo* (nome do acervo na plataforma): Acervo, IA do acervo, Fontes internas, Pastas da rede.
   - *Assistente*: Assistente, Agentes e skills, Memória e retenção, Agente na tela.
   - *Ações e integrações*: Ações do assistente, Conectores, Automação.

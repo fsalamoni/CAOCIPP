@@ -1,9 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Bot, CheckCircle2, Circle, Cpu, Gauge, Gavel, Library, Loader2, Lock, Power, Search, ShieldCheck, Workflow } from 'lucide-react';
+import { Bot, CheckCircle2, Circle, Gauge, Gavel, Library, Loader2, Lock, Power, Search, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,9 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
 import { Input } from '@/components/ui/input';
-import { labAcervo, labConfig, labIA } from '@/services/laboratorioService';
+import { labAcervo, labConfig } from '@/services/laboratorioService';
 import { SeloPiloto, useLabEstado, BarraSalvar, podeSairSemSalvar } from './comum';
-import { CatalogoIA, OrcamentoIA, ProvedoresIA, UsoIA } from './ConfigIA';
 import { ConfigIAAcervo } from './AnaliseIA';
 import { ConfigFontes } from './FontesInternas';
 import { ConfigPastas } from './PastasAcervo';
@@ -31,7 +30,7 @@ import { ConfigConectores } from './ConfigConectores';
 import { ConfigAutomacao } from './ConfigAutomacao';
 import { ConfigTribunal } from './ConfigTribunal';
 import GuiaLaboratorio, { PASSOS_LABORATORIO } from './GuiaLaboratorio';
-import { abaValida, buscarConfig, grupoDaAba, gruposDoOrgao, passosImplantacao, requisitoDaAba } from '@/lib/labConfigGrupos';
+import { abaValida, buscarConfig, ehAbaIA, grupoDaAba, gruposDoOrgao, passosImplantacao, requisitoDaAba } from '@/lib/labConfigGrupos';
 
 // Função reservada: carregada sob demanda, só no órgão concedido (docs/ANALISE_PRELIMINAR.md).
 const ConfigApoio = React.lazy(() => import('./ConfigApoio'));
@@ -134,6 +133,14 @@ function ModuloLaboratorio({ organization, onOpenSection }) {
             </section>
 
             <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <h4 className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><Sparkles className="w-4 h-4" aria-hidden /> Inteligência artificial</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                    O {nome} usa a IA do órgão, que serve também a outros módulos. Ligar a IA, provedores e chaves, modelos, orçamento e uso ficam em Painel Administrativo › Inteligência artificial.
+                </p>
+                {onOpenSection && <Button variant="outline" size="sm" className="mt-2" onClick={() => onOpenSection('ia')}>Abrir Inteligência artificial</Button>}
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                 <h4 className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><ShieldCheck className="w-4 h-4" aria-hidden /> Quem usa</h4>
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                     As atribuições do {nome} (configurar, enviar ao acervo, curar o acervo, usar o assistente, criar scripts) se dão em Atribuições especiais, na área "{nome}".
@@ -205,7 +212,7 @@ function ConfigAcervo({ organization }) {
 
 const Carregando = () => <div role="status" className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
 
-const ICONES = { inicio: Power, ia: Cpu, acervo: Library, assistente: Bot, acoes: Workflow, qualidade: Gauge, tribunal: Gavel };
+const ICONES = { inicio: Power, acervo: Library, assistente: Bot, acoes: Workflow, qualidade: Gauge, tribunal: Gavel };
 
 const TOM = {
     ok: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
@@ -312,7 +319,7 @@ function BuscaConfig({ grupos, onIr }) {
 
 /**
  * Painel Administrativo › Laboratório, em grupos de configurações conexas
- * (seção 6.66 de docs/LABORATORIO.md): Início, IA e custos, Acervo, Assistente,
+ * (seção 6.66 de docs/LABORATORIO.md): Início, Acervo, Assistente (a IA do órgão foi para Painel › Inteligência artificial),
  * Ações e integrações, Qualidade e governança. Cada grupo tem suas abas, e a aba
  * continua no endereço (?aba=) com o mesmo id de antes. O servidor confere de novo cada ação.
  */
@@ -327,15 +334,6 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         assistente: ligado && !!q.data?.laboratorio?.assistente?.ativo,
         agente_tela: !!q.data?.agente,
     };
-    const ia = useQuery({
-        queryKey: ['lab-ia', organization?.id],
-        queryFn: () => labIA(organization.id, 'obter'),
-        enabled: !!organization?.id && ligado,
-        retry: false,
-    });
-    const chamar = (action, extra) => labIA(organization.id, action, extra);
-    // Salvar chave, modelos ou orçamento também refaz o resumo do estado (situação da implantação e dos cartões).
-    const recarregar = () => { qc.invalidateQueries({ queryKey: ['lab-estado', organization.id] }); return ia.refetch(); };
     const [ocupado, setOcupado] = useState('');
     const ultimaDoGrupo = useRef({});
 
@@ -348,9 +346,20 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
     const aba = abaValida(grupos, params.get('aba'));
     const grupo = grupoDaAba(grupos, aba);
     ultimaDoGrupo.current[grupo.id] = aba;
+    // Provedores, modelos, orçamento e uso saíram para Painel Administrativo › Inteligência artificial
+    // (docs/IA_DO_ORGAO.md): o passo da implantação e o link antigo (&aba=provedores) levam para lá, na mesma aba.
+    const irParaIA = (v, replace) => {
+        const next = new URLSearchParams(params);
+        next.set('secao', 'ia');
+        next.set('aba', v);
+        setParams(next, { replace });
+    };
+    const pedidaIA = ehAbaIA(params.get('aba')) ? params.get('aba') : '';
+    useEffect(() => { if (pedidaIA) irParaIA(pedidaIA, true); }, [pedidaIA]);
     const mudarAba = (v) => {
         // Trocar de aba desmonta o formulário: avisa antes de perder o que não foi salvo.
         if (v === aba || !podeSairSemSalvar()) return;
+        if (ehAbaIA(v)) { irParaIA(v, false); return; }
         const next = new URLSearchParams(params);
         next.set('aba', v);
         setParams(next, { replace: true });
@@ -371,25 +380,10 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
         if (q.isLoading) return null;
         if (g.id === 'inicio') return ligado ? ['ok', 'Ligado'] : ['off', 'Desligado'];
         if (!ligado) return ['off', 'Pede o módulo'];
-        if (g.id === 'ia') {
-            const falta = passos.filter((p) => ['provedor', 'modelos', 'orcamento'].includes(p.id) && !p.feito).length;
-            return falta ? ['pendente', `${falta} pendente${falta > 1 ? 's' : ''}`] : ['ok', 'Pronto'];
-        }
         if (g.id === 'assistente' && liberado.assistente && !q.data?.ia?.assistente_pronto) return ['pendente', 'Faltam os modelos'];
         if (g.id === 'tribunal') return ['ok', 'Disponível'];
         if (liberado[g.parte]) return ['ok', 'Ligado'];
         return g.liga ? ['off', 'Desligado'] : ['off', 'Pede o Assistente'];
-    };
-
-    const conteudoIA = (filho) => {
-        if (ia.isLoading) return <Carregando />;
-        if (ia.isError) return <ErroQuery q={ia} />;
-        return (
-            <div className="space-y-3">
-                {ia.data.bloqueio && <Alert><AlertDescription>{ia.data.bloqueio}</AlertDescription></Alert>}
-                {filho(ia.data)}
-            </div>
-        );
     };
 
     const conteudo = () => {
@@ -408,10 +402,6 @@ export default function ConfigLaboratorio({ organization, onOpenSection }) {
             return <PedeParte requisito={req} estado={q.data} nomes={nomes} ocupado={ocupado} onLigar={(k) => ligarParte(k, true)} onInicio={() => mudarAba('modulo')} />;
         }
         switch (aba) {
-            case 'provedores': return conteudoIA((d) => <ProvedoresIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />);
-            case 'modelos': return conteudoIA((d) => <CatalogoIA dados={d} modo="orgao" chamar={chamar} recarregar={recarregar} />);
-            case 'orcamento': return conteudoIA((d) => <OrcamentoIA dados={d} chamar={chamar} recarregar={recarregar} />);
-            case 'uso': return conteudoIA(() => <UsoIA chamar={chamar} />);
             case 'acervo': return <ConfigAcervo organization={organization} />;
             case 'acervo_ia': return <ConfigIAAcervo organization={organization} />;
             case 'fontes': return <ConfigFontes organization={organization} />;

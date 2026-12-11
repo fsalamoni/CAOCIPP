@@ -800,6 +800,7 @@ experiência em vez de falhar visivelmente.
   (`configure_ia` ou `configure_laboratorio`; ligar exige o aceite do termo e a plataforma liberando; auditado
   `IA_LIGADA`/`IA_DESLIGADA`). Toda chamada a provedor passa por `bloqueioIA` (plataforma, órgão suspenso, IA ligada);
   as partes do Laboratório somam o Laboratório ligado (`bloqueioDoOrgao`). Sem `ia.ativo` gravado, a IA segue o Laboratório.
+  `laboratorioIA` (provedores, chaves, modelos, orçamento) aceita `configure_ia` ou `configure_laboratorio` (`PERMISSOES_IA`).
 - **Etapa 14 (ações automáticas, scripts e Conector de PC):** `labAutomacoes`, `labScripts`, `labDispositivos` e
   `labPareamentos` sem regra (só Functions). Criar e alterar ações, publicar scripts e cofre exigem `configure_laboratorio`; parada do órgão, liga/desliga
   do conector e revogar computador de outra pessoa exigem `configure_integracoes` ou `configure_laboratorio` (`orgComputadores`, `docs/COMPUTADORES.md`); parear o próprio computador exige só vínculo ativo e o conector ligado, sem Laboratório; rascunho de script exige `laboratorio_scripts`. A execução é um turno da

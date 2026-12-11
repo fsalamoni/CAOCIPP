@@ -75,7 +75,9 @@ const TELAS = {
         ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
         ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
         // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
-        ...['modulo', 'provedores', 'modelos', 'orcamento', 'uso', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
+        // A IA do órgão saiu para Painel › Inteligência artificial (docs/IA_DO_ORGAO.md), com os mesmos ids de aba.
+        ...['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
+        ...['modulo', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
             'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
             .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),
         ['config-guia', '/Organization?id=org1&tab=admin&secao=laboratorio', { botao: 'Guia do Laboratório' }],
@@ -144,18 +146,24 @@ try {
                 if (erros.length) { problemas.push(`${onde}: erro no console: ${erros.slice(0, 2).join(' ; ')}`); erros.length = 0; }
                 await page.screenshot({ path: `${SHOTS}/usab-lab-${conta}-${v.nome}-${slug(nome)}.png`, fullPage: v.nome !== 'celular' });
                 if (aba?.botao && conta === 'admin') {
-                    // "Abrir" do guia leva à aba e a aba fica no endereço.
+                    // "Abrir" do guia leva à aba, agora em Painel › Inteligência artificial, e a aba fica no endereço.
                     await page.getByRole('button', { name: 'Abrir a aba Orçamento' }).click();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
-                    assert.match(page.url(), /aba=orcamento/);
+                    assert.match(page.url(), /secao=ia&aba=orcamento|aba=orcamento&secao=ia/);
                     await page.reload();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor({ timeout: 20_000 });
+                    // Link antigo da aba de IA no Laboratório leva para a seção nova.
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=modelos`);
+                    await page.waitForURL(/secao=ia/);
+                    await page.getByRole('tab', { name: 'Modelos', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                     // Busca pelo que a configuração faz e volta ao grupo na aba em que estava.
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=fontes`);
+                    await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                     await page.getByLabel('Procurar uma configuração do Laboratório').fill('cpf');
                     await page.keyboard.press('Enter');
                     await page.waitForURL(/aba=assistente/);
-                    await page.getByRole('button', { name: /^IA e custos/ }).click();
-                    await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
+                    await page.getByRole('button', { name: /^Acervo/ }).click();
+                    await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor();
                     // 6.70: com mudança não salva, o Salvar gruda na tela e trocar de aba pergunta antes (aqui: "Cancelar" fica).
                     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
                     await page.locator('#asst-nome').fill('Lia 2');

@@ -65,7 +65,7 @@ export function ConfigTribunal({ organization }) {
                     usa. O custo sai do orçamento do órgão, em nome de quem pediu.
                 </AlertDescription>
             </Alert>
-            {!modelos.length && <Alert><AlertDescription>Nenhum modelo de texto no catálogo do órgão. Configure em IA e custos › Provedores e chaves e Modelos.</AlertDescription></Alert>}
+            {!modelos.length && <Alert><AlertDescription>Nenhum modelo de texto no catálogo do órgão. Configure em Painel Administrativo › Inteligência artificial (Provedores e chaves e Modelos).</AlertDescription></Alert>}
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                 <h4 className="font-semibold text-slate-900 dark:text-white">Jurimetria: fim do mês</h4>
                 <label className="flex items-start gap-3 text-sm text-slate-900 dark:text-white">

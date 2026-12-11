@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
+import { PERMISSOES_IA } from '../shared/laboratorio';
 import { vinculoBloqueado } from '../shared/vinculo';
 import {
     DONO_PLATAFORMA, Invalido, Modelo, ORDEM_PROVEDORES, PROVEDORES, limparChave, limparModelo, limparOrcamento, mesDe, validarUrl, TRATAMENTO, NOME_PAIS, residenciaDe, servidorDoOrgao,
@@ -96,7 +97,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
     const uid = request.auth.uid;
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!hasOrgPermission(vinculo as any, 'configure_laboratorio')) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" vê e altera a IA do órgão.');
+    if (!PERMISSOES_IA.some((k) => hasOrgPermission(vinculo as any, k))) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar a inteligência artificial" vê e altera a IA do órgão.');
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
     const auditar = (acao: string, detalhes: Record<string, unknown>) => db.collection('auditLogs').add({
         organization_id: orgId, user_id: uid, user_name: nome, action: acao, details: detalhes, timestamp: FieldValue.serverTimestamp(),

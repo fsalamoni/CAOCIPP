@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Seção "Inteligência artificial" no Painel Administrativo
+- Nova seção do Painel: liga e desliga a IA do órgão (com o termo) e reúne Provedores e chaves, Modelos, Orçamento e Uso, que saíram da configuração do Laboratório (agora em 5 grupos, com um cartão que leva para lá; links antigos são redirecionados).
+- `laboratorioIA` passa a aceitar a atribuição `configure_ia`. Textos do assistente, das automações do tribunal e da Ajuda apontam para a nova seção.
+- Docs: IA_DO_ORGAO.md, LABORATORIO.md, GUIA_LABORATORIO.md, FEATURES_REFERENCE.md, SECURITY_REFERENCE.md.
+
 ### 11/12/2026 — Link da extensão no cartão "Fim do mês"
 - No modo extensão, o cartão "Fim do mês" da Jurimetria tem o link "Baixar a extensão (.zip)" (ou "Baixar a versão atual", quando a extensão já respondeu), além do botão em Painel Administrativo › Computadores do órgão. Docs: AUTOMACOES_TRIBUNAL.md.
 

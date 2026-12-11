@@ -4,9 +4,18 @@ Desde 11/12/2026 a inteligência artificial do órgão é um serviço comum, sep
 Laboratório (acervo, assistente, ações) e a módulos que não dependem dele, como a sugestão por IA do fechamento do
 mês da Jurimetria ([AUTOMACOES_TRIBUNAL.md](AUTOMACOES_TRIBUNAL.md)).
 
-Esta é a etapa 3 do plano "Configurações unificadas no Painel Administrativo": a separação existe **no servidor**.
-A tela própria (Painel Administrativo › Inteligência artificial) é a etapa 4; até lá, provedores, chaves, modelos e
-orçamento seguem na configuração do Laboratório.
+Etapas 3 e 4 do plano "Configurações unificadas no Painel Administrativo": a separação no servidor e a tela
+própria, **Painel Administrativo › Inteligência artificial**.
+
+## Tela (`src/components/organization/admin/InteligenciaArtificial.jsx`)
+
+- Seção `ia` do Painel (grupo *Inteligência artificial*, `src/lib/adminSections.js`), visível com a flag
+  `laboratorio_enabled` para quem tem `configure_ia` ou `configure_laboratorio`.
+- No alto, o cartão **IA do órgão**: situação (ligada, desligada, seguindo o Laboratório, indisponível na plataforma),
+  *Ligar* com o termo (aceite na versão atual) e *Desligar*, pela function `orgIA`.
+- Abaixo, as abas **Provedores e chaves, Modelos, Orçamento, Uso** (`ABAS_IA` em `src/lib/labConfigGrupos.js`),
+  com a aba no endereço (`?secao=ia&aba=`). Saíram da configuração do Laboratório, que perdeu o grupo *IA e custos*
+  e ganhou um cartão que leva para cá. Link antigo (`?secao=laboratorio&aba=provedores`) é redirecionado com a mesma aba.
 
 ## Regra
 
@@ -46,12 +55,12 @@ O termo é o mesmo do Laboratório (`TERMO_VERSAO`, `TERMO_TEXTO`).
 ## Atribuição nova
 
 `configure_ia` — "Configurar a inteligência artificial" (grupo *Inteligência artificial*), em
-`src/constants/orgPermissions.js` e `functions-v2/src/shared/permissions.ts`. Por ora vale para `orgIA`;
-`laboratorioIA` ainda exige `configure_laboratorio` (passa a aceitar `configure_ia` na etapa 4, com a tela).
+`src/constants/orgPermissions.js` e `functions-v2/src/shared/permissions.ts`. Vale para `orgIA` e para
+`laboratorioIA` (`PERMISSOES_IA` em `functions-v2/src/shared/laboratorio.ts`); `configure_laboratorio` continua valendo.
 
 ## Limites
 
-- Ainda sem tela: ligar ou desligar a IA separado do Laboratório só pela function `orgIA` até a etapa 4.
 - A disponibilidade na plataforma continua sendo a flag e a autorização do Laboratório (decisão: sem flag nova).
 - Desligar o Laboratório não desliga uma IA ligada de propósito (`ia.ativo: true`); desligar a IA para tudo.
-- Teste de ponta a ponta: seção 5 de `scripts/e2e-fechamento-ia.mjs`.
+- Testes de ponta a ponta: seção 5 de `scripts/e2e-fechamento-ia.mjs`; abas `config-ia-*` em
+  `scripts/e2e-usabilidade-laboratorio.mjs`.

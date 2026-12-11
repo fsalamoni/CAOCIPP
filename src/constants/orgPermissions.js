@@ -182,6 +182,7 @@ export const ADMIN_TAB_PERMISSION = {
     automation: 'configure_automation',
     laboratorio: 'configure_laboratorio',
     computadores: 'configure_integracoes',
+    ia: 'configure_ia',
 };
 
 /**
