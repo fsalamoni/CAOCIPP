@@ -17,12 +17,13 @@ import { useUserPreferences } from '@/hooks/useFirestore';
 import { Compass } from 'lucide-react';
 
 const TAB_DESCRIPTIONS = {
-    info: 'Visão geral do órgão: dados gerais, indicadores e atividade recente.',
-    kanban: 'Painel visual das Consultas, organizadas por etapa do fluxo de trabalho.',
-    processes: 'Lista completa de Consultas, com filtros, busca e exportação.',
-    'kanban-expedientes': 'Painel visual dos Expedientes Administrativos, por etapa.',
-    expedientes: 'Lista completa de Expedientes, com filtros, busca e exportação.',
-    summary: 'Indicadores e gráficos consolidados do órgão.',
+    info: 'Visão geral do órgão: dados gerais, indicadores e atividade recente. No alto, Resumos Inteligentes traz os gráficos consolidados.',
+    processes: 'Consultas em Lista (filtros, busca e exportação) ou em Quadro (por etapa). A última escolha fica lembrada.',
+    expedientes: 'Expedientes em Lista (filtros, busca e exportação) ou em Quadro (por etapa). A última escolha fica lembrada.',
+    parcerias: 'Parcerias em Lista ou em Quadro (por fase), com aditivos.',
+    'fluxo-recursal': 'Casos recursais em Lista (planilha) ou em Quadro.',
+    assistente: 'Converse com o assistente de IA do órgão; as conversas recentes ficam ao lado.',
+    acervo: 'Busque, abra e envie documentos do acervo do órgão.',
     calendar: 'Calendário mensal com as datas relevantes de Consultas e Expedientes.',
     'processo-eletronico': 'Processos com rito, tramitação entre unidades, documentos assinados e prazos. Abre em página própria, com a mesma navegação do órgão.',
     admin: 'Configurações do órgão: membros, permissões, matérias e módulos.',

@@ -47,8 +47,30 @@ export const FLUXO_RECURSAL_TABS = { painel: 'fluxo-recursal-painel', planilha: 
  */
 export function orgTabUrl(tab, orgId) {
     if (tab.page === 'ProcessoEletronico') return `/ProcessoEletronico?org=${orgId}`;
-    return `/Organization?id=${orgId}&tab=${tab.key}`;
+    return `/Organization?id=${orgId}&tab=${vistaLembrada(tab)}`;
 }
+
+/**
+ * Uma entrada por assunto (docs/FEATURES_REFERENCE.md, seção 3): a aba pode ter `vistas`
+ * ([{ key, rotulo }], a primeira é a padrão), que trocam no alto da página. A última vista escolhida
+ * fica neste navegador (`lembrar`), e o menu abre nela.
+ */
+const chaveVista = (tab) => `sigo.vista.${tab.key}`;
+export function vistaLembrada(tab) {
+    if (!tab?.vistas || tab.lembrar === false) return tab?.key;
+    try {
+        const v = globalThis.localStorage?.getItem(chaveVista(tab));
+        if (tab.vistas.some((x) => x.key === v)) return v;
+    } catch { /* sem armazenamento */ }
+    return tab.key;
+}
+export function lembrarVista(tab, key) {
+    if (!tab?.vistas || tab.lembrar === false || !tab.vistas.some((x) => x.key === key)) return;
+    try { globalThis.localStorage?.setItem(chaveVista(tab), key); } catch { /* sem armazenamento */ }
+}
+/** A aba do menu está ativa na chave pedida (ela mesma ou uma das suas vistas). */
+export const abaAtiva = (tab, activeTab) => tab.key === activeTab || !!tab.vistas?.some((v) => v.key === activeTab);
+const listaQuadro = (lista, quadro) => [{ key: lista, rotulo: 'Lista' }, { key: quadro, rotulo: 'Quadro' }];
 
 // Chaves de módulo built-in (cada módulo pode gerar 1+ abas).
 export const BUILTIN_MODULES = {
@@ -79,7 +101,7 @@ export const BUILTIN_MODULE_META = [
     {
         key: BUILTIN_MODULES.PARCERIAS,
         label: 'Parcerias',
-        description: 'Painel de Parcerias (kanban) + lista de Parcerias. Convênio, Termo de Cooperação, Termo de Fomento. Suporta aditivos.',
+        description: 'Uma entrada com Lista e Quadro (kanban) das Parcerias. Convênio, Termo de Cooperação, Termo de Fomento. Suporta aditivos.',
         icon: Handshake,
     },
     {
@@ -97,7 +119,7 @@ export const BUILTIN_MODULE_META = [
     {
         key: BUILTIN_MODULES.SUMMARY,
         label: 'Resumos Inteligentes',
-        description: 'Indicadores e gráficos consolidados do órgão.',
+        description: 'Indicadores e gráficos consolidados do órgão, dentro de Informações Gerais (vista Resumos Inteligentes).',
         icon: Sparkles,
     },
     {
@@ -248,8 +270,11 @@ export function getOrganizationTabs(organization, opts = {}) {
 
     const tabs = [];
 
-    // Página obrigatória e permanente.
-    tabs.push({ key: 'info', label: 'Informações Gerais', icon: Building2, module: 'core' });
+    // Página obrigatória e permanente. Os Resumos Inteligentes ficam dentro dela, como segunda vista.
+    tabs.push({
+        key: 'info', label: 'Informações Gerais', icon: Building2, module: 'core',
+        ...(showSummary ? { vistas: [{ key: 'info', rotulo: 'Visão geral' }, { key: 'summary', rotulo: 'Resumos Inteligentes' }], lembrar: false } : {}),
+    });
 
     // Blocos de abas por módulo, na ordem padrão. Com a flag de páginas
     // personalizadas ligada, o admin pode reordená-los em Páginas e módulos
@@ -257,20 +282,17 @@ export function getOrganizationTabs(organization, opts = {}) {
     const blocks = [];
     if (showProcesses) {
         blocks.push({ module: BUILTIN_MODULES.PROCESSES, tabs: [
-            { key: 'kanban', label: 'Painel de Consultas', icon: LayoutDashboard, module: BUILTIN_MODULES.PROCESSES },
-            { key: 'processes', label: 'Consultas', icon: Search, module: BUILTIN_MODULES.PROCESSES },
+            { key: 'processes', label: 'Consultas', icon: Search, module: BUILTIN_MODULES.PROCESSES, vistas: listaQuadro('processes', 'kanban') },
         ] });
     }
     if (showExpedientes) {
         blocks.push({ module: BUILTIN_MODULES.EXPEDIENTES, tabs: [
-            { key: 'kanban-expedientes', label: 'Painel de Expedientes', icon: LayoutDashboard, module: BUILTIN_MODULES.EXPEDIENTES },
-            { key: 'expedientes', label: 'Expedientes', icon: FileText, module: BUILTIN_MODULES.EXPEDIENTES },
+            { key: 'expedientes', label: 'Expedientes', icon: FileText, module: BUILTIN_MODULES.EXPEDIENTES, vistas: listaQuadro('expedientes', 'kanban-expedientes') },
         ] });
     }
     if (showParcerias) {
         blocks.push({ module: BUILTIN_MODULES.PARCERIAS, tabs: [
-            { key: 'kanban-parcerias', label: 'Painel de Parcerias', icon: LayoutDashboard, module: BUILTIN_MODULES.PARCERIAS },
-            { key: 'parcerias', label: 'Parcerias', icon: Handshake, module: BUILTIN_MODULES.PARCERIAS },
+            { key: 'parcerias', label: 'Parcerias', icon: Handshake, module: BUILTIN_MODULES.PARCERIAS, vistas: listaQuadro('parcerias', 'kanban-parcerias') },
         ] });
     }
     if (showJurimetria) {
@@ -281,11 +303,6 @@ export function getOrganizationTabs(organization, opts = {}) {
     if (showPanorama) {
         blocks.push({ module: BUILTIN_MODULES.PANORAMA, tabs: [
             { key: 'panorama', label: 'Panorama', icon: Telescope, module: BUILTIN_MODULES.PANORAMA },
-        ] });
-    }
-    if (showSummary) {
-        blocks.push({ module: BUILTIN_MODULES.SUMMARY, tabs: [
-            { key: 'summary', label: 'Resumos Inteligentes', icon: Sparkles, module: BUILTIN_MODULES.SUMMARY },
         ] });
     }
     // Calendário de vencimentos (flag `deadline_calendar`): só faz sentido se
@@ -301,8 +318,7 @@ export function getOrganizationTabs(organization, opts = {}) {
     // configuração do módulo). Não depende da flag de páginas personalizadas.
     if (enabled.fluxo_recursal) {
         blocks.push({ module: BUILTIN_MODULES.FLUXO_RECURSAL, tabs: [
-            { key: FLUXO_RECURSAL_TABS.painel, label: 'Painel do Fluxo Recursal', icon: LayoutDashboard, module: BUILTIN_MODULES.FLUXO_RECURSAL },
-            { key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: BUILTIN_MODULES.FLUXO_RECURSAL },
+            { key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: BUILTIN_MODULES.FLUXO_RECURSAL, vistas: listaQuadro(FLUXO_RECURSAL_TABS.planilha, FLUXO_RECURSAL_TABS.painel) },
         ] });
     }
     if (customEntitiesOn) {
@@ -326,8 +342,7 @@ export function getOrganizationTabs(organization, opts = {}) {
             .filter((t) => t && t.enabled !== false)
             .forEach((t) => {
                 // Placeholder de contrato; componentes genéricos chegam nas fases B/C/E.
-                tabs.push({ key: `cpanel:${t.id}`, label: `Painel de ${t.label_plural || t.label_singular || 'Personalizado'}`, icon: LayoutDashboard, custom: true, typeId: t.id });
-                tabs.push({ key: `clist:${t.id}`, label: t.label_plural || t.label_singular || 'Personalizado', icon: FileText, custom: true, typeId: t.id });
+                tabs.push({ key: `clist:${t.id}`, label: t.label_plural || t.label_singular || 'Personalizado', icon: FileText, custom: true, typeId: t.id, vistas: listaQuadro(`clist:${t.id}`, `cpanel:${t.id}`) });
             });
     }
 
@@ -374,5 +389,5 @@ export const BUILTIN_TAB_KEYS = [
  */
 export function isTabVisible(activeTab, organization, opts = {}) {
     const tabs = getOrganizationTabs(organization, opts);
-    return tabs.some((t) => t.key === activeTab);
+    return tabs.some((t) => abaAtiva(t, activeTab));
 }

@@ -7,7 +7,8 @@ import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio } from '@/lib/organizationModules';
+import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
+import VistasDaAba from '@/components/organization/VistasDaAba';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { registrarUso } from '@/lib/inicio';
 import { destinoConfig } from '@/lib/labConfigGrupos';
@@ -357,6 +358,8 @@ export default function Organization() {
 
         {/* Main Content Area */}
         <div className="flex-1 min-h-0">
+          {/* Lista e Quadro (ou Visão geral e Resumos) da mesma entrada do menu. */}
+          <VistasDaAba tab={tourTabs.find((t) => t.vistas && abaAtiva(t, activeTab))} activeTab={activeTab} orgId={selectedOrgId} />
           <Suspense fallback={<div role="status" className="py-8 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>}>
           {activeTab === 'info' && (
             <GeneralInfo

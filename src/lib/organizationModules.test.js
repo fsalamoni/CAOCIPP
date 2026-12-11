@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrganizationTabs, destinoLaboratorio, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
+import { getOrganizationTabs, destinoLaboratorio, orgTabUrl, isTabVisible, abaAtiva, vistaLembrada, lembrarVista, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
@@ -56,11 +56,11 @@ test('Fluxo Recursal está em Páginas e módulos de todo órgão, desligado at�
     assert.equal(resolveBuiltinModules({ fluxoRecursal: { ativo: true } }).fluxo_recursal, false, 'exige o PE');
     for (const ce of [false, true]) {
         const k = chaves({ ...ligado, moduleConfig: {} }, { customEntitiesOn: ce });
-        assert.ok(k.includes('fluxo-recursal-painel') && k.includes('fluxo-recursal'));
+        assert.ok(k.includes('fluxo-recursal') && !k.includes('fluxo-recursal-painel'), 'uma entrada só, com Lista e Quadro');
     }
     // A ordem gravada em moduleConfig vale (com páginas personalizadas ligadas).
     const k = chaves({ ...ligado, moduleConfig: { processes: { enabled: true, order: 1 }, fluxo_recursal: { enabled: true, order: 0 } } }, { customEntitiesOn: true });
-    assert.ok(k.indexOf('fluxo-recursal-painel') < k.indexOf('kanban'));
+    assert.ok(k.indexOf('fluxo-recursal') < k.indexOf('processes'));
 });
 
 test('calendário aparece só com o Processo Eletrônico ativo (sem Consultas/Expedientes/Parcerias)', () => {
@@ -85,4 +85,35 @@ test('página do Processo Eletrônico: o admin a esconde em Páginas e módulos 
     const soPE = chaves({ secretariaConfig: { enabled: true }, moduleConfig: {} });
     assert.ok(soPE.includes(PROCESSO_ELETRONICO_TAB) && !soPE.includes('fluxo-recursal'));
     assert.equal(paginaPEVisivel({ secretariaConfig: { enabled: false }, moduleConfig: { processo_eletronico: { enabled: true } } }), false);
+});
+
+test('uma entrada por assunto: Lista e Quadro na mesma aba, a última vista lembrada', () => {
+    const org = { secretariaConfig: { enabled: true }, fluxoRecursal: { ativo: true } };
+    const abas = getOrganizationTabs(org, { parceriasOn: true });
+    const k = abas.map((t) => t.key);
+    for (const fora of ['kanban', 'kanban-expedientes', 'kanban-parcerias', 'summary', 'fluxo-recursal-painel']) assert.ok(!k.includes(fora), `${fora} não tem entrada própria`);
+    const consultas = abas.find((t) => t.key === 'processes');
+    assert.deepEqual(consultas.vistas.map((v) => v.rotulo), ['Lista', 'Quadro']);
+    assert.ok(abaAtiva(consultas, 'kanban') && abaAtiva(consultas, 'processes') && !abaAtiva(consultas, 'expedientes'));
+    // O quadro continua um endereço válido (não volta ao início).
+    assert.ok(isTabVisible('kanban', org) && isTabVisible('fluxo-recursal-painel', org) && isTabVisible('summary', org));
+    // Resumos ficam dentro de Informações Gerais, sem lembrar (o menu sempre abre a visão geral).
+    const info = abas.find((t) => t.key === 'info');
+    assert.deepEqual(info.vistas.map((v) => v.key), ['info', 'summary']);
+    assert.equal(info.lembrar, false);
+    // Sem armazenamento: abre na primeira vista. Com armazenamento: na última escolhida.
+    assert.equal(orgTabUrl(consultas, 'o1'), '/Organization?id=o1&tab=processes');
+    const mem = new Map();
+    globalThis.localStorage = { getItem: (x) => mem.get(x) ?? null, setItem: (x, v) => mem.set(x, v) };
+    try {
+        lembrarVista(consultas, 'kanban');
+        assert.equal(orgTabUrl(consultas, 'o1'), '/Organization?id=o1&tab=kanban');
+        lembrarVista(consultas, 'qualquer');
+        assert.equal(vistaLembrada(consultas), 'kanban', 'vista desconhecida não é gravada');
+        lembrarVista(info, 'summary');
+        assert.equal(orgTabUrl(info, 'o1'), '/Organization?id=o1&tab=info');
+    } finally { delete globalThis.localStorage; }
+    // Com Resumos desligados em Páginas e módulos, Informações Gerais não tem vistas.
+    const semResumo = getOrganizationTabs({ moduleConfig: { summary: { enabled: false } } }, { customEntitiesOn: true });
+    assert.equal(semResumo.find((t) => t.key === 'info').vistas, undefined);
 });

@@ -82,6 +82,11 @@ export default function Help() {
             title="Assistente e Acervo no menu do órgão"
             description="O Assistente (com o nome dado a ele) e o Acervo têm entradas próprias no menu do órgão. O Assistente abre pronto para digitar, com as conversas recentes; a aba Automações só aparece para quem é responsável por uma ação automática, tem script publicado para rodar ou escreve scripts. O Acervo abre na busca, com Enviar documentos e a curadoria para quem pode. A configuração dos dois fica no Painel Administrativo (seções Assistente, Acervo, Qualidade e governança e Automações do assistente). Links antigos da página do Laboratório levam à página nova."
           />
+          <HelpItem
+            number="9"
+            title="Uma entrada por assunto: Lista e Quadro"
+            description="Consultas, Expedientes, Parcerias, Fluxo Recursal e as páginas personalizadas têm uma entrada só no menu do órgão. No alto da página, Lista mostra a tabela com filtros e busca, e Quadro mostra o kanban por etapa. O SIGO lembra neste navegador a última que você usou e abre nela. Resumos Inteligentes fica no alto de Informações Gerais."
+          />
         </CardContent>
       </Card>
 

@@ -46,17 +46,22 @@ Toda alteração dessas grava uma linha em `auditLogs`.
 ## 3. A página do órgão
 
 As abas visíveis são calculadas em `getOrganizationTabs`
-(`src/lib/organizationModules.js`) a partir dos módulos ligados e das flags:
+(`src/lib/organizationModules.js`) a partir dos módulos ligados e das flags. **Uma entrada por
+assunto:** cada módulo tem uma entrada só no menu, e as formas de ver ficam no alto da página
+(`vistas` da aba, `VistasDaAba.jsx`): **Lista** e **Quadro** em Consultas, Expedientes, Parcerias,
+Fluxo Recursal e páginas personalizadas, e **Visão geral** e **Resumos Inteligentes** em
+Informações Gerais. A última vista de Lista/Quadro fica lembrada no navegador (`sigo.vista.<aba>`)
+e o menu abre nela; Informações Gerais sempre abre na visão geral. Os endereços de cada vista
+(`tab=kanban`, `tab=summary`, `tab=fluxo-recursal-painel`, `tab=cpanel:<id>`) continuam valendo.
 
 | Aba | Conteúdo |
 |---|---|
-| **Informações Gerais** (`info`) | Dados do órgão e cartões de métricas configuráveis. Sempre presente. |
-| Painel / lista de **Consultas**, **Expedientes**, **Parcerias** | Ver documentos dos módulos. Com os documentos ligados no Painel Administrativo, o editar de cada registro tem a aba **Documentos** (minuta, anexos, aprovação), ver [DOCUMENTOS_REGISTROS.md](DOCUMENTOS_REGISTROS.md). |
+| **Informações Gerais** (`info`) | Dados do órgão e cartões de métricas configuráveis. Sempre presente. Com Resumos ligados, tem a vista **Resumos Inteligentes** (`summary`): indicadores por período de Consultas e Expedientes (taxa de conclusão, tempo médio, urgentes, localidade, status, temporalidade em dias úteis, comparação com o período anterior). |
+| **Consultas**, **Expedientes**, **Parcerias** (Lista: `processes`, `expedientes`, `parcerias`; Quadro: `kanban`, `kanban-expedientes`, `kanban-parcerias`) | Ver documentos dos módulos. Com os documentos ligados no Painel Administrativo, o editar de cada registro tem a aba **Documentos** (minuta, anexos, aprovação), ver [DOCUMENTOS_REGISTROS.md](DOCUMENTOS_REGISTROS.md). |
 | **Jurimetria**, **Panorama** | Só com a flag global ligada e o módulo ativo no órgão. |
-| **Resumos Inteligentes** (`summary`) | Indicadores por período de Consultas e Expedientes (taxa de conclusão, tempo médio, urgentes, localidade, status, temporalidade em dias úteis, comparação com o período anterior). |
 | **Calendário de Vencimentos** (`calendar`) | Prazos dos três módulos de fluxo e dos processos eletrônicos (`DeadlineCalendar.jsx`). Aparece se ao menos um deles estiver ativo. Vistas **Mês** (grade) e **Agenda** (lista por dia dos próximos 60 dias). O botão **.ics** baixa o que está na vista (o mês ou os 60 dias) como eventos de dia inteiro, para importar no Outlook, Google Agenda ou celular; o arquivo é gerado no navegador (`src/lib/ics.js`) e leva só número, tipo, o que vence e o nome do órgão, sem assunto nem partes. É uma cópia do momento: não se atualiza sozinho. |
-| Páginas personalizadas (`cpanel:`/`clist:`) | Ver seção 5. |
-| **Painel do Fluxo Recursal** (`fluxo-recursal-painel`) e **Fluxo Recursal** (`fluxo-recursal`) | Kanban e planilha dos casos recursais, que são processos eletrônicos de tipos escolhidos pelo órgão. Aparecem com o Processo Eletrônico ligado e `fluxoRecursal.ativo`. Ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md). |
+| Páginas personalizadas (Lista `clist:`, Quadro `cpanel:`) | Ver seção 5. |
+| **Fluxo Recursal** (Lista: `fluxo-recursal`; Quadro: `fluxo-recursal-painel`) | Planilha e kanban dos casos recursais, que são processos eletrônicos de tipos escolhidos pelo órgão. Aparecem com o Processo Eletrônico ligado e `fluxoRecursal.ativo`. Ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md). |
 | **Assistente** (`assistente`) e **Acervo** (`acervo`) | Com a flag `laboratorio_enabled` e a parte ligada no órgão. O Assistente leva o nome dado a ele e só aparece para quem usa, escreve scripts ou o configura; o Acervo aparece para todos do órgão. `?tab=laboratorio` antigo leva a eles. Ver [LABORATORIO.md](LABORATORIO.md) 6.88. |
 | **Processo Eletrônico** (`processo-eletronico`) | Página própria (`/ProcessoEletronico?org=`), listada aqui quando o módulo está ativo no órgão. Ver [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md). |
 | **Painel Administrativo** (`admin`) | Configuração do órgão (seção 4). |

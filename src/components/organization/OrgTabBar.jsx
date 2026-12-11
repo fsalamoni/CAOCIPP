@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { orgTabUrl } from '@/lib/organizationModules';
+import { orgTabUrl, abaAtiva } from '@/lib/organizationModules';
 
 /**
  * OrgTabBar — navegação entre as páginas do órgão, dentro do próprio
@@ -45,7 +45,7 @@ export default function OrgTabBar({ tabs, activeTab, orgId, ocultaComMenu = fals
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
-        const active = activeTab === tab.key;
+        const active = abaAtiva(tab, activeTab);
         return (
           <Link
             key={tab.key}

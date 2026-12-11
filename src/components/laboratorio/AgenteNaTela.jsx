@@ -69,6 +69,9 @@ export function Personagem({ agente, situacao = 'ocioso', nome, className = '' }
  * Aparece com o Laboratório, o Assistente e o Agente ligados no órgão, a atribuição
  * "Usar o assistente" e a página escolhida pelo administrador. Alt+L abre e fecha.
  */
+// Páginas que eram entradas próprias do menu e viraram a vista Quadro (ou Resumos) de outra: configuração antiga continua valendo.
+const PAGINA_ANTIGA = { processes: 'kanban', expedientes: 'kanban-expedientes', parcerias: 'kanban-parcerias', info: 'summary', 'fluxo-recursal': 'fluxo-recursal-painel' };
+
 export default function AgenteNaTela({ organization, uid, pagina }) {
     const orgId = organization.id;
     const navigate = useNavigate();
@@ -99,7 +102,7 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
     useEffect(() => () => limparContextoTela(), [pagina]);
 
     // Na própria página do Assistente ele já está aberto inteiro: o personagem não aparece (não cobre a trilha).
-    const aparece = !!agente && pagina !== 'assistente' && (agente.paginas === 'todas' || agente.paginas.includes(pagina));
+    const aparece = !!agente && pagina !== 'assistente' && (agente.paginas === 'todas' || agente.paginas.includes(pagina) || agente.paginas.includes(PAGINA_ANTIGA[pagina]));
 
     // Balão de saudação: sempre, uma vez por dia ou nunca.
     useEffect(() => {
