@@ -103,7 +103,8 @@ try {
     const pagina = await ctx.newPage();
     await pagina.goto(SIGO);
     await pagina.waitForFunction(() => window.lib);
-    assert.equal((await pagina.evaluate(() => window.lib.pedirExtensao('versao'))).versao, '1.0.0');
+    const manifesto = JSON.parse(await readFile(new URL('../tools/extensao-eproc/manifest.json', import.meta.url), 'utf8'));
+    assert.equal((await pagina.evaluate(() => window.lib.pedirExtensao('versao'))).versao, manifesto.version);
     console.log('ok: a tela do SIGO fala com a extensão');
 
     const lendo = pagina.evaluate(() => window.lib.lerPelaExtensao({

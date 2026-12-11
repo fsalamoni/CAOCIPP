@@ -178,6 +178,15 @@ async function ler(dados) {
     }
 }
 
+// O navegador só põe a ponte nas páginas abertas DEPOIS de instalar: põe também nas abas do SIGO que já
+// estavam abertas, para a pessoa não precisar recarregar (nem saber que precisava).
+chrome.runtime.onInstalled.addListener(async () => {
+    const abas = await chrome.tabs.query({ url: SIGO.map((o) => `${o}/*`) }).catch(() => []);
+    for (const aba of abas) {
+        await chrome.scripting.executeScript({ target: { tabId: aba.id }, files: ['ponte.js'] }).catch(() => {});
+    }
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     if (!msg || msg.alvo || !daTelaDoSigo(sender)) return false;
     (async () => {

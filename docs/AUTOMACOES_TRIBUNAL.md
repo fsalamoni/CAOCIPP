@@ -16,7 +16,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
 | Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
-| Extensão do navegador “SIGO — leitor do eproc” 1.0.0 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
+| Extensão do navegador “SIGO — leitor do eproc” 1.0.1 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
 | Leitura do eproc pelo Conector de PC (1.9.0, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
@@ -31,7 +31,11 @@ do órgão.
 1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o mês e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
    O servidor (`criar`) monta a fila com os júris **Pendentes** do mês que têm
    número CNJ (até 300), mais antigos primeiro. Não abre duas leituras do mesmo
-   mês ao mesmo tempo.
+   mês ao mesmo tempo. A consulta dos júris do mês usa o índice composto
+   `juris (organization_id ASC, data_juri DESC)` (por isso o `orderBy` decrescente);
+   o emulador não confere índices, então uma consulta nova com intervalo de datas
+   precisa conferir o `firestore.indexes.json` (até 11/12/2026 faltava o `orderBy`
+   e o `criar` dava INTERNAL 500 em produção).
 2. O computador da pessoa pede um júri por vez (`proximo`, reserva de 5 min),
    pesquisa o processo pelo campo de pesquisa rápida, espera o número aparecer
    na página (evita ler a página anterior), lê a tabela de eventos e as peças e
@@ -102,7 +106,14 @@ da pessoa no SIGO.
 1. A tela conversa com a extensão por `window.postMessage`; a ponte da
    extensão (`ponte.js`) só roda nas páginas do SIGO
    (`sigo-caocipp.web.app`, `sigo-caocipp.firebaseapp.com`) e o fundo só
-   aceita pedidos vindos delas.
+   aceita pedidos vindos delas. O navegador só põe a ponte nas páginas abertas
+   depois de instalar; por isso, ao instalar ou atualizar (1.0.1+), o fundo
+   injeta a ponte nas abas do SIGO já abertas (daí os hosts do SIGO em
+   `host_permissions`, que não acrescentam aviso de permissão). A ponte avisa
+   `pronta` ao carregar, uma ponte órfã (extensão recarregada) fica calada, e o
+   cartão confere de novo ao abrir, ao receber `pronta` e quando a pessoa volta
+   à aba. Antes, uma ponte órfã respondia “recarregue” antes da nova e o cartão
+   dizia “não respondeu”.
 2. Com a leitura do modo extensão em andamento e criada pela própria pessoa, o
    cartão pede a configuração (`proximo` com `sondar`, sem reservar) e
    confere com a extensão (`estado`) a permissão do endereço do eproc, a aba

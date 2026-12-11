@@ -290,7 +290,11 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
             throw new https_1.HttpsError('already-exists', 'Já há uma leitura deste mês em andamento. Acompanhe ou cancele a que está aberta.');
         }
         const juris = await db.collection('juris').where('organization_id', '==', orgId)
-            .where('data_juri', '>=', mes.ini).where('data_juri', '<=', mes.fim).limit(2000).get();
+            .where('data_juri', '>=', mes.ini).where('data_juri', '<=', mes.fim)
+            // Ordem decrescente de propósito: é o índice composto que existe (organization_id ASC, data_juri DESC).
+            // Sem o orderBy o Firestore pede (organization_id, data_juri ASC), que não existe, e a consulta falha
+            // com FAILED_PRECONDITION (o emulador não confere índices; em produção virava INTERNAL 500).
+            .orderBy('data_juri', 'desc').limit(2000).get();
         const pendentes = juris.docs.filter((j) => {
             const x = j.data();
             return !x.deleted && (0, jurimetria_1.comportamentoDaRealizacao)(String(x.realizacao || 'realizado')) === 'pendente' && String(x.numero_processo || '').replace(/\D/g, '').length >= 15;

@@ -16,8 +16,9 @@ e a extensão lê um júri por vez com o login dela.
   pdf.js empacotado); a tela do SIGO recebe só os campos e trechos curtos. Sem OCR: PDF digitalizado volta sem texto.
 - **Onde roda.** A ponte (`ponte.js`) só é injetada em `sigo-caocipp.web.app` e `sigo-caocipp.firebaseapp.com` e só
   aceita mensagens da própria janela. O fundo recusa pedidos de qualquer outra página.
-- **Permissões.** `scripting` (rodar a leitura na aba do eproc), `offscreen` (texto de PDF), `storage` (sessão),
-  hosts `eproc1g.tjrs.jus.br` e `eproc2g.tjrs.jus.br`. Outro eproc (`https://*.jus.br`) configurado no órgão só é
+- **Permissões.** `scripting` (rodar a leitura na aba do eproc e pôr a ponte nas abas do SIGO já abertas ao
+  instalar), `offscreen` (texto de PDF), `storage` (sessão), hosts `eproc1g.tjrs.jus.br`, `eproc2g.tjrs.jus.br` e
+  as duas páginas do SIGO. Outro eproc (`https://*.jus.br`) configurado no órgão só é
   liberado pela pessoa, no ícone da extensão (“Permitir este eproc”).
 - **Ritmo humano.** Um júri por vez, com o intervalo do órgão (3 a 120 s) e no máximo 4 minutos por júri. Não troca
   o identificador do navegador.
@@ -43,7 +44,8 @@ a depender da nova versão.
 - **Teste em um computador:** descompactar o .zip, abrir `edge://extensions` ou `chrome://extensions`, ligar o
   modo de desenvolvedor e “Carregar sem compactação”. Redes que bloqueiam o modo de desenvolvedor exigem a loja.
 
-Depois de instalar, recarregue a tela do SIGO: o cartão “Fim do mês” mostra “Extensão encontrada”.
+Depois de instalar (1.0.1+), a ponte entra sozinha nas abas do SIGO já abertas e o cartão “Fim do mês” passa a
+mostrar “Extensão encontrada” sem recarregar. Se não mostrar, recarregue a tela do SIGO uma vez.
 
 ## Limites conhecidos
 

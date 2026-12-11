@@ -32,6 +32,7 @@ o .zip não leva este arquivo).
 | `offscreen` | Tirar o texto dos PDFs do processo no próprio computador, fora da tela, sem enviar o arquivo a lugar nenhum. |
 | `storage` | Lembrar, só durante a sessão do navegador, qual endereço do eproc o SIGO pediu e se a aba do eproc já foi aberta. |
 | Host `https://eproc1g.tjrs.jus.br/*`, `https://eproc2g.tjrs.jus.br/*` | Os sistemas do tribunal que a extensão lê, com a sessão da pessoa. |
+| Host `https://sigo-caocipp.web.app/*`, `https://sigo-caocipp.firebaseapp.com/*` | As páginas do SIGO, onde a ponte já roda; o host só serve para pôr a ponte nas abas do SIGO que estavam abertas na hora de instalar ou atualizar. |
 | Host opcional `https://*.jus.br/*` | Outro eproc de tribunal configurado pelo órgão; só é liberado quando a pessoa clica em “Permitir este eproc” no ícone. |
 | Script de conteúdo em `sigo-caocipp.web.app` e `sigo-caocipp.firebaseapp.com` | Ponte com a tela do SIGO que conduz a leitura; não lê nem altera nada nessas páginas. |
 

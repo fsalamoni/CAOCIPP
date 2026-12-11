@@ -35,7 +35,21 @@ export function pedirExtensao(tipo, dados = null, tempo = 10_000, janela = windo
     });
 }
 
-const SEM_EXTENSAO = 'A extensão “SIGO — leitor do eproc” não respondeu neste navegador. Instale-a (veja a Central de ajuda) ou recarregue a página.';
+/**
+ * Avisa a versão da extensão sempre que a ponte dela carrega nesta página (por exemplo, logo depois
+ * de instalar ou atualizar a extensão, sem recarregar o SIGO). Devolve a função que para de ouvir.
+ */
+export function ouvirExtensaoPronta(aoAvisar, janela = window) {
+    const ouvir = (ev) => {
+        const m = ev.data;
+        if (ev.source !== janela || ev.origin !== janela.location.origin || m?.sigoEproc !== 'pronta') return;
+        aoAvisar(String(m.versao || ''));
+    };
+    janela.addEventListener('message', ouvir);
+    return () => janela.removeEventListener('message', ouvir);
+}
+
+const SEM_EXTENSAO ='A extensão “SIGO — leitor do eproc” não respondeu neste navegador. Instale-a (veja a Central de ajuda) ou recarregue a página.';
 
 /**
  * Lê a fila da leitura, um júri por vez, até `deveParar()` ou a leitura deixar de estar em andamento.

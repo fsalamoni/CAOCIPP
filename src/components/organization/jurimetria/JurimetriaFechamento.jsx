@@ -23,7 +23,7 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { jurisFechamento } from '@/services/jurimetriaService';
 import { formatDateBR } from '@/lib/jurimetriaEngine';
 import { useAuth } from '@/lib/FirebaseAuthContext';
-import { lerPelaExtensao, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
+import { lerPelaExtensao, ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
 
 /**
  * "Fim do mês: resultados dos júris". Organiza a leitura dos júris Pendentes
@@ -308,9 +308,16 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     useEffect(() => {
         if (!ativo || modo !== 'extensao') return undefined;
         let vivo = true;
+        // Confere ao abrir, quando a ponte da extensão avisa que carregou e quando a pessoa volta a esta
+        // aba (por exemplo, depois de instalar ou recarregar a extensão), sem exigir recarregar o SIGO.
+        const conferir = () => pedirExtensao('versao', null, 5000).then((r) => r?.versao || '', () => '')
+            .then((v) => { if (vivo) setExtVersao(v); });
         setExtVersao(null);
-        pedirExtensao('versao', null, 2500).then((r) => r?.versao || '', () => '').then((v) => { if (vivo) setExtVersao(v); });
-        return () => { vivo = false; };
+        conferir();
+        const parar = ouvirExtensaoPronta((v) => { if (vivo && v) setExtVersao(v); });
+        const aoVoltar = () => { if (document.visibilityState === 'visible') conferir(); };
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => { vivo = false; parar(); document.removeEventListener('visibilitychange', aoVoltar); };
     }, [ativo, modo]);
 
     // Acompanha ao vivo enquanto a leitura está em andamento.
