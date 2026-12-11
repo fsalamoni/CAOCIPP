@@ -5,7 +5,7 @@ import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import {
-    FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, labDoOrgao, mesclarPlataforma, motivoBloqueio,
+    FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, aplicarSubmodulos, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio,
 } from '../shared/laboratorio';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
 import { lerConfig, modelosDoOrgao } from './motor';
@@ -109,6 +109,9 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
     if (p.action === 'ligar') {
         if (bloqueio) throw new HttpsError('failed-precondition', bloqueio);
         if (p.aceite_versao !== TERMO_VERSAO) throw new HttpsError('failed-precondition', 'Leia e aceite o termo para ligar o Laboratório.');
+        // O Laboratório usa a IA do órgão (docs/IA_DO_ORGAO.md): desligada de propósito, ela vem antes.
+        const ia = iaDoOrgao(org);
+        if (ia.explicita && !ia.ativo) throw new HttpsError('failed-precondition', 'Ligue antes a inteligência artificial do órgão (Painel Administrativo › Inteligência artificial).');
         await ref.update({
             'laboratorio.ativo': true,
             'laboratorio.aceite': { versao: TERMO_VERSAO, por: nome, por_uid: uid, em: FieldValue.serverTimestamp() },

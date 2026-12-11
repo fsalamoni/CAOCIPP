@@ -20,6 +20,7 @@ import {
 } from '../shared/tribunal/fechamentoIA';
 import * as SG from '../shared/labSeguranca';
 import { aprenderNomes } from '../shared/servicosDocumento';
+import { iaDoOrgao } from '../shared/laboratorio';
 import { executarIA, Recusa } from '../laboratorio/motor';
 import { ErroIA } from '../laboratorio/ia';
 
@@ -105,10 +106,10 @@ export function configDoLeitor(cfg: FechamentoConfig) {
     };
 }
 
-/** Configuração da sugestão por IA, se o Laboratório do órgão está ligado e ela também; senão null. */
+/** Configuração da sugestão por IA, se a IA do órgão está ligada e ela também; senão null (não exige o Laboratório). */
 async function iaDoFechamento(db: admin.firestore.Firestore, orgId: string): Promise<ConfigIAFechamento | null> {
     const [org, lab] = await Promise.all([db.collection('organizations').doc(orgId).get(), db.collection('labConfig').doc(orgId).get()]);
-    if (org.data()?.laboratorio?.ativo !== true) return null;
+    if (!iaDoOrgao(org.data()).ativo) return null;
     const cfg = configTribunalIA(lab.data()?.tribunal_ia).jurimetria_fechamento;
     return cfg.ativo ? cfg : null;
 }

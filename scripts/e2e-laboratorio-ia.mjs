@@ -48,8 +48,8 @@ await db.doc(`userOrganizations/${membro.uid}_org1`).set({ id: `${membro.uid}_or
 await db.doc(`platformAdmins/${uid}`).set({ active: true });
 await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
 
-// 1) Com o módulo desligado, a IA não se configura.
-await recusa(ia('salvar_chave', { provedor: 'openai', chave: CHAVE, ciencia: true }), /desligado/);
+// 1) Com a IA do órgão desligada (sem ia gravada, segue o Laboratório), a IA não se configura.
+await recusa(ia('salvar_chave', { provedor: 'openai', chave: CHAVE, ciencia: true }), /inteligência artificial está desligada/);
 await cfg('ligar', { aceite_versao: 1 });
 
 // 2) Chave do órgão: ciência obrigatória, cifrada, só o final volta.
