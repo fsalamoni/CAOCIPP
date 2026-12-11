@@ -182,13 +182,15 @@ function documentosApos(eventos, desde, prefixos) {
 }
 /** Documento da denúncia no Evento 1: DENUNCIA/DEN antes do digitalizado (PROCJUDIC). */
 function documentoDaDenuncia(eventos, regras = exports.FECHAMENTO_REGRAS_PADRAO) {
-    const ev1 = eventos.find((e) => e.numero === 1);
-    if (!ev1)
-        return null;
-    const den = ev1.documentos.find((d) => documentoDoTipo(d.nome, regras.docDenuncia));
-    if (den)
-        return { doc: Object.assign(Object.assign({}, den), { evento: 1 }), digitalizado: false };
-    const dig = ev1.documentos.find((d) => documentoDoTipo(d.nome, regras.docDigitalizado));
+    // Do evento mais antigo para o mais novo: o Evento 1 primeiro; depois, a primeira denúncia juntada.
+    const ordem = [...eventos].sort((a, b) => a.numero - b.numero);
+    for (const ev of ordem) {
+        const den = ev.documentos.find((d) => documentoDoTipo(d.nome, regras.docDenuncia));
+        if (den)
+            return { doc: Object.assign(Object.assign({}, den), { evento: ev.numero }), digitalizado: false };
+    }
+    const ev1 = ordem.find((e) => e.numero === 1);
+    const dig = ev1 === null || ev1 === void 0 ? void 0 : ev1.documentos.find((d) => documentoDoTipo(d.nome, regras.docDigitalizado));
     return dig ? { doc: Object.assign(Object.assign({}, dig), { evento: 1 }), digitalizado: true } : null;
 }
 /** Diferença em dias entre duas datas AAAA-MM-DD (b - a). */
@@ -223,11 +225,12 @@ const NOME = "([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíó�
 function promotorDaAta(texto, fonte = 'ata') {
     const item = itemDaAta(texto, /pregao|compareceram/);
     // Palavra-chave em minúsculas ou MAIÚSCULAS; o nome precisa começar com maiúscula.
-    const cargo = '(?:Promotora?|PROMOTORA?|Procuradora?|PROCURADORA?)\\s+(?:de|DE)\\s+(?:Justi[çc]a|JUSTI[ÇC]A)';
+    const cargo = '(?:Promotora?|PROMOTORA?|Procuradora?|PROCURADORA?)(?:\\(a\\))?\\s+(?:de|DE)\\s+(?:Justi[çc]a|JUSTI[ÇC]A)';
+    const trat = '(?:Dr\\.?\\s*\\((?:a|ª)\\)\\.?|DR\\.?\\s*\\((?:A|ª)\\)\\.?|Dra\\.?|DRA\\.?|Dr\\.?|DR\\.?|Doutora?|DOUTORA?)';
     // Do cargo ao nome só espaço da MESMA linha (na linha de baixo costuma vir outra pessoa, como o defensor).
-    const depois = new RegExp(`${cargo}(?:[^\\S\\n]+(?:[Ss]ubstitut[oa]|SUBSTITUT[OA]|[Dd]esignad[oa]|DESIGNAD[OA]))?[^\\S\\n]*,?[^\\S\\n]*(?:Dr\\.?|Dra\\.?|DR\\.?|DRA\\.?|Doutora?)?[^\\S\\n]*${NOME}`);
+    const depois = new RegExp(`${cargo}(?:[^\\S\\n]+(?:[Ss]ubstitut[oa]|SUBSTITUT[OA]|[Dd]esignad[oa]|DESIGNAD[OA]))?[^\\S\\n]*[,:–-]?[^\\S\\n]*(?:${trat})?[^\\S\\n]*${NOME}`);
     // Nome antes do cargo: "compareceram: Dr. Guilherme Vicari, Promotor de Justiça" (ata do TJRS) e a assinatura.
-    const antes = new RegExp(`(?:Dr\\.?|Dra\\.?|DR\\.?|DRA\\.?|Doutora?)[^\\S\\n]*${NOME}[^\\S\\n]*,[^\\S\\n]*${cargo}`);
+    const antes = new RegExp(`${trat}[^\\S\\n]*${NOME}[^\\S\\n]*,[^\\S\\n]*${cargo}`);
     const tentar = (alvo, base, certeza) => {
         const achados = [antes, depois].map((re) => re.exec(alvo)).filter((m) => !!m);
         for (const m of achados.sort((a, b) => a.index - b.index)) {
@@ -313,7 +316,7 @@ function dissolucaoNaAta(texto, fonte = 'ata') {
 }
 /** Horário de término: o último horário do fim da ata, de preferência perto de "encerr"/"término". */
 function terminoDaAta(texto, fonte = 'ata') {
-    var _a;
+    var _a, _b;
     // "Encerrados os trabalhos às 16 horas" (o último): vale em qualquer ponto da ata, porque depois dele vêm
     // a lista dos jurados e as assinaturas ("assinado eletronicamente ... às 18:26:15" não é o término).
     const explicito = /(encerrad[oa]s?|encerrou-se|encerrou|terminad[oa]s?|finalizad[oa]s?)\b[^.\n]{0,80}?\b(?:as|a)\s+([01]?\d|2[0-3])\s*(?:h|:|horas?)\s*([0-5]\d)?/g;
@@ -332,8 +335,23 @@ function terminoDaAta(texto, fonte = 'ata') {
             fonte,
         };
     }
-    const fimTexto = Math.max(0, texto.length - 1200);
-    const cauda = texto.slice(fimTexto);
+    const fecho = /(sala d[ao]s? sess|plenario|aos \d{1,2} dias do mes|nada mais havendo)[^\n]{0,200}?\b(?:as|a)\s+([01]?\d|2[0-3])\s*(?:h|:|horas?)\s*([0-5]\d)?/g;
+    let ultFecho = null;
+    while ((e = fecho.exec(nt)))
+        ultFecho = e;
+    if (ultFecho) {
+        return {
+            valor: `${String(Number(ultFecho[2])).padStart(2, '0')}h${ultFecho[3] || '00'}`,
+            certeza: 'certo',
+            trecho: recorte(texto, mapa[ultFecho.index], (_b = mapa[ultFecho.index + ultFecho[0].length]) !== null && _b !== void 0 ? _b : texto.length, 80),
+            fonte,
+        };
+    }
+    // Sem frase de encerramento: a cauda, antes das assinaturas ("assinado eletronicamente ... às 20:15:31").
+    const assin = semAcento(texto).search(/(documento )?assinado eletronicamente/);
+    const corpo = assin > 0 ? texto.slice(0, assin) : texto;
+    const fimTexto = Math.max(0, corpo.length - 1200);
+    const cauda = corpo.slice(fimTexto);
     const hora = /\b([01]?\d|2[0-3])\s*(?:h|:|horas?)\s*([0-5]\d)?\s*(?:min(?:utos)?)?\b/g;
     const achados = [];
     let m;
@@ -381,8 +399,11 @@ function lerSentenca(texto, fonte = 'sentença') {
     const conden = /\bcondeno\b|\bcondenar\b|condenacao\s+d[oa]\s+(reu|re|acusad)|declar(o|ou):?\s+(o reu |a re |os reus )?condenad|\bcondenad[oa]s?\s+(o|a|os|as)\s+(reu|re|acusad)/.test(np);
     const absolv = /\babsolvo\b|\babsolver\b|absolvid[oa]/.test(np);
     const qualificadoraAfastada = /(afastad|nao reconhec|negad|rejeitad|exclu|decotad)[^.;]{0,60}qualificadora|qualificadoras?[^.;]{0,80}(afastad|nao reconhecid|negad|rejeitad|exclu|decotad)/.test(nt);
+    const jurDescl = /(jurados|conselho de sentenca)[^.;]{0,80}(desclassificar|desclassificou|desclassificaram|operaram a desclassificacao|operou a desclassificacao)|desclassificacao (operada|realizada) pelo (conselho|jur)|por forca da desclassificacao operada/.test(nt);
     let valor = '';
-    if (jParc || (conden && (absolv || qualificadoraAfastada)))
+    if (jurDescl)
+        valor = 'desclassificacao';
+    else if (jParc || (conden && (absolv || qualificadoraAfastada)))
         valor = 'parcial';
     else if (descl && !conden)
         valor = 'desclassificacao';
@@ -392,9 +413,10 @@ function lerSentenca(texto, fonte = 'sentença') {
         valor = 'condenacao';
     else if (descl)
         valor = 'desclassificacao';
-    const chave = achar(parte, /julgo|condeno|absolvo|declaro|desclassific/);
-    const ponto = ini + (chave ? chave.ini : 0);
-    const explicito = jProc || jParc || jImproc || conden || absolv;
+    const jd = jurDescl ? achar(t, /(jurados|conselho de sentenca)[^.;]{0,80}desclassific|desclassificacao (operada|realizada)/) : null;
+    const chave = jd ? null : achar(parte, /julgo|condeno|absolvo|declaro\s+(o |a |os )?(reu|re|acusad|condenad|absolvid)|desclassific/);
+    const ponto = jd ? jd.ini : ini + (chave ? chave.ini : 0);
+    const explicito = jurDescl || jProc || jParc || jImproc || conden || absolv;
     return {
         desfecho: { valor, certeza: !valor ? 'conferir' : (explicito && disp ? 'certo' : 'provavel'), trecho: valor ? recorte(t, ponto, ponto + 1, 40) : '', fonte },
         qualificadoraAfastada,
@@ -512,11 +534,27 @@ function propostaDoJuri(dataJuri, eventos, textos, regras = exports.FECHAMENTO_R
     const sessao = sessaoDoJuri(eventos, dataJuri, regras);
     const fonteEv = (e) => (e ? `Evento ${e.numero}` : '');
     const descreve = (e) => `Evento ${e.numero} (${e.data.split('-').reverse().join('/')}): ${e.descricao}`.slice(0, exports.TRECHO_MAX);
-    const tipo = textos.denuncia === null
-        ? vazio('Evento 1')
-        : tipoDaDenuncia(textos.denunciaDigitalizada ? trechoDaDenuncia(textos.denuncia) : textos.denuncia, regras, `${textos.denunciaNome || 'denúncia'} (Evento 1)`);
+    const evDen = `Evento ${textos.denunciaEvento || 1}`;
+    let tipo = textos.denuncia === null
+        ? vazio(evDen)
+        : tipoDaDenuncia(textos.denunciaDigitalizada ? trechoDaDenuncia(textos.denuncia) : textos.denuncia, regras, `${textos.denunciaNome || 'denúncia'} (${evDen})`);
+    // Sem a denúncia (ou sem matéria nela): o relatório da sentença e a ata resumem a denúncia
+    // ("ofereceu denúncia contra FULANO, dando-o como incurso nas sanções do art. 121-A ... (tentativa de feminicídio)").
+    if (!tipo.valor) {
+        for (const [txt, nome] of [[textos.sentenca, textos.sentencaNome || 'SENT'], [textos.ata, textos.ataNome || 'ATAJURI']]) {
+            const ini = txt ? achar(txt, /ofereceu denuncia|denunciou|foi denunciad|denunciad[oa] como incurs|incurs[oa] nas sancoes|pronunciad[oa] como incurs|termo de votacao|quesitos:|primeira serie/) : null;
+            if (!txt || !ini)
+                continue;
+            const t2 = tipoDaDenuncia(txt.slice(ini.ini, ini.ini + 3000), regras, `${nome} (resumo da denúncia)`);
+            if (t2.valor) {
+                tipo = Object.assign(Object.assign({}, t2), { certeza: 'provavel' });
+                avisos.push(`Matéria lida do resumo da denúncia em ${nome}: confira.`);
+                break;
+            }
+        }
+    }
     if (textos.denuncia === null)
-        avisos.push('Denúncia não encontrada no Evento 1.');
+        avisos.push('Denúncia não encontrada nos eventos do processo.');
     else if (!textos.denuncia.trim())
         avisos.push('Denúncia sem texto legível.');
     if (textos.denunciaDigitalizada && textos.denuncia)
@@ -574,7 +612,7 @@ function propostaDoJuri(dataJuri, eventos, textos, regras = exports.FECHAMENTO_R
     if (!(sent === null || sent === void 0 ? void 0 : sent.desfecho.valor) && ata.dissolucao.valor !== 'sim') {
         const pub = achar(textos.ata, /publicou a sentenca|declarou:?\s|leu a sentenca|sentenca (foi )?(lida|publicada)/);
         if (pub) {
-            const daAta = lerSentenca(textos.ata.slice(pub.ini, pub.ini + 4000), textos.ataNome || 'ATAJURI');
+            const daAta = lerSentenca(textos.ata.slice(pub.ini), textos.ataNome || 'ATAJURI');
             if (daAta.desfecho.valor) {
                 sent = Object.assign(Object.assign({}, daAta), { desfecho: Object.assign(Object.assign({}, daAta.desfecho), { certeza: daAta.desfecho.certeza === 'certo' ? 'provavel' : daAta.desfecho.certeza }) });
                 avisos.push('Resultado lido da ata (a sentença não trouxe o dispositivo): confira.');

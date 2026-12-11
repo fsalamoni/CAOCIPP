@@ -103,7 +103,7 @@ try {
         await page.getByText('Fim do mês: resultados dos júris').waitFor({ timeout: 30000 });
         await page.getByLabel('Mês').fill('2026-12');
         await page.getByRole('combobox', { name: 'Computador' }).waitFor();
-        await page.getByText('precisa da 1.9.2 ou mais nova').waitFor();
+        await page.getByText('precisa da 1.9.3 ou mais nova').waitFor();
         await page.getByRole('button', { name: 'Iniciar leitura' }).click();
         await page.getByText('Aguardando o Conector de PC').waitFor();
         const criar = pedidos.find((p) => p.action === 'criar');
@@ -153,7 +153,7 @@ try {
             addEventListener('message', (ev) => {
                 const m = ev.data;
                 if (ev.source !== window || m?.sigoEproc !== 'pedido') return;
-                const resposta = m.tipo === 'versao' ? { versao: '1.0.3' } : m.tipo === 'estado' ? { ok: true }
+                const resposta = m.tipo === 'versao' ? { versao: '1.0.4' } : m.tipo === 'estado' ? { ok: true }
                     : { proposta: { situacao: 'ok', avisos: [], campos: { realizacao: { valor: 'realizado', certeza: 'certo', trecho: 'Sessão realizada', fonte: 'Evento 10' } } }, numero: m.dados.item.numero_processo };
                 window.__pedidosExtensao = [...(window.__pedidosExtensao || []), m.tipo];
                 postMessage({ sigoEproc: 'resposta', id: m.id, resposta }, location.origin);
@@ -197,7 +197,7 @@ try {
         await page.locator('#fech-fim').fill('2026-12-09');
         await page.getByRole('combobox', { name: 'Ler pelo' }).click();
         await page.getByRole('option', { name: 'Extensão do navegador' }).click();
-        await page.getByText('encontrada neste navegador (versão 1.0.3)').waitFor();
+        await page.getByText('encontrada neste navegador (versão 1.0.4)').waitFor();
         assert.equal(await page.getByRole('link', { name: 'Baixar a versão atual (.zip)' }).getAttribute('href'), '/laboratorio/sigo-eproc-extensao.zip');
         await shot(page, 'fechamento-extensao-antes');
         await page.getByRole('button', { name: 'Iniciar leitura' }).click();

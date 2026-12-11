@@ -16,8 +16,8 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras sintéticas e ajustados (11/12/2026) a uma página real do eproc TJRS e às atas e à sentença de um júri real (os testes usam os mesmos formatos com nomes trocados) |
 | Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
-| Extensão do navegador “SIGO — leitor do eproc” 1.0.3 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`, com link no cartão “Fim do mês” no modo extensão e em Painel Administrativo › Computadores do órgão) |
-| Leitura do eproc pelo Conector de PC (1.9.2, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
+| Extensão do navegador “SIGO — leitor do eproc” 1.0.4 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`, com link no cartão “Fim do mês” no modo extensão e em Painel Administrativo › Computadores do órgão) |
+| Leitura do eproc pelo Conector de PC (1.9.3, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
 
@@ -71,22 +71,23 @@ Evento 1.
 | Campo | De onde |
 | --- | --- |
 | Realização | Complemento do evento da sessão (realizada, redesignada, cancelada, designada), traduzido pelo mapa do órgão |
-| Promotor(a) | Item “Pregão” (4) da ata: “Promotor de Justiça NOME” ou “Dr. NOME, Promotor de Justiça” (o cargo pode quebrar a linha); sem o item, o trecho depois de “compareceram”, e por fim a ata inteira (provável) |
+| Promotor(a) | Item “Pregão” (4) da ata: “Promotor(a) de Justiça, Dr(a). NOME”, “Promotora de Justiça Dra. NOME” ou “Dr. NOME, Promotor de Justiça” (o cargo pode quebrar a linha); sem o item, o trecho depois de “compareceram”, e por fim a ata inteira (provável) |
 | Pedido do MP | Item “Debates” da ata, até a fala da Defesa (“Finda a acusação, usou da palavra a Defesa”); “defesa da vítima” não corta |
 | Dissolução | Item “Incidentes” da ata |
-| Horário de término | A última frase explícita “encerrad…/terminad…/finalizad… às HH horas” da ata inteira (não a hora da assinatura eletrônica); sem ela, o fim da ata |
+| Horário de término | A última frase explícita “encerrad…/terminad…/finalizad… às HH horas”; sem ela, o fecho “Sala da Sessão…, aos DD dias…, às HH horas”; por fim a cauda da ata antes das assinaturas eletrônicas (nunca a hora da assinatura) |
 | Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Um resultado geral por sessão, mesmo com vários réus (condenação e absolvição juntas = parcial). Sem o pedido do MP, fica “a conferir” |
 | Atas | Pode haver mais de uma no evento (ATAJURI1, ATAJURI2: termo digitalizado); vale a primeira com texto |
-| Documento aberto | O `acessar_documento` do eproc pode devolver o visualizador (barra, menus) com o documento num quadro: havendo quadro (iframe/embed/object, preferindo o que aponta para documento), vale o texto de dentro, até dois níveis. Se a ata lida não tem pregão, debates nem encerramento, o júri traz o aviso com o tamanho e o começo do texto lido |
+| Documento aberto | O `acessar_documento` do eproc pode devolver o visualizador (barra, menus) com o documento num quadro: havendo quadro (iframe/embed/object, preferindo o que aponta para documento), vale, até dois níveis, o texto que mais parece peça processual (cabeçalho do Poder Judiciário, partes, jurados, assinatura), e no empate o de dentro. Se a ata lida não tem pregão, debates nem encerramento, o júri traz o aviso com o tamanho e o começo do texto lido |
 | Sessão que não aconteceu | Redesignada, cancelada ou ainda designada: resultado, promotor e término aparecem como “não se aplica” e não contam como “a conferir” |
+| Desclassificação pelos jurados | Quando a sentença (ou a sentença publicada dentro da ata) diz que os jurados desclassificaram, o resultado é a desclassificação, mesmo que o juiz depois condene pelo crime que sobrou |
 | Sentença sem dispositivo | Se a sentença não traz o desfecho, ele é lido da ata (“publicou a sentença”), no máximo como provável, com aviso |
-| Matéria | Denúncia do Evento 1 (ou processo digitalizado), pelas expressões de cada matéria, na ordem configurada |
+| Matéria | Denúncia: a do Evento 1 ou, se não houver, a primeira juntada em outro evento. Sem ela, o resumo da denúncia no relatório da sentença ou na ata (“ofereceu denúncia… incurso nas sanções…”) ou o título dos quesitos (“Primeira Série: FEMINICÍDIO”), como provável. O processo digitalizado (PROCJUDIC) do Evento 1 também serve. A matéria sai pelas expressões de cada matéria, na ordem configurada |
 
 ## Modo Conector de PC
 
 Requisitos: Conector de PC ligado (Painel Administrativo › Computadores do
 órgão; não depende do Laboratório nem de “Usar o assistente”), um computador
-pareado em Perfil › Meus computadores com o conector **1.9.2** ou mais novo (os leitores vão dentro do conector; o cartão recusa versão anterior)
+pareado em Perfil › Meus computadores com o conector **1.9.3** ou mais novo (os leitores vão dentro do conector; o cartão recusa versão anterior)
 (Node.js 22+) e o Edge ou o Chrome instalado.
 
 1. Ao iniciar a leitura com este computador, o `buscar` do conector passa a
