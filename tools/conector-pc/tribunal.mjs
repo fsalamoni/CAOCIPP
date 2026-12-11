@@ -151,11 +151,14 @@ export class NavegadorConector {
                 await espera(500);
                 return aba.avaliar('document.documentElement.outerHTML');
             },
-            baixar: async (href) => {
+            baixar: async (href, campos) => {
                 const r = await aba.avaliar(`(async () => {
+                    const campos = ${JSON.stringify(campos || null)};
                     const u = new URL(${JSON.stringify(href)}, location.href);
                     if (u.origin !== location.origin) throw new Error('Documento fora do eproc: não baixo.');
-                    const resp = await fetch(u, { credentials: 'include' });
+                    const resp = await fetch(u, campos
+                        ? { credentials: 'include', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(campos).toString() }
+                        : { credentials: 'include' });
                     if (!resp.ok) throw new Error('O eproc respondeu ' + resp.status + ' ao documento.');
                     const ct = resp.headers.get('content-type') || '';
                     const b = new Uint8Array(await resp.arrayBuffer());

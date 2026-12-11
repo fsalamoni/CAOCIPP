@@ -17,6 +17,8 @@ exports.EPROC_PROCESSO_SELETORES_PADRAO = void 0;
 exports.desfazerEntidades = desfazerEntidades;
 exports.textoDoHtml = textoDoHtml;
 exports.lerEventosDoProcesso = lerEventosDoProcesso;
+exports.paginacaoDosEventos = paginacaoDosEventos;
+exports.juntarEventos = juntarEventos;
 exports.digitosProcesso = digitosProcesso;
 exports.paginaDoProcesso = paginaDoProcesso;
 exports.EPROC_PROCESSO_SELETORES_PADRAO = {
@@ -171,13 +173,19 @@ function lerEventosDoProcesso(html, seletores = exports.EPROC_PROCESSO_SELETORES
                 iDocs.add(i);
             }
         });
-        let iDesc = -1;
-        textos.forEach((t, i) => {
-            if (i === iNum || i === iData || iDocs.has(i))
-                return;
-            if (iDesc < 0 || t.length > textos[iDesc].length)
-                iDesc = i;
-        });
+        // O eproc marca a descrição (class "infraEventoDescricao") e o usuário ("infraEventoUsuario"). Sem a marca,
+        // vale a célula de texto mais longa; a do usuário nunca (nome, cargo e vara costumam ser mais longos que
+        // "Sessão do Tribunal do Juri realizada", e a sessão sumia).
+        const marcada = (i, cls) => new RegExp(`class\\s*=\\s*["'][^"']*\\b${cls}\\b`, 'i').test(cels[i]);
+        let iDesc = cels.findIndex((_, i) => i !== iNum && i !== iData && marcada(i, 'infraEventoDescricao'));
+        if (iDesc < 0) {
+            textos.forEach((t, i) => {
+                if (i === iNum || i === iData || iDocs.has(i) || marcada(i, 'infraEventoUsuario'))
+                    return;
+                if (iDesc < 0 || t.length > textos[iDesc].length)
+                    iDesc = i;
+            });
+        }
         const dh = iData >= 0 ? DATA_HORA.exec(textos[iData]) : null;
         eventos.push({
             numero: Number(textos[iNum]),
@@ -189,6 +197,24 @@ function lerEventosDoProcesso(html, seletores = exports.EPROC_PROCESSO_SELETORES
     }
     const menor = eventos.reduce((min, e) => Math.min(min, e.numero), Infinity);
     return { achouTabela: true, eventos, faltamEventos: eventos.length > 0 && menor > 1 };
+}
+/**
+ * Paginação dos eventos: o eproc mostra os 100 mais recentes e traz o resto por POST
+ * (`urlPaginacao`, campo `pagina` de 1 a `totalPaginas`; ver "Carregar TODOS os eventos").
+ * A última página tem o Evento 1 (a denúncia). null = a página não tem paginação.
+ */
+function paginacaoDosEventos(html) {
+    var _a;
+    const h = String(html || '');
+    const url = (_a = /\burlPaginacao\s*=\s*['"]([^'"]*acao=processo_selecionar_pagina[^'"]*)['"]/.exec(h)) === null || _a === void 0 ? void 0 : _a[1];
+    const totais = [...h.matchAll(/\btotalPaginas\s*=\s*(\d{1,3})\b/g)].map((m) => Number(m[1]));
+    const total = totais.length ? totais[totais.length - 1] : 0;
+    return url && total > 0 ? { url: desfazerEntidades(url), totalPaginas: total } : null;
+}
+/** Junta eventos sem repetir número (os de `mais` entram só se faltarem). */
+function juntarEventos(base, mais) {
+    const vistos = new Set(base.map((e) => e.numero));
+    return [...base, ...mais.filter((e) => !vistos.has(e.numero))].sort((a, b) => b.numero - a.numero);
 }
 /** Dígitos do número do processo (CNJ com ou sem máscara). */
 function digitosProcesso(numero) {

@@ -82,11 +82,14 @@ function pesquisarNaPagina(campo, numero) {
     return true;
 }
 
-async function baixarNaPagina(href, max) {
+async function baixarNaPagina(href, max, campos) {
     try {
         const u = new URL(href, location.href);
         if (u.origin !== location.origin) return { erro: 'Documento fora do eproc: não baixo.' };
-        const resp = await fetch(u, { credentials: 'include' });
+        // Com campos: POST de formulário (a paginação dos eventos do próprio eproc).
+        const resp = await fetch(u, campos
+            ? { credentials: 'include', method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(campos).toString() }
+            : { credentials: 'include' });
         if (!resp.ok) return { erro: `O eproc respondeu ${resp.status} ao documento.` };
         const ct = resp.headers.get('content-type') || '';
         const b = new Uint8Array(await resp.arrayBuffer());
@@ -128,9 +131,9 @@ function navegador(tabId, campo, prazo) {
             await espera(500);
             return rodar(tabId, () => document.documentElement.outerHTML);
         },
-        baixar: async (href) => {
+        baixar: async (href, campos) => {
             noPrazo();
-            const r = await rodar(tabId, baixarNaPagina, [String(href), MAX_DOC]);
+            const r = await rodar(tabId, baixarNaPagina, [String(href), MAX_DOC, campos || null]);
             if (!r || r.erro) throw new Error(r?.erro || 'O documento não veio.');
             if (r.tipo === 'html') return r;
             const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));

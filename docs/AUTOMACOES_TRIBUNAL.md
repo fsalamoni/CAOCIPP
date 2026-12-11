@@ -14,24 +14,34 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Flag da plataforma `automacoes_tribunal_enabled` (padrão desligada) | Pronta |
 | Configuração do órgão: Painel Administrativo → Jurimetria → **Fechamento do mês** | Pronta (só aparece com a flag ligada) |
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
-| Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras **sintéticas** |
+| Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras sintéticas e ajustados (11/12/2026) a uma página real do eproc TJRS e às atas e à sentença de um júri real (os testes usam os mesmos formatos com nomes trocados) |
 | Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
-| Extensão do navegador “SIGO — leitor do eproc” 1.0.1 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
-| Leitura do eproc pelo Conector de PC (1.9.0, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
+| Extensão do navegador “SIGO — leitor do eproc” 1.0.2 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
+| Leitura do eproc pelo Conector de PC (1.9.1, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
 
 Os seletores do eproc (`txtNumProcessoPesquisaRapida`, `tblEventos`,
-`infraLinkDocumento`) vêm de pesquisa e do roteiro do usuário, **não foram
-conferidos numa sessão logada real**. Por isso todos são configuráveis na tela
-do órgão.
+`infraLinkDocumento`) são configuráveis na tela do órgão. Conferido numa página
+real (salva pelo usuário em 11/12/2026): a tabela é `tblEventos`; a descrição do
+evento fica na célula marcada `infraEventoDescricao` (a do usuário,
+`infraEventoUsuario`, traz nome, cargo e vara escondidos e costuma ser mais longa,
+por isso a coluna é escolhida pela marca e não pelo tamanho); a página mostra só
+os 100 eventos mais recentes e o resto vem por POST do próprio eproc
+(`urlPaginacao`, campo `pagina` de 1 a `totalPaginas`, resposta em
+`tblEventosNovos`). Quando falta o Evento 1, a leitura pede a última página
+assim (extensão 1.0.2+ e Conector 1.9.1+; versões anteriores seguem sem ela e
+avisam que a matéria pode não ter sido lida). Não conferido ao vivo: o POST da
+paginação a partir da extensão e do Conector, e o nome real da denúncia no
+Evento 1.
 
 ## Como funciona
 
-1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o mês e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
-   O servidor (`criar`) monta a fila com os júris **Pendentes** do mês que têm
-   número CNJ (até 300), mais antigos primeiro. Não abre duas leituras do mesmo
-   mês ao mesmo tempo. A consulta dos júris do mês usa o índice composto
+1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o período e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
+   O período é a **data de início e de fim** (até 366 dias; desde 11/12/2026); o campo **Mês** só preenche as duas datas com o mês inteiro. O servidor recebe `inicio` e `fim` (AAAA-MM-DD; `mes` AAAA-MM ainda vale) e grava `inicio`, `fim` e `mes` (o do início) na execução; as leituras antigas, só com `mes`, valem como o mês inteiro. A lista mostra "12/2026" para o mês inteiro e "05/12/2026 a 09/12/2026" para outro período.
+   O servidor (`criar`) monta a fila com os júris **Pendentes** do período que têm
+   número CNJ (até 300), mais antigos primeiro. Não abre duas leituras com dias
+   em comum ao mesmo tempo. A consulta dos júris do período usa o índice composto
    `juris (organization_id ASC, data_juri DESC)` (por isso o `orderBy` decrescente);
    o emulador não confere índices, então uma consulta nova com intervalo de datas
    precisa conferir o `firestore.indexes.json` (até 11/12/2026 faltava o `orderBy`
@@ -61,18 +71,20 @@ do órgão.
 | Campo | De onde |
 | --- | --- |
 | Realização | Complemento do evento da sessão (realizada, redesignada, cancelada, designada), traduzido pelo mapa do órgão |
-| Promotor(a) | Item “Pregão” (4) da ata |
-| Pedido do MP | Item “Debates” da ata |
+| Promotor(a) | Item “Pregão” (4) da ata: “Promotor de Justiça NOME” ou “Dr. NOME, Promotor de Justiça” (o cargo pode quebrar a linha); sem o item, o trecho depois de “compareceram”, e por fim a ata inteira (provável) |
+| Pedido do MP | Item “Debates” da ata, até a fala da Defesa (“Finda a acusação, usou da palavra a Defesa”); “defesa da vítima” não corta |
 | Dissolução | Item “Incidentes” da ata |
-| Horário de término | Última linha da ata (“encerrada às …”) |
+| Horário de término | A última frase explícita “encerrad…/terminad…/finalizad… às HH horas” da ata inteira (não a hora da assinatura eletrônica); sem ela, o fim da ata |
 | Resultado | Sentença + pedido do MP: procedência, parcial (qualificadora/outros/MP), improcedência(-MP), desclassificação(-MP), dissolução. Um resultado geral por sessão, mesmo com vários réus (condenação e absolvição juntas = parcial). Sem o pedido do MP, fica “a conferir” |
+| Atas | Pode haver mais de uma no evento (ATAJURI1, ATAJURI2: termo digitalizado); vale a primeira com texto |
+| Sentença sem dispositivo | Se a sentença não traz o desfecho, ele é lido da ata (“publicou a sentença”), no máximo como provável, com aviso |
 | Matéria | Denúncia do Evento 1 (ou processo digitalizado), pelas expressões de cada matéria, na ordem configurada |
 
 ## Modo Conector de PC
 
 Requisitos: Conector de PC ligado (Painel Administrativo › Computadores do
 órgão; não depende do Laboratório nem de “Usar o assistente”), um computador
-pareado em Perfil › Meus computadores com o conector **1.9.0** ou mais novo
+pareado em Perfil › Meus computadores com o conector **1.9.0** ou mais novo (1.9.1 lê os eventos antigos do processo)
 (Node.js 22+) e o Edge ou o Chrome instalado.
 
 1. Ao iniciar a leitura com este computador, o `buscar` do conector passa a

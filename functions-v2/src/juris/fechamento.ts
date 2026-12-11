@@ -51,6 +51,8 @@ interface Pedido {
     action?: string;
     organizationId?: string;
     mes?: string;
+    inicio?: string;
+    fim?: string;
     modo?: string;
     dispositivo?: string;
     execucaoId?: string;
@@ -119,6 +121,40 @@ function mesValido(mes: unknown): { ini: string; fim: string } | null {
     const mm = Number(m[2]);
     const ultimo = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
     return { ini: `${m[1]}-${m[2]}-01`, fim: `${m[1]}-${m[2]}-${String(ultimo).padStart(2, '0')}` };
+}
+
+const MAX_DIAS_PERIODO = 366;
+
+/** Data AAAA-MM-DD que existe no calendário. */
+function dataValida(v: unknown): string {
+    const s = String(v || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : '';
+}
+
+/** Período pedido: início e fim (AAAA-MM-DD, até 366 dias) ou, como antes, um mês (AAAA-MM). */
+export function periodoValido(p: { inicio?: unknown; fim?: unknown; mes?: unknown }): { ini: string; fim: string } | null {
+    if (p.inicio !== undefined || p.fim !== undefined) {
+        const ini = dataValida(p.inicio);
+        const fim = dataValida(p.fim);
+        if (!ini || !fim || fim < ini) return null;
+        const dias = (Date.parse(`${fim}T00:00:00Z`) - Date.parse(`${ini}T00:00:00Z`)) / 86_400_000 + 1;
+        return dias <= MAX_DIAS_PERIODO ? { ini, fim } : null;
+    }
+    return mesValido(p.mes);
+}
+
+/** Período de uma execução gravada (as antigas só têm o mês). */
+function periodoDaExecucao(d: Record<string, any>): { ini: string; fim: string } | null {
+    return d.inicio && d.fim ? { ini: String(d.inicio), fim: String(d.fim) } : mesValido(d.mes);
+}
+
+/** "12/2026" para o mês inteiro; "01/12/2026 a 05/12/2026" para outro período. */
+export function rotuloPeriodo(ini: string, fim: string): string {
+    const br = (s: string) => s.split('-').reverse().join('/');
+    const mes = mesValido(ini.slice(0, 7));
+    return mes && mes.ini === ini && mes.fim === fim ? br(ini.slice(0, 7)) : `${br(ini)} a ${br(fim)}`;
 }
 
 async function execucaoDoOrgao(db: admin.firestore.Firestore, orgId: string, execucaoId: unknown) {
@@ -239,7 +275,7 @@ export async function receberResultado(
 function resumoExecucao(id: string, d: Record<string, any>) {
     const ts = (v: any) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : null);
     return {
-        id, mes: d.mes, modo: d.modo, situacao: d.situacao, total: d.total || 0,
+        id, mes: d.mes, inicio: periodoDaExecucao(d)?.ini || '', fim: periodoDaExecucao(d)?.fim || '', modo: d.modo, situacao: d.situacao, total: d.total || 0,
         criado_por: d.criado_por || '', criado_por_nome: d.criado_por_nome || '', criado_em: ts(d.criado_em), atualizado_em: ts(d.atualizado_em),
         dispositivo_id: d.dispositivo_id || null, trechos_apagados: d.trechos_apagados === true,
     };
@@ -301,7 +337,8 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
         const linhas = itens.docs
             .map((i) => linhaDaImportacao({ numero_processo: i.data().numero_processo, data_juri: i.data().data_juri, proposta: i.data().proposta, ajustes: i.data().ajustes }, settings.fechamento))
             .filter((l): l is Record<string, string> => !!l);
-        return { linhas, fileName: `Fechamento do mês ${String(d.mes).split('-').reverse().join('/')} (eproc)` };
+        const per = periodoDaExecucao(d);
+        return { linhas, fileName: `Fechamento ${per ? rotuloPeriodo(per.ini, per.fim) : String(d.mes || '')} (eproc)` };
     }
 
     // Daqui em diante, a automação precisa estar ligada.
@@ -318,8 +355,8 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
     }
 
     if (p.action === 'criar') {
-        const mes = mesValido(p.mes);
-        if (!mes) throw new HttpsError('invalid-argument', 'Informe o mês (AAAA-MM).');
+        const mes = periodoValido(p);
+        if (!mes) throw new HttpsError('invalid-argument', `Informe o período: data de início e de fim (até ${MAX_DIAS_PERIODO} dias, o fim no início ou depois).`);
         const modo = (p.modo === 'pc' || p.modo === 'extensao' ? p.modo : '') as Modo | '';
         if (!modo || !ctx.cfg.modos[modo]) throw new HttpsError('invalid-argument', 'Modo não permitido neste órgão.');
         let dispositivo: string | null = null;
@@ -331,8 +368,12 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
             }
         }
         const aberta = await db.collection(COL_EXEC).where('organization_id', '==', orgId).where('situacao', '==', 'em_andamento').limit(5).get();
-        if (aberta.docs.some((x) => x.data().automacao === AUTOMACAO && x.data().mes === p.mes)) {
-            throw new HttpsError('already-exists', 'Já há uma leitura deste mês em andamento. Acompanhe ou cancele a que está aberta.');
+        // Duas leituras abertas com dias em comum disputariam os mesmos júris.
+        if (aberta.docs.some((x) => {
+            const outro = x.data().automacao === AUTOMACAO ? periodoDaExecucao(x.data()) : null;
+            return !!outro && outro.ini <= mes.fim && mes.ini <= outro.fim;
+        })) {
+            throw new HttpsError('already-exists', 'Já há uma leitura em andamento com dias deste período. Acompanhe ou cancele a que está aberta.');
         }
         const juris = await db.collection('juris').where('organization_id', '==', orgId)
             .where('data_juri', '>=', mes.ini).where('data_juri', '<=', mes.fim)
@@ -344,13 +385,13 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
             const x = j.data();
             return !x.deleted && comportamentoDaRealizacao(String(x.realizacao || 'realizado')) === 'pendente' && String(x.numero_processo || '').replace(/\D/g, '').length >= 15;
         });
-        if (pendentes.length === 0) throw new HttpsError('failed-precondition', 'Nenhum júri Pendente com número de processo neste mês.');
+        if (pendentes.length === 0) throw new HttpsError('failed-precondition', 'Nenhum júri Pendente com número de processo neste período.');
         if (pendentes.length > MAX_ITENS) throw new HttpsError('failed-precondition', `São ${pendentes.length} júris Pendentes; o limite por leitura é ${MAX_ITENS}.`);
         const ref = db.collection(COL_EXEC).doc();
         const apagar = Timestamp.fromMillis(Date.now() + ctx.cfg.retencaoDias * 86_400_000);
         const batch = db.batch();
         batch.set(ref, {
-            organization_id: orgId, automacao: AUTOMACAO, mes: p.mes, modo, dispositivo_id: dispositivo,
+            organization_id: orgId, automacao: AUTOMACAO, mes: mes.ini.slice(0, 7), inicio: mes.ini, fim: mes.fim, modo, dispositivo_id: dispositivo,
             situacao: 'em_andamento', total: pendentes.length, criado_por: uid, criado_por_nome: nome,
             criado_em: FieldValue.serverTimestamp(), atualizado_em: FieldValue.serverTimestamp(), apagar_trechos_em: apagar,
         });
@@ -363,7 +404,7 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
         await batch.commit();
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'JURIMETRIA_FECHAMENTO_CRIADO',
-            details: { execucao: ref.id, mes: p.mes, modo, total: pendentes.length }, timestamp: FieldValue.serverTimestamp(),
+            details: { execucao: ref.id, inicio: mes.ini, fim: mes.fim, modo, total: pendentes.length }, timestamp: FieldValue.serverTimestamp(),
         });
         return { execucaoId: ref.id, total: pendentes.length, leitor: configDoLeitor(ctx.cfg) };
     }

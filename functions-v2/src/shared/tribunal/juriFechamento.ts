@@ -184,16 +184,19 @@ export function sessaoDoJuri(eventos: EprocEvento[], dataJuri: string, regras: F
 }
 
 /** Documentos do julgamento: SENT e ATAJURI entre a âncora e a sessão seguinte (mais recentes primeiro). */
-export function documentosDoJulgamento(eventos: EprocEvento[], sessao: SessaoDoJuri, regras: FechamentoRegras = FECHAMENTO_REGRAS_PADRAO): { ata: DocumentoNoEvento | null; sentenca: DocumentoNoEvento | null } {
-    if (!sessao.ancora) return { ata: null, sentenca: null };
+export function documentosDoJulgamento(eventos: EprocEvento[], sessao: SessaoDoJuri, regras: FechamentoRegras = FECHAMENTO_REGRAS_PADRAO): { ata: DocumentoNoEvento | null; atas: DocumentoNoEvento[]; sentenca: DocumentoNoEvento | null } {
+    if (!sessao.ancora) return { ata: null, atas: [], sentenca: null };
     const ate = sessao.seguinte ? sessao.seguinte.numero : Infinity;
     const dentro = eventos.filter((e) => e.numero < ate);
-    // A ata pode estar no próprio evento da sessão; a sentença também.
-    const ata = documentosApos(dentro, sessao.ancora.numero, regras.docAta)
-        .sort((a, b) => a.evento - b.evento)[0] || null;
+    // A ata pode estar no próprio evento da sessão; a sentença também. Mais de uma ata no evento
+    // (ATAJURI1, ATAJURI2): todas, na ordem do eproc, para quem lê escolher a que tem texto.
+    const atas = documentosApos(dentro, sessao.ancora.numero, regras.docAta)
+        .map((d, i) => ({ d, i }))
+        .sort((a, b) => a.d.evento - b.d.evento || a.d.nome.localeCompare(b.d.nome, 'pt-BR', { numeric: true }) || a.i - b.i)
+        .map((x) => x.d);
     const sentenca = documentosApos(dentro, sessao.ancora.numero, regras.docSentenca)
         .sort((a, b) => a.evento - b.evento)[0] || null;
-    return { ata, sentenca };
+    return { ata: atas[0] || null, atas, sentenca };
 }
 
 /** O nome do documento é do tipo (prefixo + número opcional)? "SENT1" é SENT; "SENTPRON" não. */
@@ -271,17 +274,29 @@ const NOME = "([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁÉÍÓÚÂÊÔÃÕÇáéíó�
 export function promotorDaAta(texto: string, fonte = 'ata'): CampoLido {
     const item = itemDaAta(texto, /pregao|compareceram/);
     // Palavra-chave em minúsculas ou MAIÚSCULAS; o nome precisa começar com maiúscula.
-    const re = new RegExp(`(Promotora?|PROMOTORA?|Procuradora?|PROCURADORA?)\\s+(?:de|DE)\\s+(?:Justi[çc]a|JUSTI[ÇC]A)(?:\\s+(?:[Ss]ubstitut[oa]|SUBSTITUT[OA]|[Dd]esignad[oa]|DESIGNAD[OA]))?\\s*,?\\s*(?:Dr\\.?|Dra\\.?|DR\\.?|DRA\\.?|Doutora?)?\\s*${NOME}`);
+    const cargo = '(?:Promotora?|PROMOTORA?|Procuradora?|PROCURADORA?)\\s+(?:de|DE)\\s+(?:Justi[çc]a|JUSTI[ÇC]A)';
+    // Do cargo ao nome só espaço da MESMA linha (na linha de baixo costuma vir outra pessoa, como o defensor).
+    const depois = new RegExp(`${cargo}(?:[^\\S\\n]+(?:[Ss]ubstitut[oa]|SUBSTITUT[OA]|[Dd]esignad[oa]|DESIGNAD[OA]))?[^\\S\\n]*,?[^\\S\\n]*(?:Dr\\.?|Dra\\.?|DR\\.?|DRA\\.?|Doutora?)?[^\\S\\n]*${NOME}`);
+    // Nome antes do cargo: "compareceram: Dr. Guilherme Vicari, Promotor de Justiça" (ata do TJRS) e a assinatura.
+    const antes = new RegExp(`(?:Dr\\.?|Dra\\.?|DR\\.?|DRA\\.?|Doutora?)[^\\S\\n]*${NOME}[^\\S\\n]*,[^\\S\\n]*${cargo}`);
     const tentar = (alvo: string, base: number, certeza: Certeza): CampoLido | null => {
-        const m = re.exec(alvo);
-        if (!m) return null;
-        // O nome termina antes de vírgula, "e o(a) Defensor", "OAB" etc.
-        const nome = m[2].replace(/\s+(e|de|da|do|das|dos)$/i, '').replace(/\s+(e\s+)?(o|a)\s*$/i, '');
-        if (nome.split(' ').length < 2) return null;
-        return { valor: nomeProprio(nome), certeza, trecho: recorte(texto, base + m.index, base + m.index + m[0].length), fonte };
+        const achados = [antes, depois].map((re) => re.exec(alvo)).filter((m): m is RegExpExecArray => !!m);
+        for (const m of achados.sort((a, b) => a.index - b.index)) {
+            // O nome termina antes de vírgula, "e o(a) Defensor", "OAB" etc.
+            const nome = (m[1] || '').replace(/\s+/g, ' ').replace(/\s+(e|de|da|do|das|dos)$/i, '').replace(/\s+(e\s+)?(o|a)\s*$/i, '');
+            if (nome.split(' ').length < 2) continue;
+            return { valor: nomeProprio(nome), certeza, trecho: recorte(texto, base + m.index, base + m.index + m[0].length), fonte };
+        }
+        return null;
     };
     if (item) {
         const c = tentar(item.texto, item.ini, 'certo');
+        if (c) return c;
+    }
+    // Título do item quebrado em linhas no PDF: vale o trecho logo depois de "compareceram".
+    const comp = achar(texto, /compareceram|presentes/);
+    if (comp) {
+        const c = tentar(texto.slice(comp.ini, comp.ini + 600), comp.ini, 'certo');
         if (c) return c;
     }
     const geral = tentar(texto, 0, 'provavel');
@@ -295,8 +310,8 @@ export function pedidoDoMP(texto: string, fonte = 'ata'): CampoLido & { valor: P
     const alvo = debates ? debates.texto : texto;
     const mp = achar(alvo, /minist[ée]rio p[úu]blico|acusa[çc][ãa]o/);
     if (!mp) return { ...vazio(fonte), valor: '' };
-    // Até a palavra da defesa (o pedido da defesa não interessa).
-    const defesa = achar(alvo, /\bdefesa\b|defensor/, mp.fim);
+    // Até a vez da defesa (o pedido da defesa não interessa). "dificultou a defesa da vítima" não é a vez da defesa.
+    const defesa = achar(alvo, /finda a acusa|(usou|fez uso|com) (da |a )?palavra,? (a |o )?(defesa|defensor)|(palavra|vez) (a|à|ao) (defesa|defensor)|\n\s*defesa\b|defesa (do|da|dos|das) (acusad|re[ue]s?\b)|\bdefensor/, mp.fim);
     const fimMP = defesa ? defesa.ini : Math.min(alvo.length, mp.fim + 1500);
     const parte = alvo.slice(mp.ini, fimMP);
     const nparte = semAcento(parte);
@@ -342,6 +357,23 @@ export function dissolucaoNaAta(texto: string, fonte = 'ata'): CampoLido & { val
 
 /** Horário de término: o último horário do fim da ata, de preferência perto de "encerr"/"término". */
 export function terminoDaAta(texto: string, fonte = 'ata'): CampoLido {
+    // "Encerrados os trabalhos às 16 horas" (o último): vale em qualquer ponto da ata, porque depois dele vêm
+    // a lista dos jurados e as assinaturas ("assinado eletronicamente ... às 18:26:15" não é o término).
+    const explicito = /(encerrad[oa]s?|encerrou-se|encerrou|terminad[oa]s?|finalizad[oa]s?)\b[^.\n]{0,80}?\b(?:as|a)\s+([01]?\d|2[0-3])\s*(?:h|:|horas?)\s*([0-5]\d)?/g;
+    const { n: nt, mapa } = indexado(texto);
+    let ultimo: RegExpExecArray | null = null;
+    let e: RegExpExecArray | null;
+    while ((e = explicito.exec(nt))) {
+        if (!/votac|instruc|debate|intervalo/.test(e[0])) ultimo = e;
+    }
+    if (ultimo) {
+        return {
+            valor: `${String(Number(ultimo[2])).padStart(2, '0')}h${ultimo[3] || '00'}`,
+            certeza: 'certo',
+            trecho: recorte(texto, mapa[ultimo.index], mapa[ultimo.index + ultimo[0].length] ?? texto.length, 80),
+            fonte,
+        };
+    }
     const fimTexto = Math.max(0, texto.length - 1200);
     const cauda = texto.slice(fimTexto);
     const hora = /\b([01]?\d|2[0-3])\s*(?:h|:|horas?)\s*([0-5]\d)?\s*(?:min(?:utos)?)?\b/g;
@@ -390,7 +422,8 @@ export interface SentencaLida {
  */
 export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     const t = String(texto || '');
-    const disp = achar(t, /ante o exposto|isso posto|isto posto|diante do exposto|pelo exposto|em face do exposto|dispositivo/);
+    // Sentença do júri: "de acordo com a soberana decisão do Conselho de Sentença ... DECLARO CONDENADO".
+    const disp = achar(t, /ante o exposto|isso posto|isto posto|diante do exposto|pelo exposto|em face do exposto|dispositivo|soberana decisao|(de acordo|em conformidade|conforme) com a decisao do (conselho|jur)|declaro (o reu |a re |os reus )?(condenad|absolvid)/);
     const ini = disp ? disp.ini : Math.floor(t.length * 0.5);
     const parte = t.slice(ini);
     const np = semAcento(parte);
@@ -399,7 +432,7 @@ export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     const jParc = /julgo\s+parcialmente\s+procedente|parcial\s+procedencia/.test(np);
     const jImproc = /julgo\s+improcedente/.test(np);
     const descl = /desclassific/.test(np) || /desclassific[^.;]{0,120}(jurados|conselho)|(jurados|conselho)[^.;]{0,120}desclassific/.test(nt);
-    const conden = /\bcondeno\b|\bcondenar\b|condena[çc][ãa]o\s+d[oa]\s+(reu|re|acusad)/.test(np);
+    const conden = /\bcondeno\b|\bcondenar\b|condenacao\s+d[oa]\s+(reu|re|acusad)|declar(o|ou):?\s+(o reu |a re |os reus )?condenad|\bcondenad[oa]s?\s+(o|a|os|as)\s+(reu|re|acusad)/.test(np);
     const absolv = /\babsolvo\b|\babsolver\b|absolvid[oa]/.test(np);
     const qualificadoraAfastada = /(afastad|nao reconhec|negad|rejeitad|exclu|decotad)[^.;]{0,60}qualificadora|qualificadoras?[^.;]{0,80}(afastad|nao reconhecid|negad|rejeitad|exclu|decotad)/.test(nt);
 
@@ -410,7 +443,7 @@ export function lerSentenca(texto: string, fonte = 'sentença'): SentencaLida {
     else if (jProc || conden) valor = 'condenacao';
     else if (descl) valor = 'desclassificacao';
 
-    const chave = achar(parte, /julgo|condeno|absolvo|desclassific/);
+    const chave = achar(parte, /julgo|condeno|absolvo|declaro|desclassific/);
     const ponto = ini + (chave ? chave.ini : 0);
     const explicito = jProc || jParc || jImproc || conden || absolv;
     return {
@@ -629,6 +662,17 @@ export function propostaDoJuri(
         avisos.push('Sentença sem texto legível.');
     } else {
         sent = lerSentenca(textos.sentenca, textos.sentencaNome || 'SENT');
+    }
+    // Sem desfecho na sentença: a ata transcreve o que foi publicado ("publicou a sentença ... DECLAROU: CONDENADO").
+    if (!sent?.desfecho.valor && ata.dissolucao.valor !== 'sim') {
+        const pub = achar(textos.ata, /publicou a sentenca|declarou:?\s|leu a sentenca|sentenca (foi )?(lida|publicada)/);
+        if (pub) {
+            const daAta = lerSentenca(textos.ata.slice(pub.ini, pub.ini + 4000), textos.ataNome || 'ATAJURI');
+            if (daAta.desfecho.valor) {
+                sent = { ...daAta, desfecho: { ...daAta.desfecho, certeza: daAta.desfecho.certeza === 'certo' ? 'provavel' : daAta.desfecho.certeza } };
+                avisos.push('Resultado lido da ata (a sentença não trouxe o dispositivo): confira.');
+            }
+        }
     }
     if (!ata.promotor.valor) avisos.push('Promotor(a) não encontrado(a) no item 4 da ata.');
     if (!ata.termino.valor) avisos.push('Horário de término não encontrado no fim da ata.');
