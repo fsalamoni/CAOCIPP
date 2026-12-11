@@ -28,10 +28,11 @@ do órgão.
 
 ## Como funciona
 
-1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o mês e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
-   O servidor (`criar`) monta a fila com os júris **Pendentes** do mês que têm
-   número CNJ (até 300), mais antigos primeiro. Não abre duas leituras do mesmo
-   mês ao mesmo tempo. A consulta dos júris do mês usa o índice composto
+1. No cartão **Fim do mês: resultados dos júris** (Jurimetria → Importação), quem tem a Jurimetria escolhe o período e o modo (Conector de PC, com um dos seus computadores pareados, que a ação `computadores` lista, ou extensão).
+   O período é a **data de início e de fim** (até 366 dias; desde 11/12/2026); o campo **Mês** só preenche as duas datas com o mês inteiro. O servidor recebe `inicio` e `fim` (AAAA-MM-DD; `mes` AAAA-MM ainda vale) e grava `inicio`, `fim` e `mes` (o do início) na execução; as leituras antigas, só com `mes`, valem como o mês inteiro. A lista mostra "12/2026" para o mês inteiro e "05/12/2026 a 09/12/2026" para outro período.
+   O servidor (`criar`) monta a fila com os júris **Pendentes** do período que têm
+   número CNJ (até 300), mais antigos primeiro. Não abre duas leituras com dias
+   em comum ao mesmo tempo. A consulta dos júris do período usa o índice composto
    `juris (organization_id ASC, data_juri DESC)` (por isso o `orderBy` decrescente);
    o emulador não confere índices, então uma consulta nova com intervalo de datas
    precisa conferir o `firestore.indexes.json` (até 11/12/2026 faltava o `orderBy`

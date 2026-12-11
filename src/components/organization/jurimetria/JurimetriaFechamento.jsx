@@ -76,6 +76,23 @@ function rotuloMes(mes) {
     return a && m ? `${m}/${a}` : mes;
 }
 
+/** Primeiro e último dia do mês AAAA-MM. */
+export function periodoDoMes(mes) {
+    const [a, m] = String(mes || '').split('-').map(Number);
+    if (!a || !m) return { inicio: '', fim: '' };
+    const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    const mm = String(m).padStart(2, '0');
+    return { inicio: `${a}-${mm}-01`, fim: `${a}-${mm}-${String(ultimo).padStart(2, '0')}` };
+}
+
+/** "12/2026" para o mês inteiro; "01/12/2026 a 05/12/2026" para outro período (as leituras antigas só têm o mês). */
+export function rotuloPeriodo(e) {
+    if (!e?.inicio || !e?.fim) return rotuloMes(e?.mes);
+    const mes = periodoDoMes(e.inicio.slice(0, 7));
+    const br = (s) => s.split('-').reverse().join('/');
+    return mes.inicio === e.inicio && mes.fim === e.fim ? rotuloMes(e.inicio.slice(0, 7)) : `${br(e.inicio)} a ${br(e.fim)}`;
+}
+
 /** Valor que vai para a importação: ajuste da pessoa, ou o lido se não for "a conferir". */
 export function valorEfetivo(item, campo) {
     const ajuste = item.ajustes?.[campo];
@@ -265,6 +282,9 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     const [atualId, setAtualId] = useState(null);
     const [estado, setEstado] = useState(null);
     const [mes, setMes] = useState(mesAtual());
+    const [{ inicio, fim }, setPeriodo] = useState(() => periodoDoMes(mesAtual()));
+    const escolherMes = (m) => { setMes(m); if (m) setPeriodo(periodoDoMes(m)); };
+    const periodoOk = !!inicio && !!fim && fim >= inicio;
     const [modo, setModo] = useState('');
     const [computadores, setComputadores] = useState([]);
     const [computador, setComputador] = useState('');
@@ -381,8 +401,8 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     const iniciar = async () => {
         setOcupado(true);
         try {
-            const r = await jurisFechamento(orgId, 'criar', { mes, modo, ...(modo === 'pc' ? { dispositivo: computador } : {}) });
-            toast.success(`Leitura de ${rotuloMes(mes)} criada: ${r.total} júri(s) Pendente(s).`);
+            const r = await jurisFechamento(orgId, 'criar', { inicio, fim, modo, ...(modo === 'pc' ? { dispositivo: computador } : {}) });
+            toast.success(`Leitura de ${rotuloPeriodo({ inicio, fim })} criada: ${r.total} júri(s) Pendente(s).`);
             setAtualId(r.execucaoId);
             await listar();
         } catch (e) {
@@ -470,7 +490,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                     Fim do mês: resultados dos júris
                 </CardTitle>
                 <CardDescription>
-                    Para cada júri Pendente do mês, o seu computador abre o processo no eproc com o seu login e propõe
+                    Para cada júri Pendente do mês (ou do período escolhido), o seu computador abre o processo no eproc com o seu login e propõe
                     realização, resultado, promotor(a), horário de término e matéria, com o trecho de onde saiu cada um.
                     Você confere e leva à prévia da importação; só a confirmação grava.
                 </CardDescription>
@@ -479,7 +499,15 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                 <div className="flex flex-col lg:flex-row lg:items-end gap-3">
                     <div className="space-y-1.5">
                         <Label htmlFor="fech-mes">Mês</Label>
-                        <Input id="fech-mes" type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="lg:w-44" />
+                        <Input id="fech-mes" type="month" value={mes} onChange={(e) => escolherMes(e.target.value)} className="lg:w-44" />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="fech-inicio">Data de início</Label>
+                        <Input id="fech-inicio" type="date" value={inicio} onChange={(e) => setPeriodo((p) => ({ ...p, inicio: e.target.value }))} className="lg:w-44" />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="fech-fim">Data de fim</Label>
+                        <Input id="fech-fim" type="date" value={fim} min={inicio || undefined} onChange={(e) => setPeriodo((p) => ({ ...p, fim: e.target.value }))} className="lg:w-44" aria-invalid={!periodoOk} />
                     </div>
                     <div className="space-y-1.5">
                         <Label>Ler pelo</Label>
@@ -505,7 +533,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                     )}
                     <Button
                         onClick={iniciar}
-                        disabled={disabled || ocupado || !mes || !modo || (modo === 'pc' && !computador)}
+                        disabled={disabled || ocupado || !periodoOk || !modo || (modo === 'pc' && !computador)}
                         className="gap-2"
                     >
                         {ocupado ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
@@ -541,7 +569,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                             <SelectContent>
                                 {execucoes.map((e) => (
                                     <SelectItem key={e.id} value={e.id}>
-                                        {rotuloMes(e.mes)} · {e.modo === 'pc' ? 'Conector de PC' : 'extensão'} · {e.situacao.replace('_', ' ')} · {e.criado_por_nome}
+                                        {rotuloPeriodo(e)} · {e.modo === 'pc' ? 'Conector de PC' : 'extensão'} · {e.situacao.replace('_', ' ')} · {e.criado_por_nome}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -556,7 +584,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                     <div className="space-y-3">
                         <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2 text-sm">
-                                <span className="font-medium">{rotuloMes(exec.mes)}</span>
+                                <span className="font-medium">{rotuloPeriodo(exec)}</span>
                                 <Badge variant="secondary">{exec.situacao.replace('_', ' ')}</Badge>
                                 <span className="text-slate-500 tabular-nums">{feitos}/{total} · {lidos} lido(s) · {erros} com erro · {aConferir} a conferir</span>
                             </div>
