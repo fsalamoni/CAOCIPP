@@ -13,7 +13,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labConversa } from '@/services/laboratorioService';
 
 /**
- * Painel Administrativo › Laboratório › Conectores (etapa 13, docs/LABORATORIO.md 6.16).
+ * Painel Administrativo › Assistente › Conectores (etapa 13, docs/LABORATORIO.md 6.16).
  * Liga cada conector, guarda a chave (cifrada no servidor; a tela só vê o fim),
  * testa e, no MCP, busca as ferramentas do servidor e aprova as de leitura.
  */

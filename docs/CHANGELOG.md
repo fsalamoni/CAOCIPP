@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Assistente, Acervo, Qualidade e Automações como seções do Painel
+- A seção Laboratório do Painel Administrativo saiu. Viraram seções próprias: Assistente, Acervo e Qualidade e governança (grupo Inteligência artificial) e Automações do assistente (grupo Regras e automação). Assistente e Acervo ligam no alto da própria seção; o termo é um só, aceito em Inteligência artificial, e o Laboratório liga com a primeira parte e desliga com a última.
+- Novas atribuições `configure_assistente` e `configure_acervo`, conferidas no servidor em cada function; `configure_laboratorio` continua valendo pelas duas e pela IA. Links antigos (`&secao=laboratorio&aba=`) abrem a seção nova.
+- Docs: LABORATORIO.md (6.87), GUIA_LABORATORIO.md, IA_DO_ORGAO.md, FEATURES_REFERENCE.md, SECURITY_REFERENCE.md. Testes: `labConfigGrupos`, `adminSections`, `tarefasIA`, `functions-v2/test/laboratorio.test.js`, e2e do Laboratório e passeio de usabilidade.
+
 ### 11/12/2026 — Fim do mês: leitura do modelo de ata do TJRS com a sentença dentro
 - Com uma segunda ata real (sessão de 07/12/2026), o leitor passou a achar: a promotora em "a Promotora de Justiça, Dr(a). NOME"; o término no fecho "Sala da Sessão…, aos 07 dias…, às 20 horas" (antes vinha a hora da assinatura eletrônica); o resultado na sentença publicada dentro da ata, lida inteira (antes só 4.000 caracteres), com a desclassificação pelos jurados valendo sobre a condenação pelo crime que sobrou; a matéria pelo resumo da denúncia ou pelo título dos quesitos quando a denúncia não é achada (provável, com aviso). A denúncia é procurada em qualquer evento, não só no Evento 1.
 - Entre o visualizador do eproc e o quadro de dentro, vale o texto que mais parece peça processual. Extensão 1.0.4 e Conector 1.9.3 passam a ser o mínimo. Docs: AUTOMACOES_TRIBUNAL.md. Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalLerJuri.test.js`.

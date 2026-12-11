@@ -116,7 +116,7 @@ assert.ok((await db.collection('auditLogs').where('action', '==', 'LABORATORIO_C
 
 // 5) Retenção: só quem configura; limites; a rotina diária apaga o que passou do prazo.
 await como('usa@teste.dev');
-await recusa(cv('retencao_obter'), /Configurar o Laboratório/);
+await recusa(cv('retencao_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 assert.equal((await cv('retencao_obter')).conversas_dias, 365);
 await recusa(cv('retencao_salvar', { retencao: { conversas_dias: 10 } }), /30 a 1825/);

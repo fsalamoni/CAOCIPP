@@ -111,8 +111,8 @@ await cv('acoes_salvar', { itens: { consultas_preencher: { ligada: true, unidade
 const PEDIDO = (obs) => `propor consultas_preencher {"registros":["00123/2026"],"campos":{"Observações":"${obs}"}}`;
 const nova = (extra) => ({ nome: 'Anotar consultas', finalidade: 'Anota a consulta de merenda', ativa: true, gatilho: { tipo: 'comando' }, pedido: PEDIDO('Auto 1'), responsavel: usa, disparam: [outra], modo: 'propor', limites: { teto_execucao_brl: 1, teto_mes_brl: 20, max_itens: 5 }, ...extra });
 await como('usa@teste.dev');
-await recusa(au('auto_listar'), /Configurar o Laboratório/);
-await recusa(au('auto_salvar', { automacao: nova() }), /Configurar o Laboratório/);
+await recusa(au('auto_listar'), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(au('auto_salvar', { automacao: nova() }), /Configurar o (Laboratório|assistente|acervo)/);
 assert.deepEqual((await au('estado')).pode, { configurar: false, usar: true, editar_scripts: false });
 await como('admin@teste.dev');
 const lista = await au('auto_listar');
@@ -385,7 +385,7 @@ try {
     await adm.getByText('PC da sala').waitFor();
     await foto(adm, 'painel-computadores-escuro');
     await adm.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=automacao`);
-    await adm.getByRole('tab', { name: 'Automação', exact: true }).click();
+    await adm.waitForURL(/secao=automacoes_assistente/);
     await adm.getByRole('heading', { name: 'Ações automáticas' }).waitFor();
     await adm.getByRole('button', { name: 'Nova ação automática' }).click();
     await adm.locator('#auto-nome').fill('Triagem diária');

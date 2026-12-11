@@ -65,7 +65,7 @@ async function tokenDoOrgao(db, orgId) {
         return c.token;
     const con = (await refConexao(db, orgId).get()).data();
     if (!(con === null || con === void 0 ? void 0 : con.refresh))
-        throw new ErroDrive('O Google Drive não está conectado neste órgão (Painel Administrativo › Laboratório › Pastas da rede › Conectar com o Google).');
+        throw new ErroDrive('O Google Drive não está conectado neste órgão (Painel Administrativo › Acervo › Pastas da rede › Conectar com o Google).');
     const cli = await clienteGoogle(db);
     if (!cli)
         throw new ErroDrive('O acesso ao Google Drive não está configurado na plataforma.');

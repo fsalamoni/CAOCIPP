@@ -131,7 +131,7 @@ export function CompartilharDialog({ orgId, conversa, fechar, aoMudar }) {
     );
 }
 
-/** Painel Administrativo › Laboratório › Memória: por quanto tempo as conversas ficam guardadas. */
+/** Painel Administrativo › Assistente › Memória e retenção: por quanto tempo as conversas ficam guardadas. */
 export function ConfigRetencao({ orgId }) {
     const q = useQuery({ queryKey: ['lab-retencao', orgId], queryFn: () => labConversa(orgId, 'retencao_obter'), retry: false });
     const [dias, setDias] = useState(null);

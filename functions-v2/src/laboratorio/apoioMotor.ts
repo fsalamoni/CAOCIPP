@@ -4,7 +4,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { REGION } from '../platform/helpers';
 import { comRegistro } from '../shared/rotinas';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { historyEntryId } from '../shared/history';
 import { labDoOrgao } from '../shared/laboratorio';
 import { capaDe, numeroDe, restrito } from '../shared/labFontes';
@@ -180,7 +180,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
         const impedimento = motivo || motivoUso(orgSnap.data() || {}, vinculo);
         if (impedimento) throw new Parada(impedimento);
         if (!labDoOrgao(orgSnap.data() || {}).acervo.ativo) throw new Parada('O Acervo está desligado neste órgão.');
-        if (!A.pronto(cfgAs)) throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Laboratório › Assistente).');
+        if (!A.pronto(cfgAs)) throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Painel Administrativo › Assistente).');
 
         const pedido = a.pedido as M.PedidoApoio;
         const peca = AG.pecaEmUso(cfg.motor, a.modulo as AP.ModuloApoio);
@@ -190,7 +190,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             uid: a.por, nome: a.por_nome,
             curador: hasOrgPermission(vinculo as never, 'acervo_curar'),
             enviar: hasOrgPermission(vinculo as never, 'acervo_enviar'),
-            configurar: hasOrgPermission(vinculo as never, 'configure_laboratorio'),
+            configurar: hasAnyOrgPermission(vinculo as never, PERMISSOES_ASSISTENTE),
         };
         const sensivel = residenciaDe(labDoc.residencia?.modo) === 'sensivel' && a.restrita === true;
         const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;

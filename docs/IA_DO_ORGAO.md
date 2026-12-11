@@ -39,7 +39,8 @@ Nada a migrar: órgão que nunca usou `orgIA` continua como era (Laboratório li
   "O Laboratório está desligado neste órgão."
 - **Fechamento do mês** (`juris/fechamento.ts`, `iaDoFechamento`): a sugestão por IA vale com a IA do órgão ligada,
   sem exigir o Laboratório.
-- **Ligar o Laboratório** (`laboratorioConfig`, `ligar`): recusado quando a IA foi desligada de propósito
+- **Ligar o Assistente ou o Acervo** (`laboratorioConfig`, `submodulos`, 11/12/2026): recusado com a IA do órgão desligada; o
+  Laboratório liga junto, com o aceite da IA (`docs/LABORATORIO.md` 6.87). A ação antiga `ligar` também é recusada quando a IA foi desligada de propósito
   (`ia.ativo === false`): "Ligue antes a inteligência artificial do órgão".
 
 ## `orgIA` (`functions-v2/src/organizations/ia.ts`)

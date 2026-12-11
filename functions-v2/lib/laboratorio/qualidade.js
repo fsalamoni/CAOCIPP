@@ -99,12 +99,12 @@ async function alertarSeCaiu(db, orgId, cfg, dia) {
     });
     if (ja)
         return;
-    await (0, motor_1.notificarConfiguradores)(db, orgId, 'qualidade', 'Laboratório: a qualidade das respostas caiu nesta semana', `Semana de ${semana.split('-').reverse().join('/')}: ${motivos.join('; ')}.`, 'Veja em Painel Administrativo › Laboratório › Qualidade.').catch((e) => console.error('laboratorio: alerta de qualidade', e));
+    await (0, motor_1.notificarConfiguradores)(db, orgId, 'qualidade', 'Laboratório: a qualidade das respostas caiu nesta semana', `Semana de ${semana.split('-').reverse().join('/')}: ${motivos.join('; ')}.`, 'Veja em Painel Administrativo › Qualidade e governança › Qualidade.').catch((e) => console.error('laboratorio: alerta de qualidade', e));
 }
 async function acoesQualidade(c, p) {
     const { db, orgId } = c;
     if (!c.configurar)
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" acompanha a qualidade.');
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" acompanha a qualidade.');
     if (p.action === 'qual_obter') {
         const cfg = await (0, exports.lerQualidade)(db, orgId);
         const desde = Q.semanaDe(Q.diaDe(new Date(Date.now() - SEMANAS_PAINEL * 7 * 86400000)));

@@ -108,12 +108,25 @@ export const ORG_PERMISSIONS = [
         label: 'Configurar a inteligência artificial',
         description: 'Ligar ou desligar a IA do órgão (com o aceite do termo), escolher provedores, chaves, modelos e o orçamento, e ver o uso. Usar a IA em cada módulo segue a atribuição daquele módulo.',
     },
-    // Laboratório (docs/LABORATORIO.md). Ler o acervo segue o acesso de cada documento.
+    // Assistente e Acervo (docs/LABORATORIO.md): cada um com a sua atribuição, conferida no servidor.
+    {
+        key: 'configure_assistente',
+        group: 'ia',
+        label: 'Configurar o assistente',
+        description: 'Ligar e desligar o assistente e o agente na tela, como ele responde, agentes e skills, memória, ações, conectores, qualidade e governança, e publicar automações e scripts.',
+    },
+    {
+        key: 'configure_acervo',
+        group: 'ia',
+        label: 'Configurar o acervo',
+        description: 'Ligar e desligar o acervo, as regras dos documentos, a leitura e a busca com IA, as fontes internas e as pastas da rede e do Drive.',
+    },
+    // Atribuição antiga: vale por "Configurar a inteligência artificial", "Configurar o assistente" e "Configurar o acervo".
     {
         key: 'configure_laboratorio',
-        group: 'laboratorio',
-        label: 'Configurar o Laboratório',
-        description: 'Ligar e desligar o Laboratório e seus submódulos, aceitar o termo e, nas próximas etapas, provedores, chaves, orçamento, agentes e ações.',
+        group: 'ia',
+        label: 'Configurar IA, assistente e acervo (tudo)',
+        description: 'Vale pelas três atribuições acima juntas. Prefira dar só a que a pessoa precisa.',
     },
     {
         key: 'acervo_enviar',
@@ -137,7 +150,7 @@ export const ORG_PERMISSIONS = [
         key: 'laboratorio_scripts',
         group: 'laboratorio',
         label: 'Criar scripts e automações',
-        description: 'Escrever, testar e propor scripts de web e de computador e ações automáticas. Publicar exige "Configurar o Laboratório".',
+        description: 'Escrever, testar e propor scripts de web e de computador e ações automáticas. Publicar exige "Configurar o assistente".',
     },
 ];
 
@@ -149,7 +162,7 @@ export const ORG_PERMISSION_GROUPS = [
     { key: 'integracoes', label: 'Computadores e integrações' },
     { key: 'ia', label: 'Inteligência artificial' },
     { key: 'dados', label: 'Dados' },
-    { key: 'laboratorio', label: 'Laboratório' },
+    { key: 'laboratorio', label: 'Assistente e acervo (uso)' },
 ];
 
 /**
@@ -180,7 +193,10 @@ export const ADMIN_TAB_PERMISSION = {
     estrutura: 'manage_structure',
     stagetime: 'configure_automation',
     automation: 'configure_automation',
-    laboratorio: 'configure_laboratorio',
+    assistente: 'configure_assistente',
+    acervo: 'configure_acervo',
+    qualidade_ia: 'configure_assistente',
+    automacoes_assistente: 'configure_assistente',
     computadores: 'configure_integracoes',
     ia: 'configure_ia',
 };

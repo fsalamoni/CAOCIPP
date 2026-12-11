@@ -188,7 +188,7 @@ async function rodarApoio(db, id, ate) {
         if (!(0, laboratorio_1.labDoOrgao)(orgSnap.data() || {}).acervo.ativo)
             throw new Parada('O Acervo está desligado neste órgão.');
         if (!A.pronto(cfgAs))
-            throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Laboratório › Assistente).');
+            throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Painel Administrativo › Assistente).');
         const pedido = a.pedido;
         const peca = AG.pecaEmUso(cfg.motor, a.modulo);
         const teto = Number(a.teto_brl) || cfg.teto_analise_brl;
@@ -197,7 +197,7 @@ async function rodarApoio(db, id, ate) {
             uid: a.por, nome: a.por_nome,
             curador: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_curar'),
             enviar: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_enviar'),
-            configurar: (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'),
+            configurar: (0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ASSISTENTE),
         };
         const sensivel = (0, labProvedores_1.residenciaDe)((_e = labDoc.residencia) === null || _e === void 0 ? void 0 : _e.modo) === 'sensivel' && a.restrita === true;
         const pseud = cfgAs.pseudonimizar ? SG.novosPseudonimos() : null;

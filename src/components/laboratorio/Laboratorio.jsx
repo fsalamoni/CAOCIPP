@@ -28,7 +28,7 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
     // "Abrir em tela cheia" do Agente na tela chega com ?conversa=ID.
     const [params] = useSearchParams();
     const conversaUrl = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('conversa') || '') ? params.get('conversa') : null;
-    const podeConfigurar = hasOrgPermission(membership, 'configure_laboratorio');
+    const podeConfigurar = ['configure_assistente', 'configure_acervo', 'configure_laboratorio'].some((k) => hasOrgPermission(membership, k));
     // Quem não usa o assistente abre no acervo (não numa tela que só diz "sem atribuição").
     const podeUsar = hasOrgPermission(membership, 'laboratorio_usar');
     const podeAutomacao =hasOrgPermission(membership, 'laboratorio_usar') || hasOrgPermission(membership, 'laboratorio_scripts');
@@ -83,7 +83,7 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                 <span className="font-semibold">A IA ainda não está pronta: falta {proximo.titulo.toLowerCase()}.</span>{' '}
                 {podeConfigurar
                     ? `Passo ${passos.filter((p) => p.obrigatorio && p.feito).length + 1} de ${passos.filter((p) => p.obrigatorio).length}. Enquanto isso, ${assistenteAberto ? 'o assistente não responde e ' : ''}a análise com IA não roda.`
-                    : 'Quem tem a atribuição "Configurar o Laboratório" resolve. O que não usa IA (listar, abrir e buscar por palavras) funciona normalmente.'}
+                    : 'Quem configura o assistente ou o acervo resolve. O que não usa IA (listar, abrir e buscar por palavras) funciona normalmente.'}
             </p>
             {podeConfigurar && <Button size="sm" onClick={() => onGoToAdmin?.(proximo.aba)}>Configurar agora</Button>}
         </div>
@@ -126,7 +126,7 @@ export default function Laboratorio({ organization, membership, onGoToAdmin }) {
                     ))}
                 </ol>
                 {!podeConfigurar && (
-                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Quem configura é a pessoa com a atribuição "Configurar o Laboratório".</p>
+                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Quem configura é a pessoa com a atribuição "Configurar o assistente" ou "Configurar o acervo".</p>
                 )}
             </section>
         </div>

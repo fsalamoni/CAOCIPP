@@ -2,7 +2,7 @@ import * as admin from '../shared/admin';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, PERMISSOES_ACERVO } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao } from '../shared/laboratorio';
 import { lerCota } from '../shared/cotas';
@@ -756,7 +756,7 @@ export async function manterPastas(db: Db, ate: number): Promise<void> {
     }
 }
 
-/** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o Laboratório"). */
+/** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o acervo"). */
 // "Ler agora" numa pasta do Drive lê ali mesmo por até 90 s (o resto fica para a rotina): mais tempo e memória.
 export const laboratorioPastas = onCall<Dados>({ region: REGION, timeoutSeconds: 120, memory: '1GiB' }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
@@ -767,7 +767,7 @@ export const laboratorioPastas = onCall<Dados>({ region: REGION, timeoutSeconds:
     const db = admin.firestore();
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!hasOrgPermission(vinculo as never, 'configure_laboratorio')) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida das pastas da rede.');
+    if (!hasAnyOrgPermission(vinculo as never, PERMISSOES_ACERVO)) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" cuida das pastas da rede.');
     const { motivo, org } = await bloqueioDoOrgao(db, orgId);
     if (motivo) throw new HttpsError('failed-precondition', motivo);
     if (!labDoOrgao(org).acervo.ativo) throw new HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');

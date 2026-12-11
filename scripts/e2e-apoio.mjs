@@ -106,7 +106,7 @@ assert.equal((await db.collection('auditLogs').where('organization_id', '==', 'o
 assert.deepEqual((await cfg('org1', 'estado')).apoio.modulos.processes, { ligado: true });
 
 await como('membro@teste.dev');
-await recusa(apoio('org1', 'config_obter'), /Configurar o Laboratório/);
+await recusa(apoio('org1', 'config_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 await recusa(apoio('org2', 'config_obter'), NAO);
 await recusa(plat('reservada', { funcao: 'analise_preliminar', orgId: 'org2', conceder: true }), /permiss|super|plataforma/i);
 await como('admin@teste.dev');
@@ -154,11 +154,11 @@ try {
     await page.getByRole('listitem').filter({ hasText: 'Orçamento de IA' }).getByRole('button', { name: 'Abrir' }).click();
     await page.waitForURL(/aba=orcamento/);
 
-    // Órgão sem concessão: nenhuma aba, e o endereço direto cai na aba Módulo.
+    // Órgão sem concessão: nenhuma aba, e o endereço direto cai na primeira aba de Qualidade e governança.
     await page.goto(`${SITE}/Organization?id=org2&tab=admin&secao=laboratorio&aba=analise`);
-    await page.getByRole('heading', { name: 'Início', exact: true }).waitFor();
+    await page.waitForURL(/secao=qualidade_ia/);
+    await page.getByRole('tab', { name: 'Avaliação', exact: true, selected: true }).waitFor();
     assert.equal(await page.getByRole('tab', { name: 'Análise preliminar' }).count(), 0, 'org2 sem a aba');
-    assert.match(page.url(), /aba=analise/, 'o endereço fica; a tela mostra Início');
 
     // Plataforma: cartão das funções reservadas, revogar e conceder pela tela.
     await page.goto(`${SITE}/Admin?secao=laboratorio`);
@@ -373,7 +373,7 @@ assert.ok(co.estilo_candidatos.some((x) => x.id === parecerAntiga.id), 'parecer 
 assert.ok(!co.estilo_candidatos.some((x) => /capa/.test(x.origem)), 'capa não é candidata');
 // 2) Gerar guia: só quem configura; lê o documento fixado, não grava, audita e conta no mês.
 await como('membro@teste.dev');
-await recusa(ap('config_gerar_guia', {}), /Configurar o Laboratório/);
+await recusa(ap('config_gerar_guia', {}), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 const g = await ap('config_gerar_guia', { docs: [parecerAntiga.id] });
 assert.match(g.guia, /Guia simulado a partir de 1 parecer/);

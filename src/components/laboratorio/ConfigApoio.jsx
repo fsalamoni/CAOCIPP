@@ -15,7 +15,7 @@ import EnsaioApoio from './EnsaioApoio';
 import MotorApoio from './MotorApoio';
 
 /**
- * Painel Administrativo › Laboratório › Análise preliminar (docs/ANALISE_PRELIMINAR.md).
+ * Painel Administrativo › Qualidade e governança › Análise preliminar (docs/ANALISE_PRELIMINAR.md).
  * Função reservada: esta tela só é carregada no órgão a que o super-admin concedeu.
  * O servidor confere tudo de novo (laboratorioApoio).
  */

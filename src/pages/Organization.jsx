@@ -11,6 +11,7 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB } from '@/lib/organizationModules';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { registrarUso } from '@/lib/inicio';
+import { destinoConfig } from '@/lib/labConfigGrupos';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
 import { useJuris } from '@/hooks/useJuris';
 import { hasAnyAdminPermission } from '@/constants/orgPermissions';
@@ -533,7 +534,10 @@ export default function Organization() {
 
           {activeTab === LABORATORIO_TAB && laboratorioOn && (
             <Laboratorio organization={organization} membership={userRole === 'creator' ? { ...userMembership, role: 'creator' } : userMembership}
-              onGoToAdmin={(aba) => navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=laboratorio${typeof aba === 'string' ? `&aba=${encodeURIComponent(aba)}` : ''}`)} />
+              onGoToAdmin={(aba) => {
+                const d = destinoConfig(typeof aba === 'string' ? aba : null);
+                navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=${d.secao}${d.aba ? `&aba=${encodeURIComponent(d.aba)}` : ''}`);
+              }} />
           )}
 
           {activeTab === 'admin' && (userRole === 'creator' || hasAnyAdminPermission(userMembership)) && (

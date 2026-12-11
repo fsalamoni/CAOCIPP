@@ -76,7 +76,7 @@ let e = await cfg('estado');
 assert.deepEqual([e.agente.formato, e.agente.paginas, e.nome_assistente], ['circulo', 'todas', 'Lia']);
 await como('usa@teste.dev');
 assert.equal((await cfg('estado')).agente.cor, '#4338ca', 'quem usa lê a aparência');
-await recusa(cfg('agente_salvar', { agente: { cor: '#123456', paginas: 'todas' } }), /Configurar o Laboratório/);
+await recusa(cfg('agente_salvar', { agente: { cor: '#123456', paginas: 'todas' } }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 
 // 2) Validação e imagens (reduzidas a WebP de até 256 px; tirar some de fato).

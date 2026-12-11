@@ -160,7 +160,7 @@ const NOME_DISPARO = { agenda: 'pela agenda', evento: 'por evento', comando: 'pe
 /** Pausa a automação com motivo e avisa a responsável e quem a criou. */
 async function pausar(db, ref, a, motivo) {
     await ref.update({ pausada: { motivo, em: firestore_1.FieldValue.serverTimestamp() } });
-    await avisar(db, a.organization_id, [a.responsavel, a.criado_por], `Laboratório: ação automática pausada`, `"${a.nome}" foi pausada: ${motivo} Retome em Painel Administrativo › Laboratório › Automação.`, null);
+    await avisar(db, a.organization_id, [a.responsavel, a.criado_por], `Laboratório: ação automática pausada`, `"${a.nome}" foi pausada: ${motivo} Retome em Painel Administrativo › Automações do assistente.`, null);
     await auditar(db, a.organization_id, a.responsavel, `Ação automática «${a.nome}»`, 'LABORATORIO_AUTOMACAO_PAUSADA', { automacao: ref.id, motivo });
 }
 /** Cria a conversa e o turno da execução (na fila; quem chama roda ou deixa para a rotina). */
@@ -576,13 +576,13 @@ exports.laboratorioAutomacoes = (0, https_1.onCall)({ region: helpers_1.REGION, 
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
-    const configurar = (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio');
+    const configurar = (0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ASSISTENTE);
     const usar = (0, permissions_1.hasOrgPermission)(vinculo, 'laboratorio_usar');
     const editarScripts = configurar || (0, permissions_1.hasOrgPermission)(vinculo, 'laboratorio_scripts');
     const { motivo: bloqueio, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
     const exigir = (ok, o) => { if (!ok)
         throw new https_1.HttpsError('permission-denied', o); };
-    const SO_CONFIG = 'Só quem tem a atribuição "Configurar o Laboratório" faz isso.';
+    const SO_CONFIG = 'Só quem tem a atribuição "Configurar o assistente" faz isso.';
     const cfgRef = db.collection('labConfig').doc(orgId);
     const autoDoOrgao = async (id) => {
         const ref = db.collection(exports.COL_AUTO).doc(idValido(id) || '-');
@@ -762,7 +762,7 @@ exports.laboratorioAutomacoes = (0, https_1.onCall)({ region: helpers_1.REGION, 
             return { success: true, script: resumoScript(ref.id, (await ref.get()).data(), true) };
         }
         if (p.action === 'script_publicar') {
-            exigir(configurar, 'Só quem tem a atribuição "Configurar o Laboratório" publica scripts.');
+            exigir(configurar, 'Só quem tem a atribuição "Configurar o assistente" publica scripts.');
             const { ref, d } = await scriptDoOrgao(p.id);
             if (!d.rascunho)
                 throw new U.InvalidoAutomacao('Não há rascunho para publicar.');

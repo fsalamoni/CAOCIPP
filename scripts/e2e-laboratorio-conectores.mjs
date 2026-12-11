@@ -131,8 +131,8 @@ await cv('config_salvar', { config: { identidade: { nome: 'Lia' }, modelos: { or
 
 // 1) Só quem configura mexe nos conectores; tudo começa desligado.
 await como('usa@teste.dev');
-await recusa(cv('conectores_obter'), /Configurar o Laboratório/);
-await recusa(cv('conector_chave', { conector: 'web', chave: 'x' }), /Configurar o Laboratório/);
+await recusa(cv('conectores_obter'), /Configurar o (Laboratório|assistente|acervo)/);
+await recusa(cv('conector_chave', { conector: 'web', chave: 'x' }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 let est = await cv('conectores_obter');
 assert.deepEqual(est.prontos, []);

@@ -42,7 +42,7 @@ const labWiki_1 = require("../shared/labWiki");
  *  - membro ativo: lista, abre e baixa o que o acesso do documento permite
  *  - "Enviar ao acervo" (acervo_enviar): envia; edita e exclui o que enviou
  *  - "Curar o acervo" (acervo_curar): vê e edita tudo, coleções, lixeira
- *  - "Configurar o Laboratório": limites e padrões do acervo
+ *  - "Configurar o acervo": limites e padrões do acervo
  */
 const MAX_ZIP_ARQUIVOS = 200;
 /** 6.56: candidatos lidos por busca (antes, 500). */
@@ -227,7 +227,7 @@ function leitorDoAcervo(db, orgId, vinculo, eu, p) {
         const dados = new Map(lista.map((x) => [x.id, x.d]));
         const trechoDe = new Map();
         let sentido = [];
-        let aviso = cfgV.ativo ? null : 'A busca por sentido não está ligada: o órgão não escolheu o modelo (Painel Administrativo › Laboratório › IA do acervo). Resultados só por palavras.';
+        let aviso = cfgV.ativo ? null : 'A busca por sentido não está ligada: o órgão não escolheu o modelo (Painel Administrativo › Acervo › IA do acervo). Resultados só por palavras.';
         if (cfgV.ativo) {
             try {
                 const { achados } = await (0, vetores_1.buscarSentido)(db, { orgId, escolha: cfgV.ativo, consulta, quem: eu });
@@ -311,7 +311,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         uid, nome: String(vinculo.user_name || request.auth.token.name || 'Usuário'),
         curador: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_curar'),
         enviar: (0, permissions_1.hasOrgPermission)(vinculo, 'acervo_enviar'),
-        configurar: (0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'),
+        configurar: (0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ACERVO),
     };
     const docs = db.collection(acervoDados_1.COL_DOCS);
     const { conferirFontes, ve, porPalavras, buscarHibrido } = leitorDoAcervo(db, orgId, vinculo, eu, p);
@@ -489,7 +489,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
                     throw new labAcervo_1.InvalidoAcervo(`"${foraDaIA.d.titulo}" está marcado para não ir à IA: tire-o das fontes.`);
                 const { ia } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
                 if (!ia.analise)
-                    throw new labAcervo_1.InvalidoAcervo('Escolha o analista em Painel Administrativo › Laboratório › IA do acervo: é ele quem escreve o rascunho.');
+                    throw new labAcervo_1.InvalidoAcervo('Escolha o analista em Painel Administrativo › Acervo › IA do acervo: é ele quem escreve o rascunho.');
                 const textos = [];
                 for (const [k, x] of origem.entries()) {
                     const t = await (0, acervoDados_1.textoGuardado)(x.d.arquivo).catch(() => null);
@@ -885,7 +885,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         // 6.76: regras de classificação ("a IA escreve a regra, o script executa").
         if (p.action === 'regras_salvar') {
             if (!eu.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera as regras de classificação.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" altera as regras de classificação.');
             const { taxonomia } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
             const regras = (0, labRegras_1.regrasLimpas)(p.regras, taxonomia);
             await db.collection('labConfig').doc(orgId).set({ regras_classificacao: regras }, { merge: true });
@@ -896,10 +896,10 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         // Uma chamada de IA olha uma amostra e propõe regras; nada é salvo aqui: a pessoa revisa e salva.
         if (p.action === 'regras_sugerir') {
             if (!eu.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" pede regras à IA.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" pede regras à IA.');
             const { ia, taxonomia, regras } = await (0, acervoDados_2.lerIAdoAcervo)(db, orgId);
             if (!ia.analise)
-                throw new labAcervo_1.InvalidoAcervo('Escolha o analista em Painel Administrativo › Laboratório › IA do acervo: é ele quem propõe as regras.');
+                throw new labAcervo_1.InvalidoAcervo('Escolha o analista em Painel Administrativo › Acervo › IA do acervo: é ele quem propõe as regras.');
             // Documento restrito ou marcado para não ir à IA fica fora da amostra.
             const snap = await docs.where('organization_id', '==', orgId).where('excluido', '==', false).select('titulo', 'arquivo.nome', 'pasta.rel', 'inicio', 'classificacao', 'sem_ia', 'acesso.modo').limit(600).get();
             const todos = snap.docs.map((s) => s.data()).filter((d) => { var _a; return !d.sem_ia && ((_a = d.acesso) === null || _a === void 0 ? void 0 : _a.modo) !== 'restrito' && String(d.inicio || '').trim(); });
@@ -973,7 +973,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
             const [{ ia }, cfgV] = await Promise.all([(0, acervoDados_2.lerIAdoAcervo)(db, orgId), (0, vetores_1.lerVetores)(db, orgId)]);
             const vet = (0, labTrechos_1.modeloParaVetorizar)(cfgV);
             if (!ia.leitura && !ia.analise && !vet)
-                throw new labAcervo_1.InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Laboratório › IA do acervo.');
+                throw new labAcervo_1.InvalidoAcervo('Escolha os modelos da IA do acervo em Painel Administrativo › Acervo › IA do acervo.');
             if (p.action === 'enfileirar') {
                 if (!lista.length)
                     return { na_fila: 0 };
@@ -1030,7 +1030,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
         if (p.action === 'ia_salvar') {
             if (!eu.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a IA do acervo.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" altera a IA do acervo.');
             const ia = (0, labAnalise_1.configIALimpa)(p.ia);
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
             for (const e of [ia.leitura, ia.analise, ...ia.leitura_reservas, ...ia.analise_reservas]) {
@@ -1046,7 +1046,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
         if (p.action === 'vetores_estimar' || p.action === 'vetores_salvar') {
             if (!eu.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera a busca por sentido.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" altera a busca por sentido.');
             const pedido = (0, labTrechos_1.configVetoresLimpa)({ ativo: p.modelo, peso_palavras: p.peso_palavras, peso_sentido: p.peso_sentido, reordenar: p.reordenar, contexto: p.contexto });
             const novo = pedido.ativo;
             const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
@@ -1099,7 +1099,7 @@ exports.laboratorioAcervo = (0, https_1.onCall)({ region: helpers_1.REGION, time
         }
         if (p.action === 'config_salvar') {
             if (!eu.configurar)
-                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" altera o acervo.');
+                throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" altera o acervo.');
             const cfg = (0, labAcervo_1.configAcervo)(p.config);
             await db.collection('labConfig').doc(orgId).set({ acervo: cfg }, { merge: true });
             await auditar('LABORATORIO_ACERVO_CONFIG', Object.assign({}, cfg));

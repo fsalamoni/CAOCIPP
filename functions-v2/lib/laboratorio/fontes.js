@@ -360,7 +360,7 @@ async function previa(db, orgId, regra) {
         vetores: !!vet, analise: regra.analisar && !!ia.analise, sem_preco: (!!vet && !((_b = preco(vet)) === null || _b === void 0 ? void 0 : _b.entrada)) || (regra.analisar && !!ia.analise && !((_c = preco(ia.analise)) === null || _c === void 0 ? void 0 : _c.entrada)),
     };
 }
-/** laboratorioFontes — regras das fontes internas (quem tem "Configurar o Laboratório"). */
+/** laboratorioFontes — regras das fontes internas (quem tem "Configurar o acervo"). */
 exports.laboratorioFontes = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
     var _a, _b, _c;
     if (!request.auth)
@@ -374,8 +374,8 @@ exports.laboratorioFontes = (0, https_1.onCall)({ region: helpers_1.REGION, time
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!(0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'))
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida das fontes internas.');
+    if (!(0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ACERVO))
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" cuida das fontes internas.');
     const { motivo, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
     if (motivo)
         throw new https_1.HttpsError('failed-precondition', motivo);

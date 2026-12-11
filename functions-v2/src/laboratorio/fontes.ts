@@ -3,7 +3,7 @@ import * as admin from '../shared/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, PERMISSOES_ACERVO } from '../shared/permissions';
 import { vinculoBloqueado, peSuspensoPlataforma } from '../shared/vinculo';
 import { labDoOrgao } from '../shared/laboratorio';
 import { lotacoesDe, podeVer as podeVerPE } from '../shared/secretaria';
@@ -337,7 +337,7 @@ async function previa(db: Db, orgId: string, regra: RegraFonte) {
     };
 }
 
-/** laboratorioFontes — regras das fontes internas (quem tem "Configurar o Laboratório"). */
+/** laboratorioFontes — regras das fontes internas (quem tem "Configurar o acervo"). */
 export const laboratorioFontes = onCall<Dados>({ region: REGION, timeoutSeconds: 540, memory: '2GiB' }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -347,7 +347,7 @@ export const laboratorioFontes = onCall<Dados>({ region: REGION, timeoutSeconds:
     const db = admin.firestore();
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!hasOrgPermission(vinculo as never, 'configure_laboratorio')) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida das fontes internas.');
+    if (!hasAnyOrgPermission(vinculo as never, PERMISSOES_ACERVO)) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" cuida das fontes internas.');
     const { motivo, org } = await bloqueioDoOrgao(db, orgId);
     if (motivo) throw new HttpsError('failed-precondition', motivo);
     if (!labDoOrgao(org).acervo.ativo) throw new HttpsError('failed-precondition', 'O Acervo está desligado neste órgão.');

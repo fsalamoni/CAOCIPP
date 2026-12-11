@@ -74,7 +74,7 @@ export async function conferirCatalogo(db: admin.firestore.Firestore, dono: stri
         if (dono === DONO_PLATAFORMA) {
             await registrarOcorrencia({ chave: `laboratorio:catalogo:${prov.id}:${agora.slice(0, 10)}`, categoria: 'custos', gravidade: 'media', titulo: `Laboratório: ${prov.nome} mudou preço ou tirou modelo liberado pela plataforma`, detalhe: texto.slice(0, 500) });
         } else {
-            await notificarConfiguradores(db, dono, 'catalogo', `Laboratório: ${prov.nome} mudou preço ou tirou modelo em uso`, texto, 'Veja em Painel Administrativo › Laboratório › IA e custos › Modelos.')
+            await notificarConfiguradores(db, dono, 'catalogo', `Laboratório: ${prov.nome} mudou preço ou tirou modelo em uso`, texto, 'Veja em Painel Administrativo › Inteligência artificial › Modelos.')
                 .catch((e) => console.error('laboratorio: aviso de catálogo não enviado', e));
         }
     }

@@ -69,7 +69,7 @@ await consulta('c3', '00003/2026', 'Obra antiga', 'Arquivado', dia(60));
 const nova = (extra) => ({ nome: 'Consultas da semana', finalidade: 'Resumo semanal das consultas', ativa: true, gatilho: { tipo: 'agenda', dias: [0, 1, 2, 3, 4, 5, 6], hora: '08:00' }, responsavel: chefe, disparam: [outra],
     relatorio: { spec: { sobre: 'consultas' }, periodo_dias: 7, entrega: 'notificacao' }, ...extra });
 await como('chefe@teste.dev');
-await recusa(au('auto_salvar', { automacao: nova() }), /Configurar o Laboratório/);
+await recusa(au('auto_salvar', { automacao: nova() }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 await recusa(au('auto_salvar', { automacao: nova({ gatilho: { tipo: 'evento', evento: 'consulta_criada' } }) }), /não por evento/);
 await recusa(au('auto_salvar', { automacao: nova({ relatorio: { spec: { sobre: 'coisa nenhuma' } } }) }), /sobre o que/);
@@ -153,7 +153,7 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localh
 try {
     const adm = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(adm, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=automacao');
-    await adm.getByRole('tab', { name: 'Automação', exact: true }).click({ timeout: 90_000 });
+    await adm.waitForURL(/secao=automacoes_assistente/, { timeout: 90_000 });
     await adm.getByRole('heading', { name: 'Consultas da semana' }).waitFor({ timeout: 60_000 });
     await adm.getByText(/Relatório sem IA: Consultas · E-mail · para: Chefe da Unidade/).waitFor();
     await adm.getByRole('button', { name: 'Nova ação automática' }).click();

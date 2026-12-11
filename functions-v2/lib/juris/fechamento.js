@@ -281,7 +281,7 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
                     sugestoes: x.sugestoes || {},
                 };
             }).sort((a, b) => String(a.data_juri).localeCompare(String(b.data_juri)) || a.numero_processo.localeCompare(b.numero_processo)),
-            // Sugestão por IA (Laboratório › Automações do tribunal) disponível neste órgão.
+            // Sugestão por IA (Painel Administrativo › Jurimetria › Fechamento do mês) disponível neste órgão.
             ia_sugestao: await iaDoFechamento(db, orgId).then((c) => !!c, () => false),
         };
     }
@@ -393,12 +393,12 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
         await itemRef.update({ [`ajustes.${campo}`]: valor, ajustado_por: nome, atualizado_em: firestore_1.FieldValue.serverTimestamp() });
         return { ok: true };
     }
-    // ---- sugestão por IA para os campos "a conferir" (Laboratório › Automações do tribunal).
+    // ---- sugestão por IA para os campos "a conferir" (Painel Administrativo › Jurimetria › Fechamento do mês).
     // Só sugere: a pessoa decide e usa pelo ajuste. Vai só o trecho lido, pseudonimizado, como dado sensível.
     if (p.action === 'sugerir') {
         const cfgIA = await iaDoFechamento(db, orgId);
         if (!cfgIA)
-            throw new https_1.HttpsError('failed-precondition', 'A sugestão por IA está desligada (Laboratório › Automações do tribunal).');
+            throw new https_1.HttpsError('failed-precondition', 'A sugestão por IA está desligada (Painel Administrativo › Jurimetria › Fechamento do mês).');
         const itemRef = ref.collection('itens').doc(idValido(p.itemId) || '-');
         const item = (await itemRef.get()).data();
         if (!item || item.situacao !== 'lido')

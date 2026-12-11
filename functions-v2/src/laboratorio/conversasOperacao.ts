@@ -157,7 +157,7 @@ export async function acoesConversas(c: CtxConversas, p: Dados): Promise<unknown
 
     // Retenção do órgão (quem configura).
     if (p.action === 'retencao_obter' || p.action === 'retencao_salvar') {
-        if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" define a retenção.');
+        if (!c.configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" define a retenção.');
         const ref = db.collection('labConfig').doc(orgId);
         if (p.action === 'retencao_obter') return { conversas_dias: O.diasDeConversa((await ref.get()).data()?.retencao), ...O.RETENCAO };
         let r;

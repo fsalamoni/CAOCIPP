@@ -336,7 +336,7 @@ export function MemoriaDialog({ orgId, aberto, fechar }) {
     );
 }
 
-/** Painel Administrativo › Laboratório › Memória: memória do órgão e liga/desliga da pessoal. */
+/** Painel Administrativo › Assistente › Memória e retenção: memória do órgão e liga/desliga da pessoal. */
 export function ConfigMemoria({ organization }) {
     const orgId = organization.id;
     const q = useQuery({ queryKey: ['lab-memoria-orgao', orgId], queryFn: () => labConversa(orgId, 'memoria_orgao_obter'), retry: false });

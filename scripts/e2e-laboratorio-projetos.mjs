@@ -81,7 +81,7 @@ const idRestrito = await enviar('nota-reservada.txt', `Nota reservada sobre a ap
 
 // 1) Memória do órgão: só quem configura; auditada; vai a toda resposta.
 await como('usa@teste.dev');
-await recusa(cv('memoria_orgao_obter'), /Configurar o Laboratório/);
+await recusa(cv('memoria_orgao_obter'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 assert.deepEqual(await cv('memoria_orgao_obter').then((r) => [r.orgao, r.pessoal]), [[], true]);
 await cv('memoria_orgao_salvar', { itens: [{ texto: 'Nossas peças citam o STJ antes do STF.' }, { texto: 'nossas peças citam o STJ antes do STF.' }], pessoal: true });

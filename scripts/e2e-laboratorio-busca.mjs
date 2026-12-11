@@ -101,7 +101,7 @@ assert.equal(b.itens.length, 0, 'filtros valem também para o que vem por sentid
 await como('le@teste.dev');
 b = await ac('buscar', { q: 'licitações escolares' });
 assert.ok(!b.itens.some((i) => i.id === idSigilo), 'restrito escondido na busca por sentido');
-await recusa(ac('vetores_salvar', { modelo: M1 }), /Configurar o Laboratório/);
+await recusa(ac('vetores_salvar', { modelo: M1 }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 
 // 5) Troca de modelo: alvo novo; a busca segue no antigo até terminar; no fim o novo vale e o antigo vai à limpeza.

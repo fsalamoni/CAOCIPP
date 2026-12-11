@@ -822,7 +822,7 @@ async function manterPastas(db, ate) {
             return;
     }
 }
-/** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o Laboratório"). */
+/** laboratorioPastas — regras das pastas da rede (quem tem "Configurar o acervo"). */
 // "Ler agora" numa pasta do Drive lê ali mesmo por até 90 s (o resto fica para a rotina): mais tempo e memória.
 exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 120, memory: '1GiB' }, async (request) => {
     var _a, _b, _c, _d;
@@ -837,8 +837,8 @@ exports.laboratorioPastas = (0, https_1.onCall)({ region: helpers_1.REGION, time
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!(0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'))
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" cuida das pastas da rede.');
+    if (!(0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ACERVO))
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o acervo" cuida das pastas da rede.');
     const { motivo, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
     if (motivo)
         throw new https_1.HttpsError('failed-precondition', motivo);

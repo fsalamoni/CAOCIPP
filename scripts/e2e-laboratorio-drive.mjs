@@ -133,7 +133,7 @@ await recusa(pa('drive_iniciar', { origem: SITE }), /ainda não foi configurado 
 // 2) Cliente OAuth da plataforma: só o administrador da plataforma; formato conferido; segredo cifrado e nunca devolvido.
 await como('leitor@teste.dev');
 await recusa(google('obter'), /permission|admin|plataforma/i);
-await recusa(pa('drive_iniciar', { origem: SITE }), /Configurar o Laboratório/);
+await recusa(pa('drive_iniciar', { origem: SITE }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 const CLIENTE = '123456789012-abcdefghijk.apps.googleusercontent.com';
 await recusa(google('salvar', { client_id: 'qualquer', segredo: 'GOCSPX-segredo_de_teste' }), /apps\.googleusercontent\.com/);
@@ -159,7 +159,7 @@ assert.equal(url.searchParams.get('redirect_uri'), `${SITE}/laboratorio/google-r
 assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
 await recusa(pa('drive_concluir', { state: 'forjado-0123456789', code: 'codigo-bom' }), /venceu ou não é seu/);
 await como('leitor@teste.dev');
-await recusa(pa('drive_concluir', { state: url.searchParams.get('state'), code: 'codigo-bom' }), /Configurar o Laboratório/);
+await recusa(pa('drive_concluir', { state: url.searchParams.get('state'), code: 'codigo-bom' }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 await recusa(pa('drive_concluir', { state: url.searchParams.get('state'), code: 'sem-refresh' }), /acesso permanente/);
 await recusa(pa('drive_concluir', { state: url.searchParams.get('state'), code: 'codigo-bom' }), /venceu ou não é seu/, 'o pedido vale uma vez');

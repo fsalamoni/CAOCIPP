@@ -45,7 +45,7 @@ function LigaIA({ orgId, e, recarregar }) {
                     <p className={ajuda}>
                         {e.ativo
                             ? 'Os módulos que usam IA (Laboratório, sugestão do fechamento do mês da Jurimetria) podem chamar os provedores abaixo, dentro do orçamento. Desligar para toda chamada de IA do órgão na hora; nada é apagado.'
-                            : 'Nenhum módulo chama provedor de IA. Ligar pede a leitura e o aceite do termo. O Laboratório precisa da IA ligada; os outros módulos, não do Laboratório.'}
+                            : 'Nenhum módulo chama provedor de IA. Ligar pede a leitura e o aceite do termo, uma vez. O assistente e o acervo precisam da IA ligada; a sugestão do fechamento do mês, não do assistente.'}
                     </p>
                     {e.segue_laboratorio && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Hoje a IA acompanha o Laboratório (ligado = IA ligada). Usar este botão separa as duas coisas.</p>}
                     {e.aceite && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Termo (versão {e.aceite.versao}) aceito por {e.aceite.por}{e.aceite.em ? ` em ${dataHora(e.aceite.em)}` : ''}.</p>}

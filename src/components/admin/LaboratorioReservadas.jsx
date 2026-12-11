@@ -45,7 +45,7 @@ export default function LaboratorioReservadas({ orgs, ocupado, executar }) {
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                         Ao cadastrar uma consulta, quem registra pede ao assistente uma análise: consultas anteriores semelhantes, documentos do acervo
                         e uma minuta de parecer preliminar no estilo do órgão. Exige o Laboratório autorizado e ligado no órgão; o órgão configura e liga
-                        em Painel Administrativo › Laboratório › Análise preliminar.
+                        em Painel Administrativo › Qualidade e governança › Análise preliminar.
                     </p>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{concedidos} órgão(s) com a função. Revogar esconde as telas e recusa novos pedidos; nada é apagado.</p>
                 </div>

@@ -3,7 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { createHash, randomInt } from 'crypto';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao, mesclarPlataforma } from '../shared/laboratorio';
 import * as U from '../shared/labAutomacoes';
@@ -171,7 +171,7 @@ const NOME_DISPARO: Record<Gatilho['tipo'], string> = { agenda: 'pela agenda', e
 /** Pausa a automação com motivo e avisa a responsável e quem a criou. */
 async function pausar(db: Db, ref: admin.firestore.DocumentReference, a: Dados, motivo: string) {
     await ref.update({ pausada: { motivo, em: FieldValue.serverTimestamp() } });
-    await avisar(db, a.organization_id, [a.responsavel, a.criado_por], `Laboratório: ação automática pausada`, `"${a.nome}" foi pausada: ${motivo} Retome em Painel Administrativo › Laboratório › Automação.`, null);
+    await avisar(db, a.organization_id, [a.responsavel, a.criado_por], `Laboratório: ação automática pausada`, `"${a.nome}" foi pausada: ${motivo} Retome em Painel Administrativo › Automações do assistente.`, null);
     await auditar(db, a.organization_id, a.responsavel, `Ação automática «${a.nome}»`, 'LABORATORIO_AUTOMACAO_PAUSADA', { automacao: ref.id, motivo });
 }
 
@@ -550,12 +550,12 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
-    const configurar = hasOrgPermission(vinculo as any, 'configure_laboratorio');
+    const configurar = hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE);
     const usar = hasOrgPermission(vinculo as any, 'laboratorio_usar');
     const editarScripts = configurar || hasOrgPermission(vinculo as any, 'laboratorio_scripts');
     const { motivo: bloqueio, org } = await bloqueioDoOrgao(db, orgId);
     const exigir = (ok: boolean, o: string) => { if (!ok) throw new HttpsError('permission-denied', o); };
-    const SO_CONFIG = 'Só quem tem a atribuição "Configurar o Laboratório" faz isso.';
+    const SO_CONFIG = 'Só quem tem a atribuição "Configurar o assistente" faz isso.';
     const cfgRef = db.collection('labConfig').doc(orgId);
     const autoDoOrgao = async (id: unknown) => {
         const ref = db.collection(COL_AUTO).doc(idValido(id) || '-');
@@ -740,7 +740,7 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             return { success: true, script: resumoScript(ref.id, (await ref.get()).data()!, true) };
         }
         if (p.action === 'script_publicar') {
-            exigir(configurar, 'Só quem tem a atribuição "Configurar o Laboratório" publica scripts.');
+            exigir(configurar, 'Só quem tem a atribuição "Configurar o assistente" publica scripts.');
             const { ref, d } = await scriptDoOrgao(p.id);
             if (!d.rascunho) throw new U.InvalidoAutomacao('Não há rascunho para publicar.');
             const v = U.versaoLimpa(d.rascunho);

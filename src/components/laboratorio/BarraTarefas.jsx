@@ -133,7 +133,7 @@ export function AndamentoTarefa({ t, agindo, agir, aoAmpliar, semTirar = false }
                 <p data-ultimo-erro className="rounded bg-red-50 px-2 py-1 text-xs text-red-800 dark:bg-red-950 dark:text-red-300"><strong>Último erro:</strong> {t.ultimo_erro}</p>
             )}
             {a.situacao === 'parada' && !analise && <p className="text-xs text-amber-700 dark:text-amber-400">{t.tipo === 'avaliacao' || t.tipo === 'otimizacao' ? 'Com a tela fechada o SIGO retoma sozinho em alguns minutos. Para ir mais rápido, abra a avaliação e clique em Continuar.' : 'Abra a tela de origem para ver o que houve.'}</p>}
-            {a.situacao === 'parada' && analise && <p className="text-xs text-amber-700 dark:text-amber-400">A fila anda a cada 5 minutos. Se continuar parada, confira o orçamento e os modelos em Laboratório › IA do acervo.</p>}
+            {a.situacao === 'parada' && analise && <p className="text-xs text-amber-700 dark:text-amber-400">A fila anda a cada 5 minutos. Se continuar parada, confira o orçamento e os modelos em Painel Administrativo › Acervo › IA do acervo.</p>}
             <div className="flex flex-wrap justify-end gap-1">
                 {destino && (
                     <Link data-abrir to={destino} className="rounded px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">

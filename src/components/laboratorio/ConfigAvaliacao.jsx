@@ -173,7 +173,7 @@ function DetalheRodada({ rodada }) {
 }
 
 /**
- * Painel Administrativo › Laboratório › Avaliação (A8): conjunto de casos com gabarito, rodadas que medem
+ * Painel Administrativo › Qualidade e governança › Avaliação (A8): conjunto de casos com gabarito, rodadas que medem
  * nota, fontes, custo e tempo, comparação A/B (outro redator e/ou outras instruções) e instruções propostas
  * a partir das falhas — que só valem depois de "Aplicar".
  */

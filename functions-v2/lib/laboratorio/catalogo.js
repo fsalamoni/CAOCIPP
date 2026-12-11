@@ -82,7 +82,7 @@ async function conferirCatalogo(db, dono, prov, por, plat) {
             await (0, ocorrencias_1.registrarOcorrencia)({ chave: `laboratorio:catalogo:${prov.id}:${agora.slice(0, 10)}`, categoria: 'custos', gravidade: 'media', titulo: `Laboratório: ${prov.nome} mudou preço ou tirou modelo liberado pela plataforma`, detalhe: texto.slice(0, 500) });
         }
         else {
-            await (0, motor_1.notificarConfiguradores)(db, dono, 'catalogo', `Laboratório: ${prov.nome} mudou preço ou tirou modelo em uso`, texto, 'Veja em Painel Administrativo › Laboratório › IA e custos › Modelos.')
+            await (0, motor_1.notificarConfiguradores)(db, dono, 'catalogo', `Laboratório: ${prov.nome} mudou preço ou tirou modelo em uso`, texto, 'Veja em Painel Administrativo › Inteligência artificial › Modelos.')
                 .catch((e) => console.error('laboratorio: aviso de catálogo não enviado', e));
         }
     }

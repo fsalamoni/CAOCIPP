@@ -2,7 +2,7 @@ import * as admin from '../shared/admin';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
+import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
 import { DONO_PLATAFORMA } from '../shared/labProvedores';
@@ -32,7 +32,7 @@ import { COL_APOIO, COL_APOIO_MES, historicoDoRegistro, rodarApoio, seloNoRegist
  * FUNÇÃO RESERVADA: órgão sem a concessão do super-admin recebe "não encontrado" em tudo,
  * para não confirmar que a função existe.
  *
- * Configuração (exigem "Configurar o Laboratório"):
+ * Configuração (exigem "Configurar o assistente"):
  *  - config_obter:  configuração, diagnóstico e as listas para escolher (membros, unidades, coleções).
  *  - config_salvar: grava `labConfig/{org}.apoio` (auditado `ANALISE_PRELIMINAR_CONFIG`).
  *  - config_gerar_guia: lê até 8 pareceres e propõe um guia de estilo; não grava (auditado `ANALISE_PRELIMINAR_GUIA`).
@@ -423,7 +423,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
         orgId,
         orgSuspensa: orgSuspensa(org),
     });
-    const configura = hasOrgPermission(vinc as never, 'configure_laboratorio');
+    const configura = hasAnyOrgPermission(vinc as never, PERMISSOES_ASSISTENTE);
     const labRef = db.collection('labConfig').doc(orgId);
     const labDoc = (await labRef.get()).data() || {};
     const nome = String(vinc?.user_name || request.auth.token.name || 'Usuário');
@@ -432,7 +432,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
         return acoesDaAnalise(db, { p, orgId, uid, nome, org, vinc: vinc!, configura, bloqueio, cfg: A.configApoio(labDoc.apoio), labDoc });
     }
     if (!configura) {
-        throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" configura a análise preliminar.');
+        throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura a análise preliminar.');
     }
 
     if (p.action === 'config_obter') {
@@ -527,7 +527,7 @@ async function candidatosDeEstilo(db: Db, orgId: string, escolhidos: string[]) {
 /** T9: "Gerar guia de estilo": lê uma amostra de pareceres e propõe um guia, que quem configura revisa e salva. */
 async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.ConfigApoio, pedidos: unknown) {
     const cfgAs = await lerConfigAssistente(db, orgId);
-    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Painel Administrativo › Assistente).');
     const mes = Number((await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get()).data()?.custo_brl) || 0;
     if (mes >= c.teto_mes_brl) throw new HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
     // A amostra: os documentos que a tela mandou (até 8), ou os fixados e os pareceres aprovados mais recentes.
@@ -582,7 +582,7 @@ async function gerarGuia(db: Db, orgId: string, uid: string, nome: string, c: A.
  */
 async function proporLicoes(db: Db, orgId: string, uid: string, nome: string, c: A.ConfigApoio, daTela: unknown) {
     const cfgAs = await lerConfigAssistente(db, orgId);
-    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Laboratório › Assistente).');
+    if (!pronto(cfgAs)) throw new HttpsError('failed-precondition', 'Configure antes os modelos do assistente (Painel Administrativo › Assistente).');
     const refMes = db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`);
     if ((Number((await refMes.get()).data()?.custo_brl) || 0) >= c.teto_mes_brl) throw new HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
     const ensaios = (await db.collection(COL_APOIO).where('organization_id', '==', orgId).where('ensaio', '==', true).get()).docs

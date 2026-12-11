@@ -71,7 +71,7 @@ await db.doc('processes/c1/documentos/m2').set({ titulo: 'Minuta em correção',
 
 // 1) Só quem configura cuida das regras; regra inválida é recusada.
 await como('lotado@teste.dev');
-await recusa(fo('estado'), /Configurar o Laboratório/);
+await recusa(fo('estado'), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 let e = await fo('estado');
 assert.deepEqual([e.regras.length, e.opcoes.pe_ativo, e.opcoes.tipos_pe[0].nome], [0, true, 'Inquérito civil']);

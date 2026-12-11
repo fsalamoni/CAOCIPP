@@ -48,6 +48,9 @@ await pessoa('usa@teste.dev', 'Usa o Assistente', { role: 'member', permissions:
 await pessoa('cura@teste.dev', 'Cura o Acervo', { role: 'member', permissions: { acervo_curar: true, laboratorio_scripts: true } });
 // Configura só a IA do órgão (Painel › Inteligência artificial), sem "Configurar o Laboratório".
 await pessoa('confia@teste.dev', 'Configura a IA', { role: 'member', permissions: { configure_ia: true } });
+// Só o assistente e só o acervo (docs/LABORATORIO.md 6.87): cada um vê só a sua seção.
+await pessoa('confassist@teste.dev', 'Configura o Assistente', { role: 'member', permissions: { configure_assistente: true } });
+await pessoa('confacervo@teste.dev', 'Configura o Acervo', { role: 'member', permissions: { configure_acervo: true } });
 await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
 await cfg('ligar', { aceite_versao: 1 });
 await cfg('submodulos', { submodulos: { acervo: true, assistente: true, agente_tela: true } });
@@ -79,16 +82,19 @@ const TELAS = {
         // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
         // A IA do órgão saiu para Painel › Inteligência artificial (docs/IA_DO_ORGAO.md), com os mesmos ids de aba.
         ...['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
-        ...['modulo', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
-            'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
-            .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),
-        ['config-guia', '/Organization?id=org1&tab=admin&secao=laboratorio', { botao: 'Guia do Laboratório' }],
+        // Assistente, Acervo, Qualidade e governança e Automações do assistente: seções do Painel (6.84).
+        ...[['assistente', ['assistente', 'perso', 'memoria', 'agente', 'acoes', 'conectores']], ['acervo', ['acervo', 'acervo_ia', 'fontes', 'pastas']],
+            ['qualidade_ia', ['avaliacao', 'qualidade', 'governanca']], ['automacoes_assistente', ['automacao']]]
+            .flatMap(([secao, abas]) => abas.map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=${secao}&aba=${aba}`, null])),
+        ['config-guia', '/Organization?id=org1&tab=admin&secao=assistente', { botao: 'Guia do Laboratório' }],
         // Configurações que saíram do Laboratório (docs/COMPUTADORES.md, docs/IA_DO_ORGAO.md).
         ['painel-computadores', '/Organization?id=org1&tab=admin&secao=computadores', null],
         ['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null],
         ['plataforma', '/Admin?secao=laboratorio', null],
     ],
     confia: ['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
+    confassist: [['painel', '/Organization?id=org1&tab=admin', null], ['config-assistente', '/Organization?id=org1&tab=admin&secao=assistente', null], ['config-avaliacao', '/Organization?id=org1&tab=admin&secao=qualidade_ia&aba=avaliacao', null], ['config-automacao', '/Organization?id=org1&tab=admin&secao=automacoes_assistente', null]],
+    confacervo: [['painel', '/Organization?id=org1&tab=admin', null], ['config-acervo', '/Organization?id=org1&tab=admin&secao=acervo', null], ['config-pastas', '/Organization?id=org1&tab=admin&secao=acervo&aba=pastas', null]],
     usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     cura: [['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     le: [['lab', '/Organization?id=org1&tab=laboratorio', null], ['guia', '/Organization?id=org1&tab=laboratorio', { botao: 'Guia do Laboratório' }]],
@@ -135,6 +141,16 @@ try {
                 await page.waitForTimeout(1800);
                 // Só "Configurar a inteligência artificial": vê a seção inteira, sem precisar do Laboratório.
                 if (conta === 'confia') await page.getByRole('tab', { name: 'Provedores e chaves', exact: true }).waitFor({ timeout: 20_000 });
+                // Quem configura só o assistente ou só o acervo vê a sua seção, e o Painel só lista o que pode abrir.
+                if (nome === 'painel' && v.nome !== 'celular') {
+                    const nav = page.getByRole('navigation', { name: 'Seções do Painel Administrativo' });
+                    const ve = async (t) => (await nav.getByRole('button', { name: t, exact: true }).count()) > 0;
+                    await nav.getByRole('button', { name: conta === 'confassist' ? 'Assistente' : 'Acervo', exact: true }).waitFor({ timeout: 20_000 });
+                    assert.equal(await ve(conta === 'confassist' ? 'Acervo' : 'Assistente'), false, `${conta} não vê a seção do outro`);
+                    assert.equal(await ve('Inteligência artificial'), false, `${conta} não vê a IA`);
+                }
+                if (conta === 'confassist' && nome === 'config-assistente') await page.getByRole('tab', { name: 'Respostas e modelos', exact: true }).waitFor({ timeout: 20_000 });
+                if (conta === 'confacervo' && nome === 'config-pastas') await page.getByRole('tab', { name: 'Pastas da rede e Drive', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                 const achado = await page.evaluate(() => {
                     const largura = document.documentElement.scrollWidth - window.innerWidth;
                     const semNome = [...document.querySelectorAll('button, [role="button"], a[href]')]
@@ -164,16 +180,16 @@ try {
                     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=modelos`);
                     await page.waitForURL(/secao=ia/);
                     await page.getByRole('tab', { name: 'Modelos', exact: true, selected: true }).waitFor({ timeout: 20_000 });
-                    // Busca pelo que a configuração faz e volta ao grupo na aba em que estava.
+                    // Link antigo de uma aba do Laboratório abre a seção nova, na mesma aba.
                     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=fontes`);
+                    await page.waitForURL(/secao=acervo/);
                     await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor({ timeout: 20_000 });
-                    await page.getByLabel('Procurar uma configuração do Laboratório').fill('cpf');
-                    await page.keyboard.press('Enter');
-                    await page.waitForURL(/aba=assistente/);
-                    await page.getByRole('button', { name: /^Acervo/ }).click();
-                    await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor();
+                    // A busca do Painel acha a seção pelo que ela faz.
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin`);
+                    await page.getByPlaceholder('Buscar configuração').fill('pseudonimização');
+                    await page.getByRole('button', { name: /Assistente/ }).first().waitFor({ timeout: 20_000 });
                     // 6.70: com mudança não salva, o Salvar gruda na tela e trocar de aba pergunta antes (aqui: "Cancelar" fica).
-                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=assistente&aba=assistente`);
                     await page.locator('#asst-nome').fill('Lia 2');
                     await page.locator('[data-lab-sujo="1"]').getByText('Há mudanças não salvas.').waitFor();
                     await page.screenshot({ path: `${SHOTS}/usab-lab-${conta}-${v.nome}-salvar-a-vista.png` });

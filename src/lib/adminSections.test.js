@@ -35,11 +35,16 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
     for (const exclusiva of ['members', 'permissions', 'security', 'webhooks', 'danger']) assert.ok(!vistas.includes(exclusiva), exclusiva);
 });
 
-test('Laboratório: seção com a chave geral e configure_laboratorio; atribuições de uso não abrem o Painel', () => {
+test('Assistente, Acervo, Qualidade e Automações: cada um com a sua atribuição; configure_laboratorio abre todos', () => {
     const com = (permissions, flags = TODAS) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
-    assert.deepEqual(com({ configure_laboratorio: true }), ['laboratorio', 'computadores', 'ia']);
+    assert.ok(!ADMIN_SECTIONS.some((s) => s.key === 'laboratorio'), 'a seção Laboratório saiu do Painel');
+    assert.deepEqual(com({ configure_laboratorio: true }), ['automacoes_assistente', 'computadores', 'ia', 'assistente', 'acervo', 'qualidade_ia']);
+    assert.deepEqual(com({ configure_assistente: true }), ['automacoes_assistente', 'assistente', 'qualidade_ia']);
+    assert.deepEqual(com({ configure_acervo: true }), ['acervo']);
     assert.deepEqual(com({ configure_laboratorio: true }, { ...TODAS, laboratorio: false }), []);
     assert.deepEqual(com({ laboratorio_usar: true, acervo_enviar: true, acervo_curar: true, laboratorio_scripts: true }), []);
+    assert.equal(ADMIN_SECTIONS.find((s) => s.key === 'automacoes_assistente').group, 'regras');
+    for (const k of ['assistente', 'acervo', 'qualidade_ia']) assert.equal(ADMIN_SECTIONS.find((s) => s.key === k).group, 'ia');
 });
 
 test('Inteligência artificial: seção própria com configure_ia (ou configure_laboratorio), pede a flag do Laboratório', () => {
