@@ -138,9 +138,13 @@ calcular prescrição sem saber qual coluna é a data.
 Só com as duas chaves a aba aparece. Enquanto a flag está desligada, nada do
 módulo existe na interface — e nenhum dado de outro módulo é afetado.
 
-### Passo 1 — Importar a primeira planilha
+### Passo 1 — Criar a base com a primeira planilha
 
-Vá à página **Panorama → Importação** e envie o arquivo (`.xlsx`, `.xls` ou
+Criar base é configuração: fica no **Painel Administrativo › Panorama**. Sem
+base nenhuma, a seção já abre na criação; com bases, use **Nova base**. A página
+Panorama, sem base, mostra a quem configura o botão **Criar a primeira base no
+Painel Administrativo**; a aba **Importação** da página só põe linhas numa base
+que já existe. Envie o arquivo (`.xlsx`, `.xls` ou
 `.csv`). A importação tem quatro etapas, e você vê o que vai acontecer **antes**
 de qualquer coisa ser gravada:
 
@@ -163,7 +167,7 @@ Para os internos não há cópia nem importação: a base fica **ligada** à
 funcionalidade e lê os registros dela ao vivo. Cada consulta nova ou alterada
 entra na análise na hora, sem voltar à Importação.
 
-Na Importação, em **Origem dos dados**, escolha **Dados internos
+Na criação da base (**Painel › Panorama › Nova base**), em **Origem dos dados**, escolha **Dados internos
 (funcionalidades do órgão)**. Marque **Consultas**, **Expedientes** e/ou
 **Parcerias** (aparecem só as ligadas no órgão), dê um nome (em branco, vale o
 nome das funcionalidades) e clique em **Montar o panorama**. A plataforma propõe

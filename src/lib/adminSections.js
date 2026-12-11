@@ -9,9 +9,11 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck, Crown,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
+import { passosConfiguracao } from './passosConfiguracao.js';
+import { proximoPasso, destinoConfig } from './labConfigGrupos.js';
 
 export const ADMIN_GROUPS = [
     { key: 'orgao', label: 'Órgão', description: 'Quem é o órgão e o que aparece para a equipe.' },
@@ -48,6 +50,13 @@ export const ADMIN_SECTIONS = [
         key: 'members', group: 'pessoas', label: 'Membros e convite', icon: Users,
         description: 'Quem faz parte do órgão, função e papel de cada pessoa e o código de convite.',
         keywords: 'convidar código convite remover função papel administrador assessoria secretaria decisória ex-membro',
+    },
+    {
+        // Quem gere uma unidade (ou, sem ser admin do PE, administra um órgão interno) cuida dela aqui,
+        // só das que gere. Aparece mesmo sem nenhuma atribuição de admin (`gestor` em resolveAdminSections).
+        key: 'minhas_unidades', group: 'pessoas', label: 'Minhas unidades', icon: Crown, gestor: true,
+        description: 'Equipe, atribuições, pedidos de lotação, convites, papel timbrado, tipos de documento e modelos das unidades que você gere.',
+        keywords: 'gestor gestão unidade equipe lotação pedido convite timbrado modelos tipos de documento órgão interno',
     },
     {
         // Vale para o órgão inteiro (Consultas, Expedientes, Parcerias e Processo Eletrônico).
@@ -189,15 +198,18 @@ function moduleEnabled(organization, moduleKey) {
  * @param {object} args.organization  Documento do órgão.
  * @param {Record<string, boolean>} args.flags  Flags globais (customEntities, jurimetria, panorama,
  *   stageTime, goals, escalation, reports, accessLog, retention, webhooks).
+ * @param {boolean} [args.gestor]  A pessoa gere alguma unidade: soma "Minhas unidades".
  * @returns {Array<object>} Seções com `moduleOff` (página desligada em Páginas e módulos)
  *   e `delegated` (aberta por permissão delegada, não por ser criador).
  */
-export function resolveAdminSections({ membership, organization, flags = {} }) {
+export function resolveAdminSections({ membership, organization, flags = {}, gestor = false }) {
     const isCreator = membership?.role === 'creator';
-    if (!isCreator && !hasAnyAdminPermission(membership)) return [];
+    const admin = isCreator || hasAnyAdminPermission(membership);
+    if (!admin && !gestor) return [];
     return ADMIN_SECTIONS
+        .filter((s) => (s.gestor ? gestor : admin))
         .filter((s) => !s.flags || s.flags.some((f) => flags[f] === true))
-        .filter((s) => isCreator || (s.permission && [s.permission, ...(s.alsoPermissions || [])].some((k) => hasOrgPermission(membership, k))))
+        .filter((s) => s.gestor || isCreator || (s.permission && [s.permission, ...(s.alsoPermissions || [])].some((k) => hasOrgPermission(membership, k))))
         .map((s) => ({
             ...s,
             delegated: !isCreator,
@@ -216,4 +228,34 @@ export function searchAdminSections(sections, query) {
         const alvo = normalizar(`${s.label} ${s.description} ${s.keywords || ''}`);
         return termos.every((t) => alvo.includes(t));
     });
+}
+
+/**
+ * "O que falta configurar", na visão geral do Painel: o primeiro passo pendente de
+ * cada assunto, só nas seções que a pessoa abre. Dado que ainda não chegou (null)
+ * não vira pendência. Cada item abre a seção (e a aba) onde se resolve.
+ * @returns {Array<{id: string, secao: string, aba?: string, titulo: string, dica?: string}>}
+ */
+export function oQueFaltaConfigurar({ sections = [], organization, ativos = 0, peEstado = null, labEstado = null, basesPanorama = null }) {
+    const ve = (k) => sections.some((s) => s.key === k && !s.moduleOff);
+    const falta = [];
+    if (ve('members') && ativos <= 1) {
+        falta.push({ id: 'equipe', secao: 'members', titulo: 'Convidar a equipe', dica: 'Só você está no órgão. Convide quem vai trabalhar nele.' });
+    }
+    if (ve('secretaria') && organization?.secretariaConfig?.enabled === true && peEstado) {
+        const p = passosConfiguracao(peEstado).find((x) => !x.feito);
+        if (p) {
+            const naEstrutura = p.aba === 'unidades' && ve('estrutura');
+            falta.push({ id: 'pe', secao: naEstrutura ? 'estrutura' : 'secretaria', aba: naEstrutura ? undefined : p.aba, titulo: `Processo Eletrônico: ${p.titulo.toLowerCase()}`, dica: p.dica });
+        }
+    }
+    if (organization?.laboratorio?.ativo === true && labEstado) {
+        const p = proximoPasso(labEstado);
+        const d = p ? destinoConfig(p.aba) : null;
+        if (d && ve(d.secao)) falta.push({ id: 'ia', secao: d.secao, aba: d.aba || undefined, titulo: `Inteligência artificial: ${p.titulo.toLowerCase()}` });
+    }
+    if (ve('panorama') && basesPanorama === 0) {
+        falta.push({ id: 'panorama', secao: 'panorama', titulo: 'Panorama: criar a primeira base', dica: 'Com uma planilha ou ligada às funcionalidades do órgão.' });
+    }
+    return falta;
 }

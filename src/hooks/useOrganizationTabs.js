@@ -6,12 +6,14 @@ import { useLabEstado } from '@/components/laboratorio/comum';
 import { useBranding } from '@/lib/BrandingContext';
 import { hasAnyAdminPermission, hasOrgPermission } from '@/constants/orgPermissions';
 import { useEntityTypes } from '@/hooks/useCustomEntities';
+import { useEstruturaMembro, gereUnidades } from '@/hooks/useEstruturaMembro';
 
 /**
  * Abas que a pessoa vê num órgão: as mesmas na barra horizontal, no sub-menu
  * lateral e no tour, em qualquer página do órgão (inclusive o Processo
  * Eletrônico). `membership` traz `role` e `permissions` do vínculo; o Painel
- * Administrativo só aparece para criador ou quem tem permissão de admin.
+ * Administrativo só aparece para criador, quem tem permissão de admin ou quem
+ * gere uma unidade (aí só com Minhas unidades).
  * Sem órgão, devolve lista vazia.
  */
 export function useOrganizationTabs(organization, membership) {
@@ -28,12 +30,16 @@ export function useOrganizationTabs(organization, membership) {
     const { entityTypes: customTypes } = useEntityTypes(customEntitiesOn ? organization?.id : null);
     const role = membership?.role;
     const permissions = membership?.permissions;
+    const adminDoOrgao = role === 'creator' || hasAnyAdminPermission({ role, permissions });
+    // Quem gere uma unidade (sem outra atribuição) vê o Painel só com "Minhas unidades".
+    const estrutura = useEstruturaMembro(organization?.id, !!organization && !adminDoOrgao);
+    const gestor = !adminDoOrgao && gereUnidades(estrutura.data);
 
     return useMemo(() => {
         if (!organization) return [];
-        const podeAdmin = role === 'creator' || hasAnyAdminPermission({ role, permissions });
+        const podeAdmin = adminDoOrgao || gestor;
         return getOrganizationTabs(organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo })
             .filter((tab) => !tab.creatorOnly || podeAdmin)
             .filter((tab) => !tab.permissoes || tab.permissoes.some((k) => hasOrgPermission({ role, permissions }, k)));
-    }, [organization, role, permissions, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo]);
+    }, [organization, role, permissions, adminDoOrgao, gestor, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo]);
 }

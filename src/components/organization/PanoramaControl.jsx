@@ -204,15 +204,10 @@ export default function PanoramaControl({ organization, userRole, onGoToAdmin })
                     </CardContent>
                 </Card>
 
-                {canConfigure && (
-                    <PanoramaImport
-                        organization={organization}
-                        base={null}
-                        bases={[]}
-                        podeConfigurar={canConfigure}
-                        onBaseCriada={(id) => setBaseId(id)}
-                        onImported={() => {}}
-                    />
+                {canConfigure && onGoToAdmin && (
+                    <Button onClick={onGoToAdmin} className="gap-1.5">
+                        <Settings className="w-4 h-4" aria-hidden /> Criar a primeira base no Painel Administrativo
+                    </Button>
                 )}
             </div>
         );
@@ -414,6 +409,7 @@ export default function PanoramaControl({ organization, userRole, onGoToAdmin })
                         base={ligada ? null : base}
                         bases={bases.filter((b) => b.vinculada !== true)}
                         podeConfigurar={canConfigure}
+                        criarBase={false}
                         onBaseCriada={(id) => setBaseId(id)}
                         onImported={() => {}}
                     />
