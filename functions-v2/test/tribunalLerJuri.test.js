@@ -134,3 +134,14 @@ test('texto que não é a ata: aviso com o tamanho e o começo, para conferir', 
     const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
     assert.ok(p.avisos.some((a) => /não tem pregão, debates nem encerramento.*Começo: "Imprimir/.test(a)));
 });
+
+test('documento direto na página com um quadro qualquer: fica o de fora, que parece peça', async () => {
+    const nav = navegador({ docs: {
+        'doc?d=ata': htmlDoc(`<html><body><div>Poder Judiciário. Tribunal do Júri.</div>${ATA}<iframe src="controlador.php?acao=manter_sessao"></iframe></body></html>`),
+        'https://eproc1g.tjrs.jus.br/eproc/controlador.php?acao=manter_sessao': htmlDoc('<p>ok ok ok</p>'),
+        'doc?d=sent': htmlDoc('<p>CONDENO o réu.</p>'),
+        'doc?d=den': htmlDoc('<p>matou a vítima (art. 121 do CP)</p>'),
+    } });
+    const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
+    assert.equal(p.campos.promotor.valor, 'Carlos da Silva');
+});

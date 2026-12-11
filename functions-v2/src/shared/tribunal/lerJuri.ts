@@ -62,6 +62,14 @@ export function enderecoEmbutido(html: string): string | null {
     return achados.find((src) => /documento|\.pdf\b/i.test(src)) || achados[0] || null;
 }
 
+/** Quanto o texto parece peça processual (cabeçalho, partes, assinatura), e não menus do visualizador. */
+export function pontosDePeca(texto: string): number {
+    const n = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return [/poder judiciario/, /tribunal do juri/, /ministerio publico/, /assinado eletronicamente/, /conselho de sentenca/,
+        /\b(reu|acusad[oa]|denunciad[oa])\b/, /promotor/, /\bart(igo)?\.? \d/, /jurados?\b/, /senten[cç]a|ata da sessao|denuncia/]
+        .filter((re) => re.test(n)).length;
+}
+
 /**
  * Texto de um documento do eproc: HTML direto, PDF (com OCR se preciso) ou o que a página embrulha.
  * O "acessar_documento" do eproc costuma devolver o visualizador (barra, menus) com o documento num
@@ -81,7 +89,9 @@ export async function textoDoDocumento(nav: NavegadorEproc, doc: DocumentoNoEven
         } catch {
             interno = '';
         }
-        return interno.trim() || fora.trim().length < POUCO_TEXTO ? interno : fora;
+        // Vale o que parece peça processual; empate: o de dentro (o de fora costuma ser o visualizador).
+        if (!interno.trim()) return fora.trim().length < POUCO_TEXTO ? interno : fora;
+        return pontosDePeca(fora) > pontosDePeca(interno) ? fora : interno;
     };
     return ler(await nav.baixar(doc.href), 0);
 }
@@ -122,7 +132,7 @@ export async function lerJuri(
     const textos: TextosLidos = {
         ata: ataTexto, ataNome: ata?.nome,
         sentenca: await ler(sentenca), sentencaNome: sentenca?.nome,
-        denuncia: await ler(den?.doc || null), denunciaNome: den?.doc.nome, denunciaDigitalizada: den?.digitalizado,
+        denuncia: await ler(den?.doc || null), denunciaNome: den?.doc.nome, denunciaEvento: den?.doc.evento, denunciaDigitalizada: den?.digitalizado,
     };
     const proposta = propostaDoJuri(item.data_juri, eventos, textos, leitor.regras);
     if (!eventos.some((e) => e.numero === 1)) proposta.avisos.push('A página não mostrou todos os eventos (falta o Evento 1): a matéria pode não ter sido lida.');

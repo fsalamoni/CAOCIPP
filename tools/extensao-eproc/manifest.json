@@ -2,7 +2,7 @@
     "manifest_version": 3,
     "name": "SIGO — leitor do eproc",
     "short_name": "SIGO eproc",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "description": "Lê no seu computador os júris do mês no eproc, com o seu login, e entrega ao SIGO só os campos e trechos para conferir.",
     "minimum_chrome_version": "116",
     "icons": { "16": "icones/16.png", "48": "icones/48.png", "128": "icones/128.png" },

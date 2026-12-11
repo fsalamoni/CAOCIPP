@@ -7,7 +7,7 @@
 
 /** Versão da extensão que este SIGO espera. */
 // Os leitores do eproc vão dentro da extensão: abaixo disto ela lê com regras que já sabemos erradas.
-export const EXTENSAO_MINIMA = '1.0.3';
+export const EXTENSAO_MINIMA = '1.0.4';
 
 /** a < b em versão x.y.z (vazio conta como antiga). */
 export function versaoMenor(a, b) {
