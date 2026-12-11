@@ -149,8 +149,18 @@ processo já autuado não mudam. A lista de unidades mostra "Decide" e
 - **Para todos os membros** (etapa 2): as **Informações Gerais** do órgão
   mostram a seção **Estrutura e equipes** (`EstruturaDoMembro`, que reusa
   `UnidadesDoUsuario` com o estado da ação `estrutura`): organograma,
-  unidades com as equipes, pedido de lotação e, para quem gere uma unidade, a
-  gestão da equipe. Some quando o órgão não tem órgão interno nem unidade.
+  unidades com as equipes e pedido de lotação. Some quando o órgão não tem
+  órgão interno nem unidade.
+- **Gestão da unidade no Painel** (dez/2026): gerir a unidade (equipe,
+  atribuições, pedidos, convites, timbrado, tipos e modelos) e o órgão interno
+  que a pessoa administra é configuração e fica no **Painel Administrativo ›
+  Minhas unidades** (`minhas_unidades` em `src/lib/adminSections.js`, que
+  reusa `UnidadesDoUsuario` com `modo="painel"`). Quem gere uma unidade vê o
+  Painel no menu mesmo sem atribuição de admin, e só essa seção, só com as
+  unidades que gere (`gestorDe` da ação `estrutura`, hook
+  `useEstruturaMembro`). A aba Unidades do PE e as Informações Gerais mostram
+  um atalho "Gerir no Painel Administrativo", com os pedidos de lotação
+  pendentes. A autorização continua nas ações do servidor (sem mudança).
 - **Responsável agrupado pela unidade:** nas listas de responsável de
   Consultas, Expedientes e Parcerias (novo, editar e as janelas do Kanban), os
   membros vêm agrupados pela unidade de lotação (`ItensResponsavel`,

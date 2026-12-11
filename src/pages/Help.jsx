@@ -87,6 +87,11 @@ export default function Help() {
             title="Uma entrada por assunto: Lista e Quadro"
             description="Consultas, Expedientes, Parcerias, Fluxo Recursal e as páginas personalizadas têm uma entrada só no menu do órgão. No alto da página, Lista mostra a tabela com filtros e busca, e Quadro mostra o kanban por etapa. O SIGO lembra neste navegador a última que você usou e abre nela. Resumos Inteligentes fica no alto de Informações Gerais."
           />
+          <HelpItem
+            number="10"
+            title="Configuração no Painel: Panorama, Minhas unidades e O que falta configurar"
+            description="Criar uma base do Panorama (com planilha ou ligada às funcionalidades do órgão) fica em Painel Administrativo › Panorama, botão Nova base; a página Panorama só importa linhas numa base que já existe. Quem gere uma unidade cuida dela em Painel Administrativo › Minhas unidades (equipe, pedidos de lotação, convites, timbrado, tipos e modelos), mesmo sem outra atribuição, e vê só as unidades que gere; a aba Unidades do Processo Eletrônico tem o atalho. Na Visão geral do Painel, o quadro O que falta configurar mostra o próximo passo de cada assunto e leva direto a ele."
+          />
         </CardContent>
       </Card>
 

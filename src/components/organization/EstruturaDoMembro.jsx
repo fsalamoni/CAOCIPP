@@ -1,22 +1,15 @@
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { secConfig } from '@/services/secretariaService';
+import { useEstruturaMembro } from '@/hooks/useEstruturaMembro';
 import UnidadesDoUsuario from '@/components/secretaria/UnidadesDoUsuario';
 
 /**
  * Estrutura e equipes vista por qualquer membro, nas Informações Gerais do
- * órgão: organograma, unidades com as equipes, pedido de lotação e, para quem
- * gere uma unidade, a gestão da equipe. Vale com o Processo Eletrônico ligado
+ * órgão: organograma, unidades com as equipes e pedido de lotação. Quem gere
+ * uma unidade tem um atalho para Painel › Minhas unidades. Vale com o Processo Eletrônico ligado
  * ou não; sem órgão interno nem unidade, não aparece.
  */
 export default function EstruturaDoMembro({ orgId }) {
-    const q = useQuery({
-        queryKey: ['sec-estado', orgId, 'estrutura'],
-        queryFn: () => secConfig(orgId, 'estrutura'),
-        enabled: !!orgId,
-        staleTime: 60_000,
-        retry: false,
-    });
+    const q = useEstruturaMembro(orgId);
     const e = q.data;
     if (!e || (!(e.unidades || []).some((u) => u.ativa) && !(e.orgaos || []).length)) return null;
     return (

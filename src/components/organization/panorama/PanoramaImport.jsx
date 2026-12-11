@@ -88,8 +88,10 @@ const STATUS_META = {
  * apenas recebe as linhas novas, com as colunas que o admin já configurou.
  */
 export default function PanoramaImport({
-    organization, base, bases = [], onImported, onBaseCriada, podeConfigurar,
+    organization, base, bases = [], onImported, onBaseCriada, podeConfigurar, criarBase = podeConfigurar,
 }) {
+    // Criar base (de planilha ou ligada ao órgão) é configuração: só no Painel › Panorama.
+    // Na página, a importação só põe linhas numa base que já existe.
     const inputRef = useRef(null);
     const ligados = resolveBuiltinModules(organization);
     const disponiveis = MODULOS.filter((m) => ligados[m.modulo]);
@@ -306,6 +308,7 @@ export default function PanoramaImport({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                    {criarBase && (
                     <RadioGroup
                         value={fonte}
                         onValueChange={trocarFonte}
@@ -340,6 +343,7 @@ export default function PanoramaImport({
                             </span>
                         </Label>
                     </RadioGroup>
+                    )}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         {fonte === 'orgao' ? (
@@ -400,7 +404,7 @@ export default function PanoramaImport({
                             <Select value={alvo} onValueChange={trocarAlvo} disabled={busy}>
                                 <SelectTrigger id="panorama-destino"><SelectValue /></SelectTrigger>
                                 <SelectContent>
-                                    {podeConfigurar && (
+                                    {criarBase && (
                                         <SelectItem value="__nova__">+ Criar uma base nova</SelectItem>
                                     )}
                                     {bases.map((b) => (

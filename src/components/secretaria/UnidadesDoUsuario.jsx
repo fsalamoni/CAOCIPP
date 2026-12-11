@@ -17,12 +17,15 @@ import EstruturaOrgaos, { Organograma } from './Orgaos';
 import { composicaoEm, nomeOrgao, rotuloFuncao } from '@/lib/orgaos';
 
 /**
- * Aba "Unidades" do Processo Eletrônico: quem é quem em cada unidade,
- * pedido de lotação e, para quem gere uma unidade, a gestão dela (equipe,
- * timbrado, tipos e modelos) sem precisar do Painel Administrativo.
+ * Aba "Unidades" do Processo Eletrônico (e Estrutura nas Informações Gerais):
+ * quem é quem em cada unidade e pedido de lotação. Gerir a unidade (equipe,
+ * timbrado, tipos e modelos) é configuração: fica no Painel › Minhas unidades
+ * (`modo="painel"`, só as unidades que a pessoa gere); aqui sobra um atalho.
  */
-export default function UnidadesDoUsuario({ orgId, estado }) {
+export default function UnidadesDoUsuario({ orgId, estado, modo }) {
     const qc = useQueryClient();
+    const navigate = useNavigate();
+    const noPainel = modo === 'painel';
     const geridas = estado.unidades.filter((u) => (estado.gestorDe || []).includes(u.id));
     const [gerida, setGerida] = useState(geridas[0]?.id || null);
     const [pedido, setPedido] = useState(null); // unidade
@@ -45,6 +48,37 @@ export default function UnidadesDoUsuario({ orgId, estado }) {
             qc.invalidateQueries({ queryKey: ['sec-estado', orgId] });
         } catch (e) { toast.error(e?.message || 'Não foi possível enviar o pedido'); } finally { setOcupado(false); }
     };
+
+    const pedidosGeridas = geridas.reduce((n, u) => n + (u.pedidos || []).length, 0);
+    if (noPainel) {
+        return (
+            <div className="space-y-5">
+                {geridas.length === 0 && !(!estado.isAdmin && (estado.adminOrgaos || []).length > 0) && (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">Você não gere nenhuma unidade agora. Quem cuida da estrutura indica a gestão em Estrutura e equipes.</p>
+                )}
+                {geridas.length > 0 && (
+                        <Card>
+                            <CardHeader>
+                                    <CardTitle className="text-base flex items-center gap-2"><Crown className="w-4 h-4 text-amber-600" aria-hidden /> {geridas.length > 1 ? 'Unidades que você gere' : 'Unidade que você gere'}</CardTitle>
+                                    <CardDescription>Monte a equipe, defina atribuições, admita pedidos, convide pessoas e ajuste o papel timbrado, os tipos de documento e os modelos.</CardDescription>
+                                    {geridas.length > 1 && (
+                                        <div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Escolher unidade">
+                                            {geridas.map((u) => (
+                                                    <Button key={u.id} size="sm" variant={gerida === u.id ? 'default' : 'outline'} aria-pressed={gerida === u.id} onClick={() => setGerida(u.id)}>
+                                                        {u.nome}{(u.pedidos || []).length > 0 && <Badge className="ml-2 bg-amber-500 hover:bg-amber-500">{u.pedidos.length}</Badge>}
+                                                    </Button>
+                                            ))}
+                                        </div>
+                                    )}
+                            </CardHeader>
+                            <CardContent>{gerida && <GestaoUnidade orgId={orgId} estado={estado} unidadeId={gerida} embutido />}</CardContent>
+                        </Card>
+                    )}
+
+                    {!estado.isAdmin && (estado.adminOrgaos || []).length > 0 && <EstruturaOrgaos orgId={orgId} estado={estado} />}
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-5 pt-2">
@@ -70,26 +104,20 @@ export default function UnidadesDoUsuario({ orgId, estado }) {
                 </Card>
             )}
 
-            {geridas.length > 0 && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base flex items-center gap-2"><Crown className="w-4 h-4 text-amber-600" aria-hidden /> {geridas.length > 1 ? 'Unidades que você gere' : 'Unidade que você gere'}</CardTitle>
-                        <CardDescription>Monte a equipe, defina atribuições, admita pedidos, convide pessoas e ajuste o papel timbrado, os tipos de documento e os modelos.</CardDescription>
-                        {geridas.length > 1 && (
-                            <div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Escolher unidade">
-                                {geridas.map((u) => (
-                                    <Button key={u.id} size="sm" variant={gerida === u.id ? 'default' : 'outline'} aria-pressed={gerida === u.id} onClick={() => setGerida(u.id)}>
-                                        {u.nome}{(u.pedidos || []).length > 0 && <Badge className="ml-2 bg-amber-500 hover:bg-amber-500">{u.pedidos.length}</Badge>}
-                                    </Button>
-                                ))}
-                            </div>
-                        )}
-                    </CardHeader>
-                    <CardContent>{gerida && <GestaoUnidade orgId={orgId} estado={estado} unidadeId={gerida} embutido />}</CardContent>
-                </Card>
+            {(geridas.length > 0 || (!estado.isAdmin && (estado.adminOrgaos || []).length > 0)) && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-3">
+                    <Crown className="w-4 h-4 text-amber-600 shrink-0" aria-hidden />
+                    <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
+                        {geridas.length > 0
+                            ? `Você gere ${geridas.length > 1 ? `${geridas.length} unidades` : geridas[0].nome}.`
+                            : 'Você administra um órgão interno.'}
+                        {pedidosGeridas > 0 && <Badge className="ml-2 bg-amber-500 hover:bg-amber-500">{pedidosGeridas} pedido{pedidosGeridas > 1 ? 's' : ''} de lotação</Badge>}
+                    </p>
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/Organization?id=${orgId}&tab=admin&secao=minhas_unidades`)}>
+                        Gerir no Painel Administrativo
+                    </Button>
+                </div>
             )}
-
-            {!estado.isAdmin && (estado.adminOrgaos || []).length > 0 && <EstruturaOrgaos orgId={orgId} estado={estado} />}
 
             {(estado.orgaos || []).length > 0 && (
                 <Card>

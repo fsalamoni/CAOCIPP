@@ -502,7 +502,7 @@ export default function Organization() {
               juris={juris}
               jurisLoading={jurisLoading}
               jurisError={jurisError}
-              onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin`)}
+              onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=jurimetria`)}
             />
           )}
 
@@ -510,7 +510,7 @@ export default function Organization() {
             <PanoramaControl
               organization={organization}
               userRole={userRole}
-              onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin`)}
+              onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=panorama`)}
             />
           )}
 
@@ -551,7 +551,7 @@ export default function Organization() {
               }} />
           )}
 
-          {activeTab === 'admin' && (userRole === 'creator' || hasAnyAdminPermission(userMembership)) && (
+          {activeTab === 'admin' && (userRole === 'creator' || hasAnyAdminPermission(userMembership) || tourTabs.some((t) => t.key === 'admin')) && (
             <AdminManagement
               organization={organization}
               members={members}

@@ -32,6 +32,21 @@ import EstruturaOrgao from './EstruturaOrgao';
 import ConfigFluxoRecursal from '@/components/fluxoRecursal/ConfigFluxoRecursal';
 import ConfigLaboratorio from '@/components/laboratorio/ConfigLaboratorio';
 import { useBranding } from '@/lib/BrandingContext';
+import { useQuery } from '@tanstack/react-query';
+import { secConfig } from '@/services/secretariaService';
+import { useLabEstado } from '@/components/laboratorio/comum';
+import { usePanoramaBases } from '@/hooks/usePanorama';
+import { useEstruturaMembro, gereUnidades } from '@/hooks/useEstruturaMembro';
+import { oQueFaltaConfigurar } from '@/lib/adminSections';
+import UnidadesDoUsuario from '@/components/secretaria/UnidadesDoUsuario';
+
+// Painel › Minhas unidades: a gestão das unidades que a pessoa gere (e nada mais).
+function MinhasUnidades({ organization }) {
+    const q = useEstruturaMembro(organization?.id);
+    if (q.isLoading) return <p className="text-sm text-slate-600 dark:text-slate-300">Carregando as unidades...</p>;
+    if (q.isError || !q.data) return <p className="text-sm text-red-700 dark:text-red-400">Não foi possível carregar as unidades. Recarregue a página.</p>;
+    return <UnidadesDoUsuario orgId={organization.id} estado={q.data} modo="painel" />;
+}
 
 // Componente de cada seção. O que cada uma é, a que grupo pertence e quem pode
 // abrir está em src/lib/adminSections.js.
@@ -41,6 +56,7 @@ const SECTION_COMPONENTS = {
     metrics: MetricsManager,
     members: MemberManagement,
     estrutura: EstruturaOrgao,
+    minhas_unidades: MinhasUnidades,
     permissions: PermissionsManager,
     matters: MatterConfiguration,
     expedientes: ExpedienteConfiguration,
@@ -91,14 +107,37 @@ export default function AdminManagement({ organization, members, onReloadMembers
     const [busca, setBusca] = useState('');
 
     const { acervo: nomeAcervo } = useBranding().modulos.laboratorio;
+    const orgId = organization?.id;
+    const estrutura = useEstruturaMembro(orgId);
+    const gestor = gereUnidades(estrutura.data);
     const sections = useMemo(
         () => resolveAdminSections({
             membership: isCreator ? { ...userMembership, role: 'creator' } : userMembership,
             organization,
             flags: JSON.parse(flagsKey),
+            gestor,
         }).map((s) => (s.key === 'acervo' ? { ...s, label: nomeAcervo } : s)),
-        [isCreator, userMembership, organization, flagsKey, nomeAcervo]
+        [isCreator, userMembership, organization, flagsKey, nomeAcervo, gestor]
     );
+
+    // "O que falta configurar": só consulta o que a pessoa pode abrir.
+    const ve = (k) => sections.some((s) => s.key === k);
+    const peLigadoOrg = organization?.secretariaConfig?.enabled === true;
+    const peEstado = useQuery({
+        queryKey: ['sec-estado', orgId], queryFn: () => secConfig(orgId, 'estado'),
+        enabled: !!orgId && peLigadoOrg && ve('secretaria'), staleTime: 60_000, retry: false,
+    });
+    const labEstado = useLabEstado(organization?.laboratorio?.ativo === true && ve('ia') ? orgId : null);
+    const verPanorama = ve('panorama') && !sections.find((s) => s.key === 'panorama')?.moduleOff;
+    const panorama = usePanoramaBases(verPanorama ? orgId : null);
+    const falta = oQueFaltaConfigurar({
+        sections,
+        organization,
+        ativos: members.filter((m) => m.active !== false).length,
+        peEstado: peEstado.data,
+        labEstado: labEstado.data,
+        basesPanorama: verPanorama && !panorama.isLoading ? panorama.bases.length : null,
+    });
     const groups = useMemo(
         () => ADMIN_GROUPS
             .map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) }))
@@ -129,10 +168,11 @@ export default function AdminManagement({ organization, members, onReloadMembers
     const active = sections.find((s) => s.key === searchParams.get('secao')) || null;
     const resultados = busca.trim() ? searchAdminSections(sections, busca) : null;
 
-    const openSection = (key) => {
+    const openSection = (key, aba) => {
         const next = new URLSearchParams(searchParams);
         if (key) next.set('secao', key); else next.delete('secao');
-        next.delete('aba'); // aba interna de uma seção (ex.: Processo Eletrônico) não vale para outra
+        // aba interna de uma seção (ex.: Processo Eletrônico) não vale para outra
+        if (aba) next.set('aba', aba); else next.delete('aba');
         next.delete('unidade');
         setSearchParams(next);
         setBusca('');
@@ -153,6 +193,10 @@ export default function AdminManagement({ organization, members, onReloadMembers
             return l?.ativo === true && l?.[s.key]?.ativo === true ? { text: 'Ligado', tone: 'on' } : { text: 'Desligado', tone: 'muted' };
         }
         if (s.key === 'estrutura') return { text: 'Vale para todo o órgão', tone: 'muted' };
+        if (s.key === 'minhas_unidades') {
+            const n = (estrutura.data?.unidades || []).filter((u) => (estrutura.data?.gestorDe || []).includes(u.id)).reduce((t, u) => t + (u.pedidos || []).length, 0);
+            return n > 0 ? { text: `${n} pedido${n > 1 ? 's' : ''} de lotação` } : null;
+        }
         return null;
     };
 
@@ -219,7 +263,9 @@ export default function AdminManagement({ organization, members, onReloadMembers
                     <p className="text-slate-600 dark:text-slate-300">
                         {isCreator
                             ? 'Tudo o que define como o órgão funciona, organizado por assunto.'
-                            : 'Você recebeu atribuições especiais neste órgão. Só as áreas liberadas para você aparecem aqui.'}
+                            : sections.every((s) => s.gestor)
+                                ? 'Aqui você gere as unidades sob sua responsabilidade.'
+                                : 'Você recebeu atribuições especiais neste órgão. Só as áreas liberadas para você aparecem aqui.'}
                     </p>
                 </div>
                 <div className="relative md:w-72">
@@ -280,6 +326,26 @@ export default function AdminManagement({ organization, members, onReloadMembers
                             )}
                         </section>
                     ) : !active ? (
+                        <div className="space-y-4">
+                        {falta.length > 0 && (
+                            <section aria-labelledby="falta-configurar" className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-3 sm:p-4">
+                                <h3 id="falta-configurar" className="px-1 text-base font-bold text-slate-900 dark:text-white">O que falta configurar</h3>
+                                <ul className="mt-2 space-y-1">
+                                    {falta.map((f) => (
+                                        <li key={f.id}>
+                                            <button type="button" onClick={() => openSection(f.secao, f.aba)}
+                                                className="group w-full flex items-start gap-2 rounded-md p-2 text-left hover:bg-white/70 dark:hover:bg-slate-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                                                <ChevronRight className="w-4 h-4 mt-0.5 text-amber-600 shrink-0" aria-hidden />
+                                                <span className="min-w-0">
+                                                    <span className="block text-sm font-semibold text-slate-900 dark:text-white">{f.titulo}</span>
+                                                    {f.dica && <span className="block text-sm text-slate-600 dark:text-slate-300">{f.dica}</span>}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
                         <div className="grid gap-4 xl:grid-cols-2">
                             {groups.map((g) => (
                                 <section key={g.key} className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4">
@@ -290,6 +356,7 @@ export default function AdminManagement({ organization, members, onReloadMembers
                                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">{g.sections.map(sectionCard)}</ul>
                                 </section>
                             ))}
+                        </div>
                         </div>
                     ) : (
                         <div className="space-y-5">

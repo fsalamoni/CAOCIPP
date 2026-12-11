@@ -40,10 +40,12 @@ try {
             const { signInWithEmailAndPassword } = await import(url);
             await signInWithEmailAndPassword(cfg.auth, 'admin@teste.dev', 'segredo123');
         });
+        // 1) Criação no Painel › Panorama (a página só importa linhas numa base que já existe).
         await page.goto(`${SITE}/Organization?id=org1&tab=panorama`);
-
-        // 1) Criação: dados internos, sem destino nem política.
-        await page.getByRole('tab', { name: /Importa/ }).first().click({ timeout: 60000 })
+        await page.getByRole('tab', { name: /Importa/ }).first().click({ timeout: 60000 });
+        if (await page.getByText('Dados internos (funcionalidades do órgão)').count()) throw new Error('a página não cria base');
+        await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=panorama`);
+        await page.getByRole('button', { name: 'Nova base' }).click({ timeout: 60000 })
             .catch(async (e) => { await page.screenshot({ path: `${SHOTS}/panorama-erro-${nome}.png` }); throw e; });
         await page.getByText('Dados internos (funcionalidades do órgão)').click();
         await page.getByText('Separadas, uma base para cada').waitFor();
@@ -60,7 +62,8 @@ try {
         await page.screenshot({ path: `${SHOTS}/panorama-orgao-confirmar-${nome}.png` });
 
         // 2) Base ligada: lê ao vivo.
-        await page.getByRole('tab', { name: /Dados/ }).first().click();
+        await page.goto(`${SITE}/Organization?id=org1&tab=panorama`);
+        await page.getByRole('tab', { name: /Dados/ }).first().click({ timeout: 60000 });
         await page.getByRole('combobox').first().click();
         await page.getByRole('option', { name: 'Consultas ao vivo' }).click();
         await page.getByText(/Ligada a Consultas · ao vivo/).waitFor({ timeout: 30000 });

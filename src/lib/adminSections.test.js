@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ADMIN_GROUPS, ADMIN_SECTIONS, resolveAdminSections, searchAdminSections } from './adminSections.js';
+import { ADMIN_GROUPS, ADMIN_SECTIONS, resolveAdminSections, searchAdminSections, oQueFaltaConfigurar } from './adminSections.js';
 import { ORG_PERMISSION_KEYS, ORG_PERMISSIONS, ORG_PERMISSION_GROUPS } from '../constants/orgPermissions.js';
 import { getOrganizationTabs, getModuleOrder } from './organizationModules.js';
 
@@ -22,7 +22,7 @@ test('toda seção pertence a um grupo conhecido e toda permissão usada existe'
 });
 
 test('criador vê tudo; quem não tem atribuição não vê nada', () => {
-    assert.equal(chaves({ membership: { role: 'creator' }, organization: {}, flags: TODAS }).length, ADMIN_SECTIONS.length);
+    assert.equal(chaves({ membership: { role: 'creator' }, organization: {}, flags: TODAS }).length, ADMIN_SECTIONS.filter((s) => !s.gestor).length);
     assert.deepEqual(chaves({ membership: { role: 'member' }, organization: {}, flags: TODAS }), []);
     assert.deepEqual(chaves({ membership: null, organization: {}, flags: TODAS }), []);
 });
@@ -105,4 +105,29 @@ test('ordem dos módulos: padrão sem config, e moduleConfig.order reordena as a
     assert.deepEqual(abas, ['info', 'expedientes', 'processes', 'admin']);
     // Com a flag de páginas personalizadas desligada, a ordem gravada é ignorada.
     assert.deepEqual(getOrganizationTabs(org).map((t) => t.key).slice(0, 3), ['info', 'processes', 'expedientes']);
+});
+
+test('gestor de unidade: sem atribuição vê só Minhas unidades; com atribuição, soma a seção', () => {
+    assert.deepEqual(chaves({ membership: { role: 'member' }, organization: {}, flags: TODAS, gestor: true }), ['minhas_unidades']);
+    const membership = { role: 'member', permissions: { manage_matters: true } };
+    assert.deepEqual(chaves({ membership, organization: {}, flags: TODAS, gestor: true }), ['minhas_unidades', 'matters']);
+    assert.ok(chaves({ membership: { role: 'creator' }, organization: {}, flags: TODAS, gestor: true }).includes('minhas_unidades'));
+});
+
+test('o que falta configurar: só nas seções que a pessoa abre, com o primeiro passo de cada assunto', () => {
+    const sections = resolveAdminSections({ membership: { role: 'creator' }, organization: {}, flags: TODAS });
+    const organization = { secretariaConfig: { enabled: true }, laboratorio: { ativo: true } };
+    const falta = oQueFaltaConfigurar({
+        sections, organization, ativos: 1,
+        peEstado: { unidades: [] },
+        labEstado: { ia_ativa: false },
+        basesPanorama: 0,
+    });
+    assert.deepEqual(falta.map((f) => f.id), ['equipe', 'pe', 'ia', 'panorama']);
+    assert.equal(falta.find((f) => f.id === 'pe').secao, 'estrutura');
+    assert.equal(falta.find((f) => f.id === 'ia').secao, 'ia');
+    // Dado ainda carregando (null) não vira pendência; quem não abre a seção não vê o item.
+    assert.deepEqual(oQueFaltaConfigurar({ sections, organization, ativos: 3 }).map((f) => f.id), []);
+    const so = sections.filter((s) => s.key === 'panorama');
+    assert.deepEqual(oQueFaltaConfigurar({ sections: so, organization, ativos: 1, basesPanorama: 0 }).map((f) => f.id), ['panorama']);
 });

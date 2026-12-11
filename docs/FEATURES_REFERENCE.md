@@ -90,6 +90,14 @@ aberta fica no endereço (`&secao=<chave>`), então dá para recarregar, voltar 
 compartilhar o link. A busca do topo procura por nome, descrição e
 palavras-chave das seções (sem acento e sem diferenciar maiúsculas).
 
+No alto da Visão geral, o quadro **O que falta configurar**
+(`oQueFaltaConfigurar` em `adminSections.js`) lista o primeiro passo pendente
+de cada assunto, só nas seções que a pessoa abre: convidar a equipe (só uma
+pessoa ativa), o Processo Eletrônico (unidades, equipe, rito ativo, tipo), a IA
+(quando o Laboratório está ligado: termo, provedor, modelos, orçamento, modelos
+do assistente) e o Panorama sem base. Cada item abre a seção e a aba onde se
+resolve; sem pendência, o quadro não aparece.
+
 Cada seção exige uma atribuição; o criador vê todas e, no título, lê se a
 seção pode ser delegada e por qual atribuição. O servidor
 (`updateOrganization`) confere a mesma permissão campo a campo.
@@ -99,6 +107,7 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Órgão | Identidade e contato (`details`) | `edit_details` | `name`, `description`, `contactInfo` (sigla, e-mail, telefone, endereço, site) |
 | Órgão | Páginas e módulos (`modules`) | `manage_modules` | `moduleConfig` (ligado e ordem), tipos de página personalizada |
 | Órgão | Métricas das páginas (`metrics`) | `manage_metrics` | `dashboardConfig` |
+| Pessoas e acesso | Minhas unidades (`minhas_unidades`): gestão das unidades que a pessoa gere (equipe, atribuições, pedidos, convites, timbrado, tipos e modelos) | Gerir a unidade (lotação com gestão, ou titular do órgão interno); aparece sem atribuição de admin | `secUnidades` (pelas ações do Processo Eletrônico) |
 | Pessoas e acesso | Membros e convite (`members`) | só o criador | (memberships) |
 | Pessoas e acesso | Atribuições especiais (`permissions`) | só o criador | (memberships) |
 | Pessoas e acesso | Estrutura e equipes (`estrutura`) | `manage_structure` ou `configure_secretaria` | `secConfig/{orgId}.orgaos`, `secUnidades` (órgãos internos, unidades, lotações), pela function `secretariaConfig` |
@@ -106,7 +115,7 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Módulos de trabalho | Expedientes (`expedientes`) | `configure_expedientes` | `expedienteSettings`, `thirdPartiesSettingsExpedientes` |
 | Módulos de trabalho | Parcerias (`parcerias`) | `configure_parcerias` | `parceriaSettings`, `thirdPartiesSettingsParcerias` |
 | Módulos de trabalho | Jurimetria (`jurimetria`) | `configure_jurimetria` | `jurimetriaSettings` |
-| Módulos de trabalho | Panorama (`panorama`) | `configure_panorama` | coleção `panoramaBases` |
+| Módulos de trabalho | Panorama (`panorama`): criar base (planilha ou ligada às funcionalidades), colunas e papéis, desfechos, regiões, prescrição, importação | `configure_panorama` | coleção `panoramaBases` |
 | Módulos de trabalho | Processo Eletrônico (`secretaria`) | `configure_secretaria` | ver [PROCESSO_ELETRONICO.md](PROCESSO_ELETRONICO.md) |
 | Módulos de trabalho | Fluxo Recursal (`fluxo_recursal`) | `configure_secretaria` | `organizations.fluxoRecursal`, ver [FLUXO_RECURSAL.md](FLUXO_RECURSAL.md) |
 | Regras e automação | Indicador de tempo (`stagetime`) | `configure_automation` | `stageTimeConfig` |

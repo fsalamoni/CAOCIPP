@@ -37,6 +37,7 @@ import {
 import { formatNumber, valorDe } from '@/lib/panoramaEngine';
 import PanoramaMapeamento from '../panorama/PanoramaMapeamento';
 import PanoramaBadge from '../panorama/PanoramaBadge';
+import PanoramaImport from '../panorama/PanoramaImport';
 
 /**
  * Configuração das bases do Panorama, no Painel Administrativo do órgão.
@@ -55,6 +56,7 @@ export default function PanoramaConfiguration({ organization }) {
     const [saving, setSaving] = useState(false);
     const [excluindo, setExcluindo] = useState(false);
     const [confirmName, setConfirmName] = useState('');
+    const [criando, setCriando] = useState(false);
     const savingRef = useRef(false);
 
     const baseAtual = useMemo(
@@ -266,23 +268,44 @@ export default function PanoramaConfiguration({ organization }) {
         );
     }
 
+    // Criar base (de planilha ou ligada às funcionalidades do órgão) fica aqui, no Painel.
+    const novaBase = (
+        <div className="space-y-3">
+            {bases.length > 0 && (
+                <Button variant="outline" size="sm" onClick={() => setCriando(false)}>Voltar às bases</Button>
+            )}
+            <PanoramaImport
+                organization={organization}
+                base={null}
+                bases={bases}
+                podeConfigurar
+                onBaseCriada={(id) => { setBaseId(id); setCriando(false); }}
+                onImported={() => {}}
+            />
+        </div>
+    );
+
     if (bases.length === 0) {
         return (
-            <Card className="border-slate-200 dark:border-slate-700">
-                <CardHeader>
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <Telescope className="w-5 h-5 text-indigo-500" />
-                        Panorama — nenhuma base ainda
-                    </CardTitle>
-                    <CardDescription>
-                        As bases nascem da importação: vá à página Panorama do órgão, aba Importação, e
-                        envie uma planilha. As colunas dela viram a estrutura da base, e é aqui que você
-                        depois ajusta o que cada uma significa.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
+            <div className="space-y-4">
+                <Card className="border-slate-200 dark:border-slate-700">
+                    <CardHeader>
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <Telescope className="w-5 h-5 text-indigo-500" />
+                            Panorama: nenhuma base ainda
+                        </CardTitle>
+                        <CardDescription>
+                            Crie a primeira base abaixo, com uma planilha ou ligada às funcionalidades do órgão.
+                            As colunas viram a estrutura da base; depois, aqui mesmo, você ajusta o que cada uma significa.
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+                {novaBase}
+            </div>
         );
     }
+
+    if (criando) return novaBase;
 
     if (!draft) return null;
 
@@ -307,6 +330,9 @@ export default function PanoramaConfiguration({ organization }) {
                         coluna(s) · {papeis.length} de {PANORAMA_ROLES.length} papéis mapeados
                     </p>
                 </div>
+                <Button variant="outline" onClick={() => setCriando(true)} className="gap-2 shrink-0">
+                    <Plus className="w-4 h-4" /> Nova base
+                </Button>
                 <Button onClick={handleSave} disabled={!dirty || saving} className="gap-2 shrink-0">
                     {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                     Salvar configuração

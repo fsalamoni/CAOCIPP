@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Configuração que faltava no Painel: Panorama, Minhas unidades e O que falta configurar
+- Criar base do Panorama (de planilha ou ligada às funcionalidades) passa ao Painel Administrativo › Panorama, com o botão Nova base. A página Panorama só importa linhas numa base que já existe; sem base, quem configura vê o caminho para o Painel.
+- Quem gere uma unidade cuida dela no Painel › Minhas unidades, que aparece mesmo sem atribuição de admin e só com as unidades que a pessoa gere. A aba Unidades do Processo Eletrônico e as Informações Gerais mostram o atalho, com os pedidos de lotação pendentes.
+- A Visão geral do Painel ganha o quadro O que falta configurar, com o primeiro passo pendente da equipe, do Processo Eletrônico, da IA e do Panorama. Os botões "ir ao Painel" da Jurimetria e do Panorama abrem a seção certa.
+- Docs: PANORAMA.md, PROCESSO_ELETRONICO.md, FEATURES_REFERENCE.md (seção 4), Ajuda. Testes: `adminSections`; e2e `e2e-minhas-unidades` e `e2e-panorama-orgao-tela`.
+
 ### 11/12/2026 — Uma entrada por assunto no menu do órgão (Lista e Quadro)
 - Consultas, Expedientes, Parcerias, Fluxo Recursal e páginas personalizadas passam a ter uma entrada só no menu; Lista e Quadro trocam no alto da página, e o menu abre na última vista usada (guardada no navegador).
 - Resumos Inteligentes vira uma vista de Informações Gerais. Com as páginas do Assistente e do Acervo, o menu de um órgão com tudo ligado cai de 16 para 12 entradas.
