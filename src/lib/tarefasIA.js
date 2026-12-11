@@ -51,7 +51,7 @@ export const UNIDADE_TAREFA = { analise: 'analisado(s)', assistente: 'etapa(s) d
 export function destinoDaTarefa(t, base) {
     const a = t?.abre;
     const org = `${base}?id=${encodeURIComponent(t?.organization_id || '')}`;
-    if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=laboratorio&conversa=${a.id}`;
+    if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=assistente&conversa=${a.id}`;
     if (a?.tipo === 'avaliacao') return `${org}&tab=admin&secao=qualidade_ia&aba=avaliacao`;
     // 6.81: com o id, a ficha do registro abre direto (`useAbrirDaUrl` na aba do módulo).
     if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}${/^[A-Za-z0-9_-]{1,64}$/.test(a.id || '') ? `&abrir=${a.id}` : ''}`;
@@ -59,9 +59,9 @@ export function destinoDaTarefa(t, base) {
         const d = destinoConfig(a.aba);
         return `${org}&tab=admin&secao=${d.secao}${d.aba ? `&aba=${d.aba}` : ''}`;
     }
-    if (a?.tipo === 'acervo') return `${org}&tab=laboratorio&lab=acervo`;
+    if (a?.tipo === 'acervo') return `${org}&tab=acervo`;
     // Análise do acervo: abre a lista do acervo (6.70), onde aparece a situação de cada documento.
-    if (!a && ehAnalise(t) && t?.organization_id) return `${org}&tab=laboratorio&lab=acervo`;
+    if (!a && ehAnalise(t) && t?.organization_id) return `${org}&tab=acervo`;
     return null;
 }
 

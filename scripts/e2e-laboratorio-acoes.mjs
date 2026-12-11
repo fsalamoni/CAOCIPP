@@ -208,7 +208,7 @@ try {
     await foto(page, 'config');
 
     const p2 = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
     await p2.locator('#assistente-modo').waitFor();
     await p2.locator('#assistente-pergunta').fill('propor consultas_preencher {"registros":["00123/2026"],"campos":{"observations":"Pela tela"}}');
     await p2.getByRole('button', { name: 'Enviar' }).click();

@@ -256,7 +256,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
 
     // 9) Lista com a situação da IA e o tipo classificado; aba Análise; revisão pela tela.
     await page.getByRole('button', { name: /oficio-digitalizado/ }).waitFor();
@@ -305,7 +305,7 @@ try {
 
     // 13) Quem só lê, no escuro: vê a análise, sem botão de lote nem de revisar.
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p2, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(p2, 'le@teste.dev', '/Organization?id=org1&tab=assistente');
     await p2.getByRole('button', { name: /oficio-digitalizado/ }).waitFor();
     assert.equal(await p2.getByRole('button', { name: 'Analisar com IA' }).count(), 0);
     await p2.getByRole('button', { name: /oficio-digitalizado/ }).click();

@@ -50,7 +50,7 @@ test('6.65 etapas da tarefa e de cada arquivo', async () => {
 test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do padrão', async () => {
     const { destinoDaTarefa, ehAnalise } = await import('./tarefasIA.js');
     const t = (abre) => ({ organization_id: 'org1', abre });
-    assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'c1' }), '/Organization'), '/Organization?id=org1&tab=laboratorio&conversa=c1');
+    assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'c1' }), '/Organization'), '/Organization?id=org1&tab=assistente&conversa=c1');
     assert.equal(destinoDaTarefa(t({ tipo: 'avaliacao' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=qualidade_ia&aba=avaliacao');
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes' }), '/Organization'), '/Organization?id=org1&tab=processes');
     assert.equal(destinoDaTarefa(t({ tipo: 'conversa', id: 'a&b=1' }), '/Organization'), null);
@@ -59,8 +59,8 @@ test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do pad
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'a&b' }), '/Organization'), '/Organization?id=org1&tab=processes');
     assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'acervo_ia' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=acervo&aba=acervo_ia');
     assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'x&y' }), '/Organization'), null);
-    assert.equal(destinoDaTarefa(t({ tipo: 'acervo' }), '/Organization'), '/Organization?id=org1&tab=laboratorio&lab=acervo');
-    assert.equal(destinoDaTarefa(t(undefined), '/Organization'), '/Organization?id=org1&tab=laboratorio&lab=acervo', '6.70: análise do acervo abre o acervo');
+    assert.equal(destinoDaTarefa(t({ tipo: 'acervo' }), '/Organization'), '/Organization?id=org1&tab=acervo');
+    assert.equal(destinoDaTarefa(t(undefined), '/Organization'), '/Organization?id=org1&tab=acervo', '6.70: análise do acervo abre o acervo');
     assert.equal(destinoDaTarefa({ organization_id: 'org1', tipo: 'assistente' }, '/Organization'), null);
     assert.deepEqual([ehAnalise({}), ehAnalise({ tipo: 'analise' }), ehAnalise({ tipo: 'apoio' })], [true, true, false]);
 });

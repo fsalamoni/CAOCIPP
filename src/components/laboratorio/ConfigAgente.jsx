@@ -39,7 +39,7 @@ export function ConfigAgente({ organization, estado }) {
     const [previa, setPrevia] = useState('ocioso');
     const [salvando, setSalvando] = useState(false);
     useEffect(() => { setF(salvo); setImagens({}); }, [salvo]);
-    const abas = useOrganizationTabs(organization, { role: 'creator' }).filter((t) => t.key);
+    const abas = useOrganizationTabs(organization, { role: 'creator' }).filter((t) => t.key && t.key !== 'assistente');
     const mudar = (k, v) => setF((x) => ({ ...x, [k]: v }));
     const imgsPrevia = { ...salvo.imagens };
     Object.entries(imagens).forEach(([k, v]) => { if (v === null) delete imgsPrevia[k]; else imgsPrevia[k] = v; });

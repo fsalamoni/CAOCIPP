@@ -201,7 +201,7 @@ try {
     await foto(page, 'uso');
 
     // 10) Página do Laboratório: passos de IA feitos.
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=assistente`);
     await page.getByText('Modelos marcados', { exact: true }).waitFor();
     await foto(page, 'inicio');
 

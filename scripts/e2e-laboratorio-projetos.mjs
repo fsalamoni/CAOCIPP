@@ -222,8 +222,8 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
+    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await page.locator('#assistente-pergunta').waitFor();
     await page.locator('#assistente-filtro-projeto').selectOption(pid);
     await page.getByRole('button', { name: /^Resuma o caso de nepotismo/ }).waitFor();
     assert.equal(await page.getByRole('button', { name: /^Lembre que trabalho/ }).count(), 0, 'filtro por projeto');

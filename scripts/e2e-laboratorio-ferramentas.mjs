@@ -181,7 +181,7 @@ try {
     await page.locator('#ferramentas-restrito').scrollIntoViewIfNeeded();
     await foto(page, 'config');
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=assistente`);
     await page.locator('#assistente-pergunta').fill('use consultas_buscar texto merenda');
     await page.getByRole('button', { name: 'Enviar' }).click();
     await page.getByText(/Pronto em/).last().waitFor({ timeout: 60_000 });

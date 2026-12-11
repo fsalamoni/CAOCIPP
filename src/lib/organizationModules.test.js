@@ -1,16 +1,31 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrganizationTabs, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
+import { getOrganizationTabs, destinoLaboratorio, orgTabUrl, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
-test('Laboratório: só com a chave geral e o órgão ligado; órgão antigo sem moduleConfig fica sem', () => {
-    assert.equal(chaves({}, { laboratorioOn: true }).includes('laboratorio'), false, 'legado não ganha IA');
-    assert.equal(chaves({ laboratorio: { ativo: true } }, { laboratorioOn: false }).includes('laboratorio'), false, 'chave geral desligada');
-    const abas = getOrganizationTabs({ laboratorio: { ativo: true } }, { laboratorioOn: true, nomeLaboratorio: 'Lab IA' });
-    assert.equal(abas.find((t) => t.key === 'laboratorio')?.label, 'Lab IA', 'nome vem da plataforma');
+test('Assistente e Acervo: páginas próprias, só com a chave geral e a parte ligada; Laboratório não aparece', () => {
+    const tudo = { laboratorio: { ativo: true, assistente: { ativo: true }, acervo: { ativo: true } } };
+    assert.deepEqual(chaves({}, { laboratorioOn: true }).filter((k) => ['assistente', 'acervo', 'laboratorio'].includes(k)), [], 'legado não ganha IA');
+    assert.equal(chaves(tudo, { laboratorioOn: false }).includes('assistente'), false, 'chave geral desligada');
+    assert.equal(chaves({ laboratorio: { ativo: false, assistente: { ativo: true } } }, { laboratorioOn: true }).includes('assistente'), false, 'Laboratório desligado');
+    const abas = getOrganizationTabs(tudo, { laboratorioOn: true, nomeAssistente: 'Lia', nomeAcervo: 'Biblioteca' });
+    assert.equal(abas.find((t) => t.key === 'assistente')?.label, 'Lia', 'o menu leva o nome do assistente');
+    assert.ok(abas.find((t) => t.key === 'assistente').permissoes.includes('laboratorio_usar'));
+    assert.equal(abas.find((t) => t.key === 'acervo')?.label, 'Biblioteca');
+    assert.ok(!abas.some((t) => t.key === 'laboratorio'));
     assert.equal(abas.at(-1).key, 'admin');
+    const soAcervo = { laboratorio: { ativo: true, acervo: { ativo: true } } };
+    assert.deepEqual(chaves(soAcervo, { laboratorioOn: true }).filter((k) => ['assistente', 'acervo'].includes(k)), ['acervo']);
+});
+
+test('link antigo ?tab=laboratorio vai ao Assistente ou ao Acervo', () => {
+    const tudo = { laboratorio: { ativo: true, assistente: { ativo: true }, acervo: { ativo: true } } };
+    assert.equal(destinoLaboratorio(tudo, 'acervo'), 'acervo');
+    assert.equal(destinoLaboratorio(tudo, null), 'assistente');
+    assert.equal(destinoLaboratorio(tudo, 'automacao'), 'assistente');
+    assert.equal(destinoLaboratorio({ laboratorio: { ativo: true, acervo: { ativo: true } } }, null), 'acervo');
 });
 
 test('Processo Eletrônico entra nas abas do órgão só quando o módulo está ligado', () => {

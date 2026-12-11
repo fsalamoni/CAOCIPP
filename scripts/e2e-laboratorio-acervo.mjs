@@ -197,7 +197,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, '/Organization?id=org1&tab=laboratorio');
+    await entrar(page, '/Organization?id=org1&tab=assistente');
 
     // 11) Lista, busca e documento aberto (visor, texto, dados, histórico).
     await page.getByRole('button', { name: /Parecer ANPC 12\/2026/ }).waitFor();
@@ -270,7 +270,7 @@ try {
         const { signInWithEmailAndPassword: entra } = await import(u);
         await entra(c.auth, 'le@teste.dev', 'segredo123');
     });
-    await p2.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
+    await p2.goto(`${SITE}/Organization?id=org1&tab=assistente`);
     await p2.getByRole('button', { name: /oficio/ }).waitFor();
     assert.equal(await p2.getByRole('button', { name: 'Enviar documentos' }).count(), 0);
     assert.equal(await p2.getByRole('button', { name: 'Lixeira' }).count(), 0);

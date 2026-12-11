@@ -167,7 +167,7 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localh
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
     // Quem usa: a política aparece no lugar da conversa; aceitar libera.
-    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
     await page.getByRole('heading', { name: 'Política de uso de Lia' }).waitFor();
     await page.getByText('A decisão é sua.').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Aceitar e começar' }).isDisabled(), true);

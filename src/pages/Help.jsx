@@ -20,7 +20,7 @@ import { SeAlgumOrgaoConcedido } from '@/components/laboratorio/apoioLazy';
 const GuiaRito = lazy(() => import('@/components/secretaria/GuiaRito'));
 
 export default function Help() {
-  const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
+  const nomeAcervo = useBranding().modulos.laboratorio.acervo;
   // Chegando por link com #secao (ex.: ajuda do Processo Eletrônico), rola até ela.
   useEffect(() => {
     const el = window.location.hash && document.getElementById(window.location.hash.slice(1));
@@ -76,6 +76,11 @@ export default function Help() {
             number="7"
             title="Computadores: Painel do órgão e Perfil"
             description="O Conector de PC (programa que roda no computador da pessoa e lê pastas da rede ou o eproc com o login dela) não depende mais do Laboratório. Quem configura (criador do órgão ou quem tem a atribuição 'Configurar computadores e integrações') usa Painel Administrativo › Computadores do órgão: liga ou desliga o Conector, vê todos os computadores pareados e revoga qualquer um, confere para que o Conector serve no órgão (eproc, pastas do acervo, scripts), tem o material de instalação para a TI e o botão de emergência que para tudo. Cada pessoa pareia e acompanha os próprios computadores em Perfil › Meus computadores: gera o código, digita no Conector e pronto. Leitura do eproc funciona com o Laboratório desligado; pastas do acervo e scripts seguem exigindo o Laboratório ligado e a permissão de usar o assistente."
+          />
+          <HelpItem
+            number="8"
+            title="Assistente e Acervo no menu do órgão"
+            description="O Assistente (com o nome dado a ele) e o Acervo têm entradas próprias no menu do órgão. O Assistente abre pronto para digitar, com as conversas recentes; a aba Automações só aparece para quem é responsável por uma ação automática, tem script publicado para rodar ou escreve scripts. O Acervo abre na busca, com Enviar documentos e a curadoria para quem pode. A configuração dos dois fica no Painel Administrativo (seções Assistente, Acervo, Qualidade e governança e Automações do assistente). Links antigos da página do Laboratório levam à página nova."
           />
         </CardContent>
       </Card>
@@ -366,14 +371,14 @@ export default function Help() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FlaskConical className="w-5 h-5" />
-            {nomeLaboratorio}
+            Assistente e {nomeAcervo}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Acervo de documentos e assistente com inteligência artificial do órgão, em fase piloto. Fica desligado até a administração da plataforma liberar o órgão
-            e o responsável ligar, aceitando o termo. Nada usa inteligência artificial sem provedor, chave e orçamento configurados. Nesta versão do SIGO, o responsável já
-            configura provedores, chaves, modelos e orçamento, e o acervo guarda, mostra e busca documentos, com leitura, classificação e ementa pela inteligência artificial quando o órgão escolhe os modelos; o assistente chega nas próximas atualizações.
+            Assistente com inteligência artificial e acervo de documentos do órgão, em fase piloto. Ficam desligados até a administração da plataforma liberar o órgão,
+            o responsável ligar a inteligência artificial do órgão (aceitando o termo) e ligar cada parte no Painel Administrativo. Nada usa inteligência artificial sem
+            provedor, chave e orçamento configurados. Cada parte ligada ganha a sua entrada no menu do órgão.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
             <FeatureCard
@@ -396,9 +401,10 @@ export default function Help() {
               icon={Users}
               title="Quem usa"
               items={[
-                `A página ${nomeLaboratorio} aparece no menu do órgão quando está ligada, com o selo Piloto`,
-                `O botão Guia do ${nomeLaboratorio}, na página do módulo e na configuração, traz a implantação passo a passo, o uso de cada papel e o que fazer quando algo não funciona`,
-                "Quem não tem Usar o assistente abre a página direto no acervo",
+                `O Assistente (com o nome dado a ele) e o ${nomeAcervo} aparecem no menu do órgão quando estão ligados, com o selo Piloto`,
+                "O botão Guia, nas duas páginas e na configuração, traz a implantação passo a passo, o uso de cada papel e o que fazer quando algo não funciona",
+                "O Assistente só aparece no menu para quem tem Usar o assistente ou Escrever scripts (e para quem o configura); o acervo aparece para todos do órgão",
+                "Se a IA ainda não está pronta, uma linha no alto da página diz o que falta; quem configura tem ali o botão Configurar agora",
                 "Usar o assistente, enviar ao acervo e curar o acervo são atribuições dadas em Atribuições especiais; elas não abrem o Painel Administrativo",
               ]}
             />
@@ -406,15 +412,15 @@ export default function Help() {
               icon={Settings}
               title="Responsável pelo órgão"
               items={[
-                `Painel Administrativo, ${nomeLaboratorio}: leia o termo, aceite e ligue. O aceite fica na auditoria`,
-                "Escolha as partes: Acervo, Assistente e Agente na tela (este exige o Assistente)",
-                "As abas da configuração seguem a ordem da implantação (módulo, provedor e chave, modelos, orçamento e depois cada parte); a aba aberta fica no endereço, para voltar ou mandar o link",
+                "Painel Administrativo › Inteligência artificial: leia o termo, aceite e ligue; configure provedor e chave, modelos e orçamento. O aceite fica na auditoria",
+                "Depois ligue cada parte na seção dela: Painel Administrativo › Assistente e Painel Administrativo › Acervo. O Agente na tela fica no Assistente e exige o Assistente ligado",
+                "A aba aberta em cada seção fica no endereço, para voltar ou mandar o link",
                 "Desligar esconde as telas e não apaga nada",
                 "Aba Acervo: tamanho máximo por arquivo, quem vê por padrão o que for enviado e quantos dias os documentos ficam na lixeira",
                 "Aba IA do acervo: escolha o leitor de imagens e o analista, ligue os pontos relevantes e a análise automática se precisar, e ajuste a taxonomia do órgão (um item por linha)",
                 "Busca por sentido (na mesma aba): escolha o modelo de busca e os pesos de palavras e de sentido; confira quantos documentos e o custo antes de confirmar. Trocar o modelo refaz o acervo sem parar a busca",
                 "Aba Respostas e modelos (Painel Administrativo › Assistente): dê nome e saudação ao assistente e escolha os modelos do orquestrador e do redator (obrigatórios), com reservas para quando o provedor falhar. Ajuste o esforço: passos, teto em reais e crítico",
-                "Na página do Laboratório, aba Assistente: pergunte, escolha o esforço e acompanhe a trilha. Clique em [1], [2]... para abrir o documento na página citada. (sem fonte) marca o que não veio do acervo. Pode fechar a página: a resposta continua e fica na conversa",
+                "Na página do Assistente (menu do órgão): pergunte, escolha o esforço e acompanhe a trilha. Clique em [1], [2]... para abrir o documento na página citada. (sem fonte) marca o que não veio do acervo. Pode fechar a página: a resposta continua e fica na conversa",
                 "Aba Agentes e skills: crie agentes (instruções, modelo, ferramentas), skills (como fazer um trabalho, com modelo de saída e documentos de referência) e pipelines (passos em sequência). Agrupe em perfis e marque um como padrão. Salve no fim. Pode copiar da biblioteca da plataforma ou importar um pacote de outro órgão: tudo entra desligado para revisão",
                 "O assistente também consulta os módulos do órgão (processos, consultas, expedientes, parcerias, júri, Panorama, calendário, estrutura e modelos) se o perfil tiver a ferramenta ligada. Ele só lê, com o mesmo acesso que você tem na tela; clique na fonte para abrir o registro",
                 "Legislação (menu lateral, para membros de algum órgão): busque a lei e o artigo (art. 75 da Lei 14.133/2021, CF art. 37) ou palavras e abra o texto do artigo, com o aviso da versão (texto compilado ou redação original), se a norma consta como revogada e o link da fonte oficial. O acervo tem a Constituição, leis federais, leis do RS e súmulas e temas do STF e do STJ; não tem decretos, portarias nem leis municipais. O assistente consulta o mesmo acervo pela ferramenta Consultar a legislação e avisa quando a resposta ou a minuta cita artigo que não existe no texto compilado da lei, ou lei revogada",
@@ -422,9 +428,9 @@ export default function Help() {
                 "Aba Conectores (Painel Administrativo › Assistente): ligue a pesquisa na web, o DataJud, a leitura de páginas de domínios permitidos, o GitHub ou servidores MCP. Cole a chave em Guardar, salve e use Testar. No MCP, busque as ferramentas e aprove as de leitura. Num perfil, marque Conectores ligados no órgão",
                 "Ações automáticas (Painel Administrativo › Automações do assistente): crie um pedido fixo ao assistente, escolha quando roda (agenda, registro novo ou só pelo botão), a pessoa responsável e o modo. Comece em Só propor e use Simular antes de ligar. Os tetos de custo e 3 falhas seguidas pausam a ação; Parar tudo para todas na hora",
                 "Relatório agendado (na mesma tela, em O que roda › Relatório do órgão): a ação monta o relatório sem IA e sem custo, nos dias e na hora da agenda, e entrega à pessoa responsável por notificação, por e-mail ou pelos dois. A planilha completa fica na conversa \"Relatório agendado\" do Assistente; o e-mail leva só os totais",
-                "Wiki do órgão (Laboratório › Acervo › Nova página da wiki, para quem cura o acervo): escolha o tema e até 12 documentos; a IA escreve o rascunho e você revê antes de publicar. Cada parágrafo e cada item de lista precisa terminar com a fonte, como [1]; sem isso a publicação é recusada. Fonte restrita deixa a página restrita, e o custo entra no orçamento de IA do órgão. Ver a wiki mostra as páginas publicadas, e o assistente as usa primeiro.",
+                "Wiki do órgão (página do Acervo › Nova página da wiki, para quem cura o acervo): escolha o tema e até 12 documentos; a IA escreve o rascunho e você revê antes de publicar. Cada parágrafo e cada item de lista precisa terminar com a fonte, como [1]; sem isso a publicação é recusada. Fonte restrita deixa a página restrita, e o custo entra no orçamento de IA do órgão. Ver a wiki mostra as páginas publicadas, e o assistente as usa primeiro.",
                 "Otimizar as instruções do assistente (Painel Administrativo › Qualidade e governança › Avaliação › Rodadas › Otimizar automaticamente): defina o teto em reais e quantas candidatas testar. Cada candidata segue um caminho (corrigir os erros, enxugar, regras explícitas, combinar as duas melhores) e roda todos os casos. No fim você vê a melhor, o antes e depois caso a caso e o aviso se algum caso piorou. Nada muda no assistente até você aplicar.",
-                "Na aba Automação do Laboratório você vê as ações de que é responsável, roda scripts publicados (com as entradas pedidas). O Conector de PC se pareia em Perfil › Meus computadores (vale para todos os módulos, não só o Laboratório): instale, autorize as pastas no computador e aprove ali o que vai criar, mover ou renomear arquivos. Mover e renomear têm Desfazer",
+                "Na aba Automações da página do Assistente você vê as ações de que é responsável e roda scripts publicados (com as entradas pedidas). A aba só aparece para quem tem ação, script publicado ou escreve scripts. O Conector de PC se pareia em Perfil › Meus computadores (vale para todos os módulos, não só o Laboratório): instale, autorize as pastas no computador e aprove ali o que vai criar, mover ou renomear arquivos. Mover e renomear têm Desfazer",
                 "Apagar uma conversa a manda para a Lixeira (botão no Assistente) por 30 dias: dá para restaurar ou apagar de vez. No menu da conversa, Compartilhar… deixa um colega com a atribuição Usar o assistente ler a conversa (sem perguntar nem agir), desde que ele veja todas as fontes citadas; ele a encontra em Compartilhadas comigo. Uma pergunta nova sua tira o compartilhamento.",
                 "Quem configura define em Memória e retenção por quantos dias as conversas paradas ficam guardadas (30 a 1.825). O super-admin acompanha uso, custo e saúde dos modelos em Administração da plataforma › Laboratório › Operação e baixa ali o resumo para o RIPD.",
                 "Cada resposta tem Baixar: Word e PDF com o timbre do órgão, planilha com as tabelas ou Markdown. Peça um gráfico e ele aparece na resposta (Ver os dados mostra a tabela). Fontes de conectores abrem a página em nova aba",

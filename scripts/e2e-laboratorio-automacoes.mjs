@@ -335,13 +335,13 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Automação', exact: true }).click();
+    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await page.getByRole('tab', { name: 'Automações', exact: true }).click();
     await page.getByRole('heading', { name: 'Anotar consultas' }).waitFor();
     await foto(page, 'minhas');
-    // A aba do Laboratório virou atalho: os computadores ficam em Perfil › Meus computadores.
-    await page.getByRole('tab', { name: 'Meus computadores' }).click();
-    await page.getByRole('button', { name: 'Abrir Meus computadores' }).click();
+    // Os computadores ficam só em Perfil › Meus computadores (atalho no alto das Automações).
+    assert.equal(await page.getByRole('tab', { name: 'Meus computadores' }).count(), 0);
+    await page.getByRole('button', { name: 'Perfil › Meus computadores' }).click();
     await page.waitForURL(/\/Profile\?orgao=org1#meus-computadores/);
     await page.getByText('1 aguardando aprovação').waitFor();
     await foto(page, 'computadores');
@@ -361,8 +361,8 @@ try {
     assert.deepEqual(await readdir(path.join(trabalho, 'Entrada')), ['.env', 'oficio.txt'], 'desfeito: voltou para Entrada');
     assert.ok((await auditoria('LABORATORIO_PC_COMANDO')).length >= 3);
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
-    await page.getByRole('tab', { name: 'Automação', exact: true }).click();
+    await page.goto(`${SITE}/Organization?id=org1&tab=assistente`);
+    await page.getByRole('tab', { name: 'Automações', exact: true }).click();
     await page.getByRole('tab', { name: 'Scripts' }).click();
     await page.getByRole('heading', { name: 'Situação no TCE' }).waitFor();
     await page.locator('li', { has: page.getByRole('heading', { name: 'Situação no TCE' }) }).getByRole('button', { name: 'Rodar' }).click();
@@ -372,8 +372,8 @@ try {
     await foto(page, 'script-rodado');
 
     const cel = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(cel, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await cel.getByRole('tab', { name: 'Automação', exact: true }).click();
+    await entrar(cel, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await cel.getByRole('tab', { name: 'Automações', exact: true }).click();
     await cel.getByRole('heading', { name: 'Anotar consultas' }).waitFor();
     await foto(cel, 'celular');
     assert.ok(await cel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem lateral no celular');

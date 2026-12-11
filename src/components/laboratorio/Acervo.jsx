@@ -520,7 +520,8 @@ export default function Acervo({ organization, nomeAcervo }) {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">{lixeira ? 'Lixeira do acervo' : nomeAcervo}</h3>
+                {/* O nome do acervo já está no alto da página; o título aqui só marca a lixeira. */}
+                {lixeira ? <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Lixeira do acervo</h3> : <span className="sr-only">{nomeAcervo}</span>}
                 <div className="ml-auto flex flex-wrap gap-2">
                     {e.pode.curar && !lixeira && (e.ia.leitura || e.ia.analise || e.vetores.ativo) && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLote(true)}><Sparkles className="w-4 h-4" aria-hidden /> Analisar com IA</Button>}
                     {colecaoWiki && !lixeira && <Button variant="outline" size="sm" className="gap-1.5" aria-pressed={busca.colecao === colecaoWiki.id} onClick={() => { const f = { ...filtros, colecao: busca.colecao === colecaoWiki.id ? '' : colecaoWiki.id }; setFiltros(f); setBusca(f); }}><BookOpen className="w-4 h-4" aria-hidden /> {busca.colecao === colecaoWiki.id ? 'Ver tudo' : 'Ver a wiki'}</Button>}
@@ -543,7 +544,7 @@ export default function Acervo({ organization, nomeAcervo }) {
                 <form className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 md:grid-cols-[2fr_1fr_1fr_1fr_auto]"
                     onSubmit={(ev) => { ev.preventDefault(); setBusca(filtros); }}>
                     <label className="text-xs text-slate-600 dark:text-slate-300">Palavras
-                        <Input className="mt-1" value={filtros.q} onChange={(ev) => setFiltros({ ...filtros, q: ev.target.value })} placeholder={e.vetores.ativo ? 'Palavras ou o assunto que procura' : 'Título, etiquetas ou texto do documento'} />
+                        <Input className="mt-1" autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} value={filtros.q} onChange={(ev) => setFiltros({ ...filtros, q: ev.target.value })} placeholder={e.vetores.ativo ? 'Palavras ou o assunto que procura' : 'Título, etiquetas ou texto do documento'} />
                     </label>
                     <label className="text-xs text-slate-600 dark:text-slate-300">Coleção
                         <select className={`${SEL} mt-1`} value={filtros.colecao} onChange={(ev) => setFiltros({ ...filtros, colecao: ev.target.value })}>

@@ -623,7 +623,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                             </p>
                         )}
                         <label htmlFor="assistente-pergunta" className="sr-only">Pergunta para {nomeIA}</label>
-                        <Textarea id="assistente-pergunta" rows={compacto ? 2 : 3} value={texto} maxLength={8000} placeholder={`Pergunte a ${nomeIA}… (Enter envia, Shift+Enter quebra a linha)`}
+                        <Textarea id="assistente-pergunta" autoFocus={!compacto && typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} rows={compacto ? 2 : 3} value={texto} maxLength={8000} placeholder={`Pergunte a ${nomeIA}… (Enter envia, Shift+Enter quebra a linha)`}
                             onChange={(ev) => setTexto(ev.target.value)}
                             onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); enviar(texto); } }} />
                         <div className="flex flex-wrap items-center gap-2">

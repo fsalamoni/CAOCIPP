@@ -294,8 +294,7 @@ try {
     await page.getByRole('button', { name: 'Ler agora' }).first().click();
     await page.getByText(/Pedido enviado/).waitFor();
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
-    await page.getByRole('tab', { name: 'Acervo' }).click();
+    await page.goto(`${SITE}/Organization?id=org1&tab=acervo`);
     await page.getByText('Da pasta Acervo antigo (rede)').first().waitFor();
     await tirar(page, 'acervo');
     await page.getByRole('button', { name: /nota/ }).first().click();
@@ -342,8 +341,7 @@ assert.deepEqual((await ac('estado')).destinos_pasta, [{ id: R, nome: 'Acervo an
     const b = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
     try {
         const page = await b.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-        await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
-        await page.getByRole('tab', { name: 'Acervo' }).click();
+        await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=acervo');
         await page.getByRole('button', { name: 'Enviar documentos' }).first().click();
         await page.locator('#acervo-destino').selectOption(R);
         await tirar(page, 'entrada-envio');
@@ -715,7 +713,7 @@ await pa('organizar_regras', { id: R, regras: {} });
             assert.match(await ia.innerText(), /0 de 1 pedido\(s\)[\s\S]*Agora: A IA está lendo 30 documento/);
             assert.match(await ia.locator('[data-abrir]').getAttribute('href'), /secao=acervo&aba=acervo_ia$/);
             assert.match(await ia.locator('[data-abrir]').innerText(), /Abrir a configuração/);
-            assert.match(await page.locator('[data-tarefa="turno_e2e"] [data-abrir]').getAttribute('href'), /tab=laboratorio&conversa=conv1$/);
+            assert.match(await page.locator('[data-tarefa="turno_e2e"] [data-abrir]').getAttribute('href'), /tab=assistente&conversa=conv1$/);
             assert.match(await page.locator('[data-tarefa="turno_e2e"]').innerText(), /1 de 4 etapa\(s\) do plano/);
             assert.match(await page.locator('[data-tarefa="aval_e2e"]').innerText(), /5 de 5 caso\(s\) avaliado\(s\)/);
             assert.match(await page.locator('[data-tarefa="aval_e2e"] [data-abrir]').getAttribute('href'), /secao=qualidade_ia&aba=avaliacao$/);

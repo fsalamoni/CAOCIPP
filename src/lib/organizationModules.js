@@ -31,7 +31,8 @@ import {
     Telescope,
     Gavel,
     Workflow,
-    FlaskConical,
+    Bot,
+    Library,
 } from 'lucide-react';
 
 /** Chave da aba do Processo Eletrônico (página própria, fora de /Organization). */
@@ -121,8 +122,16 @@ export const BUILTIN_MODULE_META = [
  */
 export const paginaPEVisivel = (organization) => organization?.secretariaConfig?.enabled === true && organization?.moduleConfig?.processo_eletronico?.enabled !== false;
 
-/** Aba do Laboratório (docs/LABORATORIO.md), dentro de /Organization. */
+/**
+ * Endereço antigo da página do Laboratório (?tab=laboratorio). A página saiu (docs/LABORATORIO.md 6.88):
+ * o link leva ao Assistente ou ao Acervo (`destinoLaboratorio`).
+ */
 export const LABORATORIO_TAB = 'laboratorio';
+/** Páginas próprias do Assistente e do Acervo no menu do órgão (docs/LABORATORIO.md 6.88). */
+export const ASSISTENTE_TAB = 'assistente';
+export const ACERVO_TAB = 'acervo';
+/** Quem vê o Assistente no menu: quem conversa, escreve scripts ou o configura. */
+export const PERMISSOES_PAGINA_ASSISTENTE = ['laboratorio_usar', 'laboratorio_scripts', 'configure_assistente', 'configure_laboratorio'];
 
 /**
  * Laboratório ligado no órgão. Ausente = desligado em todo órgão, inclusive os
@@ -130,6 +139,19 @@ export const LABORATORIO_TAB = 'laboratorio';
  * Liga e desliga pelo servidor (laboratorioConfig), com a chave geral da plataforma.
  */
 export const laboratorioLigado = (organization) => organization?.laboratorio?.ativo === true;
+/** Cada parte ligada pelo admin (Painel › Assistente / Acervo); exige o Laboratório ativo. */
+export const assistenteLigado = (organization) => laboratorioLigado(organization) && organization?.laboratorio?.assistente?.ativo === true;
+export const acervoLigado = (organization) => laboratorioLigado(organization) && organization?.laboratorio?.acervo?.ativo === true;
+
+/**
+ * Para onde vai um link antigo ?tab=laboratorio: &lab=acervo (ou só o acervo ligado) vai ao Acervo;
+ * o resto (inclusive ?conversa=) vai ao Assistente. Devolve a chave da aba.
+ */
+export function destinoLaboratorio(organization, lab) {
+    if (lab === 'acervo' && acervoLigado(organization)) return ACERVO_TAB;
+    if (!assistenteLigado(organization) && acervoLigado(organization)) return ACERVO_TAB;
+    return ASSISTENTE_TAB;
+}
 
 /** Fluxo Recursal ligado: exige o Processo Eletrônico ativo (os casos são processos eletrônicos). */
 export const fluxoRecursalLigado = (organization) => organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true;
@@ -208,7 +230,8 @@ export function getOrganizationTabs(organization, opts = {}) {
         jurimetriaOn = false,
         panoramaOn = false,
         laboratorioOn = false,
-        nomeLaboratorio = 'Laboratório',
+        nomeAssistente = 'Assistente',
+        nomeAcervo = 'Acervo',
     } = opts;
     const enabled = resolveBuiltinModules(organization);
 
@@ -288,10 +311,13 @@ export function getOrganizationTabs(organization, opts = {}) {
     }
     blocks.forEach((b) => tabs.push(...b.tabs));
 
-    // Laboratório: chave geral da plataforma + ligado pelo admin do órgão (com aceite).
-    // Não entra em Páginas e módulos: liga e desliga na seção própria do Painel Administrativo.
-    if (laboratorioOn && laboratorioLigado(organization)) {
-        tabs.push({ key: LABORATORIO_TAB, label: nomeLaboratorio, icon: FlaskConical, module: 'laboratorio' });
+    // Assistente e Acervo: chave geral da plataforma + a parte ligada pelo admin (Painel › Assistente / Acervo).
+    // Não entram em Páginas e módulos. O Assistente leva o nome dado a ele; `permissoes` filtra quem o vê.
+    if (laboratorioOn && assistenteLigado(organization)) {
+        tabs.push({ key: ASSISTENTE_TAB, label: nomeAssistente, icon: Bot, module: 'laboratorio', permissoes: PERMISSOES_PAGINA_ASSISTENTE });
+    }
+    if (laboratorioOn && acervoLigado(organization)) {
+        tabs.push({ key: ACERVO_TAB, label: nomeAcervo, icon: Library, module: 'laboratorio' });
     }
 
     // Reservado para fases B+ (tipos de entidade custom geram cpanel:/clist:/csummary:).
@@ -337,7 +363,8 @@ export const BUILTIN_TAB_KEYS = [
     'calendar',
     'fluxo-recursal-painel',
     'fluxo-recursal',
-    'laboratorio',
+    'assistente',
+    'acervo',
     'admin',
 ];
 

@@ -180,7 +180,7 @@ const semRolagem = async (page) => assert.ok(await page.evaluate(() => document.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio&lab=acervo');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=acervo');
     const nova = page.getByRole('button', { name: 'Nova página da wiki' });
     await nova.waitFor();
     // "Ver a wiki" filtra a lista pela coleção.
@@ -234,13 +234,13 @@ try {
 
     // Quem não cura vê "Ver a wiki", mas não tem "Nova página da wiki".
     const outra = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-    await entrar(outra, 'envia@teste.dev', '/Organization?id=org1&tab=laboratorio&lab=acervo');
+    await entrar(outra, 'envia@teste.dev', '/Organization?id=org1&tab=acervo');
     await outra.getByRole('button', { name: 'Ver a wiki' }).waitFor();
     assert.equal(await outra.getByRole('button', { name: 'Nova página da wiki' }).count(), 0);
 
     // Celular: o diálogo cabe na tela.
     const cel = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await entrar(cel, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio&lab=acervo');
+    await entrar(cel, 'admin@teste.dev', '/Organization?id=org1&tab=acervo');
     await cel.getByRole('button', { name: 'Nova página da wiki' }).click();
     await cel.locator('[data-wiki] #wiki-tema').waitFor();
     await semRolagem(cel);
