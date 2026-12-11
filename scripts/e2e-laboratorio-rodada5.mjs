@@ -169,7 +169,7 @@ try {
     const nova = await perguntar('Novo pedido ambíguo, para a tela.');
     assert.ok(nova.t.esclarecimento);
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 1 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
     await page.getByRole('button', { name: /^Novo pedido ambíguo/ }).click();
     const grupo = page.locator('[data-esclarecimento]');
     await grupo.getByRole('button', { name: 'Ofício' }).waitFor();

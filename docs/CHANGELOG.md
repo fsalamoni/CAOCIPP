@@ -5,6 +5,18 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Uma entrada por assunto no menu do órgão (Lista e Quadro)
+- Consultas, Expedientes, Parcerias, Fluxo Recursal e páginas personalizadas passam a ter uma entrada só no menu; Lista e Quadro trocam no alto da página, e o menu abre na última vista usada (guardada no navegador).
+- Resumos Inteligentes vira uma vista de Informações Gerais. Com as páginas do Assistente e do Acervo, o menu de um órgão com tudo ligado cai de 16 para 12 entradas.
+- Endereços antigos (`tab=kanban`, `tab=summary`, `tab=fluxo-recursal-painel`, `cpanel:`) continuam abrindo a vista certa; o Agente na tela segue as páginas já escolhidas.
+- Docs: FEATURES_REFERENCE.md (seção 3), FLUXO_RECURSAL.md, GLOSSARY.md, Ajuda. Testes: `organizationModules`, `adminSections`.
+
+### 11/12/2026 — Assistente e Acervo com páginas próprias no menu do órgão
+- A entrada Laboratório saiu do menu do órgão. Entram Assistente (com o nome dado a ele; só para quem usa, escreve scripts ou configura) e Acervo (para todos do órgão), cada um quando a parte está ligada. O nome Laboratório fica só no nível da plataforma.
+- O Assistente abre pronto para digitar, com as conversas recentes; a aba Automações só aparece para quem tem ação automática, script publicado ou escreve scripts. O Acervo abre na busca. A aba duplicada Meus computadores saiu (fica no Perfil, com atalho no alto das Automações). A tela de implantação virou uma linha.
+- Links antigos (`?tab=laboratorio`, com `&lab=` e `?conversa=`) levam à página nova; o aviso de orçamento no sino abre Painel › Inteligência artificial.
+- Docs: LABORATORIO.md (6.88), GUIA_LABORATORIO.md, COMPUTADORES.md, FEATURES_REFERENCE.md, Ajuda. Testes: `organizationModules`, `tarefasIA`; e2e do Laboratório nos endereços novos.
+
 ### 11/12/2026 — Assistente, Acervo, Qualidade e Automações como seções do Painel
 - A seção Laboratório do Painel Administrativo saiu. Viraram seções próprias: Assistente, Acervo e Qualidade e governança (grupo Inteligência artificial) e Automações do assistente (grupo Regras e automação). Assistente e Acervo ligam no alto da própria seção; o termo é um só, aceito em Inteligência artificial, e o Laboratório liga com a primeira parte e desliga com a última.
 - Novas atribuições `configure_assistente` e `configure_acervo`, conferidas no servidor em cada function; `configure_laboratorio` continua valendo pelas duas e pela IA. Links antigos (`&secao=laboratorio&aba=`) abrem a seção nova.

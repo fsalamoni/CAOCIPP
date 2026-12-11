@@ -31,7 +31,8 @@ import {
     Telescope,
     Gavel,
     Workflow,
-    FlaskConical,
+    Bot,
+    Library,
 } from 'lucide-react';
 
 /** Chave da aba do Processo Eletrônico (página própria, fora de /Organization). */
@@ -46,8 +47,30 @@ export const FLUXO_RECURSAL_TABS = { painel: 'fluxo-recursal-painel', planilha: 
  */
 export function orgTabUrl(tab, orgId) {
     if (tab.page === 'ProcessoEletronico') return `/ProcessoEletronico?org=${orgId}`;
-    return `/Organization?id=${orgId}&tab=${tab.key}`;
+    return `/Organization?id=${orgId}&tab=${vistaLembrada(tab)}`;
 }
+
+/**
+ * Uma entrada por assunto (docs/FEATURES_REFERENCE.md, seção 3): a aba pode ter `vistas`
+ * ([{ key, rotulo }], a primeira é a padrão), que trocam no alto da página. A última vista escolhida
+ * fica neste navegador (`lembrar`), e o menu abre nela.
+ */
+const chaveVista = (tab) => `sigo.vista.${tab.key}`;
+export function vistaLembrada(tab) {
+    if (!tab?.vistas || tab.lembrar === false) return tab?.key;
+    try {
+        const v = globalThis.localStorage?.getItem(chaveVista(tab));
+        if (tab.vistas.some((x) => x.key === v)) return v;
+    } catch { /* sem armazenamento */ }
+    return tab.key;
+}
+export function lembrarVista(tab, key) {
+    if (!tab?.vistas || tab.lembrar === false || !tab.vistas.some((x) => x.key === key)) return;
+    try { globalThis.localStorage?.setItem(chaveVista(tab), key); } catch { /* sem armazenamento */ }
+}
+/** A aba do menu está ativa na chave pedida (ela mesma ou uma das suas vistas). */
+export const abaAtiva = (tab, activeTab) => tab.key === activeTab || !!tab.vistas?.some((v) => v.key === activeTab);
+const listaQuadro = (lista, quadro) => [{ key: lista, rotulo: 'Lista' }, { key: quadro, rotulo: 'Quadro' }];
 
 // Chaves de módulo built-in (cada módulo pode gerar 1+ abas).
 export const BUILTIN_MODULES = {
@@ -78,7 +101,7 @@ export const BUILTIN_MODULE_META = [
     {
         key: BUILTIN_MODULES.PARCERIAS,
         label: 'Parcerias',
-        description: 'Painel de Parcerias (kanban) + lista de Parcerias. Convênio, Termo de Cooperação, Termo de Fomento. Suporta aditivos.',
+        description: 'Uma entrada com Lista e Quadro (kanban) das Parcerias. Convênio, Termo de Cooperação, Termo de Fomento. Suporta aditivos.',
         icon: Handshake,
     },
     {
@@ -96,7 +119,7 @@ export const BUILTIN_MODULE_META = [
     {
         key: BUILTIN_MODULES.SUMMARY,
         label: 'Resumos Inteligentes',
-        description: 'Indicadores e gráficos consolidados do órgão.',
+        description: 'Indicadores e gráficos consolidados do órgão, dentro de Informações Gerais (vista Resumos Inteligentes).',
         icon: Sparkles,
     },
     {
@@ -121,8 +144,16 @@ export const BUILTIN_MODULE_META = [
  */
 export const paginaPEVisivel = (organization) => organization?.secretariaConfig?.enabled === true && organization?.moduleConfig?.processo_eletronico?.enabled !== false;
 
-/** Aba do Laboratório (docs/LABORATORIO.md), dentro de /Organization. */
+/**
+ * Endereço antigo da página do Laboratório (?tab=laboratorio). A página saiu (docs/LABORATORIO.md 6.88):
+ * o link leva ao Assistente ou ao Acervo (`destinoLaboratorio`).
+ */
 export const LABORATORIO_TAB = 'laboratorio';
+/** Páginas próprias do Assistente e do Acervo no menu do órgão (docs/LABORATORIO.md 6.88). */
+export const ASSISTENTE_TAB = 'assistente';
+export const ACERVO_TAB = 'acervo';
+/** Quem vê o Assistente no menu: quem conversa, escreve scripts ou o configura. */
+export const PERMISSOES_PAGINA_ASSISTENTE = ['laboratorio_usar', 'laboratorio_scripts', 'configure_assistente', 'configure_laboratorio'];
 
 /**
  * Laboratório ligado no órgão. Ausente = desligado em todo órgão, inclusive os
@@ -130,6 +161,19 @@ export const LABORATORIO_TAB = 'laboratorio';
  * Liga e desliga pelo servidor (laboratorioConfig), com a chave geral da plataforma.
  */
 export const laboratorioLigado = (organization) => organization?.laboratorio?.ativo === true;
+/** Cada parte ligada pelo admin (Painel › Assistente / Acervo); exige o Laboratório ativo. */
+export const assistenteLigado = (organization) => laboratorioLigado(organization) && organization?.laboratorio?.assistente?.ativo === true;
+export const acervoLigado = (organization) => laboratorioLigado(organization) && organization?.laboratorio?.acervo?.ativo === true;
+
+/**
+ * Para onde vai um link antigo ?tab=laboratorio: &lab=acervo (ou só o acervo ligado) vai ao Acervo;
+ * o resto (inclusive ?conversa=) vai ao Assistente. Devolve a chave da aba.
+ */
+export function destinoLaboratorio(organization, lab) {
+    if (lab === 'acervo' && acervoLigado(organization)) return ACERVO_TAB;
+    if (!assistenteLigado(organization) && acervoLigado(organization)) return ACERVO_TAB;
+    return ASSISTENTE_TAB;
+}
 
 /** Fluxo Recursal ligado: exige o Processo Eletrônico ativo (os casos são processos eletrônicos). */
 export const fluxoRecursalLigado = (organization) => organization?.secretariaConfig?.enabled === true && organization?.fluxoRecursal?.ativo === true;
@@ -208,7 +252,8 @@ export function getOrganizationTabs(organization, opts = {}) {
         jurimetriaOn = false,
         panoramaOn = false,
         laboratorioOn = false,
-        nomeLaboratorio = 'Laboratório',
+        nomeAssistente = 'Assistente',
+        nomeAcervo = 'Acervo',
     } = opts;
     const enabled = resolveBuiltinModules(organization);
 
@@ -225,8 +270,11 @@ export function getOrganizationTabs(organization, opts = {}) {
 
     const tabs = [];
 
-    // Página obrigatória e permanente.
-    tabs.push({ key: 'info', label: 'Informações Gerais', icon: Building2, module: 'core' });
+    // Página obrigatória e permanente. Os Resumos Inteligentes ficam dentro dela, como segunda vista.
+    tabs.push({
+        key: 'info', label: 'Informações Gerais', icon: Building2, module: 'core',
+        ...(showSummary ? { vistas: [{ key: 'info', rotulo: 'Visão geral' }, { key: 'summary', rotulo: 'Resumos Inteligentes' }], lembrar: false } : {}),
+    });
 
     // Blocos de abas por módulo, na ordem padrão. Com a flag de páginas
     // personalizadas ligada, o admin pode reordená-los em Páginas e módulos
@@ -234,20 +282,17 @@ export function getOrganizationTabs(organization, opts = {}) {
     const blocks = [];
     if (showProcesses) {
         blocks.push({ module: BUILTIN_MODULES.PROCESSES, tabs: [
-            { key: 'kanban', label: 'Painel de Consultas', icon: LayoutDashboard, module: BUILTIN_MODULES.PROCESSES },
-            { key: 'processes', label: 'Consultas', icon: Search, module: BUILTIN_MODULES.PROCESSES },
+            { key: 'processes', label: 'Consultas', icon: Search, module: BUILTIN_MODULES.PROCESSES, vistas: listaQuadro('processes', 'kanban') },
         ] });
     }
     if (showExpedientes) {
         blocks.push({ module: BUILTIN_MODULES.EXPEDIENTES, tabs: [
-            { key: 'kanban-expedientes', label: 'Painel de Expedientes', icon: LayoutDashboard, module: BUILTIN_MODULES.EXPEDIENTES },
-            { key: 'expedientes', label: 'Expedientes', icon: FileText, module: BUILTIN_MODULES.EXPEDIENTES },
+            { key: 'expedientes', label: 'Expedientes', icon: FileText, module: BUILTIN_MODULES.EXPEDIENTES, vistas: listaQuadro('expedientes', 'kanban-expedientes') },
         ] });
     }
     if (showParcerias) {
         blocks.push({ module: BUILTIN_MODULES.PARCERIAS, tabs: [
-            { key: 'kanban-parcerias', label: 'Painel de Parcerias', icon: LayoutDashboard, module: BUILTIN_MODULES.PARCERIAS },
-            { key: 'parcerias', label: 'Parcerias', icon: Handshake, module: BUILTIN_MODULES.PARCERIAS },
+            { key: 'parcerias', label: 'Parcerias', icon: Handshake, module: BUILTIN_MODULES.PARCERIAS, vistas: listaQuadro('parcerias', 'kanban-parcerias') },
         ] });
     }
     if (showJurimetria) {
@@ -258,11 +303,6 @@ export function getOrganizationTabs(organization, opts = {}) {
     if (showPanorama) {
         blocks.push({ module: BUILTIN_MODULES.PANORAMA, tabs: [
             { key: 'panorama', label: 'Panorama', icon: Telescope, module: BUILTIN_MODULES.PANORAMA },
-        ] });
-    }
-    if (showSummary) {
-        blocks.push({ module: BUILTIN_MODULES.SUMMARY, tabs: [
-            { key: 'summary', label: 'Resumos Inteligentes', icon: Sparkles, module: BUILTIN_MODULES.SUMMARY },
         ] });
     }
     // Calendário de vencimentos (flag `deadline_calendar`): só faz sentido se
@@ -278,8 +318,7 @@ export function getOrganizationTabs(organization, opts = {}) {
     // configuração do módulo). Não depende da flag de páginas personalizadas.
     if (enabled.fluxo_recursal) {
         blocks.push({ module: BUILTIN_MODULES.FLUXO_RECURSAL, tabs: [
-            { key: FLUXO_RECURSAL_TABS.painel, label: 'Painel do Fluxo Recursal', icon: LayoutDashboard, module: BUILTIN_MODULES.FLUXO_RECURSAL },
-            { key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: BUILTIN_MODULES.FLUXO_RECURSAL },
+            { key: FLUXO_RECURSAL_TABS.planilha, label: 'Fluxo Recursal', icon: Workflow, module: BUILTIN_MODULES.FLUXO_RECURSAL, vistas: listaQuadro(FLUXO_RECURSAL_TABS.planilha, FLUXO_RECURSAL_TABS.painel) },
         ] });
     }
     if (customEntitiesOn) {
@@ -288,10 +327,13 @@ export function getOrganizationTabs(organization, opts = {}) {
     }
     blocks.forEach((b) => tabs.push(...b.tabs));
 
-    // Laboratório: chave geral da plataforma + ligado pelo admin do órgão (com aceite).
-    // Não entra em Páginas e módulos: liga e desliga na seção própria do Painel Administrativo.
-    if (laboratorioOn && laboratorioLigado(organization)) {
-        tabs.push({ key: LABORATORIO_TAB, label: nomeLaboratorio, icon: FlaskConical, module: 'laboratorio' });
+    // Assistente e Acervo: chave geral da plataforma + a parte ligada pelo admin (Painel › Assistente / Acervo).
+    // Não entram em Páginas e módulos. O Assistente leva o nome dado a ele; `permissoes` filtra quem o vê.
+    if (laboratorioOn && assistenteLigado(organization)) {
+        tabs.push({ key: ASSISTENTE_TAB, label: nomeAssistente, icon: Bot, module: 'laboratorio', permissoes: PERMISSOES_PAGINA_ASSISTENTE });
+    }
+    if (laboratorioOn && acervoLigado(organization)) {
+        tabs.push({ key: ACERVO_TAB, label: nomeAcervo, icon: Library, module: 'laboratorio' });
     }
 
     // Reservado para fases B+ (tipos de entidade custom geram cpanel:/clist:/csummary:).
@@ -300,8 +342,7 @@ export function getOrganizationTabs(organization, opts = {}) {
             .filter((t) => t && t.enabled !== false)
             .forEach((t) => {
                 // Placeholder de contrato; componentes genéricos chegam nas fases B/C/E.
-                tabs.push({ key: `cpanel:${t.id}`, label: `Painel de ${t.label_plural || t.label_singular || 'Personalizado'}`, icon: LayoutDashboard, custom: true, typeId: t.id });
-                tabs.push({ key: `clist:${t.id}`, label: t.label_plural || t.label_singular || 'Personalizado', icon: FileText, custom: true, typeId: t.id });
+                tabs.push({ key: `clist:${t.id}`, label: t.label_plural || t.label_singular || 'Personalizado', icon: FileText, custom: true, typeId: t.id, vistas: listaQuadro(`clist:${t.id}`, `cpanel:${t.id}`) });
             });
     }
 
@@ -337,7 +378,8 @@ export const BUILTIN_TAB_KEYS = [
     'calendar',
     'fluxo-recursal-painel',
     'fluxo-recursal',
-    'laboratorio',
+    'assistente',
+    'acervo',
     'admin',
 ];
 
@@ -347,5 +389,5 @@ export const BUILTIN_TAB_KEYS = [
  */
 export function isTabVisible(activeTab, organization, opts = {}) {
     const tabs = getOrganizationTabs(organization, opts);
-    return tabs.some((t) => t.key === activeTab);
+    return tabs.some((t) => abaAtiva(t, activeTab));
 }

@@ -503,8 +503,8 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
+    await page.locator('#assistente-pergunta').waitFor();
     await page.getByText('Olá! Eu pesquiso o acervo do órgão.').waitFor();
     await foto(page, 'vazio');
     await page.getByRole('button', { name: /^Transporte escolar(?! do)/ }).click();
@@ -582,24 +582,24 @@ try {
     await otReg.getByRole('button', { name: 'Fechar' }).click();
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
     await p2.getByRole('button', { name: /^transporte escolar do município/ }).click();
     await p2.getByText(/Segundo o acervo/).waitFor();
     await p2.screenshot({ path: `${SHOTS}/laboratorio-assistente-escuro.png`, fullPage: true });
     // B6: a resposta reaproveitada mostra a pergunta original e "Responder de novo" (que envia sem cache).
     const p4 = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(p4, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(p4, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
     await p4.getByRole('button', { name: /^Cache por sentido/ }).click();
     await p4.locator('[data-cache-semantico]').getByText('Transporte escolar do município?', { exact: false }).waitFor();
     await p4.locator('[data-cache-semantico]').getByRole('button', { name: 'Responder de novo' }).waitFor();
     await p4.screenshot({ path: `${SHOTS}/laboratorio-assistente-cache-semantico.png`, fullPage: true });
 
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    // Sem "Usar o assistente", abre no acervo; a aba Assistente explica o que falta.
-    await p3.getByRole('tab', { name: 'Acervo', exact: true, selected: true }).waitFor();
-    await p3.getByRole('tab', { name: 'Assistente', exact: true }).click();
+    await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=assistente');
+    // Sem "Usar o assistente", o menu não mostra o Assistente; o link direto explica o que falta.
     await p3.getByText(/Usar o assistente/).waitFor();
+    assert.equal(await p3.locator('a[href*="tab=assistente"]').count(), 0, 'menu sem o Assistente para quem não usa');
+    assert.ok(await p3.locator('a[href*="tab=acervo"]').count() > 0, 'menu com o Acervo');
     await p3.screenshot({ path: `${SHOTS}/laboratorio-assistente-sem-permissao-celular.png`, fullPage: true });
     console.log('E2E Laboratório (etapa 7): ok');
 } catch (err) {

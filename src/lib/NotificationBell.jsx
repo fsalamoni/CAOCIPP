@@ -93,10 +93,12 @@ export default function NotificationBell({ className, variant = 'desktop' }) {
             navigate(`${createPageUrl('ProcessoEletronico')}?org=${notif.organization_id}&p=${notif.entity_id}`);
             return;
         }
-        // Laboratório: aviso de orçamento abre o módulo; automação e conversa compartilhada abrem a conversa.
+        // IA do órgão: aviso a quem configura (orçamento, qualidade) abre Painel › Inteligência artificial;
+        // automação e conversa compartilhada abrem a conversa no Assistente.
         if ((notif.entity_type === 'laboratorio' || notif.entity_type === 'lab_conversa') && notif.organization_id) {
-            const conversa = notif.entity_id && notif.entity_id !== notif.organization_id ? `&conversa=${encodeURIComponent(notif.entity_id)}` : '';
-            navigate(`${createPageUrl('Organization')}?id=${encodeURIComponent(notif.organization_id)}&tab=laboratorio${conversa}`);
+            const org = `${createPageUrl('Organization')}?id=${encodeURIComponent(notif.organization_id)}`;
+            const conversa = notif.entity_id && notif.entity_id !== notif.organization_id ? notif.entity_id : null;
+            navigate(conversa ? `${org}&tab=assistente&conversa=${encodeURIComponent(conversa)}` : `${org}&tab=admin&secao=ia`);
             return;
         }
         if (notif.organization_id && notif.entity_type && notif.entity_id) {

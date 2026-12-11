@@ -206,7 +206,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
     const atalho = page.getByRole('button', { name: 'Como estão as análises da IA do órgão?' });
     await atalho.waitFor();
     assert.equal(await page.getByText('Trilha', { exact: true }).count(), 0, 'sem conversa aberta, sem coluna da trilha');

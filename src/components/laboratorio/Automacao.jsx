@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-    ArrowDown, ArrowUp, FlaskConical, History, Laptop, Loader2, Play, Plus, Trash2, X,
+    ArrowDown, ArrowUp, FlaskConical, History, Loader2, Play, Plus, Trash2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +16,7 @@ import { labAutomacoes } from '@/services/laboratorioService';
 import { createPageUrl } from '@/utils';
 
 /**
- * Laboratório › Automação (etapa 14, docs/LABORATORIO.md 6.17): as ações automáticas da pessoa
+ * Assistente › Automações (etapa 14, docs/LABORATORIO.md 6.17 e 6.88): as ações automáticas da pessoa
  * (responsável ou autorizada a disparar), os scripts do órgão (quem escreve edita, testa e vê
  * versões; quem configura publica). Os computadores pareados ficam no Perfil (docs/COMPUTADORES.md).
  * A configuração das ações automáticas, do cofre e da emergência fica no Painel Administrativo.
@@ -72,7 +72,7 @@ export function Execucoes({ orgId, id }) {
                         <span className={`font-medium ${COR_EXEC[e.status] || 'text-slate-700 dark:text-slate-200'}`}>{STATUS_EXEC[e.status] || e.status}</span>
                         <span className="text-slate-600 dark:text-slate-300">{e.simulacao ? 'Simulação' : { agenda: 'Pela agenda', evento: 'Por evento', comando: 'Rodar agora' }[e.gatilho] || e.gatilho}{e.por ? ` · ${e.por}` : ''}</span>
                         <span className="text-slate-600 dark:text-slate-300">{brl(e.custo_brl)}</span>
-                        {e.conversa && <Button size="sm" variant="link" className="h-auto p-0" onClick={() => navigate(`${createPageUrl('Organization')}?id=${encodeURIComponent(orgId)}&tab=laboratorio&conversa=${encodeURIComponent(e.conversa)}`)}>Abrir a conversa</Button>}
+                        {e.conversa && <Button size="sm" variant="link" className="h-auto p-0" onClick={() => navigate(`${createPageUrl('Organization')}?id=${encodeURIComponent(orgId)}&tab=assistente&conversa=${encodeURIComponent(e.conversa)}`)}>Abrir a conversa</Button>}
                     </div>
                     {e.erro && <p className="mt-1 text-red-700 dark:text-red-300">{e.erro}</p>}
                     {e.script?.nome && <p className="mt-1 text-slate-600 dark:text-slate-300">Script: {e.script.nome} (versão {e.script.versao}){e.script.trilha?.length ? ` · ${e.script.trilha.join(' · ')}` : ''}</p>}
@@ -127,7 +127,7 @@ function MinhasAutomacoes({ orgId }) {
     if (q.isLoading) return carregando;
     if (q.isError) return <ErroQuery q={q} />;
     const lista = q.data.automacoes;
-    if (!lista.length) return vazio('Você não é responsável por nenhuma ação automática nem foi autorizada a disparar alguma. Quem configura o Laboratório cria as ações automáticas no Painel Administrativo.');
+    if (!lista.length) return vazio('Você não é responsável por nenhuma ação automática nem foi autorizada a disparar alguma. Quem configura o assistente cria as ações automáticas em Painel Administrativo › Automações do assistente.');
     return (
         <ul className="space-y-3">
             {lista.map((a) => (
@@ -421,22 +421,17 @@ export default function Automacao({ organization }) {
     return (
         <div className="space-y-4">
             {(e.parado || e.bloqueio) && <Alert><AlertDescription>{e.bloqueio || e.parado} Nada roda sozinho até isso mudar.</AlertDescription></Alert>}
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+                Os scripts rodam num computador pareado: pareie e aprove os comandos em{' '}
+                <Button size="sm" variant="link" className="h-auto p-0" onClick={() => navigate(`${createPageUrl('Profile')}?orgao=${orgId}#meus-computadores`)}>Perfil › Meus computadores</Button>.
+            </p>
             <Tabs defaultValue={e.pode.usar ? 'minhas' : 'scripts'}>
                 <TabsList className="h-auto max-w-full flex-wrap justify-start">
                     {e.pode.usar && <TabsTrigger value="minhas">Ações automáticas</TabsTrigger>}
                     <TabsTrigger value="scripts">Scripts</TabsTrigger>
-                    {e.pode.usar && <TabsTrigger value="pc">Meus computadores</TabsTrigger>}
                 </TabsList>
                 {e.pode.usar && <TabsContent value="minhas"><MinhasAutomacoes orgId={orgId} /></TabsContent>}
                 <TabsContent value="scripts"><Scripts orgId={orgId} pode={e.pode} /></TabsContent>
-                {e.pode.usar && (
-                    <TabsContent value="pc">
-                        <div className={`${cartao} space-y-2`}>
-                            <p className="text-sm text-slate-700 dark:text-slate-200">Os computadores pareados ficam no seu Perfil, porque servem também a outros módulos (como a leitura do eproc na Jurimetria). Lá você pareia, aprova os comandos dos scripts e revoga.</p>
-                            <Button size="sm" className="gap-1.5" onClick={() => navigate(`${createPageUrl('Profile')}?orgao=${orgId}#meus-computadores`)}><Laptop className="h-4 w-4" aria-hidden /> Abrir Meus computadores</Button>
-                        </div>
-                    </TabsContent>
-                )}
             </Tabs>
         </div>
     );

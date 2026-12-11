@@ -175,7 +175,7 @@ try {
     assert.deepEqual([salva.relatorio.spec.sobre, salva.relatorio.periodo_dias, salva.relatorio.entrega, salva.pedido], ['processo_eletronico', 30, 'ambos', '']);
 
     const pg = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(pg, 'chefe@teste.dev', `/Organization?id=org1&tab=laboratorio&conversa=${ex.conversa}`);
+    await entrar(pg, 'chefe@teste.dev', `/Organization?id=org1&tab=assistente&conversa=${ex.conversa}`);
     await pg.getByText('Total: 3 linha(s)').first().waitFor({ timeout: 90_000 });
     const cartao = pg.getByRole('list', { name: 'Relatórios desta resposta' });
     await cartao.getByRole('button', { name: /Excel/ }).waitFor();

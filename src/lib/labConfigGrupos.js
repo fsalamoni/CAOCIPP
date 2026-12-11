@@ -50,7 +50,7 @@ export function destinoConfig(aba) {
 /**
  * Passos da implantação, com o que já está feito, pelo resumo `ia` de laboratorioConfig/estado
  * (contagens do servidor; chave e orçamento da plataforma contam para o órgão autorizado). A mesma
- * lista aparece no aviso da página do Laboratório.
+ * lista aparece no aviso das páginas do Assistente e do Acervo.
  */
 export function passosImplantacao(estado) {
     const lab = estado?.laboratorio || {};

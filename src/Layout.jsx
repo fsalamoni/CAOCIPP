@@ -9,7 +9,7 @@ import { bloqueadoPorManutencao } from '@/lib/platformAvisos';
 import { AvisoPlataforma, TelaManutencao } from '@/components/AvisoPlataforma';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { PROCESSO_ELETRONICO_TAB, laboratorioLigado, orgTabUrl } from '@/lib/organizationModules';
+import { PROCESSO_ELETRONICO_TAB, laboratorioLigado, orgTabUrl, abaAtiva } from '@/lib/organizationModules';
 import { hasOrgPermission } from '@/constants/orgPermissions';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { formatPersonName } from '@/utils/nameUtils';
@@ -159,7 +159,9 @@ export default function Layout({ children, currentPageName }) {
   const comAgente = laboratorioOn && !!activeOrg && laboratorioLigado(activeOrg)
     && activeOrg.laboratorio?.assistente?.ativo === true && activeOrg.laboratorio?.agente_tela?.ativo === true
     && hasOrgPermission({ role: activeOrg.userRole, permissions: activeOrg.userPermissions }, 'laboratorio_usar');
-  const paginaAgente = currentPageName === 'ProcessoEletronico' ? PROCESSO_ELETRONICO_TAB : (searchParams.get('tab') || 'info');
+  // A página do Agente na tela é a entrada do menu (Lista e Quadro da mesma entrada contam como a mesma página).
+  const abaUrl = searchParams.get('tab') || 'info';
+  const paginaAgente = currentPageName === 'ProcessoEletronico' ? PROCESSO_ELETRONICO_TAB : (activeOrgTabs.find((t) => abaAtiva(t, abaUrl))?.key || abaUrl);
 
   const handleLogout = async () => {
     await signOut();
@@ -322,7 +324,7 @@ export default function Layout({ children, currentPageName }) {
                                   href={orgTabUrl(tab, org.id)}
                                   icon={tab.icon}
                                   label={tab.label}
-                                  active={tab.page ? currentPageName === tab.page : currentPageName === 'Organization' && activeTab === tab.key}
+                                  active={tab.page ? currentPageName === tab.page : currentPageName === 'Organization' && abaAtiva(tab, activeTab)}
                                   onClick={() => setSidebarOpen(false)}
                                 />
                               ))}

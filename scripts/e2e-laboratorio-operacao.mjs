@@ -190,8 +190,8 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localh
 try {
     // Dona: menu da conversa › Compartilhar, lixeira.
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Assistente', exact: true }).click();
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
+    await page.locator('#assistente-pergunta').waitFor();
     await page.getByRole('button', { name: /Ações da conversa/ }).first().click();
     await page.getByRole('menuitem', { name: /Compartilhar/ }).click();
     await page.getByRole('dialog').getByText('Quem já pode ler').waitFor();
@@ -236,8 +236,8 @@ try {
 
     // Colega: "Compartilhadas comigo", só leitura, no escuro.
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await p2.getByRole('tab', { name: 'Assistente', exact: true }).click();
+    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await p2.locator('#assistente-pergunta').waitFor();
     await p2.getByText('Compartilhadas comigo').waitFor();
     await p2.getByRole('button', { name: /Quem é você\?.*De Admin/ }).click();
     await p2.getByText('De Admin · só leitura').waitFor();

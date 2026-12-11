@@ -282,8 +282,7 @@ try {
     await page.getByText(/Aguardando a primeira leitura/).first().waitFor();
     await tirar(page, 'lista');
 
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
-    await page.getByRole('tab', { name: 'Acervo' }).click();
+    await page.goto(`${SITE}/Organization?id=org1&tab=acervo`);
     await page.getByText(/Google Drive/).first().waitFor();
     await page.getByRole('button', { name: /nota/ }).first().click();
     await page.locator('#acervo-abrir-drive').waitFor();

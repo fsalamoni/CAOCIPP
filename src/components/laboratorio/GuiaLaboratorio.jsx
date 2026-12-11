@@ -41,7 +41,7 @@ export const SECOES_LABORATORIO = [
         'Estime o gasto: comece com um orçamento pequeno e acompanhe a aba Uso nas primeiras semanas.',
     ]],
     ['Para quem usa o assistente', [
-        'Abra Laboratório, Assistente. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).',
+        'Abra o Assistente no menu do órgão (ele leva o nome dado pelo órgão): a página já abre pronta para digitar, com as conversas recentes ao lado. Escreva a pergunta como a um colega e escolha o esforço: Rápido para dúvidas simples, Profundo ou Pesquisa profunda quando precisar de muitas fontes (custa mais).',
         'Cada afirmação vem com citação [N]: clique para abrir o documento na página citada. O que não veio de fonte aparece como "(sem fonte)". Confira antes de usar.',
         'Se o pedido puder ser entendido de mais de um jeito, o assistente pergunta antes de pesquisar: clique em uma opção ou responda com suas palavras.',
         'Uma resposta trouxe um entendimento que vale para outros casos? "Guardar tese" abre o texto para você rever (tire nomes e dados do caso) e o guarda no Acervo, coleção Teses; o assistente passa a citá-lo em pedidos parecidos. Se já houver tese parecida, a tela avisa antes de guardar. Pede a atribuição "Enviar ao acervo".',
@@ -62,7 +62,7 @@ export const SECOES_LABORATORIO = [
     ]],
     ['Para quem cria scripts e automações', [
         'Scripts são passos simples, sem código: abrir um endereço, extrair um trecho, montar o resultado; no PC, listar, ler, mover e renomear nas pastas autorizadas.',
-        'Você escreve e testa o rascunho; quem configura o Laboratório publica. Credenciais ficam no cofre e nunca vão à IA.',
+        'Os scripts ficam na aba Automações da página do Assistente. Você escreve e testa o rascunho; quem configura o assistente publica. Credenciais ficam no cofre e nunca vão à IA.',
         'O Conector de PC só age nas pastas que a pessoa autorizou e pede aprovação no computador.',
     ]],
     ['Segurança e privacidade', [
@@ -78,14 +78,15 @@ export const SECOES_LABORATORIO = [
 
 /** Quando algo não funciona: [o que acontece, o que fazer]. */
 export const PROBLEMAS_LABORATORIO = [
-    ['Não vejo a aba do Laboratório', 'O módulo está desligado no órgão ou a plataforma não autorizou o órgão. Fale com quem configura o Laboratório.'],
-    ['Vejo o acervo, mas não o assistente', 'Falta a atribuição Usar o assistente (Painel Administrativo, Atribuições especiais).'],
+    ['Não vejo o Assistente ou o Acervo no menu', 'A parte está desligada no órgão, a IA do órgão está desligada ou a plataforma não autorizou o órgão. Quem configura liga em Painel Administrativo › Assistente ou › Acervo. O Assistente só aparece para quem tem Usar o assistente ou Escrever scripts.'],
+    ['Não vejo a aba Automações', 'Ela só aparece para quem é responsável por uma ação automática, tem script publicado para rodar ou escreve scripts.'],
+    
     ['"O orçamento do órgão para este mês acabou" ou "ainda não definiu o orçamento"', 'O orçamento do órgão (ou o seu limite pessoal) acabou ou não foi definido. Quem configura amplia em Orçamento; o mês vira no horário de Brasília.'],
     ['"Configure o orquestrador e o redator"', 'Faltam os modelos do assistente. Quem configura escolhe em Assistente, entre os modelos marcados em Modelos.'],
     ['A resposta não achou um documento que existe', 'O documento pode estar restrito, marcado "não enviar à IA" ou ainda sem texto (na fila de leitura). Tente palavras do próprio documento ou o esforço Profundo.'],
     ['O assistente não fez a ação pedida', 'A ação está desligada, você não está na lista dela ou o módulo recusou (posse, fase, sigilo). A trilha diz qual.'],
     ['Uma ação automática parou sozinha', 'Três falhas seguidas, teto da execução ou do mês, ou a responsável perdeu a atribuição. Veja o histórico e use Retomar.'],
-    ['O personagem sumiu', 'Você o escondeu: clique no botão do assistente no topo da tela (ícone do robô). Ele abre o painel e o personagem volta. Também servem Alt+L e, em Laboratório, Assistente, Mostrar o agente.'],
+    ['O personagem sumiu', 'Você o escondeu: clique no botão do assistente no topo da tela (ícone do robô). Ele abre o painel e o personagem volta. Também servem Alt+L e, na página do Assistente, Mostrar o agente.'],
 ];
 
 /** Função reservada (docs/ANALISE_PRELIMINAR.md): só aparece no órgão a que a plataforma concedeu. */

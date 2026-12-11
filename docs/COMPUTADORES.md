@@ -13,7 +13,7 @@ Painel Administrativo e cada pessoa cuida dos próprios computadores no Perfil.
 |---|---|---|
 | *Painel Administrativo › Computadores e integrações › Computadores do órgão* (`src/components/organization/admin/ComputadoresOrgao.jsx`) | criador do órgão, `configure_integracoes` ou `configure_laboratorio`; só aparece com a flag `laboratorio_enabled` ou `automacoes_tribunal_enabled` | liga/desliga o Conector no órgão; lista todos os computadores pareados (pessoa, nome, situação, versão, último contato) e revoga qualquer um; mostra para que o Conector serve no órgão hoje e o que falta para cada uso; material de instalação para a TI (conector, proxy 407, extensão do eproc quando há fechamento do mês); **parada de emergência** |
 | *Perfil › Meus computadores* (`src/components/perfil/CartaoMeusComputadores.jsx`, `src/components/computadores/MeusComputadores.jsx`) | qualquer membro com vínculo ativo, quando uma das duas flags está ligada | escolhe o órgão (`?orgao=`), gera o código de pareamento e baixa o instalador, revoga os próprios computadores, aprova ou recusa passos pendentes, política por computador e Desfazer |
-| *Laboratório › Automação › aba PC* | quem já via a aba | atalho para *Perfil › Meus computadores* |
+| *Assistente › Automações* (alto da aba) | quem vê a aba | atalho para *Perfil › Meus computadores* (a aba PC saiu; docs/LABORATORIO.md 6.88) |
 | *Painel Administrativo › Computadores e integrações › Webhooks* | só o criador, flag `webhooks` | webhooks de saída (antes dentro de Auditoria e retenção) |
 
 Link direto para o cartão: `/Profile?orgao=<id do órgão>#meus-computadores` (usado pela Jurimetria quando falta

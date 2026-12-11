@@ -93,9 +93,13 @@ try {
     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=assistente&aba=agente`);
     await page.getByText('pede o Assistente ligado antes').waitFor();
 
-    // 4) A aba aparece com o nome trocado pela plataforma.
+    // 4) O Acervo ganha página própria com o nome dado pela plataforma; o link antigo do Laboratório leva a ela.
     await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
-    await page.getByRole('heading', { name: 'Laboratório IA', exact: true }).waitFor();
+    await page.waitForURL(/tab=acervo/);
+    await page.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
+    assert.equal(await page.locator('a[href*="tab=laboratorio"]').count(), 0, 'o menu não tem mais o Laboratório');
+    assert.ok(await page.locator('a[href*="tab=acervo"]').count() > 0, 'o menu tem o Acervo');
+    assert.equal(await page.locator('a[href*="tab=assistente"]').count(), 0, 'assistente desligado não aparece');
     await page.getByText('Piloto', { exact: true }).waitFor();
     await foto(page, 'inicio');
     const org = (await db.doc('organizations/org1').get()).data();
@@ -128,8 +132,8 @@ try {
     const e = await cfg('estado');
     assert.equal(e.pode_configurar, false);
     const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-    await entrar(pm, '/Organization?id=org1&tab=laboratorio', 'membro@teste.dev');
-    await pm.getByRole('heading', { name: 'Laboratório IA', exact: true }).waitFor();
+    await entrar(pm, '/Organization?id=org1&tab=acervo', 'membro@teste.dev');
+    await pm.getByRole('heading', { name: 'Biblioteca', exact: true }).waitFor();
     assert.equal(await pm.getByRole('button', { name: 'Configurar' }).count(), 0);
     assert.equal(await pm.getByText('Painel Administrativo').count(), 0, 'sem Painel para quem só usa');
     await foto(pm, 'membro');

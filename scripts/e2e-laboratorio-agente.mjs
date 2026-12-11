@@ -159,7 +159,7 @@ try {
     // Tela cheia leva à conversa no Laboratório.
     await personagem.click();
     await painel.getByRole('button', { name: /tela cheia/ }).click();
-    await page.waitForURL(/tab=laboratorio&conversa=/);
+    await page.waitForURL(/tab=assistente&conversa=/);
     await page.getByText(/Qual foi a resposta\?/).first().waitFor();
     // Na página do Laboratório o personagem não aparece (o assistente já está em tela cheia).
     assert.equal(await personagem.count(), 0);

@@ -28,8 +28,8 @@ de volta "Casos") já com os dados. Minutas não aparecem na lateral, só a cont
 
 | Tela | Endereço | Componente |
 |---|---|---|
-| Painel do Fluxo Recursal | `Organization?id=…&tab=fluxo-recursal-painel` | `src/components/fluxoRecursal/PainelFluxo.jsx` |
-| Fluxo Recursal (planilha) | `Organization?id=…&tab=fluxo-recursal` | `src/components/fluxoRecursal/PlanilhaFluxo.jsx` |
+| Fluxo Recursal, vista Quadro (uma entrada no menu, com Lista e Quadro no alto) | `Organization?id=…&tab=fluxo-recursal-painel` | `src/components/fluxoRecursal/PainelFluxo.jsx` |
+| Fluxo Recursal, vista Lista (planilha) | `Organization?id=…&tab=fluxo-recursal` | `src/components/fluxoRecursal/PlanilhaFluxo.jsx` |
 | Caso aberto | as duas acima com `&p=<id do processo>` | `ProcessoView` |
 | Importar planilha | botão Importar | `ImportarCasos.jsx` |
 | Configuração | Painel Administrativo, Módulos de trabalho, Fluxo Recursal (`secao=fluxo_recursal`) | `ConfigFluxoRecursal.jsx` |

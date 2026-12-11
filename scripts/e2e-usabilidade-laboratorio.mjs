@@ -76,9 +76,10 @@ await cv('renomear', { conversa: r.conversa, titulo: 'Transporte escolar: parece
 // Passeio.
 const TELAS = {
     admin: [
-        ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'],
-        ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
-        ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
+        // Assistente e Acervo com páginas próprias no menu (docs/LABORATORIO.md 6.88).
+        ['lab-assistente', '/Organization?id=org1&tab=assistente', null],
+        ['lab-automacao', '/Organization?id=org1&tab=assistente', 'Automações'],
+        ['lab-acervo', '/Organization?id=org1&tab=acervo', null],
         // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
         // A IA do órgão saiu para Painel › Inteligência artificial (docs/IA_DO_ORGAO.md), com os mesmos ids de aba.
         ...['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
@@ -95,9 +96,9 @@ const TELAS = {
     confia: ['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
     confassist: [['painel', '/Organization?id=org1&tab=admin', null], ['config-assistente', '/Organization?id=org1&tab=admin&secao=assistente', null], ['config-avaliacao', '/Organization?id=org1&tab=admin&secao=qualidade_ia&aba=avaliacao', null], ['config-automacao', '/Organization?id=org1&tab=admin&secao=automacoes_assistente', null]],
     confacervo: [['painel', '/Organization?id=org1&tab=admin', null], ['config-acervo', '/Organization?id=org1&tab=admin&secao=acervo', null], ['config-pastas', '/Organization?id=org1&tab=admin&secao=acervo&aba=pastas', null]],
-    usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
-    cura: [['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
-    le: [['lab', '/Organization?id=org1&tab=laboratorio', null], ['guia', '/Organization?id=org1&tab=laboratorio', { botao: 'Guia do Laboratório' }]],
+    usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=assistente', null], ['lab-acervo', '/Organization?id=org1&tab=acervo', null]],
+    cura: [['lab-acervo', '/Organization?id=org1&tab=acervo', null], ['lab-automacao', '/Organization?id=org1&tab=assistente', 'Automações']],
+    le: [['lab', '/Organization?id=org1&tab=acervo', null], ['guia', '/Organization?id=org1&tab=acervo', { botao: 'Guia do Laboratório' }]],
 };
 const VISTAS = [
     { nome: 'pc', viewport: { width: 1440, height: 900 }, escuro: false },
@@ -149,6 +150,12 @@ try {
                     assert.equal(await ve(conta === 'confassist' ? 'Acervo' : 'Assistente'), false, `${conta} não vê a seção do outro`);
                     assert.equal(await ve('Inteligência artificial'), false, `${conta} não vê a IA`);
                 }
+                // Quem só conversa e não tem ação nem script não vê a aba Automações; quem só lê não vê o Assistente no menu.
+                if (conta === 'usa' && nome === 'lab-assistente') {
+                    await page.locator('#assistente-pergunta').waitFor({ timeout: 20_000 });
+                    assert.equal(await page.getByRole('tab', { name: 'Automações' }).count(), 0, 'usa sem Automações');
+                }
+                if (conta === 'le' && nome === 'lab' && v.nome !== 'celular') assert.equal(await page.locator('a[href*="tab=assistente"]').count(), 0, 'le sem Assistente no menu');
                 if (conta === 'confassist' && nome === 'config-assistente') await page.getByRole('tab', { name: 'Respostas e modelos', exact: true }).waitFor({ timeout: 20_000 });
                 if (conta === 'confacervo' && nome === 'config-pastas') await page.getByRole('tab', { name: 'Pastas da rede e Drive', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                 const achado = await page.evaluate(() => {

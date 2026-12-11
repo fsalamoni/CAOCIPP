@@ -17,7 +17,7 @@ import { BotoesExecutar, Execucoes, SEL, SituacaoAuto, brl, dataHora, descreverG
  * Painel Administrativo › Automações do assistente (etapa 14, docs/LABORATORIO.md 6.17):
  * ações automáticas (criar, simular, rodar, histórico, retomar) e o cofre de credenciais dos scripts.
  * Conector de PC, computadores e parada de emergência: Painel › Computadores do órgão (docs/COMPUTADORES.md).
- * Scripts se escrevem em Laboratório › Automação › Scripts.
+ * Scripts se escrevem na página do Assistente › Automações › Scripts.
  */
 
 const cartao = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
@@ -337,7 +337,7 @@ export function ConfigAutomacao({ organization }) {
             {q.data.emergencia && <Alert variant="destructive"><AlertDescription>Parada de emergência acionada: {q.data.emergencia.motivo}. Retome em Painel Administrativo › Computadores do órgão.</AlertDescription></Alert>}
             <Automacoes orgId={orgId} estado={q.data} />
             <Cofre orgId={orgId} />
-            <p className={ajuda}>Scripts se escrevem e publicam em Laboratório › Automação › Scripts. O Conector de PC, os computadores pareados e a parada de emergência ficam em Painel Administrativo › Computadores do órgão.</p>
+            <p className={ajuda}>Scripts se escrevem e publicam na página do Assistente, aba Automações › Scripts. O Conector de PC, os computadores pareados e a parada de emergência ficam em Painel Administrativo › Computadores do órgão.</p>
         </div>
     );
 }

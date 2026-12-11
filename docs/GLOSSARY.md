@@ -44,8 +44,9 @@ Administrador da plataforma inteira (claim `platformAdmin`). Acessa
 *Administração da plataforma*.
 
 ### Módulo
-Conjunto de abas do órgão (Consultas, Expedientes, Parcerias, Jurimetria,
-Panorama, Resumos, Calendário). Ligado por órgão em `moduleConfig`.
+Entrada do menu do órgão (Consultas, Expedientes, Parcerias, Jurimetria,
+Panorama, Calendário), com Lista e Quadro no alto quando há as duas formas;
+Resumos é uma vista de Informações Gerais. Ligado por órgão em `moduleConfig`.
 
 ### Feature flag
 Interruptor global em `platformConfig/featureFlags`. **Integrada**: ligada por

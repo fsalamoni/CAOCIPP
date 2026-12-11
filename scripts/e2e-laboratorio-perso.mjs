@@ -367,7 +367,7 @@ try {
     await foto(page, 'avaliacao-rota');
 
     // Conversa: perfil e "Responder com".
-    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
+    await page.goto(`${SITE}/Organization?id=org1&tab=assistente`);
     await page.locator('#assistente-perfil').waitFor();
     await page.locator('#assistente-pipeline').selectOption('resumo');
     await page.locator('#assistente-pergunta').fill('merenda escolar contratos');
@@ -383,7 +383,7 @@ try {
     await foto(page, 'biblioteca');
 
     const p2 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
+    await entrar(p2, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
     await p2.locator('#assistente-perfil').waitFor();
     await p2.screenshot({ path: `${SHOTS}/laboratorio-perso-celular-escuro.png`, fullPage: true });
     console.log('E2E Laboratório (etapa 9): ok');

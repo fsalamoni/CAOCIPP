@@ -1,13 +1,12 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { HelpCircle, LayoutDashboard, Loader2, Search, Settings, Table2, Upload, Workflow, X } from 'lucide-react';
+import { HelpCircle, Loader2, Search, Settings, Upload, Workflow, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createPageUrl } from '@/utils';
 import { secConfig, secProcesso } from '@/services/secretariaService';
 import { useSinalProcessos } from '@/hooks/useSinalProcessos';
-import { FLUXO_RECURSAL_TABS } from '@/lib/organizationModules';
 import { configDe, diasAte, etiquetasDoCaso, fluxoAtivo, ordenarCasos, prazoDoCaso } from '@/lib/fluxoRecursal';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { ProvedorRegistros } from '@/components/secretaria/SeletorRegistro';
@@ -125,9 +124,6 @@ export default function FluxoRecursal({ organization, vista }) {
 
     const opcoesEtiqueta = [...new Map(cfg.etiquetas.map((e) => [`${e.campo}=${e.valor}`, e])).values()];
     const unidadesComCasos = estado.unidades.filter((u) => (casosQ.data?.casos || []).some((c) => c.unidade_atual === u.id));
-    const outraVista = vista === 'painel'
-        ? { tab: FLUXO_RECURSAL_TABS.planilha, rotulo: 'Planilha', icone: Table2 }
-        : { tab: FLUXO_RECURSAL_TABS.painel, rotulo: 'Painel', icone: LayoutDashboard };
     const temFiltro = busca || filtros.length || etiqueta || unidade;
 
     return (
@@ -146,9 +142,6 @@ export default function FluxoRecursal({ organization, vista }) {
                     <div className="flex flex-wrap items-center gap-2">
                         <Button asChild variant="ghost" size="icon" aria-label="Ajuda do Fluxo Recursal">
                             <Link to={`${createPageUrl('Help')}#fluxo-recursal`}><HelpCircle className="w-5 h-5" aria-hidden /></Link>
-                        </Button>
-                        <Button asChild variant="outline" className="gap-2">
-                            <Link to={`${createPageUrl('Organization')}?id=${orgId}&tab=${outraVista.tab}`}><outraVista.icone className="w-4 h-4" aria-hidden /> {outraVista.rotulo}</Link>
                         </Button>
                         {estado.minhasUnidades.length > 0 && (
                             <Button variant="outline" className="gap-2" onClick={() => setImportar(true)}><Upload className="w-4 h-4" aria-hidden /> Importar</Button>

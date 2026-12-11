@@ -6,9 +6,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
-import { useBranding } from '@/lib/BrandingContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB } from '@/lib/organizationModules';
+import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
+import VistasDaAba from '@/components/organization/VistasDaAba';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { registrarUso } from '@/lib/inicio';
 import { destinoConfig } from '@/lib/labConfigGrupos';
@@ -121,7 +121,6 @@ export default function Organization() {
   const jurimetriaOn = useFlag(FEATURE_FLAGS.JURIMETRIA.key);
   const panoramaOn = useFlag(FEATURE_FLAGS.PANORAMA.key);
   const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
-  const nomeLaboratorio = useBranding().modulos.laboratorio.nome;
 
   // Tipos de entidade personalizados (apenas quando a flag está ligada).
   const { entityTypes: customTypes } = useEntityTypes(customEntitiesOn ? selectedOrgId : null);
@@ -220,19 +219,29 @@ export default function Organization() {
     }
   }, [activeTab, selectedOrgId, navigate]);
 
+  // A página do Laboratório saiu (docs/LABORATORIO.md 6.88): o link antigo abre o Assistente
+  // (com a conversa pedida) ou o Acervo (&lab=acervo).
+  useEffect(() => {
+    if (activeTab !== LABORATORIO_TAB || !organization || !selectedOrgId) return;
+    const p = new URLSearchParams(searchParams);
+    p.set('tab', destinoLaboratorio(organization, p.get('lab')));
+    if (p.get('lab') !== 'automacao') p.delete('lab');
+    navigate(`/Organization?${p.toString()}`, { replace: true });
+  }, [activeTab, organization, selectedOrgId, navigate, searchParams]);
+
   // Guarda de aba (flag CUSTOM_ENTITIES): se a aba ativa pertence a um módulo
   // desligado, volta para "Informações Gerais". Com a flag OFF, isTabVisible
   // devolve true para todas as abas built-in (nada muda). O `parceriasOn` é
   // incluído para que uma eventual desativação da flag global redirecione o
   // usuário de uma aba de Parceria para Informações Gerais.
   useEffect(() => {
-    if (!customEntitiesOn || !organization) return;
-    const visible = isTabVisible(activeTab, organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio });
+    if (!customEntitiesOn || !organization || activeTab === LABORATORIO_TAB) return;
+    const visible = isTabVisible(activeTab, organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn });
     // 'admin' depende do papel; mantém o comportamento atual (só creator vê).
     if (!visible && activeTab !== 'admin') {
       navigate(`/Organization?id=${selectedOrgId}&tab=info`, { replace: true });
     }
-  }, [customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio]);
+  }, [customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn]);
 
   // Loading state
   if (isLoadingAuth || orgsLoading || orgLoading) {
@@ -349,6 +358,8 @@ export default function Organization() {
 
         {/* Main Content Area */}
         <div className="flex-1 min-h-0">
+          {/* Lista e Quadro (ou Visão geral e Resumos) da mesma entrada do menu. */}
+          <VistasDaAba tab={tourTabs.find((t) => t.vistas && abaAtiva(t, activeTab))} activeTab={activeTab} orgId={selectedOrgId} />
           <Suspense fallback={<div role="status" className="py-8 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>}>
           {activeTab === 'info' && (
             <GeneralInfo
@@ -517,7 +528,7 @@ export default function Organization() {
               isto, um link salvo para o calendário desligado o montaria por um
               instante antes do redirecionamento para Informações Gerais. */}
           {activeTab === 'calendar' && deadlineCalendarOn
-            && isTabVisible('calendar', organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeLaboratorio }) && (
+            && isTabVisible('calendar', organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn }) && (
             <DeadlineCalendar
               organization={organization}
               processes={processes}
@@ -532,8 +543,8 @@ export default function Organization() {
             <FluxoRecursal key={activeTab} organization={organization} vista={activeTab === FLUXO_RECURSAL_TABS.painel ? 'painel' : 'planilha'} />
           )}
 
-          {activeTab === LABORATORIO_TAB && laboratorioOn && (
-            <Laboratorio organization={organization} membership={userRole === 'creator' ? { ...userMembership, role: 'creator' } : userMembership}
+          {(activeTab === ASSISTENTE_TAB || activeTab === ACERVO_TAB) && laboratorioOn && (
+            <Laboratorio key={activeTab} parte={activeTab} organization={organization} membership={userRole === 'creator' ? { ...userMembership, role: 'creator' } : userMembership}
               onGoToAdmin={(aba) => {
                 const d = destinoConfig(typeof aba === 'string' ? aba : null);
                 navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=${d.secao}${d.aba ? `&aba=${encodeURIComponent(d.aba)}` : ''}`);

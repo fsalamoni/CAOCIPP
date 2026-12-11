@@ -291,8 +291,8 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 2, acceptDownloads: true });
-    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
+    await entrar(page, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await page.locator('#assistente-pergunta').waitFor();
     await page.getByRole('button', { name: /^use web_buscar \{"consulta":"casos/ }).first().click();
     await page.getByRole('img', { name: /Gráfico de barras: Casos por mês/ }).waitFor();
     await page.getByText(/planalto\.gov\.br \(abre em nova aba\)/).first().waitFor();
@@ -307,8 +307,8 @@ try {
     await aba.close().catch(() => undefined);
 
     const cel = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(cel, 'usa@teste.dev', '/Organization?id=org1&tab=laboratorio');
-    await cel.getByRole('tab', { name: 'Assistente', exact: true }).waitFor();
+    await entrar(cel, 'usa@teste.dev', '/Organization?id=org1&tab=assistente');
+    await cel.locator('#assistente-pergunta').waitFor();
     await cel.getByRole('button', { name: /^use web_buscar \{"consulta":"casos/ }).first().click();
     await cel.getByRole('img', { name: /Gráfico de barras/ }).waitFor();
     await foto(cel, 'resposta-celular');

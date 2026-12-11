@@ -110,14 +110,17 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 
 ## 3. Telas
 
-- **Página do Laboratório** (aba do órgão): nome do módulo, selo *Piloto* e o botão *Guia do Laboratório*
-  ([GUIA_LABORATORIO.md](GUIA_LABORATORIO.md); para quem configura, cada passo tem *Abrir*, que leva à aba da
-  configuração). Com o Assistente ligado, abre na aba *Assistente* (quem não tem *Usar o assistente* abre no acervo) (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
-  e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6). A aba fica no endereço (`&lab=`) e, quando falta
-  um passo essencial, um aviso no alto diz qual, com *Configurar agora* para quem configura (seção 6.70). Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
-  *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e um atalho para *Perfil › Meus computadores*). Sem nenhum dos dois, só a implantação: as três
-  partes com a situação de cada uma e a lista de passos, com *Configurar* em cada passo pendente. Botão *Configurar*
-  para quem tem a atribuição, que abre a configuração da parte que está na tela.
+- **Páginas do Assistente e do Acervo** (entradas próprias no menu do órgão, seção 6.88; não há mais página Laboratório
+  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem tem `laboratorio_usar`,
+  `laboratorio_scripts` ou configura o assistente; abre pronto para digitar, com as conversas recentes (seção 6.10; *Projetos*,
+  *Sua memória*, busca no texto das conversas e filtro por projeto, seção 6.15). A aba *Automações* (seção 6.17: *Ações
+  automáticas* de que a pessoa é responsável ou que pode disparar e *Scripts*; os computadores ficam só em *Perfil › Meus
+  computadores*, com atalho no alto) só aparece para quem escreve scripts ou configura, ou para quem usa e tem ação ou
+  script publicado; fica no endereço (`&lab=automacao`). O **Acervo** (`?tab=acervo`) aparece para todos do órgão e abre
+  na busca, com *Enviar documentos* e a curadoria para quem pode (seção 6). As duas têm o selo *Piloto*, o *Guia do
+  Laboratório* ([GUIA_LABORATORIO.md](GUIA_LABORATORIO.md)) e, para quem configura a parte, *Configurar*, que abre a
+  seção do Painel. Quando falta um passo essencial, uma linha no alto diz qual, com *Configurar agora* para quem
+  configura (seção 6.70); parte desligada mostra uma linha só.
 - **Painel Administrativo**, em quatro seções (seção 6.87; não há mais seção Laboratório): no grupo *Inteligência
   artificial*, **Assistente** (Respostas e modelos, Agentes e skills, Memória e retenção, Agente na tela, Ações do
   assistente, Conectores), **Acervo** (Regras, IA do acervo, Fontes internas, Pastas da rede e Drive) e **Qualidade e
@@ -3047,7 +3050,33 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **Testes:** `labConfigGrupos.test.js`, `adminSections.test.js`, `tarefasIA.test.js`, `functions-v2/test/laboratorio.test.js`;
   e2e `e2e-laboratorio.mjs` (ligar pela IA e pelo Acervo, link antigo) e `e2e-usabilidade-laboratorio.mjs` (perfis só
   assistente e só acervo).
-- **Próximas etapas:** páginas próprias de Assistente e Acervo no menu, sem a página Laboratório (etapa 2).
+- **Próximas etapas:** páginas próprias de Assistente e Acervo no menu, sem a página Laboratório (etapa 2, seção 6.88).
+
+### 6.88 Assistente e Acervo com páginas próprias no menu do órgão (11/12/2026)
+
+- **Pedido do Flavio (11/12/2026):** o assistente com lugar próprio; o acervo com lugar próprio para ver e usar o
+  material; menos cliques. Segunda das 4 etapas aprovadas.
+- **Menu:** a entrada *Laboratório* saiu do menu do órgão. Entram **Assistente** (rótulo = nome do assistente, lido do
+  `estado` de `laboratorioConfig`, o mesmo do Agente na tela; ícone de robô) e **Acervo** (nome dado pela plataforma),
+  cada um quando a chave geral está ligada e a parte está ligada no órgão (`assistenteLigado`/`acervoLigado` em
+  `src/lib/organizationModules.js`). O Assistente tem `permissoes` (`PERMISSOES_PAGINA_ASSISTENTE`), filtradas em
+  `useOrganizationTabs`; quem só lê o acervo não o vê. O nome *Laboratório* fica só no nível da plataforma.
+- **Página** (`src/components/laboratorio/Laboratorio.jsx`, com `parte`): cabeçalho com o nome, *Piloto*, *Guia* e
+  *Configurar* (para quem configura aquela parte; abre a seção do Painel). Assistente: a caixa da pergunta recebe o foco
+  no computador. *Automações* só aparece para quem tem `laboratorio_scripts` ou configura, ou para quem tem
+  `laboratorio_usar` e é responsável por ação automática ou tem script publicado (consultas `auto_minhas` e
+  `scripts_listar`, as mesmas da aba). Acervo: abre na busca, com foco no campo de palavras no computador. A antiga
+  tela de implantação saiu: com a parte desligada, uma linha (*Ligar no Painel Administrativo* para quem configura).
+- **Saiu:** a aba duplicada *Meus computadores* da Automação (fica no Perfil, com atalho no alto da aba).
+- **Links antigos:** `?tab=laboratorio` vai ao Assistente, mantendo `?conversa=` e `&lab=automacao`; `&lab=acervo` (ou
+  só o Acervo ligado) vai ao Acervo (`destinoLaboratorio`). Barra de tarefas, sino, Agente na tela e histórico das
+  automações já levam aos endereços novos. Aviso de orçamento e qualidade no sino abre *Painel › Inteligência artificial*.
+- **Agente na tela:** não aparece na página do Assistente (o assistente já está aberto); a lista de páginas da
+  configuração dele não oferece o Assistente.
+- **Banco e servidor:** nada muda.
+- **Testes:** `organizationModules.test.js` (abas, permissões e destino do link antigo), `tarefasIA.test.js`; e2e do
+  Laboratório nos endereços novos, `e2e-laboratorio.mjs` (link antigo e menu) e `e2e-usabilidade-laboratorio.mjs`
+  (quem só usa não vê *Automações*; quem só lê não vê o Assistente).
 
 ## 7. Piloto
 

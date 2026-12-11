@@ -101,7 +101,8 @@ test('ordem dos módulos: padrão sem config, e moduleConfig.order reordena as a
     } };
     assert.deepEqual(getModuleOrder(org).slice(0, 2), ['expedientes', 'processes']);
     const abas = getOrganizationTabs(org, { customEntitiesOn: true }).map((t) => t.key);
-    assert.deepEqual(abas, ['info', 'kanban-expedientes', 'expedientes', 'kanban', 'processes', 'summary', 'admin']);
+    // Uma entrada por assunto: Quadro e Resumos são vistas da entrada, não abas próprias.
+    assert.deepEqual(abas, ['info', 'expedientes', 'processes', 'admin']);
     // Com a flag de páginas personalizadas desligada, a ordem gravada é ignorada.
-    assert.deepEqual(getOrganizationTabs(org).map((t) => t.key).slice(0, 3), ['info', 'kanban', 'processes']);
+    assert.deepEqual(getOrganizationTabs(org).map((t) => t.key).slice(0, 3), ['info', 'processes', 'expedientes']);
 });
