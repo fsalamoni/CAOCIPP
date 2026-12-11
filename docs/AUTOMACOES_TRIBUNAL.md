@@ -16,7 +16,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Fila no servidor (`jurisFechamento`) e retenção dos trechos (`tribunalRetencao`) | Pronta |
 | Leitores do eproc e das peças (`functions-v2/src/shared/tribunal/`) | Prontos, testados com amostras sintéticas e ajustados (11/12/2026) a uma página real do eproc TJRS e às atas e à sentença de um júri real (os testes usam os mesmos formatos com nomes trocados) |
 | Cartão “Fim do mês” na Jurimetria → Importação (iniciar, acompanhar, conferir com trecho, ajustar, mandar à prévia) | Pronto (`JurimetriaFechamento.jsx`) |
-| Extensão do navegador “SIGO — leitor do eproc” 1.0.2 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`) |
+| Extensão do navegador “SIGO — leitor do eproc” 1.0.2 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`, com link no cartão “Fim do mês” no modo extensão e em Painel Administrativo › Computadores do órgão) |
 | Leitura do eproc pelo Conector de PC (1.9.1, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
 | Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
