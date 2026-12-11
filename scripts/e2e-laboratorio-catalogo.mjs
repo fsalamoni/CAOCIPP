@@ -57,7 +57,7 @@ await db.doc('labConfig/org1').set({ acervo_ia: { analise: { provedor: 'openrout
 
 // 2) Quem só usa o assistente não atualiza o catálogo.
 await signInWithEmailAndPassword(auth, 'membro@teste.dev', 'segredo123');
-await recusa(ia('atualizar_catalogo', { provedor: 'openrouter' }), /Configurar o Laboratório/);
+await recusa(ia('atualizar_catalogo', { provedor: 'openrouter' }), /Configurar a inteligência artificial/);
 await signInWithEmailAndPassword(auth, 'admin@teste.dev', 'segredo123');
 
 // 3) Atualizar agora: o preço passa a ser o do provedor; o sem uso sai; o em uso fica marcado; quem configura é avisado.

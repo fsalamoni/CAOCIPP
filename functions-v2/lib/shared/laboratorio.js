@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MOTIVO_IA_DESLIGADA = exports.orgAutorizado = exports.SUBMODULOS = exports.PLATAFORMA_PADRAO = exports.TERMO_TEXTO = exports.TERMO_VERSAO = exports.FLAG_LABORATORIO = void 0;
+exports.MOTIVO_IA_DESLIGADA = exports.PERMISSOES_IA = exports.orgAutorizado = exports.SUBMODULOS = exports.PLATAFORMA_PADRAO = exports.TERMO_TEXTO = exports.TERMO_VERSAO = exports.FLAG_LABORATORIO = void 0;
 exports.mesclarPlataforma = mesclarPlataforma;
 exports.motivoBloqueio = motivoBloqueio;
 exports.iaDoOrgao = iaDoOrgao;
@@ -64,6 +64,8 @@ function motivoBloqueio(args) {
  * IA do órgão (docs/IA_DO_ORGAO.md): serviço comum a todos os módulos, separado do Laboratório.
  * `organizations.ia.ativo` manda quando existe; sem ele, vale o Laboratório (órgãos de antes da separação).
  */
+/** Quem configura a IA do órgão (orgIA e laboratorioIA): a atribuição própria ou quem já configurava o Laboratório. */
+exports.PERMISSOES_IA = ['configure_ia', 'configure_laboratorio'];
 exports.MOTIVO_IA_DESLIGADA = 'A inteligência artificial está desligada neste órgão (Painel Administrativo › Inteligência artificial).';
 function iaDoOrgao(org) {
     var _a, _b;

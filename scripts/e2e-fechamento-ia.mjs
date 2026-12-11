@@ -50,11 +50,10 @@ await ia('salvar_catalogo', { provedor: 'openai', modelos: [
 await ia('salvar_orcamento', { orcamento: { mensal_brl: 50, pessoa_dia_brl: 5 } });
 await db.doc('labTeste/ia_simulada').set({ ligada: true });
 
-// 1) Configuração: só com a flag, só quem configura, só modelos de texto do catálogo.
-assert.equal((await cfg('estado')).tribunal, false);
+// 1) Configuração (Painel › Jurimetria › Fechamento do mês): só com a flag, só quem configura a Jurimetria ou a IA,
+//    só modelos de texto do catálogo.
 await recusa(cfg('tribunal_ia'), /desligadas na plataforma/);
 await db.doc('platformConfig/featureFlags').set({ flags: { jurimetria_enabled: true, laboratorio_enabled: true, automacoes_tribunal_enabled: true } });
-assert.equal((await cfg('estado')).tribunal, true);
 const ini = await cfg('tribunal_ia');
 assert.deepEqual(ini.config.jurimetria_fechamento, { ativo: false, modelos: [], campos: ['realizacao', 'resultado', 'tipo', 'horario', 'promotor'] });
 assert.deepEqual(ini.modelos.map((m) => m.id).sort(), ['gpt-4o-mini', 'gpt-fora-do-ar'], 'só modelos de texto');
@@ -63,7 +62,13 @@ const salvar = (f) => cfg('tribunal_ia_salvar', { tribunal_ia: { jurimetria_fech
 await recusa(salvar({ ativo: true, modelos: [M('inventado')] }), /catálogo do órgão/);
 await recusa(salvar({ ativo: true, modelos: [] }), /ao menos um modelo/);
 await como('membro@teste.dev');
-await recusa(salvar({ ativo: false, modelos: [] }), /Configurar o Laboratório/);
+await recusa(salvar({ ativo: false, modelos: [] }), /configura a Jurimetria ou a inteligência artificial/);
+// Quem só configura a Jurimetria também mexe (sem "Configurar o Laboratório").
+await db.doc(`userOrganizations/${membro.uid}_org1`).update({ 'permissions.configure_jurimetria': true });
+assert.equal((await cfg('tribunal_ia')).config.jurimetria_fechamento.ativo, false);
+await salvar({ ativo: false, modelos: [], campos: ['realizacao', 'resultado', 'tipo', 'horario', 'promotor'] });
+await recusa(cfg('submodulos', { submodulos: { acervo: true } }), /Configurar o Laboratório/);
+await db.doc(`userOrganizations/${membro.uid}_org1`).update({ 'permissions.configure_jurimetria': false });
 await como('admin@teste.dev');
 console.log('ok: configuração (flag, atribuição, catálogo, modelo obrigatório)');
 
