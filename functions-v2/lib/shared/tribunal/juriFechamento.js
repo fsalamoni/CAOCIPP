@@ -581,6 +581,11 @@ function propostaDoJuri(dataJuri, eventos, textos, regras = exports.FECHAMENTO_R
             }
         }
     }
+    // Nada da ata casou: quase sempre o texto lido não é a ata (visualizador, outra peça). O começo ajuda a ver.
+    if (!ata.promotor.valor && !ata.termino.valor && !ata.pedidoMP.valor && ata.dissolucao.valor !== 'sim') {
+        const comeco = textos.ata.replace(/\s+/g, ' ').trim().slice(0, 160);
+        avisos.push(`O texto lido de ${textos.ataNome || 'ATAJURI'} (${textos.ata.trim().length} caracteres) não tem pregão, debates nem encerramento: confira se é a ata. Começo: "${comeco}"`);
+    }
     if (!ata.promotor.valor)
         avisos.push('Promotor(a) não encontrado(a) no item 4 da ata.');
     if (!ata.termino.valor)

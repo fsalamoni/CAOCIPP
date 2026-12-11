@@ -18,30 +18,43 @@ class ErroLeitura extends Error {
 }
 exports.ErroLeitura = ErroLeitura;
 const POUCO_TEXTO = 300;
-/** Página que só embrulha o documento (iframe/embed/object): o endereço de dentro. */
+/**
+ * Página que embrulha o documento (iframe/embed/object): o endereço de dentro. Com vários, prefere o que
+ * aponta para um documento (o visualizador do eproc tem outros quadros).
+ */
 function enderecoEmbutido(html) {
-    const m = /<(?:iframe|embed|frame)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(html)
-        || /<object\b[^>]*\bdata\s*=\s*["']([^"']+)["']/i.exec(html);
-    if (!m)
-        return null;
-    const src = m[1].replace(/&amp;/g, '&').trim();
-    return src && !/^(about:|javascript:|data:)/i.test(src) ? src : null;
+    const achados = [
+        ...[...html.matchAll(/<(?:iframe|embed|frame)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]),
+        ...[...html.matchAll(/<object\b[^>]*\bdata\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]),
+    ].map((src) => src.replace(/&amp;/g, '&').trim()).filter((src) => src && !/^(about:|javascript:|data:)/i.test(src));
+    return achados.find((src) => /documento|\.pdf\b/i.test(src)) || achados[0] || null;
 }
-/** Texto de um documento do eproc: HTML direto, PDF (com OCR se preciso) ou o que a página embrulha. */
+/**
+ * Texto de um documento do eproc: HTML direto, PDF (com OCR se preciso) ou o que a página embrulha.
+ * O "acessar_documento" do eproc costuma devolver o visualizador (barra, menus) com o documento num
+ * quadro: havendo quadro, vale o texto de dentro (até dois níveis); a página de fora só vale quando o de
+ * dentro não abre ou vem vazio e ela mesma tem texto de documento.
+ */
 async function textoDoDocumento(nav, doc, textoDePdf) {
-    let baixado = await nav.baixar(doc.href);
-    if (baixado.tipo === 'html') {
-        const texto = (0, eprocProcesso_1.textoDoHtml)(baixado.texto);
-        const dentro = texto.length < POUCO_TEXTO ? enderecoEmbutido(baixado.texto) : null;
+    const ler = async (b, salto) => {
+        if (b.tipo === 'pdf')
+            return (await textoDePdf(b.bytes)) || '';
+        if (b.tipo !== 'html')
+            return '';
+        const fora = (0, eprocProcesso_1.textoDoHtml)(b.texto);
+        const dentro = salto < 2 ? enderecoEmbutido(b.texto) : null;
         if (!dentro)
-            return texto;
-        baixado = await nav.baixar(new URL(dentro, baixado.url).toString());
-        if (baixado.tipo === 'html')
-            return (0, eprocProcesso_1.textoDoHtml)(baixado.texto);
-    }
-    if (baixado.tipo === 'pdf')
-        return (await textoDePdf(baixado.bytes)) || '';
-    return '';
+            return fora;
+        let interno = '';
+        try {
+            interno = await ler(await nav.baixar(new URL(dentro, b.url).toString()), salto + 1);
+        }
+        catch (_a) {
+            interno = '';
+        }
+        return interno.trim() || fora.trim().length < POUCO_TEXTO ? interno : fora;
+    };
+    return ler(await nav.baixar(doc.href), 0);
 }
 /**
  * Lê um júri: abre o processo, confere que é o processo pedido, acha a sessão
