@@ -23,7 +23,7 @@ import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { jurisFechamento } from '@/services/jurimetriaService';
 import { formatDateBR } from '@/lib/jurimetriaEngine';
 import { useAuth } from '@/lib/FirebaseAuthContext';
-import { lerPelaExtensao, ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
+import { EXTENSAO_MINIMA, lerPelaExtensao, ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
 
 /**
  * "Fim do mês: resultados dos júris". Organiza a leitura dos júris Pendentes
@@ -64,7 +64,8 @@ const CERTEZA = {
 const NAO_USAR = '__nao_usar';
 
 /** Versão do Conector de PC que lê o eproc. */
-export const CONECTOR_MINIMO = '1.9.0';
+// Os leitores do eproc vão dentro do conector: abaixo disto ele lê com regras que já sabemos erradas.
+export const CONECTOR_MINIMO = '1.9.2';
 
 function mesAtual() {
     const d = new Date();
@@ -107,6 +108,13 @@ function rotuloValor(campo, valor) {
     return valor;
 }
 
+/** Sessão que não aconteceu (redesignada, cancelada, ainda designada): resultado, promotor e término não existem. */
+const SEM_JULGAMENTO = new Set(['redesignado', 'cancelado', 'pendente']);
+export function naoSeAplica(item, campo) {
+    return SEM_JULGAMENTO.has(item?.proposta?.situacao) && ['resultado', 'promotor', 'horario'].includes(campo)
+        && !item.proposta?.campos?.[campo]?.valor && typeof item.ajustes?.[campo] !== 'string';
+}
+
 function CelulaCampo({ item, campo }) {
     const c = item.proposta?.campos?.[campo];
     const { valor, ajustado } = valorEfetivo(item, campo);
@@ -118,6 +126,7 @@ function CelulaCampo({ item, campo }) {
             </span>
         );
     }
+    if (naoSeAplica(item, campo)) return <span className="text-xs text-slate-400" title="A sessão não aconteceu nesta data">não se aplica</span>;
     if (!c || (!c.valor && c.certeza === 'conferir')) return <span className="text-xs text-amber-700 dark:text-amber-300">a conferir</span>;
     const cert = CERTEZA[c.certeza] || CERTEZA.conferir;
     return (
@@ -396,7 +405,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
     const feitos = lidos + erros + conta('cancelado');
     const aConferir = itens.filter((i) => i.situacao === 'lido' && CAMPOS.some(([c]) => {
         const x = i.proposta?.campos?.[c];
-        return x?.certeza === 'conferir' && typeof i.ajustes?.[c] !== 'string';
+        return x?.certeza === 'conferir' && typeof i.ajustes?.[c] !== 'string' && !naoSeAplica(i, c);
     })).length;
 
     const iniciar = async () => {
@@ -542,10 +551,12 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                     </Button>
                 </div>
                 {modo === 'extensao' && !emAndamento && (
-                    <p className={`text-xs ${extVersao ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'}`}>
+                    <p className={`text-xs ${extVersao && !versaoMenor(extVersao, EXTENSAO_MINIMA) ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'}`}>
                         {extVersao === null
                             ? 'Conferindo a extensão neste navegador…'
-                            : extVersao
+                            : extVersao && versaoMenor(extVersao, EXTENSAO_MINIMA)
+                                ? `A extensão deste navegador é a versão ${extVersao}; a leitura precisa da ${EXTENSAO_MINIMA} ou mais nova. Baixe o pacote abaixo e troque a extensão (em edge://extensions ou chrome://extensions, remova a antiga e carregue a nova).`
+                                : extVersao
                                 ? `Extensão “SIGO — leitor do eproc” encontrada neste navegador (versão ${extVersao}). Depois de iniciar, deixe esta tela aberta e entre no eproc numa aba.`
                                 : 'A extensão “SIGO — leitor do eproc” não respondeu neste navegador (Edge ou Chrome). Instale-a antes de iniciar: veja a Central de ajuda, ou recarregue a página se acabou de instalar.'}
                         {' '}

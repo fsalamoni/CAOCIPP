@@ -111,3 +111,26 @@ test('duas atas: a primeira sem texto (digitalizada), vale a segunda', async () 
     assert.equal(p.campos.promotor.valor, 'Carlos da Silva');
     assert.deepEqual(nav.baixados.slice(0, 2), ['doc?d=ata1', 'doc?d=ata2']);
 });
+
+test('visualizador do eproc com menus (texto longo) e o documento num quadro: vale o de dentro', async () => {
+    const menus = '<div>Imprimir Baixar Assinaturas Documentos do evento Voltar Ajuda Sair</div>'.repeat(10);
+    const nav = navegador({ docs: {
+        'doc?d=ata': htmlDoc(`<html><body>${menus}<iframe src="about:blank"></iframe><iframe id="conteudoIframe" src="controlador.php?acao=acessar_documento_implementacao&amp;doc=7"></iframe></body></html>`),
+        'https://eproc1g.tjrs.jus.br/eproc/controlador.php?acao=acessar_documento_implementacao&doc=7': htmlDoc(ATA),
+        'doc?d=sent': htmlDoc('<p>CONDENO o réu.</p>'),
+        'doc?d=den': htmlDoc('<p>matou a vítima (art. 121 do CP)</p>'),
+    } });
+    const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
+    assert.equal(p.campos.promotor.valor, 'Carlos da Silva');
+    assert.equal(p.campos.horario.valor, '18h45');
+});
+
+test('texto que não é a ata: aviso com o tamanho e o começo, para conferir', async () => {
+    const nav = navegador({ docs: {
+        'doc?d=ata': htmlDoc('<p>' + 'Imprimir Baixar Voltar. '.repeat(20) + '</p>'),
+        'doc?d=sent': htmlDoc('<p>CONDENO o réu.</p>'),
+        'doc?d=den': htmlDoc('<p>matou a vítima (art. 121 do CP)</p>'),
+    } });
+    const p = await lerJuri(nav, { numero_processo: NUM, data_juri: '2026-12-15' }, leitor, async () => null);
+    assert.ok(p.avisos.some((a) => /não tem pregão, debates nem encerramento.*Começo: "Imprimir/.test(a)));
+});

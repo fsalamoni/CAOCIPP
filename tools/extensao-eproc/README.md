@@ -44,7 +44,7 @@ a depender da nova versão.
 - **Teste em um computador:** descompactar o .zip, abrir `edge://extensions` ou `chrome://extensions`, ligar o
   modo de desenvolvedor e “Carregar sem compactação”. Redes que bloqueiam o modo de desenvolvedor exigem a loja.
 
-Na 1.0.2, a extensão também baixa por POST na aba do eproc (só a paginação dos eventos, para achar o Evento 1 em processos com mais de 100 eventos). Depois de instalar (1.0.1+), a ponte entra sozinha nas abas do SIGO já abertas e o cartão “Fim do mês” passa a
+Na 1.0.3 (mínimo exigido pelo cartão, porque os leitores vão dentro da extensão), o documento é lido de dentro do visualizador do eproc. Na 1.0.2, a extensão também baixa por POST na aba do eproc (só a paginação dos eventos, para achar o Evento 1 em processos com mais de 100 eventos). Depois de instalar (1.0.1+), a ponte entra sozinha nas abas do SIGO já abertas e o cartão “Fim do mês” passa a
 mostrar “Extensão encontrada” sem recarregar. Se não mostrar, recarregue a tela do SIGO uma vez.
 
 ## Limites conhecidos
