@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.orgIA = exports.PERMISSOES_IA = void 0;
+exports.orgIA = void 0;
 const admin = require("../shared/admin");
 const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
@@ -8,8 +8,6 @@ const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const laboratorio_1 = require("../shared/laboratorio");
-/** Quem liga e desliga a IA do órgão: a atribuição própria ou quem já configurava o Laboratório. */
-exports.PERMISSOES_IA = ['configure_ia', 'configure_laboratorio'];
 /**
  * orgIA — liga/desliga da IA do órgão, separado do Laboratório (docs/IA_DO_ORGAO.md).
  * `estado` serve a qualquer membro; `ligar` (com o aceite do termo) e `desligar` exigem PERMISSOES_IA.
@@ -40,7 +38,7 @@ exports.orgIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 
     const bloqueio = (0, laboratorio_1.motivoBloqueio)({
         flagLigada: ((_b = (_a = flagsS.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true, plataforma: (0, laboratorio_1.mesclarPlataforma)(platS.data()), orgId, orgSuspensa: (0, vinculo_1.orgSuspensa)(org),
     });
-    const pode = exports.PERMISSOES_IA.some((k) => (0, permissions_1.hasOrgPermission)(vinculo, k));
+    const pode = laboratorio_1.PERMISSOES_IA.some((k) => (0, permissions_1.hasOrgPermission)(vinculo, k));
     const ia = (0, laboratorio_1.iaDoOrgao)(org);
     if (p.action === 'estado') {
         const aceite = ((_c = org.ia) === null || _c === void 0 ? void 0 : _c.aceite) || ((_d = org.laboratorio) === null || _d === void 0 ? void 0 : _d.aceite);

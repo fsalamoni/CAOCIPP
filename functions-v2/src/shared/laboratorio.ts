@@ -83,6 +83,8 @@ export interface LabOrgao {
  * IA do órgão (docs/IA_DO_ORGAO.md): serviço comum a todos os módulos, separado do Laboratório.
  * `organizations.ia.ativo` manda quando existe; sem ele, vale o Laboratório (órgãos de antes da separação).
  */
+/** Quem configura a IA do órgão (orgIA e laboratorioIA): a atribuição própria ou quem já configurava o Laboratório. */
+export const PERMISSOES_IA = ['configure_ia', 'configure_laboratorio'] as const;
 export const MOTIVO_IA_DESLIGADA = 'A inteligência artificial está desligada neste órgão (Painel Administrativo › Inteligência artificial).';
 export function iaDoOrgao(org: Record<string, any> | undefined | null): { ativo: boolean; explicita: boolean } {
     const v = org?.ia?.ativo;

@@ -9,6 +9,16 @@ cada mudança está nas mensagens de commit (`git log`).
 - Com uma segunda ata real (sessão de 07/12/2026), o leitor passou a achar: a promotora em "a Promotora de Justiça, Dr(a). NOME"; o término no fecho "Sala da Sessão…, aos 07 dias…, às 20 horas" (antes vinha a hora da assinatura eletrônica); o resultado na sentença publicada dentro da ata, lida inteira (antes só 4.000 caracteres), com a desclassificação pelos jurados valendo sobre a condenação pelo crime que sobrou; a matéria pelo resumo da denúncia ou pelo título dos quesitos quando a denúncia não é achada (provável, com aviso). A denúncia é procurada em qualquer evento, não só no Evento 1.
 - Entre o visualizador do eproc e o quadro de dentro, vale o texto que mais parece peça processual. Extensão 1.0.4 e Conector 1.9.3 passam a ser o mínimo. Docs: AUTOMACOES_TRIBUNAL.md. Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalLerJuri.test.js`.
 
+### 11/12/2026 — Sugestão por IA do fechamento do mês na Jurimetria
+- A configuração da sugestão por IA do fechamento do mês saiu do Laboratório (grupo Automações do tribunal, removido) para Painel Administrativo › Jurimetria › Fechamento do mês, bloco Sugestão por IA, com o próprio botão Salvar. Link antigo é redirecionado.
+- Quem configura a Jurimetria (`configure_jurimetria`) ou a IA (`configure_ia`, `configure_laboratorio`) pode alterar; não exige o Laboratório ligado.
+- Docs: AUTOMACOES_TRIBUNAL.md, LABORATORIO.md (6.83). Teste: seção 6 de `scripts/e2e-fechamento-juris-tela.mjs`.
+
+### 11/12/2026 — Seção "Inteligência artificial" no Painel Administrativo
+- Nova seção do Painel: liga e desliga a IA do órgão (com o termo) e reúne Provedores e chaves, Modelos, Orçamento e Uso, que saíram da configuração do Laboratório (agora em 5 grupos, com um cartão que leva para lá; links antigos são redirecionados).
+- `laboratorioIA` passa a aceitar a atribuição `configure_ia`. Textos do assistente, das automações do tribunal e da Ajuda apontam para a nova seção.
+- Docs: IA_DO_ORGAO.md, LABORATORIO.md, GUIA_LABORATORIO.md, FEATURES_REFERENCE.md, SECURITY_REFERENCE.md.
+
 ### 11/12/2026 — Fim do mês: documento lido de dentro do visualizador do eproc
 - No 2º uso real, júris com "Sessão realizada" voltaram sem promotor, resultado, término nem matéria. A ata (e outras peças) é do tipo html e o `acessar_documento` do eproc devolve o visualizador com o documento num quadro; o leitor só seguia o quadro quando a página tinha menos de 300 caracteres, e os menus passavam disso. Agora, havendo quadro, vale o texto de dentro (até dois níveis, preferindo o quadro que aponta para documento). Quando a ata lida não tem nenhum item esperado, o júri avisa o tamanho e o começo do texto lido.
 - Redesignado, cancelado ou ainda designado: resultado, promotor e término aparecem como "não se aplica" e não contam como "a conferir".

@@ -453,7 +453,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
         }
     };
 
-    // Sugestão por IA (Laboratório › Automações do tribunal): só preenche `sugestoes`; usar é um ajuste normal.
+    // Sugestão por IA (Painel › Jurimetria › Fechamento do mês): só preenche `sugestoes`; usar é um ajuste normal.
     const sugerir = async () => {
         if (!conferindo) return;
         setOcupado(true);

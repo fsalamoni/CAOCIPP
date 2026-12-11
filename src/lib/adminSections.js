@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical, Monitor, Webhook,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical, Monitor, Webhook, Sparkles,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -19,6 +19,7 @@ export const ADMIN_GROUPS = [
     { key: 'modulos', label: 'Módulos de trabalho', description: 'Listas, campos e regras de cada página de trabalho.' },
     { key: 'regras', label: 'Regras e automação', description: 'Prazos, metas, alertas e relatórios automáticos.' },
     { key: 'integracoes', label: 'Computadores e integrações', description: 'Computadores que leem o eproc e pastas da rede, extensão do navegador e envio a sistemas externos.' },
+    { key: 'ia', label: 'Inteligência artificial', description: 'IA do órgão para todos os módulos: liga e desliga, provedores, modelos, orçamento e uso.' },
     { key: 'dados', label: 'Dados e segurança', description: 'Correção em massa, auditoria, retenção, integrações e exclusão.' },
 ];
 
@@ -129,6 +130,13 @@ export const ADMIN_SECTIONS = [
         key: 'webhooks', group: 'integracoes', label: 'Webhooks', icon: Webhook, flags: ['webhooks'],
         description: 'Avisos automáticos a um sistema externo quando algo acontece no órgão.',
         keywords: 'webhook integração externa url eventos',
+    },
+    {
+        // IA do órgão (docs/IA_DO_ORGAO.md): serve ao Laboratório e a módulos fora dele (fechamento do mês).
+        key: 'ia', group: 'ia', label: 'Inteligência artificial', icon: Sparkles,
+        permission: 'configure_ia', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio'],
+        description: 'Liga a IA do órgão com aceite do termo, provedores e chaves, modelos, orçamento do mês e quanto já foi gasto.',
+        keywords: 'ia inteligência artificial provedor chave api openai anthropic gemini modelos catálogo orçamento custo gasto uso termo',
     },
     {
         key: 'padronizacao', group: 'dados', label: 'Padronização em bloco', icon: Replace, permission: 'bulk_standardize',

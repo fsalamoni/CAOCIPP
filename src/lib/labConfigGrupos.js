@@ -8,33 +8,26 @@
  */
 export const GRUPOS_CONFIG = [
     { id: 'inicio', titulo: 'Início', resumo: 'Ligar o módulo, escolher as partes e ver o que falta configurar.', abas: [['modulo', 'Módulo']] },
-    { id: 'ia', titulo: 'IA e custos', resumo: 'Provedor e chave, modelos, orçamento e quanto já foi gasto. Vale para tudo que usa IA.', parte: 'modulo', abas: [['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'], ['uso', 'Uso']] },
     { id: 'acervo', titulo: 'Acervo', resumo: 'Regras dos documentos, leitura e busca com IA e de onde vêm os documentos.', parte: 'acervo', liga: true, abas: [['acervo', 'Acervo'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'], ['pastas', 'Pastas da rede']] },
     { id: 'assistente', titulo: 'Assistente', resumo: 'Como o assistente responde, com que agentes e skills, o que lembra e o personagem na tela.', parte: 'assistente', liga: true, abas: [['assistente', 'Assistente'], ['perso', 'Agentes e skills'], ['memoria', 'Memória e retenção'], ['agente', 'Agente na tela']] },
     { id: 'acoes', titulo: 'Ações e integrações', resumo: 'O que o assistente pode fazer nos módulos, as fontes externas e as automações.', parte: 'assistente', abas: [['acoes', 'Ações do assistente'], ['conectores', 'Conectores'], ['automacao', 'Automação']] },
     { id: 'qualidade', titulo: 'Qualidade e governança', resumo: 'Medir as respostas, acompanhar a qualidade e prestar contas.', parte: 'assistente', abas: [['avaliacao', 'Avaliação'], ['qualidade', 'Qualidade'], ['governanca', 'Governança']] },
 ];
 
+/**
+ * Abas da IA do órgão: saíram do Laboratório para Painel Administrativo › Inteligência artificial
+ * (docs/IA_DO_ORGAO.md). Um link antigo (?secao=laboratorio&aba=provedores) leva para lá com a mesma aba.
+ */
+export const ABAS_IA = [['provedores', 'Provedores e chaves'], ['modelos', 'Modelos'], ['orcamento', 'Orçamento'], ['uso', 'Uso']];
+export const ehAbaIA = (aba) => ABAS_IA.some(([v]) => v === aba);
+
 /** Todas as abas, na ordem dos grupos. */
 export const ABAS_CONFIG = GRUPOS_CONFIG.flatMap((g) => g.abas);
 
-/**
- * Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio às leituras do eproc, um módulo por aba
- * (hoje, Jurimetria: fim do mês). Só aparece com a flag da plataforma `automacoes_tribunal_enabled`.
- */
-export const GRUPO_TRIBUNAL = {
-    id: 'tribunal', titulo: 'Automações do tribunal', parte: 'modulo',
-    resumo: 'IA de apoio às leituras feitas no eproc pelo computador de cada pessoa: modelos e campos, por módulo.',
-    abas: [['tribunal_jurimetria', 'Jurimetria: fim do mês']],
-};
-
 /** Grupos do órgão: a Análise preliminar (função reservada) entra em Qualidade e governança só onde foi concedida. */
-export const gruposDoOrgao = ({ apoio = false, tribunal = false } = {}) => [
-    ...(apoio
-        ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
-        : GRUPOS_CONFIG),
-    ...(tribunal ? [GRUPO_TRIBUNAL] : []),
-];
+export const gruposDoOrgao = ({ apoio = false } = {}) => (apoio
+    ? GRUPOS_CONFIG.map((g) => (g.id === 'qualidade' ? { ...g, abas: [...g.abas, ['analise', 'Análise preliminar']] } : g))
+    : GRUPOS_CONFIG);
 
 export const grupoDaAba = (grupos, aba) => grupos.find((g) => g.abas.some(([v]) => v === aba)) || null;
 

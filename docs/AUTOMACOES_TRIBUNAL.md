@@ -19,7 +19,7 @@ Hoje há um módulo: **fechamento do mês dos júris** (Jurimetria, eproc TJRS).
 | Extensão do navegador “SIGO — leitor do eproc” 1.0.4 (Edge/Chrome, `tools/extensao-eproc/`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-extensao-eproc.mjs`); **não publicada** nas lojas (o pacote sai em `/laboratorio/sigo-eproc-extensao.zip`, com link no cartão “Fim do mês” no modo extensão e em Painel Administrativo › Computadores do órgão) |
 | Leitura do eproc pelo Conector de PC (1.9.3, `tools/conector-pc/tribunal.mjs`) | Pronta, testada com Chromium de verdade contra um eproc **sintético** (`scripts/e2e-conector-eproc.mjs`) |
 | Rotina de leitura de um júri, comum ao Conector e à extensão (`shared/tribunal/lerJuri.ts`) | Pronta |
-| Sugestão por IA para campos “a conferir” (Laboratório › Automações do tribunal) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
+| Sugestão por IA para campos “a conferir” (Painel Administrativo › Jurimetria › Fechamento do mês) | Pronta, testada no emulador com o provedor simulado (`scripts/e2e-fechamento-ia.mjs`); só sugere, quem confere decide |
 
 Os seletores do eproc (`txtNumProcessoPesquisaRapida`, `tblEventos`,
 `infraLinkDocumento`) são configuráveis na tela do órgão. Conferido numa página
@@ -154,18 +154,22 @@ extensão (“Permitir este eproc”). Montagem: `node tools/extensao-eproc/buil
 (também no `prebuild`/`predev`); detalhes, loja e TI em
 `tools/extensao-eproc/README.md` e `CHROMEWEBSTORE.md`.
 
-## Sugestão por IA (Laboratório › Automações do tribunal)
+## Sugestão por IA (Painel Administrativo › Jurimetria › Fechamento do mês)
 
 A leitura não usa IA. Opcionalmente, quem confere pode pedir à IA uma
 sugestão para os campos que a leitura deixou “a conferir”.
 
-- **Onde se configura:** Laboratório › Configuração › grupo **Automações do
-  tribunal** › aba **Jurimetria: fim do mês** (`ConfigTribunal.jsx`). O grupo
-  só aparece com a flag `automacoes_tribunal_enabled`; mexe só quem tem
-  “Configurar o Laboratório”. Grava `labConfig/{org}.tribunal_ia`
+- **Onde se configura:** Painel Administrativo › Jurimetria › aba **Fechamento
+  do mês**, bloco **Sugestão por IA** (`JurimetriaFechamentoIA.jsx`, com o
+  próprio botão Salvar). A aba só aparece com a flag
+  `automacoes_tribunal_enabled`; mexe quem tem “Configurar jurimetria”,
+  “Configurar a inteligência artificial” ou “Configurar o Laboratório”; não
+  exige o Laboratório ligado. Grava `labConfig/{org}.tribunal_ia`
   (`laboratorioConfig`, ações `tribunal_ia` e `tribunal_ia_salvar`, auditadas
-  como `LABORATORIO_TRIBUNAL_IA`). Cada módulo futuro ganha a sua chave em
-  `tribunal_ia` e a sua aba no mesmo grupo (`GRUPO_TRIBUNAL`).
+  como `LABORATORIO_TRIBUNAL_IA`). Até 11/12/2026 ficava no Laboratório
+  (grupo Automações do tribunal); o link antigo
+  (`?secao=laboratorio&aba=tribunal_jurimetria`) leva para a aba nova
+  (`?secao=jurimetria&aba=fechamento`).
 - **Regras da configuração** (`shared/tribunal/fechamentoIA.ts`,
   `configTribunalIA`): desligada por padrão; modelo principal e até 2 reservas,
   só do catálogo do órgão e de texto; ligar sem modelo é recusado; campos

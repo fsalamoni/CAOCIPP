@@ -9,6 +9,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
+const laboratorio_1 = require("../shared/laboratorio");
 const vinculo_1 = require("../shared/vinculo");
 const labProvedores_1 = require("../shared/labProvedores");
 const ia_1 = require("./ia");
@@ -63,8 +64,8 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
     const vinculo = (await db.collection('userOrganizations').doc(`${uid}_${orgId}`).get()).data();
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         throw new https_1.HttpsError('permission-denied', 'Você não faz parte deste órgão.');
-    if (!(0, permissions_1.hasOrgPermission)(vinculo, 'configure_laboratorio'))
-        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o Laboratório" vê e altera a IA do órgão.');
+    if (!laboratorio_1.PERMISSOES_IA.some((k) => (0, permissions_1.hasOrgPermission)(vinculo, k)))
+        throw new https_1.HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar a inteligência artificial" vê e altera a IA do órgão.');
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
     const auditar = (acao, detalhes) => db.collection('auditLogs').add({
         organization_id: orgId, user_id: uid, user_name: nome, action: acao, details: detalhes, timestamp: firestore_1.FieldValue.serverTimestamp(),

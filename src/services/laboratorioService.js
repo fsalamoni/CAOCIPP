@@ -12,6 +12,10 @@ export const labConfig = (organizationId, action, extra = {}) =>
 export const platformLaboratorio = (action, extra = {}) =>
     call('platformLaboratorio', { action, ...extra });
 
+/** Liga/desliga da IA do órgão, separado do Laboratório (orgIA, docs/IA_DO_ORGAO.md). */
+export const orgIA = (organizationId, action, extra = {}) =>
+    call('orgIA', { organizationId, action, ...extra });
+
 /** IA do órgão: provedores, chaves, catálogo, orçamento e uso (laboratorioIA). */
 export const labIA = (organizationId, action, extra = {}) =>
     call('laboratorioIA', { organizationId, action, ...extra });

@@ -4,10 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { REGION } from '../platform/helpers';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
-import { FLAG_LABORATORIO, TERMO_TEXTO, TERMO_VERSAO, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
-
-/** Quem liga e desliga a IA do órgão: a atribuição própria ou quem já configurava o Laboratório. */
-export const PERMISSOES_IA = ['configure_ia', 'configure_laboratorio'] as const;
+import { FLAG_LABORATORIO, PERMISSOES_IA, TERMO_TEXTO, TERMO_VERSAO, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
 
 /**
  * orgIA — liga/desliga da IA do órgão, separado do Laboratório (docs/IA_DO_ORGAO.md).

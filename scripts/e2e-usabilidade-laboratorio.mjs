@@ -46,6 +46,8 @@ await db.doc(`platformAdmins/${user.uid}`).set({ active: true });
 await pessoa('le@teste.dev', 'Só Lê', { role: 'member', permissions: {} });
 await pessoa('usa@teste.dev', 'Usa o Assistente', { role: 'member', permissions: { laboratorio_usar: true, acervo_enviar: true } });
 await pessoa('cura@teste.dev', 'Cura o Acervo', { role: 'member', permissions: { acervo_curar: true, laboratorio_scripts: true } });
+// Configura só a IA do órgão (Painel › Inteligência artificial), sem "Configurar o Laboratório".
+await pessoa('confia@teste.dev', 'Configura a IA', { role: 'member', permissions: { configure_ia: true } });
 await plat('salvar', { disponivel: true, orgaos_modo: 'lista', orgaos: ['org1'], situacao: 'piloto', nome: 'Laboratório', nome_acervo: 'Acervo' });
 await cfg('ligar', { aceite_versao: 1 });
 await cfg('submodulos', { submodulos: { acervo: true, assistente: true, agente_tela: true } });
@@ -75,13 +77,19 @@ const TELAS = {
         ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'],
         ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação'],
         // Configuração em grupos (docs/LABORATORIO.md 6.66): cada aba abre pelo endereço.
-        ...['modulo', 'provedores', 'modelos', 'orcamento', 'uso', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
+        // A IA do órgão saiu para Painel › Inteligência artificial (docs/IA_DO_ORGAO.md), com os mesmos ids de aba.
+        ...['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
+        ...['modulo', 'acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'memoria', 'agente',
             'acoes', 'conectores', 'automacao', 'avaliacao', 'qualidade', 'governanca']
             .map((aba) => [`config-${aba}`, `/Organization?id=org1&tab=admin&secao=laboratorio&aba=${aba}`, null]),
         ['config-guia', '/Organization?id=org1&tab=admin&secao=laboratorio', { botao: 'Guia do Laboratório' }],
+        // Configurações que saíram do Laboratório (docs/COMPUTADORES.md, docs/IA_DO_ORGAO.md).
+        ['painel-computadores', '/Organization?id=org1&tab=admin&secao=computadores', null],
+        ['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null],
         ['plataforma', '/Admin?secao=laboratorio', null],
     ],
-    usa: [['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
+    confia: ['provedores', 'modelos', 'orcamento', 'uso'].map((aba) => [`config-ia-${aba}`, `/Organization?id=org1&tab=admin&secao=ia&aba=${aba}`, null]),
+    usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=laboratorio', 'Assistente'], ['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     cura: [['lab-acervo', '/Organization?id=org1&tab=laboratorio', 'Acervo'], ['lab-automacao', '/Organization?id=org1&tab=laboratorio', 'Automação']],
     le: [['lab', '/Organization?id=org1&tab=laboratorio', null], ['guia', '/Organization?id=org1&tab=laboratorio', { botao: 'Guia do Laboratório' }]],
 };
@@ -125,6 +133,8 @@ try {
                     await tab.click();
                 }
                 await page.waitForTimeout(1800);
+                // Só "Configurar a inteligência artificial": vê a seção inteira, sem precisar do Laboratório.
+                if (conta === 'confia') await page.getByRole('tab', { name: 'Provedores e chaves', exact: true }).waitFor({ timeout: 20_000 });
                 const achado = await page.evaluate(() => {
                     const largura = document.documentElement.scrollWidth - window.innerWidth;
                     const semNome = [...document.querySelectorAll('button, [role="button"], a[href]')]
@@ -144,18 +154,24 @@ try {
                 if (erros.length) { problemas.push(`${onde}: erro no console: ${erros.slice(0, 2).join(' ; ')}`); erros.length = 0; }
                 await page.screenshot({ path: `${SHOTS}/usab-lab-${conta}-${v.nome}-${slug(nome)}.png`, fullPage: v.nome !== 'celular' });
                 if (aba?.botao && conta === 'admin') {
-                    // "Abrir" do guia leva à aba e a aba fica no endereço.
+                    // "Abrir" do guia leva à aba, agora em Painel › Inteligência artificial, e a aba fica no endereço.
                     await page.getByRole('button', { name: 'Abrir a aba Orçamento' }).click();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
-                    assert.match(page.url(), /aba=orcamento/);
+                    assert.match(page.url(), /secao=ia&aba=orcamento|aba=orcamento&secao=ia/);
                     await page.reload();
                     await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor({ timeout: 20_000 });
+                    // Link antigo da aba de IA no Laboratório leva para a seção nova.
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=modelos`);
+                    await page.waitForURL(/secao=ia/);
+                    await page.getByRole('tab', { name: 'Modelos', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                     // Busca pelo que a configuração faz e volta ao grupo na aba em que estava.
+                    await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=fontes`);
+                    await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor({ timeout: 20_000 });
                     await page.getByLabel('Procurar uma configuração do Laboratório').fill('cpf');
                     await page.keyboard.press('Enter');
                     await page.waitForURL(/aba=assistente/);
-                    await page.getByRole('button', { name: /^IA e custos/ }).click();
-                    await page.getByRole('tab', { name: 'Orçamento', exact: true, selected: true }).waitFor();
+                    await page.getByRole('button', { name: /^Acervo/ }).click();
+                    await page.getByRole('tab', { name: 'Fontes internas', exact: true, selected: true }).waitFor();
                     // 6.70: com mudança não salva, o Salvar gruda na tela e trocar de aba pergunta antes (aqui: "Cancelar" fica).
                     await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=assistente`);
                     await page.locator('#asst-nome').fill('Lia 2');

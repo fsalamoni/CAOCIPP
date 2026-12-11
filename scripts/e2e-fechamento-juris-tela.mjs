@@ -218,7 +218,8 @@ try {
         console.log('ok: cartão conduz a leitura pela extensão');
     }
 
-    // 6) Laboratório › Automações do tribunal: só com a flag; modelo, reservas e campos; salvar manda o escolhido.
+    // 6) Painel › Jurimetria › Fechamento do mês › Sugestão por IA (o link antigo do Laboratório leva para lá):
+    //    modelo, reservas e campos; salvar manda o escolhido.
     for (const [nome, vp, esquema] of [['pc', { width: 1366, height: 900 }, 'light'], ['celular', { width: 390, height: 844 }, 'dark']]) {
         const page = await browser.newPage({ viewport: vp, colorScheme: esquema, deviceScaleFactor: 2 });
         const salvos = [];
@@ -231,7 +232,7 @@ try {
                     ia: { provedores: 1, modelos: 1, orcamento: true, plataforma_autorizou: false, assistente_pronto: false },
                     laboratorio: { ativo: true, acervo: { ativo: false }, assistente: { ativo: false }, agente_tela: { ativo: false } },
                     disponivel: true, motivo: null, situacao: 'piloto', pode_configurar: true, agente: null, nome_assistente: 'Assistente',
-                    tribunal: true, termo: { versao: 1, texto: 'Termo' }, aceite: { versao: 1, por: 'Admin', em: null },
+                    termo: { versao: 1, texto: 'Termo' }, aceite: { versao: 1, por: 'Admin', em: null },
                 };
             }
             if (d.action === 'tribunal_ia') r = { config: { jurimetria_fechamento: { ativo: false, modelos: [], campos: ['realizacao', 'resultado', 'tipo', 'horario', 'promotor'] } }, modelos: [MODELO] };
@@ -249,17 +250,19 @@ try {
         });
         await page.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=tribunal_jurimetria`);
         await page.getByText('Campos em que a IA pode sugerir').waitFor({ timeout: 60000 }).catch(async (e) => { await shot(page, 'lab-falha'); throw e; });
+        assert.match(page.url(), /secao=jurimetria/);
+        assert.match(page.url(), /aba=fechamento/);
         await page.getByRole('switch', { name: 'Sugestão por IA no fim do mês' }).click();
         await page.getByText('Escolha um modelo para ligar a sugestão.').waitFor();
         await page.locator('#trib-m0').click();
         await page.locator('[data-escolha-modelo="trib-m0"] tr[data-modelo="gpt-4o-mini"]').click();
         await page.getByRole('checkbox', { name: 'Promotor(a)' }).click();
-        await shot(page, `laboratorio-tribunal-${nome}`);
+        await shot(page, `jurimetria-fechamento-ia-${nome}`);
         await page.getByRole('button', { name: 'Salvar', exact: true }).click();
         for (let i = 0; i < 40 && !salvos.length; i++) await page.waitForTimeout(250);
         assert.deepEqual(salvos[0], { jurimetria_fechamento: { ativo: true, modelos: [{ provedor: 'openai', modelo: 'gpt-4o-mini' }], campos: ['realizacao', 'resultado', 'tipo', 'horario'] } });
         await page.close();
-        console.log(`ok: Laboratório › Automações do tribunal (${nome})`);
+        console.log(`ok: Jurimetria › Fechamento do mês › Sugestão por IA (${nome})`);
     }
 } finally {
     await browser.close();

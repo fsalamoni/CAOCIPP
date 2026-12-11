@@ -98,7 +98,7 @@ assert.deepEqual([est.ia.provedores, est.ia.modelos, est.ia.orcamento], [2, 4, t
 
 // 4) Quem só usa o assistente não vê nem configura a IA.
 await signInWithEmailAndPassword(auth, 'membro@teste.dev', 'segredo123');
-await recusa(ia('obter'), /Configurar o Laboratório/);
+await recusa(ia('obter'), /Configurar a inteligência artificial/);
 await signInWithEmailAndPassword(auth, 'admin@teste.dev', 'segredo123');
 
 // 5) Chave da plataforma: só com autorização expressa, orçamento e motivo; só os modelos liberados.
