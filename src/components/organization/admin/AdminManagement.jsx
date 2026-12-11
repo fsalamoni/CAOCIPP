@@ -22,7 +22,8 @@ import ModulesManager from './ModulesManager';
 import MetricsManager from './MetricsManager';
 import PermissionsManager from './PermissionsManager';
 import AutomationSettings from './AutomationSettings';
-import SecuritySettings from './SecuritySettings';
+import SecuritySettings, { WebhooksSection } from './SecuritySettings';
+import ComputadoresOrgao from './ComputadoresOrgao';
 import StageTimeSettings from './StageTimeSettings';
 import ProcessoEletronicoAdmin from '@/components/secretaria/ProcessoEletronicoAdmin';
 import EstruturaOrgao from './EstruturaOrgao';
@@ -50,6 +51,8 @@ const SECTION_COMPONENTS = {
     stagetime: StageTimeSettings,
     automation: AutomationSettings,
     padronizacao: BulkReplaceTool,
+    computadores: ComputadoresOrgao,
+    webhooks: WebhooksSection,
     security: SecuritySettings,
     danger: DangerZone,
 };
@@ -67,6 +70,7 @@ export default function AdminManagement({ organization, members, onReloadMembers
         jurimetria: useFlag(FEATURE_FLAGS.JURIMETRIA.key),
         panorama: useFlag(FEATURE_FLAGS.PANORAMA.key),
         laboratorio: useFlag(FEATURE_FLAGS.LABORATORIO.key),
+        automacoesTribunal: useFlag(FEATURE_FLAGS.AUTOMACOES_TRIBUNAL.key),
         stageTime: useFlag(FEATURE_FLAGS.STAGE_TIME_INDICATOR.key),
         goals: useFlag(FEATURE_FLAGS.ASSESSOR_GOALS.key),
         escalation: useFlag(FEATURE_FLAGS.AUTO_ESCALATION.key),

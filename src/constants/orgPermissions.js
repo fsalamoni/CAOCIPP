@@ -94,6 +94,13 @@ export const ORG_PERMISSIONS = [
         label: 'Excluir registros',
         description: 'Excluir consultas (processos), expedientes, parcerias, júris e registros do Panorama.',
     },
+    // Computadores e integrações (docs/COMPUTADORES.md). Quem tem "Configurar o Laboratório" também abre.
+    {
+        key: 'configure_integracoes',
+        group: 'integracoes',
+        label: 'Configurar computadores e integrações',
+        description: 'Ligar o Conector de PC, ver e revogar os computadores pareados no órgão e acionar a parada de emergência do que age sozinho. Parear o próprio computador não precisa desta atribuição.',
+    },
     // Laboratório (docs/LABORATORIO.md). Ler o acervo segue o acesso de cada documento.
     {
         key: 'configure_laboratorio',
@@ -132,6 +139,7 @@ export const ORG_PERMISSION_GROUPS = [
     { key: 'orgao', label: 'Órgão' },
     { key: 'modulos', label: 'Módulos de trabalho' },
     { key: 'regras', label: 'Regras e automação' },
+    { key: 'integracoes', label: 'Computadores e integrações' },
     { key: 'dados', label: 'Dados' },
     { key: 'laboratorio', label: 'Laboratório' },
 ];
@@ -165,6 +173,7 @@ export const ADMIN_TAB_PERMISSION = {
     stagetime: 'configure_automation',
     automation: 'configure_automation',
     laboratorio: 'configure_laboratorio',
+    computadores: 'configure_integracoes',
 };
 
 /**

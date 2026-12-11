@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { History, KeyRound, Loader2, OctagonX, Plus } from 'lucide-react';
+import { History, KeyRound, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -15,8 +15,8 @@ import { BotoesExecutar, Execucoes, SEL, SituacaoAuto, brl, dataHora, descreverG
 
 /**
  * Painel Administrativo › Laboratório › Automação (etapa 14, docs/LABORATORIO.md 6.17):
- * parada de emergência, ações automáticas (criar, simular, rodar, histórico, retomar),
- * cofre de credenciais dos scripts e o Conector de PC (liga e revoga computadores).
+ * ações automáticas (criar, simular, rodar, histórico, retomar) e o cofre de credenciais dos scripts.
+ * Conector de PC, computadores e parada de emergência: Painel › Computadores do órgão (docs/COMPUTADORES.md).
  * Scripts se escrevem em Laboratório › Automação › Scripts.
  */
 
@@ -44,42 +44,6 @@ function useChamar(orgId) {
         } finally { setOcupado(''); }
     };
     return { ocupado, chamar };
-}
-
-function Emergencia({ orgId, estado, recarregar }) {
-    const [motivo, setMotivo] = useState('');
-    const [confirmar, setConfirmar] = useState(false);
-    const { ocupado, chamar } = useChamar(orgId);
-    const em = estado.emergencia;
-    return (
-        <section className={`${cartao} space-y-2 ${em ? 'border-red-300 dark:border-red-800' : ''}`} aria-labelledby="auto-emerg">
-            <h3 id="auto-emerg" className={titulo}>Parada de emergência</h3>
-            {em ? (
-                <>
-                    <p className="text-sm font-medium text-red-800 dark:text-red-300">Tudo o que age sozinho está parado no órgão: {em.motivo}{em.por ? ` (por ${em.por})` : ''}.</p>
-                    <Button variant="outline" disabled={!!ocupado} onClick={async () => { if (await chamar('e', 'emergencia', { ativa: false }, 'Ações automáticas retomadas.')) recarregar(); }}>Retomar</Button>
-                </>
-            ) : (
-                <>
-                    <p className={ajuda}>Para na hora as ações automáticas, os scripts e o Conector de PC, e faz o modo automático das conversas só propor. Nada é apagado.</p>
-                    <Button variant="destructive" className="gap-1.5" onClick={() => setConfirmar(true)}><OctagonX className="h-4 w-4" aria-hidden /> Parar tudo</Button>
-                </>
-            )}
-            {estado.parado && !em && <Alert><AlertDescription>{estado.parado}</AlertDescription></Alert>}
-            <Dialog open={confirmar} onOpenChange={setConfirmar}>
-                <DialogContent>
-                    <DialogHeader><DialogTitle>Parar tudo o que age sozinho?</DialogTitle><DialogDescription>As pessoas responsáveis veem o motivo. Você retoma quando quiser.</DialogDescription></DialogHeader>
-                    <label htmlFor="emerg-motivo" className="text-sm font-medium text-slate-900 dark:text-white">Motivo
-                        <Input id="emerg-motivo" className="mt-1" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                    </label>
-                    <DialogFooter>
-                        <Button variant="ghost" onClick={() => setConfirmar(false)}>Cancelar</Button>
-                        <Button variant="destructive" disabled={!motivo.trim() || !!ocupado} onClick={async () => { if (await chamar('e', 'emergencia', { ativa: true, motivo }, 'Tudo parado.')) { setConfirmar(false); setMotivo(''); recarregar(); } }}>Parar tudo</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </section>
-    );
 }
 
 function EditorAuto({ orgId, inicial, meta, irreversiveis, fechar, salvo }) {
@@ -362,55 +326,18 @@ function Cofre({ orgId }) {
     );
 }
 
-function ConectorPC({ orgId, estado, recarregar }) {
-    const q = useQuery({ queryKey: ['lab-pc-orgao', orgId], queryFn: () => labAutomacoes(orgId, 'pc_orgao'), retry: false });
-    const { ocupado, chamar } = useChamar(orgId);
-    return (
-        <section className={`${cartao} space-y-3`} aria-labelledby="auto-pc">
-            <div className="flex flex-wrap items-center gap-3">
-                <h3 id="auto-pc" className={titulo}>Conector de PC</h3>
-                <Switch id="pc-ligado" checked={estado.pc_ligado} disabled={!!ocupado} onCheckedChange={async (v) => { if (await chamar('pc', 'pc_config', { ligado: v }, v ? 'Conector de PC ligado.' : 'Conector de PC desligado.')) recarregar(); }} />
-                <label htmlFor="pc-ligado" className="text-sm text-slate-800 dark:text-slate-100">{estado.pc_ligado ? 'Ligado' : 'Desligado'}</label>
-            </div>
-            <p className={ajuda}>Programa que a pessoa instala no próprio computador para rodar scripts de PC nas pastas que ela autorizar (ler, listar, criar pasta, mover, renomear; nada é apagado). Cada um pareia em Laboratório › Automação › Meus computadores. Instruções para a TI: tools/conector-pc/README.md no repositório.</p>
-            {q.isLoading ? carregando : q.isError ? <ErroQuery q={q} /> : (
-                q.data.dispositivos.length ? (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="text-xs uppercase text-slate-500 dark:text-slate-400"><tr><th className="py-1 pr-3">Pessoa</th><th className="py-1 pr-3">Computador</th><th className="py-1 pr-3">Situação</th><th className="py-1 pr-3">Último contato</th><th /></tr></thead>
-                            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                                {q.data.dispositivos.map((d) => (
-                                    <tr key={d.id}>
-                                        <td className="py-2 pr-3 text-slate-900 dark:text-white">{d.pessoa}</td>
-                                        <td className="py-2 pr-3 text-slate-700 dark:text-slate-200">{d.nome}{d.sistema ? ` (${d.sistema})` : ''}</td>
-                                        <td className="py-2 pr-3">{!d.ativo ? <span className="text-slate-500">Revogado</span> : d.online ? <span className="text-emerald-700 dark:text-emerald-300">Conectado</span> : <span className="text-slate-700 dark:text-slate-200">Pareado</span>}</td>
-                                        <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{dataHora(d.ultimo_contato)}</td>
-                                        <td className="py-2 text-right">{d.ativo && <Button size="sm" variant="ghost" className="text-red-700 dark:text-red-300" disabled={!!ocupado} onClick={async () => { if (await chamar(`r-${d.id}`, 'pc_revogar', { dispositivo: d.id }, 'Computador revogado.')) q.refetch(); }}>Revogar</Button>}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : <p className="text-sm text-slate-600 dark:text-slate-300">Nenhum computador pareado no órgão.</p>
-            )}
-        </section>
-    );
-}
-
 export function ConfigAutomacao({ organization }) {
     const orgId = organization.id;
     const q = useQuery({ queryKey: ['lab-auto-estado', orgId], queryFn: () => labAutomacoes(orgId, 'estado'), retry: false });
     if (q.isLoading) return carregando;
     if (q.isError) return <ErroQuery q={q} />;
-    const recarregar = () => q.refetch();
     return (
         <div className="space-y-4">
             {q.data.bloqueio && <Alert><AlertDescription>{q.data.bloqueio}</AlertDescription></Alert>}
-            <Emergencia orgId={orgId} estado={q.data} recarregar={recarregar} />
+            {q.data.emergencia && <Alert variant="destructive"><AlertDescription>Parada de emergência acionada: {q.data.emergencia.motivo}. Retome em Painel Administrativo › Computadores do órgão.</AlertDescription></Alert>}
             <Automacoes orgId={orgId} estado={q.data} />
             <Cofre orgId={orgId} />
-            <ConectorPC orgId={orgId} estado={q.data} recarregar={recarregar} />
-            <p className={ajuda}>Scripts se escrevem e publicam em Laboratório › Automação › Scripts.</p>
+            <p className={ajuda}>Scripts se escrevem e publicam em Laboratório › Automação › Scripts. O Conector de PC, os computadores pareados e a parada de emergência ficam em Painel Administrativo › Computadores do órgão.</p>
         </div>
     );
 }

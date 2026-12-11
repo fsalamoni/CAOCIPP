@@ -40,7 +40,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
             if (d) tx.delete(pRef);
             return d;
         });
-        if (!par || par.expira_em < Date.now()) throw new HttpsError('permission-denied', 'Código vencido ou já usado. Gere outro em Laboratório › Automação › Meus computadores.');
+        if (!par || par.expira_em < Date.now()) throw new HttpsError('permission-denied', 'Código vencido ou já usado. Gere outro em Perfil › Meus computadores.');
         const trava = await motivoAgirParado(db, par.organization_id);
         if (!trava.pc) throw new HttpsError('failed-precondition', 'O Conector de PC está desligado no órgão.');
         const token = randomBytes(32).toString('base64url');
@@ -58,23 +58,26 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
     const ref = db.collection(COL_DISP).doc(idValido(p.dispositivo) || '-');
     const disp = (await ref.get()).data();
     if (!disp || !disp.ativo || !mesmo(String(disp.token_hash), hashToken(String(p.token || '')))) {
-        throw new HttpsError('unauthenticated', 'Computador não pareado ou revogado. Pareie de novo em Laboratório › Automação › Meus computadores.');
+        throw new HttpsError('unauthenticated', 'Computador não pareado ou revogado. Pareie de novo em Perfil › Meus computadores.');
     }
     const orgId = String(disp.organization_id);
 
-    // Travas a cada busca e a cada envio do acervo: órgão, emergência, Conector ligado, pessoa ainda no órgão e com a atribuição.
+    // Travas a cada busca e a cada envio: emergência, Conector ligado e pessoa ainda no órgão valem para tudo
+    // (docs/COMPUTADORES.md). As partes do Laboratório (acervo e scripts) pedem também o Laboratório ligado e
+    // a atribuição "Usar o assistente" (`pausaLab`); a leitura do eproc confere as travas dela em fechamento.ts.
     const pausaAgora = async () => {
         const [trava, { motivo, org }, vinc] = await Promise.all([
             motivoAgirParado(db, orgId), bloqueioDoOrgao(db, orgId), db.collection('userOrganizations').doc(`${disp.uid}_${orgId}`).get(),
         ]);
-        const pausa = motivo || trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
-            || (!vinc.exists || vinculoBloqueado(vinc.data()!) || !hasOrgPermission(vinc.data() as any, 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
-        return { pausa, org };
+        const pausa = trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
+            || (!vinc.exists || vinculoBloqueado(vinc.data()!) ? 'A pessoa deste computador não faz mais parte do órgão.' : null);
+        const pausaLab = pausa || motivo || (!hasOrgPermission(vinc.data() as any, 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
+        return { pausa, pausaLab, org };
     };
 
     // ---- pastas da rede no acervo (pastas.ts; docs/LABORATORIO.md 6.46)
     if (String(p.action || '').startsWith('acervo_')) {
-        const { pausa, org } = await pausaAgora();
+        const { pausaLab: pausa, org } = await pausaAgora();
         // Sem pasta para ler (pausa, Acervo desligado): a lista vem vazia, sem erro, para não sujar o registro de quem só usa scripts.
         if (p.action === 'acervo_pastas' && (pausa || !labDoOrgao(org).acervo.ativo)) return { pastas: [] };
         if (pausa) throw new HttpsError('failed-precondition', pausa);
@@ -106,15 +109,16 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
 
     if (p.action === 'buscar') {
         await ref.update({ ultimo_contato: FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
-        const { pausa } = await pausaAgora();
+        const { pausa, pausaLab } = await pausaAgora();
         // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
         if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0, tribunal: [] };
         // Leituras do fechamento do mês que este computador deve fazer (a trava da flag vale de novo em tribunal_*).
         const F = require('../juris/fechamento') as typeof import('../juris/fechamento');
         const tribunal = await F.leiturasDoComputador(db, orgId, ref.id, String(disp.uid)).catch(() => []);
-        const fila = await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get();
+        // Comandos de scripts só com as travas do Laboratório livres; a leitura do eproc segue sem elas.
+        const fila = pausaLab ? [] : (await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get()).docs;
         const comandos: Array<Record<string, unknown>> = [];
-        for (const c of fila.docs) {
+        for (const c of fila) {
             const d = c.data();
             const pegou = await db.runTransaction(async (tx) => {
                 const x = (await tx.get(c.ref)).data();

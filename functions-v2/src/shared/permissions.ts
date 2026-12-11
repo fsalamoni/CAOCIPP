@@ -24,6 +24,7 @@ export type OrgPermissionKey =
     | 'bulk_standardize'
     | 'delete_records'
     | 'configure_laboratorio'
+    | 'configure_integracoes'
     | 'acervo_enviar'
     | 'acervo_curar'
     | 'laboratorio_usar'
@@ -44,6 +45,7 @@ export const ORG_PERMISSION_KEYS: OrgPermissionKey[] = [
     'bulk_standardize',
     'delete_records',
     'configure_laboratorio',
+    'configure_integracoes',
     'acervo_enviar',
     'acervo_curar',
     'laboratorio_usar',

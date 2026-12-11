@@ -40,7 +40,7 @@ dependências da raiz e de `functions-v2` instaladas).
 
 - **Só puxa.** O conector pergunta ao SIGO, por HTTPS, a cada 10 segundos, se há comando para ele. Nenhuma porta
   é aberta no computador e nada entra por fora.
-- **Pareamento por código.** Em *Laboratório › Automação › Meus computadores*, a pessoa gera um código de 8
+- **Pareamento por código.** Em *Perfil › Meus computadores*, a pessoa gera um código de 8
   caracteres (vale 10 minutos, uso único). O conector troca o código por um token próprio, guardado em
   `~/.sigo-conector/config.json` (permissão 600). O SIGO guarda só o hash do token. Revogar em *Meus computadores*
   (ou no Painel Administrativo) corta o computador na hora.
@@ -64,7 +64,7 @@ dependências da raiz e de `functions-v2` instaladas).
 
 ## Instalar sem administrador (recomendado)
 
-Em *Laboratório › Automação › Meus computadores › Instalar em um computador*: no Windows, baixe e abra
+Em *Perfil › Meus computadores › Instalar em um computador*: no Windows, baixe e abra
 `Instalar Conector do SIGO.cmd`; no Mac e no Linux, cole no Terminal a linha mostrada. O instalador
 (`public/laboratorio/instalar.ps1` e `instalar.sh`) usa o Node.js do computador ou baixa o portátil oficial conferido
 pelo SHA-256, pareia, pergunta as pastas e liga o conector ao entrar na sessão, tudo na pasta da pessoa. Detalhes e
@@ -88,7 +88,7 @@ Precisa do [Node.js](https://nodejs.org) 18 ou mais novo (22 ou mais novo para a
 *Meus computadores* tem o botão **Baixar o conector**). Salve-o numa pasta do computador.
 
 ```sh
-# 1. Parear (código e endereço aparecem em Laboratório › Automação › Meus computadores)
+# 1. Parear (código e endereço aparecem em Perfil › Meus computadores)
 node conector-pc.mjs parear ABCD2345 --servidor https://REGIAO-PROJETO.cloudfunctions.net/laboratorioPC --nome "PC da secretaria"
 
 # 2. Autorizar as pastas de trabalho (a primeira é a principal: caminhos relativos dos scripts partem dela)

@@ -7,6 +7,7 @@ import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao, mesclarPlataforma } from '../shared/laboratorio';
 import * as U from '../shared/labAutomacoes';
+import { ACOES_COMPUTADORES, PERMISSOES_CONFIGURAR } from '../shared/computadores';
 import { htmlParaTexto } from '../shared/labConectores';
 import { bloqueioDoOrgao } from './motor';
 import { Cifrado, cifrar, decifrar } from './cofre';
@@ -151,7 +152,7 @@ export async function criarComando(db: Db, disp: { id: string; d: Dados }, c: { 
         criado_em: FieldValue.serverTimestamp(), resultado: '', erro: '', desfazer: [], desfeito: false,
     });
     if (aguarda) await avisar(db, disp.d.organization_id, [disp.d.uid], 'Laboratório: comando aguarda sua aprovação',
-        `O script "${c.script_nome}" quer alterar arquivos no computador "${disp.d.nome}". Aprove ou recuse em Laboratório › Automação › Meus computadores.`, null);
+        `O script "${c.script_nome}" quer alterar arquivos no computador "${disp.d.nome}". Aprove ou recuse em Perfil › Meus computadores.`, null);
     return { id: ref.id, situacao: aguarda ? 'aguardando' : 'na_fila' };
 }
 
@@ -435,6 +436,110 @@ const resumoCmd = (id: string, c: Dados) => ({
     resultado: String(c.resultado || '').slice(0, 8000), erro: c.erro || '', desfazer: (c.desfazer || []).length, desfeito: !!c.desfeito, automacao: !!c.automacao, desfaz: c.desfaz || null,
 });
 
+/**
+ * Computadores do órgão (docs/COMPUTADORES.md): parada de emergência, Conector de PC e os computadores de
+ * cada pessoa. Valem com ou sem o Laboratório; orgComputadores (organizations/computadores.ts) e
+ * laboratorioAutomacoes chamam daqui. Configurar: "Configurar computadores e integrações" ou "Configurar o
+ * Laboratório". Parear o próprio computador: qualquer membro, com o Conector ligado; o que o computador faz
+ * depende do módulo que o usa (cada um confere a própria atribuição).
+ */
+export async function acoesComputadores(db: Db, ctx: { orgId: string; uid: string; nome: string; vinculo: Dados }, p: Dados): Promise<Dados> {
+    const { orgId, uid, nome } = ctx;
+    const configurar = PERMISSOES_CONFIGURAR.some((k) => hasOrgPermission(ctx.vinculo as any, k));
+    const exigir = (ok: boolean, o: string) => { if (!ok) throw new HttpsError('permission-denied', o); };
+    const SO_CONFIG = 'Só quem tem a atribuição "Configurar computadores e integrações" faz isso.';
+    const cfgRef = db.collection('labConfig').doc(orgId);
+    const meuDisp = async (id: unknown) => {
+        const ref = db.collection(COL_DISP).doc(idValido(id) || '-');
+        const d = (await ref.get()).data();
+        if (!d || d.organization_id !== orgId || (d.uid !== uid && !configurar)) throw new HttpsError('not-found', 'Computador não encontrado.');
+        return { ref, d };
+    };
+    if (p.action === 'emergencia') {
+        exigir(configurar, SO_CONFIG);
+        const ativa = p.ativa === true;
+        const motivo = String(p.motivo || '').trim().slice(0, 300);
+        if (ativa && !motivo) throw new U.InvalidoAutomacao('Escreva o motivo da parada (aparece para as pessoas responsáveis).');
+        await cfgRef.set({ automacao: { emergencia: { ativa, motivo: ativa ? motivo : '', por: nome, em: FieldValue.serverTimestamp() } } }, { merge: true });
+        await auditar(db, orgId, uid, nome, ativa ? 'LABORATORIO_AUTOMACAO_EMERGENCIA' : 'LABORATORIO_AUTOMACAO_EMERGENCIA_FIM', { motivo });
+        return { success: true };
+    }
+    if (p.action === 'pc_config') {
+        exigir(configurar, SO_CONFIG);
+        await cfgRef.set({ automacao: { pc_ligado: p.ligado === true } }, { merge: true });
+        await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_CONFIG', { ligado: p.ligado === true });
+        return { success: true };
+    }
+    if (p.action === 'pc_orgao') {
+        exigir(configurar, SO_CONFIG);
+        const s = await db.collection(COL_DISP).where('organization_id', '==', orgId).limit(500).get();
+        return { dispositivos: s.docs.map((x) => resumoDisp(x.id, x.data())).sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.pessoa.localeCompare(b.pessoa, 'pt-BR')) };
+    }
+
+    const trava = await motivoAgirParado(db, orgId);
+    if (p.action === 'pc_meus') {
+        const s = await db.collection(COL_DISP).where('organization_id', '==', orgId).where('uid', '==', uid).limit(20).get();
+        const disps = s.docs.filter((x) => x.data().ativo);
+        const comandos = await Promise.all(disps.map((x) => x.ref.collection('comandos').orderBy('criado_em', 'desc').limit(20).get()));
+        return {
+            pc_ligado: trava.pc, parado: trava.motivo, endereco: enderecoPC(),
+            dispositivos: disps.map((x, i) => ({ ...resumoDisp(x.id, x.data()), comandos: comandos[i].docs.map((c) => resumoCmd(c.id, c.data())) })),
+        };
+    }
+    if (p.action === 'pc_codigo') {
+        if (!trava.pc) throw new U.InvalidoAutomacao('O Conector de PC está desligado no órgão. Peça a quem configura os computadores (Painel Administrativo › Computadores do órgão).');
+        const ativos = (await db.collection(COL_DISP).where('organization_id', '==', orgId).where('uid', '==', uid).limit(20).get()).docs.filter((x) => x.data().ativo).length;
+        if (ativos >= U.LIMITES.dispositivos_pessoa) throw new U.InvalidoAutomacao(`Até ${U.LIMITES.dispositivos_pessoa} computadores por pessoa: revogue um antes.`);
+        const codigo = Array.from({ length: 8 }, () => U.ALFABETO_CODIGO[randomInt(U.ALFABETO_CODIGO.length)]).join('');
+        const expira = Date.now() + U.PRAZO_CODIGO_MS;
+        await db.collection(COL_PAREAR).doc(hashToken(codigo)).set({ organization_id: orgId, uid, nome, expira_em: expira });
+        return { codigo, expira_em: new Date(expira).toISOString(), endereco: enderecoPC() };
+    }
+    const { ref, d } = await meuDisp(p.dispositivo);
+    if (p.action === 'pc_revogar') {
+        await ref.update({ ativo: false, revogado_por: nome, revogado_em: FieldValue.serverTimestamp() });
+        await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_REVOGADO', { dispositivo: ref.id, nome: d.nome, pessoa: d.pessoa_nome });
+        return { success: true };
+    }
+    if (d.uid !== uid) throw new HttpsError('permission-denied', 'Só a dona do computador decide os comandos dele.');
+    if (p.action === 'pc_politica') {
+        const politica = U.politicaLimpa(p.politica);
+        await ref.update({ politica });
+        await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_POLITICA', { dispositivo: ref.id, politica });
+        return { success: true, politica };
+    }
+    const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');
+    if (p.action === 'pc_decidir') {
+        const decisao = String(p.decisao || '');
+        if (!['uma_vez', 'sempre', 'recusar'].includes(decisao)) throw new HttpsError('invalid-argument', 'Decisão inválida.');
+        if (decisao !== 'recusar' && trava.motivo) throw new U.InvalidoAutomacao(trava.motivo);
+        const c = await db.runTransaction(async (tx) => {
+            const x = (await tx.get(cRef)).data();
+            if (!x || x.situacao !== 'aguardando') throw new U.InvalidoAutomacao('Este comando já foi decidido.');
+            tx.update(cRef, decisao === 'recusar' ? { situacao: 'recusado', fim: FieldValue.serverTimestamp() } : { situacao: 'na_fila', expira_em: Date.now() + U.VALIDADE_COMANDO_MS, aprovado_por: nome });
+            if (decisao === 'sempre') {
+                const pol = U.politicaLimpa(d.politica);
+                for (const ps of x.passos as U.Passo[]) if (U.PASSOS_PC_ALTERAM.has(ps.tipo)) pol[ps.tipo] = 'sempre';
+                tx.update(ref, { politica: pol });
+            }
+            return x;
+        });
+        await auditar(db, orgId, uid, nome, decisao === 'recusar' ? 'LABORATORIO_PC_RECUSADO' : 'LABORATORIO_PC_APROVADO', { dispositivo: ref.id, comando: cRef.id, script: c.script_nome, decisao });
+        if (decisao === 'recusar' && c.automacao) await continuarComPC(db, c.automacao, false, '', 'a pessoa recusou o comando no computador.');
+        return { success: true };
+    }
+    if (p.action === 'pc_desfazer') {
+        if (trava.motivo) throw new U.InvalidoAutomacao(trava.motivo);
+        const c = (await cRef.get()).data();
+        if (!c || !['concluido', 'falhou'].includes(c.situacao) || !(c.desfazer || []).length || c.desfeito) throw new U.InvalidoAutomacao('Não há o que desfazer neste comando.');
+        const novo = await criarComando(db, { id: ref.id, d }, { script: c.script, script_nome: `Desfazer: ${c.script_nome}`, versao: c.versao, passos: c.desfazer, dominios: [], por: uid, por_nome: nome, desfaz: cRef.id });
+        await cRef.update({ desfeito: true });
+        await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_DESFEITO', { dispositivo: ref.id, comando: cRef.id, novo: novo.id });
+        return { success: true, comando: novo.id };
+    }
+    throw new HttpsError('invalid-argument', 'Ação desconhecida.');
+}
+
 export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -472,6 +577,9 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
     };
 
     try {
+        // Computadores e parada de emergência: as mesmas regras de orgComputadores (fora do Laboratório).
+        if (ACOES_COMPUTADORES.has(String(p.action))) return await acoesComputadores(db, { orgId, uid, nome, vinculo: vinculo as Dados }, p as Dados);
+
         // ---- estado geral para as telas
         if (p.action === 'estado') {
             const [trava, cfg] = await Promise.all([motivoAgirParado(db, orgId), cfgRef.get()]);
@@ -579,28 +687,6 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             return { automacoes: [...todas].map(([id, a]) => ({ ...resumoAuto(id, a), sou_responsavel: a.responsavel === uid })) };
         }
 
-        // ---- emergência do órgão e Conector de PC
-        if (p.action === 'emergencia') {
-            exigir(configurar, SO_CONFIG);
-            const ativa = p.ativa === true;
-            const motivo = String(p.motivo || '').trim().slice(0, 300);
-            if (ativa && !motivo) throw new U.InvalidoAutomacao('Escreva o motivo da parada (aparece para as pessoas responsáveis).');
-            await cfgRef.set({ automacao: { emergencia: { ativa, motivo: ativa ? motivo : '', por: nome, em: FieldValue.serverTimestamp() } } }, { merge: true });
-            await auditar(db, orgId, uid, nome, ativa ? 'LABORATORIO_AUTOMACAO_EMERGENCIA' : 'LABORATORIO_AUTOMACAO_EMERGENCIA_FIM', { motivo });
-            return { success: true };
-        }
-        if (p.action === 'pc_config') {
-            exigir(configurar, SO_CONFIG);
-            await cfgRef.set({ automacao: { pc_ligado: p.ligado === true } }, { merge: true });
-            await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_CONFIG', { ligado: p.ligado === true });
-            return { success: true };
-        }
-        if (p.action === 'pc_orgao') {
-            exigir(configurar, SO_CONFIG);
-            const s = await db.collection(COL_DISP).where('organization_id', '==', orgId).limit(500).get();
-            return { dispositivos: s.docs.map((x) => resumoDisp(x.id, x.data())).sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.pessoa.localeCompare(b.pessoa, 'pt-BR')) };
-        }
-
         // ---- cofre de credenciais (quem configura; a tela vê nome e fim)
         if (p.action === 'cofre_obter') {
             exigir(configurar, SO_CONFIG);
@@ -697,10 +783,10 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             if (!v) throw new U.InvalidoAutomacao(testar ? 'Salve o rascunho antes de testar.' : 'Este script ainda não tem versão publicada.');
             const entradas = Object.fromEntries(Object.entries((p.entradas || {}) as Dados).map(([k, x]) => [k, String(x ?? '')]));
             if (v.tipo === 'pc') {
-                if (!trava.pc) throw new U.InvalidoAutomacao('O Conector de PC está desligado no órgão (Painel Administrativo › Laboratório › Automação).');
+                if (!trava.pc) throw new U.InvalidoAutomacao('O Conector de PC está desligado no órgão (Painel Administrativo › Computadores do órgão).');
                 const disp = p.dispositivo ? await meuDisp(p.dispositivo) : null;
                 const alvo = disp && disp.d.uid === uid && disp.d.ativo ? { id: disp.ref.id, d: disp.d } : await computadorDe(db, orgId, uid);
-                if (!alvo) throw new U.InvalidoAutomacao('Você não tem computador pareado. Pareie em Laboratório › Automação › Meus computadores.');
+                if (!alvo) throw new U.InvalidoAutomacao('Você não tem computador pareado. Pareie em Perfil › Meus computadores.');
                 const cmd = await criarComando(db, alvo, { script: ref.id, script_nome: d.nome, versao: testar ? 0 : d.publicada, passos: U.passosPC(v, entradas), dominios: v.dominios, por: uid, por_nome: nome });
                 await auditar(db, orgId, uid, nome, 'LABORATORIO_SCRIPT_RODADO', { script: ref.id, nome: d.nome, tipo: 'pc', teste: testar, dispositivo: alvo.id, comando: cmd.id });
                 return { pc: true, comando: cmd.id, situacao: cmd.situacao, dispositivo: alvo.d.nome };
@@ -710,72 +796,6 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             return { pc: false, texto: r.texto, trilha: r.trilha };
         }
 
-        // ---- meus computadores (Conector de PC)
-        if (p.action?.toString().startsWith('pc_')) {
-            exigir(usar, 'Você não tem a atribuição "Usar o assistente".');
-            const trava = await motivoAgirParado(db, orgId);
-            if (p.action === 'pc_meus') {
-                const s = await db.collection(COL_DISP).where('organization_id', '==', orgId).where('uid', '==', uid).limit(20).get();
-                const disps = s.docs.filter((x) => x.data().ativo);
-                const comandos = await Promise.all(disps.map((x) => x.ref.collection('comandos').orderBy('criado_em', 'desc').limit(20).get()));
-                return {
-                    pc_ligado: trava.pc, parado: trava.motivo, endereco: enderecoPC(),
-                    dispositivos: disps.map((x, i) => ({ ...resumoDisp(x.id, x.data()), comandos: comandos[i].docs.map((c) => resumoCmd(c.id, c.data())) })),
-                };
-            }
-            if (p.action === 'pc_codigo') {
-                if (!trava.pc) throw new U.InvalidoAutomacao('O Conector de PC está desligado no órgão. Peça a quem configura o Laboratório.');
-                if (bloqueio) throw new U.InvalidoAutomacao(bloqueio);
-                const ativos = (await db.collection(COL_DISP).where('organization_id', '==', orgId).where('uid', '==', uid).limit(20).get()).docs.filter((x) => x.data().ativo).length;
-                if (ativos >= U.LIMITES.dispositivos_pessoa) throw new U.InvalidoAutomacao(`Até ${U.LIMITES.dispositivos_pessoa} computadores por pessoa: revogue um antes.`);
-                const codigo = Array.from({ length: 8 }, () => U.ALFABETO_CODIGO[randomInt(U.ALFABETO_CODIGO.length)]).join('');
-                const expira = Date.now() + U.PRAZO_CODIGO_MS;
-                await db.collection(COL_PAREAR).doc(hashToken(codigo)).set({ organization_id: orgId, uid, nome, expira_em: expira });
-                return { codigo, expira_em: new Date(expira).toISOString(), endereco: enderecoPC() };
-            }
-            const { ref, d } = await meuDisp(p.dispositivo);
-            if (p.action === 'pc_revogar') {
-                await ref.update({ ativo: false, revogado_por: nome, revogado_em: FieldValue.serverTimestamp() });
-                await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_REVOGADO', { dispositivo: ref.id, nome: d.nome, pessoa: d.pessoa_nome });
-                return { success: true };
-            }
-            if (d.uid !== uid) throw new HttpsError('permission-denied', 'Só a dona do computador decide os comandos dele.');
-            if (p.action === 'pc_politica') {
-                const politica = U.politicaLimpa(p.politica);
-                await ref.update({ politica });
-                await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_POLITICA', { dispositivo: ref.id, politica });
-                return { success: true, politica };
-            }
-            const cRef = ref.collection('comandos').doc(idValido(p.comando) || '-');
-            if (p.action === 'pc_decidir') {
-                const decisao = String(p.decisao || '');
-                if (!['uma_vez', 'sempre', 'recusar'].includes(decisao)) throw new HttpsError('invalid-argument', 'Decisão inválida.');
-                if (decisao !== 'recusar' && trava.motivo) throw new U.InvalidoAutomacao(trava.motivo);
-                const c = await db.runTransaction(async (tx) => {
-                    const x = (await tx.get(cRef)).data();
-                    if (!x || x.situacao !== 'aguardando') throw new U.InvalidoAutomacao('Este comando já foi decidido.');
-                    tx.update(cRef, decisao === 'recusar' ? { situacao: 'recusado', fim: FieldValue.serverTimestamp() } : { situacao: 'na_fila', expira_em: Date.now() + U.VALIDADE_COMANDO_MS, aprovado_por: nome });
-                    if (decisao === 'sempre') {
-                        const pol = U.politicaLimpa(d.politica);
-                        for (const ps of x.passos as U.Passo[]) if (U.PASSOS_PC_ALTERAM.has(ps.tipo)) pol[ps.tipo] = 'sempre';
-                        tx.update(ref, { politica: pol });
-                    }
-                    return x;
-                });
-                await auditar(db, orgId, uid, nome, decisao === 'recusar' ? 'LABORATORIO_PC_RECUSADO' : 'LABORATORIO_PC_APROVADO', { dispositivo: ref.id, comando: cRef.id, script: c.script_nome, decisao });
-                if (decisao === 'recusar' && c.automacao) await continuarComPC(db, c.automacao, false, '', 'a pessoa recusou o comando no computador.');
-                return { success: true };
-            }
-            if (p.action === 'pc_desfazer') {
-                if (trava.motivo) throw new U.InvalidoAutomacao(trava.motivo);
-                const c = (await cRef.get()).data();
-                if (!c || !['concluido', 'falhou'].includes(c.situacao) || !(c.desfazer || []).length || c.desfeito) throw new U.InvalidoAutomacao('Não há o que desfazer neste comando.');
-                const novo = await criarComando(db, { id: ref.id, d }, { script: c.script, script_nome: `Desfazer: ${c.script_nome}`, versao: c.versao, passos: c.desfazer, dominios: [], por: uid, por_nome: nome, desfaz: cRef.id });
-                await cRef.update({ desfeito: true });
-                await auditar(db, orgId, uid, nome, 'LABORATORIO_PC_DESFEITO', { dispositivo: ref.id, comando: cRef.id, novo: novo.id });
-                return { success: true, comando: novo.id };
-            }
-        }
         throw new HttpsError('invalid-argument', 'Ação desconhecida.');
     } catch (e) {
         if (e instanceof U.InvalidoAutomacao || e instanceof AvisoFerramenta) throw new HttpsError('failed-precondition', e.message);
