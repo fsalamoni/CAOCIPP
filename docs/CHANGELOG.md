@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — IA do órgão separada do Laboratório (servidor)
+- A IA do órgão virou um serviço comum: `organizations.ia.ativo` liga ou desliga a IA para todos os módulos, e sem ele vale o Laboratório, como antes. Function nova `orgIA` (estado, ligar com o aceite do termo, desligar) e atribuição nova `configure_ia` ("Configurar a inteligência artificial"; `configure_laboratorio` também liga).
+- Chamadas a provedor e a configuração de provedores, chaves, modelos e orçamento passam a exigir a IA ligada, não o Laboratório; a sugestão por IA do fechamento do mês funciona com o Laboratório desligado. Ligar o Laboratório com a IA desligada de propósito é recusado. A tela vem na etapa 4.
+- Docs: IA_DO_ORGAO.md (novo), AUTOMACOES_TRIBUNAL.md, LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `functions-v2/test/iaDoOrgao.test.js`, seção 5 de `scripts/e2e-fechamento-ia.mjs`.
+
 ### 11/12/2026 — Fim do mês dos júris: leitura conferida com documentos reais
 - Leitores ajustados a uma página real do eproc TJRS e às atas e à sentença de um júri real: a descrição do evento vem da coluna marcada (antes a célula do usuário, mais longa, era tomada por descrição e a sessão não era achada, daí "Sem sessão na data"); com mais de 100 eventos, a última página (a do Evento 1, a denúncia) é pedida pela paginação do próprio eproc; várias atas no evento (vale a primeira com texto); promotor em "Dr. NOME, Promotor de Justiça"; término pela frase "Encerrados os trabalhos às 16 horas", não pela assinatura; pedido do MP sem cortar em "defesa da vítima"; sentença com "DECLARO CONDENADO/ABSOLVIDO" depois da "soberana decisão"; sem dispositivo na sentença, o desfecho é lido da ata como provável.
 - Extensão 1.0.2 e Conector de PC 1.9.1 baixam por POST (paginação). Docs: AUTOMACOES_TRIBUNAL.md, tools/extensao-eproc/README.md, tools/conector-pc/README.md. Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalLerJuri.test.js`.

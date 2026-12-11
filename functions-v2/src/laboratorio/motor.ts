@@ -5,7 +5,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado, orgSuspensa } from '../shared/vinculo';
 import { sendEmail } from '../shared/email';
-import { FLAG_LABORATORIO, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
+import { FLAG_LABORATORIO, MOTIVO_IA_DESLIGADA, iaDoOrgao, labDoOrgao, mesclarPlataforma, motivoBloqueio } from '../shared/laboratorio';
 import {
     Autorizacao, DONO_PLATAFORMA, Modelo, Orcamento, PROVEDORES, Provedor, UsoMes,
     avisosCruzados, custoBrl, diaDe, modeloDoCadastro, idDireto, soLote, noBrasil, recusaResidencia, residenciaDe, servidorDoOrgao, Residencia, finalDaChave, mesDe, motivoSemOrcamento, resolverFonte, semChave,
@@ -94,6 +94,18 @@ export async function destino(db: admin.firestore.Firestore, dono: string, prov:
 
 /** Situação do órgão para usar IA: módulo ligado e plataforma permitindo. */
 export async function bloqueioDoOrgao(db: admin.firestore.Firestore, orgId: string): Promise<{ motivo: string | null; org: Record<string, any> }> {
+    const { motivo, org } = await bloqueioIA(db, orgId);
+    // Laboratório desligado explica melhor que "IA desligada" (que, sem ia.ativo gravado, é o mesmo fato).
+    if (!motivo || motivo === MOTIVO_IA_DESLIGADA) return { motivo: labDoOrgao(org).ativo ? motivo : 'O Laboratório está desligado neste órgão.', org };
+    return { motivo, org };
+}
+
+/**
+ * Porta da IA do órgão, sem exigir o Laboratório (docs/IA_DO_ORGAO.md): flag e autorização da plataforma,
+ * órgão suspenso, emergência da plataforma e a IA ligada no órgão. Usada por toda chamada a provedor e
+ * pelos módulos fora do Laboratório (fechamento do mês); o Laboratório soma a isso o próprio liga/desliga.
+ */
+export async function bloqueioIA(db: admin.firestore.Firestore, orgId: string): Promise<{ motivo: string | null; org: Record<string, any> }> {
     const [orgS, flags, plat] = await Promise.all([
         db.collection('organizations').doc(orgId).get(),
         db.collection('platformConfig').doc('featureFlags').get(),
@@ -101,7 +113,7 @@ export async function bloqueioDoOrgao(db: admin.firestore.Firestore, orgId: stri
     ]);
     const org = orgS.data() || {};
     const motivo = motivoBloqueio({ flagLigada: flags.data()?.flags?.[FLAG_LABORATORIO] === true, plataforma: mesclarPlataforma(plat.data()), orgId, orgSuspensa: orgSuspensa(org) })
-        || (labDoOrgao(org).ativo ? null : 'O Laboratório está desligado neste órgão.');
+        || (iaDoOrgao(org).ativo ? null : MOTIVO_IA_DESLIGADA);
     return { motivo, org };
 }
 
@@ -189,7 +201,7 @@ export async function executarIA(db: admin.firestore.Firestore, p: Pedido, busca
 export async function executarEmbedding(db: admin.firestore.Firestore, p: PedidoBase & { textos: string[]; dimensao?: number }, buscar?: Buscar) {
     // Vetores locais (serviço de IA local do projeto): sem provedor, sem chave e sem custo; o texto não sai do projeto.
     if (ehVetorLocal(p)) {
-        const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+        const { motivo } = await bloqueioIA(db, p.orgId);
         if (motivo) throw new Recusa(motivo);
         return { vetores: await vetoresLocais(p.textos, p.finalidade === 'acervo_vetores' ? 'passage' : 'query'), custo_brl: 0, fonte: 'plataforma' as const };
     }
@@ -199,7 +211,7 @@ export async function executarEmbedding(db: admin.firestore.Firestore, p: Pedido
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
 async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOrcamento = true, direto = false) {
     const prov = provedorOuErro(p.provedor);
-    const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+    const { motivo } = await bloqueioIA(db, p.orgId);
     if (motivo) throw new Recusa(motivo);
     const agora = new Date();
     const mes = mesDe(agora);

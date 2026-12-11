@@ -12,7 +12,7 @@ import { ErroIA, listarModelos, testarPelaLista } from './ia';
 import { conferirCatalogo } from './catalogo';
 import * as NM from '../shared/labNotasModelos';
 import { apoioConcedido, resumoApoioMes } from '../shared/labApoio';
-import { COL, LabConfig, Recusa, bloqueioDoOrgao, destino, executarIA, lerConfig, medidasDoOrgao, provedorOuErro, removerChave, salvarChave } from './motor';
+import { COL, LabConfig, Recusa, bloqueioIA, destino, executarIA, lerConfig, medidasDoOrgao, provedorOuErro, removerChave, salvarChave } from './motor';
 
 /**
  * laboratorioIA — provedores, chaves, catálogo, orçamento e uso de IA do órgão
@@ -104,7 +104,7 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
 
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }, medidas] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioDoOrgao(db, orgId), medidasDoOrgao(db, orgId)]);
+            const [cfg, plat, { motivo }, medidas] = await Promise.all([lerConfig(db, orgId), lerConfig(db, DONO_PLATAFORMA), bloqueioIA(db, orgId), medidasDoOrgao(db, orgId)]);
             const estimar = (cat: Record<string, any[]>) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = plat.autorizacoes?.[orgId];
             const mes = mesDe(new Date());
@@ -140,8 +140,8 @@ export const laboratorioIA = onCall<Pedido>({ region: REGION, timeoutSeconds: 18
             return { success: true };
         }
 
-        // Daqui em diante, só com o módulo ligado e a plataforma permitindo.
-        const { motivo } = await bloqueioDoOrgao(db, orgId);
+        // Daqui em diante, só com a IA do órgão ligada e a plataforma permitindo (não exige o Laboratório).
+        const { motivo } = await bloqueioIA(db, orgId);
         if (motivo) throw new Recusa(motivo);
         if (p.action === 'salvar_residencia') {
             const modo = residenciaDe(p.residencia);

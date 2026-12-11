@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.orgAutorizado = exports.SUBMODULOS = exports.PLATAFORMA_PADRAO = exports.TERMO_TEXTO = exports.TERMO_VERSAO = exports.FLAG_LABORATORIO = void 0;
+exports.MOTIVO_IA_DESLIGADA = exports.orgAutorizado = exports.SUBMODULOS = exports.PLATAFORMA_PADRAO = exports.TERMO_TEXTO = exports.TERMO_VERSAO = exports.FLAG_LABORATORIO = void 0;
 exports.mesclarPlataforma = mesclarPlataforma;
 exports.motivoBloqueio = motivoBloqueio;
+exports.iaDoOrgao = iaDoOrgao;
 exports.labDoOrgao = labDoOrgao;
 exports.aplicarSubmodulos = aplicarSubmodulos;
 exports.nomeSimples = nomeSimples;
@@ -58,6 +59,16 @@ function motivoBloqueio(args) {
     if (args.plataforma.emergencia.ativa)
         return `O Laboratório foi pausado pela administração da plataforma${args.plataforma.emergencia.motivo ? `: ${args.plataforma.emergencia.motivo}` : '.'}`;
     return null;
+}
+/**
+ * IA do órgão (docs/IA_DO_ORGAO.md): serviço comum a todos os módulos, separado do Laboratório.
+ * `organizations.ia.ativo` manda quando existe; sem ele, vale o Laboratório (órgãos de antes da separação).
+ */
+exports.MOTIVO_IA_DESLIGADA = 'A inteligência artificial está desligada neste órgão (Painel Administrativo › Inteligência artificial).';
+function iaDoOrgao(org) {
+    var _a, _b;
+    const v = (_a = org === null || org === void 0 ? void 0 : org.ia) === null || _a === void 0 ? void 0 : _a.ativo;
+    return typeof v === 'boolean' ? { ativo: v, explicita: true } : { ativo: ((_b = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _b === void 0 ? void 0 : _b.ativo) === true, explicita: false };
 }
 /** Estado do órgão a partir do documento (ausente = tudo desligado). */
 function labDoOrgao(org) {

@@ -113,4 +113,32 @@ await salvar({ ativo: false, modelos: [M('gpt-4o-mini')] });
 assert.equal((await fech('estado', { execucaoId: 'x1' })).ia_sugestao, false);
 await recusa(fech('sugerir', { execucaoId: 'x1', itemId: 'a' }), /desligada/);
 console.log('ok: usar a sugestão e desligar');
+
+// 5) IA do órgão separada do Laboratório (docs/IA_DO_ORGAO.md).
+const oia = chamar('orgIA');
+await salvar({ ativo: true, modelos: [M('gpt-4o-mini')], campos: ['promotor'] });
+let e5 = await oia('estado');
+assert.equal(e5.ativo, true);
+assert.equal(e5.segue_laboratorio, true, 'sem ia gravada, segue o Laboratório');
+await como('membro@teste.dev');
+assert.equal((await oia('estado')).pode_configurar, false);
+await recusa(oia('desligar'), /Configurar a inteligência artificial/);
+await como('admin@teste.dev');
+await oia('desligar');
+await recusa(ia('salvar_orcamento', { orcamento: { mensal_brl: 50, pessoa_dia_brl: 5 } }), /inteligência artificial está desligada/);
+await recusa(fech('sugerir', { execucaoId: 'x1', itemId: 'a' }), /desligada/);
+assert.equal((await fech('estado', { execucaoId: 'x1' })).ia_sugestao, false);
+await cfg('desligar');
+await recusa(cfg('ligar', { aceite_versao: 1 }), /Ligue antes a inteligência artificial/);
+await recusa(oia('ligar'), /aceite o termo/);
+await oia('ligar', { aceite_versao: 1 });
+e5 = await oia('estado');
+assert.deepEqual([e5.ativo, e5.segue_laboratorio, e5.laboratorio_ativo, e5.aceite.por], [true, false, false, 'Admin']);
+// Laboratório desligado e IA ligada: a sugestão do fechamento e a configuração da IA funcionam.
+assert.equal((await fech('estado', { execucaoId: 'x1' })).ia_sugestao, true);
+assert.deepEqual((await fech('sugerir', { execucaoId: 'x1', itemId: 'a' })).campos, ['promotor']);
+await ia('salvar_orcamento', { orcamento: { mensal_brl: 60, pessoa_dia_brl: 5 } });
+await cfg('ligar', { aceite_versao: 1 });
+assert.deepEqual((await db.collection('auditLogs').where('action', 'in', ['IA_LIGADA', 'IA_DESLIGADA']).get()).docs.map((d) => d.data().action).sort(), ['IA_DESLIGADA', 'IA_LIGADA']);
+console.log('ok: IA do órgão liga e desliga sem o Laboratório');
 process.exit(0);

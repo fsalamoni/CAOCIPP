@@ -22,6 +22,7 @@ const fechamentoConfig_1 = require("../shared/tribunal/fechamentoConfig");
 const fechamentoIA_1 = require("../shared/tribunal/fechamentoIA");
 const SG = require("../shared/labSeguranca");
 const servicosDocumento_1 = require("../shared/servicosDocumento");
+const laboratorio_1 = require("../shared/laboratorio");
 const motor_1 = require("../laboratorio/motor");
 const ia_1 = require("../laboratorio/ia");
 // ============================================================================
@@ -75,13 +76,13 @@ function configDoLeitor(cfg) {
         intervaloSegundos: cfg.intervaloSegundos,
     };
 }
-/** Configuração da sugestão por IA, se o Laboratório do órgão está ligado e ela também; senão null. */
+/** Configuração da sugestão por IA, se a IA do órgão está ligada e ela também; senão null (não exige o Laboratório). */
 async function iaDoFechamento(db, orgId) {
-    var _a, _b, _c;
+    var _a;
     const [org, lab] = await Promise.all([db.collection('organizations').doc(orgId).get(), db.collection('labConfig').doc(orgId).get()]);
-    if (((_b = (_a = org.data()) === null || _a === void 0 ? void 0 : _a.laboratorio) === null || _b === void 0 ? void 0 : _b.ativo) !== true)
+    if (!(0, laboratorio_1.iaDoOrgao)(org.data()).ativo)
         return null;
-    const cfg = (0, fechamentoIA_1.configTribunalIA)((_c = lab.data()) === null || _c === void 0 ? void 0 : _c.tribunal_ia).jurimetria_fechamento;
+    const cfg = (0, fechamentoIA_1.configTribunalIA)((_a = lab.data()) === null || _a === void 0 ? void 0 : _a.tribunal_ia).jurimetria_fechamento;
     return cfg.ativo ? cfg : null;
 }
 function mesValido(mes) {

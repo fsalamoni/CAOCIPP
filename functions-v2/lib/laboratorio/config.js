@@ -79,6 +79,10 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
             throw new https_1.HttpsError('failed-precondition', bloqueio);
         if (p.aceite_versao !== laboratorio_1.TERMO_VERSAO)
             throw new https_1.HttpsError('failed-precondition', 'Leia e aceite o termo para ligar o Laboratório.');
+        // O Laboratório usa a IA do órgão (docs/IA_DO_ORGAO.md): desligada de propósito, ela vem antes.
+        const ia = (0, laboratorio_1.iaDoOrgao)(org);
+        if (ia.explicita && !ia.ativo)
+            throw new https_1.HttpsError('failed-precondition', 'Ligue antes a inteligência artificial do órgão (Painel Administrativo › Inteligência artificial).');
         await ref.update({
             'laboratorio.ativo': true,
             'laboratorio.aceite': { versao: laboratorio_1.TERMO_VERSAO, por: nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() },

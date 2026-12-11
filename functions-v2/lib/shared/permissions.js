@@ -29,6 +29,7 @@ exports.ORG_PERMISSION_KEYS = [
     'delete_records',
     'configure_laboratorio',
     'configure_integracoes',
+    'configure_ia',
     'acervo_enviar',
     'acervo_curar',
     'laboratorio_usar',

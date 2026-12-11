@@ -6,6 +6,7 @@ exports.salvarChave = salvarChave;
 exports.removerChave = removerChave;
 exports.destino = destino;
 exports.bloqueioDoOrgao = bloqueioDoOrgao;
+exports.bloqueioIA = bloqueioIA;
 exports.modelosDoOrgao = modelosDoOrgao;
 exports.medidasDoOrgao = medidasDoOrgao;
 exports.modelosParaEscolha = modelosParaEscolha;
@@ -93,6 +94,18 @@ async function destino(db, dono, prov, cfg) {
 }
 /** Situação do órgão para usar IA: módulo ligado e plataforma permitindo. */
 async function bloqueioDoOrgao(db, orgId) {
+    const { motivo, org } = await bloqueioIA(db, orgId);
+    // Laboratório desligado explica melhor que "IA desligada" (que, sem ia.ativo gravado, é o mesmo fato).
+    if (!motivo || motivo === laboratorio_1.MOTIVO_IA_DESLIGADA)
+        return { motivo: (0, laboratorio_1.labDoOrgao)(org).ativo ? motivo : 'O Laboratório está desligado neste órgão.', org };
+    return { motivo, org };
+}
+/**
+ * Porta da IA do órgão, sem exigir o Laboratório (docs/IA_DO_ORGAO.md): flag e autorização da plataforma,
+ * órgão suspenso, emergência da plataforma e a IA ligada no órgão. Usada por toda chamada a provedor e
+ * pelos módulos fora do Laboratório (fechamento do mês); o Laboratório soma a isso o próprio liga/desliga.
+ */
+async function bloqueioIA(db, orgId) {
     var _a, _b;
     const [orgS, flags, plat] = await Promise.all([
         db.collection('organizations').doc(orgId).get(),
@@ -101,7 +114,7 @@ async function bloqueioDoOrgao(db, orgId) {
     ]);
     const org = orgS.data() || {};
     const motivo = (0, laboratorio_1.motivoBloqueio)({ flagLigada: ((_b = (_a = flags.data()) === null || _a === void 0 ? void 0 : _a.flags) === null || _b === void 0 ? void 0 : _b[laboratorio_1.FLAG_LABORATORIO]) === true, plataforma: (0, laboratorio_1.mesclarPlataforma)(plat.data()), orgId, orgSuspensa: (0, vinculo_1.orgSuspensa)(org) })
-        || ((0, laboratorio_1.labDoOrgao)(org).ativo ? null : 'O Laboratório está desligado neste órgão.');
+        || ((0, laboratorio_1.iaDoOrgao)(org).ativo ? null : laboratorio_1.MOTIVO_IA_DESLIGADA);
     return { motivo, org };
 }
 /**
@@ -169,7 +182,7 @@ async function executarIA(db, p, buscar) {
 async function executarEmbedding(db, p, buscar) {
     // Vetores locais (serviço de IA local do projeto): sem provedor, sem chave e sem custo; o texto não sai do projeto.
     if ((0, labTrechos_1.ehVetorLocal)(p)) {
-        const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+        const { motivo } = await bloqueioIA(db, p.orgId);
         if (motivo)
             throw new Recusa(motivo);
         return { vetores: await (0, servicosDocumento_1.vetoresLocais)(p.textos, p.finalidade === 'acervo_vetores' ? 'passage' : 'query'), custo_brl: 0, fonte: 'plataforma' };
@@ -179,7 +192,7 @@ async function executarEmbedding(db, p, buscar) {
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
 async function preparar(db, p, conferirOrcamento = true, direto = false) {
     const prov = (0, exports.provedorOuErro)(p.provedor);
-    const { motivo } = await bloqueioDoOrgao(db, p.orgId);
+    const { motivo } = await bloqueioIA(db, p.orgId);
     if (motivo)
         throw new Recusa(motivo);
     const agora = new Date();

@@ -101,6 +101,13 @@ export const ORG_PERMISSIONS = [
         label: 'Configurar computadores e integrações',
         description: 'Ligar o Conector de PC, ver e revogar os computadores pareados no órgão e acionar a parada de emergência do que age sozinho. Parear o próprio computador não precisa desta atribuição.',
     },
+    // Inteligência artificial do órgão (docs/IA_DO_ORGAO.md). Quem tem "Configurar o Laboratório" também configura.
+    {
+        key: 'configure_ia',
+        group: 'ia',
+        label: 'Configurar a inteligência artificial',
+        description: 'Ligar ou desligar a IA do órgão (com o aceite do termo), escolher provedores, chaves, modelos e o orçamento, e ver o uso. Usar a IA em cada módulo segue a atribuição daquele módulo.',
+    },
     // Laboratório (docs/LABORATORIO.md). Ler o acervo segue o acesso de cada documento.
     {
         key: 'configure_laboratorio',
@@ -140,6 +147,7 @@ export const ORG_PERMISSION_GROUPS = [
     { key: 'modulos', label: 'Módulos de trabalho' },
     { key: 'regras', label: 'Regras e automação' },
     { key: 'integracoes', label: 'Computadores e integrações' },
+    { key: 'ia', label: 'Inteligência artificial' },
     { key: 'dados', label: 'Dados' },
     { key: 'laboratorio', label: 'Laboratório' },
 ];
