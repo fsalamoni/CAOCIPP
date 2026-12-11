@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Fim do mês: documento lido de dentro do visualizador do eproc
+- No 2º uso real, júris com "Sessão realizada" voltaram sem promotor, resultado, término nem matéria. A ata (e outras peças) é do tipo html e o `acessar_documento` do eproc devolve o visualizador com o documento num quadro; o leitor só seguia o quadro quando a página tinha menos de 300 caracteres, e os menus passavam disso. Agora, havendo quadro, vale o texto de dentro (até dois níveis, preferindo o quadro que aponta para documento). Quando a ata lida não tem nenhum item esperado, o júri avisa o tamanho e o começo do texto lido.
+- Redesignado, cancelado ou ainda designado: resultado, promotor e término aparecem como "não se aplica" e não contam como "a conferir".
+- Os leitores vão dentro da extensão e do conector: extensão 1.0.3 e Conector 1.9.2 passam a ser o mínimo (o cartão pede para trocar a versão antiga). Docs: AUTOMACOES_TRIBUNAL.md. Testes: `functions-v2/test/tribunalLerJuri.test.js`, `src/lib/extensaoEproc.test.js`, `scripts/e2e-fechamento-juris-tela.mjs`.
+
 ### 11/12/2026 — Link da extensão no cartão "Fim do mês"
 - No modo extensão, o cartão "Fim do mês" da Jurimetria tem o link "Baixar a extensão (.zip)" (ou "Baixar a versão atual", quando a extensão já respondeu), além do botão em Painel Administrativo › Computadores do órgão. Docs: AUTOMACOES_TRIBUNAL.md.
 
