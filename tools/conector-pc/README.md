@@ -19,7 +19,7 @@ com o leitor que o computador já tem (`ocr.mjs`): o Tesseract, se o comando `te
 `pdftoppm` do Poppler), ou o leitor do Windows 10 ou 11. O conector não instala nada; sem leitor, o arquivo entra só
 pelo nome e a tela avisa. `SIGO_OCR=nenhum|tesseract|windows` força a escolha. O leitor do Windows não foi testado.
 
-**Fechamento do mês pelo eproc (1.9.0, `docs/AUTOMACOES_TRIBUNAL.md`).** Quando a pessoa inicia, na Jurimetria, a
+**Fechamento do mês pelo eproc (1.9.0; 1.9.1 pede pela paginação do eproc os eventos antigos, onde fica a denúncia; `docs/AUTOMACOES_TRIBUNAL.md`).** Quando a pessoa inicia, na Jurimetria, a
 leitura do mês escolhendo este computador, o conector abre o **Edge ou o Chrome num perfil próprio**
 (`navegador-eproc`, ao lado da configuração), com a porta de controle só em `127.0.0.1`, escolhida pelo navegador. A
 pessoa entra no eproc nessa janela com o login dela; enquanto não entrar, nada é reservado. Depois o conector pesquisa

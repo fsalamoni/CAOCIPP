@@ -57,18 +57,50 @@ async function lerJuri(nav, item, leitor, textoDePdf) {
         throw new ErroLeitura('A tabela de eventos não apareceu na página do processo (confira os identificadores da tela na configuração).');
     if (!lido.eventos.length)
         throw new ErroLeitura('O processo abriu, mas nenhum evento foi lido.');
-    const sessao = (0, juriFechamento_1.sessaoDoJuri)(lido.eventos, item.data_juri, leitor.regras);
-    const { ata, sentenca } = (0, juriFechamento_1.documentosDoJulgamento)(lido.eventos, sessao, leitor.regras);
-    const den = (0, juriFechamento_1.documentoDaDenuncia)(lido.eventos, leitor.regras);
+    let eventos = lido.eventos;
+    if (lido.faltamEventos)
+        eventos = (0, eprocProcesso_1.juntarEventos)(eventos, await eventosDaUltimaPagina(nav, html, leitor.seletores));
+    const sessao = (0, juriFechamento_1.sessaoDoJuri)(eventos, item.data_juri, leitor.regras);
+    const { atas, sentenca } = (0, juriFechamento_1.documentosDoJulgamento)(eventos, sessao, leitor.regras);
+    const den = (0, juriFechamento_1.documentoDaDenuncia)(eventos, leitor.regras);
     const ler = async (d) => (d ? textoDoDocumento(nav, d, textoDePdf) : null);
+    // Pode haver mais de uma ata no evento (ATAJURI1, ATAJURI2: termo de votação digitalizado etc.): vale a
+    // primeira com texto.
+    let ata = atas[0] || null;
+    let ataTexto = null;
+    for (const a of atas) {
+        const t = await ler(a);
+        if (ataTexto === null || (t && t.trim().length > ataTexto.trim().length)) {
+            ata = a;
+            ataTexto = t;
+        }
+        if (t && t.trim().length >= POUCO_TEXTO)
+            break;
+    }
     const textos = {
-        ata: await ler(ata), ataNome: ata === null || ata === void 0 ? void 0 : ata.nome,
+        ata: ataTexto, ataNome: ata === null || ata === void 0 ? void 0 : ata.nome,
         sentenca: await ler(sentenca), sentencaNome: sentenca === null || sentenca === void 0 ? void 0 : sentenca.nome,
         denuncia: await ler((den === null || den === void 0 ? void 0 : den.doc) || null), denunciaNome: den === null || den === void 0 ? void 0 : den.doc.nome, denunciaDigitalizada: den === null || den === void 0 ? void 0 : den.digitalizado,
     };
-    const proposta = (0, juriFechamento_1.propostaDoJuri)(item.data_juri, lido.eventos, textos, leitor.regras);
-    if (lido.faltamEventos)
+    const proposta = (0, juriFechamento_1.propostaDoJuri)(item.data_juri, eventos, textos, leitor.regras);
+    if (!eventos.some((e) => e.numero === 1))
         proposta.avisos.push('A página não mostrou todos os eventos (falta o Evento 1): a matéria pode não ter sido lida.');
     return proposta;
+}
+/** Eventos da última página (a do Evento 1), pela paginação do próprio eproc. Falhou: lista vazia. */
+async function eventosDaUltimaPagina(nav, html, seletores) {
+    const pag = (0, eprocProcesso_1.paginacaoDosEventos)(html);
+    if (!pag)
+        return [];
+    try {
+        const r = await nav.baixar(pag.url, { pagina: String(pag.totalPaginas) });
+        if (r.tipo !== 'html')
+            return [];
+        const novos = (0, eprocProcesso_1.lerEventosDoProcesso)(r.texto, Object.assign(Object.assign({}, seletores), { tabelaEventos: 'tblEventosNovos' }));
+        return novos.achouTabela ? novos.eventos : (0, eprocProcesso_1.lerEventosDoProcesso)(r.texto, seletores).eventos;
+    }
+    catch (_a) {
+        return [];
+    }
 }
 //# sourceMappingURL=lerJuri.js.map

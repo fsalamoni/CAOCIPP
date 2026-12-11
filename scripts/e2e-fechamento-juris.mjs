@@ -38,7 +38,10 @@ assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'extensao'
 await db.doc('platformConfig/featureFlags').set({ flags: { jurimetria_enabled: true, automacoes_tribunal_enabled: true } });
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'extensao' })), /desligado na configuração/);
 await db.doc('organizations/org1').set({ jurimetriaSettings: { fechamento: { ativo: true, modos: { pc: true, extensao: true } } } }, { merge: true });
-assert.match(await erro(call({ action: 'criar', mes: '2026-13', modo: 'extensao' })), /mês/);
+assert.match(await erro(call({ action: 'criar', mes: '2026-13', modo: 'extensao' })), /período/);
+assert.match(await erro(call({ action: 'criar', inicio: '2026-12-10', fim: '2026-12-01', modo: 'extensao' })), /período/);
+assert.match(await erro(call({ action: 'criar', inicio: '2026-02-30', fim: '2026-03-01', modo: 'extensao' })), /período/);
+assert.match(await erro(call({ action: 'criar', inicio: '2026-01-01', fim: '2027-06-01', modo: 'extensao' })), /período/);
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'pc', dispositivo: 'nenhum' })), /computadores pareados/);
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'extensao' }, { uid: 'x', token: {} })), /não é membro/);
 // Computadores: só os ativos da própria pessoa, neste órgão.
@@ -55,7 +58,14 @@ assert.equal(r.leitor.campoPesquisa, 'txtNumProcessoPesquisaRapida');
 assert.match(await erro(call({ action: 'criar', mes: '2026-12', modo: 'extensao' })), /em andamento/);
 const id = r.execucaoId;
 assert.match(await erro(call({ action: 'proximo', execucaoId: id }, u2)), /Só quem iniciou/);
-console.log('ok: fila com os 2 Pendentes de dezembro');
+// Período com dias em comum com a leitura aberta não abre outra; período de outros dias abre.
+assert.match(await erro(call({ action: 'criar', inicio: '2026-12-31', fim: '2027-01-15', modo: 'extensao' })), /em andamento/);
+const rp = await call({ action: 'criar', inicio: '2027-01-01', fim: '2027-01-10', modo: 'extensao' });
+assert.equal(rp.total, 1, 'só o Pendente de 10/01 entra no período');
+const ex = (await call({ action: 'listar' })).execucoes.find((e) => e.id === rp.execucaoId);
+assert.deepEqual([ex.inicio, ex.fim], ['2027-01-01', '2027-01-10']);
+await call({ action: 'cancelar', execucaoId: rp.execucaoId });
+console.log('ok: fila com os 2 Pendentes de dezembro; período por datas');
 
 // 3) O "computador" lê: documentos sintéticos pelos mesmos leitores
 const pagina = (num) => `<div>Processo ${num}</div><table id="tblEventos">
@@ -140,7 +150,7 @@ assert.equal(depois.execucao.trechos_apagados, true);
 assert.equal(depois.itens[0].proposta.campos.promotor.trecho, '');
 assert.equal(depois.itens[0].proposta.campos.promotor.valor, 'Carlos da Silva');
 const lista = await call({ action: 'listar' });
-assert.equal(lista.execucoes.length, 2);
+assert.equal(lista.execucoes.length, 3);
 assert.match(await erro(call({ action: 'estado', execucaoId: id }, { uid: 'x', token: {} })), /não é membro/);
 console.log('ok: cancelamento, retenção dos trechos e lista');
 process.exit(0);

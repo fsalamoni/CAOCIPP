@@ -107,7 +107,7 @@ try {
         await page.getByRole('button', { name: 'Iniciar leitura' }).click();
         await page.getByText('Aguardando o Conector de PC').waitFor();
         const criar = pedidos.find((p) => p.action === 'criar');
-        assert.deepEqual({ mes: criar.mes, modo: criar.modo, dispositivo: criar.dispositivo }, { mes: '2026-12', modo: 'pc', dispositivo: 'pc1' });
+        assert.deepEqual({ inicio: criar.inicio, fim: criar.fim, modo: criar.modo, dispositivo: criar.dispositivo }, { inicio: '2026-12-01', fim: '2026-12-31', modo: 'pc', dispositivo: 'pc1' });
         await page.getByText('Carlos da Silva').first().waitFor();
         await page.getByText('a conferir').first().waitFor();
         await shot(page, `fechamento-cartao-${nome}`);
@@ -192,6 +192,9 @@ try {
         await page.getByRole('tab', { name: /Importação/ }).first().click({ timeout: 60000 });
         await page.getByText('Fim do mês: resultados dos júris').waitFor({ timeout: 30000 });
         await page.getByLabel('Mês').fill('2026-12');
+        // Período escolhido à mão (não só o mês inteiro).
+        await page.locator('#fech-inicio').fill('2026-12-05');
+        await page.locator('#fech-fim').fill('2026-12-09');
         await page.getByRole('combobox', { name: 'Ler pelo' }).click();
         await page.getByRole('option', { name: 'Extensão do navegador' }).click();
         await page.getByText('encontrada neste navegador (versão 1.0.0)').waitFor();
@@ -201,6 +204,7 @@ try {
         for (let i = 0; i < 40 && !pedidos.some((p) => p.action === 'receber'); i++) await page.waitForTimeout(250);
         const criar = pedidos.find((p) => p.action === 'criar');
         assert.equal(criar.modo, 'extensao');
+        assert.deepEqual([criar.inicio, criar.fim], ['2026-12-05', '2026-12-09']);
         assert.equal(criar.dispositivo, undefined);
         const fluxo = pedidos.filter((p) => ['proximo', 'receber'].includes(p.action)).map((p) => p.action + (p.sondar ? ':sondar' : ''));
         assert.deepEqual(fluxo.slice(0, 3), ['proximo:sondar', 'proximo', 'receber']);

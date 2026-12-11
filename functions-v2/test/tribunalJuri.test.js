@@ -1,6 +1,6 @@
 // Fechamento do mês dos júris: leitura dos eventos do eproc e regras por script.
-// Amostras SINTÉTICAS (nomes e números fictícios), montadas a partir da descrição
-// do fluxo; ainda não conferidas contra páginas e documentos reais do eproc logado.
+// Amostras SINTÉTICAS (nomes e números fictícios); as do fim seguem formatos
+// conferidos numa página e em documentos reais do eproc (dez/2026).
 // Rodar: npm --prefix functions-v2 test
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -220,4 +220,56 @@ test('proposta completa: ok, sem ata, redesignado, sem sessão e dissolvido', ()
 test('sessão não realizada conta como adiamento, não como realizada', () => {
     assert.equal(J.situacaoDoTexto('Sessão do Tribunal do Júri não realizada'), 'redesignada');
     assert.equal(J.situacaoDoTexto('Sessão do Tribunal do Júri realizada'), 'realizada');
+});
+
+// Formatos conferidos numa página e em documentos reais do eproc TJRS (dez/2026); nomes trocados.
+test('página real: descrição pela coluna marcada, mesmo com a célula do usuário mais longa', () => {
+    const html = pagina([`<tr id="trEvento456"><td class="infraEventoNumero">456</td><td>10/12/2026 18:30:00</td>
+<td class="infraEventoDescricao"><label class="infraEventoDescricao">Sess&atilde;o do Tribunal do Juri realizada - Local Sala do J&uacute;ri - 10/12/2026 09:00. Refer. Evento 386</label></td>
+<td class="infraEventoUsuario"><label class="infraEventoUsuario">JUIZ1</label><span class="sr-only">Fulano de Tal da Silva Magistrado Juiz de Direito da Vara Criminal da Comarca de Exemplo, com um nome bem comprido para passar a descrição</span></td>
+<td><a class="infraLinkDocumento" href="doc?d=a1">ATAJURI1</a> <a class="infraLinkDocumento" href="doc?d=a2">ATAJURI2</a></td></tr>`]);
+    const { eventos } = E.lerEventosDoProcesso(html);
+    assert.match(eventos[0].descricao, /^Sessão do Tribunal do Juri realizada/);
+    const s = J.sessaoDoJuri(eventos, '2026-12-10');
+    assert.equal(s.situacao, 'realizada');
+    const d = J.documentosDoJulgamento(eventos, s);
+    assert.deepEqual(d.atas.map((a) => a.nome), ['ATAJURI1', 'ATAJURI2']);
+});
+
+test('paginação dos eventos: endereço e total; juntar sem repetir', () => {
+    const html = `<script>var urlPaginacao = 'controlador.php?acao=processo_selecionar_pagina&amp;num_processo=1&amp;hash=ab';
+var totalPaginas = 1; totalPaginas = 4;</script>`;
+    assert.deepEqual(E.paginacaoDosEventos(html), { url: 'controlador.php?acao=processo_selecionar_pagina&num_processo=1&hash=ab', totalPaginas: 4 });
+    assert.equal(E.paginacaoDosEventos('<html></html>'), null);
+    const ev = (numero) => ({ numero, data: '', hora: '', descricao: '', documentos: [] });
+    assert.deepEqual(E.juntarEventos([ev(300), ev(200)], [ev(200), ev(1)]).map((e) => e.numero), [300, 200, 1]);
+});
+
+const ATA_REAL = `4. PREGÃO DAS TESTEMUNHAS E
+ADVERTÊNCIAS
+Feito o pregão de estilo, compareceram: Dr. Joaquim Exemplo, Promotor de
+Justiça; Dr. FULANO DE TAL, defensor dativo; o réu.
+8. DEBATES
+MINISTÉRIO PÚBLICO (Art. 476 caput): sustentou que o réu dificultou a defesa da vítima e requereu a absolvição do réu.
+Finda a acusação, usou da palavra a Defesa, que pediu a condenação por lesão.
+Encerrados os trabalhos às 16 horas, lavrou-se a presente ata.
+Jurados: ...
+Documento assinado eletronicamente por Fulano, às 18:26:15.`;
+
+test('ata real: promotor antes do cargo, quebra de linha, término explícito e não a assinatura', () => {
+    const a = J.lerAta(ATA_REAL, 'ATAJURI1');
+    assert.equal(a.promotor.valor, 'Joaquim Exemplo');
+    assert.equal(a.promotor.certeza, 'certo');
+    assert.equal(a.termino.valor, '16h00');
+    assert.equal(a.termino.certeza, 'certo');
+    // "defesa da vítima" não corta o pedido do MP; a fala da Defesa sim.
+    assert.equal(a.pedidoMP.valor, 'absolvicao');
+});
+
+test('sentença real: dispositivo pela soberana decisão, DECLARO CONDENADO / ABSOLVIDO', () => {
+    const s = J.lerSentenca(`Relatório e fundamentação.
+Assim, de acordo com a soberana decisão do Conselho de Sentença:
+a) DECLARO CONDENADO o réu FULANO pelo art. 121, § 2º;
+b) DECLARO ABSOLVIDO o réu BELTRANO.`, 'SENT1');
+    assert.equal(s.desfecho.valor, 'parcial');
 });

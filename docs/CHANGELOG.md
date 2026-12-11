@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Fim do mês dos júris: leitura conferida com documentos reais
+- Leitores ajustados a uma página real do eproc TJRS e às atas e à sentença de um júri real: a descrição do evento vem da coluna marcada (antes a célula do usuário, mais longa, era tomada por descrição e a sessão não era achada, daí "Sem sessão na data"); com mais de 100 eventos, a última página (a do Evento 1, a denúncia) é pedida pela paginação do próprio eproc; várias atas no evento (vale a primeira com texto); promotor em "Dr. NOME, Promotor de Justiça"; término pela frase "Encerrados os trabalhos às 16 horas", não pela assinatura; pedido do MP sem cortar em "defesa da vítima"; sentença com "DECLARO CONDENADO/ABSOLVIDO" depois da "soberana decisão"; sem dispositivo na sentença, o desfecho é lido da ata como provável.
+- Extensão 1.0.2 e Conector de PC 1.9.1 baixam por POST (paginação). Docs: AUTOMACOES_TRIBUNAL.md, tools/extensao-eproc/README.md, tools/conector-pc/README.md. Testes: `functions-v2/test/tribunalJuri.test.js`, `functions-v2/test/tribunalLerJuri.test.js`.
+
+### 11/12/2026 — Fim do mês dos júris por período
+- O cartão "Fim do mês" lê os júris Pendentes de qualquer período (data de início e de fim, até 366 dias), não só do mês inteiro; o campo Mês preenche as duas datas. Duas leituras abertas não podem ter dias em comum. Docs: AUTOMACOES_TRIBUNAL.md. Testes: `scripts/e2e-fechamento-juris.mjs`, `scripts/e2e-fechamento-juris-tela.mjs`.
+
 ### 11/12/2026 — Computadores no Painel Administrativo e no Perfil
 - O Conector de PC não depende mais do Laboratório: quem configura liga, vê e revoga os computadores em **Painel Administrativo › Computadores do órgão** (grupo novo *Computadores e integrações*, com a atribuição nova `configure_integracoes`; `configure_laboratorio` também abre), com a parada de emergência, para que o Conector serve no órgão e o material de instalação.
 - Cada pessoa pareia e acompanha os próprios computadores em **Perfil › Meus computadores**; a aba PC do Laboratório virou atalho. Ler o eproc no fechamento do mês funciona com o Laboratório desligado; pastas e scripts seguem exigindo o Laboratório.
