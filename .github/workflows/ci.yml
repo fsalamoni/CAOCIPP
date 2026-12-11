@@ -5,7 +5,10 @@ on:
     branches:
       - main
       - development
+    # Só documentação não muda o que roda: sem verificação (economia de minutos do Actions).
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 
 # Commit novo no mesmo PR cancela a rodada antiga (só a mais recente importa).
 # No main cada rodada vai até o fim.
@@ -86,6 +89,8 @@ jobs:
   # texto ou uma rota muda. Só um conjunto pequeno e rápido; os demais scripts/e2e-*.mjs
   # continuam rodando à mão. Job separado para a falha dizer de onde veio.
   telas:
+    # Testes de tela só no PR: o merge na main repete o mesmo código, já conferido no PR.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

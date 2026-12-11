@@ -46,6 +46,8 @@ name: Deploy to Firebase
 on:
   push:
     branches: [main]
+    # Só documentação não vai para produção: sem deploy.
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
 permissions:
