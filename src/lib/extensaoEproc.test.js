@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerPelaExtensao, pedirExtensao, versaoMenor } from './extensaoEproc.js';
+import { lerPelaExtensao, ouvirExtensaoPronta, pedirExtensao, versaoMenor } from './extensaoEproc.js';
 
 const LEITOR = { eprocUrl: 'https://eproc1g.tjrs.jus.br/eproc/', campoPesquisa: 'txtNumProcessoPesquisaRapida', intervaloSegundos: 3, seletores: {}, regras: {} };
 
@@ -69,6 +69,21 @@ test('pedirExtensao só aceita a resposta da própria janela com o mesmo id', as
     assert.deepEqual(await pedirExtensao('versao', null, 1000, janela), { versao: '1.0.0' });
     assert.equal(ouvintes.size, 0);
     await assert.rejects(pedirExtensao('versao', null, 10, { ...janela, postMessage: () => {} }), /sem_extensao/);
+});
+
+test('ouvirExtensaoPronta só aceita o aviso da própria janela e para de ouvir', () => {
+    const ouvintes = new Set();
+    const janela = { location: { origin: 'https://sigo-caocipp.web.app' }, addEventListener: (_t, f) => ouvintes.add(f), removeEventListener: (_t, f) => ouvintes.delete(f) };
+    const vistos = [];
+    const parar = ouvirExtensaoPronta((v) => vistos.push(v), janela);
+    for (const f of ouvintes) {
+        f({ source: {}, origin: janela.location.origin, data: { sigoEproc: 'pronta', versao: '9.9.9' } });
+        f({ source: janela, origin: 'https://outro.site', data: { sigoEproc: 'pronta', versao: '9.9.8' } });
+        f({ source: janela, origin: janela.location.origin, data: { sigoEproc: 'pronta', versao: '1.0.1' } });
+    }
+    assert.deepEqual(vistos, ['1.0.1']);
+    parar();
+    assert.equal(ouvintes.size, 0);
 });
 
 test('versaoMenor', () => {

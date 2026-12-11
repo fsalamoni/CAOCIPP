@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — Fim do mês dos júris: correção do erro 500 e da extensão "não respondeu"
+- "Iniciar leitura" dava INTERNAL 500: a consulta dos júris do mês (`jurisFechamento`, ação `criar`) pedia um índice (`data_juri` crescente) que não existe; agora usa o índice que existe (ordem decrescente). O emulador não confere índices, por isso os testes não pegaram.
+- Extensão "SIGO — leitor do eproc" 1.0.1: ao instalar ou atualizar, a ponte entra nas abas do SIGO já abertas (sem recarregar); uma ponte de extensão recarregada fica calada em vez de responder antes da nova; a ponte avisa quando carrega e o cartão confere de novo quando a pessoa volta à aba. Docs: AUTOMACOES_TRIBUNAL.md, tools/extensao-eproc/README.md. Testes: `src/lib/extensaoEproc.test.js`, `scripts/e2e-extensao-eproc.mjs`.
+
 ### 10/12/2026 — Manifestações pelo método do parecerista
 - A minuta da análise preliminar (Consultas, Expedientes e Parcerias) segue o método do parecerista do Flavio, adaptado ao SIGO: só o conteúdo material e a análise do caso concreto, sem preâmbulo, identificação, número de processo, ementa, fecho ou assinatura; abre pela questão decisiva, responde quesito por quesito, analisa cada precedente (resultado, fundamentos, pertinência, distinções, consequências) e marca `[FUNDAMENTAÇÃO PENDENTE: …]` onde falta fonte. A checagem sem IA recusa "ratio decidendi" e "no caso em tela, tal qual". O juiz do ensaio não tira nota pela falta das partes de forma.
 - No assistente do Laboratório, todo pedido de parecer ou manifestação leva o método ao redator. Biblioteca do SIGO versão 6: a skill Parecer e o pipeline Parecer completo seguem o método. Docs: ANALISE_PRELIMINAR.md (seção 13), LABORATORIO.md (6.86). Teste: `functions-v2/test/labParecerista.test.js`.
