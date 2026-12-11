@@ -29,6 +29,7 @@
 | [JURIMETRIA.md](./JURIMETRIA.md) | Base de júris, importação, relatórios e exportação |
 | [AUTOMACOES_TRIBUNAL.md](./AUTOMACOES_TRIBUNAL.md) | Automações de tribunal com o login da pessoa (eproc): fechamento do mês dos júris, configuração, fila, segurança e o que ainda falta |
 | [COMPUTADORES.md](./COMPUTADORES.md) | Computadores do órgão (Painel Administrativo) e Meus computadores (Perfil): Conector de PC sem depender do Laboratório, quem configura, capacidades e servidor |
+| [IA_DO_ORGAO.md](./IA_DO_ORGAO.md) | IA do órgão como serviço comum, separada do Laboratório: regra, portas no servidor, orgIA e a atribuição configure_ia |
 | [PANORAMA.md](./PANORAMA.md) | Bases analíticas de qualquer área a partir de planilhas |
 | [PROCESSO_ELETRONICO.md](./PROCESSO_ELETRONICO.md) | Processo Eletrônico: ritos, unidades, documentos, assinatura, folhas, comunicações, audiências, sessões de julgamento e reuniões de colegiado, disputa de preços, portal das partes, conferência pública e pacote para outro órgão |
 | [FLUXO_RECURSAL.md](./FLUXO_RECURSAL.md) | Fluxo Recursal: painel e planilha dos casos recursais, cada caso um processo eletrônico; cores, etiquetas, prazos, importação |

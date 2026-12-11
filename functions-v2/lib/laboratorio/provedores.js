@@ -71,7 +71,7 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
     });
     try {
         if (p.action === 'obter') {
-            const [cfg, plat, { motivo }, medidas] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioDoOrgao)(db, orgId), (0, motor_1.medidasDoOrgao)(db, orgId)]);
+            const [cfg, plat, { motivo }, medidas] = await Promise.all([(0, motor_1.lerConfig)(db, orgId), (0, motor_1.lerConfig)(db, labProvedores_1.DONO_PLATAFORMA), (0, motor_1.bloqueioIA)(db, orgId), (0, motor_1.medidasDoOrgao)(db, orgId)]);
             const estimar = (cat) => Object.fromEntries(Object.entries(cat || {}).map(([k, v]) => [k, NM.comEstimadas(v)]));
             const aut = (_a = plat.autorizacoes) === null || _a === void 0 ? void 0 : _a[orgId];
             const mes = (0, labProvedores_1.mesDe)(new Date());
@@ -104,8 +104,8 @@ exports.laboratorioIA = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
             await auditar('LABORATORIO_CHAVE_REMOVIDA', { provedor: prov.id });
             return { success: true };
         }
-        // Daqui em diante, só com o módulo ligado e a plataforma permitindo.
-        const { motivo } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
+        // Daqui em diante, só com a IA do órgão ligada e a plataforma permitindo (não exige o Laboratório).
+        const { motivo } = await (0, motor_1.bloqueioIA)(db, orgId);
         if (motivo)
             throw new motor_1.Recusa(motivo);
         if (p.action === 'salvar_residencia') {

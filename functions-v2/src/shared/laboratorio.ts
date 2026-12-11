@@ -79,6 +79,16 @@ export interface LabOrgao {
     agente_tela: { ativo: boolean };
 }
 
+/**
+ * IA do órgão (docs/IA_DO_ORGAO.md): serviço comum a todos os módulos, separado do Laboratório.
+ * `organizations.ia.ativo` manda quando existe; sem ele, vale o Laboratório (órgãos de antes da separação).
+ */
+export const MOTIVO_IA_DESLIGADA = 'A inteligência artificial está desligada neste órgão (Painel Administrativo › Inteligência artificial).';
+export function iaDoOrgao(org: Record<string, any> | undefined | null): { ativo: boolean; explicita: boolean } {
+    const v = org?.ia?.ativo;
+    return typeof v === 'boolean' ? { ativo: v, explicita: true } : { ativo: org?.laboratorio?.ativo === true, explicita: false };
+}
+
 /** Estado do órgão a partir do documento (ausente = tudo desligado). */
 export function labDoOrgao(org: Record<string, any> | undefined | null): LabOrgao {
     const l = org?.laboratorio || {};

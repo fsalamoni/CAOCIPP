@@ -155,8 +155,8 @@ sugestão para os campos que a leitura deixou “a conferir”.
   `configTribunalIA`): desligada por padrão; modelo principal e até 2 reservas,
   só do catálogo do órgão e de texto; ligar sem modelo é recusado; campos
   permitidos entre realização, resultado, promotor, término e matéria.
-- **Pedido** (`jurisFechamento`, ação `sugerir`): só com o Laboratório do órgão
-  ligado e a sugestão ligada; só para júri já lido e com os trechos ainda
+- **Pedido** (`jurisFechamento`, ação `sugerir`): só com a IA do órgão ([IA_DO_ORGAO.md](IA_DO_ORGAO.md); não exige o Laboratório)
+  ligada e a sugestão ligada; só para júri já lido e com os trechos ainda
   guardados; só os campos “a conferir”, com trecho e sem ajuste da pessoa
   (`camposParaSugerir`). Vão só os trechos (até 1.200 caracteres por campo),
   as listas do órgão e os candidatos que a leitura achou.

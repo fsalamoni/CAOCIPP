@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 11/12/2026 — IA do órgão separada do Laboratório (servidor)
+- A IA do órgão virou um serviço comum: `organizations.ia.ativo` liga ou desliga a IA para todos os módulos, e sem ele vale o Laboratório, como antes. Function nova `orgIA` (estado, ligar com o aceite do termo, desligar) e atribuição nova `configure_ia` ("Configurar a inteligência artificial"; `configure_laboratorio` também liga).
+- Chamadas a provedor e a configuração de provedores, chaves, modelos e orçamento passam a exigir a IA ligada, não o Laboratório; a sugestão por IA do fechamento do mês funciona com o Laboratório desligado. Ligar o Laboratório com a IA desligada de propósito é recusado. A tela vem na etapa 4.
+- Docs: IA_DO_ORGAO.md (novo), AUTOMACOES_TRIBUNAL.md, LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `functions-v2/test/iaDoOrgao.test.js`, seção 5 de `scripts/e2e-fechamento-ia.mjs`.
+
 ### 11/12/2026 — Computadores no Painel Administrativo e no Perfil
 - O Conector de PC não depende mais do Laboratório: quem configura liga, vê e revoga os computadores em **Painel Administrativo › Computadores do órgão** (grupo novo *Computadores e integrações*, com a atribuição nova `configure_integracoes`; `configure_laboratorio` também abre), com a parada de emergência, para que o Conector serve no órgão e o material de instalação.
 - Cada pessoa pareia e acompanha os próprios computadores em **Perfil › Meus computadores**; a aba PC do Laboratório virou atalho. Ler o eproc no fechamento do mês funciona com o Laboratório desligado; pastas e scripts seguem exigindo o Laboratório.
