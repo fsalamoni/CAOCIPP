@@ -12,6 +12,11 @@ cada mudança está nas mensagens de commit (`git log`).
 ### 11/12/2026 — Fim do mês dos júris por período
 - O cartão "Fim do mês" lê os júris Pendentes de qualquer período (data de início e de fim, até 366 dias), não só do mês inteiro; o campo Mês preenche as duas datas. Duas leituras abertas não podem ter dias em comum. Docs: AUTOMACOES_TRIBUNAL.md. Testes: `scripts/e2e-fechamento-juris.mjs`, `scripts/e2e-fechamento-juris-tela.mjs`.
 
+### 11/12/2026 — Computadores no Painel Administrativo e no Perfil
+- O Conector de PC não depende mais do Laboratório: quem configura liga, vê e revoga os computadores em **Painel Administrativo › Computadores do órgão** (grupo novo *Computadores e integrações*, com a atribuição nova `configure_integracoes`; `configure_laboratorio` também abre), com a parada de emergência, para que o Conector serve no órgão e o material de instalação.
+- Cada pessoa pareia e acompanha os próprios computadores em **Perfil › Meus computadores**; a aba PC do Laboratório virou atalho. Ler o eproc no fechamento do mês funciona com o Laboratório desligado; pastas e scripts seguem exigindo o Laboratório.
+- Webhooks saíram de Auditoria e retenção para o grupo novo. Function nova `orgComputadores`. Docs: COMPUTADORES.md (novo), LABORATORIO.md, AUTOMACOES_TRIBUNAL.md, FEATURES_REFERENCE.md, SECURITY_REFERENCE.md, GLOSSARY.md, GUIA_LABORATORIO.md. Teste: `functions-v2/test/computadores.test.js`.
+
 ### 11/12/2026 — Fim do mês dos júris: correção do erro 500 e da extensão "não respondeu"
 - "Iniciar leitura" dava INTERNAL 500: a consulta dos júris do mês (`jurisFechamento`, ação `criar`) pedia um índice (`data_juri` crescente) que não existe; agora usa o índice que existe (ordem decrescente). O emulador não confere índices, por isso os testes não pegaram.
 - Extensão "SIGO — leitor do eproc" 1.0.1: ao instalar ou atualizar, a ponte entra nas abas do SIGO já abertas (sem recarregar); uma ponte de extensão recarregada fica calada em vez de responder antes da nova; a ponte avisa quando carrega e o cartão confere de novo quando a pessoa volta à aba. Docs: AUTOMACOES_TRIBUNAL.md, tools/extensao-eproc/README.md. Testes: `src/lib/extensaoEproc.test.js`, `scripts/e2e-extensao-eproc.mjs`.

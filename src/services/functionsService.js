@@ -533,3 +533,7 @@ export const criarAditivo = async (dados) => {
     const result = await fn(dados);
     return result.data;
 };
+
+/** Computadores do órgão e de cada pessoa, fora do Laboratório (orgComputadores; docs/COMPUTADORES.md). */
+export const orgComputadores = async (organizationId, action, extra = {}) =>
+    (await httpsCallable(functions, 'orgComputadores')({ organizationId, action, ...extra })).data;

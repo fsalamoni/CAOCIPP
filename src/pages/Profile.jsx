@@ -35,6 +35,7 @@ import { logger } from '@/utils/logger';
 import { formatPersonName } from '@/utils/nameUtils';
 import { roleLabel } from '@/constants';
 import MeusDados from '@/components/perfil/MeusDados';
+import CartaoMeusComputadores from '@/components/perfil/CartaoMeusComputadores';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -450,6 +451,8 @@ export default function Profile() {
             </div>
           </CardContent>
         </Card>
+
+        <CartaoMeusComputadores organizations={organizations} />
 
         <MeusDados onEncerrada={handleSignOut} />
       </div>

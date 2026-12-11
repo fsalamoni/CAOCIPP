@@ -82,9 +82,9 @@ Evento 1.
 
 ## Modo Conector de PC
 
-Requisitos: Laboratório ligado no órgão, Conector de PC ligado (Painel
-Administrativo › Laboratório › Automação), a pessoa com a atribuição “Usar o
-assistente”, um computador pareado com o conector **1.9.0** ou mais novo (1.9.1 lê os eventos antigos do processo)
+Requisitos: Conector de PC ligado (Painel Administrativo › Computadores do
+órgão; não depende do Laboratório nem de “Usar o assistente”), um computador
+pareado em Perfil › Meus computadores com o conector **1.9.0** ou mais novo (1.9.1 lê os eventos antigos do processo)
 (Node.js 22+) e o Edge ou o Chrome instalado.
 
 1. Ao iniciar a leitura com este computador, o `buscar` do conector passa a

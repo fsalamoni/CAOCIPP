@@ -339,7 +339,10 @@ try {
     await page.getByRole('tab', { name: 'Automação', exact: true }).click();
     await page.getByRole('heading', { name: 'Anotar consultas' }).waitFor();
     await foto(page, 'minhas');
+    // A aba do Laboratório virou atalho: os computadores ficam em Perfil › Meus computadores.
     await page.getByRole('tab', { name: 'Meus computadores' }).click();
+    await page.getByRole('button', { name: 'Abrir Meus computadores' }).click();
+    await page.waitForURL(/\/Profile\?orgao=org1#meus-computadores/);
     await page.getByText('1 aguardando aprovação').waitFor();
     await foto(page, 'computadores');
     await page.locator(`[data-comando="${cmd1}"]`).getByRole('button', { name: 'Aprovar só desta vez' }).click();
@@ -358,6 +361,8 @@ try {
     assert.deepEqual(await readdir(path.join(trabalho, 'Entrada')), ['.env', 'oficio.txt'], 'desfeito: voltou para Entrada');
     assert.ok((await auditoria('LABORATORIO_PC_COMANDO')).length >= 3);
 
+    await page.goto(`${SITE}/Organization?id=org1&tab=laboratorio`);
+    await page.getByRole('tab', { name: 'Automação', exact: true }).click();
     await page.getByRole('tab', { name: 'Scripts' }).click();
     await page.getByRole('heading', { name: 'Situação no TCE' }).waitFor();
     await page.locator('li', { has: page.getByRole('heading', { name: 'Situação no TCE' }) }).getByRole('button', { name: 'Rodar' }).click();
@@ -374,10 +379,14 @@ try {
     assert.ok(await cel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem lateral no celular');
 
     const adm = await browser.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(adm, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=laboratorio&aba=automacao');
+    // Computadores do órgão saíram do Laboratório para o Painel Administrativo.
+    await entrar(adm, 'admin@teste.dev', '/Organization?id=org1&tab=admin&secao=computadores');
+    await adm.getByRole('heading', { name: 'Conector de PC' }).waitFor();
+    await adm.getByText('PC da sala').waitFor();
+    await foto(adm, 'painel-computadores-escuro');
+    await adm.goto(`${SITE}/Organization?id=org1&tab=admin&secao=laboratorio&aba=automacao`);
     await adm.getByRole('tab', { name: 'Automação', exact: true }).click();
     await adm.getByRole('heading', { name: 'Ações automáticas' }).waitFor();
-    await adm.getByText('PC da sala').waitFor();
     await adm.getByRole('button', { name: 'Nova ação automática' }).click();
     await adm.locator('#auto-nome').fill('Triagem diária');
     await adm.locator('#auto-pedido').fill('Liste as consultas pendentes');

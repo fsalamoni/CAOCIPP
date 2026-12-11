@@ -107,7 +107,9 @@ seção pode ser delegada e por qual atribuição. O servidor
 | Regras e automação | Indicador de tempo (`stagetime`) | `configure_automation` | `stageTimeConfig` |
 | Regras e automação | Metas, alertas e relatórios (`automation`) | `configure_automation` | `goalsConfig`, `escalationConfig`, `reportsConfig` |
 | Dados e segurança | Padronização em bloco (`padronizacao`) | `bulk_standardize` | registros (troca de valores em lote) |
-| Dados e segurança | Auditoria, retenção e integrações (`security`) | só o criador | `retentionConfig`, `webhookConfig`; consulta do log de acesso |
+| Computadores e integrações | Computadores do órgão (`computadores`, com a flag `laboratorio_enabled` ou `automacoes_tribunal_enabled`) | `configure_integracoes` (ou `configure_laboratorio`) | `labConfig/{org}.automacao` (Conector ligado, emergência) e `labDispositivos`, pela function `orgComputadores`, ver [COMPUTADORES.md](COMPUTADORES.md) |
+| Computadores e integrações | Webhooks (`webhooks`, flag `webhooks`) | só o criador | `webhookConfig` |
+| Dados e segurança | Auditoria e retenção (`security`) | só o criador | `retentionConfig`; consulta do log de acesso |
 | Dados e segurança | Manutenção e zona de perigo (`danger`) | só o criador | logs retroativos, apagar dados, excluir órgão |
 
 - **Seções que dependem de flag global** (Páginas e módulos, Jurimetria,

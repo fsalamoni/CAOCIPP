@@ -363,7 +363,7 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
             dispositivo = idValido(p.dispositivo);
             const disp = dispositivo ? (await db.collection('labDispositivos').doc(dispositivo).get()).data() : null;
             if (!disp || !disp.ativo || disp.organization_id !== orgId || disp.uid !== uid) {
-                throw new HttpsError('failed-precondition', 'Escolha um dos seus computadores pareados (Laboratório › Automação › Meus computadores).');
+                throw new HttpsError('failed-precondition', 'Escolha um dos seus computadores pareados (Perfil › Meus computadores).');
             }
         }
         const aberta = await db.collection(COL_EXEC).where('organization_id', '==', orgId).where('situacao', '==', 'em_andamento').limit(5).get();

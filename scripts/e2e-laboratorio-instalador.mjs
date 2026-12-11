@@ -125,9 +125,7 @@ const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localh
 try {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130' });
     const page = await ctx.newPage();
-    await entrar(page, '/Organization?id=org1&tab=laboratorio');
-    await page.getByRole('tab', { name: 'Automação' }).click();
-    await page.getByRole('tab', { name: 'Meus computadores' }).click();
+    await entrar(page, '/Profile?orgao=org1#meus-computadores');
     await page.locator('#pc-parear').click();
     await page.locator('#pc-baixar-instalador').waitFor({ timeout: 15_000 }).catch(async (e) => { await tirar(page, 'falha'); throw e; });
     await tirar(page, 'windows');

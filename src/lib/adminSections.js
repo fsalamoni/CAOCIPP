@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, FlaskConical, Monitor, Webhook,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 
@@ -18,6 +18,7 @@ export const ADMIN_GROUPS = [
     { key: 'pessoas', label: 'Pessoas e acesso', description: 'Quem faz parte do órgão e o que cada pessoa pode fazer.' },
     { key: 'modulos', label: 'Módulos de trabalho', description: 'Listas, campos e regras de cada página de trabalho.' },
     { key: 'regras', label: 'Regras e automação', description: 'Prazos, metas, alertas e relatórios automáticos.' },
+    { key: 'integracoes', label: 'Computadores e integrações', description: 'Computadores que leem o eproc e pastas da rede, extensão do navegador e envio a sistemas externos.' },
     { key: 'dados', label: 'Dados e segurança', description: 'Correção em massa, auditoria, retenção, integrações e exclusão.' },
 ];
 
@@ -117,14 +118,27 @@ export const ADMIN_SECTIONS = [
         keywords: 'metas escalonamento urgentes parados resumo diário relatório semanal e-mail',
     },
     {
+        // Fora do Laboratório (docs/COMPUTADORES.md): serve à Jurimetria, ao Acervo e aos scripts.
+        // Quem já configurava o Laboratório continua abrindo (`configure_laboratorio`).
+        key: 'computadores', group: 'integracoes', label: 'Computadores do órgão', icon: Monitor,
+        permission: 'configure_integracoes', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio', 'automacoesTribunal'],
+        description: 'Liga o Conector de PC, mostra os computadores pareados e o que cada um pode fazer, o instalador e a extensão do eproc.',
+        keywords: 'conector pc computador parear pareamento instalador proxy extensão eproc navegador edge chrome revogar emergência parar',
+    },
+    {
+        key: 'webhooks', group: 'integracoes', label: 'Webhooks', icon: Webhook, flags: ['webhooks'],
+        description: 'Avisos automáticos a um sistema externo quando algo acontece no órgão.',
+        keywords: 'webhook integração externa url eventos',
+    },
+    {
         key: 'padronizacao', group: 'dados', label: 'Padronização em bloco', icon: Replace, permission: 'bulk_standardize',
         description: 'Corrija de uma vez valores escritos de formas diferentes nos registros.',
         keywords: 'substituir valores campos em massa corrigir',
     },
     {
-        key: 'security', group: 'dados', label: 'Auditoria, retenção e integrações', icon: Lock, flags: ['accessLog', 'retention', 'webhooks'],
-        description: 'Log de acesso, política de retenção e anonimização e webhooks para sistemas externos.',
-        keywords: 'log auditoria lgpd anonimização retenção webhook integração segurança',
+        key: 'security', group: 'dados', label: 'Auditoria e retenção', icon: Lock, flags: ['accessLog', 'retention'],
+        description: 'Log de acesso e política de retenção e anonimização dos dados.',
+        keywords: 'log auditoria lgpd anonimização retenção segurança',
     },
     {
         key: 'danger', group: 'dados', label: 'Manutenção e zona de perigo', icon: AlertTriangle, danger: true,

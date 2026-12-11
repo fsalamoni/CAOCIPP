@@ -797,8 +797,8 @@ experiência em vez de falhar visivelmente.
   `LABORATORIO_ACERVO_BUSCA`). Documento "Não enviar à IA" não recebe vetores e perde os que tinha.
   Vetorizar e buscar passam por `executarIA`/`executarEmbedding` (orçamento, uso, pausa).
 - **Etapa 14 (ações automáticas, scripts e Conector de PC):** `labAutomacoes`, `labScripts`, `labDispositivos` e
-  `labPareamentos` sem regra (só Functions). Criar e alterar ações, publicar scripts, cofre, parada do órgão e liga/desliga
-  do conector exigem `configure_laboratorio`; rascunho de script exige `laboratorio_scripts`. A execução é um turno da
+  `labPareamentos` sem regra (só Functions). Criar e alterar ações, publicar scripts e cofre exigem `configure_laboratorio`; parada do órgão, liga/desliga
+  do conector e revogar computador de outra pessoa exigem `configure_integracoes` ou `configure_laboratorio` (`orgComputadores`, `docs/COMPUTADORES.md`); parear o próprio computador exige só vínculo ativo e o conector ligado, sem Laboratório; rascunho de script exige `laboratorio_scripts`. A execução é um turno da
   responsável (precisa ter `laboratorio_usar` na hora; senão a ação pausa), com o acesso dela e as regras de ações da
   etapa 11; ações irreversíveis no automático só com `platformConfig/laboratorio.agir.irreversiveis_automaticas`.
   Tetos em R$ por execução e mês, pausa em 3 falhas. Cofre em `labChaves/{org}__cofre` (AES-256-GCM): o valor só é

@@ -109,7 +109,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   configuração). Com o Assistente ligado, abre na aba *Assistente* (quem não tem *Usar o assistente* abre no acervo) (seção 6.10; com os botões *Projetos* e *Sua memória*, a busca no texto das conversas
   e o filtro por projeto, seção 6.15); com o Acervo, tem a aba do acervo (seção 6). A aba fica no endereço (`&lab=`) e, quando falta
   um passo essencial, um aviso no alto diz qual, com *Configurar agora* para quem configura (seção 6.70). Com o Assistente ligado e `laboratorio_usar` ou `laboratorio_scripts`, tem a aba *Automação* (seção 6.17:
-  *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e *Meus computadores*). Sem nenhum dos dois, só a implantação: as três
+  *Ações automáticas* de que a pessoa é responsável ou que pode disparar, *Scripts* e um atalho para *Perfil › Meus computadores*). Sem nenhum dos dois, só a implantação: as três
   partes com a situação de cada uma e a lista de passos, com *Configurar* em cada passo pendente. Botão *Configurar*
   para quem tem a atribuição, que abre a configuração da parte que está na tela.
 - **Painel Administrativo › Laboratório**, em 6 grupos de abas (seção 6.66): Início (Módulo e situação da
@@ -127,7 +127,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
   - *Ações do assistente*: por ação, ligada, se pode rodar no modo automático e quem pode comandá-la (pessoas ou unidades; seção 6.14).
   - *Memória e retenção*: a memória do órgão (até 50 itens, vai a toda resposta) e o liga/desliga da memória pessoal (seção 6.15); por quanto tempo as conversas ficam guardadas (seção 6.18).
   - *Conectores*: liga cada conector, guarda a chave (cifrada; a tela vê só o fim), testa e, no MCP, aprova as ferramentas de leitura (seção 6.16).
-  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar; pedido ao assistente ou relatório agendado sem IA, seção 6.78), cofre de credenciais e o Conector de PC (liga/desliga e computadores pareados; seção 6.17).
+  - *Automação*: parada de emergência do órgão, ações automáticas (criar, simular, rodar, histórico, retomar; pedido ao assistente ou relatório agendado sem IA, seção 6.78), cofre de credenciais e um aviso quando a parada de emergência está ligada. O liga/desliga do Conector de PC, a lista de computadores e a parada de emergência ficam em *Painel Administrativo › Computadores do órgão* (`docs/COMPUTADORES.md`).
   - *Agente na tela*: aparência do personagem, imagens por estado, balão e páginas, com prévia (seção 6.11).
   - *Módulo*: ligado ou desligado, quem aceitou o termo e quando, interruptores das
     partes com o motivo quando apagados, atalho para Atribuições especiais.
@@ -149,7 +149,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 |---|---|
 | `laboratorioConfig` | `estado` (com `agente` e `nome_assistente` quando o Agente na tela está ligado), `ligar` (`aceite_versao`), `desligar`, `submodulos`, `agente_salvar` (exige `configure_laboratorio`; seção 6.11) |
 | `platformLaboratorio` | `obter`, `salvar`, `emergencia`, `agir` (seção 6.17), `operacao`, `saude`, `ripd`, `excluir_dados` (seção 6.18), `biblioteca_obter`, `biblioteca_salvar` (super-admin; seção 6.12) |
-| `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `emergencia`, `pc_config`, `pc_orgao`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `pc_meus`, `pc_codigo`, `pc_revogar`, `pc_politica`, `pc_decidir`, `pc_desfazer` (a dona do computador; seção 6.17) |
+| `laboratorioAutomacoes` | `estado`; `auto_listar`, `auto_salvar`, `auto_excluir`, `auto_retomar`, `cofre_obter`, `cofre_guardar`, `script_publicar`, `script_restaurar`, `script_excluir` (exigem `configure_laboratorio`); `auto_minhas`, `auto_execucoes`, `auto_rodar`, `auto_simular` (quem configura, a responsável ou quem está em *disparam*); `scripts_listar`, `script_versoes`, `script_salvar`, `script_testar` (rascunho: `laboratorio_scripts` ou quem configura), `script_rodar` (publicado: `laboratorio_usar`); `emergencia`, `pc_*` são repassadas a `acoesComputadores` (mesmas regras de `orgComputadores`, `docs/COMPUTADORES.md`) |
 | `laboratorioPC` | `parear`, `buscar`, `resultado`: chamada pelo Conector de PC sem login, autenticada pelo token do computador (seção 6.17); `acervo_pastas`, `acervo_conhecidos`, `acervo_enviar`, `acervo_remover`, `acervo_fim` (pastas da rede, seção 6.46), `acervo_originais`, `acervo_original` (buscar o original, seção 6.47), `acervo_entradas`, `acervo_entrada`, `acervo_entrada_fim` (Entrada SIGO, seção 6.50) |
 | `laboratorioPastas` | `estado`, `salvar`, `excluir`, `varrer` (exige `configure_laboratorio`; pastas da rede, seção 6.46); `drive_iniciar`, `drive_concluir`, `drive_desconectar`, `drive_pasta` (Google Drive do órgão, seção 6.49) |
 | `platformLaboratorioGoogle` | `obter`, `salvar`, `remover`: cliente OAuth do Google que todos os órgãos usam para conectar o Drive (super-admin; seção 6.49) |
@@ -1129,8 +1129,8 @@ rascunho). Quem usa o assistente roda só a versão publicada.
 `{{cofre.nome}}` no endereço ou nos campos. Ficam cifrados; a tela vê só os 4 últimos caracteres; o valor nunca vai à IA,
 ao resultado nem à trilha (é trocado por "•••"). Scripts de PC não usam o cofre.
 
-**Conector de PC** (desligado por padrão; quem configura liga em *Automação*). É um programa de um arquivo
-(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo; 22 para a leitura do eproc) que a pessoa baixa em *Meus computadores*. A fonte
+**Conector de PC** (desligado por padrão; quem configura liga em *Painel Administrativo › Computadores do órgão*, ver `docs/COMPUTADORES.md`). É um programa de um arquivo
+(`/laboratorio/conector-pc.mjs`, roda com Node.js 18 ou mais novo; 22 para a leitura do eproc) que a pessoa baixa em *Perfil › Meus computadores*. A fonte
 fica em `tools/conector-pc/conector.mjs`; `tools/conector-pc/build.mjs` (roda no `prebuild` e no `predev`) empacota com
 esbuild a fonte e o extrator de texto do servidor (6.46) nesse arquivo único, que não vai ao Git:
 
@@ -1138,7 +1138,7 @@ esbuild a fonte e o extrator de texto do servidor (6.46) nesse arquivo único, q
    administrador** com o código dentro (seção 6.48); a instalação manual (TI) segue na mesma tela.
 2. No computador, `pastas adicionar <pasta>` autoriza as pastas (pastas amplas ou do sistema são recusadas; o
    instalador abre a janela de escolher pasta) e `rodar` deixa o conector buscando comandos a cada 10 segundos.
-3. Criar pasta, mover e renomear pedem **aprovação** em *Meus computadores* (*Aprovar só desta vez*, *Aprovar sempre*,
+3. Criar pasta, mover e renomear pedem **aprovação** em *Perfil › Meus computadores* (*Aprovar só desta vez*, *Aprovar sempre*,
    *Recusar*); a política fica por computador. Ler e listar não pedem.
 4. Mover e renomear têm **Desfazer** (nunca sobrescrevem). Nada é apagado: o conector não tem passo de excluir.
 
@@ -1838,7 +1838,7 @@ desligada por padrão) no editor da pasta (6.46). Sem ela, o item só mostra o c
 Para qualquer pessoa instalar o Conector de PC (6.17) sem a TI e sem senha de administrador. Tudo fica na pasta da
 pessoa; nada vai para `Arquivos de Programas`, registro da máquina ou serviço do sistema.
 
-- **Na tela** (*Laboratório › Automação › Meus computadores › Instalar em um computador*): o SIGO gera o código e
+- **Na tela** (*Perfil › Meus computadores › Instalar em um computador*; antes ficava em Laboratório › Automação): o SIGO gera o código e
   reconhece o sistema pelo navegador (`src/lib/instaladorConector.js`; dá para trocar entre Windows, Mac e Linux).
   - **Windows:** botão *Baixar o instalador* entrega `Instalar Conector do SIGO.cmd`, montado no navegador com o
     endereço do site, o código e o endereço do `laboratorioPC`. Duplo clique: o `.cmd` baixa

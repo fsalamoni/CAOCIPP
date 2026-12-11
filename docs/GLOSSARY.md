@@ -429,8 +429,8 @@ Conversa do assistente que a dona deixou um colega ler, sem perguntar nem agir. 
 ### Resumo do RIPD (Laboratório)
 Texto que o super-admin baixa com os dados tratados, para onde vão, a retenção e os controles do Laboratório, para o encarregado de dados completar no Relatório de Impacto à Proteção de Dados.
 
-### Conector de PC (Laboratório)
-Programa que a pessoa roda no próprio computador para executar scripts de PC só nas pastas que autorizou, com aprovação para alterar arquivos e desfazer.
+### Conector de PC
+Programa que a pessoa roda no próprio computador para ler o eproc com o login dela (fechamento do mês da Jurimetria), ler pastas da rede para o acervo e executar scripts de PC só nas pastas que autorizou, com aprovação para alterar arquivos e desfazer. Quem configura liga em Painel Administrativo › Computadores do órgão; cada pessoa pareia em Perfil › Meus computadores.
 
 ### MCP (Laboratório)
 Model Context Protocol: padrão aberto para servidores que oferecem ferramentas a assistentes de IA. O órgão cadastra o endereço e aprova as ferramentas de leitura.
