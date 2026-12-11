@@ -548,6 +548,11 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                             : extVersao
                                 ? `Extensão “SIGO — leitor do eproc” encontrada neste navegador (versão ${extVersao}). Depois de iniciar, deixe esta tela aberta e entre no eproc numa aba.`
                                 : 'A extensão “SIGO — leitor do eproc” não respondeu neste navegador (Edge ou Chrome). Instale-a antes de iniciar: veja a Central de ajuda, ou recarregue a página se acabou de instalar.'}
+                        {' '}
+                        {/* Enquanto a extensão não está na loja: o pacote sai do próprio site (gerado no build). */}
+                        <a className="font-medium underline" href="/laboratorio/sigo-eproc-extensao.zip" download>
+                            {extVersao ? 'Baixar a versão atual (.zip)' : 'Baixar a extensão (.zip)'}
+                        </a>
                     </p>
                 )}
                 {conectorAntigo && (
