@@ -190,6 +190,11 @@ branco não passa no contraste: use `text-slate-500 dark:text-slate-400`.
    vulnerabilidades novas nas dependências (osv-scanner, só no PR) e padrões
    de código inseguros (semgrep); ver
    [SECURITY_REFERENCE.md](./SECURITY_REFERENCE.md#6-proteções-específicas).
+   **Para economizar minutos do Actions** (repositório privado tem franquia
+   mensal): mudança só em `docs/` ou em arquivos `.md` não roda CI, Segurança
+   nem deploy; os testes de tela (`telas`) e o semgrep (`codigo`) rodam só no
+   PR, porque o merge em `main` leva o mesmo código já conferido. Em `main`
+   ficam o job `build` do CI e a busca de segredos.
 3. Ao fazer merge em `main`, o workflow **Deploy to Firebase**
    (`.github/workflows/deploy.yml`) publica **só o que mudou** desde a última
    publicação que deu certo, no projeto `protagonista-rpg`:
