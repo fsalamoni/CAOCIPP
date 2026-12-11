@@ -72,6 +72,13 @@ export default function JurimetriaControl({
         if (filters.pe && filters.pe !== 'all' && !peAtivo(pe, filters.pe)) setFilters((f) => ({ ...f, pe: 'all' }));
     }, [pe, filters.pe]);
     const [selectedIds, setSelectedIds] = useState([]);
+    // Filtro PE que deixou de valer (integração desligada, leitura cortada): volta a "qualquer",
+    // para a contagem e o cabeçalho dos relatórios não citarem um filtro que não está aplicado.
+    // Fica depois do useState de `filters`: antes dele, o render quebrava ("Cannot access 'filters'
+    // before initialization") e a página inteira da Jurimetria caía no ErrorBoundary.
+    useEffect(() => {
+        if (filters.pe && filters.pe !== 'all' && !peAtivo(pe, filters.pe)) setFilters((f) => ({ ...f, pe: 'all' }));
+    }, [pe, filters.pe]);
 
     // Opções de ANÁLISE (como o recorte é contado) — diferentes dos filtros
     // (o que entra no recorte). Ficam gravadas por órgão: quem trabalha
