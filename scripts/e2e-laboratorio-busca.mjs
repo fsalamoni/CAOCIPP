@@ -190,7 +190,7 @@ const foto = async (page, nome) => { await page.waitForTimeout(700); await page.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'light', deviceScaleFactor: 2 });
-    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=assistente');
+    await entrar(page, 'admin@teste.dev', '/Organization?id=org1&tab=acervo');
     await page.getByLabel('Palavras').fill('licitações escolares');
     await page.getByRole('button', { name: 'Buscar' }).click();
     await page.getByText(/Achado por .*sentido/).first().waitFor();
@@ -221,7 +221,7 @@ try {
     assert.equal((await db.collection('labDocs').where('vetores.chave', '==', 'openai::text-embedding-3-large').get()).size, 0);
 
     const p2 = await browser.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: 'dark', deviceScaleFactor: 2 });
-    await entrar(p2, 'le@teste.dev', '/Organization?id=org1&tab=assistente');
+    await entrar(p2, 'le@teste.dev', '/Organization?id=org1&tab=acervo');
     await p2.getByRole('button', { name: /oficio-saude/ }).waitFor();
     await p2.screenshot({ path: `${SHOTS}/laboratorio-busca-leitor-escuro.png`, fullPage: true });
     console.log('E2E Laboratório (etapa 5): ok');

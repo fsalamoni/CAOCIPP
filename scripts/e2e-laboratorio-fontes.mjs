@@ -193,7 +193,7 @@ try {
     await page.getByRole('button', { name: 'Confirmar e salvar' }).click();
     await page.getByText('Pareceres arquivados').waitFor();
 
-    await entrar(page, 'lotado@teste.dev', '/Organization?id=org1&tab=assistente');
+    await entrar(page, 'lotado@teste.dev', '/Organization?id=org1&tab=acervo');
     await page.getByText(/De Processo Eletrônico 000001\/2026/).first().waitFor();
     await foto(page, 'acervo');
     await page.getByRole('button', { name: /Parecer final/ }).first().click();

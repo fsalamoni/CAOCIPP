@@ -200,10 +200,7 @@ try {
     await page.getByText('Chamadas com erro').waitFor();
     await foto(page, 'uso');
 
-    // 10) Página do Laboratório: passos de IA feitos.
-    await page.goto(`${SITE}/Organization?id=org1&tab=assistente`);
-    await page.getByText('Modelos marcados', { exact: true }).waitFor();
-    await foto(page, 'inicio');
+    // 10) A tela de implantação da página do Laboratório saiu (docs/LABORATORIO.md 6.88): o andamento fica no Painel.
 
     // 11) Plataforma: chaves, modelos liberados e órgãos autorizados; revogar vale na hora.
     await page.goto(`${SITE}/Admin?secao=laboratorio`);
