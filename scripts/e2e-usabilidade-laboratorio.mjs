@@ -98,7 +98,7 @@ const TELAS = {
     confacervo: [['painel', '/Organization?id=org1&tab=admin', null], ['config-acervo', '/Organization?id=org1&tab=admin&secao=acervo', null], ['config-pastas', '/Organization?id=org1&tab=admin&secao=acervo&aba=pastas', null]],
     usa: [['perfil-computadores', '/Profile?orgao=org1#meus-computadores', null], ['lab-assistente', '/Organization?id=org1&tab=assistente', null], ['lab-acervo', '/Organization?id=org1&tab=acervo', null]],
     cura: [['lab-acervo', '/Organization?id=org1&tab=acervo', null], ['lab-automacao', '/Organization?id=org1&tab=assistente', 'Automações']],
-    le: [['lab', '/Organization?id=org1&tab=acervo', null], ['guia', '/Organization?id=org1&tab=acervo', { botao: 'Guia do Laboratório' }]],
+    le: [['lab', '/Organization?id=org1&tab=acervo', null], ['guia', '/Organization?id=org1&tab=acervo', { botao: 'Guia de uso' }]],
 };
 const VISTAS = [
     { nome: 'pc', viewport: { width: 1440, height: 900 }, escuro: false },

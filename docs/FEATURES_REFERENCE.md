@@ -149,7 +149,9 @@ seção pode ser delegada e por qual atribuição. O servidor
   ou e-mail, filtro Ativos / Ex-membros / Todos, função escolhida numa lista
   fixa (Secretaria, Assessoria, Decisória ou sem função; os painéis usam a
   função para saber quem é assessor) e remoção com confirmação. Remover não
-  apaga o histórico: a pessoa vira ex-membro.
+  apaga o histórico: a pessoa vira ex-membro. A tabela de membros das
+  Informações Gerais só mostra: trocar a função ou remover é aqui (o criador
+  tem lá o botão "Gerir no Painel Administrativo").
 - **Atribuições especiais:** as 17 atribuições são agrupadas por área (Órgão,
   Módulos de trabalho, Regras e automação, Dados, Laboratório), com "marcar a área toda" e
   "todas". A tabela mostra, por pessoa, quantas ela tem em cada área.

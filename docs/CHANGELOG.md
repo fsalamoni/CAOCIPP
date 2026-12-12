@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 12/12/2026 — Revisão da reorganização: menos repetição e controles com nome
+- No computador, com o menu lateral aberto, a barra de páginas do órgão some (o menu já lista as mesmas páginas), como já era no Processo Eletrônico. Com o menu recolhido, a barra volta.
+- A tabela de membros das Informações Gerais passa a só mostrar; trocar a função ou remover fica no Painel › Membros, com atalho para o criador. Saíram a lixeira de um clique e o "Definir função" antigo.
+- A lista de Consultas se chama Consultas (era Processos). No Assistente, o botão do guia diz "Guia de uso". A página de Privacidade aponta para Painel › Inteligência artificial.
+- Botões só com ícone e chaves de ligar ganham nome para leitor de tela (parcerias, métricas, assuntos, automações, segurança). O alto de Páginas personalizadas quebra a linha no celular, sem rolagem lateral.
+- Novo e2e `e2e-usabilidade-orgao`: passeio por criador, membro, gestor e delegado, no PC claro e escuro e no celular.
+- Docs: FEATURES_REFERENCE.md (seção 4), DESIGN_SYSTEM_V2.md.
+
 ### 11/12/2026 — Configuração que faltava no Painel: Panorama, Minhas unidades e O que falta configurar
 - Criar base do Panorama (de planilha ou ligada às funcionalidades) passa ao Painel Administrativo › Panorama, com o botão Nova base. A página Panorama só importa linhas numa base que já existe; sem base, quem configura vê o caminho para o Painel.
 - Quem gere uma unidade cuida dela no Painel › Minhas unidades, que aparece mesmo sem atribuição de admin e só com as unidades que a pessoa gere. A aba Unidades do Processo Eletrônico e as Informações Gerais mostram o atalho, com os pedidos de lotação pendentes.

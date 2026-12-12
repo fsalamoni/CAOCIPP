@@ -352,7 +352,7 @@ export default function Organization() {
           )}
         </header>
 
-        {isV2 && <OrgTabBar tabs={orgTabs} activeTab={activeTab} orgId={selectedOrgId} />}
+        {isV2 && <OrgTabBar tabs={orgTabs} activeTab={activeTab} orgId={selectedOrgId} ocultaComMenu />}
 
         <OnboardingTour organization={organization} orgTabs={tourTabs} />
 
