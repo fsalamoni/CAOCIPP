@@ -22,7 +22,7 @@ import { composicaoEm, nomeOrgao, rotuloFuncao } from '@/lib/orgaos';
  * timbrado, tipos e modelos) é configuração: fica no Painel › Minhas unidades
  * (`modo="painel"`, só as unidades que a pessoa gere); aqui sobra um atalho.
  */
-export default function UnidadesDoUsuario({ orgId, estado, modo }) {
+export default function UnidadesDoUsuario({ orgId, estado, modo, estadoPE }) {
     const qc = useQueryClient();
     const navigate = useNavigate();
     const noPainel = modo === 'painel';
@@ -71,7 +71,7 @@ export default function UnidadesDoUsuario({ orgId, estado, modo }) {
                                         </div>
                                     )}
                             </CardHeader>
-                            <CardContent>{gerida && <GestaoUnidade orgId={orgId} estado={estado} unidadeId={gerida} embutido />}</CardContent>
+                            <CardContent>{gerida && <GestaoUnidade orgId={orgId} estado={estado} estadoPE={estadoPE} unidadeId={gerida} embutido />}</CardContent>
                         </Card>
                     )}
 

@@ -6,7 +6,8 @@ import {
   Copy,
   Calendar,
   Shield,
-  Loader2
+  Loader2,
+  ChevronDown
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -79,9 +80,13 @@ export default function GeneralInfo({ organization, members, processes = [], exp
     return Array.from(yearsSet).sort((a, b) => b - a);
   }, [processes, expedientes, juris, customYears, currentYear]);
 
-  const copyInviteCode = () => {
-    navigator.clipboard.writeText(organization.invite_code);
-    toast.success('Código copiado para a área de transferência!');
+  const copyInviteCode = async () => {
+    try {
+      await navigator.clipboard.writeText(organization.invite_code);
+      toast.success('Código copiado para a área de transferência!');
+    } catch {
+      toast.error('Não foi possível copiar. Selecione o código e copie com Ctrl+C.');
+    }
   };
 
   const formatCreatedDate = (timestamp) => {
@@ -108,7 +113,9 @@ export default function GeneralInfo({ organization, members, processes = [], exp
       </section>
 
       {/* 2. O que o órgão tem ligado (e, para quem administra, o que dá para ligar). */}
-      <ModulosDoOrgao org={organization} tabs={trabalho.tabs} contagens={contagens} podeAdmin={podeAdmin} />
+      {/* Para quem não administra, o menu e os Atalhos já levam aos mesmos módulos: o
+          quadro só repetiria a lista e alongaria a página. */}
+      {podeAdmin && <ModulosDoOrgao org={organization} tabs={trabalho.tabs} contagens={contagens} podeAdmin={podeAdmin} />}
 
       {/* 3. Saúde e métricas do órgão por ano. */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
@@ -147,6 +154,19 @@ export default function GeneralInfo({ organization, members, processes = [], exp
         onCustomYears={setCustomYears}
       />
 
+      {/* 4. Dados de consulta eventual (identificação, convite, membros, estrutura):
+          recolhidos para o Início não virar uma página longa; abrem com um clique. */}
+      <details className="group rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="block text-lg font-bold text-slate-800 dark:text-white">Sobre o órgão</span>
+            <span className="block text-sm text-slate-600 dark:text-slate-300">
+              Identificação, código de convite, {membersLoading ? 'membros' : plural(members.length, 'membro', 'membros')} e a sua posição na estrutura.
+            </span>
+          </span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+      <div className="space-y-6 border-t border-slate-100 dark:border-slate-800 p-4">
       <div className="grid grid-cols-1 gap-6">
         <div className="lg:col-span-1 space-y-6">
           {/* Organization Info */}
@@ -222,7 +242,7 @@ export default function GeneralInfo({ organization, members, processes = [], exp
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-lg">Membros ({members.length})</CardTitle>
-            {userRole === 'creator' && (
+            {podeAdmin && (
               <Button asChild variant="outline" size="sm">
                 <Link to={`/Organization?id=${organization.id}&tab=admin&secao=members`}>Gerir no Painel Administrativo</Link>
               </Button>
@@ -232,8 +252,15 @@ export default function GeneralInfo({ organization, members, processes = [], exp
         <CardContent>
           {membersLoading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <Loader2 className="w-8 h-8 animate-spin text-primary" aria-hidden />
+              <span className="sr-only">Carregando os membros…</span>
             </div>
+          ) : membersError ? (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              Não foi possível carregar os membros agora. Recarregue a página; se continuar, avise o administrador.
+            </p>
+          ) : members.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-300">Nenhum membro ativo encontrado.</p>
           ) : (
             <div className="rounded-lg border border-slate-200 dark:border-slate-700">
               <Table>
@@ -275,6 +302,8 @@ export default function GeneralInfo({ organization, members, processes = [], exp
       </Card>
 
       <EstruturaDoMembro orgId={organization.id} />
+      </div>
+      </details>
 
     </div>
   );

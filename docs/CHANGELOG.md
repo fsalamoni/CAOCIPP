@@ -5,6 +5,17 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
+- Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.
+- O personagem do assistente no canto não cobre mais o fim das listas e do Quadro: a página ganha embaixo o espaço do tamanho dele (`--agente-reserva`), e some quando ele está escondido ou aberto.
+- Informações Gerais mais curta: identificação, convite, membros e estrutura ficam em **Sobre o órgão**, que abre com um clique; o quadro "O que este órgão tem" aparece só para quem administra (para os demais o menu e os Atalhos já levam aos módulos). Membros com estado de erro e de lista vazia; o atalho "Gerir no Painel" vale para todo administrador, não só o criador; copiar o código de convite avisa quando o navegador não deixa.
+- Painel › Minhas unidades: o gestor volta a ver as abas Timbrado e tipos e Modelos da unidade quando o Processo Eletrônico está ligado (só aparecia Equipe).
+- Colunas vazias do Quadro (Consultas, Expedientes, Parcerias) com aviso compacto, sem uma palavra por linha.
+- Ação "processo ligado" no PE: falha na busca mostra o erro, em vez de dizer que não há processo ligado.
+- Textos com caminhos antigos: Guia do rito (composição, antecedência e quórum ficam em Painel › Estrutura e equipes), LABORATORIO.md e ANALISE_PRELIMINAR.md (página do Assistente, Painel › Acervo e Automações do assistente).
+- Conferido sem achado: links internos (`tab=`/`secao=`) batem com páginas e seções existentes ou têm redirecionamento; toda function chamável exige identidade e as do órgão conferem vínculo; regras do Firestore sem leitura ou escrita só por estar logado.
+- Docs: INICIO.md, PANORAMA.md, LABORATORIO.md, ANALISE_PRELIMINAR.md. Teste: `e2e-inicio` ajustado ao quadro só para quem administra.
+
 ### 12/12/2026 — E-mails de ocorrência repetidos
 - O registro de ocorrência regravava o documento inteiro e apagava o último aviso; a ocorrência alta de "Leituras do banco" reavisava por e-mail a cada 2 h em vez de 24 h. Agora mescla (`merge`), e também preserva nota e quem reconheceu.
 - A gravidade passa a ser a do registro mais recente (com o acúmulo da última hora), não a maior já vista: o uso que caiu para só acima da franquia volta a média e para de avisar.

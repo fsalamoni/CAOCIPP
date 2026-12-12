@@ -140,6 +140,16 @@ export default function AgenteNaTela({ organization, uid, pagina }) {
 
     useEffect(() => { if (aberto) setTimeout(() => painel.current?.querySelector('#assistente-pergunta')?.focus(), 50); }, [aberto]);
 
+    // Personagem no canto: a página ganha um respiro embaixo do tamanho dele (o <main> do
+    // Layout lê --agente-reserva), para a última linha ou coluna poder rolar para fora dele.
+    const reserva = aparece && !escondido && !aberto ? (TAMANHOS[agente?.tamanho] || 80) + 32 : 0;
+    useEffect(() => {
+        const raiz = document.documentElement;
+        if (reserva) raiz.style.setProperty('--agente-reserva', `${reserva}px`);
+        else raiz.style.removeProperty('--agente-reserva');
+        return () => raiz.style.removeProperty('--agente-reserva');
+    }, [reserva]);
+
     // Turno terminou: mostra "concluído" uns segundos e volta a ocioso.
     const aoStatus = useCallback((st) => {
         if (ATIVOS.includes(st)) setSituacao('pensando');

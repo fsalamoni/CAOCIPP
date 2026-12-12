@@ -257,6 +257,7 @@ function SeletorDerivado({ orgId, procId, value, onChange }) {
     const q = useQuery({ queryKey: ['sec-vinculados', orgId, 'pe', procId], queryFn: () => secProcesso(orgId, 'vinculados', { modulo: 'pe', id: procId }), enabled: !!orgId && !!procId, retry: false });
     const lista = q.data?.processos || [];
     if (q.isLoading) return <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Procurando processos ligados…</p>;
+    if (q.isError) return <p role="alert" className="text-sm text-red-700 dark:text-red-300">Não foi possível buscar os processos ligados ({q.error?.message || 'erro desconhecido'}). Feche e tente de novo.</p>;
     if (!lista.length) return <p className="text-sm text-slate-700 dark:text-slate-300">Nenhum processo ligado a este que você possa ver. Feche e use &quot;Abrir processo&quot; na ação.</p>;
     return (
         <select id="acao-valor" value={value} onChange={(e) => onChange(e.target.value)} autoFocus

@@ -1108,7 +1108,7 @@ function KanbanColumn({ column, expedientes, onViewDetails, stageAverages, stage
                             icon={ColIcon}
                             title={column.emptyText}
                             description="Não há expedientes nesta etapa do fluxo no momento."
-                            className="py-12 border-none shadow-none bg-transparent"
+                            className="border-none shadow-none bg-transparent" compact
                         />
                     )}
                 </SortableContext>

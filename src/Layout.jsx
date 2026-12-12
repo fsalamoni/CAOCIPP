@@ -439,7 +439,7 @@ export default function Layout({ children, currentPageName }) {
         </div>
 
         {/* Page Content */}
-        <main className="p-6 mt-16 lg:mt-0">
+        <main className="p-6 mt-16 lg:mt-0" style={{ paddingBottom: 'calc(1.5rem + var(--agente-reserva, 0px))' }}>
           {manutencao?.ativa && isPlatformAdmin && (
             <p role="status" className="mb-4 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/60 p-3 text-sm text-amber-950 dark:text-amber-50">
               <span className="font-semibold">Modo manutenção ligado.</span> Só a administração da plataforma está usando o sistema. Desligue em Administração da plataforma, Avisos e manutenção.

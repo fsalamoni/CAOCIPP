@@ -814,7 +814,7 @@ pedidos parecidos, só iguais, e o pipeline não usa roteador nem cache.
 
 **Quando aparece:** Laboratório, Assistente e Agente na tela ligados no órgão, a pessoa com *Usar o assistente* e a
 página entre as escolhidas pelo administrador (todas, ou abas do órgão; o Processo Eletrônico é a aba
-`processo-eletronico`). Nunca aparece na própria página do Laboratório, onde o assistente já está em tela cheia (o
+`processo-eletronico`). Nunca aparece na própria página do Assistente, onde ele já está em tela cheia (o
 personagem cobria a trilha). Ligar ou desligar no Painel aparece sem recarregar a página.
 
 **Aparência** (Painel Administrativo › Assistente › *Agente na tela*, com prévia ao vivo): formato (círculo, quadrado,
@@ -833,10 +833,15 @@ tamanho, conversa aberta, balão do dia e "esconder o personagem" ficam lembrado
 órgão. **Ponto fixo para chamar o assistente:** em toda página onde o personagem aparece, a barra do topo tem o botão
 com o nome do assistente (ícone do robô; no PC com o nome, no celular só o ícone, ao lado do tema e das notificações).
 Ele abre e fecha o painel como o personagem; se o personagem estava escondido, desfaz o "esconder" e abre o painel.
-Ao esconder, um aviso diz onde chamar de novo. Também trazem de volta: Laboratório › Assistente (*Mostrar o agente*) e
+Ao esconder, um aviso diz onde chamar de novo. Também trazem de volta: a página do Assistente (*Mostrar o agente*) e
 Alt+L (abre o painel mesmo escondido). O botão fica no topo, longe do rodapé, para não disputar espaço com a barra
 *Tarefas da IA* (6.61). Implementação: `Layout.jsx` tem os lugares `data-slot-agente` e `AgenteNaTela.jsx` põe o
-botão neles por portal, com a mesma regra de quando o personagem aparece (fora da página do Laboratório).
+botão neles por portal, com a mesma regra de quando o personagem aparece (fora da página do Assistente).
+
+**Não cobre o conteúdo:** enquanto o personagem está no canto (visível e com o painel fechado), `AgenteNaTela.jsx`
+põe a variável CSS `--agente-reserva` (tamanho do personagem + 32 px) na raiz e o `<main>` do `Layout.jsx` soma esse
+valor ao espaço de baixo. Assim a última linha de uma lista ou o fim da última coluna do Quadro rolam para cima dele.
+Escondido ou com o painel aberto, a reserva some.
 
 **Contexto da tela:** o último registro aberto na página (processo eletrônico aberto, consulta em *Consultas*,
 expediente em *Expedientes*, parceria em *Parcerias*) aparece como selo *Contexto: …* acima da pergunta; o × tira o
@@ -1122,7 +1127,7 @@ teto ou a responsável perde *Usar o assistente*. *Retomar* volta a rodar.
 **Parada de emergência:** *Parar tudo* (com motivo) no órgão, ou *Parar tudo* na plataforma (todos os órgãos), recusa
 ações automáticas, scripts e comandos ao computador, e faz o modo automático das conversas só propor. Nada é apagado.
 
-**Scripts** (aba *Automação › Scripts* da página do Laboratório). Passos simples, sem código:
+**Scripts** (aba *Automações › Scripts* da página do Assistente; publicação em *Painel Administrativo › Automações do assistente*). Passos simples, sem código:
 
 | Tipo | Passos | Onde roda |
 |---|---|---|
@@ -2082,8 +2087,8 @@ ementa (6.7 e 6.46); faltava **renomear e reorganizar os arquivos na pasta**. Ag
 o nome, quem cura revisa e o computador da pasta move.
 
 - **Como usar:** copie os arquivos antigos para uma subpasta da pasta do acervo (sugestão: `A organizar`), espere a
-  leitura (ou *Ler agora*) e rode *Analisar com IA* nessa coleção no Acervo. Em *Painel Administrativo › Laboratório ›
-  Pastas da rede*, *Organizar com IA* na pasta, informe a subpasta (vazio = a pasta toda) e *Propor*.
+  leitura (ou *Ler agora*) e rode *Analisar com IA* nessa coleção no Acervo. Em *Painel Administrativo › Acervo ›
+  Pastas da rede e Drive*, *Organizar com IA* na pasta, informe a subpasta (vazio = a pasta toda) e *Propor*.
 - **Proposta** (`proporOrganizacao`; regras puras em `shared/labPastas.ts`): para cada item analisado, a subpasta é o
   **tipo** da taxonomia do órgão (ou o tipo lido na ementa; sem nenhum, `Outros`) e o nome é
   `AAAA-MM-DD - Tipo nº número - assunto.ext`, com o que a ementa tiver (sem caracteres que o Windows recusa, até 150
@@ -2802,7 +2807,7 @@ Testes: `functions-v2/test/labAutomacoes.test.js`; e2e `scripts/e2e-laboratorio-
   um tema ("Dispensa de licitação por valor: requisitos e passo a passo"). A IA só escreve o **rascunho**; a página
   só existe depois que uma pessoa revê e publica. A wiki **não substitui** a busca do acervo (6.8): é mais um
   documento que a busca encontra.
-- **Onde:** *Laboratório › Acervo*, botão "Nova página da wiki" (só para quem tem "Curar o acervo" e com o analista
+- **Onde:** página *Acervo* do órgão, botão "Nova página da wiki" (só para quem tem "Curar o acervo" e com o analista
   escolhido em *IA do acervo*). Passo 1: tema e até 12 documentos, achados pela busca por palavras; o que não serve
   aparece com o motivo (já é página da wiki, marcado para não ir à IA, sem texto lido). Passo 2: título e texto em
   Markdown para rever, a lista de fontes numeradas e o aviso dos trechos que a IA deixou sem fonte. O botão "Ver a
