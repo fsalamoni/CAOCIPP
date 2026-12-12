@@ -180,7 +180,7 @@ dependem de autorização expressa; nenhuma foi feita.
 2. **"Restrição de acesso" não restringe leitura.** Todo membro do órgão lê
    todos os registros do órgão, inclusive os marcados como restritos. A
    marcação serve para sinalizar e auditar, não para bloquear.
-3. **Dependências (`npm audit --omit=dev`, revisto em 06/12/2026).** A biblioteca de
+3. **Dependências (`npm audit`, revisto em 12/12/2026).** A biblioteca de
    planilhas `xlsx` (SheetJS) é instalada na versão corrigida 0.20.3 do CDN
    oficial da SheetJS (`https://cdn.sheetjs.com/...`), no navegador e nas
    Functions: a do npm (0.18.5) tinha poluição de protótipo e ReDoS ao ler
@@ -192,11 +192,22 @@ dependem de autorização expressa; nenhuma foi feita.
    Firebase 13 (fecha os avisos do `undici`), saída do `@base44/sdk` e do `zod`
    (sem uso no código; levavam `socket.io-client` e `ws`) e `firebase-tools`
    em `devDependencies` (só publica, não vai ao site).
-   Continuam abertas, sem correção disponível: no app, 4 altas da cadeia
-   `@grpc/grpc-js` dentro do SDK do Firebase (código usado só em Node, não vai
-   ao pacote do site; a versão mais nova do SDK ainda traz a faixa afetada);
-   nas ferramentas de desenvolvimento do app (`firebase-tools`) restam altas e
-   moderadas do `tar` e do `glob`, que só rodam na publicação e nos testes.
+   Em 12/12/2026: SDK do Firebase 13.5 (traz o `@grpc/grpc-js` 1.14, fora da
+   faixa afetada; fecha as 4 altas da cadeia `grpc-js`), `firebase-tools`
+   15.39 e, nas Functions, `node-html-parser` 9 (fecha as moderadas do
+   `css-what` e do `css-select`). O `overrides` do `package.json` do app força,
+   dentro das ferramentas de desenvolvimento, o `tar` 8 (o `firebase-tools` só
+   o usa para empacotar App Hosting, que o SIGO não usa, e o `node-gyp` para
+   compilar o `re2`), o `glob` 14 (usado pelo `archiver`, `exegesis` e
+   `rimraf`, conferidos com a versão nova) e o `uuid` 11 dentro do `gaxios`.
+   O SDK do Firebase 13.5 declara Node 24.12 ou mais; o CI segue no Node 22
+   (só aviso de engine: o SDK roda no navegador, e o teste de regras no
+   emulador passou no Node 22).
+   Continuam abertas, sem correção que não quebre: 3 moderadas do
+   `@opentelemetry/core` (memória sem limite no cabeçalho Baggage) dentro do
+   `@google-cloud/pubsub` do `firebase-tools`. A correção exige o
+   `@opentelemetry/core` 2, que o `pubsub` não aceita. Só roda nos emuladores
+   e na publicação, nunca no site nem nas Functions.
    As Functions estão sem aviso (`npm audit`: 0): passaram ao `firebase-admin`
    14 e ao `@google-cloud/bigquery` 9, e o `firebase-functions-test`, sem uso,
    saiu. O `firebase-admin` 14 retirou a forma `admin.firestore()`; o servidor

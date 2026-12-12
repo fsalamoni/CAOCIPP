@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 12/12/2026 — Alertas de dependências
+- App: SDK do Firebase 13.5 fecha as 4 altas da cadeia `@grpc/grpc-js`; `firebase-tools` 15.39; `overrides` com `tar` 8, `glob` 14 e `uuid` 11 dentro das ferramentas de desenvolvimento. `npm audit` do app: de 18 (5 altas) para 3 moderadas do `@opentelemetry/core`, sem correção compatível.
+- Functions: `node-html-parser` 9 fecha as 3 moderadas do `css-what`. `npm audit` das Functions: 0.
+- Docs: SECURITY_REFERENCE.md (limites conhecidos, item 3).
+
 ### 12/12/2026 — Revisão da reorganização: menos repetição e controles com nome
 - No computador, com o menu lateral aberto, a barra de páginas do órgão some (o menu já lista as mesmas páginas), como já era no Processo Eletrônico. Com o menu recolhido, a barra volta.
 - A tabela de membros das Informações Gerais passa a só mostrar; trocar a função ou remover fica no Painel › Membros, com atalho para o criador. Saíram a lixeira de um clique e o "Definir função" antigo.

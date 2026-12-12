@@ -22,7 +22,7 @@
         "firebase-functions": "^7.2.5",
         "jszip": "^3.10.1",
         "mammoth": "^1.8.0",
-        "node-html-parser": "^6.1.13",
+        "node-html-parser": "^9.0.20",
         "pdf-lib": "^1.17.1",
         "pdfjs-dist": "^4.10.38",
         "pdfmake": "^0.2.20",
