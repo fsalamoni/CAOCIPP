@@ -1096,7 +1096,7 @@ function KanbanColumn({ column, processes, onViewDetails, stageAverages, stageTi
                             icon={ColIcon}
                             title={column.emptyText}
                             description="Não há processos nesta etapa do fluxo no momento."
-                            className="py-12 border-none shadow-none bg-transparent"
+                            className="border-none shadow-none bg-transparent" compact
                         />
                     )}
                 </SortableContext>

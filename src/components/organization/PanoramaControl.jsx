@@ -51,7 +51,7 @@ import JurimetriaExportMenu from './jurimetria/JurimetriaExportMenu';
  * Os filtros no topo valem para TODAS as abas, de modo que o recorte analisado
  * é sempre o mesmo, inclusive nas exportações.
  */
-export default function PanoramaControl({ organization, userRole, onGoToAdmin }) {
+export default function PanoramaControl({ organization, userRole, onGoToAdmin, onGoHome }) {
     // Identidade do usuário: é ela que decide quais modelos de relatório ele
     // pode editar ou excluir (a checagem definitiva é do servidor).
     const { user } = useAuth();
@@ -162,7 +162,32 @@ export default function PanoramaControl({ organization, userRole, onGoToAdmin })
         );
     }
 
-    // Nenhuma base ainda: a tela explica o que o módulo é e como começar.
+    // Nenhuma base e o usuário não pode criar: aviso curto e uma saída, sem a
+    // explicação de como configurar (que ele não teria como seguir).
+    if (bases.length === 0 && !canConfigure) {
+        return (
+            <Card className="border-slate-200 dark:border-slate-700">
+                <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                        <Telescope className="w-5 h-5 text-indigo-500" aria-hidden />
+                        O Panorama ainda não tem dados
+                    </CardTitle>
+                    <CardDescription>
+                        O Panorama mostra painéis e relatórios sobre as bases que o órgão cria. Este órgão
+                        ainda não criou nenhuma. Quando o administrador criar a primeira, ela aparece aqui
+                        para você, sem precisar fazer nada.
+                    </CardDescription>
+                </CardHeader>
+                {onGoHome && (
+                    <CardContent>
+                        <Button variant="outline" onClick={onGoHome}>Voltar ao início do órgão</Button>
+                    </CardContent>
+                )}
+            </Card>
+        );
+    }
+
+    // Nenhuma base ainda (quem pode criar): o que o módulo é e como começar.
     if (bases.length === 0) {
         return (
             <div className="space-y-4">
@@ -192,19 +217,10 @@ export default function PanoramaControl({ organization, userRole, onGoToAdmin })
                                 Panorama os lê ao vivo e acompanha cada registro novo.
                             </AlertDescription>
                         </Alert>
-                        {!canConfigure && (
-                            <Alert>
-                                <AlertTriangle className="w-4 h-4" />
-                                <AlertDescription className="text-sm">
-                                    Criar uma base exige a permissão <strong>Configurar Panorama</strong>.
-                                    Peça ao criador do órgão que a conceda, ou que crie a primeira base.
-                                </AlertDescription>
-                            </Alert>
-                        )}
                     </CardContent>
                 </Card>
 
-                {canConfigure && onGoToAdmin && (
+                {onGoToAdmin && (
                     <Button onClick={onGoToAdmin} className="gap-1.5">
                         <Settings className="w-4 h-4" aria-hidden /> Criar a primeira base no Painel Administrativo
                     </Button>

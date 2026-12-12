@@ -1182,7 +1182,7 @@ function KanbanColumn({ column, parcerias, onViewDetails, onEdit, onDelete, canD
                             icon={ColIcon}
                             title={column.emptyText}
                             description="Não há parcerias nesta etapa do fluxo no momento."
-                            className="py-12 border-none shadow-none bg-transparent"
+                            className="border-none shadow-none bg-transparent" compact
                         />
                     )}
                 </SortableContext>

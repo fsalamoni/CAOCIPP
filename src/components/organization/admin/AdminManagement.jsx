@@ -43,9 +43,13 @@ import UnidadesDoUsuario from '@/components/secretaria/UnidadesDoUsuario';
 // Painel › Minhas unidades: a gestão das unidades que a pessoa gere (e nada mais).
 function MinhasUnidades({ organization }) {
     const q = useEstruturaMembro(organization?.id);
-    if (q.isLoading) return <p className="text-sm text-slate-600 dark:text-slate-300">Carregando as unidades...</p>;
-    if (q.isError || !q.data) return <p className="text-sm text-red-700 dark:text-red-400">Não foi possível carregar as unidades. Recarregue a página.</p>;
-    return <UnidadesDoUsuario orgId={organization.id} estado={q.data} modo="painel" />;
+    // Com o PE ligado, o gestor também cuida do timbrado, dos tipos e dos modelos da unidade
+    // (como em Estrutura e equipes); sem isto as abas sumiam aqui. Mesma chave da EstruturaOrgao.
+    const peQ = useQuery({ queryKey: ['sec-estado', organization?.id], queryFn: () => secConfig(organization.id, 'estado'), staleTime: 60_000, enabled: q.data?.pe_ativo === true, retry: false });
+    if (q.isLoading) return <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Carregando as unidades...</p>;
+    if (q.isError || !q.data) return <p role="alert" className="text-sm text-red-700 dark:text-red-400">Não foi possível carregar as unidades. Recarregue a página.</p>;
+    const estadoPE = q.data.pe_ativo && peQ.data?.enabled ? peQ.data : null;
+    return <UnidadesDoUsuario orgId={organization.id} estado={q.data} estadoPE={estadoPE} modo="painel" />;
 }
 
 // Componente de cada seção. O que cada uma é, a que grupo pertence e quem pode

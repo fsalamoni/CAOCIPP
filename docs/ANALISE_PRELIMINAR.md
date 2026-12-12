@@ -390,7 +390,7 @@ tela em `src/components/laboratorio/MotorApoio.jsx`, dentro da aba *Análise pre
 ### Os agentes
 
 Cada passo com IA é um agente do catálogo `AGENTES_APOIO`: o código fixa o papel (de onde vem o modelo, em
-Laboratório › Assistente), a temperatura padrão, o tamanho da resposta e o formato.
+Painel Administrativo › Assistente), a temperatura padrão, o tamanho da resposta e o formato.
 
 | Agente | Passo | Papel | Temperatura |
 |---|---|---|---|

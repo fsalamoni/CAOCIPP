@@ -136,7 +136,9 @@ try {
 
         // 2) Início do órgão do assessor.
         await page.goto(`${SITE}/Organization?id=org1&tab=info`);
-        await page.getByRole('heading', { name: 'O que este órgão tem' }).waitFor({ timeout: 60000 });
+        await page.getByText('Sua fila de trabalho').first().waitFor({ timeout: 60000 });
+        // Quem não administra não vê o quadro de módulos (o menu e os Atalhos já levam a eles).
+        if (await page.getByRole('heading', { name: 'O que este órgão tem' }).count()) throw new Error('quadro de módulos apareceu para quem não administra');
         await page.getByText('PE-001').first().waitFor({ timeout: 60000 });
         await page.waitForTimeout(800);
         await page.screenshot({ path: `${SHOTS}/inicio-orgao-${nome}.png`, fullPage: nome !== 'largo' });

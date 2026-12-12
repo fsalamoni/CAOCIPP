@@ -511,6 +511,7 @@ export default function Organization() {
               organization={organization}
               userRole={userRole}
               onGoToAdmin={() => navigate(`/Organization?id=${selectedOrgId}&tab=admin&secao=panorama`)}
+              onGoHome={() => navigate(`/Organization?id=${selectedOrgId}&tab=info`)}
             />
           )}
 

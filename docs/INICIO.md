@@ -45,11 +45,17 @@ os processos eletrônicos da sua unidade sem responsável (**Na sua unidade, sem
 responsável**).
 
 ### Administrador do órgão
-No início do órgão, **O que este órgão tem** mostra os módulos ligados que você
-pode abrir, com o que cada um faz, a contagem e as páginas. Se o órgão usa
+No início do órgão, para quem administra (criador ou alguma atribuição de
+administração), **O que este órgão tem** mostra os módulos ligados que você
+pode abrir (para os demais o quadro não aparece: o menu e os Atalhos já levam
+aos mesmos módulos e a página fica mais curta), com o que cada um faz, a contagem e as páginas. Se o órgão usa
 **Páginas e módulos**, aparece também o que está disponível na plataforma e
 desligado aqui, com o link para ligar. Abaixo ficam **Saúde e métricas do
-órgão** (o painel de métricas de antes), identificação, membros e estrutura.
+órgão** (o painel de métricas de antes) e, por último, **Sobre o órgão**, que
+abre e fecha com um clique (fechado de início, para a página não ficar longa):
+identificação, código de convite, membros (só leitura; quem administra tem o
+botão *Gerir no Painel Administrativo*) e a posição da pessoa na estrutura. Se a
+lista de membros não carregar, a seção diz isso em vez de mostrar a tabela vazia.
 
 ### Super-admin
 A **Visão geral** da Administração abre com as pendências de configuração e, em

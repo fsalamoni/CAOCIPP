@@ -143,7 +143,9 @@ módulo existe na interface — e nenhum dado de outro módulo é afetado.
 Criar base é configuração: fica no **Painel Administrativo › Panorama**. Sem
 base nenhuma, a seção já abre na criação; com bases, use **Nova base**. A página
 Panorama, sem base, mostra a quem configura o botão **Criar a primeira base no
-Painel Administrativo**; a aba **Importação** da página só põe linhas numa base
+Painel Administrativo**; a quem não configura mostra só um aviso curto (o órgão
+ainda não criou base; quando criar, ela aparece sozinha) e o botão **Voltar ao
+início do órgão**, sem as instruções de configuração que ele não pode seguir. A aba **Importação** da página só põe linhas numa base
 que já existe. Envie o arquivo (`.xlsx`, `.xls` ou
 `.csv`). A importação tem quatro etapas, e você vê o que vai acontecer **antes**
 de qualquer coisa ser gravada:
