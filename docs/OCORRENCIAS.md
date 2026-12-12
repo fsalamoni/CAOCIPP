@@ -26,6 +26,10 @@ Tela: *Administração da plataforma → Operação e diagnóstico → Ocorrênc
 - A mesma alta repetida **5 vezes em 1 hora** sobe para **crítica**.
 - Com **5 médias abertas** que ainda não avisaram, sai **um aviso só** com a
   lista delas.
+- A gravidade acompanha o registro mais recente: se o uso cai de 5 vezes a
+  franquia para só acima dela, a ocorrência volta a média e para de reavisar.
+  O registro atualiza a ocorrência sem apagar o último aviso, a nota nem quem
+  reconheceu (até 12/12/2026 o aviso se perdia e a alta reavisava a cada 2 h).
 
 A tela mostra a gravidade original quando ela subiu ("subiu de média por
 repetição"), quantas vezes aconteceu, quando foi a primeira e a última, e se já

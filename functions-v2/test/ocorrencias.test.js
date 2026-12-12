@@ -36,6 +36,15 @@ test('aviso: crítica e alta avisam na hora; reaviso só depois do intervalo; m�
     assert.equal(deveAvisar('critica', { gravidade: 'alta', em: agora - 60000 }, agora), true);
 });
 
+test('registro mescla o documento e usa a gravidade de agora (não reavisa a cada 2 h nem fica presa em alta)', () => {
+    const s = fs.readFileSync(path.join(__dirname, '../src/platform/ocorrencias.ts'), 'utf8');
+    const corpo = s.slice(s.indexOf('export async function registrarOcorrencia'));
+    assert.match(corpo, /\}, \{ merge: true \}\);/);
+    assert.match(corpo, /const g = gravidadeEfetiva\(o\.gravidade, janela\.length\);/);
+    // Leituras caíram para o degrau médio: sem reaviso, mesmo com aviso alto anterior.
+    assert.equal(deveAvisar(gravidadeEfetiva('media', 1), { gravidade: 'alta', em: 0 }, 100 * H), false);
+});
+
 test('id da ocorrência não leva barra', () => {
     assert.equal(idDaChave('rotina:a/b c'), 'rotina:a_b_c');
 });

@@ -102,11 +102,13 @@ async function registrarOcorrencia(o) {
             const atual = (await t.get(ref)).data();
             const aberta = atual && atual.status !== 'resolvida';
             const janela = janelaAtual(aberta ? atual.janela || [] : [], agora);
-            const g = (0, exports.maior)(aberta ? atual.gravidade : 'baixa', gravidadeEfetiva(o.gravidade, janela.length));
+            // Gravidade de agora (fato + repetições na última hora), não a maior já vista: uso que
+            // caiu de alta para média deixa de reavisar como alta.
+            const g = gravidadeEfetiva(o.gravidade, janela.length);
             const ultimo = aberta && atual.aviso ? { gravidade: atual.aviso.gravidade, em: atual.aviso.em.toMillis() } : null;
             const avisa = deveAvisar(g, ultimo, agora);
             const contagem = aberta ? (atual.contagem || 0) + 1 : 1;
-            t.set(ref, Object.assign(Object.assign({ chave: o.chave, categoria: o.categoria, gravidade: g, gravidade_original: aberta ? atual.gravidade_original || o.gravidade : o.gravidade, titulo: o.titulo.slice(0, 200), detalhe: (o.detalhe || '').slice(0, 1000), status: aberta ? atual.status : 'aberta', contagem, janela, primeira_em: aberta ? atual.primeira_em : firestore_1.Timestamp.fromMillis(agora), ultima_em: firestore_1.Timestamp.fromMillis(agora), avisada: avisa || (aberta ? atual.avisada === true : false) }, (avisa ? { aviso: { gravidade: g, em: firestore_1.Timestamp.fromMillis(agora) } } : {})), (aberta ? {} : { reconhecida_por: null, resolvida_por: null, nota: null })));
+            t.set(ref, Object.assign(Object.assign({ chave: o.chave, categoria: o.categoria, gravidade: g, gravidade_original: aberta ? atual.gravidade_original || o.gravidade : o.gravidade, titulo: o.titulo.slice(0, 200), detalhe: (o.detalhe || '').slice(0, 1000), status: aberta ? atual.status : 'aberta', contagem, janela, primeira_em: aberta ? atual.primeira_em : firestore_1.Timestamp.fromMillis(agora), ultima_em: firestore_1.Timestamp.fromMillis(agora), avisada: avisa || (aberta ? atual.avisada === true : false) }, (avisa ? { aviso: { gravidade: g, em: firestore_1.Timestamp.fromMillis(agora) } } : {})), (aberta ? {} : { reconhecida_por: null, resolvida_por: null, nota: null })), { merge: true });
             return avisa ? { g, contagem } : null;
         });
         if (aviso) {
