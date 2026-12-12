@@ -992,7 +992,7 @@ export default function ParceriaTable({
                                             <TableCell className={`text-center sticky right-0 z-10 ${colors.bg} border-l ${colors.groupHover} transition-colors`} onClick={(e) => e.stopPropagation()}>
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-black/5"><MoreHorizontal className="w-4 h-4" /></Button>
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-black/5" aria-label="Mais ações"><MoreHorizontal className="w-4 h-4" aria-hidden /></Button>
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end" className="w-48 border-slate-200 dark:border-slate-800 dark:bg-slate-900 dark:ring-1 dark:ring-white/10 dark:shadow-2xl">
                                                         <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onView?.(p); }}><Search className="w-4 h-4 mr-2 text-slate-500 dark:text-slate-400" />Ver detalhes</DropdownMenuItem>

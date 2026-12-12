@@ -231,6 +231,7 @@ export default function ParceriaKanbanCard({
                                             type="button"
                                             onPointerDown={(e) => e.stopPropagation()}
                                             onClick={handleEyeClick}
+                                            aria-label="Ver detalhes"
                                             className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
                                         >
                                             <Eye className="w-3.5 h-3.5" />
@@ -248,6 +249,7 @@ export default function ParceriaKanbanCard({
                                             type="button"
                                             onPointerDown={(e) => e.stopPropagation()}
                                             onClick={handleEditClick}
+                                            aria-label="Editar"
                                             className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
                                         >
                                             <Pencil className="w-3.5 h-3.5" />
@@ -265,6 +267,7 @@ export default function ParceriaKanbanCard({
                                             type="button"
                                             onPointerDown={(e) => e.stopPropagation()}
                                             onClick={handleDeleteClick}
+                                            aria-label="Excluir"
                                             disabled={isDeleting}
                                             className="p-0.5 rounded hover:bg-rose-50 dark:hover:bg-rose-900/30 text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 transition-colors disabled:opacity-50"
                                         >

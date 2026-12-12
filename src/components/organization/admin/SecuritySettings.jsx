@@ -153,7 +153,7 @@ function DataRetentionSection({ organization }) {
             <div className="space-y-4">
                 <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                     <Label>Habilitar política neste órgão</Label>
-                    <Switch checked={config.enabled} onCheckedChange={(checked) => setConfig((c) => ({ ...c, enabled: checked }))} />
+                    <Switch aria-label="Habilitar política neste órgão" checked={config.enabled} onCheckedChange={(checked) => setConfig((c) => ({ ...c, enabled: checked }))} />
                 </div>
                 <div>
                     <Label htmlFor="anonymizeAfterDays">Anonimizar após (dias corridos desde o arquivamento)</Label>
@@ -278,7 +278,7 @@ export function WebhooksSection({ organization }) {
             <div className="space-y-4">
                 <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                     <Label>Habilitar webhook neste órgão</Label>
-                    <Switch checked={config.enabled} onCheckedChange={(checked) => setConfig((c) => ({ ...c, enabled: checked }))} />
+                    <Switch aria-label="Habilitar webhook neste órgão" checked={config.enabled} onCheckedChange={(checked) => setConfig((c) => ({ ...c, enabled: checked }))} />
                 </div>
                 <div>
                     <Label htmlFor="webhookUrl">URL de destino (https)</Label>
@@ -294,11 +294,11 @@ export function WebhooksSection({ organization }) {
                     <Label>Eventos</Label>
                     <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800 rounded-lg">
                         <span className="text-sm">Nova Consulta/Expediente urgente</span>
-                        <Switch checked={(config.events || []).includes('urgent_created')} onCheckedChange={() => toggleEvent('urgent_created')} />
+                        <Switch aria-label="Nova Consulta/Expediente urgente" checked={(config.events || []).includes('urgent_created')} onCheckedChange={() => toggleEvent('urgent_created')} />
                     </div>
                     <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800 rounded-lg">
                         <span className="text-sm">Consulta/Expediente arquivado</span>
-                        <Switch checked={(config.events || []).includes('archived')} onCheckedChange={() => toggleEvent('archived')} />
+                        <Switch aria-label="Consulta/Expediente arquivado" checked={(config.events || []).includes('archived')} onCheckedChange={() => toggleEvent('archived')} />
                     </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">

@@ -135,8 +135,8 @@ export default function Privacidade() {
                 <p>
                     Escolher um provedor fora do Brasil implica transferência internacional de dados (arts. 33 a 36 da LGPD). A
                     escolha do provedor e do mecanismo que ampara a transferência (Resolução CD/ANPD nº 19/2024) é do órgão
-                    controlador. Para documentos restritos e registros sigilosos, recomenda-se ligar no Laboratório a exigência de
-                    tratamento só no Brasil.
+                    controlador. Para documentos restritos e registros sigilosos, recomenda-se ligar, em Painel Administrativo › Inteligência
+                    artificial (Onde os dados podem ser tratados), a exigência de tratamento só no Brasil.
                 </p>
             </Secao>
 

@@ -190,7 +190,7 @@ export default function ProcessControl({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Processos
+              Consultas
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               {processes.length} {processes.length === 1 ? 'processo' : 'processos'} cadastrados

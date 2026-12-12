@@ -305,7 +305,7 @@ export default function MatterConfiguration({ organization }) {
                                         initialValue={cat}
                                         onSave={(val) => renameCategory(cat, val)}
                                     />
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => removeCategory(cat)}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => removeCategory(cat)} aria-label={`Remover ${cat}`}>
                                         <Trash2 className="w-4 h-4" />
                                     </Button>
                                 </div>
@@ -331,6 +331,7 @@ export default function MatterConfiguration({ organization }) {
                                                     size="icon"
                                                     className="h-6 w-6 text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 hover:text-red-500"
                                                     onClick={() => removeSubcategory(cat, sub)}
+                                                    aria-label={`Remover ${sub}`}
                                                 >
                                                     <Trash2 className="w-3 h-3" />
                                                 </Button>
@@ -459,7 +460,7 @@ function EditDialog({ title, initialValue, onSave }) {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => e.stopPropagation()}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => e.stopPropagation()} aria-label={title}>
                     <Edit2 className="w-4 h-4" />
                 </Button>
             </DialogTrigger>

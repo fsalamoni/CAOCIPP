@@ -65,7 +65,7 @@ export default function AutomationSettings({ organization }) {
                     <div className="space-y-4">
                         <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                             <Label>Habilitar metas neste órgão</Label>
-                            <Switch checked={goals.enabled} onCheckedChange={(checked) => setGoals((g) => ({ ...g, enabled: checked }))} />
+                            <Switch aria-label="Habilitar metas neste órgão" checked={goals.enabled} onCheckedChange={(checked) => setGoals((g) => ({ ...g, enabled: checked }))} />
                         </div>
                         <div className="grid sm:grid-cols-2 gap-4">
                             <div>
@@ -115,7 +115,7 @@ export default function AutomationSettings({ organization }) {
                     <div className="space-y-4">
                         <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                             <Label>Habilitar escalonamento neste órgão</Label>
-                            <Switch checked={escalation.enabled} onCheckedChange={(checked) => setEscalation((e) => ({ ...e, enabled: checked }))} />
+                            <Switch aria-label="Habilitar escalonamento neste órgão" checked={escalation.enabled} onCheckedChange={(checked) => setEscalation((e) => ({ ...e, enabled: checked }))} />
                         </div>
                         <div>
                             <Label htmlFor="maxDaysStalled">Limite (dias úteis parado)</Label>
@@ -151,11 +151,11 @@ export default function AutomationSettings({ organization }) {
                     <div className="space-y-3">
                         <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                             <Label>Resumo diário de urgentes pendentes</Label>
-                            <Switch checked={reports.dailySummaryEnabled} onCheckedChange={(checked) => setReports((r) => ({ ...r, dailySummaryEnabled: checked }))} />
+                            <Switch aria-label="Resumo diário de urgentes pendentes" checked={reports.dailySummaryEnabled} onCheckedChange={(checked) => setReports((r) => ({ ...r, dailySummaryEnabled: checked }))} />
                         </div>
                         <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
                             <Label>Relatório semanal do órgão</Label>
-                            <Switch checked={reports.weeklyReportEnabled} onCheckedChange={(checked) => setReports((r) => ({ ...r, weeklyReportEnabled: checked }))} />
+                            <Switch aria-label="Relatório semanal do órgão" checked={reports.weeklyReportEnabled} onCheckedChange={(checked) => setReports((r) => ({ ...r, weeklyReportEnabled: checked }))} />
                         </div>
                         <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
                             <Button onClick={() => saveSection('reportsConfig', reports, 'Relatórios agendados')} disabled={savingSection === 'reportsConfig'} className="gap-2">

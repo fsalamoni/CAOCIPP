@@ -254,8 +254,8 @@ export default function MetricsManager({ organization }) {
                             <Card key={m.id}>
                                 <CardContent className="flex items-center gap-3 py-3">
                                     <div className="flex flex-col">
-                                        <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0} className="text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
-                                        <button type="button" onClick={() => move(idx, 1)} disabled={idx === metrics.length - 1} className="text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
+                                        <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0} aria-label="Subir" className="text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+                                        <button type="button" onClick={() => move(idx, 1)} disabled={idx === metrics.length - 1} aria-label="Descer" className="text-muted-foreground hover:text-foreground disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
                                     </div>
                                     <div className={`w-9 h-9 rounded-lg ${c.bg} ${c.text} flex items-center justify-center shrink-0`}>
                                         <MetricIcon name={m.icon} className="w-4 h-4" />
@@ -272,10 +272,10 @@ export default function MetricsManager({ organization }) {
                                     >
                                         {METRIC_SIZES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                                     </select>
-                                    <Button variant="ghost" size="icon" onClick={() => openEdit(idx)} className="shrink-0">
+                                    <Button variant="ghost" size="icon" onClick={() => openEdit(idx)} className="shrink-0" aria-label="Editar métrica">
                                         <Pencil className="h-4 w-4" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-600 shrink-0" onClick={() => removeMetric(idx)}>
+                                    <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-600 shrink-0" onClick={() => removeMetric(idx)} aria-label="Remover métrica">
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </CardContent>

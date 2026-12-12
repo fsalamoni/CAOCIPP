@@ -108,7 +108,7 @@ function Parte({ titulo, children, aberta = false }) {
 }
 
 /** Botão que abre o guia. Com `onIr`, cada passo da implantação tem "Abrir", que leva à aba. */
-export default function GuiaLaboratorio({ orgId, onIr, className = '', variante = 'outline' }) {
+export default function GuiaLaboratorio({ orgId, onIr, className = '', variante = 'outline', rotulo }) {
     const [aberto, setAberto] = useState(false);
     const { concedido } = useApoio(orgId);
     const { nome } = useBranding().modulos.laboratorio;
@@ -116,7 +116,7 @@ export default function GuiaLaboratorio({ orgId, onIr, className = '', variante 
     return (
         <>
             <Button type="button" variant={variante} size="sm" className={`gap-1.5 ${className}`} onClick={() => setAberto(true)}>
-                <Compass className="w-4 h-4" aria-hidden /> Guia do {nome}
+                <Compass className="w-4 h-4" aria-hidden /> {rotulo || `Guia do ${nome}`}
             </Button>
             <Dialog open={aberto} onOpenChange={setAberto}>
                 <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">

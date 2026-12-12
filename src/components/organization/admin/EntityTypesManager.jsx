@@ -79,14 +79,14 @@ export default function EntityTypesManager({ organization }) {
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Páginas personalizadas</h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                         Crie suas próprias páginas com campos, painel de fases e regras — sem programar.
                     </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button variant="outline" onClick={() => setImportOpen(true)} className="gap-1.5">
                         <FileSpreadsheet className="h-4 w-4" /> Importar planilha
                     </Button>

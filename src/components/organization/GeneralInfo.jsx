@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { removeMember, updateMember } from '@/services/functionsService';
+import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
   Copy,
   Calendar,
   Shield,
-  Trash2,
-  Edit2,
   Loader2
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -27,15 +25,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+
+
 import { Label } from '@/components/ui/label';
-import { logger } from '@/utils/logger';
 import { formatPersonName } from '@/utils/nameUtils';
 import { getExpedienteField } from '@/utils/expedienteUtils';
 import { hasAnyAdminPermission } from '@/constants/orgPermissions';
@@ -47,7 +39,6 @@ import ModulosDoOrgao from '@/components/inicio/ModulosDoOrgao';
 
 
 export default function GeneralInfo({ organization, members, processes = [], expedientes = [], parcerias = [], juris = [], userRole, membership, userId, membersLoading, membersError, processesLoading, parceriasLoading, userNameMap = {} }) {
-  const [isRemoving, setIsRemoving] = useState(false);
   // Início do órgão (docs/INICIO.md): o trabalho da pessoa aqui, a partir das
   // listas que a página do órgão já carregou (sem leitura nova do banco), mais
   // a caixa do Processo Eletrônico, que vem da Function dele.
@@ -91,23 +82,6 @@ export default function GeneralInfo({ organization, members, processes = [], exp
   const copyInviteCode = () => {
     navigator.clipboard.writeText(organization.invite_code);
     toast.success('Código copiado para a área de transferência!');
-  };
-
-  const handleRemoveMember = async (memberUserId, membershipId) => {
-    const confirmed = window.confirm('Tem certeza que deseja remover este membro?');
-    if (!confirmed) return;
-
-    try {
-      setIsRemoving(true);
-      await removeMember(organization.id, memberUserId);
-      toast.success('Membro removido com sucesso');
-      // Refresh will happen automatically via hooks
-    } catch (error) {
-      logger.error('Error removing member:', error);
-      toast.error('Erro ao remover membro: ' + error.message);
-    } finally {
-      setIsRemoving(false);
-    }
   };
 
   const formatCreatedDate = (timestamp) => {
@@ -246,7 +220,14 @@ export default function GeneralInfo({ organization, members, processes = [], exp
       {/* Members Table */}
       <Card className="shadow-sm border-slate-200 dark:border-slate-700">
         <CardHeader>
-          <CardTitle className="text-lg">Membros ({members.length})</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-lg">Membros ({members.length})</CardTitle>
+            {userRole === 'creator' && (
+              <Button asChild variant="outline" size="sm">
+                <Link to={`/Organization?id=${organization.id}&tab=admin&secao=members`}>Gerir no Painel Administrativo</Link>
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {membersLoading ? (
@@ -263,7 +244,6 @@ export default function GeneralInfo({ organization, members, processes = [], exp
                     <TableHead>Função</TableHead>
                     <TableHead>Papel</TableHead>
                     <TableHead>Data de Ingresso</TableHead>
-                    {userRole === 'creator' && <TableHead className="text-right">Ações</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -272,14 +252,7 @@ export default function GeneralInfo({ organization, members, processes = [], exp
                       <TableCell className="font-medium">{formatPersonName(member.user_name || '')}</TableCell>
                       <TableCell className="text-slate-600 dark:text-slate-300">{member.user_email}</TableCell>
                       <TableCell>
-                        {userRole === 'creator' && member.role !== 'creator' ? (
-                          <EditFunctionDialog
-                            member={member}
-                            organizationId={organization.id}
-                          />
-                        ) : (
-                          <span className="text-slate-600 dark:text-slate-300">{member.function || '-'}</span>
-                        )}
+                        <span className="text-slate-600 dark:text-slate-300">{member.function || '-'}</span>
                       </TableCell>
                       <TableCell>
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${member.role === 'creator'
@@ -292,21 +265,6 @@ export default function GeneralInfo({ organization, members, processes = [], exp
                       <TableCell className="text-slate-600 dark:text-slate-300">
                         {formatCreatedDate(member.joined_at)}
                       </TableCell>
-                      {userRole === 'creator' && (
-                        <TableCell className="text-right">
-                          {member.role !== 'creator' && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleRemoveMember(member.user_id, member.id)}
-                              disabled={isRemoving}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-950/40"
-                            >
-                              {isRemoving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                            </Button>
-                          )}
-                        </TableCell>
-                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -319,79 +277,5 @@ export default function GeneralInfo({ organization, members, processes = [], exp
       <EstruturaDoMembro orgId={organization.id} />
 
     </div>
-  );
-}
-
-
-
-function EditFunctionDialog({ member, organizationId }) {
-  const [open, setOpen] = useState(false);
-  const [functionValue, setFunctionValue] = useState(member.function || '');
-  const [isUpdating, setIsUpdating] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      setIsUpdating(true);
-      await updateMember({
-        organizationId: organizationId,
-        userIdToUpdate: member.user_id,
-        newFunction: functionValue,
-        newRole: member.role
-      });
-      toast.success('Função atualizada');
-      setOpen(false);
-    } catch (error) {
-      logger.error('Error updating function:', error);
-      toast.error('Erro ao atualizar função: ' + error.message);
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-8 gap-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">
-          {member.function || 'Definir função'}
-          <Edit2 className="w-3 h-3" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Editar Função</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          <div>
-            <Label>Membro: {formatPersonName(member.user_name || '')}</Label>
-          </div>
-          <div>
-            <Label htmlFor="function">Função</Label>
-            <select
-              id="function"
-              value={functionValue}
-              onChange={(e) => setFunctionValue(e.target.value)}
-              className="mt-1 w-full h-10 px-3 py-2 rounded-md border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary dark:bg-slate-800 dark:border-slate-700"
-            >
-              <option value="">Sem função definida</option>
-              <option value="assessoria">Assessoria</option>
-              <option value="secretaria">Secretaria</option>
-              <option value="decisória">Decisória</option>
-              {!['', 'assessoria', 'secretaria', 'decisória'].includes(functionValue) && <option value={functionValue}>{functionValue} (antiga, escolha uma da lista)</option>}
-            </select>
-          </div>
-          <Button type="submit" className="w-full" disabled={isUpdating}>
-            {isUpdating ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Salvando...
-              </>
-            ) : (
-              'Salvar'
-            )}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

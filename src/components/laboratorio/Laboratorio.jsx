@@ -66,7 +66,7 @@ export default function Laboratorio({ organization, membership, parte, onGoToAdm
                 <Icone className="w-6 h-6 text-indigo-600 dark:text-indigo-300" aria-hidden />
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">{nome}</h2>
                 <SeloPiloto situacao={e.situacao} />
-                <GuiaLaboratorio orgId={organization.id} className="ml-auto" onIr={podeConfigurar ? (abaConfig) => onGoToAdmin?.(abaConfig) : undefined} />
+                <GuiaLaboratorio orgId={organization.id} rotulo="Guia de uso" className="ml-auto" onIr={podeConfigurar ? (abaConfig) => onGoToAdmin?.(abaConfig) : undefined} />
                 {podeConfigurar && (
                     <Button variant="outline" size="sm" className="gap-1.5" onClick={() => onGoToAdmin?.(configDaTela)} title={`Abre a configuração de ${nome} no Painel Administrativo`}>
                         <Settings className="w-4 h-4" aria-hidden /> Configurar
