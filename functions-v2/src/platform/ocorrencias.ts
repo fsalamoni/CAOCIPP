@@ -21,7 +21,8 @@ import { assertPlatformAdmin, writePlatformAudit } from './helpers';
  *    conjunto.
  *  - baixa: só fica registrada no painel.
  *
- * Alta repetida 5 vezes em 1 h sobe para crítica. Registrar nunca lança erro:
+ * Alta repetida 5 vezes em 1 h sobe para crítica. A gravidade é a do registro
+ * de agora: se o fato baixa de degrau, a ocorrência baixa junto. Registrar nunca lança erro:
  * um aviso que não sai não pode desfazer o ato que o gerou.
  * Só as Functions escrevem; o painel lê pela função `platformOcorrencias`.
  */
@@ -124,7 +125,9 @@ export async function registrarOcorrencia(o: NovaOcorrencia): Promise<void> {
             const atual = (await t.get(ref)).data();
             const aberta = atual && atual.status !== 'resolvida';
             const janela = janelaAtual(aberta ? atual!.janela || [] : [], agora);
-            const g = maior(aberta ? atual!.gravidade : 'baixa', gravidadeEfetiva(o.gravidade, janela.length));
+            // Gravidade de agora (fato + repetições na última hora), não a maior já vista: uso que
+            // caiu de alta para média deixa de reavisar como alta.
+            const g = gravidadeEfetiva(o.gravidade, janela.length);
             const ultimo = aberta && atual!.aviso ? { gravidade: atual!.aviso.gravidade as Gravidade, em: atual!.aviso.em.toMillis() } : null;
             const avisa = deveAvisar(g, ultimo, agora);
             const contagem = aberta ? (atual!.contagem || 0) + 1 : 1;
@@ -136,7 +139,8 @@ export async function registrarOcorrencia(o: NovaOcorrencia): Promise<void> {
                 avisada: avisa || (aberta ? atual!.avisada === true : false),
                 ...(avisa ? { aviso: { gravidade: g, em: Timestamp.fromMillis(agora) } } : {}),
                 ...(aberta ? {} : { reconhecida_por: null, resolvida_por: null, nota: null }),
-            });
+            // merge: sem ele, o registro que não avisa apagava `aviso` (e a nota), e o seguinte avisava de novo.
+            }, { merge: true });
             return avisa ? { g, contagem } : null;
         });
         if (aviso) {

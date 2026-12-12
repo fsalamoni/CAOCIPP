@@ -5,6 +5,11 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 12/12/2026 — E-mails de ocorrência repetidos
+- O registro de ocorrência regravava o documento inteiro e apagava o último aviso; a ocorrência alta de "Leituras do banco" reavisava por e-mail a cada 2 h em vez de 24 h. Agora mescla (`merge`), e também preserva nota e quem reconheceu.
+- A gravidade passa a ser a do registro mais recente (com o acúmulo da última hora), não a maior já vista: o uso que caiu para só acima da franquia volta a média e para de avisar.
+- Docs: OCORRENCIAS.md. Teste: `ocorrencias.test.js`.
+
 ### 12/12/2026 — Alertas de dependências
 - App: SDK do Firebase 13.5 fecha as 4 altas da cadeia `@grpc/grpc-js`; `firebase-tools` 15.39; `overrides` com `tar` 8, `glob` 14 e `uuid` 11 dentro das ferramentas de desenvolvimento. `npm audit` do app: de 18 (5 altas) para 3 moderadas do `@opentelemetry/core`, sem correção compatível.
 - Functions: `node-html-parser` 9 fecha as 3 moderadas do `css-what`. `npm audit` das Functions: 0.
