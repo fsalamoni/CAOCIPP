@@ -102,7 +102,7 @@ export const simEntrada = onCall<Pedido>({ region: REGION, memory: '512MiB', tim
     }
 
     // ---- daqui em diante: o uso (a configuração precisa estar ligada)
-    if (!cfg.ativo) throw new HttpsError('failed-precondition', 'A Entrada do SIM está desligada neste órgão (Painel Administrativo › Entrada do SIM).');
+    if (!cfg.ativo) throw new HttpsError('failed-precondition', 'A Entrada do SIM está desligada neste órgão (Painel Administrativo › Computadores do órgão › Entrada do SIM).');
     if (!ativos.consultas && !ativos.expedientes) throw new HttpsError('failed-precondition', 'Consultas e Expedientes estão desligados neste órgão.');
 
     // Lista de tarefas: separa o que já está no SIGO (em qualquer dos dois), o que fica de fora e o que é novo.
@@ -151,7 +151,7 @@ export const simEntrada = onCall<Pedido>({ region: REGION, memory: '512MiB', tim
             return { proposta, sistema: cfg.sistemaExpediente };
         }
         // Segunda opinião da IA: texto pseudonimizado, dado sensível, só valores das listas voltam.
-        if (!iaLigada) throw new HttpsError('failed-precondition', 'A IA da Entrada do SIM está desligada (Painel Administrativo › Entrada do SIM).');
+        if (!iaLigada) throw new HttpsError('failed-precondition', 'A IA da Entrada do SIM está desligada (Painel Administrativo › Computadores do órgão › Entrada do SIM).');
         const cab = proc ? `Título: ${proc.titulo}\nClasse / assunto: ${proc.classeAssunto}\nSujeitos: ${proc.sujeitos.map((s) => `${s.nome} (${s.tipo})`).join('; ')}\n\n` : '';
         const pedido = pedidoIA(t, cab + docs, materias);
         const pseud = SG.novosPseudonimos();

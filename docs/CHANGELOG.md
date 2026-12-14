@@ -13,6 +13,10 @@ cada mudança está nas mensagens de commit (`git log`).
 - Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
 - Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
 
+### 14/12/2026 — Entrada do SIM junto do eproc
+- A configuração da Entrada do SIM saiu da seção própria e foi para **Computadores do órgão**, junto do Conector e da extensão do eproc (a mesma extensão lê os dois). O quadro "Para que os computadores servem" mostra a leitura do SIM, e o bloco da extensão aparece sempre, com o nome "leitor do eproc e do SIM". O uso continua no botão "Buscar no SIM" dos painéis de Consultas e de Expedientes.
+- Docs: ENTRADA_SIM.md, COMPUTADORES.md, Central de Ajuda. Teste: `adminSections.test.js`.
+
 ### 14/12/2026 — Entrada do SIM: revisão
 - Tempo de espera da tela pela extensão cobre o pior caso (lista: 4 min; página do PGEA: 3 min); antes a tela podia desistir enquanto a extensão ainda abria a aba e rolava a lista.
 - Extensão 1.1.1: documento HTML baixado do SIM é lido no charset informado (ISO-8859-1 ou UTF-8), sem acentos trocados. A 1.1.0 continua aceita.
