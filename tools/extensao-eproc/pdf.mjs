@@ -8,12 +8,12 @@ import { paraTexto, textoVazio } from '../../functions-v2/src/shared/labAcervo';
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('pdf.worker.min.mjs');
 const MAX_PAGINAS = 1000;
 
-async function texto(base64) {
+async function texto(base64, max = MAX_PAGINAS) {
     const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise;
     try {
         const paginas = [];
-        for (let i = 1; i <= Math.min(doc.numPages, MAX_PAGINAS); i++) {
+        for (let i = 1; i <= Math.min(doc.numPages, max, MAX_PAGINAS); i++) {
             const pg = await doc.getPage(i);
             paginas.push(linhasDaPagina((await pg.getTextContent()).items));
         }
@@ -27,6 +27,6 @@ async function texto(base64) {
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
     if (msg?.alvo !== 'pdf') return false;
     // PDF que não abre conta como sem texto (como no Conector): o júri fica "documento ilegível".
-    texto(String(msg.base64 || '')).then((t) => responder({ texto: t }), () => responder({ texto: null }));
+    texto(String(msg.base64 || ''), Number(msg.maxPaginas) > 0 ? Number(msg.maxPaginas) : MAX_PAGINAS).then((t) => responder({ texto: t }), () => responder({ texto: null }));
     return true;
 });

@@ -73,6 +73,10 @@ ignora linhas vazias. Vale a **data mais recente** (a maior entre as datas da
 linha): linha mais antiga que o expediente gravado só completa campos vazios e
 fica no histórico como fato anterior ([IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)).
 
+**Entrada pelo SIM:** com a Entrada do SIM ligada no órgão, o Painel de Expedientes ganha **Buscar no SIM**,
+que lê as Tarefas do SIM com o login da pessoa e abre o Novo expediente já preenchido (número, sistema,
+entrada e objeto) para conferir e salvar ([ENTRADA_SIM.md](./ENTRADA_SIM.md)).
+
 ---
 
 ## 5. Configuração

@@ -8,7 +8,7 @@
     // Uma ponte por página (o mundo isolado é o mesmo para o manifest e para a injeção do fundo).
     if (globalThis.__sigoPonteEproc) return;
     globalThis.__sigoPonteEproc = true;
-    const TIPOS = new Set(['versao', 'estado', 'ler']);
+    const TIPOS = new Set(['versao', 'estado', 'ler', 'sim_estado', 'sim_lista', 'sim_pagina', 'sim_baixar']);
     // Ponte de uma extensão recarregada fica órfã (sem chrome.runtime.id) e não pode responder:
     // se respondesse, a tela leria "não respondeu" antes da ponte nova.
     const viva = () => { try { return !!chrome.runtime?.id; } catch { return false; } };

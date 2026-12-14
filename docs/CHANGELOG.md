@@ -5,12 +5,21 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Entrada do SIM: PGEAs das Tarefas para Consultas e Expedientes
+- Botão **Buscar no SIM** nos painéis de Consultas e de Expedientes (só com a entrada ligada no órgão): a extensão lê as Tarefas do SIM com o login da pessoa, o servidor separa o que já está no SIGO, o que fica fora (grupo ou escaninho) e o que foi posto de lado, e propõe para cada PGEA novo o tipo (consulta ou expediente) e os campos (consulente, local dos fatos, entrada, matéria, objeto), cada um com a certeza e o trecho de onde saiu. "Registrar" abre o formulário normal já preenchido; nada grava sem a pessoa salvar.
+- Leitura um a um ou em lote (com intervalo e Pausar), colar a lista ou o texto do documento quando a extensão não lê, "Pôr de lado" para o órgão todo e sugestão opcional da IA do órgão (pseudonimizada, só valores das listas).
+- Painel Administrativo › Computadores e integrações › **Entrada do SIM** (`configure_integracoes` ou `configure_laboratorio`): endereços, grupos, escaninhos, palavras, documentos lidos, regras de matéria, IA; exportar e importar para outro órgão.
+- Extensão 1.1.0 "SIGO — leitor do eproc e do SIM": host `sistemas.mp.rs.gov.br`, pedidos `sim_*`, limite de páginas por PDF vindo do órgão. Os leitores do SIM ficam no servidor (`shared/simEntrada.ts`), então ajustes na leitura não exigem nova extensão.
+- Formulários de Nova consulta e Novo expediente aceitam valores iniciais (`inicial`).
+- Docs: ENTRADA_SIM.md (novo), README, CONSULTAS.md, EXPEDIENTES.md, AUTOMACOES_TRIBUNAL.md, extensão (README, loja, privacidade), Central de Ajuda. Testes: `simEntrada.test.js`, `entradaSim.test.js`, `adminSections.test.js`.
+
 ### 14/12/2026 — Quem usa o assistente e limites por pessoa
 - Causa de "só eu uso o assistente": usar exigia a atribuição Usar o assistente pessoa por pessoa, e só quem criou o órgão a tinha (implícita).
 - Nova aba **Painel › Assistente › Quem usa e limites**: regra do órgão (só quem eu liberar, lotações marcadas ou todos, inclusive quem entrar depois), lista de pessoas com Seguir a regra, Liberar ou Bloquear, gasto do mês e de hoje e limite próprio de gasto (mês e dia) que substitui o padrão do Orçamento.
 - Servidor: `laboratorio/acesso.ts` decide quem usa em toda entrada do assistente (conversa, apoio, automações, compartilhar, conector de PC); limite por pessoa no motor (`labConfig.limites_pessoa`). Regra em `organizations/{id}.laboratorio.acesso`; auditoria `LABORATORIO_ACESSO_SALVO`. Nada muda sozinho: sem regra salva, vale "só quem eu liberar".
 - Quem ganha ou perde o acesso recebe aviso no sino; a auditoria guarda os nomes. No Assistente, a pessoa vê o próprio gasto e o limite; a recusa por limite diz a quem pedir aumento.
 - Docs: LABORATORIO.md (6.91), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
+
 
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
 - Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.

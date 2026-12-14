@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>SIGO — leitor do eproc</title>
+<title>SIGO — leitor do eproc e do SIM</title>
 <style>
     :root { color-scheme: light dark; --fundo: #fff; --texto: #0f172a; --suave: #475569; --borda: #e2e8f0; --marca: #1d4ed8; --aviso: #92400e; --aviso-fundo: #fef3c7; }
     @media (prefers-color-scheme: dark) { :root { --fundo: #0f172a; --texto: #e2e8f0; --suave: #94a3b8; --borda: #334155; --marca: #93c5fd; --aviso: #fcd34d; --aviso-fundo: #422006; } }
@@ -21,20 +21,26 @@
 </head>
 <body>
 <main>
-    <h1>SIGO — leitor do eproc</h1>
+    <h1>SIGO — leitor do eproc e do SIM</h1>
     <p class="versao" id="versao"></p>
     <div id="pedido" class="aviso" hidden>
         <div>O SIGO pediu para ler <code id="origem"></code>, que ainda não foi permitido.</div>
-        <button id="permitir" type="button">Permitir este eproc</button>
+        <button id="permitir" type="button">Permitir este endereço</button>
     </div>
     <p id="resultado" class="aviso" hidden></p>
-    <strong>Como usar</strong>
+    <strong>eproc: fim do mês dos júris</strong>
     <ol>
         <li>No SIGO, abra <em>Jurimetria › Importação › Fim do mês</em> e inicie a leitura escolhendo <em>Extensão do navegador</em>.</li>
         <li>Numa aba deste navegador, entre no eproc com o seu login.</li>
         <li>Deixe a tela do SIGO aberta: ela pede um júri por vez, no intervalo do órgão.</li>
     </ol>
-    <p class="suave">Só consulta. A senha e os documentos não saem deste computador: o SIGO recebe só os campos e trechos curtos para você conferir. A extensão não guarda nada.</p>
+    <strong>SIM: entrada de PGEAs</strong>
+    <ol>
+        <li>No SIGO, abra <em>Consultas</em> (ou <em>Expedientes</em>) e clique em <em>Buscar no SIM</em>.</li>
+        <li>Se pedir, entre no SIM com o seu login na aba que a extensão abrir.</li>
+        <li>Confira cada proposta e grave pelo formulário normal.</li>
+    </ol>
+    <p class="suave">Só consulta: não altera nada no eproc nem no SIM. A senha nunca passa pela extensão nem pelo SIGO. No eproc, o SIGO recebe só campos e trechos curtos; no SIM, o texto da lista e dos documentos do PGEA vai ao SIGO só para montar a proposta e não fica gravado. A extensão não guarda nada.</p>
 </main>
 <script src="janela.js"></script>
 </body>

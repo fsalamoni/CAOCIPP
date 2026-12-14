@@ -8,6 +8,7 @@
 // Rotina de leitura: a mesma do Conector de PC (functions-v2/src/shared/tribunal/lerJuri.ts).
 
 import { lerJuri, ErroLeitura } from '../../functions-v2/src/shared/tribunal/lerJuri';
+import * as SIM from './sim.mjs';
 
 /* global __DEV__ */
 const SIGO = ['https://sigo-caocipp.web.app', 'https://sigo-caocipp.firebaseapp.com'];
@@ -142,8 +143,8 @@ function navegador(tabId, campo, prazo) {
     };
 }
 
-/** Texto do PDF pelo documento fora da tela (pdf.html), sem OCR. */
-async function textoDePdf(bytes) {
+/** Texto do PDF pelo documento fora da tela (pdf.html), sem OCR; `maxPaginas` limita as primeiras páginas. */
+async function textoDePdf(bytes, maxPaginas) {
     try {
         await chrome.offscreen.createDocument({
             url: 'pdf.html', reasons: ['WORKERS'], justification: 'Tirar o texto dos PDFs do eproc no próprio computador.',
@@ -153,7 +154,7 @@ async function textoDePdf(bytes) {
     }
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    const r = await chrome.runtime.sendMessage({ alvo: 'pdf', base64: btoa(s) });
+    const r = await chrome.runtime.sendMessage({ alvo: 'pdf', base64: btoa(s), maxPaginas: Number(maxPaginas) || undefined });
     return r?.texto || null;
 }
 
@@ -199,6 +200,15 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
             return c.problema ? c : { ok: true };
         }
         if (msg.tipo === 'ler') return ler(msg.dados);
+        // Entrada do SIM (sim.mjs): a tela manda o endereço configurado no órgão (base) em cada pedido.
+        const d = msg.dados || {};
+        if (msg.tipo === 'sim_estado') {
+            const c = await SIM.conferirSim(d.base, __DEV__);
+            return c.problema ? c : { ok: true };
+        }
+        if (msg.tipo === 'sim_lista') return SIM.lerLista(d.base, __DEV__);
+        if (msg.tipo === 'sim_pagina') return SIM.lerPagina(String(d.url || ''), d.base, __DEV__);
+        if (msg.tipo === 'sim_baixar') return SIM.baixar(String(d.href || ''), d.base, d.maxPaginas, textoDePdf, __DEV__);
         return { erro: 'Pedido desconhecido.' };
     })().then(responder, (e) => responder({ erro: `Falha na extensão: ${e?.message || e}` }));
     return true;
