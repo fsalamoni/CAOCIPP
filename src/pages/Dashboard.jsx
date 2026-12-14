@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { irParaEntrar } from '@/lib/voltar';
 import OrgSuspensaAviso from '@/components/organization/OrgSuspensaAviso';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useUserPreferences } from '@/hooks/useFirestore';
@@ -60,6 +61,7 @@ function ColetorDoOrgao({ org, uid, onDados }) {
 
 export default function Dashboard() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { user, userProfile, isLoadingAuth, isAuthenticated } = useAuth();
     const { organizations, suspendedOrganizations, isLoading: orgsLoading } = useOrganizations();
     const personalizavel = useFlag(FEATURE_FLAGS.CUSTOM_DASHBOARD.key);
@@ -71,7 +73,7 @@ export default function Dashboard() {
     const onDados = useCallback((id, d) => setPorOrgao((s) => ({ ...s, [id]: d })), []);
 
     useEffect(() => {
-        if (!isLoadingAuth && !isAuthenticated) navigate('/Landing');
+        if (!isLoadingAuth && !isAuthenticated) irParaEntrar(navigate, location);
     }, [isLoadingAuth, isAuthenticated, navigate]);
 
     const secoes = useMemo(() => resolverSecoes(preferences), [preferences]);

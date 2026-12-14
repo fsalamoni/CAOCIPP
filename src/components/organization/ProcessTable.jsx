@@ -124,7 +124,7 @@ export default function ProcessTable({
   });
   const [selectedProcess, setSelectedProcess] = useState(null);
   // Link de outro lugar (processo eletrônico, busca): ?abrir=<id> abre a ficha.
-  useAbrirDaUrl({ lista: processes, colecao: 'processes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedProcess });
+  useAbrirDaUrl({ lista: processes, colecao: 'processes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedProcess, aberto: selectedProcess?.id || null, fechar: () => setSelectedProcess(null) });
   useMarcarContextoTela('consultas', selectedProcess?.id, selectedProcess ? `Consulta ${getProcessField(selectedProcess, 'process_number') || ''}`.trim() : '');
   const [isAniversarianteFilter, setIsAniversarianteFilter] = useState(false);
 

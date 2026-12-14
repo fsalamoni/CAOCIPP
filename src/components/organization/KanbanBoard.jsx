@@ -8,6 +8,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
+import { useAbrirDaUrl } from '@/hooks/useAbrirDaUrl';
 import {
     SortableContext,
     verticalListSortingStrategy,
@@ -193,6 +194,8 @@ export default function KanbanBoard({
     // Detail sheet state
     const [detailProcess, setDetailProcess] = useState(null);
     const [detailOpen, setDetailOpen] = useState(false);
+    // ?abrir=<id> (tarefa, análise preliminar, busca): abre a ficha; a ficha entra no histórico do navegador.
+    useAbrirDaUrl({ lista: processes, colecao: 'processes', orgId: organization?.id, carregando: processesLoading, abrir: (r) => { setDetailProcess(r); setDetailOpen(true); }, aberto: detailOpen ? detailProcess?.id || null : null, fechar: () => setDetailOpen(false) });
 
     // Edit dialog state
     const [editProcess, setEditProcess] = useState(null);

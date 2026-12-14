@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useVoltar } from '@/lib/voltar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, CheckCircle2, Clock, Gavel, Loader2, LogOut, Search, Send, Trash2 } from 'lucide-react';
@@ -31,6 +32,7 @@ const fmt = (n) => (n == null || n === '' ? '' : String(n).replace('.', ','));
 export default function Disputas() {
     const { user, isAuthenticated, isLoadingAuth, signOut } = useAuth();
     const [params, setParams] = useSearchParams();
+    const voltar = useVoltar();
     const convite = params.get('convite');
     const codigo = params.get('c');
     const id = params.get('d');
@@ -62,7 +64,7 @@ export default function Disputas() {
                     : !isAuthenticated ? <Entrar convite={!!convite} titulo="Disputas de preços"
                         texto="Aqui o fornecedor vê o aviso, faz o cadastro e manda a proposta até a abertura. Entre com sua conta Google ou crie uma senha; quem recebeu convite usa o link do e-mail." />
                         : convite ? <Carregando texto="Aceitando o convite…" />
-                            : id || codigo ? <Disputa id={id} codigo={codigo} onVoltar={() => ir(null)} onAbrir={(x) => ir({ d: x })} />
+                            : id || codigo ? <Disputa id={id} codigo={codigo} onVoltar={() => voltar((nav) => nav('?', { replace: true }))} onAbrir={(x) => ir({ d: x })} />
                                 : <MinhasDisputas onAbrir={(x) => ir({ d: x })} onCodigo={(x) => ir({ c: x })} />}
             </main>
         </div>

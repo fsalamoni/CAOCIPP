@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { destinoDepoisDeEntrar } from '@/lib/voltar';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import { logger } from '@/utils/logger';
 
 export default function Landing() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isAuthenticated, isLoadingAuth, signInWithGoogle, authError, clearAuthError } = useAuth();
   const marca = useBranding();
   const { manutencao } = useAvisos();
@@ -23,9 +25,11 @@ export default function Landing() {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && !isLoadingAuth) {
-      navigate('/Dashboard');
+      // Volta à página que pediu o login (link direto, recarga); sem ela, o início. Troca a entrada:
+      // a seta do navegador não cai de novo na tela de entrar.
+      navigate(destinoDepoisDeEntrar(location.state), { replace: true });
     }
-  }, [isAuthenticated, isLoadingAuth, navigate]);
+  }, [isAuthenticated, isLoadingAuth, navigate, location.state]);
 
   const handleGoogleSignIn = async () => {
     try {

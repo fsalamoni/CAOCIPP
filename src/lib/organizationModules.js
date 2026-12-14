@@ -56,13 +56,17 @@ export function orgTabUrl(tab, orgId) {
  * fica neste navegador (`lembrar`), e o menu abre nela.
  */
 const chaveVista = (tab) => `sigo.vista.${tab.key}`;
-export function vistaLembrada(tab) {
-    if (!tab?.vistas || tab.lembrar === false) return tab?.key;
+/** Vista que a pessoa escolheu por último nesta aba (ou null, se nunca escolheu). */
+export function vistaEscolhida(tab) {
+    if (!tab?.vistas || tab.lembrar === false) return null;
     try {
         const v = globalThis.localStorage?.getItem(chaveVista(tab));
         if (tab.vistas.some((x) => x.key === v)) return v;
     } catch { /* sem armazenamento */ }
-    return tab.key;
+    return null;
+}
+export function vistaLembrada(tab) {
+    return vistaEscolhida(tab) || tab?.key;
 }
 export function lembrarVista(tab, key) {
     if (!tab?.vistas || tab.lembrar === false || !tab.vistas.some((x) => x.key === key)) return;

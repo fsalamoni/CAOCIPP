@@ -2,12 +2,13 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import OrgSuspensaAviso from '@/components/organization/OrgSuspensaAviso';
 import { useQuery } from '@tanstack/react-query';
 import { secProcesso } from '@/services/secretariaService';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { irParaEntrar, useVoltar } from '@/lib/voltar';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
+import { vistaEscolhida, isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
 import VistasDaAba from '@/components/organization/VistasDaAba';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { registrarUso } from '@/lib/inicio';
@@ -44,6 +45,8 @@ const Laboratorio = lazy(() => import('@/components/laboratorio/Laboratorio'));
 
 export default function Organization() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const voltar = useVoltar();
   const [searchParams] = useSearchParams();
   const { user, isLoadingAuth, isAuthenticated } = useAuth();
   const { organizations, suspendedOrganizations, isLoading: orgsLoading } = useOrganizations();
@@ -56,7 +59,7 @@ export default function Organization() {
   // Redirect if not authenticated
   useEffect(() => {
     if (!isLoadingAuth && !isAuthenticated) {
-      navigate('/Landing');
+      irParaEntrar(navigate, location);
     }
   }, [isLoadingAuth, isAuthenticated, navigate]);
 
@@ -211,6 +214,18 @@ export default function Organization() {
     if (selectedOrgId && activeTab && activeTab !== 'info') registrarUso(user?.uid, selectedOrgId, activeTab);
   }, [user?.uid, selectedOrgId, activeTab]);
 
+  // Lista ou Quadro: vale a vista que a pessoa escolheu por último. Um link de outro lugar (tarefa, análise
+  // preliminar, busca, Panorama, calendário) aponta para a Lista; aqui ele abre na vista escolhida, com a
+  // ficha pedida (`?abrir=`) e o resto do endereço. Troca a entrada, para a seta do navegador não voltar à Lista.
+  useEffect(() => {
+    const t = tourTabs.find((x) => x.vistas?.some((v) => v.key === activeTab));
+    const escolhida = vistaEscolhida(t);
+    if (!escolhida || escolhida === activeTab) return;
+    const p = new URLSearchParams(searchParams);
+    p.set('tab', escolhida);
+    navigate(`/Organization?${p.toString()}`, { replace: true });
+  }, [activeTab, tourTabs, searchParams, navigate]);
+
   // O Processo Eletrônico tem página própria: um link antigo ou digitado com
   // ?tab=processo-eletronico vai para ela em vez de mostrar a área vazia.
   useEffect(() => {
@@ -313,9 +328,9 @@ export default function Organization() {
               variant="ghost"
               size="icon"
               className="shrink-0"
-              onClick={() => navigate('/Profile')}
-              aria-label="Voltar ao meu perfil"
-              title="Voltar ao meu perfil"
+              onClick={() => voltar('/Profile')}
+              aria-label="Voltar à página anterior"
+              title="Voltar à página anterior"
             >
               <ArrowLeft className="w-5 h-5 text-slate-700 dark:text-slate-300" />
             </Button>

@@ -35,7 +35,7 @@ export default function ProcessoEletronicoAdmin({ organization }) {
     const inicial = useRef(null);
     if (estado && !inicial.current) inicial.current = abaInicial(estado);
     const aba = ABAS_CONFIG.includes(params.get('aba')) ? params.get('aba') : (inicial.current || 'unidades');
-    const setAba = (v) => { const n = new URLSearchParams(params); n.set('aba', v); setParams(n, { replace: true }); };
+    const setAba = (v) => { const n = new URLSearchParams(params); n.set('aba', v); setParams(n); };
     const enabled = estado ? estado.enabled === true : organization?.secretariaConfig?.enabled === true;
 
     const salvar = async (action, payload, ok) => {

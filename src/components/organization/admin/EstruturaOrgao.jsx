@@ -28,7 +28,7 @@ export default function EstruturaOrgao({ organization }) {
     const orgId = organization.id;
     const [params, setParams] = useSearchParams();
     const aba = ABAS.includes(params.get('aba')) ? params.get('aba') : 'organograma';
-    const setAba = (v) => { const n = new URLSearchParams(params); n.set('aba', v); n.delete('unidade'); setParams(n, { replace: true }); };
+    const setAba = (v) => { const n = new URLSearchParams(params); n.set('aba', v); n.delete('unidade'); setParams(n); };
     // Mesmo prefixo de chave do PE: tudo que salva na estrutura já invalida ['sec-estado', orgId].
     const q = useQuery({ queryKey: ['sec-estado', orgId, 'estrutura'], queryFn: () => secConfig(orgId, 'estrutura'), staleTime: 30_000 });
     const estado = q.data;

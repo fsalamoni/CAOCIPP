@@ -96,7 +96,7 @@ export default function ExpedienteTable({
   });
   const [isAniversarianteFilter, setIsAniversarianteFilter] = useState(false);
   const [selectedExpediente, setSelectedExpediente] = useState(null);
-  useAbrirDaUrl({ lista: expedientes, colecao: 'expedientes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedExpediente });
+  useAbrirDaUrl({ lista: expedientes, colecao: 'expedientes', orgId: organization?.id, carregando: isLoading, abrir: setSelectedExpediente, aberto: selectedExpediente?.id || null, fechar: () => setSelectedExpediente(null) });
   useMarcarContextoTela('expedientes', selectedExpediente?.id, selectedExpediente ? `Expediente ${selectedExpediente.expediente_number || ''}`.trim() : '');
 
   // Ações em massa (flag `bulk_actions`): IDs selecionados na página atual.

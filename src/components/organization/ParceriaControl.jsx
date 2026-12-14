@@ -69,7 +69,7 @@ export default function ParceriaControl({
         setDetailParceria(p);
         setDetailOpen(true);
     };
-    useAbrirDaUrl({ lista: parcerias, colecao: 'parcerias', orgId: organization?.id, carregando: parceriasLoading, abrir: handleView });
+    useAbrirDaUrl({ lista: parcerias, colecao: 'parcerias', orgId: organization?.id, carregando: parceriasLoading, abrir: handleView, aberto: detailOpen ? detailParceria?.id || null : null, fechar: () => setDetailOpen(false) });
     useMarcarContextoTela('parcerias', detailOpen ? detailParceria?.id : null, detailParceria ? `Parceria ${detailParceria.pgea || detailParceria.partnership_number || ''}`.trim() : '');
 
     const handleDelete = async (p) => {
