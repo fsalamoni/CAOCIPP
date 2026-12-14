@@ -4,7 +4,8 @@
 //   npx firebase emulators:exec --only auth,firestore --project demo-sigo "node scripts/e2e-voltar.mjs"
 // Confere: (1) link direto sem login vai à entrada e, depois de entrar, volta à página pedida (não ao início);
 // (2) a ficha da consulta entra no histórico: a seta do navegador a fecha, a de avançar a reabre, e fechar pela
-// tela volta à entrada da lista (não empilha outra); (3) a seta do cabeçalho do órgão volta à página anterior.
+// tela volta à entrada da lista (não empilha outra); (3) a seta do cabeçalho do órgão volta à página anterior;
+// (4) com o Quadro escolhido, link para a ficha abre no Quadro (não troca para a Lista).
 import { createRequire } from 'module';
 import assert from 'node:assert/strict';
 const req = createRequire(new URL('../functions-v2/package.json', import.meta.url));
@@ -72,6 +73,26 @@ try {
     await p.getByRole('button', { name: 'Voltar à página anterior' }).click();
     await p.waitForURL(/tab=processes/);
     console.log('ok 3: a seta do cabeçalho volta à página anterior');
+
+    // 4) Quadro escolhido: um link para a ficha (tarefa, análise preliminar) abre no Quadro, não na Lista.
+    await p.getByRole('navigation', { name: 'Vistas de Consultas' }).getByRole('link', { name: 'Quadro' }).click();
+    await p.waitForURL(/tab=kanban/);
+    await p.goto(`${SITE}${LISTA}&abrir=pp1`);
+    await p.waitForURL(/tab=kanban/, { timeout: 30000 });
+    await p.getByRole('dialog').waitFor({ timeout: 30000 });
+    assert.match(p.url(), /abrir=pp1/);
+    console.log('ok 4a: link para a ficha abre no Quadro escolhido, com a ficha aberta');
+    await p.keyboard.press('Escape');
+    await p.getByRole('dialog').waitFor({ state: 'detached' });
+    await p.waitForFunction(() => !location.search.includes('abrir='));
+    assert.match(p.url(), /tab=kanban/);
+    console.log('ok 4b: fechar a ficha fica no Quadro');
+    await p.getByRole('navigation', { name: 'Vistas de Consultas' }).getByRole('link', { name: 'Lista' }).click();
+    await p.waitForURL(/tab=processes/);
+    await p.reload();
+    await p.getByText('00001.000.001/2026').first().waitFor({ timeout: 30000 });
+    assert.match(p.url(), /tab=processes/);
+    console.log('ok 4c: escolher a Lista vale também (recarregar fica na Lista)');
 } catch (e) {
     const pg = browser.contexts()[0]?.pages()[0];
     if (pg) await pg.screenshot({ path: `${process.env.E2E_SHOTS || '/tmp'}/e2e-voltar-falha.png`, fullPage: true });

@@ -50,8 +50,12 @@ As abas visíveis são calculadas em `getOrganizationTabs`
 assunto:** cada módulo tem uma entrada só no menu, e as formas de ver ficam no alto da página
 (`vistas` da aba, `VistasDaAba.jsx`): **Lista** e **Quadro** em Consultas, Expedientes, Parcerias,
 Fluxo Recursal e páginas personalizadas, e **Visão geral** e **Resumos Inteligentes** em
-Informações Gerais. A última vista de Lista/Quadro fica lembrada no navegador (`sigo.vista.<aba>`)
-e o menu abre nela; Informações Gerais sempre abre na visão geral. Os endereços de cada vista
+Informações Gerais. A vista de Lista/Quadro escolhida por último (no clique da troca) fica lembrada
+no navegador (`sigo.vista.<aba>`) e vale em toda entrada: o menu abre nela e um link de outro lugar
+para a Lista (tarefa, análise preliminar, busca, Panorama, calendário) abre na vista escolhida, com a
+ficha pedida (`?abrir=`), trocando a entrada do histórico (`vistaEscolhida`, efeito em
+`Organization.jsx`). O Quadro também abre a ficha pelo endereço. Sem escolha gravada, vale o endereço.
+Informações Gerais sempre abre na visão geral. Os endereços de cada vista
 (`tab=kanban`, `tab=summary`, `tab=fluxo-recursal-painel`, `tab=cpanel:<id>`) continuam valendo.
 
 | Aba | Conteúdo |

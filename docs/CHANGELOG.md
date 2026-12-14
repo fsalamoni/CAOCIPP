@@ -11,7 +11,8 @@ cada mudança está nas mensagens de commit (`git log`).
 - As abas do Processo Eletrônico, do Painel › Processo Eletrônico, da Estrutura do órgão, da Inteligência artificial e do Assistente entram no histórico: a seta do navegador volta à aba anterior.
 - Fichas de Consultas, Expedientes, Parcerias, Jurimetria e páginas próprias: a seta do navegador fecha a ficha e continua na lista (antes, saía da página).
 - Link direto sem sessão: depois de entrar, a pessoa vai à página pedida, não ao Início.
-- Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Testes: `voltar.test.js` e `e2e-voltar`.
+- Lista ou Quadro: vale a vista escolhida por último. Abrir uma análise preliminar, uma tarefa, um resultado da busca ou do Panorama abre a ficha no Quadro de quem usa o Quadro (antes, sempre trocava para a Lista e ainda gravava a Lista como escolha). O Quadro passou a abrir a ficha pelo endereço e a fechá-la com a seta do navegador.
+- Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Docs também: FEATURES_REFERENCE.md (seção 3). Testes: `voltar.test.js`, `organizationModules.test.js` e `e2e-voltar`.
 
 ### 14/12/2026 — Entrada do SIM: revisão
 - Tempo de espera da tela pela extensão cobre o pior caso (lista: 4 min; página do PGEA: 3 min); antes a tela podia desistir enquanto a extensão ainda abria a aba e rolava a lista.

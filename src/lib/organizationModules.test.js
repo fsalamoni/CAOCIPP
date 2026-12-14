@@ -1,7 +1,7 @@
 // npm run test:lib
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getOrganizationTabs, destinoLaboratorio, orgTabUrl, isTabVisible, abaAtiva, vistaLembrada, lembrarVista, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
+import { getOrganizationTabs, destinoLaboratorio, orgTabUrl, isTabVisible, abaAtiva, vistaLembrada, vistaEscolhida, lembrarVista, PROCESSO_ELETRONICO_TAB, resolveBuiltinModules, BUILTIN_MODULE_META, paginaPEVisivel } from './organizationModules.js';
 
 const chaves = (org, opts) => getOrganizationTabs(org, opts).map((t) => t.key);
 
@@ -106,11 +106,14 @@ test('uma entrada por assunto: Lista e Quadro na mesma aba, a última vista lemb
     const mem = new Map();
     globalThis.localStorage = { getItem: (x) => mem.get(x) ?? null, setItem: (x, v) => mem.set(x, v) };
     try {
+        assert.equal(vistaEscolhida(consultas), null, 'sem escolha, a página do órgão não troca a vista do link');
         lembrarVista(consultas, 'kanban');
+        assert.equal(vistaEscolhida(consultas), 'kanban');
         assert.equal(orgTabUrl(consultas, 'o1'), '/Organization?id=o1&tab=kanban');
         lembrarVista(consultas, 'qualquer');
         assert.equal(vistaLembrada(consultas), 'kanban', 'vista desconhecida não é gravada');
         lembrarVista(info, 'summary');
+        assert.equal(vistaEscolhida(info), null, 'Informações Gerais não lembra a vista');
         assert.equal(orgTabUrl(info, 'o1'), '/Organization?id=o1&tab=info');
     } finally { delete globalThis.localStorage; }
     // Com Resumos desligados em Páginas e módulos, Informações Gerais não tem vistas.

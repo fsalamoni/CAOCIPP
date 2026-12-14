@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
+import { vistaEscolhida, isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
 import VistasDaAba from '@/components/organization/VistasDaAba';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { registrarUso } from '@/lib/inicio';
@@ -213,6 +213,18 @@ export default function Organization() {
   useEffect(() => {
     if (selectedOrgId && activeTab && activeTab !== 'info') registrarUso(user?.uid, selectedOrgId, activeTab);
   }, [user?.uid, selectedOrgId, activeTab]);
+
+  // Lista ou Quadro: vale a vista que a pessoa escolheu por último. Um link de outro lugar (tarefa, análise
+  // preliminar, busca, Panorama, calendário) aponta para a Lista; aqui ele abre na vista escolhida, com a
+  // ficha pedida (`?abrir=`) e o resto do endereço. Troca a entrada, para a seta do navegador não voltar à Lista.
+  useEffect(() => {
+    const t = tourTabs.find((x) => x.vistas?.some((v) => v.key === activeTab));
+    const escolhida = vistaEscolhida(t);
+    if (!escolhida || escolhida === activeTab) return;
+    const p = new URLSearchParams(searchParams);
+    p.set('tab', escolhida);
+    navigate(`/Organization?${p.toString()}`, { replace: true });
+  }, [activeTab, tourTabs, searchParams, navigate]);
 
   // O Processo Eletrônico tem página própria: um link antigo ou digitado com
   // ?tab=processo-eletronico vai para ela em vez de mostrar a área vazia.

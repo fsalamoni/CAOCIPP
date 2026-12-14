@@ -8,6 +8,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
+import { useAbrirDaUrl } from '@/hooks/useAbrirDaUrl';
 import {
     SortableContext,
     verticalListSortingStrategy,
@@ -195,6 +196,8 @@ export default function ExpedienteKanbanBoard({
     // Detail sheet state
     const [detailExpediente, setDetailExpediente] = useState(null);
     const [detailOpen, setDetailOpen] = useState(false);
+    // ?abrir=<id> (tarefa, análise preliminar, busca): abre a ficha; a ficha entra no histórico do navegador.
+    useAbrirDaUrl({ lista: expedientes, colecao: 'expedientes', orgId: organization?.id, carregando: expedientesLoading, abrir: (r) => { setDetailExpediente(r); setDetailOpen(true); }, aberto: detailOpen ? detailExpediente?.id || null : null, fechar: () => setDetailOpen(false) });
 
     // Edit dialog state
     const [editExpediente, setEditExpediente] = useState(null);

@@ -401,12 +401,14 @@ estava, não a uma página fixa (`src/lib/voltar.js`):
   e `&lab=` do Assistente. Antes trocavam a entrada (`replace`) e a seta do navegador
   pulava todas as abas.
 - **Fichas dos módulos no histórico** (`useAbrirDaUrl` com `aberto` e `fechar`):
-  em Consultas, Expedientes, Parcerias, Jurimetria e páginas próprias, abrir a
+  em Consultas, Expedientes e Parcerias (Lista e Quadro), Jurimetria e páginas próprias, abrir a
   ficha põe `?abrir=<id>` no endereço; a seta do navegador fecha a ficha e a de
   avançar a reabre; fechar pela tela volta à entrada da lista (a ficha guarda numa
   ref as entradas que empilhou, porque os filtros trocam a entrada e apagam o
   `state`). As demais janelas (formulários, confirmações) não entram no histórico:
   fecham com Esc ou no X, para a seta do navegador não descartar o que se digitava.
+- **Lista ou Quadro**: um link para a ficha abre na vista que a pessoa escolheu por
+  último, não sempre na Lista (ver FEATURES_REFERENCE.md, seção 3).
 - **Login no meio do caminho** (`irParaEntrar` e `destinoDepoisDeEntrar`): Início,
   Meu Perfil e a página do órgão, sem sessão, vão à entrada guardando o endereço
   pedido; depois de entrar, a pessoa volta a ele (antes ia sempre ao Início). Só

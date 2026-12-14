@@ -8,6 +8,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { colisaoKanban, opcoesTeclado, acessibilidadeKanban } from '@/lib/kanbanTeclado';
+import { useAbrirDaUrl } from '@/hooks/useAbrirDaUrl';
 import {
     SortableContext,
     verticalListSortingStrategy,
@@ -256,6 +257,8 @@ export default function ParceriaKanbanBoard({
     const [pendingTarget, setPendingTarget] = useState(null);
     const [detailOpen, setDetailOpen] = useState(false);
     const [detailParceria, setDetailParceria] = useState(null);
+    // ?abrir=<id> (tarefa, análise preliminar, busca): abre a ficha; a ficha entra no histórico do navegador.
+    useAbrirDaUrl({ lista: parcerias, colecao: 'parcerias', orgId: organization?.id, carregando: parceriasLoading, abrir: (r) => { setDetailParceria(r); setDetailOpen(true); }, aberto: detailOpen ? detailParceria?.id || null : null, fechar: () => setDetailOpen(false) });
     const [editOpen, setEditOpen] = useState(false);
     const [editParceria, setEditParceria] = useState(null);
     const [createOpen, setCreateOpen] = useState(false);
