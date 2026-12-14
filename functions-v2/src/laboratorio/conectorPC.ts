@@ -107,14 +107,25 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
         return F.tribunalPeloComputador(db, { id: ref.id, organization_id: orgId, uid: String(disp.uid) }, p as Record<string, unknown>);
     }
 
+    // ---- Entrada do SIM (registros/simPC.ts; docs/ENTRADA_SIM.md): pedidos da tela, lidos na janela do conector
+    if (p.action === 'sim_pendentes' || p.action === 'sim_resposta') {
+        const { pausa } = await pausaAgora();
+        if (pausa) throw new HttpsError('failed-precondition', pausa);
+        const S = require('../registros/simPC') as typeof import('../registros/simPC');
+        return S.peloComputador(db, { id: ref.id, uid: String(disp.uid) }, p as Record<string, unknown>);
+    }
+
     if (p.action === 'buscar') {
         await ref.update({ ultimo_contato: FieldValue.serverTimestamp(), versao: String(p.versao || disp.versao || '').slice(0, 20) });
         const { pausa, pausaLab } = await pausaAgora();
         // acervo_pedido_em: a configuração pediu uma varredura das pastas (o conector compara com a última que fez).
-        if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0, tribunal: [] };
+        if (pausa) return { comandos: [], pausa, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: 0, tribunal: [], sim: [] };
         // Leituras do fechamento do mês que este computador deve fazer (a trava da flag vale de novo em tribunal_*).
         const F = require('../juris/fechamento') as typeof import('../juris/fechamento');
         const tribunal = await F.leiturasDoComputador(db, orgId, ref.id, String(disp.uid)).catch(() => []);
+        // Pedidos da Entrada do SIM para este computador (registros/simPC.ts).
+        const S = require('../registros/simPC') as typeof import('../registros/simPC');
+        const sim = await S.pedidosDoComputador(db, ref.id, String(disp.uid)).catch(() => []);
         // Comandos de scripts só com as travas do Laboratório livres; a leitura do eproc segue sem elas.
         const fila = pausaLab ? [] : (await ref.collection('comandos').where('situacao', '==', 'na_fila').limit(5).get()).docs;
         const comandos: Array<Record<string, unknown>> = [];
@@ -134,7 +145,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
             const cmd = { id: c.id, passos: d.passos as U.Passo[], dominios: (d.dominios || []) as string[], expira_em: Number(d.expira_em) };
             comandos.push({ ...cmd, script_nome: d.script_nome, assinatura: U.assinarComando(String(disp.token_hash), cmd) });
         }
-        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0, tribunal };
+        return { comandos, pausa: null, acervo_pedido_em: Number(disp.acervo_pedido_em) || 0, original_pedido_em: Number(disp.original_pedido_em) || 0, tribunal, sim };
     }
 
     if (p.action === 'resultado') {

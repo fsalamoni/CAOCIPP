@@ -14,8 +14,12 @@ no formulário normal.
 
 1. **Quem usa** abre o Painel de Consultas ou o Painel de Expedientes e clica em **Buscar no SIM** (o botão
    só aparece com a entrada ligada no órgão).
-2. A tela confere a extensão **SIGO leitor** (1.1.0 ou mais nova) no navegador.
-3. **Ler a lista do SIM**: a extensão abre a página de Tarefas numa aba de fundo, com o login que a pessoa já
+2. **Ler o SIM pela**: a pessoa escolhe **Extensão deste navegador** (a tela confere a extensão **SIGO leitor**
+   1.1.0 ou mais nova) ou **Conector de PC** (escolhe um dos computadores pareados dela; conector 1.10.0 ou mais
+   novo). A escolha fica guardada no navegador (`localStorage`, `sigo.entradaSim.modo`); sem escolha, vale a
+   extensão se ela respondeu, senão o Conector se há computador pareado. Os passos abaixo são iguais nos dois;
+   o que muda é quem lê (ver "Pelo Conector de PC").
+3. **Ler a lista do SIM**: a extensão (ou o conector) abre a página de Tarefas numa aba de fundo, com o login que a pessoa já
    fez no SIM nesse navegador, rola a lista até carregar toda (a lista fica num quadro dentro da página e
    carrega aos poucos) e devolve o texto. Sem extensão, **Colar a lista** aceita o texto copiado da página.
 4. O servidor (`simEntrada`, ação `tarefas`) reconhece cada PGEA (número, descrição, tipo de tarefa, origem,
@@ -35,6 +39,20 @@ no formulário normal.
 7. Opcional: **Pedir sugestão à IA** (se o órgão ligar) e **Registrar com a sugestão da IA**.
 8. Se a extensão não conseguir ler um documento, **Colar texto do documento** analisa o texto copiado do
    visualizador do SIM.
+
+## Pelo Conector de PC
+
+A tela não fala com o computador: cada leitura (lista, página do PGEA, documento) vira um pedido na coleção
+`simPedidosPC` (ação `pc_pedir` de `simEntrada`: confere que o computador é da própria pessoa, está ativo e é
+do órgão, e que os endereços são do SIM configurado). O conector pega os pedidos na rodada (`buscar` de
+`laboratorioPC` devolve `sim`), lê na **janela própria do navegador dele** (o mesmo Edge/Chrome com perfil
+próprio do eproc; na primeira vez a pessoa entra no SIM nessa janela) e devolve o texto (`sim_resposta`,
+guardado com gzip). Enquanto a tela pede, o conector confere a fila a cada 1,5 s (`sim_pendentes`). A tela busca
+a resposta (`pc_resposta`) e o pedido é **apagado na entrega**; pedido não buscado vence em 10 minutos e é
+apagado no próximo pedido da pessoa. A mesma leitura da extensão (quadro da lista, rolagem, charset); PDF sem
+texto passa pelo OCR do computador, quando ele tem. As travas do Conector valem (parada de emergência,
+Conector desligado no órgão, pessoa fora do órgão). Código: `tools/conector-pc/sim.mjs`,
+`functions-v2/src/registros/simPC.ts`.
 
 ## O que a proposta preenche e de onde vem
 
@@ -87,11 +105,14 @@ IA deste órgão e já salva (`deArquivo`).
 
 ## Segurança e privacidade
 
-- **Login do SIM**: nunca passa pelo SIGO. A pessoa entra no SIM no próprio navegador; a extensão usa essa
-  sessão. Se o SIM pedir login, a extensão traz a aba para a frente e para.
+- **Login do SIM**: nunca passa pelo SIGO. A pessoa entra no SIM no próprio navegador (ou na janela do
+  Conector de PC); a extensão ou o conector usa essa sessão. Se o SIM pedir login, a aba vem para a frente e a
+  leitura para.
 - **O que vai ao servidor do SIGO**: o texto da lista, o HTML da página do PGEA e o texto dos documentos
-  lidos, só para montar a proposta. O servidor **não grava** esse texto. A tela guarda o lido só na memória,
-  enquanto a janela está aberta.
+  lidos, só para montar a proposta. O servidor **não grava** esse texto, exceto pelo Conector de PC: aí ele
+  passa pela fila `simPedidosPC` (fechada ao cliente pelas regras) só até a tela buscar, e é apagado na
+  entrega (ou em até 10 minutos, se a tela fechar antes). A tela guarda o lido só na memória, enquanto a
+  janela está aberta.
 - **O que é gravado**: a configuração (`organizations/{id}.simEntrada`), os PGEAs postos de lado
   (`simEntradaIgnorados`, só número, quem e quando; fechada ao cliente pelas regras) e o registro de
   auditoria (`SIM_ENTRADA_CONFIG`, `SIM_ENTRADA_IGNORAR`, `SIM_ENTRADA_IA`). O registro em si é o normal de
@@ -110,9 +131,10 @@ IA deste órgão e já salva (`deArquivo`).
 | Parte | Arquivo |
 |---|---|
 | Leitores, classificação, proposta, configuração, exportar/importar (puro, testado) | `functions-v2/src/shared/simEntrada.ts`, `shared/municipiosRS.ts` |
-| Function chamável `simEntrada` (ações `config`, `salvar_config`, `tarefas`, `plano`, `analisar`, `sugerir`, `ignorar`) | `functions-v2/src/registros/simEntrada.ts` |
+| Function chamável `simEntrada` (ações `config`, `salvar_config`, `tarefas`, `plano`, `analisar`, `sugerir`, `ignorar`, e `computadores`, `pc_pedir`, `pc_resposta` do Conector) | `functions-v2/src/registros/simEntrada.ts`, fila do Conector em `registros/simPC.ts` |
+| Conector de PC: mesma leitura na janela própria (pedidos da rodada `buscar`, `sim_pendentes`, `sim_resposta` em `laboratorioPC`) | `tools/conector-pc/sim.mjs` (janela em `NavegadorConector.abaEm`, `tribunal.mjs`) |
 | Extensão: lista, página e documentos do SIM | `tools/extensao-eproc/sim.mjs` (pedidos `sim_estado`, `sim_lista`, `sim_pagina`, `sim_baixar`) |
-| Condução pela tela | `src/lib/entradaSim.js` (`lerPgea`, `paraFormulario`, `EXTENSAO_SIM_MINIMA`) |
+| Condução pela tela | `src/lib/entradaSim.js` (`lerPgea`, `paraFormulario`, `pedirPeloConector`, `EXTENSAO_SIM_MINIMA`, `CONECTOR_SIM_MINIMO`) |
 | Botão e janela "Buscar no SIM" | `src/components/organization/EntradaSim.jsx` (nos dois painéis) |
 | Configuração | `src/components/organization/admin/ConfigEntradaSim.jsx`, dentro de `ComputadoresOrgao.jsx` (cartão "Leitura do SIM" em "Para que os computadores servem") |
 | Formulários preenchidos | prop `inicial` em `CreateProcessDialog.jsx` e `CreateExpedienteDialog.jsx` |
@@ -122,7 +144,10 @@ da extensão (lição do eproc, em que os leitores iam dentro dela).
 
 Testes: `functions-v2/test/simEntrada.test.js` (dados fictícios: lista, datas, classificação, proposta,
 municípios, configuração e exportação, resposta da IA, página do procedimento com os mesmos `id` do SIM) e
-`src/lib/entradaSim.test.js`. Dados reais de casos **não** entram no repositório.
+`src/lib/entradaSim.test.js`. Pelo Conector, de ponta a ponta com Chromium de verdade e um SIM **sintético**
+em https: `scripts/e2e-conector-sim.mjs` (sem login pede o login; com login lê lista no quadro, página e
+documento em ISO-8859-1; recusa computador de outra pessoa e endereço fora do SIM). Dados reais de casos
+**não** entram no repositório.
 
 ## Fatos da estrutura do SIM (conferidos em páginas salvas, dez/2026)
 
@@ -139,10 +164,12 @@ municípios, configuração e exportação, resposta da IA, página do procedime
 
 ## Limites conhecidos
 
-- **Não testado no SIM real** com a extensão (a sessão de desenvolvimento não tem login no SIM): rolagem da
+- **Não testado no SIM real** com a extensão nem com o Conector (a sessão de desenvolvimento não tem login no SIM): rolagem da
   lista no quadro, tipo do arquivo baixado e detecção do login foram feitos a partir das páginas salvas.
 - Só o primeiro documento de cada evento (os demais não aparecem no HTML da página).
-- PDF digitalizado sem texto não é lido (sem OCR); use "Colar texto do documento".
+- PDF digitalizado sem texto não é lido pela extensão (sem OCR); o Conector lê com OCR quando o computador
+  tem. Sem isso, use "Colar texto do documento".
+- Pelo Conector, cada leitura espera a rodada do conector (até 10 s) antes de começar.
 - Uma tarefa por número: se o PGEA aparece duas vezes na lista, vale o "Desde" mais antigo.
 - A conferência de "Já no SIGO" lê o número de todos os registros do órgão a cada leitura da lista (como
   `verificarNumeroPgea`); se o órgão passar de dezenas de milhares de registros, gravar o número normalizado.

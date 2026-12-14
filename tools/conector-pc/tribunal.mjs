@@ -95,22 +95,41 @@ export class NavegadorConector {
         return ok ? porta : null;
     }
 
-    async garantir(eprocUrl) {
-        this.origem = new URL(eprocUrl).origin;
-        if (this.aba && this.aba.ws.readyState === 1) return;
+    /** Porta do navegador do conector; abre a janela (perfil próprio) em `url` se ela não está aberta. */
+    async abrirNavegador(url, sistema = 'eproc') {
         let porta = await this.porta();
         if (!porta) {
             const exe = await acharNavegador(this.cfg);
             await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
             await fs.rm(path.join(this.dir, 'DevToolsActivePort'), { force: true });
             spawn(exe, [`--user-data-dir=${this.dir}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
-                '--no-first-run', '--no-default-browser-check', eprocUrl], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
-            this.log(`Abri o navegador do eproc (${path.basename(exe)}). Entre no eproc nessa janela com o seu login.`);
+                '--no-first-run', '--no-default-browser-check', url], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+            this.log(`Abri o navegador do conector (${path.basename(exe)}). Entre no ${sistema} nessa janela com o seu login.`);
             for (let i = 0; i < 60 && !porta; i++) { await espera(500); porta = await this.porta(); }
             if (!porta) throw new Error('O navegador não abriu a porta de controle local.');
         }
+        return porta;
+    }
+
+    /**
+     * Aba própria num endereço (Entrada do SIM, sim.mjs): reaproveita uma aba já nesse endereço ou abre outra.
+     * Não mexe na aba do eproc (this.aba).
+     */
+    async abaEm(url, sistema) {
+        const origem = new URL(url).origin;
+        const porta = await this.abrirNavegador(url, sistema);
         const lista = await fetch(`http://127.0.0.1:${porta}/json/list`).then((r) => r.json());
-        let alvo = lista.find((t) => t.type === 'page' && String(t.url).startsWith(this.origem)) || lista.find((t) => t.type === 'page');
+        let alvo = lista.find((t) => t.type === 'page' && String(t.url).startsWith(origem));
+        if (!alvo) alvo = await fetch(`http://127.0.0.1:${porta}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' }).then((r) => r.json());
+        return Aba.abrir(alvo.webSocketDebuggerUrl);
+    }
+
+    async garantir(eprocUrl) {
+        this.origem = new URL(eprocUrl).origin;
+        if (this.aba && this.aba.ws.readyState === 1) return;
+        const porta = await this.abrirNavegador(eprocUrl);
+        const lista = await fetch(`http://127.0.0.1:${porta}/json/list`).then((r) => r.json());
+        let alvo = lista.find((t) => t.type === 'page' && String(t.url).startsWith(this.origem)) || lista.find((t) => t.type === 'page' && /^(about|chrome|edge):/.test(String(t.url))); // não toma a aba do SIM
         if (!alvo) alvo = await fetch(`http://127.0.0.1:${porta}/json/new?${encodeURIComponent(eprocUrl)}`, { method: 'PUT' }).then((r) => r.json());
         this.aba = await Aba.abrir(alvo.webSocketDebuggerUrl);
     }

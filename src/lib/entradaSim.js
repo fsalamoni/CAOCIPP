@@ -7,6 +7,36 @@
 /** Versão da extensão que lê o SIM (a 1.1.0 juntou o SIM ao leitor do eproc). */
 export const EXTENSAO_SIM_MINIMA = '1.1.0';
 
+/** Versão do Conector de PC que lê o SIM (tools/conector-pc/sim.mjs). */
+export const CONECTOR_SIM_MINIMO = '1.10.0';
+
+/**
+ * `pedir` pelo Conector de PC: põe o pedido na fila do computador escolhido (servidor) e espera a
+ * resposta, conferindo a cada `passo` ms. Mesmo formato de resposta da extensão.
+ */
+export function pedirPeloConector({ servidor, dispositivo, passo = 1500 }) {
+    return async (tipo, dados, tempo) => {
+        const { pedido } = await servidor('pc_pedir', { dispositivo, tipo, dados });
+        // A rodada do conector é de 10 s: tempo da leitura + folga para ele buscar o pedido.
+        const fim = Date.now() + tempo + 30_000;
+        let pegou = false;
+        while (Date.now() < fim) {
+            await new Promise((ok) => setTimeout(ok, passo));
+            const r = await servidor('pc_resposta', { pedido });
+            if (r.pronto) return r.resposta;
+            if (r.sumiu) break;
+            if (r.estado === 'lendo') pegou = true;
+        }
+        throw new ProblemaExtensao({
+            problema: 'conector',
+            mensagem: pegou
+                ? 'O Conector de PC começou a ler, mas não terminou a tempo. Confira a janela do navegador dele e tente de novo.'
+                : 'O Conector de PC não respondeu. Confira se o computador escolhido está ligado com o conector rodando (versão '
+                    + `${CONECTOR_SIM_MINIMO} ou mais nova).`,
+        });
+    };
+}
+
 /** Endereço do PGEA no SIM: {numero} com a barra como o próprio SIM escreve (…?procedimentoId=12345.000.001/2026). */
 export function urlDoPgea(cfg, numero) {
     return String(cfg?.procedimentoUrl || '').replace('{numero}', encodeURIComponent(String(numero)).replace(/%2F/gi, '/'));

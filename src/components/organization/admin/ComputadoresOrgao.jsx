@@ -154,10 +154,10 @@ export default function ComputadoresOrgao({ organization }) {
     if (q.isError) return <ErroQuery q={q} />;
     const recarregar = () => { q.refetch(); qc.invalidateQueries({ queryKey: ['meus-computadores', orgId] }); };
     if (!q.data.pode.configurar) return <Alert><AlertDescription>Só quem tem a atribuição “Configurar computadores e integrações” muda esta seção.</AlertDescription></Alert>;
-    // A Entrada do SIM usa a extensão do navegador (não o Conector) e vale para Consultas e Expedientes.
+    // A Entrada do SIM lê pela extensão do navegador ou pelo Conector de PC (quem usa escolhe) e vale para Consultas e Expedientes.
     const sim = organization.simEntrada?.ativo;
     const capacidades = [...q.data.capacidades, {
-        id: 'sim', nome: 'Leitura do SIM (extensão do navegador)', onde: 'Consultas e Expedientes', ligada: !!sim,
+        id: 'sim', nome: 'Leitura do SIM (extensão do navegador ou Conector de PC)', onde: 'Consultas e Expedientes', ligada: !!sim,
         falta: 'Ligue a Entrada do SIM mais abaixo, nesta página.',
     }];
     return (
@@ -169,7 +169,7 @@ export default function ComputadoresOrgao({ organization }) {
                 <div>
                     <h3 id="comp-sim" className="text-lg font-semibold text-slate-900 dark:text-white">Entrada do SIM</h3>
                     <p className={ajuda}>
-                        A mesma extensão do eproc lê as Tarefas do SIM com o login de quem usa e propõe consultas e expedientes.
+                        A mesma extensão do eproc, ou o Conector de PC (1.10.0 ou mais novo, na janela própria dele), lê as Tarefas do SIM com o login de quem usa e propõe consultas e expedientes.
                         Aqui se liga e se ajusta; o uso é no botão “Buscar no SIM” dos painéis de Consultas e de Expedientes.
                     </p>
                 </div>

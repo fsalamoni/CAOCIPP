@@ -102,6 +102,11 @@ exports.simEntrada = (0, https_1.onCall)({ region: helpers_1.REGION, memory: '51
         throw new https_1.HttpsError('failed-precondition', 'A Entrada do SIM está desligada neste órgão (Painel Administrativo › Computadores do órgão › Entrada do SIM).');
     if (!ativos.consultas && !ativos.expedientes)
         throw new https_1.HttpsError('failed-precondition', 'Consultas e Expedientes estão desligados neste órgão.');
+    // Leitura pelo Conector de PC: a tela põe o pedido na fila do computador escolhido e busca a resposta (simPC.ts).
+    if (p.action === 'computadores' || p.action === 'pc_pedir' || p.action === 'pc_resposta') {
+        const { pelaTela } = await Promise.resolve().then(() => require('./simPC'));
+        return pelaTela(db, { orgId, uid, cfg }, p);
+    }
     // Lista de tarefas: separa o que já está no SIGO (em qualquer dos dois), o que fica de fora e o que é novo.
     if (p.action === 'tarefas') {
         const tarefas = (0, simEntrada_1.lerTarefas)(texto(p.texto)).slice(0, 500);
