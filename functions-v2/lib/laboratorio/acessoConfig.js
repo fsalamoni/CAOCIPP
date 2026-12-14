@@ -14,7 +14,7 @@ const acesso_1 = require("./acesso");
 const ferramentas_1 = require("./ferramentas");
 const acoes_1 = require("./acoes");
 async function acoesAcesso(c, p) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
     const { db, orgId, uid, org, vinculo, nome } = c;
     const podeRegra = (0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ASSISTENTE);
     const podeLimites = (0, permissions_1.hasAnyOrgPermission)(vinculo, laboratorio_1.PERMISSOES_IA);
@@ -80,6 +80,38 @@ async function acoesAcesso(c, p) {
                 'laboratorio.acesso': { modo: regra.modo, unidades: regra.unidades, bloqueados: [...bloqueados], por: nome, por_uid: uid, em: firestore_1.FieldValue.serverTimestamp() },
             });
         }
+        // Quem ganhou ou perdeu o acesso com esta mudança (regra + escolhas): vai na auditoria e recebe um aviso.
+        const ganharam = [];
+        const perderam = [];
+        if (querRegra) {
+            const depois = { modo: regra.modo, unidades: regra.unidades, bloqueados: [...bloqueados] };
+            for (const [alvo, v] of porUid) {
+                const uns = lot.get(alvo) || [];
+                const antes = AC.liberado(AC.motivoAcesso(acesso, v.d, uns));
+                const esc = escolhas[alvo];
+                const vNovo = esc && v.d.role !== 'creator' ? Object.assign(Object.assign({}, v.d), { permissions: Object.assign(Object.assign({}, (v.d.permissions || {})), { laboratorio_usar: esc === 'liberar' }) }) : v.d;
+                const agora = AC.liberado(AC.motivoAcesso(depois, vNovo, uns));
+                if (antes !== agora)
+                    (agora ? ganharam : perderam).push({ uid: alvo, nome: String(v.d.user_name || 'Membro') });
+            }
+        }
+        const avisar = [...ganharam.map((x) => (Object.assign(Object.assign({}, x), { ganhou: true }))), ...perderam.map((x) => (Object.assign(Object.assign({}, x), { ganhou: false })))].filter((x) => x.uid !== uid);
+        if (((_d = (_c = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _c === void 0 ? void 0 : _c.assistente) === null || _d === void 0 ? void 0 : _d.ativo) && avisar.length) {
+            for (let i = 0; i < avisar.length; i += 400) {
+                const b = db.batch();
+                for (const x of avisar.slice(i, i + 400)) {
+                    b.set(db.collection('notifications').doc(), {
+                        user_id: x.uid, type: 'laboratorio', subtype: 'acesso_assistente',
+                        title: x.ganhou ? 'O assistente foi liberado para você' : 'Seu acesso ao assistente foi retirado',
+                        message: x.ganhou
+                            ? `${(org === null || org === void 0 ? void 0 : org.name) || 'O órgão'}: você já pode conversar com o assistente pelo menu Assistente.`
+                            : `${(org === null || org === void 0 ? void 0 : org.name) || 'O órgão'}: a administração mudou quem usa o assistente. Em caso de dúvida, fale com quem administra o órgão.`,
+                        organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: firestore_1.FieldValue.serverTimestamp(),
+                    });
+                }
+                await b.commit();
+            }
+        }
         const limitesValidos = Object.entries(limites).filter(([alvo]) => porUid.has(alvo));
         if (limitesValidos.length) {
             await db.collection('labConfig').doc(orgId).set({
@@ -88,7 +120,7 @@ async function acoesAcesso(c, p) {
         }
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_ACESSO_SALVO',
-            details: Object.assign(Object.assign({}, (querRegra ? Object.assign(Object.assign({ modo: regra.modo, unidades: regra.unidades.length, bloqueados: bloqueados.size }, resumo), { atribuicoes_mudadas: mudancas.length }) : {})), (limitesValidos.length ? { limites: limitesValidos.map(([alvo, l]) => (Object.assign({ uid: alvo }, (l || { removido: true })))) } : {})),
+            details: Object.assign(Object.assign({}, (querRegra ? Object.assign(Object.assign({ modo: regra.modo, unidades: regra.unidades.length, bloqueados: bloqueados.size }, resumo), { atribuicoes_mudadas: mudancas.length, ganharam: ganharam.slice(0, 100), perderam: perderam.slice(0, 100), ganharam_total: ganharam.length, perderam_total: perderam.length }) : {})), (limitesValidos.length ? { limites: limitesValidos.map(([alvo, l]) => (Object.assign({ uid: alvo }, (l || { removido: true })))) } : {})),
             timestamp: firestore_1.FieldValue.serverTimestamp(),
         });
         return { success: true };
@@ -101,8 +133,8 @@ async function acoesAcesso(c, p) {
         (0, acoes_1.lerConfigAcoes)(db, orgId),
         (0, ferramentas_1.gruposAtivos)(db, org),
     ]);
-    const uso = (((_c = usoSnap.data()) === null || _c === void 0 ? void 0 : _c.pessoas) || {});
-    const limites = AC.limitesDe((_d = labSnap.data()) === null || _d === void 0 ? void 0 : _d.limites_pessoa);
+    const uso = (((_e = usoSnap.data()) === null || _e === void 0 ? void 0 : _e.pessoas) || {});
+    const limites = AC.limitesDe((_f = labSnap.data()) === null || _f === void 0 ? void 0 : _f.limites_pessoa);
     const dia = (0, labProvedores_1.diaDe)(agora);
     const acoesLigadas = L.ACOES.filter((a) => { var _a; return ((_a = cfgAcoes[a.id]) === null || _a === void 0 ? void 0 : _a.ligada) && ativos[a.modulo] === true; }).length;
     const membros = vinculos.map(({ d }) => {
@@ -128,12 +160,12 @@ async function acoesAcesso(c, p) {
         unidades: unidadesSnap.docs.filter((d) => unidadesValidas.has(d.id)).map((d) => ({ id: d.id, nome: String(d.data().nome || 'Unidade') }))
             .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         orcamento: {
-            mensal_brl: Number((_e = cfgIA.orcamento) === null || _e === void 0 ? void 0 : _e.mensal_brl) || 0,
-            pessoa_mes_brl: Number((_f = cfgIA.orcamento) === null || _f === void 0 ? void 0 : _f.pessoa_mes_brl) || 0,
-            pessoa_dia_brl: Number((_g = cfgIA.orcamento) === null || _g === void 0 ? void 0 : _g.pessoa_dia_brl) || 0,
+            mensal_brl: Number((_g = cfgIA.orcamento) === null || _g === void 0 ? void 0 : _g.mensal_brl) || 0,
+            pessoa_mes_brl: Number((_h = cfgIA.orcamento) === null || _h === void 0 ? void 0 : _h.pessoa_mes_brl) || 0,
+            pessoa_dia_brl: Number((_j = cfgIA.orcamento) === null || _j === void 0 ? void 0 : _j.pessoa_dia_brl) || 0,
         },
         acoes_ligadas: acoesLigadas,
-        assistente_ligado: !!((_j = (_h = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _h === void 0 ? void 0 : _h.assistente) === null || _j === void 0 ? void 0 : _j.ativo),
+        assistente_ligado: !!((_l = (_k = org === null || org === void 0 ? void 0 : org.laboratorio) === null || _k === void 0 ? void 0 : _k.assistente) === null || _l === void 0 ? void 0 : _l.ativo),
         pode: { regra: podeRegra, limites: podeLimites },
     };
 }

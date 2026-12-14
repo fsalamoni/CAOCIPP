@@ -87,7 +87,7 @@ export function ConfigAcesso({ organization, onIr }) {
                     limites: Object.fromEntries(limitesMudados.map(([uid, l]) => [uid, l === null || (l.mes_brl === '' && l.dia_brl === '') ? null : { mes_brl: Number(l.mes_brl) || 0, dia_brl: Number(l.dia_brl) || 0 }])),
                 } : {}),
             });
-            toast.success('Quem usa o assistente foi salvo. Vale a partir da próxima pergunta de cada pessoa.');
+            toast.success('Quem usa o assistente foi salvo. Vale a partir da próxima pergunta de cada pessoa; quem ganhou ou perdeu o acesso recebe um aviso.');
             await qc.invalidateQueries({ queryKey: ['lab-acesso', orgId] });
             qc.invalidateQueries({ queryKey: ['lab-estado', orgId] });
         } catch (err) { toast.error(err?.message || 'Não foi possível salvar.'); } finally { setSalvando(false); }

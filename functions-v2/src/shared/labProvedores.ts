@@ -670,8 +670,9 @@ export function motivoSemOrcamento(a: {
     const p = a.uso.pessoas?.[a.uid] || {};
     const limMes = a.limitePessoa ? a.limitePessoa.mes_brl : Number(orc.pessoa_mes_brl);
     const limDia = a.limitePessoa ? a.limitePessoa.dia_brl : Number(orc.pessoa_dia_brl);
-    if (limMes > 0 && (p.mes_brl || 0) >= limMes) return 'Seu limite de uso neste mês acabou.';
-    if (limDia > 0 && (p.dias?.[a.dia] || 0) >= limDia) return 'Seu limite de uso de hoje acabou. Amanhã ele volta.';
+    const peca = 'Para aumentar, peça a quem administra o órgão (Painel › Assistente › Quem usa e limites).';
+    if (limMes > 0 && (p.mes_brl || 0) >= limMes) return `Seu limite de gasto com IA neste mês acabou. ${peca}`;
+    if (limDia > 0 && (p.dias?.[a.dia] || 0) >= limDia) return `Seu limite de gasto com IA de hoje acabou. Amanhã ele volta. ${peca}`;
     return null;
 }
 

@@ -60,3 +60,14 @@ export function resumo(regra, membros, escolhas) {
     }
     return r;
 }
+
+const brl = (n) => `R$ ${(Number(n) || 0).toFixed(2).replace('.', ',')}`;
+
+/** Frase do Assistente sobre o gasto da própria pessoa; vazia quando não há limite para ela. */
+export function textoMeuGasto(g) {
+    if (!g) return '';
+    const partes = [];
+    if (g.limite_mes_brl > 0) partes.push(`${brl(g.mes_brl)} de ${brl(g.limite_mes_brl)} neste mês`);
+    if (g.limite_dia_brl > 0) partes.push(`${brl(g.hoje_brl)} de ${brl(g.limite_dia_brl)} hoje`);
+    return partes.length ? ` Seu gasto com IA: ${partes.join('; ')}.` : '';
+}

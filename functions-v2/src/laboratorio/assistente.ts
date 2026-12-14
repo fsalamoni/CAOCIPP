@@ -10,7 +10,7 @@ import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '..
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao } from '../shared/laboratorio';
 import { liberado, recusaAcesso } from '../shared/labAcesso';
-import { motivoAcessoDe, podeUsarAssistente } from './acesso';
+import { motivoAcessoDe, meuGasto, podeUsarAssistente } from './acesso';
 import * as A from '../shared/labAssistente';
 import { InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, TextoEstruturado, nomeSeguro } from '../shared/labAcervo';
 import { lerArquivoEnviado } from '../secretaria/arquivos';
@@ -1221,6 +1221,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(),
                 modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
+                // 6.90: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                meu_gasto: usar ? await meuGasto(db, orgId, uid) : null,
                 // A11: política de uso publicada pelo órgão e se esta pessoa já aceitou a versão atual.
                 ...(await (async () => {
                     const pol = await lerPolitica(db, orgId);

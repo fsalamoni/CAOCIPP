@@ -1,5 +1,7 @@
 import * as admin from '../shared/admin';
 import { MotivoAcesso, acessoDe, liberado, motivoAcesso, precisaUnidades } from '../shared/labAcesso';
+import { diaDe, mesDe } from '../shared/labProvedores';
+import { lerConfig } from './motor';
 
 /**
  * Quem usa o assistente, com o Firestore (docs/LABORATORIO.md 6.90). Toda conferência de
@@ -43,6 +45,23 @@ export async function quemUsa<T extends Dados>(db: Db, orgId: string, org: Dados
     const acesso = acessoDe(org);
     const lot = precisaUnidades(acesso) ? await unidadesPorPessoa(db, orgId) : new Map<string, string[]>();
     return vinculos.filter((v) => liberado(motivoAcesso(acesso, v, lot.get(String(v.user_id || '')) || [])));
+}
+
+/**
+ * O gasto desta pessoa com IA no mês e hoje, e os limites que valem para ela (o próprio, se houver; senão o
+ * padrão do órgão; 0 = sem limite). O Assistente mostra à pessoa para ela não ser pega de surpresa.
+ */
+export async function meuGasto(db: Db, orgId: string, uid: string) {
+    const agora = new Date();
+    const [cfg, uso] = await Promise.all([lerConfig(db, orgId), db.collection('labUsoMensal').doc(`${orgId}_${mesDe(agora)}`).get()]);
+    const p = (uso.data()?.pessoas || {})[uid] || {};
+    const proprio = cfg.limites_pessoa?.[uid] || null;
+    return {
+        mes_brl: +(Number(p.mes_brl) || 0).toFixed(2),
+        hoje_brl: +(Number(p.dias?.[diaDe(agora)]) || 0).toFixed(2),
+        limite_mes_brl: proprio ? proprio.mes_brl : Number(cfg.orcamento?.pessoa_mes_brl) || 0,
+        limite_dia_brl: proprio ? proprio.dia_brl : Number(cfg.orcamento?.pessoa_dia_brl) || 0,
+    };
 }
 
 /** Documento do órgão (para quem só tem o id). */

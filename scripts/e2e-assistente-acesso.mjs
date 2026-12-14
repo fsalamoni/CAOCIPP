@@ -89,6 +89,12 @@ await cfg('acesso_salvar', { regra: { modo: 'todos' }, pessoas: { [bia]: 'bloque
 const org = (await db.doc('organizations/org1').get()).data();
 assert.deepEqual(org.laboratorio.acesso.bloqueados, [bia]);
 assert.equal(org.laboratorio.assistente.ativo, true, 'salvar o acesso não mexe no liga/desliga');
+// Quem ganhou o acesso recebe aviso e entra na auditoria; a Bia (sem acesso antes e depois) não.
+const avisos = async (u) => (await db.collection('notifications').where('user_id', '==', u).where('subtype', '==', 'acesso_assistente').get()).docs.map((d) => d.data().title);
+assert.deepEqual(await avisos(ana), ['O assistente foi liberado para você']);
+assert.deepEqual(await avisos(bia), []);
+const aud3 = (await db.collection('auditLogs').where('action', '==', 'LABORATORIO_ACESSO_SALVO').get()).docs.map((d) => d.data().details).find((x) => x.modo === 'todos');
+assert.ok(aud3.ganharam.some((x) => x.uid === ana && x.nome === 'Ana Lotada') && aud3.perderam_total === 0, JSON.stringify(aud3));
 await como('ana@teste.dev');
 assert.equal((await cfg('estado')).uso_assistente, 'todos');
 assert.equal((await cv('estado')).pode.usar, true);
@@ -131,11 +137,13 @@ await db.doc(`labUsoMensal/org1_${mes}`).set({ pessoas: { [ana]: { mes_brl: 0.01
 await cfg('acesso_salvar', { limites: { [ana]: { mes_brl: 0.01, dia_brl: 0 } } });
 assert.deepEqual((await db.doc('labConfig/org1').get()).data().limites_pessoa[ana], { mes_brl: 0.01, dia_brl: 0 });
 await como('ana@teste.dev');
+const g = (await cv('estado')).meu_gasto;
+assert.ok(g.mes_brl === 0.01 && g.limite_mes_brl === 0.01 && g.limite_dia_brl === 0, JSON.stringify(g));
 const t = await cv('enviar', { pergunta: 'Outra pergunta para gastar' });
 await cv('rodar', { conversa: t.conversa, turno: t.turno });
 const turno = (await db.doc(`labConversas/${t.conversa}/turnos/${t.turno}`).get()).data();
 const evs = (await db.collection(`labConversas/${t.conversa}/turnos/${t.turno}/eventos`).get()).docs.map((d) => d.data().texto).join(' | ');
-assert.match(`${turno.erro || ''} ${evs}`, /limite de uso neste mês acabou/, JSON.stringify({ status: turno.status, erro: turno.erro, evs }));
+assert.match(`${turno.erro || ''} ${evs}`, /limite de gasto com IA neste mês acabou/, JSON.stringify({ status: turno.status, erro: turno.erro, evs }));
 // Voltar ao padrão tira o limite próprio.
 await como('dora@teste.dev');
 await cfg('acesso_salvar', { limites: { [ana]: null } });

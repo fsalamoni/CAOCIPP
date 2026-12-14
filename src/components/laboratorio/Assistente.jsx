@@ -28,6 +28,7 @@ import Propostas from './Propostas';
 import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
 import { CompartilharDialog, LixeiraDialog } from './ConversasExtras';
 import { FichaDialog, PoliticaAceite } from './Governanca';
+import { textoMeuGasto } from '@/lib/acessoAssistente';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -681,7 +682,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                 {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
                             </Button>}
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{compacto ? 'Respostas de IA podem errar: confira nas fontes.' : 'Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.'}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{compacto ? 'Respostas de IA podem errar: confira nas fontes.' : 'Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.'}{textoMeuGasto(e.meu_gasto)}</p>
                     </form>}
                 </section>
 

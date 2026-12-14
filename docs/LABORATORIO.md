@@ -3114,6 +3114,12 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   Lotação inexistente é descartada; limite acima do orçamento mensal ou dia acima do mês é recusado. Auditoria
   `LABORATORIO_ACESSO_SALVO`. O limite próprio entra em `motivoSemOrcamento` (`limitePessoa`) e vale para toda IA do
   órgão. `laboratorioConfig/estado` devolve `uso_assistente` (motivo da pessoa) e `acesso_definido`.
+- **Aviso, auditoria e gasto à vista:** ao salvar, o servidor compara quem usava antes e depois (regra + escolhas) e,
+  com o Assistente ligado, manda aviso no sino (`notifications`, `subtype: 'acesso_assistente'`) a quem ganhou ("O
+  assistente foi liberado para você") ou perdeu o acesso; quem salvou não recebe. A auditoria guarda `ganharam` e
+  `perderam` (uid e nome, até 100 de cada) e os totais. `laboratorioConversa/estado` devolve `meu_gasto` (gasto do mês e
+  de hoje e os limites que valem para a pessoa; `meuGasto` em `acesso.ts`) e o rodapé do Assistente mostra "Seu gasto
+  com IA: R$ x de R$ y neste mês" quando há limite. A recusa por limite diz a quem pedir aumento.
 - **Cliente:** `usaAssistente(estado, vínculo)` em `organizationModules.js` decide o menu (`useOrganizationTabs`), o
   Agente na tela (`Layout.jsx`) e a página (`Laboratorio.jsx`); sem o estado, vale a atribuição. Prévia da tela em
   `src/lib/acessoAssistente.js`. *O que falta configurar* lembra "Assistente: decidir quem usa" quando o assistente está

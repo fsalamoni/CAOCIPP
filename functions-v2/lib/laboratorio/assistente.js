@@ -1371,7 +1371,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                         return [];
                     const [cfgA, uns, ativos] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org)]);
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
-                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })) }), (await (async () => {
+                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })), 
+                // 6.90: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                meu_gasto: usar ? await (0, acesso_1.meuGasto)(db, orgId, uid) : null }), (await (async () => {
                 const pol = await (0, governanca_1.lerPolitica)(db, orgId);
                 if (!pol)
                     return { politica: null, politica_aceita: true };

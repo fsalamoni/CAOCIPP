@@ -82,6 +82,37 @@ export async function acoesAcesso(c: CtxAcesso, p: { action?: string; regra?: un
                 'laboratorio.acesso': { modo: regra.modo, unidades: regra.unidades, bloqueados: [...bloqueados], por: nome, por_uid: uid, em: FieldValue.serverTimestamp() },
             });
         }
+        // Quem ganhou ou perdeu o acesso com esta mudança (regra + escolhas): vai na auditoria e recebe um aviso.
+        const ganharam: Array<{ uid: string; nome: string }> = [];
+        const perderam: Array<{ uid: string; nome: string }> = [];
+        if (querRegra) {
+            const depois: AC.AcessoAssistente = { modo: regra.modo, unidades: regra.unidades, bloqueados: [...bloqueados] };
+            for (const [alvo, v] of porUid) {
+                const uns = lot.get(alvo) || [];
+                const antes = AC.liberado(AC.motivoAcesso(acesso, v.d, uns));
+                const esc = escolhas[alvo];
+                const vNovo = esc && v.d.role !== 'creator' ? { ...v.d, permissions: { ...(v.d.permissions || {}), laboratorio_usar: esc === 'liberar' } } : v.d;
+                const agora = AC.liberado(AC.motivoAcesso(depois, vNovo, uns));
+                if (antes !== agora) (agora ? ganharam : perderam).push({ uid: alvo, nome: String(v.d.user_name || 'Membro') });
+            }
+        }
+        const avisar = [...ganharam.map((x) => ({ ...x, ganhou: true })), ...perderam.map((x) => ({ ...x, ganhou: false }))].filter((x) => x.uid !== uid);
+        if (org?.laboratorio?.assistente?.ativo && avisar.length) {
+            for (let i = 0; i < avisar.length; i += 400) {
+                const b = db.batch();
+                for (const x of avisar.slice(i, i + 400)) {
+                    b.set(db.collection('notifications').doc(), {
+                        user_id: x.uid, type: 'laboratorio', subtype: 'acesso_assistente',
+                        title: x.ganhou ? 'O assistente foi liberado para você' : 'Seu acesso ao assistente foi retirado',
+                        message: x.ganhou
+                            ? `${org?.name || 'O órgão'}: você já pode conversar com o assistente pelo menu Assistente.`
+                            : `${org?.name || 'O órgão'}: a administração mudou quem usa o assistente. Em caso de dúvida, fale com quem administra o órgão.`,
+                        organization_id: orgId, entity_type: 'laboratorio', entity_id: orgId, read: false, created_at: FieldValue.serverTimestamp(),
+                    });
+                }
+                await b.commit();
+            }
+        }
         const limitesValidos = Object.entries(limites).filter(([alvo]) => porUid.has(alvo));
         if (limitesValidos.length) {
             await db.collection('labConfig').doc(orgId).set({
@@ -91,7 +122,7 @@ export async function acoesAcesso(c: CtxAcesso, p: { action?: string; regra?: un
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'LABORATORIO_ACESSO_SALVO',
             details: {
-                ...(querRegra ? { modo: regra.modo, unidades: regra.unidades.length, bloqueados: bloqueados.size, ...resumo, atribuicoes_mudadas: mudancas.length } : {}),
+                ...(querRegra ? { modo: regra.modo, unidades: regra.unidades.length, bloqueados: bloqueados.size, ...resumo, atribuicoes_mudadas: mudancas.length, ganharam: ganharam.slice(0, 100), perderam: perderam.slice(0, 100), ganharam_total: ganharam.length, perderam_total: perderam.length } : {}),
                 ...(limitesValidos.length ? { limites: limitesValidos.map(([alvo, l]) => ({ uid: alvo, ...(l || { removido: true }) })) } : {}),
             },
             timestamp: FieldValue.serverTimestamp(),
