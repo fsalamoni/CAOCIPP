@@ -248,7 +248,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             const novo = {
                 organization_id: orgId, modulo, registro_id: reg!.id, numero: numeroDe(perfil.fonte, d), versao, status: 'na_fila', passo: 0,
                 pedido, restrita: restrito(perfil.fonte, d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: teto,
-                avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
+                avisos: [], observacoes: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);
             return novo;
@@ -279,7 +279,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         })) : null;
         const resumo = (s: admin.firestore.QueryDocumentSnapshot) => {
             const x = s.data();
-            return { id: s.id, versao: x.versao, status: x.status, por_nome: x.por_nome, criado_em: iso(x.criado_em), concluido_em: iso(x.concluido_em), custo_brl: x.custo_brl || 0, tipo: x.pedido?.tipo === 'triagem' ? 'triagem' : 'parecer' };
+            return { id: s.id, versao: x.versao, status: x.status, por_nome: x.por_nome, criado_em: iso(x.criado_em), concluido_em: iso(x.concluido_em), custo_brl: x.custo_brl || 0, tipo: x.pedido?.tipo === 'triagem' ? 'triagem' : 'parecer', triagem_de: x.pedido?.triagem_de || null };
         };
         const x = escolhida?.data();
         return {
@@ -288,7 +288,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             // A tela precisa saber se a triagem existe aqui para oferecer "Começar o parecer" com o mesmo pedido.
             triagem_ligada: modulo === 'processes' && cfg.triagem.ligada,
             analise: escolhida ? {
-                ...resumo(escolhida), pedido: x!.pedido, passo: x!.passo, passos: M.passosDe(x!.pedido?.tipo).map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x!.avisos || [],
+                ...resumo(escolhida), pedido: x!.pedido, passo: x!.passo, passos: M.passosDe(x!.pedido?.tipo).map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x!.avisos || [], observacoes: x!.observacoes || [],
                 devolucao: x!.devolucao ? { texto: x!.devolucao.texto, faltam: x!.devolucao.faltam || [], por_nome: x!.devolucao.por_nome, em: iso(x!.devolucao.em) } : null,
                 assinatura_configurada: !!cfg.triagem.assinatura,
                 parcial: !!x!.parcial, restrita: !!x!.restrita, motivo: x!.motivo || null, erro: x!.erro || null, teto_brl: x!.teto_brl,
@@ -323,7 +323,8 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             const n = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: a.numero, versao, status: 'na_fila', passo: passoMinuta,
                 pedido: a.pedido, restrita: !!a.restrita, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
-                avisos: (a.avisos || []).filter((x: string) => !/conferência|aspas|ponto\(s\) para revisar/i.test(x)), parcial: !!a.parcial, parar: false, tentativas: 0,
+                avisos: (a.avisos || []).filter((x: string) => !/conferência|aspas|ponto\(s\) para revisar/i.test(x)),
+                observacoes: (a.observacoes || []).filter((x: string) => !/conferência|aspas|ponto\(s\) para revisar/i.test(x)), parcial: !!a.parcial, parar: false, tentativas: 0,
                 refeita_de: { id: s.id, versao: a.versao }, criado_em: FieldValue.serverTimestamp(),
             };
             tx.set(ref, n);
@@ -452,7 +453,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             await ref.set({
                 organization_id: orgId, modulo, registro_id: id, numero: numeroDe(perfil.fonte, d), versao: 0, ensaio: true, status: 'na_fila', passo: 0,
                 pedido, restrita: false, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
-                avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
+                avisos: [], observacoes: [], parcial: false, parar: false, tentativas: 0, criado_em: FieldValue.serverTimestamp(),
             });
             criadas.push(ref.id);
         }

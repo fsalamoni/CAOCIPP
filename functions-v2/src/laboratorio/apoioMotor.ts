@@ -162,6 +162,9 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
     let passo = Number(a.passo) || 0;
     let custo = Number(a.custo_brl) || 0;
     const avisos: string[] = Array.isArray(a.avisos) ? [...a.avisos] : [];
+    // Avisos = falhou ou ficou incompleto (deixam a análise "concluída com avisos"). Observações = pontos de revisão
+    // e informações do caminho, que não são falha (a tela mostra sem alarme).
+    const observacoes: string[] = Array.isArray(a.observacoes) ? [...a.observacoes] : [];
     let parcial = a.parcial === true;
     const saidas = ref.collection('saidas');
     const lerSaida = async (p: M.Passo) => (await saidas.doc(p).get()).data() || {};
@@ -287,7 +290,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     const titulo = String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200);
                     if (!texto.trim()) { avisos.push(`O anexo "${titulo}" não tem texto lido (imagem ou arquivo sem texto) e ficou de fora.`); continue; }
                     if (ehTriagem(a)) { anexos.push({ id: s.id, titulo, paginas: t!.paginas.length, caracteres: texto.length }); continue; }
-                    if (texto.length > MAX_ANEXO) avisos.push(`O anexo "${titulo}" é longo: o assistente leu os primeiros ${MAX_ANEXO.toLocaleString('pt-BR')} caracteres (de ${texto.length.toLocaleString('pt-BR')})${pedido.triagem_de ? '; a triagem, que leu o documento inteiro, entra como base' : ''}. O documento inteiro segue guardado ${perfil.nesta}.`);
+                    if (texto.length > MAX_ANEXO) (pedido.triagem_de ? observacoes : avisos).push(`O anexo "${titulo}" é longo: o assistente leu os primeiros ${MAX_ANEXO.toLocaleString('pt-BR')} caracteres (de ${texto.length.toLocaleString('pt-BR')})${pedido.triagem_de ? '; a triagem, que leu o documento inteiro, entra como base' : ''}. O documento inteiro segue guardado ${perfil.nesta}.`);
                     anexos.push({ id: s.id, titulo, texto: texto.slice(0, MAX_ANEXO) });
                 }
                 if (ehTriagem(a) && !anexos.length) throw new Parada('Nenhum documento anexado tem texto para a triagem ler.');
@@ -364,12 +367,12 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 if (!enq) enq = T.lerEnquadramento(await chamar('enquadrador', 'enquadramento', sistemaEnq, `${pedidoEnq}\n\nATENÇÃO: a resposta anterior não veio como um objeto JSON válido. Responda SÓ o objeto JSON, compacto, com frases curtas.`, false));
                 if (!enq) {
                     enq = T.enquadramentoDoRelatorio(String(relatorio));
-                    avisos.push('O enquadrador não respondeu no formato duas vezes: o enquadramento foi tirado do relatório (seção 2), com confiança baixa. Confira antes de decidir.');
+                    observacoes.push('O enquadrador não respondeu no formato duas vezes: o enquadramento foi tirado do relatório (seção 2), com confiança baixa. Confira antes de decidir.');
                 }
                 // O pedido "copiado" tem de estar, palavra por palavra, nos documentos (a devolução o transcreve).
                 const todo = (await anexosInteiros()).map((d) => d.paginas.map((p) => p.texto).join('\n')).join('\n');
                 enq.pedido_confere = !!enq.pedido_literal && T.literal(enq.pedido_literal, todo);
-                if (enq.pedido_literal && !enq.pedido_confere) avisos.push('O pedido transcrito no enquadramento não foi achado palavra por palavra nos documentos: confira antes de usar.');
+                if (enq.pedido_literal && !enq.pedido_confere) observacoes.push('O pedido transcrito no enquadramento não foi achado palavra por palavra nos documentos: confira antes de usar.');
                 return { enquadramento: enq, secao5: T.secao5(enq, String(orgSnap.data()?.name || 'órgão')), pode_devolver: T.podeDevolver(enq) };
             },
             entendimento: async () => {
@@ -431,7 +434,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 }
                 const marcadas = AG.aplicarMarcas(candidatas, marcas);
                 let ordenadas = marcadas.lista;
-                if (marcadas.tiradas) avisos.push(`${marcadas.tiradas} ${perfil.singular}(s) marcada(s) "não pertinente" numa versão anterior ficaram de fora.`);
+                if (marcadas.tiradas) observacoes.push(`${marcadas.tiradas} ${perfil.singular}(s) marcada(s) "não pertinente" numa versão anterior ficaram de fora.`);
                 // Reordenador: uma chamada barata sobre as capas decide quais candidatas merecem ficha (cada ficha lê o
                 // registro inteiro). Sem resposta no formato, ou no teto, vale a ordem da busca.
                 let reordenada = false;
@@ -455,8 +458,8 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     }
                 }
                 const lista = ordenadas.slice(0, cfg.max_semelhantes);
-                if (restritasFora) avisos.push(`${restritasFora} consulta(s) parecida(s) com restrição de acesso ficaram de fora (sem a marcação "incluir restritos").`);
-                if (!lista.length) avisos.push(`Não achei ${perfil.plural} anteriores semelhantes.`);
+                if (restritasFora) observacoes.push(`${restritasFora} consulta(s) parecida(s) com restrição de acesso ficaram de fora (sem a marcação "incluir restritos").`);
+                if (!lista.length) observacoes.push(`Não achei ${perfil.plural} anteriores semelhantes.`);
                 return { itens: lista, candidatas: candidatas.length, reordenada, descartadas, fixadas: marcadas.fixadas, tiradas: marcadas.tiradas };
             },
             fichas: async () => {
@@ -547,7 +550,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     return l && { ...l, doc_id: x.id, origem: x.origem };
                 }));
                 const modelos = lidos.filter(Boolean) as Array<{ titulo: string; texto: string; doc_id: string; origem: string }>;
-                if (!modelos.length && !cfg.estilo.guia.trim()) avisos.push('Sem modelo de estilo nem guia de estilo: a minuta segue a estrutura padrão.');
+                if (!modelos.length && !cfg.estilo.guia.trim()) observacoes.push('Sem modelo de estilo nem guia de estilo: a minuta segue a estrutura padrão.');
                 return { modelos, guia: cfg.estilo.guia };
             },
             minuta: async () => {
@@ -617,13 +620,13 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                 }
                 const conferencia = CF.juntar(ia ? 'ia' : 'regras', CF.afirmacoes(texto).length, regras, ia);
                 const transcricao = M.conferirTranscricoes(texto, textos);
-                if (conferencia.problemas.length) avisos.push(`A conferência apontou ${conferencia.problemas.length} ponto(s) para revisar na minuta.`);
-                if (transcricao.problemas.length) avisos.push(`${transcricao.problemas.length} trecho(s) entre aspas não conferem palavra por palavra com a fonte.`);
+                if (conferencia.problemas.length) observacoes.push(`A conferência apontou ${conferencia.problemas.length} ponto(s) para revisar na minuta.`);
+                if (transcricao.problemas.length) observacoes.push(`${transcricao.problemas.length} trecho(s) entre aspas não conferem palavra por palavra com a fonte.`);
                 // Checagem da peça sem IA: as regras da skill do módulo e as do órgão, e o aviso de norma revogada (D1).
                 const checagem = CH.checar(texto, [{ nome: peca.nome, checagem: peca.checagem }]);
                 // E o artigo citado que não existe na lei e a lei revogada, pelo acervo de legislação (docs/LEGISLACAO.md); fora do ar, nada muda.
                 checagem.avisos.push(...await avisosLegislacao(texto, checagem.avisos));
-                if (checagem.falhas.length || checagem.avisos.length) avisos.push(`A checagem da peça apontou ${checagem.falhas.length + checagem.avisos.length} ponto(s) para revisar.`);
+                if (checagem.falhas.length || checagem.avisos.length) observacoes.push(`A checagem da peça apontou ${checagem.falhas.length + checagem.avisos.length} ponto(s) para revisar.`);
                 if (corrigida) await saidas.doc('minuta').set({ texto, corrigida: true }, { merge: true });
                 return { ...conferencia, transcricao, transcricao_antes: t10.problemas.length, corrigida, checagem };
             },
@@ -739,7 +742,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                     saida = await passos[nome]();
                 } catch (x) {
                     if (x instanceof Continua) {
-                        await ref.update({ status: 'na_fila', passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial, pulso: FieldValue.delete(), tentativas: 0 });
+                        await ref.update({ status: 'na_fila', passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), observacoes: [...new Set(observacoes)].slice(0, 20), parcial, pulso: FieldValue.delete(), tentativas: 0 });
                         await seloNoRegistro(db, a, id, 'na_fila', passo);
                         return 'na_fila';
                     }
@@ -751,16 +754,16 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
             }
             await saidas.doc(nome).set({ ...saida, em: FieldValue.serverTimestamp() });
             passo++;
-            await ref.update({ passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial, pulso: FieldValue.serverTimestamp(), tentativas: 0 });
+            await ref.update({ passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), observacoes: [...new Set(observacoes)].slice(0, 20), parcial, pulso: FieldValue.serverTimestamp(), tentativas: 0 });
             await seloNoRegistro(db, a, id, 'rodando', passo);
         }
         const status: M.StatusApoio = parcial || avisos.length ? 'concluida_aviso' : 'concluida';
         await refMes.set({ [a.ensaio ? 'ensaios' : 'analises']: FieldValue.increment(1) }, { merge: true });
-        await fechar(db, ref, a, status, { custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial }, passo);
+        await fechar(db, ref, a, status, { custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), observacoes: [...new Set(observacoes)].slice(0, 20), parcial }, passo);
         return status;
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        const base = { passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial };
+        const base = { passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), observacoes: [...new Set(observacoes)].slice(0, 20), parcial };
         if (e instanceof ErroIA && e.temporario) {
             const t = (Number(a.tentativas) || 0) + 1;
             if (t < M.MAX_TENTATIVAS) {

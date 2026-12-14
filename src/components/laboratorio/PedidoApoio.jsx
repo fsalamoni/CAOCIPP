@@ -463,7 +463,12 @@ export function ApoioNaFicha({ organization, registro, modulo = 'processes' }) {
             {selo && <ResultadoApoioDialog open={vendo} onOpenChange={(v) => { setVendo(v); if (!v) setVersaoDaUrl(null); }} orgId={orgId} modulo={modulo} registro={registro} versaoInicial={versaoDaUrl}
                 onComecarParecer={form ? (ini) => { setVendo(false); setInicial(ini); setAberto(true); } : null} />}
             {form && <PedirApoioDialog open={aberto} onOpenChange={setAberto} orgId={orgId} modulo={modulo} form={form} registro={registro} inicial={inicial}
-                onPedido={() => qc.invalidateQueries({ queryKey: [modulo] })} />}
+                onPedido={() => {
+                    qc.invalidateQueries({ queryKey: [modulo] });
+                    qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
+                    // Parecer pedido da triagem: volta à triagem, onde a minuta aparece logo abaixo do próximo passo.
+                    if (inicial?.triagem_de) { setVersaoDaUrl(inicial.triagem_de); setVendo(true); }
+                }} />}
         </section>
     );
 }
