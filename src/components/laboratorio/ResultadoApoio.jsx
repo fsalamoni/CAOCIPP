@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, Copy, Download, ExternalLink, FilePlus2, Loader2, RotateCcw, Square } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, Download, ExternalLink, FilePlus2, Loader2, RotateCcw, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
 import { perfilApoio } from './apoioLazy';
-import { ResultadoTriagem } from './ResultadoTriagem';
+import { Observacoes, ResultadoTriagem } from './ResultadoTriagem';
+import { separarAvisos } from '@/lib/avisosApoio';
 
 /**
  * Resultado da análise preliminar (etapa 6; docs/ANALISE_PRELIMINAR.md, seção 8). Só leitura do que o servidor
@@ -163,7 +164,8 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
     // Aberta pela barra de tarefas da IA: mostra a análise daquela tarefa (pode não ser a última versão).
     useEffect(() => { if (open && versaoInicial) setVersaoId(versaoInicial); }, [open, versaoInicial]);
     const [ativa, setAtiva] = useState(0);
-    const [aba, setAba] = useState('minuta');
+    const [aba, setAba] = useState('questoes');
+    const [desenvolvimento, setDesenvolvimento] = useState(false);
     const [ocupado, setOcupado] = useState('');
     const lista = useRef(null);
     const chave = ['lab-apoio-obter', orgId, registro?.id, versaoId || ''];
@@ -180,6 +182,9 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
     const minuta = String(saidas.minuta?.texto || '');
     const pronta = a && PRONTAS.includes(a.status);
     const triagem = a?.tipo === 'triagem';
+    const { avisos, obs } = separarAvisos(a);
+    // Só observações (pontos de revisão) não fazem da análise "concluída com avisos" (análises de antes da separação).
+    const status = a?.status === 'concluida_aviso' && !avisos.length && !a.parcial ? 'concluida' : a?.status;
 
     const atualizar = () => {
         qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
@@ -262,14 +267,14 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                                 {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}{v.tipo === 'triagem' ? ' (triagem)' : ''}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
                             </select>
                             <span className="text-slate-600 dark:text-slate-400">
-                                Pedida por {a.por_nome} em {quando(a.criado_em)} · {NOME_STATUS[a.status] || a.status} · custo {brl(a.custo_brl)} de {brl(a.teto_brl)}
+                                Pedida por {a.por_nome} em {quando(a.criado_em)} · {NOME_STATUS[status] || status} · custo {brl(a.custo_brl)} de {brl(a.teto_brl)}
                             </span>
                         </div>
 
                         {(a.motivo || a.erro) && <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">{a.motivo || a.erro}</p>}
-                        {!!a.avisos?.length && (
+                        {!!avisos.length && (
                             <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50/70 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-                                {a.avisos.map((x, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{x}</li>)}
+                                {avisos.map((x, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{x}</li>)}
                             </ul>
                         )}
 
@@ -281,7 +286,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                                     {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a triagem</Button>}
                                     {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
                                 </div>
-                                <ResultadoTriagem a={a} saidas={saidas} orgId={orgId} modulo={modulo} registro={registro} numero={pf.numero(registro)}
+                                <ResultadoTriagem a={a} saidas={saidas} obs={obs} versoes={q.data.versoes} onAbrirVersao={setVersaoId} orgId={orgId} modulo={modulo} registro={registro} numero={pf.numero(registro)}
                                     podePedir={q.data.pode_pedir} onAtualizar={() => q.refetch()}
                                     onComecarParecer={onComecarParecer ? (inicial) => { onOpenChange(false); onComecarParecer(inicial); } : null} />
                             </>
@@ -295,125 +300,145 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                         )}
 
                         {!triagem && (<>
-                        <div className="flex flex-wrap gap-2">
-                            {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a análise</Button>}
-                            {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
-                            {pronta && minuta && <Button size="sm" disabled={!!ocupado} onClick={levar}>{ocupado === 'levar' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar ao editor</Button>}
-                            {minuta && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={copiar}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar a minuta</Button>}
-                            {minuta && <Button size="sm" variant="outline" onClick={baixar}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>}
-                            {pronta && q.data.pode_pedir && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={refazer}>{ocupado === 'refazer' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <RotateCcw className="mr-1 h-4 w-4" aria-hidden />}Refazer só a minuta</Button>}
-                        </div>
+                        {(a.pode_cancelar || a.pode_retomar) && (
+                            <div className="flex flex-wrap gap-2">
+                                {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a análise</Button>}
+                                {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
+                            </div>
+                        )}
 
-                        <Tabs value={aba} onValueChange={setAba}>
-                            <TabsList className="h-auto flex-wrap justify-start">
-                                <TabsTrigger value="minuta">Minuta</TabsTrigger>
-                                <TabsTrigger value="semelhantes">{pf.Plural} semelhantes ({saidas.fichas?.fichas?.length || 0})</TabsTrigger>
-                                <TabsTrigger value="outros">Outros documentos ({saidas.outros?.itens?.length || 0})</TabsTrigger>
-                                <TabsTrigger value="questoes">Questões</TabsTrigger>
-                                <TabsTrigger value="conferencia">Conferência</TabsTrigger>
-                                <TabsTrigger value="pedido">Pedido</TabsTrigger>
-                            </TabsList>
-
-                            <TabsContent value="minuta">
-                                {!minuta ? <p className="text-sm text-slate-600 dark:text-slate-400">{ATIVOS.includes(a.status) ? 'A minuta aparece aqui quando o assistente chegar a esse passo.' : pronta ? 'A minuta desta versão saiu vazia: o modelo não escreveu o texto (falha corrigida em 14/12/2026; hoje a análise pede de novo com mais espaço ou para com o motivo). Use "Refazer só a minuta".' : 'Esta versão não tem minuta.'}</p> : (
-                                    <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                                        <section aria-label="Fontes citadas" ref={lista} className="order-2 max-h-[60vh] space-y-2 overflow-y-auto lg:order-1">
-                                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Fontes ({fontes.length})</h3>
-                                            {!fontes.length && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma fonte do acervo.</p>}
-                                            {fontes.map((f) => (f.ficha ? <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={ativa === f.n} /> : <Outro key={f.n} o={f} ativa={ativa === f.n} />))}
-                                        </section>
-                                        <section aria-label="Minuta" className="order-1 lg:order-2">
-                                            <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{pf.Peca}{saidas.minuta?.corrigida ? ' (corrigida na conferência)' : ''}</h3>
-                                            <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                                                <ComCitacoes texto={minuta} total={fontes.length} onFonte={acender} />
-                                            </div>
-                                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Passe o mouse (ou o foco) num [N] para ver a fonte ao lado; clique para ir até ela.</p>
-                                        </section>
-                                    </div>
-                                )}
-                            </TabsContent>
-
-                            <TabsContent value="semelhantes" className="space-y-2">
-                                {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum registro semelhante encontrado{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
-                                {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada registro serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
-                                {(saidas.semelhantes?.reordenada || saidas.semelhantes?.tiradas > 0 || saidas.semelhantes?.fixadas > 0) && (
-                                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                                        {saidas.semelhantes.reordenada ? `A busca achou ${saidas.semelhantes.candidatas} candidata(s); o reordenador leu as capas${saidas.semelhantes.descartadas ? ` e tirou ${saidas.semelhantes.descartadas} sem relação com o caso` : ''}. ` : ''}
-                                        {saidas.semelhantes.fixadas > 0 ? `${saidas.semelhantes.fixadas} marcada(s) "pertinente" numa versão anterior vieram primeiro. ` : ''}
-                                        {saidas.semelhantes.tiradas > 0 ? `${saidas.semelhantes.tiradas} marcada(s) "não pertinente" ficaram de fora.` : ''}
-                                    </p>
-                                )}
-                                {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={false}
-                                    marca={a.marcas?.[f.ficha.registro_id]} onMarcar={pronta ? (v) => marcar(f.ficha.registro_id, v) : null} />)}
-                            </TabsContent>
-
-                            <TabsContent value="outros" className="space-y-2">
-                                {!(saidas.outros?.itens?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum outro documento do acervo.</p>}
-                                {fontes.filter((f) => !f.ficha).map((f) => <Outro key={f.n} o={f} ativa={false} />)}
-                            </TabsContent>
-
-                            <TabsContent value="questoes" className="space-y-2">
-                                {!(saidas.questoes?.questoes?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Sem análise por questão nesta versão.</p>}
-                                {(saidas.questoes?.questoes || []).map((x, i) => <Questao key={i} x={x} i={i} fontes={fontes} orgId={orgId} modulo={modulo} />)}
-                            </TabsContent>
-
-                            <TabsContent value="conferencia" className="space-y-3 text-sm">
-                                {!saidas.conferencia ? <p className="text-slate-600 dark:text-slate-400">A conferência ainda não rodou.</p> : (
-                                    <>
-                                        <p className="text-slate-700 dark:text-slate-300">
-                                            {saidas.conferencia.modo === 'ia' ? 'Conferida por regras e por IA' : 'Conferida por regras'}: {saidas.conferencia.conferidas} de {saidas.conferencia.frases} afirmações com fonte.
-                                            {saidas.conferencia.corrigida ? ' A minuta foi corrigida uma vez na conferência.' : ''}
-                                        </p>
-                                        {saidas.conferencia.problemas?.length ? (
-                                            <ul className="space-y-2">
-                                                {saidas.conferencia.problemas.map((p, i) => (
-                                                    <li key={i} className="rounded-md border border-amber-200 p-2 dark:border-amber-800">
-                                                        <p className="italic text-slate-800 dark:text-slate-200">“{p.frase}”</p>
-                                                        <p className="text-slate-700 dark:text-slate-300">{p.motivo}{p.fontes?.length ? ` (fontes ${p.fontes.map((n) => `[${n}]`).join(' ')})` : ''}</p>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : <p className="text-emerald-800 dark:text-emerald-300">Nenhum ponto a revisar.</p>}
-                                        {saidas.conferencia.transcricao && (
-                                            <div>
-                                                <h4 className="font-semibold text-slate-900 dark:text-slate-100">Transcrições entre aspas</h4>
-                                                <p className="text-slate-700 dark:text-slate-300">
-                                                    {saidas.conferencia.transcricao.transcricoes} trecho(s) entre aspas com fonte
-                                                    {saidas.conferencia.transcricao_antes ? `; ${saidas.conferencia.transcricao_antes} não conferiam antes da correção` : ''}.
+                        {/* Ordem da tela (pedido do Flavio, 14/12/2026): o desenvolvimento realizado e, abaixo, a minuta, que pode ser gerada de novo. */}
+                        <section className="rounded-lg border border-slate-200 dark:border-slate-700">
+                            <button type="button" className="flex w-full items-center justify-between gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-100 dark:hover:bg-slate-800/60"
+                                aria-expanded={desenvolvimento} aria-controls="apoio-desenvolvimento" onClick={() => setDesenvolvimento(!desenvolvimento)}>
+                                <span>Ver o desenvolvimento realizado
+                                    <span className="ml-2 font-normal text-slate-600 dark:text-slate-400">
+                                        {saidas.questoes?.questoes?.length || 0} questão(ões) · {saidas.fichas?.fichas?.length || 0} {pf.plural} semelhante(s) · {saidas.outros?.itens?.length || 0} outro(s) documento(s){obs.length ? ` · ${obs.length} ponto(s) para revisar` : ''}
+                                    </span>
+                                </span>
+                                <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${desenvolvimento ? 'rotate-180' : ''}`} aria-hidden />
+                            </button>
+                            {desenvolvimento && (
+                                <div id="apoio-desenvolvimento" className="space-y-3 border-t border-slate-200 p-4 dark:border-slate-700">
+                                    <Observacoes itens={obs} />
+                                    <Tabs value={aba} onValueChange={setAba}>
+                                        <TabsList className="h-auto flex-wrap justify-start">
+                                            <TabsTrigger value="questoes">Questões</TabsTrigger>
+                                            <TabsTrigger value="semelhantes">{pf.Plural} semelhantes ({saidas.fichas?.fichas?.length || 0})</TabsTrigger>
+                                            <TabsTrigger value="outros">Outros documentos ({saidas.outros?.itens?.length || 0})</TabsTrigger>
+                                            <TabsTrigger value="conferencia">Conferência</TabsTrigger>
+                                            <TabsTrigger value="pedido">Pedido</TabsTrigger>
+                                        </TabsList>
+                                        <TabsContent value="semelhantes" className="space-y-2">
+                                            {!(saidas.fichas?.fichas?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum registro semelhante encontrado{ATIVOS.includes(a.status) ? ' até agora' : ''}.</p>}
+                                            {pronta && !!saidas.fichas?.fichas?.length && <p className="text-sm text-slate-600 dark:text-slate-400">Marque se cada registro serve mesmo para este caso: a marcação fica para quem continuar e ajuda a medir a busca.</p>}
+                                            {(saidas.semelhantes?.reordenada || saidas.semelhantes?.tiradas > 0 || saidas.semelhantes?.fixadas > 0) && (
+                                                <p className="text-xs text-slate-600 dark:text-slate-400">
+                                                    {saidas.semelhantes.reordenada ? `A busca achou ${saidas.semelhantes.candidatas} candidata(s); o reordenador leu as capas${saidas.semelhantes.descartadas ? ` e tirou ${saidas.semelhantes.descartadas} sem relação com o caso` : ''}. ` : ''}
+                                                    {saidas.semelhantes.fixadas > 0 ? `${saidas.semelhantes.fixadas} marcada(s) "pertinente" numa versão anterior vieram primeiro. ` : ''}
+                                                    {saidas.semelhantes.tiradas > 0 ? `${saidas.semelhantes.tiradas} marcada(s) "não pertinente" ficaram de fora.` : ''}
                                                 </p>
-                                                {(saidas.conferencia.transcricao.problemas || []).map((p, i) => (
-                                                    <p key={i} className="mt-1 rounded-md border border-amber-200 p-2 dark:border-amber-800">“{p.trecho}”: {p.motivo}</p>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {saidas.conferencia.checagem && (
-                                            <div>
-                                                <h4 className="font-semibold text-slate-900 dark:text-slate-100">Checagem da peça (sem IA)</h4>
-                                                {![...(saidas.conferencia.checagem.falhas || []), ...(saidas.conferencia.checagem.avisos || [])].length
-                                                    ? <p className="text-emerald-800 dark:text-emerald-300">A minuta cumpre as regras da peça.</p>
-                                                    : (
-                                                        <ul className="list-disc space-y-0.5 pl-5 text-slate-700 dark:text-slate-300">
-                                                            {(saidas.conferencia.checagem.falhas || []).map((x, i) => <li key={`f${i}`}>{x.replace(/ \[skill [^\]]*\]$/, '')}</li>)}
-                                                            {(saidas.conferencia.checagem.avisos || []).map((x, i) => <li key={`a${i}`}>Atenção: {x}.</li>)}
+                                            )}
+                                            {fontes.filter((f) => f.ficha).map((f) => <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={false}
+                                                marca={a.marcas?.[f.ficha.registro_id]} onMarcar={pronta ? (v) => marcar(f.ficha.registro_id, v) : null} />)}
+                                        </TabsContent>
+            
+                                        <TabsContent value="outros" className="space-y-2">
+                                            {!(saidas.outros?.itens?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum outro documento do acervo.</p>}
+                                            {fontes.filter((f) => !f.ficha).map((f) => <Outro key={f.n} o={f} ativa={false} />)}
+                                        </TabsContent>
+            
+                                        <TabsContent value="questoes" className="space-y-2">
+                                            {!(saidas.questoes?.questoes?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Sem análise por questão nesta versão.</p>}
+                                            {(saidas.questoes?.questoes || []).map((x, i) => <Questao key={i} x={x} i={i} fontes={fontes} orgId={orgId} modulo={modulo} />)}
+                                        </TabsContent>
+            
+                                        <TabsContent value="conferencia" className="space-y-3 text-sm">
+                                            {!saidas.conferencia ? <p className="text-slate-600 dark:text-slate-400">A conferência ainda não rodou.</p> : (
+                                                <>
+                                                    <p className="text-slate-700 dark:text-slate-300">
+                                                        {saidas.conferencia.modo === 'ia' ? 'Conferida por regras e por IA' : 'Conferida por regras'}: {saidas.conferencia.conferidas} de {saidas.conferencia.frases} afirmações com fonte.
+                                                        {saidas.conferencia.corrigida ? ' A minuta foi corrigida uma vez na conferência.' : ''}
+                                                    </p>
+                                                    {saidas.conferencia.problemas?.length ? (
+                                                        <ul className="space-y-2">
+                                                            {saidas.conferencia.problemas.map((p, i) => (
+                                                                <li key={i} className="rounded-md border border-amber-200 p-2 dark:border-amber-800">
+                                                                    <p className="italic text-slate-800 dark:text-slate-200">“{p.frase}”</p>
+                                                                    <p className="text-slate-700 dark:text-slate-300">{p.motivo}{p.fontes?.length ? ` (fontes ${p.fontes.map((n) => `[${n}]`).join(' ')})` : ''}</p>
+                                                                </li>
+                                                            ))}
                                                         </ul>
+                                                    ) : <p className="text-emerald-800 dark:text-emerald-300">Nenhum ponto a revisar.</p>}
+                                                    {saidas.conferencia.transcricao && (
+                                                        <div>
+                                                            <h4 className="font-semibold text-slate-900 dark:text-slate-100">Transcrições entre aspas</h4>
+                                                            <p className="text-slate-700 dark:text-slate-300">
+                                                                {saidas.conferencia.transcricao.transcricoes} trecho(s) entre aspas com fonte
+                                                                {saidas.conferencia.transcricao_antes ? `; ${saidas.conferencia.transcricao_antes} não conferiam antes da correção` : ''}.
+                                                            </p>
+                                                            {(saidas.conferencia.transcricao.problemas || []).map((p, i) => (
+                                                                <p key={i} className="mt-1 rounded-md border border-amber-200 p-2 dark:border-amber-800">“{p.trecho}”: {p.motivo}</p>
+                                                            ))}
+                                                        </div>
                                                     )}
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </TabsContent>
+                                                    {saidas.conferencia.checagem && (
+                                                        <div>
+                                                            <h4 className="font-semibold text-slate-900 dark:text-slate-100">Checagem da peça (sem IA)</h4>
+                                                            {![...(saidas.conferencia.checagem.falhas || []), ...(saidas.conferencia.checagem.avisos || [])].length
+                                                                ? <p className="text-emerald-800 dark:text-emerald-300">A minuta cumpre as regras da peça.</p>
+                                                                : (
+                                                                    <ul className="list-disc space-y-0.5 pl-5 text-slate-700 dark:text-slate-300">
+                                                                        {(saidas.conferencia.checagem.falhas || []).map((x, i) => <li key={`f${i}`}>{x.replace(/ \[skill [^\]]*\]$/, '')}</li>)}
+                                                                        {(saidas.conferencia.checagem.avisos || []).map((x, i) => <li key={`a${i}`}>Atenção: {x}.</li>)}
+                                                                    </ul>
+                                                                )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
+                                        </TabsContent>
+            
+                                        <TabsContent value="pedido" className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                                            <p className="whitespace-pre-wrap"><span className="font-medium">Contexto:</span> {a.pedido?.contexto}</p>
+                                            {!!a.pedido?.questoes?.length && (
+                                                <div><span className="font-medium">Questões:</span><ol className="list-decimal pl-5">{a.pedido.questoes.map((x, i) => <li key={i}>{x}</li>)}</ol></div>
+                                            )}
+                                            <p><span className="font-medium">Base:</span> {BASE[a.pedido?.base] || a.pedido?.base} · <span className="font-medium">Profundidade:</span> {a.pedido?.profundidade}</p>
+                                            {!!saidas.preparo?.anexos?.length && <p><span className="font-medium">Anexos lidos:</span> {saidas.preparo.anexos.map((x) => x.titulo).join('; ')}</p>}
+                                            {!!saidas.estilo?.modelos?.length && <p><span className="font-medium">Modelos de estilo:</span> {saidas.estilo.modelos.map((x) => x.titulo).join('; ')}</p>}
+                                            {a.restrita && <p>Análise restrita: só aparece para quem pediu, para o responsável e para quem configura o Laboratório.</p>}
+                                        </TabsContent>
+                                    </Tabs>
+                                </div>
+                            )}
+                        </section>
 
-                            <TabsContent value="pedido" className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
-                                <p className="whitespace-pre-wrap"><span className="font-medium">Contexto:</span> {a.pedido?.contexto}</p>
-                                {!!a.pedido?.questoes?.length && (
-                                    <div><span className="font-medium">Questões:</span><ol className="list-decimal pl-5">{a.pedido.questoes.map((x, i) => <li key={i}>{x}</li>)}</ol></div>
-                                )}
-                                <p><span className="font-medium">Base:</span> {BASE[a.pedido?.base] || a.pedido?.base} · <span className="font-medium">Profundidade:</span> {a.pedido?.profundidade}</p>
-                                {!!saidas.preparo?.anexos?.length && <p><span className="font-medium">Anexos lidos:</span> {saidas.preparo.anexos.map((x) => x.titulo).join('; ')}</p>}
-                                {!!saidas.estilo?.modelos?.length && <p><span className="font-medium">Modelos de estilo:</span> {saidas.estilo.modelos.map((x) => x.titulo).join('; ')}</p>}
-                                {a.restrita && <p>Análise restrita: só aparece para quem pediu, para o responsável e para quem configura o Laboratório.</p>}
-                            </TabsContent>
-                        </Tabs>
+                        <section aria-labelledby="apoio-minuta" className="space-y-2">
+                            <h3 id="apoio-minuta" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta</h3>
+                                    {!minuta ? <p className="text-sm text-slate-600 dark:text-slate-400">{ATIVOS.includes(a.status) ? 'A minuta aparece aqui quando o assistente chegar a esse passo.' : pronta ? 'A minuta desta versão saiu vazia: o modelo não escreveu o texto (falha corrigida em 14/12/2026; hoje a análise pede de novo com mais espaço ou para com o motivo). Use "Gerar nova minuta".' : 'Esta versão não tem minuta.'}</p> : (
+                                        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                                            <section aria-label="Fontes citadas" ref={lista} className="order-2 max-h-[60vh] space-y-2 overflow-y-auto lg:order-1">
+                                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Fontes ({fontes.length})</h3>
+                                                {!fontes.length && <p className="text-sm text-slate-600 dark:text-slate-400">Nenhuma fonte do acervo.</p>}
+                                                {fontes.map((f) => (f.ficha ? <Ficha key={f.n} f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa={ativa === f.n} /> : <Outro key={f.n} o={f} ativa={ativa === f.n} />))}
+                                            </section>
+                                            <section aria-label="Minuta" className="order-1 lg:order-2">
+                                                <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{pf.Peca}{saidas.minuta?.corrigida ? ' (corrigida na conferência)' : ''}</h3>
+                                                <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                                                    <ComCitacoes texto={minuta} total={fontes.length} onFonte={acender} />
+                                                </div>
+                                                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Passe o mouse (ou o foco) num [N] para ver a fonte ao lado; clique para ir até ela.</p>
+                                            </section>
+                                        </div>
+                                    )}
+                            <div className="flex flex-wrap gap-2">
+                                {pronta && minuta && <Button size="sm" disabled={!!ocupado} onClick={levar}>{ocupado === 'levar' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar ao editor</Button>}
+                                {minuta && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={copiar}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar a minuta</Button>}
+                                {minuta && <Button size="sm" variant="outline" onClick={baixar}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>}
+                                {pronta && q.data.pode_pedir && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={refazer}>{ocupado === 'refazer' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <RotateCcw className="mr-1 h-4 w-4" aria-hidden />}Gerar nova minuta</Button>}
+                            </div>
+                        </section>
                         </>)}
                     </div>
                 )}

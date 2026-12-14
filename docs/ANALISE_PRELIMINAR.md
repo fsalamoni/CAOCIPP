@@ -161,7 +161,7 @@ A análise é `labApoio/{id}` (coleção só das Functions; sem regra no Firesto
 | `passo` | próximo passo a rodar (0 a 10); a saída de cada passo fica em `labApoio/{id}/saidas/{passo}` |
 | `por`, `por_nome` | quem pediu (as chamadas de IA saem em nome dela: orçamento do órgão e cota da pessoa) |
 | `restrita` | a consulta tem restrição de acesso ou o pedido marcou `incluir_restritos`: a análise só aparece para quem pediu, o responsável e quem configura |
-| `custo_brl`, `teto_brl`, `parcial`, `avisos`, `motivo`, `erro`, `tentativas`, `proxima_em`, `parar`, `pulso` | andamento |
+| `custo_brl`, `teto_brl`, `parcial`, `avisos` (falhas), `observacoes` (pontos para revisar, 14.3), `motivo`, `erro`, `tentativas`, `proxima_em`, `parar`, `pulso` | andamento |
 
 No registro, `ia_analise { id, status, versao, passo, em }` guarda o resumo para o selo (sem mexer em `updated_at`).
 `labApoioMes/{org}_{AAAA-MM}` soma o custo do mês da função (`custo_brl`, `analises`) para o teto do mês.
@@ -276,7 +276,7 @@ Código em `src/components/laboratorio/ResultadoApoio.jsx` (no mesmo pacote sob 
     anexos lidos, modelos de estilo). Em *Questões*, clicar num `[N]` abre a fonte logo abaixo da questão, sem trocar
     de aba; passar o mouse não muda nada (antes trocava para a aba Minuta e parecia que a aba "fechava sozinha").
 - **Ações**: *Cancelar a análise* e *Retomar* (quem pediu ou quem configura); *Copiar a minuta*; *Baixar (.md)*
-  (minuta e lista das fontes); *Levar ao editor*; *Refazer só a minuta* (quem pode pedir).
+  (minuta e lista das fontes); *Levar ao editor*; *Gerar nova minuta*, antes *Refazer só a minuta* (quem pode pedir). Ordem da tela: seção 14.3.
 - **Levar ao editor**: `registroDocumento` `criarMinuta` com `assistente: <id da análise>`. O servidor confere que a
   análise é desta consulta e está pronta e monta o documento **a partir da própria minuta da análise** (o conteúdo
   mandado pela tela é ignorado). A minuta vale as regras de Documentos das Consultas (fase de elaboração e
@@ -650,3 +650,26 @@ o despacho gerado (dados fictícios) sai com a mesma página, cabeçalho e forma
 Testes: `functions-v2/test/devolucaoDocx.test.js` (campos e página do modelo padrão, preenchimento sem mexer na
 formatação, texto igual ao modelo em texto, campo que falta, modelo do órgão com campo partido, campo desconhecido e
 arquivo inválido) e `labApoioTriagem.test.js` (valores do pedido e do procedimento).
+
+### 14.3 Ordem da tela e avisos × pontos para revisar (14/12/2026, noite)
+
+Pedido do Flavio, depois do despacho aprovado: a tela da triagem segue a ordem do trabalho, sem avisos amarelos que
+não são falha.
+
+- **Triagem** (`ResultadoTriagem.jsx`), de cima para baixo: o resultado (enquadramento); o que decorre dele (pedido
+  feito ao órgão, quesitos, questões implícitas, achados, diligências, alertas formais); *Ver o desenvolvimento
+  completo* (recolhido: relatório, notas de leitura, cruzamento, o que foi lido); o *Próximo passo* (despacho ou
+  parecer); e, logo abaixo, o documento gerado: o *Despacho de devolução* e/ou a *Minuta de parecer* começada desta
+  triagem (a mais nova, com o texto; acompanha enquanto é redigida, relendo a cada 5 s; *Abrir a minuta com as fontes
+  e o desenvolvimento* troca para a versão dela; versões anteriores em links). `obter` passou a devolver
+  `triagem_de` em cada versão. Ao pedir o parecer pela triagem, a janela volta para a triagem.
+- **Minuta direta** (parecer sem triagem, ou a versão do parecer aberta): *Ver o desenvolvimento realizado*
+  (recolhido: Questões, Consultas semelhantes, Outros documentos, Conferência, Pedido) e, abaixo, a *Minuta* com as
+  fontes e as ações (*Levar ao editor*, *Copiar*, *Baixar*, *Gerar nova minuta*, que é o antigo *Refazer só a minuta*).
+- **Avisos × observações:** o motor (`apoioMotor.ts`) grava em `avisos` só o que falhou ou ficou incompleto (resposta
+  cortada, leitura parcial, teto, anexo fora, busca indisponível); pontos de revisão vão para `observacoes` (conferência
+  e checagem com pontos, transcrição que não confere, sem modelo de estilo, pedido não achado palavra por palavra,
+  enquadramento tirado do relatório, semelhantes não achadas ou tiradas, anexo longo quando a triagem leu o inteiro).
+  Só `avisos` e `parcial` fazem a análise "concluída com avisos". A tela mostra os avisos em amarelo no alto e as
+  observações como *Pontos para revisar*, sem alarme, dentro do desenvolvimento. Análises antigas (tudo em `avisos`)
+  são separadas na tela por `src/lib/avisosApoio.js` (teste `avisosApoio.test.js`).
