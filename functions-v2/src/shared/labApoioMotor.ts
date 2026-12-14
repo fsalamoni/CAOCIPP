@@ -328,6 +328,38 @@ export function lerQuestoes(t: string, e: Entendimento, total: number): Questao[
     return lidas.length ? lidas : e.questoes.map((q) => ({ questao: q, fontes_dizem: '', fontes: [], convergem: 'sem_fontes', lacunas: 'A análise por questão não respondeu no formato esperado.' }));
 }
 
+/** Parecer começado de uma triagem: os pontos que a minuta tem de enfrentar, um a um, na ordem. */
+export interface Roteiro { itens: Array<{ tipo: 'quesito' | 'questao' | 'topico'; texto: string }>; devolucao: boolean }
+export const MAX_ROTEIRO = 14;
+
+/**
+ * Os quesitos do pedido (as questões que a pessoa confirmou ao começar o parecer, que já vêm da triagem; sem elas, os
+ * quesitos e as questões implícitas do enquadramento) e depois os tópicos do parecer, sem repetir.
+ */
+export function roteiroDaTriagem(e: { cenario?: string; consulta?: string; quesitos?: string[]; questoes_implicitas?: string[]; topicos_parecer?: string[] }, questoesDoPedido: string[]): Roteiro {
+    const vistos = new Set<string>();
+    const itens: Roteiro['itens'] = [];
+    const por = (tipo: Roteiro['itens'][number]['tipo'], lista: string[] = []) => lista.forEach((t) => {
+        const k = paraComparar(t).replace(/^\s*(\d+|[a-z]|[ivx]+)\s*[.)-]\s*/, '').trim();
+        if (k && !vistos.has(k) && itens.length < MAX_ROTEIRO) { vistos.add(k); itens.push({ tipo, texto: String(t).trim() }); }
+    });
+    if (questoesDoPedido.length) por('quesito', questoesDoPedido);
+    else { por('quesito', e.quesitos); por('questao', e.questoes_implicitas); }
+    por('topico', e.topicos_parecer);
+    return { itens, devolucao: e.cenario === 'devolucao' || e.consulta === 'generica' };
+}
+
+/** O roteiro no pedido da minuta: estrutura obrigatória do parecer, ponto a ponto. */
+export function blocoRoteiro(r: Roteiro | null | undefined): string {
+    if (!r?.itens?.length) return '';
+    const nome = { quesito: 'Quesito', questao: 'Questão identificada na triagem', topico: 'Tópico apontado na triagem' };
+    return [
+        'ROTEIRO DO PARECER (da triagem desta consulta; é a estrutura obrigatória): analise PONTO A PONTO, uma parte com título próprio para cada item abaixo, na ordem. Em cada parte: os fatos que importam (com o anexo ou a página), a norma, os precedentes analisados e a aplicação ao caso, e a resposta. Nenhum item fica sem análise; o que não tiver fonte leva [FUNDAMENTAÇÃO PENDENTE: …]. A CONCLUSÃO responde cada item, na mesma ordem e numeração.',
+        ...r.itens.map((x, i) => `${i + 1}. [${nome[x.tipo]}] ${x.texto}`),
+        r.devolucao ? 'A triagem apontou hipótese de devolução; quem pediu escolheu o parecer sobre o conteúdo, como exceção. Analise o conteúdo normalmente e registre, em um parágrafo antes da CONCLUSÃO, os limites que a triagem apontou (o que os documentos não permitem afirmar e o que depende de diligência do órgão de execução).' : '',
+    ].filter(Boolean).join('\n');
+}
+
 /** `estrutura`: a da peça em uso no módulo (skill padrão ou a que o órgão escreveu; labApoioAgentes.ts). */
 export function sistemaMinuta(base: BaseApoio, guia: string, estrutura = ''): string {
     return [

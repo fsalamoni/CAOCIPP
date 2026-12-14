@@ -119,3 +119,32 @@ test('lições: o aprendiz propõe, a pessoa aceita, e só então a lista muda',
     assert.deepEqual(G.aplicarOperacoes(licoes, []), licoes);
     assert.equal(G.lerOperacoes(JSON.stringify({ operacoes: Array.from({ length: 10 }, (_, i) => ({ op: 'incluir', texto: `Lição ${i}` })) }), []).length, 6);
 });
+
+test('14/12: limites de saída que cabem o parecer ponto a ponto; resposta cortada pede o dobro, até o teto', () => {
+    assert.ok(G.agenteApoio('redator').max_tokens >= 16000, 'o parecer ponto a ponto não cabia em 4.000');
+    assert.ok(G.agenteApoio('enquadrador').max_tokens >= 8000, 'o JSON do enquadramento saía cortado em 2.500');
+    assert.equal(G.novoLimite({ cortada: true }, 16000), 32000);
+    assert.equal(G.novoLimite({ cortada: true }, 20000), G.MAX_SAIDA);
+    assert.equal(G.novoLimite({ cortada: true }, G.MAX_SAIDA), 0, 'no teto não tenta de novo');
+    assert.equal(G.novoLimite({}, 4000), 0, 'resposta inteira não repete');
+    assert.match(G.notaDaData(new Date('2026-12-14T15:00:00Z')), /DATA DE HOJE: 14\/12\/2026\./);
+    assert.match(G.notaDaData(new Date('2027-01-01T01:00:00Z')), /31\/12\/2026/, 'fuso de Brasília');
+});
+
+test('14/12: parecer da triagem — roteiro ponto a ponto, sem repetir, e a ressalva quando a triagem apontou devolução', () => {
+    const e = { cenario: 'devolucao', consulta: 'generica', quesitos: ['i) É possível X?', 'ii) E Y?'], questoes_implicitas: ['É possível X?', 'Z depende de W?'], topicos_parecer: ['Prazo de Z'] };
+    const r = M.roteiroDaTriagem(e, []);
+    assert.deepEqual(r.itens.map((x) => x.tipo), ['quesito', 'quesito', 'questao', 'topico'], 'a questão igual ao quesito i) não repete');
+    assert.equal(r.devolucao, true);
+    const b = M.blocoRoteiro(r);
+    assert.match(b, /PONTO A PONTO/);
+    assert.match(b, /1\. \[Quesito\] i\) É possível X\?/);
+    assert.match(b, /4\. \[Tópico apontado na triagem\] Prazo de Z/);
+    assert.match(b, /como exceção/);
+    // As questões que a pessoa confirmou no pedido mandam (ela pode ter editado).
+    const p = M.roteiroDaTriagem({ ...e, cenario: 'atendimento', consulta: 'objetiva' }, ['Só esta?']);
+    assert.deepEqual(p.itens.map((x) => x.texto), ['Só esta?', 'Prazo de Z']);
+    assert.doesNotMatch(M.blocoRoteiro(p), /exceção/);
+    assert.equal(M.blocoRoteiro(null), '');
+    assert.ok(M.roteiroDaTriagem({ quesitos: Array.from({ length: 30 }, (_, i) => `Quesito ${i}`) }, []).itens.length <= M.MAX_ROTEIRO);
+});

@@ -66,7 +66,7 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
 test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
     const CK = require('../lib/shared/labChecagem');
     const b = BS.BIBLIOTECA_SIGO;
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 7);
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 8);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     for (const x of b.pipelines) if (x.skill) {
         assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);
@@ -143,7 +143,7 @@ test('v7: triagem e devolução de consulta, kit do Centro de Apoio, nada cortad
     const b = BS.BIBLIOTECA_SIGO;
     const tri = b.skills.find((k) => k.id === 'sigo-triagem-consulta');
     const dev = b.skills.find((k) => k.id === 'sigo-devolucao-consulta');
-    assert.match(tri.modelo_saida, /## 1\. Identificação[\s\S]*## 5\. Enquadramento/);
+    assert.match(tri.modelo_saida, /## 1\. Identificação[\s\S]*## 2\. Admissibilidade[\s\S]*## 6\. Enquadramento/);
     assert.match(tri.instrucoes, /Provimento PGJ nº 33\/2017/);
     // A devolução traz o modelo inteiro, sem campo {{ }} e sem nome de quem assina.
     assert.match(dev.instrucoes, /INFORMAÇÃO TÉCNICO-JURÍDICA[\s\S]*\[assinatura\]$/);

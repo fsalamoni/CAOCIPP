@@ -3126,6 +3126,17 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **Leitura da triagem:** a etapa na barra mostra "Leitura integral dos documentos (12 de 40 partes lidas)" a cada lote.
 - **Teste:** `src/lib/tarefasIA.test.js` (destinos com análise e com seção).
 
+### 6.91 Resposta cortada no limite de saída e limite recusado pelo modelo (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** a minuta do parecer da análise preliminar saía vazia e o enquadramento da triagem
+  vinha "fora do formato". Causa e ajustes da análise preliminar em docs/ANALISE_PRELIMINAR.md 14.1.
+- **No adaptador (vale para todo o Laboratório):** `chamarTexto` (`laboratorio/ia.ts`) marca `cortada: true` quando o
+  provedor parou no limite de saída (OpenAI e compatíveis `finish_reason: length`, também na resposta ao vivo;
+  Anthropic `stop_reason: max_tokens`). E, quando o modelo recusa o limite pedido com 400 ("at most 16384",
+  "max_tokens: 16000 > 8192"), repete uma vez com o limite que o provedor informou (`limiteDoErro`; sem número, 8.192
+  e depois 4.096), sem desligar o modo JSON do modelo. Quem usa `cortada` hoje: a análise preliminar (`apoioMotor.ts`).
+- **Teste:** `functions-v2/test/labProvedores.test.js`.
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

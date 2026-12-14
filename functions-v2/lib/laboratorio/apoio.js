@@ -364,8 +364,8 @@ async function acoesDaAnalise(db, c) {
         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.nomeDoPasso((_g = a.pedido) === null || _g === void 0 ? void 0 : _g.tipo, Number(a.passo) || 0) }, timestamp: firestore_1.FieldValue.serverTimestamp() });
         return { status: 'na_fila' };
     }
-    // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Só numa triagem pronta cujo
-    // enquadramento aponta devolução ou consulta genérica; quem vê a triagem gera (a versão nova substitui a anterior).
+    // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Numa triagem pronta,
+    // escolhida pelo membro; quem vê a triagem gera (a versão nova substitui a anterior).
     if (p.action === 'devolucao') {
         const s = await analise(p.id);
         const a = s.data();
@@ -376,10 +376,12 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
         if (!['concluida', 'concluida_aviso'].includes(a.status))
             throw new https_1.HttpsError('failed-precondition', 'A triagem ainda não terminou.');
-        const enq = (_j = (await s.ref.collection('saidas').doc('enquadramento').get()).data()) === null || _j === void 0 ? void 0 : _j.enquadramento;
-        if (!T.podeDevolver(enq))
-            throw new https_1.HttpsError('failed-precondition', 'O enquadramento desta triagem não aponta devolução.');
-        const valores = T.valoresDevolucao(enq, reg.data() || {}, cfg.triagem, String(c.org.name || ''));
+        // Quem decide entre devolver e responder é o membro (a tela recomenda pelo enquadramento). Triagem sem
+        // enquadramento (feita antes de 14/12/2026, quando ele podia faltar) usa o que o relatório diz.
+        const saidaEnq = (await s.ref.collection('saidas').doc('enquadramento').get()).data();
+        const enq = (saidaEnq === null || saidaEnq === void 0 ? void 0 : saidaEnq.enquadramento)
+            || T.enquadramentoDoRelatorio(String(((_j = (await s.ref.collection('saidas').doc('triagem').get()).data()) === null || _j === void 0 ? void 0 : _j.relatorio) || ''));
+        const valores = T.valoresDevolucao(Object.assign(Object.assign({}, enq), { quesitos: enq.quesitos || [] }), reg.data() || {}, cfg.triagem, String(c.org.name || ''));
         const { texto, faltam } = T.preencherDevolucao(T.modeloEmUso(cfg.triagem), valores);
         await s.ref.update({ devolucao: { texto, faltam, por: uid, por_nome: nome, em: firestore_1.FieldValue.serverTimestamp() } });
         await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Minuta de devolução gerada por ${nome} a partir da triagem (versão ${a.versao})`);
