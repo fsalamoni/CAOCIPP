@@ -25,6 +25,8 @@ import { guardarTexto } from '../laboratorio/acervoDados';
 import { paraTexto } from '../shared/labAcervo';
 import { COL } from '../secretaria/context';
 import { UM, aprovadores, avisar, numeroDe } from './avisosDocumentos';
+import { despachoDaTriagem } from '../laboratorio/devolucaoOrgao';
+import { configApoio } from '../shared/labApoio';
 
 /**
  * Documentos de Consultas, Expedientes e Parcerias (e dos aditivos de
@@ -272,7 +274,21 @@ export const registroDocumento = onCall<Pedido>(
                 autor_uid: uid, autor_nome: userName, criado_em: agoraIso, fase_ao_criar: fase,
             };
             const path = `${base}/${ref.id}`;
-            if (p.action === 'criarMinuta') {
+            // 14/12/2026: o despacho de devolução da triagem entra como o .docx preenchido no modelo do órgão (o original
+            // fica intacto: baixar em Word devolve o arquivo com a página e a formatação do modelo; abrir no editor converte).
+            let pronto: { buf: Buffer; assistente: Record<string, unknown> } | null = null;
+            if (p.action === 'criarMinuta' && p.assistente && p.peca === 'devolucao') {
+                const snapA = await db.collection('labApoio').doc(texto(p.assistente, 128)).get();
+                const a = snapA.data();
+                if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || a.pedido?.tipo !== 'triagem' || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                    throw new HttpsError('failed-precondition', 'A triagem não está pronta neste registro');
+                }
+                if (!a.devolucao) throw new HttpsError('failed-precondition', 'Gere o despacho de devolução antes de levá-lo ao editor');
+                const labDoc = (await db.collection('labConfig').doc(orgId).get()).data() || {};
+                const { docx } = await despachoDaTriagem(snapA, regSnap.data() || {}, configApoio(labDoc.apoio).triagem, String(org.name || ''), orgId, labDoc);
+                pronto = { buf: docx, assistente: { analise_id: snapA.id, versao: Number(a.versao) || 1, em: agoraIso, sha256: sha256(docx), por: uid } };
+            }
+            if (p.action === 'criarMinuta' && !pronto) {
                 // Minuta que nasce da análise preliminar: a análise tem de ser deste registro e estar pronta; o texto
                 // vem da própria análise (o `conteudo` mandado pela tela é ignorado), para o selo "sem edição" valer.
                 let a: admin.firestore.DocumentData | undefined;
@@ -307,11 +323,11 @@ export const registroDocumento = onCall<Pedido>(
                 await avisarMinutaNaAprovacao(titulo);
                 return { success: true, id: ref.id };
             }
-            const mime = String(p.mime || '');
+            const mime = pronto ? MIME_DOCX : String(p.mime || '');
             if (!TIPOS_ARQUIVO_PERMITIDOS[mime]) throw new HttpsError('invalid-argument', 'Tipo de arquivo não aceito');
-            const buf = await lerArquivoEnviado(p, uid, mime);
+            const buf = pronto ? pronto.buf : await lerArquivoEnviado(p, uid, mime);
             const hash = sha256(buf);
-            const nomeArquivo = texto(p.nomeArquivo) || titulo;
+            const nomeArquivo = pronto ? `${titulo.replace(/[\\/:*?"<>|]+/g, '-')}.docx` : texto(p.nomeArquivo) || titulo;
             const bucket = admin.storage().bucket();
             const guardado = await gravarOriginal(path, buf, mime);
             // Versão de leitura para o PDF (o original fica intacto); se falhar, o PDF sai do original.
@@ -338,11 +354,20 @@ export const registroDocumento = onCall<Pedido>(
                 await ref.set({
                     ...comum, origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path,
                     paginas: await paginasDeArquivo(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: FONTES_ATUAIS, ...guardado, ...(leitura || {}),
-                    ...(lido || {}),
+                    ...(lido || {}), ...(pronto ? { assistente: pronto.assistente } : {}),
                 });
             } catch (e) {
                 await bucket.deleteFiles({ prefix: path }).catch(() => undefined);
                 throw e;
+            }
+            if (pronto) {
+                await registrar(`Despacho de devolução da triagem do assistente (versão ${pronto.assistente.versao}) levado aos documentos: ${titulo}`);
+                await db.collection('auditLogs').add({
+                    organization_id: orgId, user_id: uid, user_name: userName, action: 'ANALISE_PRELIMINAR_LEVADA_AO_EDITOR',
+                    details: { analise: pronto.assistente.analise_id, registro: regId, versao: pronto.assistente.versao, documento: ref.id, peca: 'devolucao' }, timestamp: FieldValue.serverTimestamp(),
+                });
+                await avisarMinutaNaAprovacao(titulo);
+                return { success: true, id: ref.id };
             }
             await registrar(`${papel === 'anexo' ? `Anexo ${ordem} inserido` : 'Minuta inserida'}: ${titulo}`);
             if (papel === 'minuta') await avisarMinutaNaAprovacao(titulo);

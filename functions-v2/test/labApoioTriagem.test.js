@@ -164,8 +164,10 @@ test('devolução sem IA: vocativo pelo gênero, PGEA do registro manda, campo v
     const { texto, faltam } = T.preencherDevolucao(T.MODELO_DEVOLUCAO_PADRAO, v);
     assert.match(texto, /PGEA nº 11111\.111\.111\/2025/);
     assert.match(texto, /Senhora Promotora de Justiça:/);
-    assert.match(texto, /“Remeta-se ao Centro de Apoio para análise e apoio técnico”/);
-    assert.match(texto, /cópia integral do Inquérito Civil nº 0000\.0000\/2025/);
+    // 14/12 (noite): como nos despachos do órgão, o pedido vai em citação, sem aspas; o trecho, entre aspas; o procedimento, sem número.
+    assert.match(texto, /termos:\nRemeta-se ao Centro de Apoio para análise e apoio técnico\n/);
+    assert.match(texto, /pedido genérico de “para análise e apoio técnico”, acompanhado de cópia integral do Inquérito Civil\./);
+    assert.match(texto, /restitui-se a presente consulta à Promotoria de Justiça de origem,/);
     assert.deepEqual(faltam, ['assinatura']);
     assert.match(texto, /\[assinatura \(nome, cargo e órgão de quem assina\)\]$/);
     assert.equal(T.preencherDevolucao('{{desconhecido}} {{orgao}}', { orgao: 'X' }).texto, '{{desconhecido}} X');

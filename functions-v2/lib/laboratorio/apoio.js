@@ -41,6 +41,10 @@ const fontes_1 = require("./fontes");
 const assistente_1 = require("./assistente");
 const governanca_1 = require("./governanca");
 const apoioMotor_1 = require("./apoioMotor");
+const devolucaoOrgao_1 = require("./devolucaoOrgao");
+const devolucaoDocx_1 = require("./devolucaoDocx");
+const arquivos_1 = require("../secretaria/arquivos");
+const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const NAO_ENCONTRADO = () => new https_1.HttpsError('not-found', 'Não encontrado.');
 /** Números do órgão para o diagnóstico (só contagens; nenhum conteúdo). */
 async function entradaDiagnostico(db, orgId, org, bloqueio, labDoc, c) {
@@ -366,7 +370,7 @@ async function acoesDaAnalise(db, c) {
     }
     // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Numa triagem pronta,
     // escolhida pelo membro; quem vê a triagem gera (a versão nova substitui a anterior).
-    if (p.action === 'devolucao') {
+    if (p.action === 'devolucao' || p.action === 'devolucao_docx') {
         const s = await analise(p.id);
         const a = s.data();
         if (a.ensaio || ((_h = a.pedido) === null || _h === void 0 ? void 0 : _h.tipo) !== 'triagem')
@@ -378,11 +382,13 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('failed-precondition', 'A triagem ainda não terminou.');
         // Quem decide entre devolver e responder é o membro (a tela recomenda pelo enquadramento). Triagem sem
         // enquadramento (feita antes de 14/12/2026, quando ele podia faltar) usa o que o relatório diz.
-        const saidaEnq = (await s.ref.collection('saidas').doc('enquadramento').get()).data();
-        const enq = (saidaEnq === null || saidaEnq === void 0 ? void 0 : saidaEnq.enquadramento)
-            || T.enquadramentoDoRelatorio(String(((_j = (await s.ref.collection('saidas').doc('triagem').get()).data()) === null || _j === void 0 ? void 0 : _j.relatorio) || ''));
-        const valores = T.valoresDevolucao(Object.assign(Object.assign({}, enq), { quesitos: enq.quesitos || [] }), reg.data() || {}, cfg.triagem, String(c.org.name || ''));
-        const { texto, faltam } = T.preencherDevolucao(T.modeloEmUso(cfg.triagem), valores);
+        // 14/12/2026: o despacho sai do modelo .docx do órgão (página, formatação e redação dele); o texto é o mesmo do Word.
+        const { texto, faltam, docx } = await (0, devolucaoOrgao_1.despachoDaTriagem)(s, reg.data() || {}, cfg.triagem, String(c.org.name || ''), orgId, c.labDoc);
+        if (p.action === 'devolucao_docx') {
+            if (!a.devolucao)
+                throw new https_1.HttpsError('failed-precondition', 'Gere o despacho de devolução antes de baixá-lo.');
+            return (0, arquivos_1.entregar)(docx, `devolucao-${String(((_j = reg.data()) === null || _j === void 0 ? void 0 : _j.pgea) || a.numero || a.registro_id).replace(/[^\w.-]+/g, '_')}-v${a.versao}.docx`, MIME_DOCX, uid);
+        }
         await s.ref.update({ devolucao: { texto, faltam, por: uid, por_nome: nome, em: firestore_1.FieldValue.serverTimestamp() } });
         await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Minuta de devolução gerada por ${nome} a partir da triagem (versão ${a.versao})`);
         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_DEVOLUCAO', details: { analise: s.id, registro: a.registro_id, versao: a.versao, faltam }, timestamp: firestore_1.FieldValue.serverTimestamp() });
@@ -468,7 +474,7 @@ async function acoesDaAnalise(db, c) {
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 }
 exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -532,6 +538,7 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
             limites_motor: AG.LIMITES_AGENTES,
             // 14/12/2026: o padrão da triagem (o órgão vê o texto que vale quando deixa o campo vazio).
             triagem_padrao: { normas: T.NORMAS_PADRAO, modelo: T.MODELO_DEVOLUCAO_PADRAO, campos: T.CAMPOS_DEVOLUCAO, limites: T.LIMITES_TRIAGEM },
+            modelo_devolucao_docx: labDoc.modelo_devolucao_docx || null,
             atualizado: ((_d = labDoc.apoio) === null || _d === void 0 ? void 0 : _d.por_nome) ? { por: String(labDoc.apoio.por_nome), em: ((_g = (_f = (_e = labDoc.apoio.em) === null || _e === void 0 ? void 0 : _e.toDate) === null || _f === void 0 ? void 0 : _f.call(_e)) === null || _g === void 0 ? void 0 : _g.toISOString()) || null } : null,
         };
     }
@@ -576,6 +583,35 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
         return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
     if (p.action === 'config_propor_licoes')
         return proporLicoes(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.licoes);
+    // 14/12/2026: o modelo .docx do despacho de devolução (página, formatação e redação do órgão). Sem envio, vale o padrão.
+    if (p.action === 'config_modelo_devolucao') {
+        const arq = admin.storage().bucket().file((0, devolucaoOrgao_1.caminhoModeloDevolucao)(orgId));
+        if (p.op === 'baixar') {
+            const { buf, proprio } = await (0, devolucaoOrgao_1.modeloDevolucaoDoOrgao)(orgId, labDoc);
+            return (0, arquivos_1.entregar)(buf, proprio ? String(((_h = labDoc.modelo_devolucao_docx) === null || _h === void 0 ? void 0 : _h.nome) || 'modelo-devolucao.docx') : 'modelo-devolucao-padrao.docx', MIME_DOCX, uid);
+        }
+        if (p.op === 'remover') {
+            await arq.delete({ ignoreNotFound: true });
+            await labRef.set({ modelo_devolucao_docx: firestore_1.FieldValue.delete() }, { merge: true });
+            await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_MODELO_DEVOLUCAO', details: { op: 'remover' }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+            return { modelo_devolucao_docx: null };
+        }
+        if (p.op !== 'salvar')
+            throw new https_1.HttpsError('invalid-argument', 'Operação desconhecida.');
+        const buf = Buffer.from(String(p.base64 || ''), 'base64');
+        let campos;
+        try {
+            campos = await (0, devolucaoDocx_1.conferirModeloDocx)(buf);
+        }
+        catch (e) {
+            throw new https_1.HttpsError('invalid-argument', e instanceof Error ? e.message : 'Modelo inválido.');
+        }
+        await arq.save(buf, { resumable: false, contentType: MIME_DOCX });
+        const meta = { nome: String(p.nome || 'modelo-devolucao.docx').slice(0, 200), tamanho: buf.length, campos, por: uid, por_nome: nome, em: new Date().toISOString() };
+        await labRef.set({ modelo_devolucao_docx: meta }, { merge: true });
+        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_MODELO_DEVOLUCAO', details: { op: 'salvar', tamanho: buf.length, campos }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+        return { modelo_devolucao_docx: meta };
+    }
     throw new https_1.HttpsError('invalid-argument', 'Ação desconhecida.');
 });
 /**

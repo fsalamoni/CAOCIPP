@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Despacho de devolução no modelo em Word do órgão
+- O despacho de devolução da triagem sai do próprio modelo .docx do órgão, só com os campos preenchidos, sem IA: mesma página, cabeçalho com o brasão, rodapé, margens, recuos, citações em corpo 10, negritos e assinatura do modelo. O padrão é o modelo do CAOCIPP (sem nome de pessoa); o órgão troca pelo seu no Painel › Análise preliminar › Triagem (baixar, enviar, voltar ao padrão).
+- Redação igual ao modelo, palavra por palavra (o texto do Word é o texto da tela); pedido em citação sem aspas e procedimento sem número, como nos despachos do órgão.
+- Na triagem: *Baixar em Word (.docx)* e *Levar aos documentos da consulta* (o .docx entra como minuta, original intacto).
+- Docs: ANALISE_PRELIMINAR.md 14.2, Central de Ajuda. Teste: `devolucaoDocx.test.js`.
+
 ### 14/12/2026 — Voltar sempre à página anterior
 - A seta do navegador e as setas de voltar da tela levam à página em que a pessoa estava, não a uma página fixa. As setas do cabeçalho do órgão (antes, sempre Meu Perfil) e do Processo Eletrônico (antes, sempre o órgão), o "voltar" do processo eletrônico, da sessão, da disputa, do processo no Portal e das fichas do Painel da plataforma voltam como o navegador; só quem chegou por link direto vai ao destino de antes.
 - Fechar um processo, sessão ou ficha pela tela não deixa mais a ficha "por trás" no histórico (a seta do navegador levava de volta a ela).

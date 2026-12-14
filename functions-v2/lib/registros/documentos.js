@@ -24,6 +24,8 @@ const acervoDados_1 = require("../laboratorio/acervoDados");
 const labAcervo_1 = require("../shared/labAcervo");
 const context_1 = require("../secretaria/context");
 const avisosDocumentos_1 = require("./avisosDocumentos");
+const devolucaoOrgao_1 = require("../laboratorio/devolucaoOrgao");
+const labApoio_1 = require("../shared/labApoio");
 /**
  * Documentos de Consultas, Expedientes e Parcerias (e dos aditivos de
  * Parceria): minuta redigida no editor ou enviada, anexos em ordem e o
@@ -41,7 +43,7 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 exports.registroDocumento = (0, https_1.onCall)(
 // Arquivos de até 50 MB (conversão e PDF pedem memória e tempo), como no Processo Eletrônico.
 { region: REGION, memory: '1GiB', timeoutSeconds: 300 }, async (request) => {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre para continuar');
     const uid = request.auth.uid;
@@ -264,7 +266,22 @@ exports.registroDocumento = (0, https_1.onCall)(
         const ordem = papel === 'anexo' ? (0, registroDocumentos_1.anexosEmOrdem)(await todos()).length + 1 : undefined;
         const comum = Object.assign(Object.assign(Object.assign({ papel }, (papel === 'minuta' ? { situacao: 'minuta' } : {})), (ordem ? { ordem } : {})), { titulo, tipo: (0, secretaria_1.texto)(p.tipo, 60) || (papel === 'anexo' ? 'Anexo' : 'Minuta'), autor_uid: uid, autor_nome: userName, criado_em: agoraIso, fase_ao_criar: fase });
         const path = `${base}/${ref.id}`;
-        if (p.action === 'criarMinuta') {
+        // 14/12/2026: o despacho de devolução da triagem entra como o .docx preenchido no modelo do órgão (o original
+        // fica intacto: baixar em Word devolve o arquivo com a página e a formatação do modelo; abrir no editor converte).
+        let pronto = null;
+        if (p.action === 'criarMinuta' && p.assistente && p.peca === 'devolucao') {
+            const snapA = await db.collection('labApoio').doc((0, secretaria_1.texto)(p.assistente, 128)).get();
+            const a = snapA.data();
+            if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || ((_c = a.pedido) === null || _c === void 0 ? void 0 : _c.tipo) !== 'triagem' || !['concluida', 'concluida_aviso'].includes(a.status)) {
+                throw new https_1.HttpsError('failed-precondition', 'A triagem não está pronta neste registro');
+            }
+            if (!a.devolucao)
+                throw new https_1.HttpsError('failed-precondition', 'Gere o despacho de devolução antes de levá-lo ao editor');
+            const labDoc = (await db.collection('labConfig').doc(orgId).get()).data() || {};
+            const { docx } = await (0, devolucaoOrgao_1.despachoDaTriagem)(snapA, regSnap.data() || {}, (0, labApoio_1.configApoio)(labDoc.apoio).triagem, String(org.name || ''), orgId, labDoc);
+            pronto = { buf: docx, assistente: { analise_id: snapA.id, versao: Number(a.versao) || 1, em: agoraIso, sha256: (0, secretaria_1.sha256)(docx), por: uid } };
+        }
+        if (p.action === 'criarMinuta' && !pronto) {
             // Minuta que nasce da análise preliminar: a análise tem de ser deste registro e estar pronta; o texto
             // vem da própria análise (o `conteudo` mandado pela tela é ignorado), para o selo "sem edição" valer.
             let a;
@@ -276,10 +293,10 @@ exports.registroDocumento = (0, https_1.onCall)(
                 }
                 // Triagem: leva o relatório (enquadramento + seções 1 a 4) ou a devolução gerada nela.
                 const peca = p.peca === 'relatorio' || p.peca === 'devolucao' ? p.peca : 'minuta';
-                if ((peca === 'minuta') === (((_c = a.pedido) === null || _c === void 0 ? void 0 : _c.tipo) === 'triagem'))
+                if ((peca === 'minuta') === (((_d = a.pedido) === null || _d === void 0 ? void 0 : _d.tipo) === 'triagem'))
                     throw new https_1.HttpsError('failed-precondition', 'Esta análise não tem essa peça');
                 const saida = async (id) => (await refA.collection('saidas').doc(id).get()).data() || {};
-                const minuta = (peca === 'devolucao' ? String(((_d = a.devolucao) === null || _d === void 0 ? void 0 : _d.texto) || '')
+                const minuta = (peca === 'devolucao' ? String(((_e = a.devolucao) === null || _e === void 0 ? void 0 : _e.texto) || '')
                     : peca === 'relatorio' ? [String((await saida('triagem')).relatorio || ''), String((await saida('enquadramento')).secao5 || '')].filter(Boolean).join('\n\n')
                         : String((await saida('minuta')).texto || '')).trim();
                 if (!minuta)
@@ -306,12 +323,12 @@ exports.registroDocumento = (0, https_1.onCall)(
             await avisarMinutaNaAprovacao(titulo);
             return { success: true, id: ref.id };
         }
-        const mime = String(p.mime || '');
+        const mime = pronto ? MIME_DOCX : String(p.mime || '');
         if (!secretaria_1.TIPOS_ARQUIVO_PERMITIDOS[mime])
             throw new https_1.HttpsError('invalid-argument', 'Tipo de arquivo não aceito');
-        const buf = await (0, arquivos_1.lerArquivoEnviado)(p, uid, mime);
+        const buf = pronto ? pronto.buf : await (0, arquivos_1.lerArquivoEnviado)(p, uid, mime);
         const hash = (0, secretaria_1.sha256)(buf);
-        const nomeArquivo = (0, secretaria_1.texto)(p.nomeArquivo) || titulo;
+        const nomeArquivo = pronto ? `${titulo.replace(/[\\/:*?"<>|]+/g, '-')}.docx` : (0, secretaria_1.texto)(p.nomeArquivo) || titulo;
         const bucket = admin.storage().bucket();
         const guardado = await (0, arquivos_1.gravarOriginal)(path, buf, mime);
         // Versão de leitura para o PDF (o original fica intacto); se falhar, o PDF sai do original.
@@ -341,11 +358,20 @@ exports.registroDocumento = (0, https_1.onCall)(
             console.warn('[registroDocumento] texto não lido', e);
         }
         try {
-            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})), (lido || {})));
+            await ref.set(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, comum), { origem: 'upload', mime, nome_arquivo: nomeArquivo, tamanho: buf.length, sha256: hash, storage_path: path, paginas: await (0, autos_1.paginasDeArquivo)(buf, mime, false, leitura ? v : null).catch(() => 1), fontes: autos_1.FONTES_ATUAIS }), guardado), (leitura || {})), (lido || {})), (pronto ? { assistente: pronto.assistente } : {})));
         }
         catch (e) {
             await bucket.deleteFiles({ prefix: path }).catch(() => undefined);
             throw e;
+        }
+        if (pronto) {
+            await registrar(`Despacho de devolução da triagem do assistente (versão ${pronto.assistente.versao}) levado aos documentos: ${titulo}`);
+            await db.collection('auditLogs').add({
+                organization_id: orgId, user_id: uid, user_name: userName, action: 'ANALISE_PRELIMINAR_LEVADA_AO_EDITOR',
+                details: { analise: pronto.assistente.analise_id, registro: regId, versao: pronto.assistente.versao, documento: ref.id, peca: 'devolucao' }, timestamp: firestore_1.FieldValue.serverTimestamp(),
+            });
+            await avisarMinutaNaAprovacao(titulo);
+            return { success: true, id: ref.id };
         }
         await registrar(`${papel === 'anexo' ? `Anexo ${ordem} inserido` : 'Minuta inserida'}: ${titulo}`);
         if (papel === 'minuta')

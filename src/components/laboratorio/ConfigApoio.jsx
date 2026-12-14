@@ -274,7 +274,7 @@ export default function ConfigApoio({ organization, onIr }) {
                 <p className="text-xs text-slate-500 dark:text-slate-400">{c.estilo.guia.length} de {d.limites.guia} caracteres.</p>
             </Secao>
 
-            {c.triagem && d.triagem_padrao && <ConfigTriagem t={c.triagem} padrao={d.triagem_padrao} onChange={(triagem) => set({ triagem })} />}
+            {c.triagem && d.triagem_padrao && <ConfigTriagem t={c.triagem} padrao={d.triagem_padrao} orgId={orgId} modeloDocx={d.modelo_devolucao_docx} onChange={(triagem) => set({ triagem })} />}
 
             <MotorApoio orgId={orgId} d={d} motor={c.motor} onChange={(motor) => set({ motor })} />
 

@@ -35,26 +35,22 @@ export const NORMAS_PADRAO = [
 export const MODELO_DEVOLUCAO_PADRAO = `CENTRO DE APOIO OPERACIONAL CÍVEL E DO PATRIMÔNIO PÚBLICO
 
 PGEA nº {{pgea}}
+
 Solicitante: {{origem}}.
 
 INFORMAÇÃO TÉCNICO-JURÍDICA
 
-Observação: Aplica-se à presente manifestação a previsão do inciso IV do artigo 2º da Ordem de Serviço nº 02/2015, assim resumido: “(...) salvo quando assinadas e com autorização expressa do Coordenador do CAO, as respostas dos CAOs às perguntas não devem fazer parte dos autos da investigação ou processo, podendo os argumentos ser acolhidos pelo consulente e utilizados como se do consulente fossem.”
+Observação: Aplica-se à presente manifestação a previsão do inciso IV do artigo 2º da Ordem de Serviço nº 02/2015, assim resumido: “(...) salvo quando assinadas e com autorização expressa do Coordenador do CAO, as respostas dos CAOs às perguntas não devem fazer parte dos autos da investigação ou processo, podendo os argumentos ser acolhidos pelo consulente e utilizados como se do consulente fossem.
 
 {{vocativo}}
-
-1. Trata-se de consulta apresentada a este CAOCIPP nos seguintes termos:
-
+1. Trata-se de consulta apresentada a este CAOPP nos seguintes termos:
 {{pedido}}
 
 2. Inicialmente, cumpre registrar que os Centros de Apoio Operacional são órgãos auxiliares da atividade funcional da Instituição, sendo-lhes expressamente vedado o exercício de qualquer atividade de órgão de execução.
-
 A disciplina interna do Ministério Público do Estado do Rio Grande do Sul estabelece que o suporte prestado pelos Centros de Apoio Operacional pressupõe a formulação de questão técnico-jurídica específica, apresentada de modo objetivo e suficientemente detalhado. O Provimento PGJ nº 33/2017, que dispõe sobre os Centros de Apoio Operacionais, define as atribuições nos seguintes termos:
-
 Art. 4.º Salvo casos excepcionais justificados e tratados previamente entre órgão de execução e o Coordenador, os Centros de Apoio Operacional não receberão autos físicos ou cópia integral de expedientes ou Inquéritos Civis instaurados e/ou Ações Civis Públicas ajuizadas pelas Promotorias de Justiça para análise, devendo as solicitações de pesquisa técnico-jurídicas serem formuladas mediante apontamento específico e da forma mais detalhada possível, indicando de modo objetivo a questão que se pretende solucionar. [grifos nossos]
 
 Por sua vez, a forma de encaminhamento de solicitações aos Centros de Apoio Operacionais foi regulamentada pela Ordem de Serviço nº 002/2015, que refere que o exame do acervo fático-probatório que dá ensejo à solicitação de pesquisa deve ser realizado pelo órgão de execução:
-
 Art. 1º Para fins previstos nesta Ordem de Serviço, entende-se por:
 I- solicitação: questão técnico-jurídica formulada pelos órgãos de execução e de assessoramento do Ministério Público – concernente a problema técnico/jurídico associado a temas processuais e extraprocessuais vinculados à atividade fim do órgão respectivo – que objetiva o envio de resposta técnico-jurídica pelos integrantes de quaisquer dos Centros de Apoio Operacional;
 [...]
@@ -66,11 +62,8 @@ IX - o exame do acervo fático-probatório que dá ensejo à solicitação de pe
 [...] [grifos nossos]
 
 No caso concreto, a consulta não delimita dúvida técnico-jurídica específica a ser enfrentada por este Centro de Apoio, mas formula pedido genérico de “{{trecho_pedido}}”, acompanhado de cópia integral {{procedimento}}.
-
 Em que pese a relevância da matéria tratada no expediente, cumpre observar que a avaliação acerca da regularidade de ato administrativo em caso concreto, bem como o exame do respectivo acervo fático-probatório e a definição das diligências instrutórias cabíveis, constituem atividades típicas do órgão de execução, a quem compete, com independência funcional, a condução do inquérito civil e a formação do juízo valorativo sobre os fatos apurados.
-
-Diante do exposto, ausente a delimitação de questão técnico-jurídica específica, restitui-se a presente consulta à {{origem}}, sem prejuízo de seu imediato reencaminhamento tão logo apontada, de modo objetivo, a dúvida jurídica pontual sobre a qual se pretende apoio, oportunidade em que este CAOCIPP permanecerá à inteira disposição para fornecer pesquisa técnico-jurídica, precedentes, notas técnicas ou modelos de atuação pertinentes ao tema.
-
+Diante do exposto, ausente a delimitação de questão técnico-jurídica específica, restitui-se a presente consulta à Promotoria de Justiça de origem, sem prejuízo de seu imediato reencaminhamento tão logo apontada, de modo objetivo, a dúvida jurídica pontual sobre a qual se pretende apoio, oportunidade em que este CAOCIPP permanecerá à inteira disposição para fornecer pesquisa técnico-jurídica, precedentes, notas técnicas ou modelos de atuação pertinentes ao tema.
 Permanecemos à disposição. Atenciosamente,
 
 {{assinatura}}`;
@@ -82,7 +75,7 @@ export const CAMPOS_DEVOLUCAO: Record<string, string> = {
     vocativo: 'vocativo (Senhor Promotor de Justiça: / Senhora Promotora de Justiça:)',
     pedido: 'transcrição fiel do pedido feito ao órgão',
     trecho_pedido: 'trecho do pedido genérico',
-    procedimento: 'procedimento enviado na íntegra, com o artigo (ex.: do Inquérito Civil nº …)',
+    procedimento: 'procedimento enviado na íntegra, com o artigo (ex.: do Inquérito Civil)',
     assinatura: 'assinatura (nome, cargo e órgão de quem assina)',
     orgao: 'nome do órgão no SIGO',
 };
@@ -588,14 +581,15 @@ export function vocativo(s: { cargo: string; genero: 'f' | 'm' | '?' } | null | 
 
 /** Os campos da devolução: do registro (o número do órgão manda), do enquadramento e da configuração. */
 export function valoresDevolucao(e: Enquadramento, reg: { pgea?: string; consultant?: string; numero?: string }, cfg: ConfigTriagem, orgao: string): Record<string, string> {
-    const pedido = e.pedido_literal ? `“${e.pedido_literal.replace(/^["“]|["”]$/g, '')}”` : '';
+    // Como nos despachos do órgão: o pedido vai em citação recuada, sem aspas; o procedimento, sem o número.
+    const pedido = (e.pedido_literal || '').replace(/^["“]|["”]$/g, '').trim();
     return {
         pgea: String(reg.pgea || '').trim() || e.numero_no_orgao.replace(/^PGEA\s*(n[ºo°.]*)?\s*/i, ''),
         origem: e.origem || String(reg.consultant || '').trim(),
         vocativo: vocativo(e.subscritor),
         pedido,
         trecho_pedido: e.trecho_generico || e.pedido_literal.slice(0, 300),
-        procedimento: e.procedimento_origem,
+        procedimento: (e.procedimento_origem || '').replace(/,?\s*n\.?\s*[ºo°]?\.?\s*\d[\d./-]*\d/i, '').trim(),
         assinatura: cfg.assinatura,
         orgao,
     };

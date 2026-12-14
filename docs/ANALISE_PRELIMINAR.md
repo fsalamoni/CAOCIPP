@@ -535,16 +535,19 @@ tamanho do texto dos documentos (`estimarTriagemBrl`).
 **Devolução.** Ação `devolucao` de `laboratorioApoio`: só para triagem concluída, que não seja ensaio, visível a quem
 pede. Quem escolhe entre devolver e responder é o membro: a tela oferece a escolha quando o enquadramento aponta
 devolução ou consulta genérica (`podeDevolver`) ou quando a triagem não tem enquadramento; o servidor não barra pelo
-cenário e, sem enquadramento guardado, usa o que o relatório diz. Preenche o modelo do órgão sem IA
-(`preencherDevolucao`): campo que falta vira `[descrição do campo]` e a tela avisa. Fica em `labApoio.devolucao` e vai ao
-histórico do registro. O editor recebe a peça por `criarMinuta` com `peca`: `relatorio` ou `devolucao` (triagem) e
-`minuta` (parecer).
+cenário e, sem enquadramento guardado, usa o que o relatório diz. Desde 14/12/2026 o despacho sai do **modelo em Word
+do órgão** (seção 14.2), sem IA: campo que falta vira `[descrição do campo]` e a tela avisa. O texto fica em
+`labApoio.devolucao` (é o texto do Word) e vai ao histórico do registro; `devolucao_docx` baixa o .docx. Os Documentos
+do registro recebem a peça por `criarMinuta` com `peca`: `relatorio` (triagem, no editor), `devolucao` (o .docx
+preenchido, como arquivo enviado) e `minuta` (parecer).
 
 **Configuração do órgão** (aba da análise preliminar, bloco *Triagem da consulta e devolução*): ligar, máximo de caracteres lidos
 (100 mil a 4 milhões, padrão 1,5 milhão), teto em reais (0,50 a 100, padrão 6), normas de referência (padrão:
-Provimento 33/2017 e OS 02/2015 com a OS 07/2017), assinatura e modelo da devolução com os campos `{{pgea}}`,
-`{{origem}}`, `{{vocativo}}`, `{{pedido}}`, `{{trecho_pedido}}`, `{{procedimento}}`, `{{assinatura}}` e `{{orgao}}`. O
-modelo padrão não traz nome de pessoa: quem assina vem da assinatura configurada pelo órgão. Campo `{{x}}` que o SIGO não conhece é recusado ao salvar (`camposDesconhecidos`), com aviso na tela enquanto se escreve.
+Provimento 33/2017 e OS 02/2015 com a OS 07/2017), assinatura (nome, cargo e órgão, uma linha cada) e o **modelo do
+despacho em Word** (seção 14.2), com os campos `{{pgea}}`, `{{origem}}`, `{{vocativo}}`, `{{pedido}}`,
+`{{trecho_pedido}}`, `{{procedimento}}`, `{{assinatura}}` e `{{orgao}}`. O modelo padrão não traz nome de pessoa: quem
+assina vem da assinatura configurada pelo órgão. O antigo modelo em texto (`modelo_devolucao`) continua aceito na
+configuração, mas não é mais usado: o despacho sai do Word.
 
 **Tela.** No pedido, dois cartões: *Triagem completa* (recomendado) e *Direto ao parecer*. No resultado
 (`ResultadoTriagem.jsx`): cartão do cenário, pedido literal (com selo "confere"), quesitos do pedido, questões
@@ -608,3 +611,42 @@ de 2026, tomando-as por futuras.
 Testes: `labApoioTriagem.test.js` (seção 6, cenário tolerante, `enquadramentoDoRelatorio`), `labApoioAgentes.test.js`
 (limites, `novoLimite`, `notaDaData`, roteiro) e `labProvedores.test.js` (`cortada` e `limiteDoErro`). Biblioteca do
 SIGO v8 (`labBibliotecaSigo.ts`): a skill *Triagem de consulta* e o pipeline seguem a mesma estrutura.
+
+### 14.2 Despacho de devolução no modelo em Word do órgão (14/12/2026)
+
+Pedido do Flavio: o despacho de devolução tem de sair "exatamente o mesmo, no mesmo modelo, com os mesmos padrões de
+formatação, parágrafo e tudo mais" do modelo do CAOCIPP. Antes, o texto era preenchido num modelo em texto e convertido
+para o editor, que aplicava a página do SIGO: perdia o cabeçalho com o brasão, as margens, as citações recuadas em
+corpo 10, o número em negrito com tabulação e a assinatura centralizada.
+
+- **Como funciona:** `laboratorio/devolucaoDocx.ts` abre o .docx do modelo e troca só o texto dos `{{campos}}`
+  (corpo, cabeçalhos e rodapés), sem IA. Página, margens, cabeçalho, rodapé, estilos, recuos, espaçamento, citações e
+  negritos ficam os do arquivo. Campo dentro da frase recebe a formatação do trecho onde o `{{` começa (o trecho do
+  pedido sai em itálico, como no modelo); campo sozinho no parágrafo com várias linhas vira um parágrafo por linha, com
+  a mesma formatação (o pedido em mais de um parágrafo continua em citação; na assinatura, só o nome fica em negrito);
+  campo partido pelo Word em vários trechos também é achado. O texto que a tela mostra é o do próprio Word.
+- **Modelo padrão:** o do CAOCIPP ("Modelo de devolução - questão genérica e íntegra"), embutido em
+  `laboratorio/modeloDevolucaoDocx.ts`, com os lugares trocados por campos e sem nome de pessoa (a assinatura é do
+  órgão; os metadados do arquivo também foram limpos). A4, margens de 4 cm (superior), 2 cm (direita e inferior) e
+  3 cm (esquerda), cabeçalho com o brasão do MPRS e o nome do Centro de Apoio, número da página à direita.
+- **Redação:** o modelo em texto (`MODELO_DEVOLUCAO_PADRAO`) passou a ser o texto do Word, palavra por palavra (um
+  teste confere): "a este CAOPP", "restitui-se a presente consulta à Promotoria de Justiça de origem", a observação sem
+  aspas de fechamento, como no modelo. O pedido vai em citação, sem aspas; o procedimento, sem o número ("cópia
+  integral do Inquérito Civil"), como nos despachos do órgão.
+- **Modelo do órgão:** Painel › Análise preliminar › bloco *Triagem da consulta e devolução* › *Modelo do despacho de
+  devolução (Word)*: baixar o modelo em uso, enviar outro (.docx até 5 MB) ou voltar ao padrão. Ação
+  `config_modelo_devolucao` (`op`: `baixar`, `salvar`, `remover`), só para quem configura o assistente; o arquivo fica no
+  Storage em `laboratorio/{órgão}/modelo-devolucao.docx` (fechado ao navegador) e os dados em
+  `labConfig/{órgão}.modelo_devolucao_docx`; auditoria `ANALISE_PRELIMINAR_MODELO_DEVOLUCAO`. O servidor recusa
+  arquivo que não é Word, campo desconhecido e modelo sem `{{pedido}}` nem `{{trecho_pedido}}` (`conferirModeloDocx`).
+- **Na tela da triagem:** *Despacho de devolução* com *Levar aos documentos da consulta* (o .docx entra como minuta,
+  arquivo original intacto: baixar em Word devolve o mesmo arquivo; abrir no editor converte, como todo .docx),
+  *Baixar em Word (.docx)* e *Copiar*.
+
+Limites: o PDF da minuta enviada sai da versão de leitura do .docx (como todo arquivo enviado), não do Word; editar
+no editor do SIGO converte o arquivo para o formato do editor, e aí vale a página do SIGO. Conferido no LibreOffice:
+o despacho gerado (dados fictícios) sai com a mesma página, cabeçalho e formatação do modelo.
+
+Testes: `functions-v2/test/devolucaoDocx.test.js` (campos e página do modelo padrão, preenchimento sem mexer na
+formatação, texto igual ao modelo em texto, campo que falta, modelo do órgão com campo partido, campo desconhecido e
+arquivo inválido) e `labApoioTriagem.test.js` (valores do pedido e do procedimento).
