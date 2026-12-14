@@ -29,6 +29,7 @@ const labProvedores_2 = require("../shared/labProvedores");
 const A = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
 const AG = require("../shared/labApoioAgentes");
+const T = require("../shared/labApoioTriagem");
 const SG = require("../shared/labSeguranca");
 const servicosDocumento_1 = require("../shared/servicosDocumento");
 const motor_1 = require("./motor");
@@ -79,7 +80,7 @@ const invalido = (e) => {
 };
 /** Etapa 2: pedir, estimar, rodar, ver, cancelar e retomar a análise de um registro. */
 async function acoesDaAnalise(db, c) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
     const { p, orgId, uid, nome, cfg } = c;
     const modulo = A.MODULOS_APOIO.includes(String(p.modulo)) ? p.modulo : 'processes';
     const perfil = A.PERFIL_MODULO[modulo];
@@ -142,6 +143,8 @@ async function acoesDaAnalise(db, c) {
             base_padrao: cfg.base_padrao, profundidade: cfg.profundidade, teto_brl: cfg.teto_analise_brl,
             colecoes: colecoes.filter((s) => { var _a; return s.exists && ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.organization_id) === orgId; }).map((s) => ({ id: s.id, nome: String(s.data().nome || 'Coleção') })),
             limites: M.LIMITES_PEDIDO,
+            // 14/12/2026: triagem da consulta (só em Consultas, quando o órgão a deixa ligada).
+            triagem: modulo === 'processes' && cfg.triagem.ligada, teto_triagem_brl: cfg.triagem.teto_brl,
         };
     }
     if (p.action === 'estimar' || p.action === 'pedir') {
@@ -151,16 +154,33 @@ async function acoesDaAnalise(db, c) {
         const reg = p.action === 'estimar' && !p.registroId ? null : await registro(p.registroId);
         const d = reg ? reg.data() || {} : { access_restriction: p.restrita === true ? 'Sim' : '' };
         let pedido;
+        // Estimar a triagem com arquivos ainda não enviados (cadastro, ou arquivos novos na ficha): conta pela quantidade.
+        const bruto = (p.pedido || {});
+        const soArquivosNovos = p.action === 'estimar' && bruto.tipo === 'triagem' && !(Array.isArray(bruto.anexos) && bruto.anexos.length) && Number(p.anexos_qtd) > 0;
         try {
-            pedido = M.pedidoLimpo(p.pedido, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)(perfil.fonte, d));
+            pedido = M.pedidoLimpo(soArquivosNovos ? Object.assign(Object.assign({}, bruto), { anexos: ['novos'] }) : bruto, cfg, p.action === 'pedir' && (0, labFontes_1.restrito)(perfil.fonte, d));
         }
         catch (e) {
             throw invalido(e);
         }
+        if (soArquivosNovos)
+            pedido.anexos = [];
+        const triagem = pedido.tipo === 'triagem';
+        if (triagem && modulo !== 'processes')
+            throw new https_1.HttpsError('invalid-argument', 'A triagem existe só nas Consultas.');
+        const teto = triagem ? cfg.triagem.teto_brl : cfg.teto_analise_brl;
         if (reg && pedido.anexos.length) {
             const docs = await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id)));
             if (docs.some((s) => { var _a, _b; return !s.exists || ((_a = s.data()) === null || _a === void 0 ? void 0 : _a.papel) !== 'anexo' || ((_b = s.data()) === null || _b === void 0 ? void 0 : _b.excluido); }))
                 throw new https_1.HttpsError('invalid-argument', 'Um dos documentos escolhidos não é anexo deste registro.');
+        }
+        // Parecer a partir de uma triagem: a triagem tem de ser deste registro, pronta e visível para quem pede.
+        if (reg && pedido.triagem_de) {
+            const t = await col.doc(pedido.triagem_de).get();
+            const x = t.data();
+            if (!x || x.organization_id !== orgId || x.registro_id !== reg.id || ((_b = x.pedido) === null || _b === void 0 ? void 0 : _b.tipo) !== 'triagem' || !['concluida', 'concluida_aviso'].includes(x.status)
+                || !M.podeVerAnalise(cfg, x, await quemVe(reg.data() || {})))
+                throw new https_1.HttpsError('invalid-argument', 'A triagem escolhida não é uma triagem pronta deste registro.');
         }
         const cfgAs = await modelosAs();
         if (p.action === 'estimar') {
@@ -169,15 +189,25 @@ async function acoesDaAnalise(db, c) {
                 const m = l[0] && cat.find((x) => x.provedor === l[0].provedor && x.id === l[0].modelo);
                 return m ? { entrada: m.entrada, saida: m.saida, moeda: m.moeda } : null;
             };
-            const estimado = M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000 + 32000 * Math.min(M.LIMITES_PEDIDO.anexos, pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0))), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) }, cotacao);
-            return { estimado_brl: Math.min(estimado, cfg.teto_analise_brl), sem_preco: estimado === 0, teto_brl: cfg.teto_analise_brl, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base };
+            const precos = { orquestrador: preco(cfgAs.modelos.orquestrador), pesquisador: preco(cfgAs.modelos.pesquisador), redator: preco(cfgAs.modelos.redator) };
+            const qtd = pedido.anexos.length || Math.max(0, Math.floor(Number(p.anexos_qtd) || 0));
+            // Triagem: pelo tamanho guardado dos anexos (caracteres lidos na entrada); sem ele, ~200 páginas por anexo.
+            // ponytail: o tamanho do anexo vem do campo `texto_caracteres` quando a entrada o gravou; senão, a média.
+            let caracteres = 0;
+            if (triagem) {
+                const docs = reg && pedido.anexos.length ? await db.getAll(...pedido.anexos.map((id) => reg.ref.collection('documentos').doc(id))) : [];
+                caracteres = docs.reduce((s, x) => { var _a; return s + (Number((_a = x.data()) === null || _a === void 0 ? void 0 : _a.texto_caracteres) || 400000); }, 0) || Math.max(1, qtd) * 400000;
+                caracteres = Math.min(caracteres, cfg.triagem.max_caracteres);
+            }
+            const estimado = triagem ? T.estimarTriagemBrl(caracteres, precos, cotacao) : M.estimarApoioBrl({ contexto: pedido.contexto.length + 2000 + 32000 * Math.min(M.LIMITES_PEDIDO.anexos, qtd), questoes: Math.max(1, pedido.questoes.length), semelhantes: cfg.max_semelhantes, profundidade: pedido.profundidade }, precos, cotacao);
+            return Object.assign({ estimado_brl: Math.min(estimado, teto), sem_preco: estimado === 0, teto_brl: teto, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base, tipo: pedido.tipo }, (triagem ? { caracteres } : {}));
         }
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
         const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
-        const mes = Number((_b = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _b === void 0 ? void 0 : _b.custo_brl) || 0;
+        const mes = Number((_c = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _c === void 0 ? void 0 : _c.custo_brl) || 0;
         if (mes >= cfg.teto_mes_brl)
             throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
         const ref = col.doc();
@@ -189,17 +219,17 @@ async function acoesDaAnalise(db, c) {
             const versao = anteriores.reduce((m, x) => Math.max(m, Number(x.versao) || 0), 0) + 1;
             const novo = {
                 organization_id: orgId, modulo, registro_id: reg.id, numero: (0, labFontes_1.numeroDe)(perfil.fonte, d), versao, status: 'na_fila', passo: 0,
-                pedido, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: cfg.teto_analise_brl,
+                pedido, restrita: (0, labFontes_1.restrito)(perfil.fonte, d) || pedido.incluir_restritos, por: uid, por_nome: nome, custo_brl: 0, teto_brl: teto,
                 avisos: [], parcial: false, parar: false, tentativas: 0, criado_em: firestore_1.FieldValue.serverTimestamp(),
             };
             tx.set(ref, novo);
             return novo;
         });
         await (0, apoioMotor_1.seloNoRegistro)(db, a, ref.id, 'na_fila', 0);
-        await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Análise preliminar do assistente pedida por ${nome} (versão ${a.versao})`);
+        await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `${triagem ? 'Triagem' : 'Análise preliminar'} do assistente pedida por ${nome} (versão ${a.versao})`);
         await db.collection('auditLogs').add({
             organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_PEDIDA',
-            details: { analise: ref.id, registro: reg.id, versao: a.versao, base: pedido.base, questoes: pedido.questoes.length, profundidade: pedido.profundidade, restrita: a.restrita },
+            details: { analise: ref.id, registro: reg.id, versao: a.versao, base: pedido.base, questoes: pedido.questoes.length, profundidade: pedido.profundidade, restrita: a.restrita, tipo: pedido.tipo, triagem_de: pedido.triagem_de || null },
             timestamp: firestore_1.FieldValue.serverTimestamp(),
         });
         return { id: ref.id, versao: a.versao };
@@ -231,14 +261,17 @@ async function acoesDaAnalise(db, c) {
             return [s.id, resto];
         })) : null;
         const resumo = (s) => {
+            var _a;
             const x = s.data();
-            return { id: s.id, versao: x.versao, status: x.status, por_nome: x.por_nome, criado_em: iso(x.criado_em), concluido_em: iso(x.concluido_em), custo_brl: x.custo_brl || 0 };
+            return { id: s.id, versao: x.versao, status: x.status, por_nome: x.por_nome, criado_em: iso(x.criado_em), concluido_em: iso(x.concluido_em), custo_brl: x.custo_brl || 0, tipo: ((_a = x.pedido) === null || _a === void 0 ? void 0 : _a.tipo) === 'triagem' ? 'triagem' : 'parecer' };
         };
         const x = escolhida === null || escolhida === void 0 ? void 0 : escolhida.data();
         return {
             pode_pedir: await podePedirAqui(),
             versoes: visiveis.map(resumo),
-            analise: escolhida ? Object.assign(Object.assign({}, resumo(escolhida)), { pedido: x.pedido, passo: x.passo, passos: M.PASSOS.map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x.avisos || [], parcial: !!x.parcial, restrita: !!x.restrita, motivo: x.motivo || null, erro: x.erro || null, teto_brl: x.teto_brl, proxima_em: iso(x.proxima_em), pode_cancelar: M.ATIVOS.includes(x.status) && (x.por === uid || c.configura), pode_retomar: ['parada', 'erro'].includes(x.status) && (x.por === uid || c.configura), saidas, marcas: x.marcas || {} }) : null,
+            // A tela precisa saber se a triagem existe aqui para oferecer "Começar o parecer" com o mesmo pedido.
+            triagem_ligada: modulo === 'processes' && cfg.triagem.ligada,
+            analise: escolhida ? Object.assign(Object.assign({}, resumo(escolhida)), { pedido: x.pedido, passo: x.passo, passos: M.passosDe((_d = x.pedido) === null || _d === void 0 ? void 0 : _d.tipo).map((id) => ({ id, nome: M.NOME_PASSO[id] })), avisos: x.avisos || [], devolucao: x.devolucao ? { texto: x.devolucao.texto, faltam: x.devolucao.faltam || [], por_nome: x.devolucao.por_nome, em: iso(x.devolucao.em) } : null, assinatura_configurada: !!cfg.triagem.assinatura, parcial: !!x.parcial, restrita: !!x.restrita, motivo: x.motivo || null, erro: x.erro || null, teto_brl: x.teto_brl, proxima_em: iso(x.proxima_em), pode_cancelar: M.ATIVOS.includes(x.status) && (x.por === uid || c.configura), pode_retomar: ['parada', 'erro'].includes(x.status) && (x.por === uid || c.configura), saidas, marcas: x.marcas || {} }) : null,
         };
     }
     // Etapa 6: refazer só a minuta (e a conferência): nova versão que reaproveita a pesquisa de uma análise pronta.
@@ -252,13 +285,15 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
         if (!['concluida', 'concluida_aviso'].includes(a.status))
             throw new https_1.HttpsError('failed-precondition', 'Só se refaz a minuta de uma análise pronta.');
+        if (((_e = a.pedido) === null || _e === void 0 ? void 0 : _e.tipo) === 'triagem')
+            throw new https_1.HttpsError('failed-precondition', 'A triagem não tem minuta: use "Começar o parecer" a partir dela.');
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
         const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
         await modelosAs();
-        const mes = Number((_c = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _c === void 0 ? void 0 : _c.custo_brl) || 0;
+        const mes = Number((_f = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _f === void 0 ? void 0 : _f.custo_brl) || 0;
         if (mes >= cfg.teto_mes_brl)
             throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
         const passoMinuta = M.PASSOS.indexOf('minuta');
@@ -326,8 +361,30 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('failed-precondition', `Já há outra análise em andamento ${perfil.nesta}.`);
         await s.ref.update({ status: 'na_fila', tentativas: 0, parar: false, proxima_em: firestore_1.FieldValue.delete(), motivo: firestore_1.FieldValue.delete(), erro: firestore_1.FieldValue.delete(), concluido_em: firestore_1.FieldValue.delete() });
         await (0, apoioMotor_1.seloNoRegistro)(db, a, s.id, 'na_fila', Number(a.passo) || 0);
-        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.PASSOS[Number(a.passo) || 0] }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_RETOMADA', details: { analise: s.id, registro: a.registro_id, versao: a.versao, passo: M.nomeDoPasso((_g = a.pedido) === null || _g === void 0 ? void 0 : _g.tipo, Number(a.passo) || 0) }, timestamp: firestore_1.FieldValue.serverTimestamp() });
         return { status: 'na_fila' };
+    }
+    // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Só numa triagem pronta cujo
+    // enquadramento aponta devolução ou consulta genérica; quem vê a triagem gera (a versão nova substitui a anterior).
+    if (p.action === 'devolucao') {
+        const s = await analise(p.id);
+        const a = s.data();
+        if (a.ensaio || ((_h = a.pedido) === null || _h === void 0 ? void 0 : _h.tipo) !== 'triagem')
+            throw new https_1.HttpsError('failed-precondition', 'A devolução sai de uma triagem.');
+        const reg = await registro(a.registro_id);
+        if (!M.podeVerAnalise(cfg, a, await quemVe(reg.data() || {})))
+            throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
+        if (!['concluida', 'concluida_aviso'].includes(a.status))
+            throw new https_1.HttpsError('failed-precondition', 'A triagem ainda não terminou.');
+        const enq = (_j = (await s.ref.collection('saidas').doc('enquadramento').get()).data()) === null || _j === void 0 ? void 0 : _j.enquadramento;
+        if (!T.podeDevolver(enq))
+            throw new https_1.HttpsError('failed-precondition', 'O enquadramento desta triagem não aponta devolução.');
+        const valores = T.valoresDevolucao(enq, reg.data() || {}, cfg.triagem, String(c.org.name || ''));
+        const { texto, faltam } = T.preencherDevolucao(T.modeloEmUso(cfg.triagem), valores);
+        await s.ref.update({ devolucao: { texto, faltam, por: uid, por_nome: nome, em: firestore_1.FieldValue.serverTimestamp() } });
+        await (0, apoioMotor_1.historicoDoRegistro)(db, a, uid, nome, `Minuta de devolução gerada por ${nome} a partir da triagem (versão ${a.versao})`);
+        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_DEVOLUCAO', details: { analise: s.id, registro: a.registro_id, versao: a.versao, faltam }, timestamp: firestore_1.FieldValue.serverTimestamp() });
+        return { texto, faltam };
     }
     // Etapa 7: marcar uma consulta semelhante como pertinente ou não (quem vê a análise; vale para todos que veem).
     if (p.action === 'marcar') {
@@ -339,7 +396,7 @@ async function acoesDaAnalise(db, c) {
         if (!M.podeVerAnalise(cfg, a, await quemVe(reg.data() || {})))
             throw new https_1.HttpsError('not-found', 'Análise não encontrada.');
         const alvo = idOk(p.registroId);
-        const fichas = (((_d = (await s.ref.collection('saidas').doc('fichas').get()).data()) === null || _d === void 0 ? void 0 : _d.fichas) || []);
+        const fichas = (((_k = (await s.ref.collection('saidas').doc('fichas').get()).data()) === null || _k === void 0 ? void 0 : _k.fichas) || []);
         if (!alvo || !fichas.some((f) => f.registro_id === alvo))
             throw new https_1.HttpsError('invalid-argument', 'Essa consulta não está entre as semelhantes desta análise.');
         const valor = p.valor === 'sim' || p.valor === 'nao' ? p.valor : null;
@@ -382,7 +439,7 @@ async function acoesDaAnalise(db, c) {
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
         await modelosAs();
-        const mes = Number((_e = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _e === void 0 ? void 0 : _e.custo_brl) || 0;
+        const mes = Number((_l = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _l === void 0 ? void 0 : _l.custo_brl) || 0;
         if (mes >= cfg.teto_mes_brl)
             throw new https_1.HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido.');
         const criadas = [];
@@ -471,6 +528,8 @@ exports.laboratorioApoio = (0, https_1.onCall)({ region: helpers_1.REGION, timeo
             agentes: AG.AGENTES_APOIO,
             pecas: A.MODULOS_APOIO.map((m) => ({ modulo: m, nome: AG.SKILLS_APOIO[m].nome, estrutura: AG.SKILLS_APOIO[m].estrutura, checagem: AG.SKILLS_APOIO[m].checagem })),
             limites_motor: AG.LIMITES_AGENTES,
+            // 14/12/2026: o padrão da triagem (o órgão vê o texto que vale quando deixa o campo vazio).
+            triagem_padrao: { normas: T.NORMAS_PADRAO, modelo: T.MODELO_DEVOLUCAO_PADRAO, campos: T.CAMPOS_DEVOLUCAO, limites: T.LIMITES_TRIAGEM },
             atualizado: ((_d = labDoc.apoio) === null || _d === void 0 ? void 0 : _d.por_nome) ? { por: String(labDoc.apoio.por_nome), em: ((_g = (_f = (_e = labDoc.apoio.em) === null || _e === void 0 ? void 0 : _e.toDate) === null || _f === void 0 ? void 0 : _f.call(_e)) === null || _g === void 0 ? void 0 : _g.toISOString()) || null } : null,
         };
     }

@@ -139,3 +139,24 @@ test('C6: perfil por lotação ou pessoa', () => {
     const j = P.juntarPacote(P.persoDe({}), { ...pac, perfis: [{ ...pac.perfis[1], unidades: ['z'], pessoas: ['w'] }] });
     assert.ok(j.perso.perfis.every((f) => !f.unidades.length && !f.pessoas.length));
 });
+
+test('Meu assistente: preferências limpas e aplicadas no perfil do turno', () => {
+    const perso = {
+        agentes: [],
+        skills: [{ id: 's1', nome: 'S1', ativo: true }, { id: 's2', nome: 'S2', ativo: true }],
+        pipelines: [{ id: 'p1', nome: 'P1', ativo: true }, { id: 'p2', nome: 'P2', ativo: true }],
+        perfis: [
+            { id: 'geral', nome: 'Geral', padrao: true, unidades: [], pessoas: [], skills: ['s1', 's2'], agentes: [], pipelines: ['p1', 'p2'], ferramentas: [] },
+            { id: 'restrito', nome: 'Restrito', padrao: false, unidades: ['u9'], pessoas: [], skills: ['s1'], agentes: [], pipelines: [], ferramentas: [] },
+        ],
+    };
+    const quem = { uid: 'x', unidades: [] };
+    // Perfil que a pessoa não vê e ids que não existem saem.
+    assert.deepEqual(P.prefsLimpas({ perfil: 'restrito', ocultar_pipelines: ['p2', 'nao'], ocultar_skills: ['s2', 's2'] }, perso, quem), { perfil: '', ocultar_pipelines: ['p2'], ocultar_skills: ['s2'] });
+    const prefs = P.prefsLimpas({ perfil: 'geral', ocultar_pipelines: ['p2'], ocultar_skills: ['s2'] }, perso, quem);
+    const r = P.resolverComPrefs(perso, null, quem, prefs);
+    assert.equal(r.perfil.id, 'geral');
+    assert.deepEqual(r.skills.map((s) => s.id), ['s1']);
+    assert.deepEqual(r.pipelines.map((s) => s.id), ['p1']);
+    assert.deepEqual(P.resolverComPrefs(perso, null, quem, P.PREFS_VAZIAS).pipelines.map((s) => s.id), ['p1', 'p2']);
+});

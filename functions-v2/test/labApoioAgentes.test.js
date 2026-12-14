@@ -6,8 +6,9 @@ const A = require('../lib/shared/labApoio');
 const M = require('../lib/shared/labApoioMotor');
 const CH = require('../lib/shared/labChecagem');
 
-test('catálogo: nove agentes, cada um com papel, temperatura e limite; uma skill por módulo', () => {
-    assert.equal(G.AGENTES_APOIO.length, 9);
+test('catálogo: doze agentes (três da triagem), cada um com papel, temperatura e limite; uma skill por módulo', () => {
+    assert.equal(G.AGENTES_APOIO.length, 12);
+    assert.equal(G.agenteApoio('leitor').temperatura, 0, 'quem lê os autos não inventa');
     assert.deepEqual(G.AGENTES_APOIO.map((a) => a.id), [...G.AGENTES_IDS]);
     for (const a of G.AGENTES_APOIO) {
         assert.ok(['orquestrador', 'pesquisador', 'redator', 'critico'].includes(a.papel), a.id);

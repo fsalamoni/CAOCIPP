@@ -202,6 +202,29 @@ export function resolverPerfil(p: Perso, perfilId?: string | null, quem?: Quem) 
     };
 }
 
+// ---------- Meu assistente: preferências de cada pessoa (labPrefs/{org}_{uid}, só pelas funções) ----------
+
+/** Perfil que a pessoa quer por padrão e o que ela esconde (só para ela; o órgão continua decidindo o que existe). */
+export interface Prefs { perfil: string; ocultar_pipelines: string[]; ocultar_skills: string[] }
+export const PREFS_VAZIAS: Prefs = { perfil: '', ocultar_pipelines: [], ocultar_skills: [] };
+
+/** Limpa as preferências contra o que existe hoje: perfil que a pessoa vê, pipelines e skills do órgão. */
+export function prefsLimpas(v: any, p: Perso, quem?: Quem | null): Prefs {
+    const ids = (l: unknown, validos: Set<string>) => [...new Set((Array.isArray(l) ? l : []).map(String).filter((x) => validos.has(x)))].slice(0, 100);
+    const perfil = String(v?.perfil || '');
+    return {
+        perfil: p.perfis.some((f) => f.id === perfil && perfilVisivel(f, quem)) ? perfil : '',
+        ocultar_pipelines: ids(v?.ocultar_pipelines, new Set(p.pipelines.map((x) => x.id))),
+        ocultar_skills: ids(v?.ocultar_skills, new Set(p.skills.map((x) => x.id))),
+    };
+}
+
+/** O perfil do turno com as preferências: sem escolha, vale o perfil da pessoa; o que ela escondeu sai. */
+export function resolverComPrefs(p: Perso, perfilId: string | null | undefined, quem: Quem | undefined, prefs: Prefs) {
+    const r = resolverPerfil(p, perfilId || prefs.perfil || null, quem);
+    return { ...r, skills: r.skills.filter((s) => !prefs.ocultar_skills.includes(s.id)), pipelines: r.pipelines.filter((x) => !prefs.ocultar_pipelines.includes(x.id)) };
+}
+
 function condicaoDe(v: any, i: number): Condicao {
     const tipo = i > 0 && (TIPOS_CONDICAO as readonly string[]).includes(v?.tipo) ? v.tipo as TipoCondicao : 'sempre';
     return tipo === 'sempre' ? { tipo, passo: '', texto: '' } : { tipo, passo: String(v?.passo || '').slice(0, 48), texto: tipo === 'confianca_baixa' ? '' : linha(v?.texto, 100) };

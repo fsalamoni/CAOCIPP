@@ -34,8 +34,8 @@ test('a minuta da análise preliminar usa o método e não copia a forma dos mod
     assert.equal(c.falhas.length, 1, 'fórmula proibida pelo método');
 });
 
-test('biblioteca do SIGO v6: a skill Parecer é a do método, sem ementa obrigatória', () => {
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 6);
+test('biblioteca do SIGO (desde a v6): a skill Parecer é a do método, sem ementa obrigatória', () => {
+    assert.ok(BS.VERSAO_BIBLIOTECA_SIGO >= 6);
     const s = BS.BIBLIOTECA_SIGO.skills.find((k) => k.id === 'sigo-parecer');
     assert.ok(s.instrucoes.includes(PR.METODO_PARECERISTA));
     assert.match(s.descricao, /Importante em todo pedido de parecer ou manifestação/);

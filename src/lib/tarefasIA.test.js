@@ -57,6 +57,11 @@ test('6.68 destino da tarefa: conversa, avaliação e registro; nada fora do pad
     // 6.81: o atalho do apoio abre o registro; as ações de uma chamada abrem a aba da configuração ou o acervo.
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'abc123' }), '/Organization'), '/Organization?id=org1&tab=processes&abrir=abc123');
     assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'a&b' }), '/Organization'), '/Organization?id=org1&tab=processes');
+    // A análise preliminar ou a triagem reabre a janela da própria análise; id inválido fica só no registro.
+    assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'abc123', analise: 'an9' }), '/Organization'), '/Organization?id=org1&tab=processes&abrir=abc123&analise=an9');
+    assert.equal(destinoDaTarefa(t({ tipo: 'registro', modulo: 'processes', id: 'abc123', analise: 'x&y' }), '/Organization'), '/Organization?id=org1&tab=processes&abrir=abc123');
+    assert.equal(destinoDaTarefa(t({ tipo: 'secao', secao: 'jurimetria' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=jurimetria');
+    assert.equal(destinoDaTarefa(t({ tipo: 'secao', secao: 'a&b' }), '/Organization'), null);
     assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'acervo_ia' }), '/Organization'), '/Organization?id=org1&tab=admin&secao=acervo&aba=acervo_ia');
     assert.equal(destinoDaTarefa(t({ tipo: 'config', aba: 'x&y' }), '/Organization'), null);
     assert.equal(destinoDaTarefa(t({ tipo: 'acervo' }), '/Organization'), '/Organization?id=org1&tab=acervo');

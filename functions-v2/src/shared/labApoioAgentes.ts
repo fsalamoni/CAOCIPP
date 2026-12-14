@@ -7,7 +7,7 @@ import { regrasDe, type Regra } from './labChecagem';
 import { CHECAGEM_PARECERISTA, ESTRUTURA_PARECERISTA } from './labParecerista';
 
 export type PapelApoio = 'orquestrador' | 'pesquisador' | 'redator' | 'critico';
-export const AGENTES_IDS = ['entendimento', 'reordenador', 'fichador', 'analista', 'redator', 'verificador', 'juiz', 'estilista', 'aprendiz'] as const;
+export const AGENTES_IDS = ['entendimento', 'reordenador', 'fichador', 'analista', 'redator', 'verificador', 'juiz', 'estilista', 'aprendiz', 'leitor', 'triador', 'enquadrador'] as const;
 export type AgenteApoioId = typeof AGENTES_IDS[number];
 
 export interface AgenteApoio {
@@ -35,6 +35,10 @@ export const AGENTES_APOIO: AgenteApoio[] = [
     ag('juiz', 'Juiz do ensaio', 'critico', 0, 600, true, 'Só no ensaio: compara a minuta com o parecer que o órgão aprovou e dá a nota e os problemas.'),
     ag('estilista', 'Autor do guia de estilo', 'redator', 0.2, 1500, false, 'Em "Gerar guia de estilo": lê pareceres do órgão e descreve como os membros escrevem.'),
     ag('aprendiz', 'Aprendiz das lições', 'critico', 0.2, 1200, true, 'Em "Propor lições": lê os problemas que o juiz apontou nos ensaios e propõe incluir, trocar ou tirar lições do órgão. Nada muda sem quem configura aceitar.'),
+    // 14/12/2026: triagem da consulta (labApoioTriagem.ts, docs/ANALISE_PRELIMINAR.md 14).
+    ag('leitor', 'Leitor dos autos', 'pesquisador', 0, 4000, true, 'Só na triagem: lê os documentos anexados inteiros, uma parte por vez (cerca de 18 páginas), e anota cronologia, pedido feito ao órgão (copiado), requisições e respostas, pessoas, listas de nomes, normas e achados, sempre com a página.'),
+    ag('triador', 'Relator da triagem', 'redator', 0.2, 8000, false, 'Só na triagem: junta as notas de leitura e o cruzamento das listas no relatório jurídico de triagem (identificação e cronologia, questionamentos, panorama e cruzamento, peculiaridades).'),
+    ag('enquadrador', 'Enquadrador da consulta', 'orquestrador', 0.1, 2500, true, 'Só na triagem: diz se a consulta é objetiva ou genérica, o cenário (devolução, atendimento ou atendimento condicionado), as questões implícitas, as diligências e os tópicos do parecer.'),
 ];
 export const agenteApoio = (id: AgenteApoioId): AgenteApoio => AGENTES_APOIO.find((a) => a.id === id)!;
 
