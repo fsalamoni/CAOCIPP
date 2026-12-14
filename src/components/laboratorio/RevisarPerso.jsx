@@ -10,6 +10,7 @@ import { alternar, juntarSkills, revisao, skillsParecidas, MAX_INSTRUCOES_SKILL 
 
 const NOME_TIPO = { agente: 'Agente', skill: 'Skill', pipeline: 'Pipeline' };
 const SUGESTAO = {
+    longa: { texto: 'Condensar antes de Salvar', cls: 'bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-100' },
     sem_uso: { texto: 'Nunca usado', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' },
     nota_baixa: { texto: 'Nota baixa', cls: 'bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-100' },
     desligado: { texto: 'Desligado', cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },

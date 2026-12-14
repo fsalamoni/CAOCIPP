@@ -450,7 +450,7 @@ export function ApoioNaFicha({ organization, registro, modulo = 'processes' }) {
                 )}
             </div>
             {selo && <ResultadoApoioDialog open={vendo} onOpenChange={setVendo} orgId={orgId} modulo={modulo} registro={registro}
-                onComecarParecer={form ? (ini) => { setInicial(ini); setAberto(true); } : null} />}
+                onComecarParecer={form ? (ini) => { setVendo(false); setInicial(ini); setAberto(true); } : null} />}
             {form && <PedirApoioDialog open={aberto} onOpenChange={setAberto} orgId={orgId} modulo={modulo} form={form} registro={registro} inicial={inicial}
                 onPedido={() => qc.invalidateQueries({ queryKey: [modulo] })} />}
         </section>

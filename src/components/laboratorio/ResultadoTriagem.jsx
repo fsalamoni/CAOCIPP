@@ -191,7 +191,7 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
                     {!!dev.faltam?.length && (
                         <p className="flex gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                            Complete no editor o que ficou entre colchetes{dev.faltam.includes('assinatura') ? '. A assinatura padrão do órgão se configura em Laboratório › Análise preliminar › Triagem' : ''}.
+                            Complete no editor o que ficou entre colchetes{dev.faltam.includes('assinatura') ? '. A assinatura padrão do órgão se configura em Painel Administrativo › Qualidade e governança › Análise preliminar, bloco Triagem da consulta e devolução' : ''}.
                         </p>
                     )}
                     <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{dev.texto}</div>

@@ -51,5 +51,7 @@ test('juntar skills: seções, soma, remapeia e desliga as originais', () => {
     assert.throws(() => juntarSkills(perso(), ['ementa']), /duas skills/);
     const longa = perso();
     longa.skills[0].instrucoes = 'x'.repeat(MAX_INSTRUCOES_SKILL);
-    assert.equal(juntarSkills(longa, ['parecer-licitacao', 'ementa']).excede, true);
+    const j = juntarSkills(longa, ['parecer-licitacao', 'ementa']);
+    assert.equal(j.excede, true);
+    assert.equal(revisao(j.perso).find((l) => l.id === j.skill.id).sugestao, 'longa');
 });

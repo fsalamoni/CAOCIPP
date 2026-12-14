@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.podeDevolver = exports.NOME_CENARIO = exports.ESTRUTURA_RELATORIO = exports.cruzamentoCompacto = exports.MAX_PARES = exports.partesDoNome = exports.paraComparar = exports.json = exports.SISTEMA_LEITURA = exports.PARTES_EM_PARALELO = exports.TAMANHO_PARTE = exports.modeloEmUso = exports.normasEmUso = exports.TRIAGEM_PADRAO = exports.LIMITES_TRIAGEM = exports.CAMPOS_DEVOLUCAO = exports.MODELO_DEVOLUCAO_PADRAO = exports.NORMAS_PADRAO = exports.NOME_PASSO_TRIAGEM = exports.PASSOS_TRIAGEM = exports.NOME_TIPO = exports.TIPOS_ANALISE = void 0;
 exports.configTriagem = configTriagem;
 exports.errosTriagem = errosTriagem;
+exports.camposDesconhecidos = camposDesconhecidos;
 exports.partesDe = partesDe;
 exports.pedidoLeitura = pedidoLeitura;
 exports.literal = literal;
@@ -133,7 +134,14 @@ function errosTriagem(v) {
         return `Modelo da devolução: até ${exports.LIMITES_TRIAGEM.modelo} caracteres.`;
     if (longo(v === null || v === void 0 ? void 0 : v.assinatura, exports.LIMITES_TRIAGEM.assinatura))
         return `Assinatura da devolução: até ${exports.LIMITES_TRIAGEM.assinatura} caracteres.`;
+    const fora = camposDesconhecidos(String((v === null || v === void 0 ? void 0 : v.modelo_devolucao) || ''));
+    if (fora.length)
+        return `Modelo da devolução: o SIGO não preenche ${fora.map((k) => `{{${k}}}`).join(', ')}. Use só os campos da lista ou escreva o texto direto.`;
     return null;
+}
+/** Campos `{{x}}` do modelo que o SIGO não conhece (ficariam como estão na minuta). */
+function camposDesconhecidos(modelo) {
+    return [...new Set([...modelo.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !(k in exports.CAMPOS_DEVOLUCAO)))];
 }
 const normasEmUso = (c) => c.normas || exports.NORMAS_PADRAO;
 exports.normasEmUso = normasEmUso;

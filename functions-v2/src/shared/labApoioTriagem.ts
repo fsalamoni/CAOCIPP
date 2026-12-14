@@ -135,7 +135,14 @@ export function errosTriagem(v: any): string | null {
     if (longo(v?.normas, LIMITES_TRIAGEM.normas)) return `Normas de referência da triagem: até ${LIMITES_TRIAGEM.normas} caracteres.`;
     if (longo(v?.modelo_devolucao, LIMITES_TRIAGEM.modelo)) return `Modelo da devolução: até ${LIMITES_TRIAGEM.modelo} caracteres.`;
     if (longo(v?.assinatura, LIMITES_TRIAGEM.assinatura)) return `Assinatura da devolução: até ${LIMITES_TRIAGEM.assinatura} caracteres.`;
+    const fora = camposDesconhecidos(String(v?.modelo_devolucao || ''));
+    if (fora.length) return `Modelo da devolução: o SIGO não preenche ${fora.map((k) => `{{${k}}}`).join(', ')}. Use só os campos da lista ou escreva o texto direto.`;
     return null;
+}
+
+/** Campos `{{x}}` do modelo que o SIGO não conhece (ficariam como estão na minuta). */
+export function camposDesconhecidos(modelo: string): string[] {
+    return [...new Set([...modelo.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !(k in CAMPOS_DEVOLUCAO)))];
 }
 
 export const normasEmUso = (c: ConfigTriagem) => c.normas || NORMAS_PADRAO;

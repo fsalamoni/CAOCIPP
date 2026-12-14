@@ -131,7 +131,7 @@ function motivoUso(org, vinculo) {
  * `na_fila` para `rodando` (transação) executa. `ate`: prazo em ms.
  */
 async function executarTurno(db, convId, turnoId, ate) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s;
     const cRef = db.collection(exports.COL_CONVERSAS).doc(convId);
     const tRef = cRef.collection('turnos').doc(turnoId);
     const assumiu = await db.runTransaction(async (tx) => {
@@ -420,7 +420,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 const emb = await (0, motor_2.executarEmbedding)(db, Object.assign(Object.assign({ orgId, uid, nome, finalidade: 'assistente:cache' }, vet.ativo), { textos: [pergunta.slice(0, 2000)], dimensao: (0, labTrechos_1.dimensaoPedida)(vet.ativo.modelo) }));
                 custo += emb.custo_brl;
                 const vetor = (0, labTrechos_1.ajustarVetor)(emb.vetores[0] || [], vet.ativo.modelo);
-                const chave = (0, crypto_1.createHash)('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, (0, labTrechos_1.chaveModelo)(vet.ativo)])).digest('hex');
+                const chave = (0, crypto_1.createHash)('sha256').update(JSON.stringify([esforcoId, ((_g = R.perfil) === null || _g === void 0 ? void 0 : _g.id) || null, R.skills.map((k) => k.id).join(), R.pipelines.map((x) => x.id).join(), conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, (0, labTrechos_1.chaveModelo)(vet.ativo)])).digest('hex');
                 const guardadas = (await db.collection(exports.COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
                     .docs.map((d) => { var _a, _b, _c, _d; return (Object.assign(Object.assign({}, d.data()), { vetor: (d.data().vetor || []), expira_ms: ((_b = (_a = d.data().expira_em) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) || 0, criado_ms: ((_d = (_c = d.data().criado_em) === null || _c === void 0 ? void 0 : _c.toMillis) === null || _d === void 0 ? void 0 : _d.call(_c)) || 0 })); });
                 const achada = A.maisParecida(vetor, guardadas, 1 - (1 - sc.limiar) * (0, labTrechos_1.escalaDistancia)(vet.ativo), Date.now());
@@ -467,7 +467,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                         if (vistas.has(`${id}:0`))
                             continue;
                         vistas.add(`${id}:0`);
-                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_g = d.ementa) === null || _g === void 0 ? void 0 : _g.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_h = d.fonte) === null || _h === void 0 ? void 0 : _h.rotulo) || null });
+                        fontes.push({ n: fontes.length + 1, doc_id: id, titulo: String(d.titulo || 'Documento'), pag_ini: 0, pag_fim: 0, trecho: String(((_h = d.ementa) === null || _h === void 0 ? void 0 : _h.assunto) || d.descricao || d.inicio || '').slice(0, 1200), rotulo: ((_j = d.fonte) === null || _j === void 0 ? void 0 : _j.rotulo) || null });
                     }
                 }
                 if (leitor)
@@ -655,7 +655,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         // ---- Etapa 10: ferramentas de leitura dos módulos, com a identidade de quem pergunta.
         const ativosMod = await (0, ferramentas_1.gruposAtivos)(db, org);
         const ops = F.operacoesDe(R.ferramentas, ativosMod);
-        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_k = (_j = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _j === void 0 ? void 0 : _j.ferramentas) === null || _k === void 0 ? void 0 : _k.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
+        const ctxF = Object.assign({ db, orgId, uid, nome, org, restrito: ((_l = (_k = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _k === void 0 ? void 0 : _k.ferramentas) === null || _l === void 0 ? void 0 : _l.restrito) === true }, (au ? { rotulo: `${nome} (ação automática «${au.nome}»)` } : {}));
         // ---- Etapa 13: conectores que o órgão ligou (só se o perfil tiver a ferramenta "conectores"); até 6 chamadas por turno.
         const cfgCon = R.ferramentas.includes('conectores') ? await (0, conectores_1.lerConectores)(db, orgId) : null;
         const opsCon = cfgCon ? K.operacoesConectores(cfgCon) : [];
@@ -940,7 +940,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         let complexidade = null;
         // E1: pergunta de esclarecimento só no primeiro passo, fora de avaliação e de ação automática, e nunca duas vezes
         // seguidas (se o turno anterior já foi uma pergunta do assistente, agora ele responde com o que tem).
-        const podeEsclarecer = cfg.esclarecer && !au && !va && !((_l = anteriores[anteriores.length - 1]) === null || _l === void 0 ? void 0 : _l.esclarecimento);
+        const podeEsclarecer = cfg.esclarecer && !au && !va && !((_m = anteriores[anteriores.length - 1]) === null || _m === void 0 ? void 0 : _m.esclarecimento);
         /** Ações de pesquisa (busca, leitura, agentes); usadas no laço e na rodada de complemento (G2). false = não é pesquisa. */
         const pesquisar = async (acao) => {
             if (acao.acao === 'buscar_acervo') {
@@ -1050,7 +1050,7 @@ async function executarTurno(db, convId, turnoId, ate) {
                 plano = acao.passos.map((texto) => ({ texto, feito: false }));
                 await tRef.update({ plano });
                 etapasBarra = plano.length + 1;
-                await naBarra({ etapa: ((_m = plano[0]) === null || _m === void 0 ? void 0 : _m.texto) || 'Pesquisando' });
+                await naBarra({ etapa: ((_o = plano[0]) === null || _o === void 0 ? void 0 : _o.texto) || 'Pesquisando' });
                 await ev('plano', `Plano: ${acao.passos.map((p, k) => `${k + 1}. ${p}`).join('; ')}`);
                 continue;
             }
@@ -1155,9 +1155,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const refCache = chaveCache ? db.collection(exports.COL_CACHE_RESPOSTAS).doc(chaveCache) : null;
         const guardado = refCache ? (await refCache.get()).data() : undefined;
         let resposta = '';
-        if (guardado && guardado.uid === uid && (((_p = (_o = guardado.expira_em) === null || _o === void 0 ? void 0 : _o.toMillis) === null || _p === void 0 ? void 0 : _p.call(_o)) || 0) > Date.now() && guardado.resposta) {
+        if (guardado && guardado.uid === uid && (((_q = (_p = guardado.expira_em) === null || _p === void 0 ? void 0 : _p.toMillis) === null || _q === void 0 ? void 0 : _q.call(_p)) || 0) > Date.now() && guardado.resposta) {
             resposta = String(guardado.resposta);
-            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_r = (_q = guardado.criado_em) === null || _q === void 0 ? void 0 : _q.toMillis) === null || _r === void 0 ? void 0 : _r.call(_q)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
+            await ev('cache', `Resposta reaproveitada: você fez este mesmo pedido, com as mesmas fontes, há ${Math.max(1, Math.round((Date.now() - (((_s = (_r = guardado.criado_em) === null || _r === void 0 ? void 0 : _r.toMillis) === null || _s === void 0 ? void 0 : _s.call(_r)) || Date.now())) / 60000))} min. O redator não foi chamado (sem custo). Para outra versão, mude o pedido ou o esforço.`);
         }
         else {
             // A7: pedido marcado como simples vai ao redator de pedidos simples; o redator principal fica de reserva.

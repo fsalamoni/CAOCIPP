@@ -417,7 +417,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 const emb = await executarEmbedding(db, { orgId, uid, nome, finalidade: 'assistente:cache', ...vet.ativo, textos: [pergunta.slice(0, 2000)], dimensao: dimensaoPedida(vet.ativo.modelo) });
                 custo += emb.custo_brl;
                 const vetor = ajustarVetor(emb.vetores[0] || [], vet.ativo.modelo);
-                const chave = createHash('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, chaveModelo(vet.ativo)])).digest('hex');
+                const chave = createHash('sha256').update(JSON.stringify([esforcoId, R.perfil?.id || null, R.skills.map((k) => k.id).join(), R.pipelines.map((x) => x.id).join(), conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, chaveModelo(vet.ativo)])).digest('hex');
                 const guardadas = (await db.collection(COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
                     .docs.map((d) => ({ ...d.data(), vetor: (d.data().vetor || []) as number[], expira_ms: d.data().expira_em?.toMillis?.() || 0, criado_ms: d.data().criado_em?.toMillis?.() || 0 }));
                 const achada = A.maisParecida(vetor, guardadas, 1 - (1 - sc.limiar) * escalaDistancia(vet.ativo), Date.now()) as (typeof guardadas[number] & { similaridade: number; pergunta?: string; resposta?: string; fontes?: A.FonteTurno[]; conferencia?: unknown }) | null;

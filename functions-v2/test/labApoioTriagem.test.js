@@ -20,6 +20,8 @@ test('configuração: padrão ligado, sem nome de pessoa no código e limites', 
     assert.equal(d.assinatura, 'Fulano Fictício\nCoordenador');
     assert.match(T.errosTriagem({ assinatura: 'x'.repeat(601) }), /Assinatura/);
     assert.equal(T.errosTriagem({}), null);
+    assert.match(T.errosTriagem({ modelo_devolucao: 'Ao {{vocativo}} sobre {{ pgea }} e {{cidade}}' }), /\{\{cidade\}\}/);
+    assert.equal(T.errosTriagem({ modelo_devolucao: T.MODELO_DEVOLUCAO_PADRAO }), null);
     assert.equal(A.configApoio(null).triagem.ligada, true);
     assert.throws(() => A.configApoioLimpa({ triagem: { modelo_devolucao: 'x'.repeat(16001) } }), /Modelo da devolução/);
 });

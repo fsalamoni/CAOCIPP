@@ -51,7 +51,7 @@ export function referenciasDe(perso) {
 
 /**
  * Linhas da revisão: um item por agente, skill e pipeline, com o uso medido (labPersoUso) e a sugestão.
- * `sugestao`: 'sem_uso' (ativo e nunca usado), 'nota_baixa' (média do crítico abaixo de 6), 'desligado' ou null.
+ * `sugestao`: 'longa' (skill acima do limite de instruções: condensar antes de Salvar), 'sem_uso' (ativo e nunca usado), 'nota_baixa' (média do crítico abaixo de 6), 'desligado' ou null.
  */
 export function revisao(perso, uso = {}) {
     const ref = referenciasDe(perso);
@@ -63,7 +63,8 @@ export function revisao(perso, uso = {}) {
             const usos = Number(u.usos) || 0;
             const criticas = Number(u.criticas) || 0;
             const nota = criticas ? Math.round(((Number(u.nota_soma) || 0) / criticas) * 10) / 10 : null;
-            const sugestao = !x.ativo ? 'desligado' : !usos ? 'sem_uso' : nota !== null && nota < 6 ? 'nota_baixa' : null;
+            const longa = tipo === 'skill' && String(x.instrucoes || '').length > MAX_INSTRUCOES_SKILL;
+            const sugestao = longa ? 'longa' : !x.ativo ? 'desligado' : !usos ? 'sem_uso' : nota !== null && nota < 6 ? 'nota_baixa' : null;
             linhas.push({ tipo, id: x.id, nome: x.nome, ativo: !!x.ativo, usos, nota, util: Number(u.util) || 0, nao_util: Number(u.nao_util) || 0, usado_por: ref[x.id] || [], sugestao });
         }
     }

@@ -3094,7 +3094,7 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   marcam várias e se junta de uma vez. A skill nova reúne as instruções em seções, soma a checagem (sem repetir) e os
   documentos de referência (até 3), e substitui as originais nos agentes, pipelines e perfis; as originais ficam
   desligadas, não apagadas. Instruções juntas acima de 8 mil caracteres: aviso para condensar com *Melhorar com IA*
-  antes de Salvar (o servidor corta no limite). Nada vale antes de **Salvar** (`perso_salvar` valida como sempre).
+  antes de Salvar; a linha da skill fica marcada *Condensar antes de Salvar* e o Salvar recusa na tela (o servidor cortaria no limite). Nada vale antes de **Salvar** (`perso_salvar` valida como sempre).
 - **Servidor:** `perso_obter` devolve `uso` (os números de `labPersoUso/{org}`; nenhum texto de conversa).
 - **Meu assistente** (botão no Assistente, `MeuAssistente.jsx`): cada pessoa com `laboratorio_usar` escolhe o perfil que
   abre por padrão (entre os que vê) e desmarca pipelines e skills. Guardado em `labPrefs/{org}_{uid}` (só pelas
@@ -3102,7 +3102,7 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   (`prefsLimpas`: perfil visível, ids do órgão, até 100). No turno, `resolverComPrefs` usa o perfil da pessoa quando a
   conversa não escolhe outro e tira o que ela escondeu (inclusive a skill da peça de um pipeline). O `estado` devolve
   `meu` (preferências e as listas de pipelines e skills ligados nos perfis que ela vê) e as listas de *Responder com* já
-  sem os escondidos. O órgão continua decidindo o que existe.
+  sem os escondidos. O cache por sentido usa o perfil efetivo e as skills e pipelines em uso na chave, então mudar as preferências não traz resposta guardada com outro conjunto. O órgão continua decidindo o que existe.
 - **Testes:** `src/lib/enxugarSkills.test.js` (semelhança, revisão, juntar e remapear), `functions-v2/test/labPerso.test.js`
   (preferências limpas e aplicadas).
 

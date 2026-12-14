@@ -536,11 +536,11 @@ pede, com cenário de devolução ou consulta genérica (`podeDevolver`). Preenc
 histórico do registro. O editor recebe a peça por `criarMinuta` com `peca`: `relatorio` ou `devolucao` (triagem) e
 `minuta` (parecer).
 
-**Configuração do órgão** (aba da análise preliminar, bloco *Triagem das consultas*): ligar, máximo de caracteres lidos
+**Configuração do órgão** (aba da análise preliminar, bloco *Triagem da consulta e devolução*): ligar, máximo de caracteres lidos
 (100 mil a 4 milhões, padrão 1,5 milhão), teto em reais (0,50 a 100, padrão 6), normas de referência (padrão:
 Provimento 33/2017 e OS 02/2015 com a OS 07/2017), assinatura e modelo da devolução com os campos `{{pgea}}`,
 `{{origem}}`, `{{vocativo}}`, `{{pedido}}`, `{{trecho_pedido}}`, `{{procedimento}}`, `{{assinatura}}` e `{{orgao}}`. O
-modelo padrão não traz nome de pessoa: quem assina vem da assinatura configurada pelo órgão.
+modelo padrão não traz nome de pessoa: quem assina vem da assinatura configurada pelo órgão. Campo `{{x}}` que o SIGO não conhece é recusado ao salvar (`camposDesconhecidos`), com aviso na tela enquanto se escreve.
 
 **Tela.** No pedido, dois cartões: *Triagem completa* (recomendado) e *Direto ao parecer*. No resultado
 (`ResultadoTriagem.jsx`): cartão do cenário, pedido literal (com selo "confere"), questões implícitas, achados,

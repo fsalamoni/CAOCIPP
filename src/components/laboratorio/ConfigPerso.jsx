@@ -11,6 +11,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labAcervo, labConversa } from '@/services/laboratorioService';
 import PersoEditor from './PersoEditor';
 import RevisarPerso from './RevisarPerso';
+import { MAX_INSTRUCOES_SKILL } from '@/lib/enxugarSkills';
 
 /**
  * Painel Administrativo › Assistente › Agentes e skills (etapa 9): perfis, agentes,
@@ -37,7 +38,12 @@ export function ConfigPerso({ organization }) {
         setSalvando(nome);
         try { const r = await fn(); toast.success(typeof ok === 'function' ? ok(r) : ok); recarregar(); return r; } catch (err) { toast.error(err?.message || 'Não foi possível concluir.'); return null; } finally { setSalvando(''); }
     };
-    const salvar = () => executar('salvar', () => labConversa(orgId, 'perso_salvar', { perso }), 'Agentes, skills, pipelines e perfis salvos.');
+    const salvar = () => {
+        // O servidor corta as instruções no limite; aqui a pessoa é avisada antes de perder o fim do texto.
+        const longas = perso.skills.filter((s) => String(s.instrucoes || '').length > MAX_INSTRUCOES_SKILL);
+        if (longas.length) { toast.error(`Instruções acima de ${MAX_INSTRUCOES_SKILL.toLocaleString('pt-BR')} caracteres em: ${longas.map((s) => s.nome).join(', ')}. Condense com "Melhorar com IA" ou à mão antes de Salvar.`, { duration: 10000 }); return null; }
+        return executar('salvar', () => labConversa(orgId, 'perso_salvar', { perso }), 'Agentes, skills, pipelines e perfis salvos.');
+    };
     const exportar = async () => {
         const r = await executar('exportar', () => labConversa(orgId, 'perso_exportar'), 'Pacote gerado.');
         if (!r) return;

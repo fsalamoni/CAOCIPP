@@ -79,6 +79,10 @@ export default function ConfigTriagem({ t, padrao, onChange }) {
                         {verModelo && <pre id="triagem-modelo" className="mt-1 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">{padrao.modelo}</pre>}
                     </div>
                 )}
+                {(() => {
+                    const fora = [...new Set([...String(t.modelo_devolucao || '').matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !(k in padrao.campos)))];
+                    return fora.length > 0 && <p role="alert" className="text-sm text-amber-800 dark:text-amber-200">O SIGO não preenche {fora.map((k) => `{{${k}}}`).join(', ')}: corrija o nome do campo ou escreva o texto direto. Assim o modelo não é salvo.</p>;
+                })()}
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     Campos que o SIGO preenche: {Object.entries(padrao.campos).map(([k, v]) => `{{${k}}} (${v})`).join('; ')}. O texto é preenchido sem IA; o que faltar sai entre colchetes.
                 </p>
