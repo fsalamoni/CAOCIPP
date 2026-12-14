@@ -17,6 +17,7 @@ exports.pedidoTriagem = pedidoTriagem;
 exports.sistemaEnquadramento = sistemaEnquadramento;
 exports.pedidoEnquadramento = pedidoEnquadramento;
 exports.lerEnquadramento = lerEnquadramento;
+exports.enquadramentoDoRelatorio = enquadramentoDoRelatorio;
 exports.secao5 = secao5;
 exports.vocativo = vocativo;
 exports.valoresDevolucao = valoresDevolucao;
@@ -27,7 +28,7 @@ exports.estimarTriagemBrl = estimarTriagemBrl;
 // ("Triagem e relatório jurídico de consulta" e "Devolução de consulta genérica") num fluxo só:
 //   1. leitura dos documentos INTEIROS, por partes, com a página de cada achado (não só os primeiros 40 mil caracteres);
 //   2. cruzamento das listas por nome, sem IA (o "cruzamento programático" da skill);
-//   3. relatório nas seções 1 a 4 da skill e enquadramento (seção 5) em JSON, que a tela põe em destaque;
+//   3. relatório nas seções 1 a 5 da skill (devolução na seção 2) e enquadramento (seção 6) em JSON, que a tela põe em destaque;
 //   4. no fim, a pessoa escolhe: começar o parecer (com o relatório como base) ou, só se couber, a devolução,
 //      preenchida SEM IA no modelo do órgão (fidelidade ao texto; assinatura é dado do órgão, nunca fixo no código).
 // Regras puras, sem Firestore.
@@ -383,30 +384,36 @@ function blocoNotas(notas, max = 180000) {
     const t = out.join('\n\n');
     return t.length > max ? { texto: `${t.slice(0, max)}\n[notas cortadas no tamanho máximo]`, cortado: true } : { texto: t, cortado: false };
 }
-// ---------------------------------------------------------------- relatório (seções 1 a 4) e enquadramento (seção 5)
+// ---------------------------------------------------------------- relatório (seções 1 a 5) e enquadramento (seção 6)
 exports.ESTRUTURA_RELATORIO = `## 1. Identificação do procedimento e síntese cronológica
 - Dados de autuação: número no órgão (PGEA), procedimento de origem (IC, PP, NF, PA), órgão requerente, membros atuantes (titular e substitutos ou regime de exceção), investigado e noticiante.
-- Alerta de erro material de autuação (número divergente entre capa e autos), se houver.
+- Alerta de erro material de autuação (número divergente entre capa e autos), se houver. Data só é erro se contradiz outra data dos autos ou é posterior à DATA DE HOJE.
 - Tabela cronológica em Markdown (| Data | Evento / Ato | Síntese |), com a página.
 
-## 2. Identificação dos questionamentos submetidos
-### 2.1. Quesitos objetivos ou consulta genérica
-- Transcrição literal do pedido, com a página, e a cadeia de remessa (houve despacho específico? a remessa veio depois de nova conclusão ao titular ou foi cumprida mecanicamente pela secretaria?).
-### 2.2. Questões jurídicas implícitas extraídas dos autos
+## 2. Admissibilidade da consulta e hipótese de devolução
+- Confronte o pedido, um a um, com os parâmetros normativos do órgão: (a) há questão técnico-jurídica específica e delimitada, ou o pedido é genérico ("análise", "apoio técnico", "parecer sobre a regularidade")?; (b) veio a íntegra ou volumes de expediente, inquérito ou ação para exame genérico?; (c) o exame do acervo fático-probatório, a instrução elementar e a definição de diligências, que cabem ao órgão de execução, foram feitos na origem ou estão sendo transferidos ao órgão?; (d) a remessa teve despacho específico do membro ou foi cumprida pela secretaria?
+- Primeira linha, em negrito: **Hipótese de devolução: presente**, **Hipótese de devolução: parcial** (cabe orientar em tese, com roteiro instrutório) ou **Hipótese de devolução: ausente**.
+- Presente ou parcial: os argumentos da devolução em detalhe, numerados, cada um com o fato dos autos (página, trecho do pedido copiado quando houver) e a norma do órgão que o sustenta (artigo e inciso), prontos para fundamentar o despacho; depois, o que o órgão consulente precisa fazer para reenviar (quesitos a formular, peças a extrair, diligências a cumprir antes).
+- Ausente: um parágrafo dizendo por que a consulta é admissível (quais quesitos são específicos e respondíveis desde logo).
+
+## 3. Identificação dos questionamentos submetidos
+### 3.1. Quesitos objetivos ou consulta genérica
+- Transcrição literal do pedido, com a página, cada quesito separado (i, ii, iii… ou a, b, c…), e a cadeia de remessa.
+### 3.2. Questões jurídicas implícitas extraídas dos autos
 - Lista numerada dos eixos jurídicos reais, cada um em uma ou duas frases que já digam o problema.
 
-## 3. Panorama fático-documental e cruzamento de dados
+## 4. Panorama fático-documental e cruzamento de dados
 - Síntese estruturada dos documentos-chave (com página).
-- Tabela consolidada do cruzamento (por cargo, secretaria ou objeto: previsão legal ou editalícia, situação encontrada, fundamento invocado pelo ente, alertas), com contagens e percentuais exatos tirados do cruzamento.
+- Tabela consolidada do cruzamento (por cargo, secretaria ou objeto: previsão legal ou editalícia, situação encontrada, fundamento invocado pelo ente, alertas), com contagens e percentuais exatos tirados do cruzamento. Sem listas para cruzar, diga isso em uma frase.
 
-## 4. Peculiaridades jurídicas, fáticas e processuais
-### 4.1. Deficiências na instrução e omissões do investigado (o que foi requisitado × o que foi entregue, item por item)
-### 4.2. Indícios concretos de irregularidades materiais (prioridades investigatórias, do mais grave ao menos grave)
-### 4.3. Vícios na legislação local e nos atos normativos
-### 4.4. Prazos, validade e publicidade dos atos`;
+## 5. Peculiaridades jurídicas, fáticas e processuais
+### 5.1. Deficiências na instrução e omissões (o que foi requisitado × o que foi entregue, item por item)
+### 5.2. Indícios concretos de irregularidades materiais (prioridades investigatórias, do mais grave ao menos grave)
+### 5.3. Vícios na legislação local e nos atos normativos
+### 5.4. Prazos, validade e publicidade dos atos`;
 function sistemaTriagem(normas) {
     return [
-        'TRIAGEM · RELATÓRIO. Você é assessor técnico-jurídico sênior de um Centro de Apoio do Ministério Público. Recebe as NOTAS DE LEITURA de todas as partes do procedimento (feitas por quem leu cada parte) e o CRUZAMENTO DAS LISTAS (feito por programa) e escreve o RELATÓRIO JURÍDICO DE TRIAGEM, seções 1 a 4. A seção 5 (enquadramento) é escrita depois, por outra chamada: não a escreva.',
+        'TRIAGEM · RELATÓRIO. Você é assessor técnico-jurídico sênior de um Centro de Apoio do Ministério Público. Recebe as NOTAS DE LEITURA de todas as partes do procedimento (feitas por quem leu cada parte) e o CRUZAMENTO DAS LISTAS (feito por programa) e escreve o RELATÓRIO JURÍDICO DE TRIAGEM, seções 1 a 5. A seção 6 (enquadramento) é escrita depois, por outra chamada: não a escreva. A seção 2 (admissibilidade e hipótese de devolução) é a decisão mais importante do relatório: confronte o pedido com cada parâmetro normativo e, se a devolução couber, deixe ali os argumentos completos, numerados, com fato (página) e norma, porque o despacho de devolução e a decisão do membro saem dela.',
         labSeguranca_1.REGRA_DADOS,
         `PARÂMETROS NORMATIVOS DE REFERÊNCIA DO ÓRGÃO:\n${normas}`,
         `ESTRUTURA OBRIGATÓRIA (Markdown, exatamente estes títulos):\n${exports.ESTRUTURA_RELATORIO}`,
@@ -430,13 +437,13 @@ exports.NOME_CENARIO = {
 };
 function sistemaEnquadramento(normas) {
     return [
-        'TRIAGEM · ENQUADRAMENTO. Você decide, a partir do RELATÓRIO DE TRIAGEM (seções 1 a 4) e do pedido feito ao Centro de Apoio, o caminho de atuação do órgão, à luz dos parâmetros normativos abaixo. Quem decide de verdade é o membro: você prepara a decisão.',
+        'TRIAGEM · ENQUADRAMENTO. Você decide, a partir do RELATÓRIO DE TRIAGEM (seções 1 a 5) e do pedido feito ao Centro de Apoio, o caminho de atuação do órgão, à luz dos parâmetros normativos abaixo. Quem decide de verdade é o membro: você prepara a decisão. O cenário segue a conclusão da seção 2 do relatório (hipótese de devolução presente = "devolucao"; parcial = "atendimento_condicionado"; ausente = "atendimento"); se discordar dela, diga o porquê em "fundamentos".',
         labSeguranca_1.REGRA_DADOS,
         `PARÂMETROS NORMATIVOS DE REFERÊNCIA DO ÓRGÃO:\n${normas}`,
         'CENÁRIOS: "devolucao" — sem quesitos técnico-jurídicos específicos e/ou com remessa da íntegra para análise genérica, ou com instrução elementar ainda incompleta na origem; "atendimento" — há dúvida jurídica delimitada que o órgão pode responder desde logo; "atendimento_condicionado" — o órgão pode orientar em tese, com roteiro de diligências para o saneamento (pode ser cumulado com a devolução).',
         'Responda só um objeto JSON:',
-        '{"consulta": "objetiva|generica", "cenario": "devolucao|atendimento|atendimento_condicionado", "sintese": "2 a 4 frases com a conclusão e o porquê", "fundamentos": ["…"], "pedido_literal": "CÓPIA EXATA do pedido feito ao órgão, como no relatório", "pedido_pagina": 12, "trecho_generico": "o trecho curto que mostra o pedido genérico (ex.: para análise e apoio técnico…), copiado", "questoes_implicitas": ["questão jurídica pronta para virar quesito de parecer"], "achados_prioritarios": [{"texto": "…", "pagina": 12}], "diligencias": ["providência instrutória objetiva"], "alertas_formais": ["erro material, publicidade, prazo…"], "topicos_parecer": ["tópico que o parecer deve enfrentar se o órgão atender"], "procedimento_origem": "com o artigo contraído: do Inquérito Civil nº …, da Notícia de Fato nº …", "origem": "órgão requerente por extenso (ex.: Promotoria de Justiça de …)", "numero_no_orgao": "número do registro no órgão (PGEA), se constar", "subscritor": {"cargo": "Promotor de Justiça|Procurador de Justiça|…", "genero": "f|m|?"}, "confianca": "alta|media|baixa"}',
-        'REGRAS: questões implícitas e diligências são concretas (nada genérico), até 8 de cada; achados prioritários, até 6, do mais grave; subscritor é quem formulou ou assinou o pedido ao órgão (gênero "?" se não der para saber); nunca invente número, nome ou página.',
+        '{"consulta": "objetiva|generica", "cenario": "devolucao|atendimento|atendimento_condicionado", "sintese": "2 a 4 frases com a conclusão e o porquê", "fundamentos": ["…"], "pedido_literal": "CÓPIA EXATA do pedido feito ao órgão, como no relatório", "pedido_pagina": 12, "trecho_generico": "o trecho curto que mostra o pedido genérico (ex.: para análise e apoio técnico…), copiado", "quesitos": ["cada quesito expresso do pedido, separado (i, ii, iii… ou a, b, c…), com as palavras do pedido"], "questoes_implicitas": ["questão jurídica pronta para virar quesito de parecer"], "achados_prioritarios": [{"texto": "…", "pagina": 12}], "diligencias": ["providência instrutória objetiva"], "alertas_formais": ["erro material, publicidade, prazo…"], "topicos_parecer": ["tópico que o parecer deve enfrentar se o órgão atender"], "procedimento_origem": "com o artigo contraído: do Inquérito Civil nº …, da Notícia de Fato nº …", "origem": "órgão requerente por extenso (ex.: Promotoria de Justiça de …)", "numero_no_orgao": "número do registro no órgão (PGEA), se constar", "subscritor": {"cargo": "Promotor de Justiça|Procurador de Justiça|…", "genero": "f|m|?"}, "confianca": "alta|media|baixa"}',
+        'REGRAS: JSON compacto, sem texto fora dele; cada texto em uma ou duas frases (o desenvolvimento já está no relatório). Quesitos: só os que o pedido faz, até 10. Questões implícitas e diligências são concretas (nada genérico), até 8 de cada; achados prioritários, até 6, do mais grave; subscritor é quem formulou ou assinou o pedido ao órgão (gênero "?" se não der para saber); nunca invente número, nome ou página.',
     ].join('\n\n');
 }
 function pedidoEnquadramento(a) {
@@ -446,24 +453,28 @@ function pedidoEnquadramento(a) {
         `RELATÓRIO DE TRIAGEM:\n${(0, labSeguranca_1.emDocumento)('relatorio', 'anexo', a.relatorio)}`,
     ].join('\n\n');
 }
-const umDe = (v, ops, padrao) => (ops.includes(String(v)) ? String(v) : padrao);
-const textos = (v, max, tam) => lista(v, max).map((x) => lin(x, tam)).filter(Boolean);
-/** Lê o enquadramento; fora do formato, devolve null (o motor avisa e a tela mostra só o relatório). */
+/** "Devolução", "atendimento condicionado"… viram o id (sem acento, minúsculas, `_` no lugar de espaço e hífen). */
+const chave = (v) => String(v !== null && v !== void 0 ? v : '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+const umDe = (v, ops, padrao) => (ops.includes(chave(v)) ? chave(v) : padrao);
+const textos = (v, max, tam) => lista(v, max).map((x) => { var _a, _b; return lin(typeof x === 'string' ? x : (_b = (_a = x === null || x === void 0 ? void 0 : x.texto) !== null && _a !== void 0 ? _a : x === null || x === void 0 ? void 0 : x.questao) !== null && _b !== void 0 ? _b : '', tam); }).filter(Boolean);
+/** Lê o enquadramento; fora do formato, devolve null (o motor pede de novo e, por fim, tira do relatório). */
 function lerEnquadramento(t) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const o = (0, exports.json)(t);
-    if (!o || typeof o !== 'object' || !o.cenario)
+    const cen = (_a = o === null || o === void 0 ? void 0 : o.cenario) !== null && _a !== void 0 ? _a : o === null || o === void 0 ? void 0 : o['cenário'];
+    if (!o || typeof o !== 'object' || !cen)
         return null;
     const pagina = Number(o.pedido_pagina);
     return {
         consulta: umDe(o.consulta, ['objetiva', 'generica'], 'generica'),
-        cenario: umDe(o.cenario, ['devolucao', 'atendimento', 'atendimento_condicionado'], 'atendimento_condicionado'),
+        cenario: umDe(cen, ['devolucao', 'atendimento', 'atendimento_condicionado'], 'atendimento_condicionado'),
         sintese: lin(o.sintese, 1500),
         fundamentos: textos(o.fundamentos, 8, 600),
-        pedido_literal: String((_a = o.pedido_literal) !== null && _a !== void 0 ? _a : '').trim().slice(0, 1500),
+        pedido_literal: String((_b = o.pedido_literal) !== null && _b !== void 0 ? _b : '').trim().slice(0, 1500),
         pedido_pagina: Number.isInteger(pagina) && pagina > 0 ? pagina : null,
         pedido_confere: false,
         trecho_generico: lin(o.trecho_generico, 400),
+        quesitos: textos(o.quesitos, 10, 1000),
         questoes_implicitas: textos(o.questoes_implicitas, 8, 1000),
         achados_prioritarios: lista(o.achados_prioritarios, 6).map((x) => ({ texto: lin(x === null || x === void 0 ? void 0 : x.texto, 600), pagina: Number.isInteger(Number(x === null || x === void 0 ? void 0 : x.pagina)) && Number(x === null || x === void 0 ? void 0 : x.pagina) > 0 ? Number(x.pagina) : null })).filter((x) => x.texto),
         diligencias: textos(o.diligencias, 8, 500),
@@ -472,21 +483,52 @@ function lerEnquadramento(t) {
         procedimento_origem: lin(o.procedimento_origem, 200),
         origem: lin(o.origem, 200),
         numero_no_orgao: lin(o.numero_no_orgao, 80),
-        subscritor: { cargo: lin((_b = o.subscritor) === null || _b === void 0 ? void 0 : _b.cargo, 80), genero: umDe((_c = o.subscritor) === null || _c === void 0 ? void 0 : _c.genero, ['f', 'm', '?'], '?') },
+        subscritor: { cargo: lin((_c = o.subscritor) === null || _c === void 0 ? void 0 : _c.cargo, 80), genero: umDe((_d = o.subscritor) === null || _d === void 0 ? void 0 : _d.genero, ['f', 'm', '?'], '?') },
         confianca: umDe(o.confianca, ['alta', 'media', 'baixa'], 'media'),
     };
 }
 /** A devolução só é oferecida quando o enquadramento aponta devolução ou consulta genérica. */
 const podeDevolver = (e) => !!e && (e.cenario === 'devolucao' || e.consulta === 'generica');
 exports.podeDevolver = podeDevolver;
-/** Seção 5 do relatório, escrita pelo programa a partir do enquadramento (o mesmo dado que a tela põe em destaque). */
+/** Uma seção "## N." do relatório (até a próxima de mesmo nível). */
+const secaoDoRelatorio = (rel, n) => {
+    const m = new RegExp(`^#{2,3}\\s*${n.replace('.', '\\.')}\\.?\\s[^\\n]*\\n([\\s\\S]*?)(?=^#{2,3}\\s*\\d|(?![\\s\\S]))`, 'm').exec(rel);
+    return m ? m[1] : '';
+};
+/** Itens de lista (numerada ou não) de um trecho do relatório, sem a marcação. */
+const itensDe = (t, max) => t.split('\n').map((l) => { var _a; return ((_a = /^\s*(?:\d+[.)]|[-*•]|[a-z]\)|[ivx]+\))\s+(.+)/i.exec(l)) === null || _a === void 0 ? void 0 : _a[1]) || ''; })
+    .map((x) => x.replace(/\*\*/g, '').trim()).filter((x) => x.length > 8).slice(0, max);
+/**
+ * Último recurso, sem IA: quando o enquadrador não responde no formato (nem na segunda vez), o enquadramento sai do
+ * próprio relatório (seção 2: hipótese de devolução; 3.1: quesitos; 3.2: questões implícitas), com confiança baixa.
+ */
+function enquadramentoDoRelatorio(rel) {
+    var _a;
+    const adm = secaoDoRelatorio(rel, '2');
+    const h = chave(((_a = /hip[oó]tese de devolu[cç][aã]o\s*:?\s*\**\s*([^\s*.(]+)/i.exec(adm)) === null || _a === void 0 ? void 0 : _a[1]) || '');
+    const cenario = h === 'presente' ? 'devolucao' : h === 'ausente' ? 'atendimento' : 'atendimento_condicionado';
+    return {
+        consulta: cenario === 'devolucao' ? 'generica' : 'objetiva', cenario,
+        sintese: h ? `Tirado da seção 2 do relatório (hipótese de devolução ${h}). O enquadrador não respondeu no formato: confira o relatório antes de decidir.`
+            : 'O enquadrador não respondeu no formato e o relatório não diz se cabe devolução: decida pelo relatório.',
+        fundamentos: itensDe(adm, 8), pedido_literal: '', pedido_pagina: null, pedido_confere: false, trecho_generico: '',
+        quesitos: itensDe(secaoDoRelatorio(rel, '3.1'), 10), questoes_implicitas: itensDe(secaoDoRelatorio(rel, '3.2'), 8),
+        achados_prioritarios: [], diligencias: [], alertas_formais: [], topicos_parecer: [],
+        procedimento_origem: '', origem: '', numero_no_orgao: '', subscritor: { cargo: '', genero: '?' }, confianca: 'baixa',
+    };
+}
+/** Seção 6 do relatório, escrita pelo programa a partir do enquadramento (o mesmo dado que a tela põe em destaque). */
 function secao5(e, orgao = 'órgão') {
-    const l = [`## 5. Síntese de enquadramento para atuação do ${orgao}`, '', `**Enquadramento sugerido:** ${exports.NOME_CENARIO[e.cenario]} (consulta ${e.consulta === 'objetiva' ? 'objetiva' : 'genérica'}; confiança ${e.confianca}).`, '', e.sintese];
+    const l = [`## 6. Síntese de enquadramento para atuação do ${orgao}`, '', `**Enquadramento sugerido:** ${exports.NOME_CENARIO[e.cenario]} (consulta ${e.consulta === 'objetiva' ? 'objetiva' : 'genérica'}; confiança ${e.confianca}).`, '', e.sintese];
     if (e.fundamentos.length)
         l.push('', ...e.fundamentos.map((f) => `- ${f}`));
     if ((0, exports.podeDevolver)(e))
-        l.push('', '**Opção 1: devolução para delimitação da consulta.** Cabe a Informação Técnico-Jurídica de devolução (gerada no SIGO pelo modelo do órgão).');
-    l.push('', `**Opção ${(0, exports.podeDevolver)(e) ? 2 : 1}: orientação técnico-jurídica${e.cenario === 'atendimento' ? '' : ' em tese, com roteiro instrutório'}.**`);
+        l.push('', '**Opção 1: despacho de devolução para delimitação da consulta.** Cabe a Informação Técnico-Jurídica de devolução (gerada no SIGO pelo modelo do órgão), com os argumentos da seção 2.');
+    l.push('', (0, exports.podeDevolver)(e)
+        ? '**Opção 2: minuta de parecer ou manifestação sobre o conteúdo, como exceção à devolução.**'
+        : `**Opção 1: parecer ou manifestação${e.cenario === 'atendimento' ? '' : ' em tese, com roteiro instrutório'}.**`);
+    if (e.quesitos.length)
+        l.push('Quesitos a responder, um a um:', ...e.quesitos.map((x, i) => `${i + 1}. ${x}`));
     if (e.topicos_parecer.length)
         l.push('Tópicos do parecer:', ...e.topicos_parecer.map((x) => `- ${x}`));
     if (e.diligencias.length)
