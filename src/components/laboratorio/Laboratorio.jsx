@@ -45,7 +45,7 @@ export default function Laboratorio({ organization, membership, parte, onGoToAdm
     const scripts = useQuery({ queryKey: ['lab-scripts', organization?.id], queryFn: () => labAutomacoes(organization.id, 'scripts_listar'), enabled: verAuto, retry: false });
     const temAutomacoes = ehAssistente && aberto && (podeEscreverScripts || (podeUsar && ((minhas.data?.automacoes?.length || 0) + (scripts.data?.scripts?.length || 0) > 0)));
     const aba = temAutomacoes && !conversaUrl && params.get('lab') === 'automacao' ? 'automacao' : 'conversa';
-    const setAba = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v === 'automacao') n.set('lab', v); else n.delete('lab'); n.delete('conversa'); return n; }, { replace: true });
+    const setAba = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v === 'automacao') n.set('lab', v); else n.delete('lab'); n.delete('conversa'); return n; });
 
     if (q.isLoading) {
         return <div role="status" className="py-8 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;

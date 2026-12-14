@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Voltar sempre à página anterior
+- A seta do navegador e as setas de voltar da tela levam à página em que a pessoa estava, não a uma página fixa. As setas do cabeçalho do órgão (antes, sempre Meu Perfil) e do Processo Eletrônico (antes, sempre o órgão), o "voltar" do processo eletrônico, da sessão, da disputa, do processo no Portal e das fichas do Painel da plataforma voltam como o navegador; só quem chegou por link direto vai ao destino de antes.
+- Fechar um processo, sessão ou ficha pela tela não deixa mais a ficha "por trás" no histórico (a seta do navegador levava de volta a ela).
+- As abas do Processo Eletrônico, do Painel › Processo Eletrônico, da Estrutura do órgão, da Inteligência artificial e do Assistente entram no histórico: a seta do navegador volta à aba anterior.
+- Fichas de Consultas, Expedientes, Parcerias, Jurimetria e páginas próprias: a seta do navegador fecha a ficha e continua na lista (antes, saía da página).
+- Link direto sem sessão: depois de entrar, a pessoa vai à página pedida, não ao Início.
+- Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Testes: `voltar.test.js` e `e2e-voltar`.
+
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
 - Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.
 - O personagem do assistente no canto não cobre mais o fim das listas e do Quadro: a página ganha embaixo o espaço do tamanho dele (`--agente-reserva`), e some quando ele está escondido ou aberto.

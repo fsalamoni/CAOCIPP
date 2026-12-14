@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { irParaEntrar } from '@/lib/voltar';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
@@ -39,6 +40,7 @@ import CartaoMeusComputadores from '@/components/perfil/CartaoMeusComputadores';
 
 export default function Profile() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, userProfile, signOut, isLoadingAuth } = useAuth();
   const { organizations, isLoading: orgsLoading } = useOrganizations();
   const customEntitiesOn = useFlag(FEATURE_FLAGS.CUSTOM_ENTITIES.key);
@@ -79,7 +81,7 @@ export default function Profile() {
   // Redirect if not authenticated
   React.useEffect(() => {
     if (!isLoadingAuth && !user) {
-      navigate('/Landing');
+      irParaEntrar(navigate, location);
     }
   }, [isLoadingAuth, user, navigate]);
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fraseDoCronograma, reais } from '@/lib/cronograma';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useVoltar } from '@/lib/voltar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Entrar } from '@/components/EntrarComEmail';
@@ -70,6 +71,7 @@ const ICONE_MOV = {
 export default function Portal() {
     const { user, isAuthenticated, isLoadingAuth, signOut } = useAuth();
     const [params, setParams] = useSearchParams();
+    const voltar = useVoltar();
     const convite = params.get('convite');
     const procId = params.get('p');
     const aceitando = useRef(false);
@@ -111,7 +113,7 @@ export default function Portal() {
                 {isLoadingAuth ? <Carregando texto="Carregando…" />
                     : !isAuthenticated ? <Entrar convite={!!convite} />
                         : convite ? <Carregando texto="Aceitando o convite…" />
-                            : procId ? <ProcessoParte id={procId} onVoltar={() => ir(null)} />
+                            : procId ? <ProcessoParte id={procId} onVoltar={() => voltar((nav) => nav('?', { replace: true }))} />
                                 : <MeusProcessos onAbrir={ir} />}
             </main>
         </div>

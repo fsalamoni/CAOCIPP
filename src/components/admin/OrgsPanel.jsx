@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useVoltar } from '@/lib/voltar';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, RefreshCw, Loader2, AlertCircle, Search, ChevronRight, PauseCircle, Gavel, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ const FILTROS = [
  */
 export default function OrgsPanel() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const voltar = useVoltar();
     const [busca, setBusca] = useState('');
     const [filtro, setFiltro] = useState('todos');
     const aberto = searchParams.get('orgao');
@@ -48,7 +50,7 @@ export default function OrgsPanel() {
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     }, [todos, filtro, busca]);
 
-    if (aberto) return <OrgDetail orgId={aberto} onBack={() => abrir('')} />;
+    if (aberto) return <OrgDetail orgId={aberto} onBack={() => voltar((nav) => { const n = new URLSearchParams(searchParams); n.delete('orgao'); nav(`?${n}`, { replace: true }); })} />;
 
     if (isLoading) {
         return <div role="status" className="flex items-center justify-center py-16 text-slate-500 dark:text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden />Carregando órgãos...</div>;

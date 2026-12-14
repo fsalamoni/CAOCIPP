@@ -791,8 +791,10 @@ celular: regra em `src/index.css` para rótulos com caixa de marcar ou chave,
   `src/hooks/useAbrirDaUrl.js`): procura na lista carregada e, se não estiver
   (paginação), lê o documento, conferindo o órgão; as regras do Firestore
   continuam decidindo quem lê. Sem acesso, avisa. Espera a aba estar com o
-  órgão do endereço (busca em outro órgão), tira o parâmetro antes de abrir
-  (o mesmo registro pode ser pedido de novo) e recusa id com barra. A busca
+  órgão do endereço (busca em outro órgão) e recusa id com barra. O parâmetro
+  fica no endereço enquanto a ficha está aberta: a seta do navegador fecha a
+  ficha e fechar pela tela volta à lista (ver "Voltar à página anterior" em
+  ARCHITECTURE_REFERENCE.md). A busca
   rápida (Ctrl+K) usa o mesmo caminho e abre a ficha do resultado.
 - **Avisos (`toast` do sonner).** O `Toaster` do sonner passou a ser montado
   em `App.jsx` (antes, nenhum aviso do sonner aparecia). `DialogContent` e

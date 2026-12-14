@@ -37,7 +37,7 @@ export default function CustomEntityView({ mode, entityTypeId, organizationId, o
     const openEdit = (rec) => { setEditingRecord(rec); setDetailOpen(false); setFormOpen(true); };
     const openDetail = (rec) => { setDetailRecord(rec); setDetailOpen(true); };
     // ?abrir=<id> (link do Processo Eletrônico): abre o registro desta página.
-    useAbrirDaUrl({ lista: records, colecao: 'customRecords', orgId: organizationId, carregando: recordsLoading, abrir: (r) => (r.entity_type_id === entityTypeId ? openDetail(r) : null) });
+    useAbrirDaUrl({ lista: records, colecao: 'customRecords', orgId: organizationId, carregando: recordsLoading, abrir: (r) => (r.entity_type_id === entityTypeId ? openDetail(r) : null), aberto: detailOpen ? detailRecord?.id || null : null, fechar: () => setDetailOpen(false) });
 
     if (typeLoading) {
         return (

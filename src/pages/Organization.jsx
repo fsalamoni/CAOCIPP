@@ -2,7 +2,8 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import OrgSuspensaAviso from '@/components/organization/OrgSuspensaAviso';
 import { useQuery } from '@tanstack/react-query';
 import { secProcesso } from '@/services/secretariaService';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { irParaEntrar, useVoltar } from '@/lib/voltar';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
 import { useFlag } from '@/lib/FeatureFlagsContext';
@@ -44,6 +45,8 @@ const Laboratorio = lazy(() => import('@/components/laboratorio/Laboratorio'));
 
 export default function Organization() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const voltar = useVoltar();
   const [searchParams] = useSearchParams();
   const { user, isLoadingAuth, isAuthenticated } = useAuth();
   const { organizations, suspendedOrganizations, isLoading: orgsLoading } = useOrganizations();
@@ -56,7 +59,7 @@ export default function Organization() {
   // Redirect if not authenticated
   useEffect(() => {
     if (!isLoadingAuth && !isAuthenticated) {
-      navigate('/Landing');
+      irParaEntrar(navigate, location);
     }
   }, [isLoadingAuth, isAuthenticated, navigate]);
 
@@ -313,9 +316,9 @@ export default function Organization() {
               variant="ghost"
               size="icon"
               className="shrink-0"
-              onClick={() => navigate('/Profile')}
-              aria-label="Voltar ao meu perfil"
-              title="Voltar ao meu perfil"
+              onClick={() => voltar('/Profile')}
+              aria-label="Voltar à página anterior"
+              title="Voltar à página anterior"
             >
               <ArrowLeft className="w-5 h-5 text-slate-700 dark:text-slate-300" />
             </Button>

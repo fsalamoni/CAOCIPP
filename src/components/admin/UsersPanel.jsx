@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useVoltar } from '@/lib/voltar';
 import { useQuery } from '@tanstack/react-query';
 import { UserRound, RefreshCw, Loader2, AlertCircle, Search, ChevronRight, Ban, ShieldCheck, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ const FILTROS = [
  */
 export default function UsersPanel() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const voltar = useVoltar();
     const [busca, setBusca] = useState('');
     const [filtro, setFiltro] = useState('todos');
     const aberta = searchParams.get('pessoa');
@@ -57,7 +59,7 @@ export default function UsersPanel() {
         return todas.filter(f.ok).filter((p) => !termo || semAcento(`${p.nome} ${p.email}`).includes(termo));
     }, [todas, filtro, busca]);
 
-    if (aberta) return <UserDetail uid={aberta} onBack={() => abrir('')} />;
+    if (aberta) return <UserDetail uid={aberta} onBack={() => voltar((nav) => { const n = new URLSearchParams(searchParams); n.delete('pessoa'); nav(`?${n}`, { replace: true }); })} />;
 
     if (isLoading) {
         return <div role="status" className="flex items-center justify-center py-16 text-slate-500 dark:text-slate-400"><Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden />Carregando pessoas...</div>;

@@ -383,6 +383,40 @@ própria (`page`): hoje só o Processo Eletrônico, cujo endereço `orgTabUrl`
 devolve; no `Layout`, essa página conta como página do órgão (sub-menu aberto,
 órgão ativo vindo de `?org=`).
 
+### Voltar à página anterior
+
+A seta do navegador e as setas de voltar da tela levam à página em que a pessoa
+estava, não a uma página fixa (`src/lib/voltar.js`):
+
+- **Botões de voltar** (`useVoltar`): fazem o mesmo que a seta do navegador
+  (`navigate(-1)`) quando há página anterior do SIGO na aba (`history.state.idx`
+  do React Router maior que 0). Só quem chegou por link direto vai a um destino de
+  reserva, trocando a entrada atual (`replace`), para a seta do navegador não trazer
+  de volta a tela que se fechou. Usam: seta do cabeçalho do órgão (reserva: Meu
+  Perfil) e do Processo Eletrônico (reserva: o órgão), "voltar" do processo
+  eletrônico, da sessão de julgamento, da disputa, do processo no Portal e das
+  fichas de órgão e de pessoa no Painel da plataforma.
+- **Abas no endereço entram no histórico**: `?aba=` do Processo Eletrônico, do
+  Painel › Processo Eletrônico, da Estrutura do órgão e da Inteligência artificial,
+  e `&lab=` do Assistente. Antes trocavam a entrada (`replace`) e a seta do navegador
+  pulava todas as abas.
+- **Fichas dos módulos no histórico** (`useAbrirDaUrl` com `aberto` e `fechar`):
+  em Consultas, Expedientes, Parcerias, Jurimetria e páginas próprias, abrir a
+  ficha põe `?abrir=<id>` no endereço; a seta do navegador fecha a ficha e a de
+  avançar a reabre; fechar pela tela volta à entrada da lista (a ficha guarda numa
+  ref as entradas que empilhou, porque os filtros trocam a entrada e apagam o
+  `state`). As demais janelas (formulários, confirmações) não entram no histórico:
+  fecham com Esc ou no X, para a seta do navegador não descartar o que se digitava.
+- **Login no meio do caminho** (`irParaEntrar` e `destinoDepoisDeEntrar`): Início,
+  Meu Perfil e a página do órgão, sem sessão, vão à entrada guardando o endereço
+  pedido; depois de entrar, a pessoa volta a ele (antes ia sempre ao Início). Só
+  caminho interno é aceito. A ida à entrada e a volta trocam a entrada do histórico.
+- **Redirecionamentos de endereço antigo** (Secretaria → Processo Eletrônico,
+  `?tab=laboratorio`, aba desligada → Informações Gerais) continuam com `replace`:
+  assim a seta do navegador não cai de novo no endereço que redireciona.
+
+Teste: `src/lib/voltar.test.js` e `scripts/e2e-voltar.mjs` (emuladores).
+
 Ajuda e Termos são públicas, mas para quem está logado abrem dentro do
 `Layout`, com o menu. Landing, Portal e Conferir seguem sem o menu.
 

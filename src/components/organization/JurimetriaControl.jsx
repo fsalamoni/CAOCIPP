@@ -153,7 +153,7 @@ export default function JurimetriaControl({
     const handleNew = () => { setEditing(null); setFormOpen(true); };
     const handleEdit = (juri) => { setEditing(juri); setFormOpen(true); };
     const handleView = (juri) => { setDetailJuri(juri); setDetailOpen(true); };
-    useAbrirDaUrl({ lista: juris, colecao: 'juris', orgId: organization?.id, carregando: jurisLoading, abrir: handleView });
+    useAbrirDaUrl({ lista: juris, colecao: 'juris', orgId: organization?.id, carregando: jurisLoading, abrir: handleView, aberto: detailOpen ? detailJuri?.id || null : null, fechar: () => setDetailOpen(false) });
 
     const confirmDelete = async () => {
         if (!deleteTarget) return;

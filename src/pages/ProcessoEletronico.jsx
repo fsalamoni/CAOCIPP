@@ -62,12 +62,14 @@ function BotaoMalaDireta({ orgId, estado }) {
 import { DisputasEmQueAtuo } from '@/components/secretaria/DisputaPrecos';
 import { veSessoes } from '@/lib/sessoes';
 import { semAcento } from '@/lib/bibliotecaFiltro';
+import { temPaginaAnterior, useVoltar } from '@/lib/voltar';
 
 const Carregando = () => <div role="status" className="py-6 flex items-center gap-2 text-slate-600 dark:text-slate-300"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Carregando…</div>;
 
 export default function ProcessoEletronico() {
     const [params, setParams] = useSearchParams();
     const navigate = useNavigate();
+    const voltar = useVoltar();
     const orgId = params.get('org');
     const tokenEquipe = params.get('equipe');
     const procId = params.get('p');
@@ -93,7 +95,8 @@ export default function ProcessoEletronico() {
     const trocarAba = (v) => {
         const next = new URLSearchParams(params);
         next.set('aba', v);
-        setParams(next, { replace: true });
+        // Cada aba entra no histórico: a seta do navegador volta à aba anterior.
+        setParams(next);
     };
 
     const estadoQ = useQuery({
@@ -252,7 +255,7 @@ export default function ProcessoEletronico() {
                 {/* No celular, o título já está na barra do site: aqui fica só para leitores de tela. */}
                 {/* No computador, o título encolhe (com reticências) para os botões ficarem na mesma linha. */}
                 <div className="flex items-center gap-3 min-w-0 max-sm:sr-only sm:flex-[1_1_14rem]">
-                    <Link to={`${createPageUrl('Organization')}?id=${orgId}`} className="-m-3 inline-flex rounded-md p-3 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:m-0 sm:p-0" aria-label="Voltar ao órgão">
+                    <Link to={`${createPageUrl('Organization')}?id=${orgId}`} onClick={(e) => { if (temPaginaAnterior()) { e.preventDefault(); navigate(-1); } }} className="-m-3 inline-flex rounded-md p-3 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:m-0 sm:p-0" aria-label="Voltar à página anterior">
                         <ArrowLeft className="w-5 h-5" />
                     </Link>
                     <Gavel className="w-6 h-6 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -296,7 +299,7 @@ export default function ProcessoEletronico() {
             {!procId && <DisputasEmQueAtuo orgId={orgId} onAbrir={abrir} />}
             <Suspense fallback={<Carregando />}>
             {procId ? (
-                <ProcessoView orgId={orgId} procId={procId} estado={estado} onVoltar={() => (paginaOculta ? navigate(destinoOculta) : abrir(null))} rotuloVoltar={paginaOculta && comFluxo ? 'Casos' : undefined} />
+                <ProcessoView orgId={orgId} procId={procId} estado={estado} onVoltar={() => voltar(paginaOculta ? destinoOculta : (nav) => { const n = new URLSearchParams(params); n.delete('p'); nav(`?${n}`, { replace: true }); })} rotuloVoltar={paginaOculta && comFluxo ? 'Casos' : undefined} />
             ) : (
                 <Tabs value={aba} onValueChange={trocarAba}>
                     {/* No celular, as abas ficam numa linha só, que rola para o lado. */}

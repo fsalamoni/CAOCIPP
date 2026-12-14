@@ -96,7 +96,7 @@ export default function InteligenciaArtificial({ organization }) {
         if (v === aba || !podeSairSemSalvar()) return;
         const next = new URLSearchParams(params);
         next.set('aba', v);
-        setParams(next, { replace: true });
+        setParams(next);
     };
     const conteudo = (filho) => {
         if (ia.isLoading) return <Carregando />;

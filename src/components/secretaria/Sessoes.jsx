@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useVoltar } from '@/lib/voltar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, ArrowLeft, Ban, CalendarDays, CalendarPlus, CheckCircle2, ExternalLink, Flag, Gavel, Laptop, ListOrdered, Loader2, MapPin, Megaphone, MessageSquare, MonitorPlay, NotebookPen, Pencil, Plus, Radio, ScrollText, Search, Send, Trash2, Users, Video } from 'lucide-react';
@@ -42,13 +43,14 @@ const IconeModo = ({ modo, className = 'w-4 h-4' }) => (modo === 'presencial' ? 
 export default function Sessoes({ orgId, onAbrir }) {
     const [params, setParams] = useSearchParams();
     const aberta = params.get('sessao');
+    const voltar = useVoltar();
     const abrir = (id) => {
         const next = new URLSearchParams(params);
         if (id) next.set('sessao', id); else next.delete('sessao');
         setParams(next);
     };
     return aberta
-        ? <DetalheSessao orgId={orgId} id={aberta} onVoltar={() => abrir(null)} onAbrir={onAbrir} />
+        ? <DetalheSessao orgId={orgId} id={aberta} onVoltar={() => voltar((nav) => { const n = new URLSearchParams(params); n.delete('sessao'); nav(`?${n}`, { replace: true }); })} onAbrir={onAbrir} />
         : <ListaSessoes orgId={orgId} onAbrirSessao={abrir} />;
 }
 
