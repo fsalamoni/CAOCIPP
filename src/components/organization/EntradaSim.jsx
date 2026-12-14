@@ -109,7 +109,7 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
     const lerLista = async () => {
         setLendoLista(true); setProblema('');
         try {
-            const r = await pedir('sim_lista', { url: cfg.listaUrl }, 150_000);
+            const r = await pedir('sim_lista', { url: cfg.listaUrl }, 240_000);
             if (r.problema) { setProblema(r.mensagem || 'O SIM não respondeu.'); return; }
             await receberLista(r.texto || '');
         } catch (e) { setProblema(erroDe(e)); } finally { setLendoLista(false); }
@@ -184,7 +184,10 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
 
     const abrirRegistro = (t, tipo, usarIa) => {
         const l = lidos[t.numero] || {};
-        setRegistrar({ tipo, numero: t.numero, inicial: paraFormulario(tipo, t, l.proposta, { sistema: cfg?.sistemaExpediente, ia: usarIa ? l.sugestao : null }) });
+        // "Sistema" é uma lista do órgão: usa a grafia dela, senão o campo abre vazio.
+        const sistemas = organization.expedienteSettings?.systems || ['SIM'];
+        const sistema = sistemas.find((s) => s.toLowerCase() === String(cfg?.sistemaExpediente || '').toLowerCase()) || cfg?.sistemaExpediente;
+        setRegistrar({ tipo, numero: t.numero, inicial: paraFormulario(tipo, t, l.proposta, { sistema, ia: usarIa ? l.sugestao : null }) });
     };
 
     const registrado = () => {

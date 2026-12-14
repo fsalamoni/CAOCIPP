@@ -137,7 +137,10 @@ async function baixarNaPagina(href, max) {
         if (b.length > max) return { erro: 'Documento grande demais (mais de 30 MB).' };
         const pdf = /pdf/i.test(ct) || (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46);
         if (!pdf && /html|text|xml/i.test(ct)) {
-            const t = new TextDecoder('utf-8').decode(b);
+            // Sistemas JSF antigos ainda servem ISO-8859-1/windows-1252: respeita o charset do cabeçalho ou do <meta>.
+            const charset = (ct.match(/charset=([\w-]+)/i) || new TextDecoder('latin1').decode(b.subarray(0, 2048)).match(/charset=["']?([\w-]+)/i) || [])[1] || 'utf-8';
+            let t;
+            try { t = new TextDecoder(charset).decode(b); } catch { t = new TextDecoder('utf-8').decode(b); }
             const d = new DOMParser().parseFromString(t, 'text/html');
             return { tipo: 'texto', texto: (d.body?.innerText || d.body?.textContent || '').slice(0, 400_000) };
         }

@@ -13,6 +13,11 @@ cada mudança está nas mensagens de commit (`git log`).
 - Link direto sem sessão: depois de entrar, a pessoa vai à página pedida, não ao Início.
 - Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Testes: `voltar.test.js` e `e2e-voltar`.
 
+### 14/12/2026 — Entrada do SIM: revisão
+- Tempo de espera da tela pela extensão cobre o pior caso (lista: 4 min; página do PGEA: 3 min); antes a tela podia desistir enquanto a extensão ainda abria a aba e rolava a lista.
+- Extensão 1.1.1: documento HTML baixado do SIM é lido no charset informado (ISO-8859-1 ou UTF-8), sem acentos trocados. A 1.1.0 continua aceita.
+- "Registrar como expediente" usa a grafia do campo Sistema da lista do órgão, para o campo não abrir vazio.
+
 ### 14/12/2026 — Entrada do SIM: PGEAs das Tarefas para Consultas e Expedientes
 - Botão **Buscar no SIM** nos painéis de Consultas e de Expedientes (só com a entrada ligada no órgão): a extensão lê as Tarefas do SIM com o login da pessoa, o servidor separa o que já está no SIGO, o que fica fora (grupo ou escaninho) e o que foi posto de lado, e propõe para cada PGEA novo o tipo (consulta ou expediente) e os campos (consulente, local dos fatos, entrada, matéria, objeto), cada um com a certeza e o trecho de onde saiu. "Registrar" abre o formulário normal já preenchido; nada grava sem a pessoa salvar.
 - Leitura um a um ou em lote (com intervalo e Pausar), colar a lista ou o texto do documento quando a extensão não lê, "Pôr de lado" para o órgão todo e sugestão opcional da IA do órgão (pseudonimizada, só valores das listas).

@@ -60,7 +60,7 @@ const conferir = (r) => {
 export async function lerPgea({ tarefa, cfg, pedir, servidor, avisar = () => {} }) {
     const base = cfg.listaUrl;
     avisar(`Abrindo o PGEA ${tarefa.numero} no SIM`);
-    const { html } = conferir(await pedir('sim_pagina', { url: urlDoPgea(cfg, tarefa.numero), base }, 120_000));
+    const { html } = conferir(await pedir('sim_pagina', { url: urlDoPgea(cfg, tarefa.numero), base }, 180_000));
     const plano = await servidor('plano', { html });
     const documentos = [];
     const avisos = [];
