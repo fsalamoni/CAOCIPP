@@ -17,7 +17,7 @@ import {
 import { toast } from 'sonner';
 import { simEntrada } from '@/services/functionsService';
 import { ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
-import { EXTENSAO_SIM_MINIMA, ProblemaExtensao, lerPgea, paraFormulario } from '@/lib/entradaSim';
+import { EXTENSAO_SIM_MINIMA, ProblemaExtensao, lerListaDoSim, lerPgea, paraFormulario } from '@/lib/entradaSim';
 import CreateProcessDialog from './CreateProcessDialog';
 import CreateExpedienteDialog from './CreateExpedienteDialog';
 
@@ -109,7 +109,7 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
     const lerLista = async () => {
         setLendoLista(true); setProblema('');
         try {
-            const r = await pedir('sim_lista', { url: cfg.listaUrl }, 240_000);
+            const r = await lerListaDoSim({ cfg, pedir });
             if (r.problema) { setProblema(r.mensagem || 'O SIM não respondeu.'); return; }
             await receberLista(r.texto || '');
         } catch (e) { setProblema(erroDe(e)); } finally { setLendoLista(false); }

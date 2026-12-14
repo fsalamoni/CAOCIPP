@@ -53,6 +53,14 @@ const conferir = (r) => {
 };
 
 /**
+ * Pede à extensão a lista de Tarefas. A extensão confere o endereço do SIM em `base` (como nos outros
+ * pedidos): sem ele, recusava com "não é de um órgão público".
+ */
+export function lerListaDoSim({ cfg, pedir }) {
+    return pedir('sim_lista', { url: cfg.listaUrl, base: cfg.listaUrl }, 240_000);
+}
+
+/**
  * Lê um PGEA: página (extensão) → documentos a baixar (servidor) → textos (extensão) → proposta (servidor).
  * pedir(tipo, dados, tempo) fala com a extensão; servidor(action, extra) chama simEntrada.
  * Devolve { proposta, html, documentos, avisos } (html e documentos ficam só na memória da tela, para a IA).
