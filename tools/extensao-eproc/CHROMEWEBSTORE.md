@@ -1,6 +1,6 @@
 # Loja — SIGO — leitor do eproc e do SIM
 
-Última atualização: 14/12/2026 · versão 1.1.0 · **não publicada**. Vale para a Chrome Web Store e para o Microsoft
+Última atualização: 14/12/2026 · versão 1.1.1 · **não publicada**. Vale para a Chrome Web Store e para o Microsoft
 Edge Add-ons. Pacote: `public/laboratorio/sigo-eproc-extensao.zip` (gerado por `node tools/extensao-eproc/build.mjs`;
 o .zip não leva este arquivo).
 
@@ -66,3 +66,4 @@ essa tela para conferência antes de qualquer registro.
 
 - 1.0.0 (07/12/2026): primeira versão.
 - 1.1.0 (14/12/2026): Entrada do SIM (lista de Tarefas, PGEA e documentos do SIM).
+- 1.1.1 (14/12/2026): documento HTML do SIM lido no charset que o SIM informa (ISO-8859-1 ou UTF-8).
