@@ -229,14 +229,34 @@ async function rodarApoio(db, id, ate) {
             const lista = cfgAs.modelos[papel].length ? cfgAs.modelos[papel] : cfgAs.modelos[reserva];
             await (0, servicosDocumento_1.aprenderNomes)(pseud, [conteudo, sistema]);
             const mensagens = [{ role: 'user', content: ps(conteudo) }];
+            // 14/12/2026: a data de hoje vai em toda chamada (sem ela o modelo tomava datas de 2026 como "futuras" e
+            // apontava erro material que não existe).
+            const sistemaFinal = ps([AP.notaDoModulo(a.modulo), AG.notaDaData(), sistema].filter(Boolean).join('\n\n'));
+            let vazio = '';
             for (let i = 0; i < lista.length; i++) {
                 const m = lista[i];
                 try {
-                    const r = await (0, motor_1.executarIA)(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: ps([AP.notaDoModulo(a.modulo), sistema].filter(Boolean).join('\n\n')), mensagens, max_tokens, json, temperatura, sensivel });
-                    custo += r.custo_brl;
-                    await refMes.set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl), analises: firestore_1.FieldValue.increment(0) }, { merge: true });
-                    await ref.update({ custo_brl: +custo.toFixed(6), pulso: firestore_1.FieldValue.serverTimestamp() });
-                    return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
+                    // Resposta cortada no limite de saída (ou vazia: modelo que raciocina gasta o limite pensando) é
+                    // pedida de novo com o dobro do limite, até AG.MAX_SAIDA; o que veio cortado não vira minuta nem JSON quebrado.
+                    let limite = max_tokens;
+                    for (;;) {
+                        const r = await (0, motor_1.executarIA)(db, { orgId, uid: a.por, nome: a.por_nome, finalidade: `analise_preliminar:${finalidade}`, provedor: m.provedor, modelo: m.modelo, sistema: sistemaFinal, mensagens, max_tokens: limite, json, temperatura, sensivel });
+                        custo += r.custo_brl;
+                        await refMes.set({ organization_id: orgId, custo_brl: firestore_1.FieldValue.increment(r.custo_brl), analises: firestore_1.FieldValue.increment(0) }, { merge: true });
+                        await ref.update({ custo_brl: +custo.toFixed(6), pulso: firestore_1.FieldValue.serverTimestamp() });
+                        const prox = AG.novoLimite(r, limite);
+                        if (prox && custo < teto) {
+                            limite = prox;
+                            continue;
+                        }
+                        if (r.texto.trim()) {
+                            if (r.cortada)
+                                avisos.push(`A resposta do passo "${finalidade}" chegou ao limite de saída do modelo (${limite.toLocaleString('pt-BR')} tokens) e pode ter ficado incompleta.`);
+                            return pseud ? SG.restaurar(r.texto, pseud) : r.texto;
+                        }
+                        vazio = `O modelo ${m.modelo} não devolveu texto no passo "${finalidade}"${r.cortada ? ' (gastou todo o limite de saída sem escrever)' : ''}.`;
+                        break;
+                    }
                 }
                 catch (e) {
                     if ((e instanceof ia_1.ErroIA && e.temporario) || e instanceof motor_1.RecusaResidencia) {
@@ -246,7 +266,7 @@ async function rodarApoio(db, id, ate) {
                     throw e;
                 }
             }
-            throw new ia_1.ErroIA('Nenhum modelo configurado para esta tarefa.', false);
+            throw new ia_1.ErroIA(vazio ? `${vazio} Troque o modelo desse papel em Painel Administrativo › Inteligência artificial › Modelos ou peça de novo.` : 'Nenhum modelo configurado para esta tarefa.', false);
         };
         const leitor = (0, acervo_1.leitorDoAcervo)(db, orgId, vinculo, eu, {});
         /**
@@ -305,14 +325,17 @@ async function rodarApoio(db, id, ate) {
                 if (ehTriagem(a) && !anexos.length)
                     throw new Parada('Nenhum documento anexado tem texto para a triagem ler.');
                 // Parecer começado de uma triagem: o enquadramento e o relatório entram como o primeiro anexo.
+                let roteiro = null;
                 if (pedido.triagem_de) {
                     const t = await triagemBase(pedido.triagem_de);
-                    if (t)
-                        anexos.unshift({ id: `triagem_${pedido.triagem_de}`, titulo: 'Triagem desta consulta (relatório do assistente, com o enquadramento)', texto: t });
+                    if (t) {
+                        anexos.unshift({ id: `triagem_${pedido.triagem_de}`, titulo: 'Triagem desta consulta (relatório do assistente, com o enquadramento)', texto: t.texto });
+                        roteiro = M.roteiroDaTriagem(t.enq, pedido.questoes);
+                    }
                     else
                         avisos.push('A triagem indicada no pedido não está mais disponível; o parecer seguiu sem ela.');
                 }
-                return { consulta: (0, labFontes_1.capaDe)(perfil.fonte, regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)(perfil.fonte, d), anexos };
+                return { consulta: (0, labFontes_1.capaDe)(perfil.fonte, regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)(perfil.fonte, d), anexos, roteiro };
             },
             leitura: async () => {
                 const docs = await anexosInteiros();
@@ -378,10 +401,16 @@ async function rodarApoio(db, id, ate) {
                 const { consulta } = await lerSaida('preparo');
                 const { relatorio = '' } = await lerSaida('triagem');
                 const pedidos = (await notasLidas()).flatMap((n) => n.pedidos_ao_orgao.map((x) => `- (doc. ${n.doc}${x.pagina ? `, p. ${x.pagina}` : ''}${x.literal ? ', confere com o texto' : ''}) "${x.trecho}"${x.quem ? ` — ${x.quem}` : ''}`));
-                const enq = T.lerEnquadramento(await chamar('enquadrador', 'enquadramento', T.sistemaEnquadramento(T.normasEmUso(cfg.triagem)), T.pedidoEnquadramento({ capa: String(consulta || ''), relatorio: String(relatorio), pedidos: pedidos.join('\n') }), false));
+                const sistemaEnq = T.sistemaEnquadramento(T.normasEmUso(cfg.triagem));
+                const pedidoEnq = T.pedidoEnquadramento({ capa: String(consulta || ''), relatorio: String(relatorio), pedidos: pedidos.join('\n') });
+                // Fora do formato, uma segunda chamada (mais curta); se ainda falhar, o enquadramento sai do próprio
+                // relatório, sem IA (seção 2), para a tela sempre mostrar o caminho e as duas saídas.
+                let enq = T.lerEnquadramento(await chamar('enquadrador', 'enquadramento', sistemaEnq, pedidoEnq, false));
+                if (!enq)
+                    enq = T.lerEnquadramento(await chamar('enquadrador', 'enquadramento', sistemaEnq, `${pedidoEnq}\n\nATENÇÃO: a resposta anterior não veio como um objeto JSON válido. Responda SÓ o objeto JSON, compacto, com frases curtas.`, false));
                 if (!enq) {
-                    avisos.push('O enquadramento não veio no formato esperado: veja o relatório e decida o caminho.');
-                    return { enquadramento: null, pode_devolver: false };
+                    enq = T.enquadramentoDoRelatorio(String(relatorio));
+                    avisos.push('O enquadrador não respondeu no formato duas vezes: o enquadramento foi tirado do relatório (seção 2), com confiança baixa. Confira antes de decidir.');
                 }
                 // O pedido "copiado" tem de estar, palavra por palavra, nos documentos (a devolução o transcreve).
                 const todo = (await anexosInteiros()).map((d) => d.paginas.map((p) => p.texto).join('\n')).join('\n');
@@ -606,11 +635,19 @@ async function rodarApoio(db, id, ate) {
             },
             minuta: async () => {
                 const e = (await lerSaida('entendimento'));
-                const { consulta, anexos = [] } = await lerSaida('preparo');
+                const { consulta, anexos = [], roteiro: guardado = null } = await lerSaida('preparo');
+                // "Refazer só a minuta" de versão feita antes do roteiro existir: monta agora, da mesma triagem.
+                let roteiro = guardado;
+                if (!roteiro && pedido.triagem_de) {
+                    const t = await triagemBase(pedido.triagem_de);
+                    if (t)
+                        roteiro = M.roteiroDaTriagem(t.enq, pedido.questoes);
+                }
                 const { questoes = [] } = await lerSaida('questoes');
                 const { modelos = [], guia = '' } = await lerSaida('estilo');
                 const fontes = await fontesNumeradas();
                 const conteudo = [
+                    M.blocoRoteiro(roteiro),
                     `CONSULTA:\n${SG.emDocumento('consulta', 'modulo', String(consulta || ''))}`,
                     `CONTEXTO DE QUEM PEDIU:\n${SG.emDocumento('contexto', 'anexo', pedido.contexto)}`,
                     M.blocoAnexos(anexos, 12000),
@@ -742,13 +779,16 @@ async function rodarApoio(db, id, ate) {
         }
         /** O texto da triagem concluída do mesmo registro que vai como base do parecer (enquadramento antes, relatório depois). */
         async function triagemBase(triagemId) {
-            var _a, _b, _c;
+            var _a, _b, _c, _d;
             const s = await db.collection(exports.COL_APOIO).doc(triagemId).get();
             const t = s.data();
             if (!t || t.organization_id !== orgId || t.registro_id !== a.registro_id || ((_a = t.pedido) === null || _a === void 0 ? void 0 : _a.tipo) !== 'triagem' || !['concluida', 'concluida_aviso'].includes(t.status))
-                return '';
+                return null;
             const [rel, enq] = await Promise.all([s.ref.collection('saidas').doc('triagem').get(), s.ref.collection('saidas').doc('enquadramento').get()]);
-            return [String(((_b = enq.data()) === null || _b === void 0 ? void 0 : _b.secao5) || ''), String(((_c = rel.data()) === null || _c === void 0 ? void 0 : _c.relatorio) || '')].filter(Boolean).join('\n\n').slice(0, 30000);
+            const relatorio = String(((_b = rel.data()) === null || _b === void 0 ? void 0 : _b.relatorio) || '');
+            const texto = [String(((_c = enq.data()) === null || _c === void 0 ? void 0 : _c.secao5) || ''), relatorio].filter(Boolean).join('\n\n').slice(0, 30000);
+            // Triagem antiga sem enquadramento: o roteiro sai do relatório.
+            return texto ? { texto, enq: ((_d = enq.data()) === null || _d === void 0 ? void 0 : _d.enquadramento) || T.enquadramentoDoRelatorio(relatorio) } : null;
         }
         /** Documentos do acervo que vieram desta própria consulta (o ensaio não pode vê-los). */
         async function daPropria() {

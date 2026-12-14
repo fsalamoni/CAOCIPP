@@ -117,6 +117,38 @@ test('adaptador OpenAI: corpo, cabeçalho e tokens', async () => {
     assert.equal(corpo.max_tokens, 5);
 });
 
+test('14/12: resposta parada no limite de saída vem marcada como cortada (OpenAI e Anthropic)', async () => {
+    const op = falso([
+        { corpo: { choices: [{ message: { content: '' }, finish_reason: 'length' }], usage: { prompt_tokens: 10, completion_tokens: 4000 } } },
+        { corpo: { choices: [{ message: { content: 'inteira' }, finish_reason: 'stop' }], usage: {} } },
+    ]);
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const vazia = await ia.chamarTexto(d, { modelo: 'g', mensagens: [{ role: 'user', content: 'oi' }] }, op.buscar);
+    assert.equal(vazia.cortada, true);
+    assert.equal(vazia.texto, '');
+    assert.equal((await ia.chamarTexto(d, { modelo: 'g', mensagens: [{ role: 'user', content: 'oi' }] }, op.buscar)).cortada, undefined);
+    const an = falso([{ corpo: { content: [{ type: 'text', text: 'pela met' }], stop_reason: 'max_tokens', usage: {} } }]);
+    const ra = await ia.chamarTexto({ prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE }, { modelo: 'c', mensagens: [{ role: 'user', content: 'oi' }] }, an.buscar);
+    assert.equal(ra.cortada, true);
+});
+
+test('14/12: limite de saída acima do que o modelo aceita repete uma vez com o limite do provedor', async () => {
+    assert.equal(ia.limiteDoErro('max_tokens: 16000 > 8192, which is the maximum allowed number of output tokens for claude-3-5-sonnet-20241022', 16000), 8192);
+    assert.equal(ia.limiteDoErro('max_tokens is too large: 20000. This model supports at most 16384 completion tokens, whereas you provided 20000.', 20000), 16384);
+    assert.equal(ia.limiteDoErro('max_output_tokens inválido', 16000), 8192);
+    assert.equal(ia.limiteDoErro('Invalid API key', 16000), 0);
+    const { buscar, pedidos } = falso([
+        { status: 400, corpo: { error: { message: 'max_tokens is too large: 20000. This model supports at most 16384 completion tokens.' } } },
+        { corpo: { choices: [{ message: { content: '{"ok":1}' } }], usage: {} } },
+    ]);
+    const d = { prov: L.PROVEDORES.openai, base_url: L.PROVEDORES.openai.base_url, chave: CHAVE };
+    const r = await ia.chamarTexto(d, { modelo: 'limite-teste', mensagens: [{ role: 'user', content: 'oi' }], max_tokens: 20000, json: true }, buscar);
+    assert.equal(r.texto, '{"ok":1}');
+    const segundo = JSON.parse(pedidos[1].init.body);
+    assert.equal(segundo.max_tokens, 16384);
+    assert.deepEqual(segundo.response_format, { type: 'json_object' }, 'o modo JSON continua: a recusa era do limite');
+});
+
 test('adaptador Anthropic: /messages, x-api-key e versão', async () => {
     const { buscar, pedidos } = falso([{ corpo: { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 4, output_tokens: 1 } } }]);
     const d = { prov: L.PROVEDORES.anthropic, base_url: L.PROVEDORES.anthropic.base_url, chave: CHAVE };

@@ -8,6 +8,7 @@ exports.listarModelos = listarModelos;
 exports.testarPelaLista = testarPelaLista;
 exports.chamarEmbedding = chamarEmbedding;
 exports.chamarTexto = chamarTexto;
+exports.limiteDoErro = limiteDoErro;
 exports.enviarLote = enviarLote;
 exports.lerLote = lerLote;
 const dns_1 = require("dns");
@@ -81,8 +82,9 @@ async function lerEventos(res, formato, aoVivo) {
     let resto = '';
     let texto = '';
     let usage = {};
+    let parada = '';
     const linha = (l) => {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
         if (!l.startsWith('data:'))
             return;
         const dado = l.slice(5).trim();
@@ -92,7 +94,7 @@ async function lerEventos(res, formato, aoVivo) {
         try {
             j = JSON.parse(dado);
         }
-        catch (_h) {
+        catch (_l) {
             return;
         }
         if (formato === 'anthropic') {
@@ -100,19 +102,24 @@ async function lerEventos(res, formato, aoVivo) {
                 throw new ErroIA(`O provedor interrompeu a resposta: ${String(((_a = j.error) === null || _a === void 0 ? void 0 : _a.message) || '').slice(0, 160)}`, ((_b = j.error) === null || _b === void 0 ? void 0 : _b.type) === 'overloaded_error');
             if (j.type === 'message_start')
                 usage = Object.assign(Object.assign({}, usage), (((_c = j.message) === null || _c === void 0 ? void 0 : _c.usage) || {}));
-            if (j.type === 'message_delta')
+            if (j.type === 'message_delta') {
                 usage = Object.assign(Object.assign({}, usage), (j.usage || {}));
-            if (j.type === 'content_block_delta' && ((_d = j.delta) === null || _d === void 0 ? void 0 : _d.type) === 'text_delta') {
+                if ((_d = j.delta) === null || _d === void 0 ? void 0 : _d.stop_reason)
+                    parada = j.delta.stop_reason;
+            }
+            if (j.type === 'content_block_delta' && ((_e = j.delta) === null || _e === void 0 ? void 0 : _e.type) === 'text_delta') {
                 texto += j.delta.text || '';
                 aoVivo(texto);
             }
         }
         else {
-            const pedaco = (_g = (_f = (_e = j.choices) === null || _e === void 0 ? void 0 : _e[0]) === null || _f === void 0 ? void 0 : _f.delta) === null || _g === void 0 ? void 0 : _g.content;
+            const pedaco = (_h = (_g = (_f = j.choices) === null || _f === void 0 ? void 0 : _f[0]) === null || _g === void 0 ? void 0 : _g.delta) === null || _h === void 0 ? void 0 : _h.content;
             if (pedaco) {
                 texto += pedaco;
                 aoVivo(texto);
             }
+            if ((_k = (_j = j.choices) === null || _j === void 0 ? void 0 : _j[0]) === null || _k === void 0 ? void 0 : _k.finish_reason)
+                parada = j.choices[0].finish_reason;
             if (j.usage)
                 usage = j.usage;
         }
@@ -127,8 +134,8 @@ async function lerEventos(res, formato, aoVivo) {
             break;
     }
     return formato === 'anthropic'
-        ? { content: [{ type: 'text', text: texto }], usage }
-        : { choices: [{ message: { content: texto } }], usage };
+        ? { content: [{ type: 'text', text: texto }], usage, stop_reason: parada }
+        : { choices: [{ message: { content: texto }, finish_reason: parada }], usage };
 }
 async function pedir(d, url, init, buscar, ms, aoVivo, bruto = false) {
     if (personalizado(d))
@@ -224,8 +231,31 @@ const simples = new Set();
  * - `aoVivo` (A3): pede a resposta em eventos e chama a função com o texto acumulado. Quem devolve a resposta inteira
  *   continua funcionando (a função só não é chamada).
  * Se um servidor compatível recusar o pedido com 400, repete sem os dois e lembra o modelo.
+ * - 14/12/2026: limite de saída acima do que o modelo aceita (400 "max_tokens … at most 16384") repete uma vez com o
+ *   limite que o provedor disse (ou 8.192, depois 4.096), em vez de falhar.
  */
 async function chamarTexto(d, a, buscar = fetch) {
+    var _a;
+    try {
+        return await chamarTextoUmaVez(d, a, buscar);
+    }
+    catch (e) {
+        const menor = e instanceof ErroIA && e.status === 400 ? limiteDoErro(e.message, (_a = a.max_tokens) !== null && _a !== void 0 ? _a : 2000) : 0;
+        if (!menor)
+            throw e;
+        return chamarTextoUmaVez(d, Object.assign(Object.assign({}, a), { max_tokens: menor }), buscar);
+    }
+}
+/** O provedor recusou o limite de saída pedido: o maior limite que ele aceita (tirado da mensagem), ou 0 se o erro é outro. */
+function limiteDoErro(msg, pedido) {
+    if (!/max[_ ]?(completion_|output_)?tokens|output tokens|completion tokens/i.test(msg))
+        return 0;
+    const nums = [...msg.matchAll(/\d{3,6}/g)].map((m) => Number(m[0])).filter((n) => n >= 256 && n < pedido);
+    if (nums.length)
+        return Math.max(...nums);
+    return pedido > 8192 ? 8192 : pedido > 4096 ? 4096 : 0;
+}
+async function chamarTextoUmaVez(d, a, buscar) {
     var _a, _b;
     if (d.prov.formato === 'voz' || d.prov.formato === 'video')
         throw new ErroIA('Este provedor não gera texto.', false);
@@ -253,7 +283,8 @@ async function chamarTexto(d, a, buscar = fetch) {
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(extras) }, buscar, 120000, extras ? a.aoVivo : undefined);
     }
     catch (e) {
-        if (!extras || !(e instanceof ErroIA) || e.status !== 400)
+        // Recusa do limite de saída não é recusa do modo JSON: quem trata é chamarTexto.
+        if (!extras || !(e instanceof ErroIA) || e.status !== 400 || limiteDoErro(e.message, max))
             throw e;
         simples.add(chave);
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120000);
@@ -262,21 +293,14 @@ async function chamarTexto(d, a, buscar = fetch) {
 }
 const respostaAnthropic = (r, ms) => {
     var _a, _b, _c, _d;
-    return ({
-        texto: ((r === null || r === void 0 ? void 0 : r.content) || []).filter((c) => c.type === 'text').map((c) => c.text).join(''),
-        tokens_entrada: Number((_a = r === null || r === void 0 ? void 0 : r.usage) === null || _a === void 0 ? void 0 : _a.input_tokens) || 0,
-        tokens_saida: Number((_b = r === null || r === void 0 ? void 0 : r.usage) === null || _b === void 0 ? void 0 : _b.output_tokens) || 0,
-        tokens_cache_leitura: Number((_c = r === null || r === void 0 ? void 0 : r.usage) === null || _c === void 0 ? void 0 : _c.cache_read_input_tokens) || 0,
-        tokens_cache_escrita: Number((_d = r === null || r === void 0 ? void 0 : r.usage) === null || _d === void 0 ? void 0 : _d.cache_creation_input_tokens) || 0,
-        ms,
-    });
+    return (Object.assign({ texto: ((r === null || r === void 0 ? void 0 : r.content) || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), tokens_entrada: Number((_a = r === null || r === void 0 ? void 0 : r.usage) === null || _a === void 0 ? void 0 : _a.input_tokens) || 0, tokens_saida: Number((_b = r === null || r === void 0 ? void 0 : r.usage) === null || _b === void 0 ? void 0 : _b.output_tokens) || 0, tokens_cache_leitura: Number((_c = r === null || r === void 0 ? void 0 : r.usage) === null || _c === void 0 ? void 0 : _c.cache_read_input_tokens) || 0, tokens_cache_escrita: Number((_d = r === null || r === void 0 ? void 0 : r.usage) === null || _d === void 0 ? void 0 : _d.cache_creation_input_tokens) || 0, ms }, ((r === null || r === void 0 ? void 0 : r.stop_reason) === 'max_tokens' ? { cortada: true } : {})));
 };
 /** A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache. */
 function respostaOpenAI(r, ms) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
     const entrada = Number((_a = r === null || r === void 0 ? void 0 : r.usage) === null || _a === void 0 ? void 0 : _a.prompt_tokens) || 0;
     const lidos = Math.min(entrada, Number((_c = (_b = r === null || r === void 0 ? void 0 : r.usage) === null || _b === void 0 ? void 0 : _b.prompt_tokens_details) === null || _c === void 0 ? void 0 : _c.cached_tokens) || 0);
-    return Object.assign({ texto: String((_g = (_f = (_e = (_d = r === null || r === void 0 ? void 0 : r.choices) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.message) === null || _f === void 0 ? void 0 : _f.content) !== null && _g !== void 0 ? _g : ''), tokens_entrada: entrada - lidos, tokens_saida: Number((_h = r === null || r === void 0 ? void 0 : r.usage) === null || _h === void 0 ? void 0 : _h.completion_tokens) || 0, tokens_cache_leitura: lidos, ms }, comCusto(r === null || r === void 0 ? void 0 : r.usage));
+    return Object.assign(Object.assign({ texto: String((_g = (_f = (_e = (_d = r === null || r === void 0 ? void 0 : r.choices) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.message) === null || _f === void 0 ? void 0 : _f.content) !== null && _g !== void 0 ? _g : ''), tokens_entrada: entrada - lidos, tokens_saida: Number((_h = r === null || r === void 0 ? void 0 : r.usage) === null || _h === void 0 ? void 0 : _h.completion_tokens) || 0, tokens_cache_leitura: lidos, ms }, comCusto(r === null || r === void 0 ? void 0 : r.usage)), (((_k = (_j = r === null || r === void 0 ? void 0 : r.choices) === null || _j === void 0 ? void 0 : _j[0]) === null || _k === void 0 ? void 0 : _k.finish_reason) === 'length' ? { cortada: true } : {}));
 }
 /** Só as APIs oficiais da Anthropic e da OpenAI (endereço do cadastro): as demais seguem pela chamada comum. */
 const aceitaLote = (d) => !personalizado(d) && (d.prov.id === 'anthropic' || d.prov.id === 'openai');

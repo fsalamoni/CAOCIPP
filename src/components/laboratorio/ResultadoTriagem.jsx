@@ -95,10 +95,14 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
         toast.success('Documento criado nos documentos da consulta. Abra em Editar › Documentos para revisar.');
     });
     const copiar = (texto, rotulo) => agir('copiar', async () => { await navigator.clipboard.writeText(texto); toast.success(`${rotulo} copiado.`); });
+    // Devolução apontada (ou triagem antiga sem enquadramento): o membro escolhe entre o despacho e o parecer (exceção).
+    const escolher = podeDevolver || !enq;
+    // Os quesitos do pedido e as questões implícitas viram as questões do parecer (sem repetir; até 10, o limite do pedido).
+    const questoesDoParecer = [...new Set([...(enq?.quesitos || []), ...(enq?.questoes_implicitas || [])].map((x) => String(x).trim()).filter(Boolean))];
     const comecarParecer = () => onComecarParecer?.({
         tipo: 'parecer', triagem_de: a.id, triagem_versao: a.versao, anexos: a.pedido?.anexos || [],
-        contexto: [enq?.sintese, enq?.topicos_parecer?.length ? `Tópicos a enfrentar: ${enq.topicos_parecer.join('; ')}.` : ''].filter(Boolean).join('\n\n') || a.pedido?.contexto || '',
-        questoes: (enq?.questoes_implicitas || a.pedido?.questoes || []).slice(0, 10).join('\n'),
+        contexto: [podeDevolver ? 'Parecer sobre o conteúdo, como exceção à hipótese de devolução apontada na triagem.' : '', enq?.sintese, enq?.topicos_parecer?.length ? `Tópicos a enfrentar: ${enq.topicos_parecer.join('; ')}.` : ''].filter(Boolean).join('\n\n') || a.pedido?.contexto || '',
+        questoes: (questoesDoParecer.length ? questoesDoParecer : a.pedido?.questoes || []).slice(0, 10).join('\n'),
     });
 
     return (
@@ -111,7 +115,7 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
 
             {pronta && !enq && (
                 <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-                    O enquadramento não veio no formato esperado. O relatório está no desenvolvimento completo, abaixo: decida o caminho por ele.
+                    Esta triagem não tem enquadramento: o modelo não respondeu no formato (desde 14/12/2026 ele é pedido de novo e, por fim, tirado do relatório). Decida pelo relatório, no desenvolvimento completo abaixo, e escolha o documento.
                 </p>
             )}
 
@@ -145,6 +149,7 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
                             )}
                             {(enq.procedimento_origem || enq.origem) && <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{[enq.origem, enq.procedimento_origem && `cópia integral ${enq.procedimento_origem}`].filter(Boolean).join(' · ')}</p>}
                         </section>
+                        {!!enq.quesitos?.length && <Lista titulo="Quesitos do pedido" numerada itens={enq.quesitos} vazio="" />}
                         <Lista titulo="Questões jurídicas implícitas" numerada itens={enq.questoes_implicitas} vazio="Nenhuma apontada." />
                     </div>
                     <div className="space-y-3">
@@ -158,20 +163,37 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
             {pronta && (
                 <section aria-labelledby="triagem-proximo" className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/40">
                     <h3 id="triagem-proximo" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Próximo passo</h3>
-                    <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
-                        {podeDevolver
-                            ? 'A triagem aponta devolução. Você pode gerar a minuta de devolução no modelo do órgão ou, se preferir atender, começar o parecer com esta triagem como base.'
-                            : 'Comece o parecer: o assistente usa esta triagem como base, com as questões implícitas já como quesitos e os mesmos documentos.'}
-                    </p>
+                    {escolher ? (
+                        <>
+                            <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                                {enq ? 'A triagem aponta hipótese de devolução (seção 2 do relatório). Escolha qual documento redigir:' : 'Escolha qual documento redigir, pelo que o relatório mostra:'}
+                            </p>
+                            <div className="mt-2 grid gap-2 md:grid-cols-2">
+                                <div className="rounded-md border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Despacho de devolução</p>
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">Restitui a consulta para delimitação, no modelo do órgão, preenchido sem IA com o pedido e a origem.</p>
+                                    <Button size="sm" className="mt-2" disabled={!!ocupado} onClick={gerarDevolucao}>
+                                        {ocupado === 'devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <Undo2 className="mr-1 h-4 w-4" aria-hidden />}
+                                        {dev ? 'Gerar de novo o despacho' : 'Redigir o despacho de devolução'}
+                                    </Button>
+                                </div>
+                                <div className="rounded-md border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta de parecer ou manifestação (exceção)</p>
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">Responde o conteúdo apesar da hipótese de devolução, ponto a ponto: cada quesito e cada questão da triagem, com os limites que ela apontou.</p>
+                                    {podePedir && onComecarParecer
+                                        ? <Button size="sm" className="mt-2" disabled={!!ocupado} onClick={comecarParecer}><FileText className="mr-1 h-4 w-4" aria-hidden />Redigir a minuta de parecer</Button>
+                                        : <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Pedir o parecer depende da sua atribuição na análise preliminar.</p>}
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                            Comece o parecer: o assistente analisa ponto a ponto os quesitos do pedido e as questões da triagem, com os mesmos documentos.
+                        </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-2">
-                        {podeDevolver && (
-                            <Button size="sm" disabled={!!ocupado} onClick={gerarDevolucao}>
-                                {ocupado === 'devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <Undo2 className="mr-1 h-4 w-4" aria-hidden />}
-                                {dev ? 'Gerar de novo a minuta de devolução' : 'Minuta de despacho de devolução'}
-                            </Button>
-                        )}
-                        {podePedir && onComecarParecer && (
-                            <Button size="sm" variant={podeDevolver ? 'outline' : 'default'} disabled={!!ocupado} onClick={comecarParecer}>
+                        {!escolher && podePedir && onComecarParecer && (
+                            <Button size="sm" disabled={!!ocupado} onClick={comecarParecer}>
                                 <FileText className="mr-1 h-4 w-4" aria-hidden />Começar o parecer
                             </Button>
                         )}

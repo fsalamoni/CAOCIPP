@@ -362,8 +362,8 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         return { status: 'na_fila' };
     }
 
-    // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Só numa triagem pronta cujo
-    // enquadramento aponta devolução ou consulta genérica; quem vê a triagem gera (a versão nova substitui a anterior).
+    // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Numa triagem pronta,
+    // escolhida pelo membro; quem vê a triagem gera (a versão nova substitui a anterior).
     if (p.action === 'devolucao') {
         const s = await analise(p.id);
         const a = s.data()!;
@@ -371,9 +371,12 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const reg = await registro(a.registro_id);
         if (!M.podeVerAnalise(cfg, a as never, await quemVe(reg.data() || {}))) throw new HttpsError('not-found', 'Análise não encontrada.');
         if (!['concluida', 'concluida_aviso'].includes(a.status)) throw new HttpsError('failed-precondition', 'A triagem ainda não terminou.');
-        const enq = (await s.ref.collection('saidas').doc('enquadramento').get()).data()?.enquadramento as T.Enquadramento | null;
-        if (!T.podeDevolver(enq)) throw new HttpsError('failed-precondition', 'O enquadramento desta triagem não aponta devolução.');
-        const valores = T.valoresDevolucao(enq!, reg.data() || {}, cfg.triagem, String(c.org.name || ''));
+        // Quem decide entre devolver e responder é o membro (a tela recomenda pelo enquadramento). Triagem sem
+        // enquadramento (feita antes de 14/12/2026, quando ele podia faltar) usa o que o relatório diz.
+        const saidaEnq = (await s.ref.collection('saidas').doc('enquadramento').get()).data();
+        const enq = (saidaEnq?.enquadramento as T.Enquadramento | null)
+            || T.enquadramentoDoRelatorio(String((await s.ref.collection('saidas').doc('triagem').get()).data()?.relatorio || ''));
+        const valores = T.valoresDevolucao({ ...enq, quesitos: enq.quesitos || [] }, reg.data() || {}, cfg.triagem, String(c.org.name || ''));
         const { texto, faltam } = T.preencherDevolucao(T.modeloEmUso(cfg.triagem), valores);
         await s.ref.update({ devolucao: { texto, faltam, por: uid, por_nome: nome, em: FieldValue.serverTimestamp() } });
         await historicoDoRegistro(db, a, uid, nome, `Minuta de devolução gerada por ${nome} a partir da triagem (versão ${a.versao})`);

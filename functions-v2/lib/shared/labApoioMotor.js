@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.MAX_ENSAIO = exports.NOME_STATUS = exports.ATIVOS = exports.nomeDoPasso = exports.passosDe = exports.NOME_PASSO = exports.PASSOS = exports.trechoLiteral = exports.paraComparar = void 0;
+exports.MAX_ROTEIRO = exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.MAX_ENSAIO = exports.NOME_STATUS = exports.ATIVOS = exports.nomeDoPasso = exports.passosDe = exports.NOME_PASSO = exports.PASSOS = exports.trechoLiteral = exports.paraComparar = void 0;
 exports.contextoDoEnsaio = contextoDoEnsaio;
 exports.pedidoLimpo = pedidoLimpo;
 exports.podeVerAnalise = podeVerAnalise;
@@ -19,6 +19,8 @@ exports.pedidoCorrecaoTranscricao = pedidoCorrecaoTranscricao;
 exports.modelosDeEstilo = modelosDeEstilo;
 exports.pedidoGuia = pedidoGuia;
 exports.lerQuestoes = lerQuestoes;
+exports.roteiroDaTriagem = roteiroDaTriagem;
+exports.blocoRoteiro = blocoRoteiro;
 exports.sistemaMinuta = sistemaMinuta;
 // Análise preliminar (função reservada), etapa 2: o pedido, os passos, quem vê, a estimativa e os textos
 // que vão ao modelo. Regras puras, sem Firestore (docs/ANALISE_PRELIMINAR.md).
@@ -301,6 +303,42 @@ function lerQuestoes(t, e, total) {
         });
     }).filter((q) => q.questao);
     return lidas.length ? lidas : e.questoes.map((q) => ({ questao: q, fontes_dizem: '', fontes: [], convergem: 'sem_fontes', lacunas: 'A análise por questão não respondeu no formato esperado.' }));
+}
+exports.MAX_ROTEIRO = 14;
+/**
+ * Os quesitos do pedido (as questões que a pessoa confirmou ao começar o parecer, que já vêm da triagem; sem elas, os
+ * quesitos e as questões implícitas do enquadramento) e depois os tópicos do parecer, sem repetir.
+ */
+function roteiroDaTriagem(e, questoesDoPedido) {
+    const vistos = new Set();
+    const itens = [];
+    const por = (tipo, lista = []) => lista.forEach((t) => {
+        const k = (0, labApoioTriagem_1.paraComparar)(t).replace(/^\s*(\d+|[a-z]|[ivx]+)\s*[.)-]\s*/, '').trim();
+        if (k && !vistos.has(k) && itens.length < exports.MAX_ROTEIRO) {
+            vistos.add(k);
+            itens.push({ tipo, texto: String(t).trim() });
+        }
+    });
+    if (questoesDoPedido.length)
+        por('quesito', questoesDoPedido);
+    else {
+        por('quesito', e.quesitos);
+        por('questao', e.questoes_implicitas);
+    }
+    por('topico', e.topicos_parecer);
+    return { itens, devolucao: e.cenario === 'devolucao' || e.consulta === 'generica' };
+}
+/** O roteiro no pedido da minuta: estrutura obrigatória do parecer, ponto a ponto. */
+function blocoRoteiro(r) {
+    var _a;
+    if (!((_a = r === null || r === void 0 ? void 0 : r.itens) === null || _a === void 0 ? void 0 : _a.length))
+        return '';
+    const nome = { quesito: 'Quesito', questao: 'Questão identificada na triagem', topico: 'Tópico apontado na triagem' };
+    return [
+        'ROTEIRO DO PARECER (da triagem desta consulta; é a estrutura obrigatória): analise PONTO A PONTO, uma parte com título próprio para cada item abaixo, na ordem. Em cada parte: os fatos que importam (com o anexo ou a página), a norma, os precedentes analisados e a aplicação ao caso, e a resposta. Nenhum item fica sem análise; o que não tiver fonte leva [FUNDAMENTAÇÃO PENDENTE: …]. A CONCLUSÃO responde cada item, na mesma ordem e numeração.',
+        ...r.itens.map((x, i) => `${i + 1}. [${nome[x.tipo]}] ${x.texto}`),
+        r.devolucao ? 'A triagem apontou hipótese de devolução; quem pediu escolheu o parecer sobre o conteúdo, como exceção. Analise o conteúdo normalmente e registre, em um parágrafo antes da CONCLUSÃO, os limites que a triagem apontou (o que os documentos não permitem afirmar e o que depende de diligência do órgão de execução).' : '',
+    ].filter(Boolean).join('\n');
 }
 /** `estrutura`: a da peça em uso no módulo (skill padrão ou a que o órgão escreveu; labApoioAgentes.ts). */
 function sistemaMinuta(base, guia, estrutura = '') {

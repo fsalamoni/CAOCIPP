@@ -5,6 +5,14 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Triagem e parecer da análise preliminar: ajustes do primeiro uso real
+- Minuta do parecer não sai mais vazia: limites de saída maiores (redator 16.000), resposta cortada no limite pedida de novo com o dobro (até 32.000), resposta vazia troca de modelo ou para a análise com o motivo; modelo que recusa o limite é chamado de novo com o limite que ele aceita.
+- Enquadramento da triagem sempre no formato: segunda chamada e, por fim, enquadramento tirado do relatório; quesitos do pedido separados.
+- Relatório da triagem: seção 2 = admissibilidade e hipótese de devolução (presente, parcial ou ausente), com os argumentos; síntese de enquadramento passou a seção 6.
+- Na devolução, o membro escolhe o documento: despacho de devolução ou minuta de parecer como exceção.
+- Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
+- Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
+
 ### 14/12/2026 — Entrada do SIM junto do eproc
 - A configuração da Entrada do SIM saiu da seção própria e foi para **Computadores do órgão**, junto do Conector e da extensão do eproc (a mesma extensão lê os dois). O quadro "Para que os computadores servem" mostra a leitura do SIM, e o bloco da extensão aparece sempre, com o nome "leitor do eproc e do SIM". O uso continua no botão "Buscar no SIM" dos painéis de Consultas e de Expedientes.
 - Docs: ENTRADA_SIM.md, COMPUTADORES.md, Central de Ajuda. Teste: `adminSections.test.js`.

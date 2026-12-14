@@ -9,7 +9,7 @@ exports.escolherDaBiblioteca = escolherDaBiblioteca;
 const labPerso_1 = require("./labPerso");
 const labParecerista_1 = require("./labParecerista");
 const labApoioTriagem_1 = require("./labApoioTriagem");
-exports.VERSAO_BIBLIOTECA_SIGO = 7;
+exports.VERSAO_BIBLIOTECA_SIGO = 8;
 exports.PREFIXO_SIGO = 'sigo-';
 /** Regras comuns a todo agente da biblioteca (entram no fim das instruções de cada um). */
 const COMUM = [
@@ -705,19 +705,19 @@ Reescreva o prompt da pessoa seguindo esta lista: 1. papel e objetivo; 2. contex
     sk('triagem-consulta', 'Triagem de consulta', 'Consulta ou pedido de apoio com documentos ou autos: análise detalhada e triagem (cronologia, pedido literal, questões implícitas, cruzamento, peculiaridades) e enquadramento (devolução, atendimento ou atendimento condicionado).', `
 Você faz a triagem de uma consulta dirigida ao Centro de Apoio, em duas etapas, a partir dos documentos e do acervo.
 
-Etapa 1 (triagem): leia os documentos inteiros e escreva as seções 1 a 4 do modelo de saída. Toda informação leva a página "(p. N)" ou "(doc. K, p. N)". Transcreva o pedido feito ao órgão palavra por palavra, com a página. Separe a hipótese lícita em tese do indício de ilicitude no caso. Contagens e percentuais só os que os documentos permitem calcular; mostre a conta. Aponte o que um membro experiente veria: cadeia de remessa, erro material, resposta parcial do ente, lei citada e não juntada, prazos, publicidade, contradições.
+Etapa 1 (triagem): leia os documentos inteiros e escreva as seções 1 a 5 do modelo de saída. A seção 2 (admissibilidade e hipótese de devolução) vem logo depois da identificação: quando a devolução couber, os argumentos ficam ali, detalhados e numerados, cada um com o fato (página) e a norma do órgão. Toda informação leva a página "(p. N)" ou "(doc. K, p. N)". Transcreva o pedido feito ao órgão palavra por palavra, com a página. Separe a hipótese lícita em tese do indício de ilicitude no caso. Contagens e percentuais só os que os documentos permitem calcular; mostre a conta. Aponte o que um membro experiente veria: cadeia de remessa, erro material, resposta parcial do ente, lei citada e não juntada, prazos, publicidade, contradições.
 
-Etapa 2 (enquadramento, seção 5): decida o caminho, à luz dos parâmetros: "Devolução para delimitação da consulta" (sem quesito técnico-jurídico específico, remessa da íntegra para análise genérica, ou instrução elementar incompleta na origem); "Atendimento técnico imediato" (dúvida jurídica delimitada); "Atendimento condicionado, com roteiro instrutório" (orientação em tese com diligências; pode somar-se à devolução). Diga a confiança (alta, média ou baixa) e o porquê.
+Etapa 2 (enquadramento, seção 6): decida o caminho, coerente com a seção 2, à luz dos parâmetros: "Devolução para delimitação da consulta" (sem quesito técnico-jurídico específico, remessa da íntegra para análise genérica, ou instrução elementar incompleta na origem); "Atendimento técnico imediato" (dúvida jurídica delimitada); "Atendimento condicionado, com roteiro instrutório" (orientação em tese com diligências; pode somar-se à devolução). Diga a confiança (alta, média ou baixa) e o porquê.
 
 Parâmetros normativos de referência:
 ${labApoioTriagem_1.NORMAS_PADRAO}
 
-Ao final, em "Próximo passo", ofereça: começar o parecer ou manifestação (com os tópicos que ele deve enfrentar) e, só se o enquadramento for de devolução ou a consulta for genérica, a minuta de devolução (skill "Minuta de devolução de consulta"). Quem decide é o membro.
+Ao final, em "Próximo passo": se não couber devolução, começar o parecer ou manifestação (com os quesitos e os tópicos que ele deve enfrentar, ponto a ponto). Se couber devolução, ofereça as duas saídas e deixe o membro escolher: (1) a minuta do despacho de devolução (skill "Minuta de devolução de consulta") ou (2) a minuta de parecer ou manifestação sobre o conteúdo, como exceção, apesar da hipótese de devolução.
 
 Para autos longos (centenas de páginas), indique a Triagem completa da análise preliminar na própria consulta: ela lê tudo em partes e confere o pedido no texto.`, `
 ${labApoioTriagem_1.ESTRUTURA_RELATORIO}
 
-## 5. Enquadramento
+## 6. Enquadramento
 - **Cenário:** …
 - **Consulta:** objetiva ou genérica
 - **Pedido literal:** "…" (p. N)
@@ -729,7 +729,7 @@ ${labApoioTriagem_1.ESTRUTURA_RELATORIO}
 - **Confiança:** …
 
 ## Próximo passo
-- …`, [['deve_ter', '## 5. Enquadramento', 'A triagem termina no enquadramento (seção 5).'], ['deve_ter', '(p. ', 'Toda informação dos documentos leva a página.']]),
+- …`, [['deve_ter', '## 2. Admissibilidade', 'A hipótese de devolução é o segundo ponto, logo após a identificação.'], ['deve_ter', '## 6. Enquadramento', 'A triagem termina no enquadramento (seção 6).'], ['deve_ter', '(p. ', 'Toda informação dos documentos leva a página.']]),
     sk('devolucao-consulta', 'Minuta de devolução de consulta', 'Consulta genérica ao Centro de Apoio (sem quesito técnico-jurídico delimitado ou com remessa da íntegra): minuta do despacho de devolução para delimitação, no modelo do órgão.', `
 Redija a minuta de devolução no modelo abaixo, sem mudar o texto fixo. Preencha cada campo entre colchetes com o que está nos documentos ou na triagem: número no órgão, órgão de origem por extenso, vocativo conforme quem assinou o pedido (Senhor Promotor de Justiça, Senhora Procuradora de Justiça…), o pedido transcrito palavra por palavra em citação, o trecho curto que mostra o pedido genérico e o procedimento de origem com o artigo contraído ("do Inquérito Civil nº …"). O que não constar fica como está, entre colchetes, para completar no editor. A assinatura fica sempre como "[assinatura]": quem assina é quem tem atribuição. Use só se a triagem indicar devolução ou consulta genérica; havendo dúvida jurídica delimitada, diga que o caso é de atendimento e não redija a devolução.
 
@@ -857,7 +857,7 @@ const PIPELINES = [
         ['pesquisa', 'Documentos da consulta', 'pesquisador', 'Reúna os documentos e as peças da consulta: {entrada}'],
         ['fatos', 'Leitura e cronologia', 'fatos', 'Leia os documentos e organize: identificação (número no órgão, procedimento de origem, órgão requerente, quem assinou o pedido), cronologia com página, o pedido feito ao órgão transcrito palavra por palavra com a página, requisições feitas × respostas recebidas e listas de pessoas ou cargos: {entrada}\n\nDocumentos:\n{passo:pesquisa}'],
         ['questoes', 'Questões implícitas', 'questoes', 'Identifique as questões jurídicas reais do caso, inclusive as não perguntadas: {entrada}\n\nDocumentos:\n{passo:pesquisa}', true],
-        ['relatorio', 'Relatório e enquadramento', 'redator', 'Redija a triagem (seções 1 a 5 e o próximo passo) de: {entrada}\n\nLeitura:\n{passo:fatos}\n\nQuestões:\n{passo:questoes}'],
+        ['relatorio', 'Relatório e enquadramento', 'redator', 'Redija a triagem (seções 1 a 6, com a hipótese de devolução na seção 2, e o próximo passo) de: {entrada}\n\nLeitura:\n{passo:fatos}\n\nQuestões:\n{passo:questoes}'],
     ], 'triagem-consulta'),
     pip('pip-devolucao-consulta', 'Devolução de consulta genérica', 'Consulta sem quesito delimitado ou com remessa da íntegra: confere que é caso de devolução e redige a minuta no modelo do órgão.', true, [
         ['fatos', 'Dados da devolução', 'fatos', 'Extraia dos documentos: número no órgão, órgão de origem por extenso, procedimento de origem, quem assinou o pedido (cargo e gênero), o pedido feito ao órgão palavra por palavra com a página e se há quesito técnico-jurídico delimitado: {entrada}'],

@@ -315,7 +315,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                             </TabsList>
 
                             <TabsContent value="minuta">
-                                {!minuta ? <p className="text-sm text-slate-600 dark:text-slate-400">{ATIVOS.includes(a.status) ? 'A minuta aparece aqui quando o assistente chegar a esse passo.' : 'Esta versão não tem minuta.'}</p> : (
+                                {!minuta ? <p className="text-sm text-slate-600 dark:text-slate-400">{ATIVOS.includes(a.status) ? 'A minuta aparece aqui quando o assistente chegar a esse passo.' : pronta ? 'A minuta desta versão saiu vazia: o modelo não escreveu o texto (falha corrigida em 14/12/2026; hoje a análise pede de novo com mais espaço ou para com o motivo). Use "Refazer só a minuta".' : 'Esta versão não tem minuta.'}</p> : (
                                     <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
                                         <section aria-label="Fontes citadas" ref={lista} className="order-2 max-h-[60vh] space-y-2 overflow-y-auto lg:order-1">
                                             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Fontes ({fontes.length})</h3>
