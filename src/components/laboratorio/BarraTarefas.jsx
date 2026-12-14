@@ -137,7 +137,7 @@ export function AndamentoTarefa({ t, agindo, agir, aoAmpliar, semTirar = false }
             <div className="flex flex-wrap justify-end gap-1">
                 {destino && (
                     <Link data-abrir to={destino} className="rounded px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">
-                        <ArrowUpRight className="mr-0.5 inline h-3 w-3" aria-hidden />{t.abre?.tipo === 'conversa' ? 'Abrir a conversa' : t.abre?.tipo === 'avaliacao' ? 'Abrir a avaliação' : t.abre?.tipo === 'config' ? 'Abrir a configuração' : t.abre?.tipo === 'acervo' ? 'Abrir o acervo' : t.abre?.id ? 'Abrir o registro' : 'Abrir o módulo'}
+                        <ArrowUpRight className="mr-0.5 inline h-3 w-3" aria-hidden />{t.abre?.tipo === 'conversa' ? 'Abrir a conversa' : t.abre?.tipo === 'avaliacao' ? 'Abrir a avaliação' : t.abre?.tipo === 'config' ? 'Abrir a configuração' : t.abre?.tipo === 'acervo' ? 'Abrir o acervo' : t.abre?.tipo === 'secao' ? 'Abrir no Painel' : t.abre?.analise ? 'Abrir a análise' : t.abre?.id ? 'Abrir o registro' : 'Abrir o módulo'}
                     </Link>
                 )}
                 {aoAmpliar && analise && (

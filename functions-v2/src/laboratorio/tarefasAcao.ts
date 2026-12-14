@@ -11,7 +11,7 @@ export interface TarefaAcao {
     organization_id: string; uid: string; por: string;
     tipo: 'assistente' | 'apoio' | 'avaliacao' | 'otimizacao' | 'ia';
     nome: string; total: number; feitos: number; etapa?: string;
-    abre?: { tipo: 'conversa'; id: string } | { tipo: 'avaliacao' } | { tipo: 'registro'; modulo: string; id?: string } | { tipo: 'config'; aba: string } | { tipo: 'acervo' };
+    abre?: { tipo: 'conversa'; id: string } | { tipo: 'avaliacao' } | { tipo: 'registro'; modulo: string; id?: string; analise?: string } | { tipo: 'config'; aba: string } | { tipo: 'acervo' } | { tipo: 'secao'; secao: string };
     /** Fim da ação: 'ok' fecha tudo como feito; 'erro' e 'parada' fecham o que faltava como erro ou cancelado. */
     fim?: 'ok' | 'erro' | 'parada'; motivo?: string;
     /** Primeira gravação: põe a tarefa na barra (data do pedido e `oculta: false`). */

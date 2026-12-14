@@ -24,6 +24,7 @@ const SG = require("../shared/labSeguranca");
 const servicosDocumento_1 = require("../shared/servicosDocumento");
 const laboratorio_1 = require("../shared/laboratorio");
 const motor_1 = require("../laboratorio/motor");
+const tarefasAcao_1 = require("../laboratorio/tarefasAcao");
 const ia_1 = require("../laboratorio/ia");
 // ============================================================================
 // jurisFechamento — fechamento do mês dos júris pelo eproc logado
@@ -416,10 +417,11 @@ exports.jurisFechamento = (0, https_1.onCall)({ region: 'southamerica-east1', me
         let ultimo = null;
         for (const m of cfgIA.modelos) {
             try {
-                const r = await (0, motor_1.executarIA)(db, {
+                // Na barra de tarefas da IA, como as demais ações de uma chamada (abre o fechamento do mês no Painel).
+                const r = await (0, tarefasAcao_1.comTarefa)(db, 'jurimetria_sugestao', { organization_id: orgId, uid, por: nome, nome: 'Sugestão da IA no fechamento do mês', etapa: `A IA está lendo os trechos (${campos.length} campo(s))`, abre: { tipo: 'secao', secao: 'jurimetria' } }, () => (0, motor_1.executarIA)(db, {
                     orgId, uid, nome, finalidade: 'jurimetria_fechamento', sensivel: true, provedor: m.provedor, modelo: m.modelo,
                     sistema: fechamentoIA_1.SISTEMA_SUGESTAO, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 800, json: true, temperatura: 0,
-                });
+                }));
                 const lidas = (0, fechamentoIA_1.lerSugestao)(SG.restaurar(r.texto, pseud), campos, (c, v) => valorAjusteValido(c, v, ctx.settings));
                 const quando = new Date().toISOString();
                 const sugestoes = Object.assign({}, (item.sugestoes || {}));

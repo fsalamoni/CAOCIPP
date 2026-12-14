@@ -77,14 +77,14 @@ const MARGEM_LEITURA_MS = 150000;
 const ehTriagem = (a) => { var _a; return ((_a = a.pedido) === null || _a === void 0 ? void 0 : _a.tipo) === 'triagem'; };
 const nomeDaAnalise = (a) => (ehTriagem(a) ? 'Triagem' : 'Análise preliminar');
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
-async function seloNoRegistro(db, a, id, status, passo) {
+async function seloNoRegistro(db, a, id, status, passo, detalhe = '') {
     var _a, _b, _c;
     if (a.ensaio)
         return; // ensaio (etapa 7): não aparece na consulta
     // 6.68: o mesmo andamento vai para a barra "IA" de quem pediu a análise.
     const passos = M.passosDe((_a = a.pedido) === null || _a === void 0 ? void 0 : _a.tipo);
     const nomePasso = M.NOME_PASSO[M.nomeDoPasso((_b = a.pedido) === null || _b === void 0 ? void 0 : _b.tipo, passo)];
-    await (0, tarefasAcao_1.tarefaDaAcao)(db, `apoio_${id}`, Object.assign(Object.assign({ organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio', nome: `${nomeDaAnalise(a)}${a.numero ? ` ${a.numero}` : ''}`, total: passos.length, feitos: passo, etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || '') } }, (status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' } : status === 'erro' ? { fim: 'erro', motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' } : {})), { nova: status === 'na_fila' && !a.iniciado_em }));
+    await (0, tarefasAcao_1.tarefaDaAcao)(db, `apoio_${id}`, Object.assign(Object.assign({ organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio', nome: `${nomeDaAnalise(a)}${a.numero ? ` ${a.numero}` : ''}`, total: passos.length, feitos: passo, etapa: `${status === 'na_fila' ? 'Na fila: ' : ''}${nomePasso}${detalhe ? ` (${detalhe})` : ''}`, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || ''), analise: id } }, (status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' } : status === 'erro' ? { fim: 'erro', motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' } : {})), { nova: status === 'na_fila' && !a.iniciado_em }));
     await db.collection(a.modulo).doc(a.registro_id).update({
         ia_analise: { id, status, versao: a.versao, passo: M.nomeDoPasso((_c = a.pedido) === null || _c === void 0 ? void 0 : _c.tipo, passo), total: passos.length, tipo: ehTriagem(a) ? 'triagem' : 'parecer', em: firestore_1.FieldValue.serverTimestamp() },
     }).catch(() => undefined);
@@ -347,7 +347,7 @@ async function rodarApoio(db, id, ate) {
                         feitas++;
                     }
                     await saidas.doc('leitura_parcial').set({ feitas, total: partes.length, em: firestore_1.FieldValue.serverTimestamp() });
-                    await seloNoRegistro(db, a, id, 'rodando', passo);
+                    await seloNoRegistro(db, a, id, 'rodando', passo, `${feitas} de ${partes.length} partes lidas`);
                 }
                 const limites = [];
                 for (const c of cortado)

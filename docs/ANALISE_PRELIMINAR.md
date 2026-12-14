@@ -551,6 +551,14 @@ relatório, notas de leitura, cruzamento das listas e o que foi lido.
 **Auditoria.** `ANALISE_PRELIMINAR_PEDIDA` registra `tipo` e `triagem_de`; `ANALISE_PRELIMINAR_DEVOLUCAO` registra a
 geração da devolução e os campos que faltaram.
 
+**No assistente (biblioteca do SIGO v7).** As duas skills também existem para o Assistente, na seção *Agentes e skills*
+(Painel › Inteligência artificial): **Triagem de consulta** (`sigo-triagem-consulta`, seções 1 a 5 e próximo passo) e
+**Minuta de devolução de consulta** (`sigo-devolucao-consulta`, o modelo padrão com campos entre colchetes e
+`[assinatura]`), com os pipelines *Triagem de consulta* e *Devolução de consulta genérica* e o kit enxuto
+*Consultas do Centro de Apoio (SIGO)*. Como todo item da biblioteca, só valem no órgão depois de instalados (kit ou
+*Copiar da biblioteca*). No Assistente a leitura fica limitada aos anexos da conversa e ao acervo; para autos longos, a
+skill indica a Triagem completa da consulta, que lê tudo em partes. Teste: `functions-v2/test/labBibliotecaSigo.test.js`.
+
 **Privacidade.** O caso usado como referência para desenhar a triagem não entrou no repositório: testes e exemplos usam
 dados fictícios.
 

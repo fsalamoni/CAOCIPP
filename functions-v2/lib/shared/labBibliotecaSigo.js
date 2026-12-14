@@ -8,7 +8,8 @@ exports.escolherDaBiblioteca = escolherDaBiblioteca;
 // Só dados: nenhum modelo (D2) nem documento; o órgão instala o kit inteiro ou escolhe itens e revisa.
 const labPerso_1 = require("./labPerso");
 const labParecerista_1 = require("./labParecerista");
-exports.VERSAO_BIBLIOTECA_SIGO = 6;
+const labApoioTriagem_1 = require("./labApoioTriagem");
+exports.VERSAO_BIBLIOTECA_SIGO = 7;
 exports.PREFIXO_SIGO = 'sigo-';
 /** Regras comuns a todo agente da biblioteca (entram no fim das instruções de cada um). */
 const COMUM = [
@@ -699,6 +700,41 @@ Reescreva o prompt da pessoa seguindo esta lista: 1. papel e objetivo; 2. contex
 
 **Para ficar melhor, informe**
 - …`),
+    // Biblioteca v7 (14/12/2026): as duas skills das Consultas do CAO. A versão completa (leitura de autos longos em partes,
+    // cruzamento de listas e devolução preenchida sem IA) é a Triagem completa da análise preliminar (ANALISE_PRELIMINAR.md 14).
+    sk('triagem-consulta', 'Triagem de consulta', 'Consulta ou pedido de apoio com documentos ou autos: análise detalhada e triagem (cronologia, pedido literal, questões implícitas, cruzamento, peculiaridades) e enquadramento (devolução, atendimento ou atendimento condicionado).', `
+Você faz a triagem de uma consulta dirigida ao Centro de Apoio, em duas etapas, a partir dos documentos e do acervo.
+
+Etapa 1 (triagem): leia os documentos inteiros e escreva as seções 1 a 4 do modelo de saída. Toda informação leva a página "(p. N)" ou "(doc. K, p. N)". Transcreva o pedido feito ao órgão palavra por palavra, com a página. Separe a hipótese lícita em tese do indício de ilicitude no caso. Contagens e percentuais só os que os documentos permitem calcular; mostre a conta. Aponte o que um membro experiente veria: cadeia de remessa, erro material, resposta parcial do ente, lei citada e não juntada, prazos, publicidade, contradições.
+
+Etapa 2 (enquadramento, seção 5): decida o caminho, à luz dos parâmetros: "Devolução para delimitação da consulta" (sem quesito técnico-jurídico específico, remessa da íntegra para análise genérica, ou instrução elementar incompleta na origem); "Atendimento técnico imediato" (dúvida jurídica delimitada); "Atendimento condicionado, com roteiro instrutório" (orientação em tese com diligências; pode somar-se à devolução). Diga a confiança (alta, média ou baixa) e o porquê.
+
+Parâmetros normativos de referência:
+${labApoioTriagem_1.NORMAS_PADRAO}
+
+Ao final, em "Próximo passo", ofereça: começar o parecer ou manifestação (com os tópicos que ele deve enfrentar) e, só se o enquadramento for de devolução ou a consulta for genérica, a minuta de devolução (skill "Minuta de devolução de consulta"). Quem decide é o membro.
+
+Para autos longos (centenas de páginas), indique a Triagem completa da análise preliminar na própria consulta: ela lê tudo em partes e confere o pedido no texto.`, `
+${labApoioTriagem_1.ESTRUTURA_RELATORIO}
+
+## 5. Enquadramento
+- **Cenário:** …
+- **Consulta:** objetiva ou genérica
+- **Pedido literal:** "…" (p. N)
+- **Fundamentos:** …
+- **Questões implícitas:** 1. …
+- **Achados prioritários:** 1. … (p. N)
+- **Diligências:** 1. …
+- **Alertas formais:** …
+- **Confiança:** …
+
+## Próximo passo
+- …`, [['deve_ter', '## 5. Enquadramento', 'A triagem termina no enquadramento (seção 5).'], ['deve_ter', '(p. ', 'Toda informação dos documentos leva a página.']]),
+    sk('devolucao-consulta', 'Minuta de devolução de consulta', 'Consulta genérica ao Centro de Apoio (sem quesito técnico-jurídico delimitado ou com remessa da íntegra): minuta do despacho de devolução para delimitação, no modelo do órgão.', `
+Redija a minuta de devolução no modelo abaixo, sem mudar o texto fixo. Preencha cada campo entre colchetes com o que está nos documentos ou na triagem: número no órgão, órgão de origem por extenso, vocativo conforme quem assinou o pedido (Senhor Promotor de Justiça, Senhora Procuradora de Justiça…), o pedido transcrito palavra por palavra em citação, o trecho curto que mostra o pedido genérico e o procedimento de origem com o artigo contraído ("do Inquérito Civil nº …"). O que não constar fica como está, entre colchetes, para completar no editor. A assinatura fica sempre como "[assinatura]": quem assina é quem tem atribuição. Use só se a triagem indicar devolução ou consulta genérica; havendo dúvida jurídica delimitada, diga que o caso é de atendimento e não redija a devolução.
+
+MODELO:
+${labApoioTriagem_1.MODELO_DEVOLUCAO_PADRAO.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_t, k) => (k === 'assinatura' ? '[assinatura]' : `[${labApoioTriagem_1.CAMPOS_DEVOLUCAO[k] || k}]`))}`, '', [['deve_ter', 'INFORMAÇÃO TÉCNICO-JURÍDICA', 'O título do modelo do órgão.'], ['deve_ter', 'Provimento PGJ nº 33/2017', 'A devolução se apoia no Provimento 33/2017.']]),
 ];
 // ---------------------------------------------------------------- pipelines
 const PIPELINES = [
@@ -816,6 +852,17 @@ const PIPELINES = [
         ['prazos', 'Prazos', 'prazos', 'Levante vigência, prazos de entrega e marcos contratuais: {entrada}\n\nPesquisa:\n{passo:pesquisa}', true],
         ['matriz', 'Matriz', 'redator', 'Monte a matriz de riscos com as providências e os prazos: {entrada}\n\nRiscos:\n{passo:riscos}\n\nPrazos:\n{passo:prazos}'],
     ], 'matriz-riscos'),
+    // v7: Consultas do CAO (triagem e devolução).
+    pip('pip-triagem-consulta', 'Triagem de consulta', 'Consulta com documentos: leitura detalhada, pedido literal, questões implícitas, relatório de triagem e enquadramento (devolução, atendimento ou atendimento condicionado).', true, [
+        ['pesquisa', 'Documentos da consulta', 'pesquisador', 'Reúna os documentos e as peças da consulta: {entrada}'],
+        ['fatos', 'Leitura e cronologia', 'fatos', 'Leia os documentos e organize: identificação (número no órgão, procedimento de origem, órgão requerente, quem assinou o pedido), cronologia com página, o pedido feito ao órgão transcrito palavra por palavra com a página, requisições feitas × respostas recebidas e listas de pessoas ou cargos: {entrada}\n\nDocumentos:\n{passo:pesquisa}'],
+        ['questoes', 'Questões implícitas', 'questoes', 'Identifique as questões jurídicas reais do caso, inclusive as não perguntadas: {entrada}\n\nDocumentos:\n{passo:pesquisa}', true],
+        ['relatorio', 'Relatório e enquadramento', 'redator', 'Redija a triagem (seções 1 a 5 e o próximo passo) de: {entrada}\n\nLeitura:\n{passo:fatos}\n\nQuestões:\n{passo:questoes}'],
+    ], 'triagem-consulta'),
+    pip('pip-devolucao-consulta', 'Devolução de consulta genérica', 'Consulta sem quesito delimitado ou com remessa da íntegra: confere que é caso de devolução e redige a minuta no modelo do órgão.', true, [
+        ['fatos', 'Dados da devolução', 'fatos', 'Extraia dos documentos: número no órgão, órgão de origem por extenso, procedimento de origem, quem assinou o pedido (cargo e gênero), o pedido feito ao órgão palavra por palavra com a página e se há quesito técnico-jurídico delimitado: {entrada}'],
+        ['minuta', 'Minuta de devolução', 'redator', 'Se houver quesito delimitado, diga que o caso é de atendimento e pare. Senão, redija a minuta de devolução no modelo para: {entrada}\n\nDados:\n{passo:fatos}'],
+    ], 'devolucao-consulta'),
 ];
 // ---------------------------------------------------------------- perfis (cada um é um kit)
 const TODAS_PECAS = ['parecer', 'despacho', 'oficio', 'recomendacao', 'portaria-ic', 'notificacao', 'resumo', 'linha-tempo', 'relatorio-diligencia'];
@@ -826,6 +873,8 @@ const PERFIS = [
     perfil('improbidade', 'Improbidade e ANPC (SIGO)', 'Apuração de improbidade administrativa: fatos, matriz por pessoa, inquérito civil e acordo de não persecução civil.', ['improbidade', 'fatos', 'provas', 'juridico', 'prazos', 'revisor', 'lgpd'], ['analise-improbidade', 'minuta-anpc', 'portaria-ic', 'oficio', 'notificacao', 'relatorio-diligencia', 'linha-tempo', 'resumo', 'matriz-provas', 'roteiro-oitiva', 'mapa-prescricao', 'termo-declaracao'], ['pip-improbidade', 'pip-inquerito', 'pip-provas']),
     perfil('tutela-coletiva', 'Tutela coletiva (SIGO)', 'Inquérito civil até a ação ou o acordo: questões, contraditório, citações conferidas, ação civil pública, TAC, arquivamento e recursos.', ['pedido', 'questoes', 'fatos', 'provas', 'juridico', 'contraditorio', 'refinador', 'citacoes', 'estrutura', 'prazos', 'revisor', 'auditor', 'lgpd', 'verificador', 'consistencia', 'admissibilidade'], ['acp', 'tac', 'arquivamento-ic', 'recurso', 'embargos-declaracao', 'portaria-ic', 'recomendacao', 'oficio', 'notificacao', 'linha-tempo', 'parecer', 'noticia-fato', 'procedimento-administrativo', 'mapa-prescricao'], ['pip-acp', 'pip-tac', 'pip-arquivamento', 'pip-recurso', 'pip-inquerito', 'pip-peca-completa', 'pip-noticia-fato', 'pip-consistencia']),
     perfil('investigacao', 'Investigação e provas (SIGO)', 'Apuração extrajudicial: plano de investigação, provas, números, oitivas, comparação de documentos e relatório.', ['pedido', 'fatos', 'provas', 'dados', 'comparador', 'questoes', 'prazos', 'auditor', 'lgpd'], ['plano-investigacao', 'matriz-provas', 'roteiro-oitiva', 'relatorio-analitico', 'quadro-comparativo', 'relatorio-diligencia', 'linha-tempo', 'ata', 'oficio', 'notificacao', 'briefing-caso', 'relatorio-inspecao', 'termo-declaracao', 'mapa-prescricao'], ['pip-investigacao', 'pip-provas', 'pip-dados']),
+    // v7: kit enxuto para Centro de Apoio que responde consultas (só o que esse trabalho usa).
+    perfil('consultas-cao', 'Consultas do Centro de Apoio (SIGO)', 'Kit enxuto para responder consultas de órgãos de execução: triagem, enquadramento, devolução de consulta genérica, parecer, nota técnica e informação.', ['pedido', 'fatos', 'provas', 'questoes', 'juridico', 'citacoes', 'dados', 'comparador', 'revisor', 'auditor', 'lgpd', 'verificador', 'consistencia'], ['triagem-consulta', 'devolucao-consulta', 'parecer', 'nota-tecnica', 'informacao', 'despacho-encaminhamento', 'resumo', 'linha-tempo', 'quadro-comparativo', 'oficio', 'ementa', 'ficha-tese'], ['pip-triagem-consulta', 'pip-devolucao-consulta', 'pip-parecer', 'pip-nota-tecnica', 'pip-consistencia']),
 ];
 /** A biblioteca do SIGO, já no formato do Laboratório (conferida em test/labBibliotecaSigo.test.js). */
 exports.BIBLIOTECA_SIGO = (0, labPerso_1.persoDe)({ agentes: AGENTES, skills: SKILLS, pipelines: PIPELINES, perfis: PERFIS });

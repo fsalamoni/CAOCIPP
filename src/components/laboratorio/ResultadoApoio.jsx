@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, Check, Copy, Download, ExternalLink, FilePlus2, Loader2, RotateCcw, Square } from 'lucide-react';
@@ -136,10 +136,12 @@ function Progresso({ analise }) {
 }
 
 /** `onComecarParecer(inicial)`: na triagem, abre o pedido do parecer já preenchido com ela (a ficha cuida disso). */
-export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro, onComecarParecer }) {
+export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro, onComecarParecer, versaoInicial = null }) {
     const pf = perfilApoio(modulo);
     const qc = useQueryClient();
-    const [versaoId, setVersaoId] = useState(null);
+    const [versaoId, setVersaoId] = useState(versaoInicial);
+    // Aberta pela barra de tarefas da IA: mostra a análise daquela tarefa (pode não ser a última versão).
+    useEffect(() => { if (open && versaoInicial) setVersaoId(versaoInicial); }, [open, versaoInicial]);
     const [ativa, setAtiva] = useState(0);
     const [aba, setAba] = useState('minuta');
     const [ocupado, setOcupado] = useState('');

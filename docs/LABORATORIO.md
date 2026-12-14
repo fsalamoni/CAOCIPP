@@ -3087,6 +3087,10 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 
 - **Pedido do Flavio (14/12/2026):** excesso de skills atrapalha; manter a estrutura grande da plataforma, mas deixar
   cada órgão e cada pessoa enxugar o que usa, sem perder qualidade.
+- **Biblioteca do SIGO versão 7:** skills *Triagem de consulta* e *Minuta de devolução de consulta*, pipelines
+  *Triagem de consulta* e *Devolução de consulta genérica* e o kit enxuto *Consultas do Centro de Apoio (SIGO)*
+  (13 agentes, 12 skills, 5 pipelines, só o que o trabalho de consultas usa). Detalhes em ANALISE_PRELIMINAR.md, seção 14.
+  Órgão que já instalou outro kit vê o novo em *Kits prontos do SIGO* e os itens novos em *Copiar da biblioteca*.
 - **Revisar e enxugar** (Agentes e skills, acima do editor; `RevisarPerso.jsx` com `src/lib/enxugarSkills.js`): tabela de
   agentes, skills e pipelines com usos, nota média do crítico, quem usa cada item (agentes, pipelines, perfis) e a
   sugestão (*Nunca usado*, *Nota baixa*). Filtro inicial *Com sugestão*. Liga e desliga no lugar. Skills ativas parecidas
@@ -3105,6 +3109,22 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   sem os escondidos. O cache por sentido usa o perfil efetivo e as skills e pipelines em uso na chave, então mudar as preferências não traz resposta guardada com outro conjunto. O órgão continua decidindo o que existe.
 - **Testes:** `src/lib/enxugarSkills.test.js` (semelhança, revisão, juntar e remapear), `functions-v2/test/labPerso.test.js`
   (preferências limpas e aplicadas).
+
+### 6.90 Barra de tarefas: reabrir a análise e fechamento do mês (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** todo pedido de análise por IA entra na fila da barra, a janela da análise pode ser
+  fechada e reaberta quando a pessoa quiser, como nas demais ações de IA.
+- **Conferido:** análise preliminar e triagem (`apoio_{id}`), assistente, avaliação e as ações de uma chamada (gerar
+  instruções, wiki, regras, guia, lições, sugestão do otimizador) já abriam tarefa. Faltava a sugestão da IA no
+  fechamento do mês da Jurimetria: agora passa por `comTarefa` (`ia_{uid}_jurimetria_sugestao`), com atalho *Abrir no
+  Painel* (`abre: { tipo: 'secao', secao: 'jurimetria' }`). Ficam fora, por serem internas à busca ou ao acervo e sem
+  janela: reordenar resultados, vetores e o crítico de qualidade.
+- **Reabrir a análise:** a tarefa da análise preliminar guarda `abre.analise` (id da análise). *Abrir a análise* leva a
+  `&abrir=<registro>&analise=<id>`; a ficha abre e `ApoioNaFicha` abre a janela já na versão daquela tarefa
+  (`ResultadoApoioDialog` com `versaoInicial`), mesmo que não seja a última. O aviso do pedido diz que a janela pode
+  ser fechada e reaberta pela barra.
+- **Leitura da triagem:** a etapa na barra mostra "Leitura integral dos documentos (12 de 40 partes lidas)" a cada lote.
+- **Teste:** `src/lib/tarefasIA.test.js` (destinos com análise e com seção).
 
 ## 7. Piloto
 

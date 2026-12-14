@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Bot, ChevronDown, Loader2, Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -339,7 +340,7 @@ export function PedirApoioDialog({ open, onOpenChange, orgId, modulo = 'processe
         if (arquivos.length) qc.invalidateQueries({ queryKey: ['reg-docs', orgId, modulo, registro.id] });
         r.avisos.forEach((a) => toast.warning(a));
         if (!r.ok) { toast.error(`${triagem ? 'A triagem' : 'A análise'} não começou: ${r.motivo}`); return; }
-        toast.success(`${triagem ? 'Triagem' : 'Análise preliminar'} pedida. Você recebe um aviso no sino quando ficar pronta.`);
+        toast.success(`${triagem ? 'Triagem' : 'Análise preliminar'} pedida. Pode fechar esta janela: acompanhe e reabra pela barra IA, no alto da tela; o sino avisa quando ficar pronta.`);
         onOpenChange(false);
         onPedido?.(r.id);
     };
@@ -432,7 +433,17 @@ export function ApoioNaFicha({ organization, registro, modulo = 'processes' }) {
     const [aberto, setAberto] = useState(false);
     const [vendo, setVendo] = useState(false);
     const [inicial, setInicial] = useState(null);
+    const [versaoDaUrl, setVersaoDaUrl] = useState(null);
     const selo = registro?.ia_analise;
+    // Barra de tarefas da IA ("Abrir a análise"): `&analise=<id>` abre a janela da análise já na versão da tarefa.
+    const [params, setParams] = useSearchParams();
+    const analiseDaUrl = params.get('analise');
+    useEffect(() => {
+        if (!analiseDaUrl || !registro?.id || !/^[A-Za-z0-9_-]{1,64}$/.test(analiseDaUrl)) return;
+        setVersaoDaUrl(analiseDaUrl);
+        setVendo(true);
+        setParams((prev) => { const n = new URLSearchParams(prev); n.delete('analise'); return n; }, { replace: true });
+    }, [analiseDaUrl, registro?.id, setParams]);
     if (!form && !selo) return null;
     const ativa = selo && ['na_fila', 'rodando'].includes(selo.status);
     const nome = selo?.tipo === 'triagem' ? 'Triagem' : 'Análise preliminar';
@@ -449,7 +460,7 @@ export function ApoioNaFicha({ organization, registro, modulo = 'processes' }) {
                     <Button size="sm" variant="outline" onClick={pedirNova}>{selo ? 'Pedir nova versão' : form.triagem ? 'Fazer a triagem ou pedir o parecer' : 'Pedir análise preliminar'}</Button>
                 )}
             </div>
-            {selo && <ResultadoApoioDialog open={vendo} onOpenChange={setVendo} orgId={orgId} modulo={modulo} registro={registro}
+            {selo && <ResultadoApoioDialog open={vendo} onOpenChange={(v) => { setVendo(v); if (!v) setVersaoDaUrl(null); }} orgId={orgId} modulo={modulo} registro={registro} versaoInicial={versaoDaUrl}
                 onComecarParecer={form ? (ini) => { setVendo(false); setInicial(ini); setAberto(true); } : null} />}
             {form && <PedirApoioDialog open={aberto} onOpenChange={setAberto} orgId={orgId} modulo={modulo} form={form} registro={registro} inicial={inicial}
                 onPedido={() => qc.invalidateQueries({ queryKey: [modulo] })} />}

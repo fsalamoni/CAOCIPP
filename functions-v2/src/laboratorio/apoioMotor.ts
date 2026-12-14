@@ -72,7 +72,7 @@ const ehTriagem = (a: Dados) => a.pedido?.tipo === 'triagem';
 const nomeDaAnalise = (a: Dados) => (ehTriagem(a) ? 'Triagem' : 'Análise preliminar');
 
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
-export async function seloNoRegistro(db: Db, a: Dados, id: string, status: string, passo: number) {
+export async function seloNoRegistro(db: Db, a: Dados, id: string, status: string, passo: number, detalhe = '') {
     if (a.ensaio) return; // ensaio (etapa 7): não aparece na consulta
     // 6.68: o mesmo andamento vai para a barra "IA" de quem pediu a análise.
     const passos = M.passosDe(a.pedido?.tipo);
@@ -80,7 +80,7 @@ export async function seloNoRegistro(db: Db, a: Dados, id: string, status: strin
     await tarefaDaAcao(db, `apoio_${id}`, {
         organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio',
         nome: `${nomeDaAnalise(a)}${a.numero ? ` ${a.numero}` : ''}`, total: passos.length, feitos: passo,
-        etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || '') },
+        etapa: `${status === 'na_fila' ? 'Na fila: ' : ''}${nomePasso}${detalhe ? ` (${detalhe})` : ''}`, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || ''), analise: id },
         ...(status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' as const } : status === 'erro' ? { fim: 'erro' as const, motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' as const } : {}),
         nova: status === 'na_fila' && !a.iniciado_em,
     });
@@ -311,7 +311,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
                         feitas++;
                     }
                     await saidas.doc('leitura_parcial').set({ feitas, total: partes.length, em: FieldValue.serverTimestamp() });
-                    await seloNoRegistro(db, a, id, 'rodando', passo);
+                    await seloNoRegistro(db, a, id, 'rodando', passo, `${feitas} de ${partes.length} partes lidas`);
                 }
                 const limites: string[] = [];
                 for (const c of cortado) limites.push(`O documento ${c.doc} ${c.ate ? `foi lido até a p. ${c.ate} (de ${c.de})` : 'não foi lido'}: passou do limite de leitura do órgão (${cfg.triagem.max_caracteres.toLocaleString('pt-BR')} caracteres, cerca de ${Math.round(cfg.triagem.max_caracteres / 2000)} páginas).`);

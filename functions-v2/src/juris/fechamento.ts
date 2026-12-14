@@ -22,6 +22,7 @@ import * as SG from '../shared/labSeguranca';
 import { aprenderNomes } from '../shared/servicosDocumento';
 import { iaDoOrgao } from '../shared/laboratorio';
 import { executarIA, Recusa } from '../laboratorio/motor';
+import { comTarefa } from '../laboratorio/tarefasAcao';
 import { ErroIA } from '../laboratorio/ia';
 
 // ============================================================================
@@ -456,10 +457,11 @@ export const jurisFechamento = onCall<Pedido>({ region: 'southamerica-east1', me
         let ultimo: unknown = null;
         for (const m of cfgIA.modelos) {
             try {
-                const r = await executarIA(db, {
+                // Na barra de tarefas da IA, como as demais ações de uma chamada (abre o fechamento do mês no Painel).
+                const r = await comTarefa(db, 'jurimetria_sugestao', { organization_id: orgId, uid, por: nome, nome: 'Sugestão da IA no fechamento do mês', etapa: `A IA está lendo os trechos (${campos.length} campo(s))`, abre: { tipo: 'secao', secao: 'jurimetria' } }, () => executarIA(db, {
                     orgId, uid, nome, finalidade: 'jurimetria_fechamento', sensivel: true, provedor: m.provedor, modelo: m.modelo,
                     sistema: SISTEMA_SUGESTAO, mensagens: [{ role: 'user', content: conteudo }], max_tokens: 800, json: true, temperatura: 0,
-                });
+                }));
                 const lidas = lerSugestao(SG.restaurar(r.texto, pseud), campos, (c, v) => valorAjusteValido(c, v, ctx.settings));
                 const quando = new Date().toISOString();
                 const sugestoes = { ...(item.sugestoes || {}) };
