@@ -502,3 +502,58 @@ A palavra "MINUTA" no começo continua: marca que o texto é preliminar e é con
 
 Teste: `functions-v2/test/labParecerista.test.js`. Não medido com modelo real: a qualidade das minutas pelo método se
 confere nos ensaios do órgão (seção 9).
+
+## 14. Triagem completa e minuta de devolução (Consultas, 14/12/2026)
+
+Pedido do Flavio: dentro da análise preliminar das Consultas, uma análise profunda dos documentos em duas etapas
+(triagem e enquadramento) e, no fim, a escolha do próximo passo: começar o parecer ou manifestação (pelo motor de
+sempre) ou, só quando a triagem indicar devolução, gerar a minuta do despacho de devolução. O resultado aparece em
+destaque e o desenvolvimento completo fica recolhido, para quem quiser conferir a profundidade.
+
+**Tipo do pedido.** `pedido.tipo` é `parecer` (o de sempre, padrão) ou `triagem`. A triagem só existe em Consultas, só
+com a triagem ligada na configuração do órgão e só com ao menos um documento anexado; o contexto é opcional. Um parecer
+pode nascer de uma triagem (`pedido.triagem_de`): o servidor confere que a triagem é do mesmo órgão e registro, está
+concluída e é visível a quem pede, e ela entra como anexo `triagem_<id>` (seção 5 e relatório, até 30 mil caracteres).
+
+**Passos da triagem** (`PASSOS_TRIAGEM` em `functions-v2/src/shared/labApoioTriagem.ts`; motor em `apoioMotor.ts`):
+
+| Passo | O que faz | IA |
+|---|---|---|
+| preparo | confere os anexos (guarda só título, páginas e tamanho) | não |
+| leitura | divide os documentos em partes de 36 mil caracteres sem cortar página (`[p. N]`), até o máximo do órgão; o *Leitor dos autos* lê 3 partes por vez e devolve notas em JSON (resumo, eventos, pedidos ao órgão com trecho literal, requisições, pessoas, listas, normas, achados). Cada nota vai para `labApoio/{id}/notas/{0000}`; perto do fim do tempo da chamada a análise volta à fila e continua de onde parou (`saidas/leitura_parcial`) | sim |
+| cruzamento | cruza as listas de nomes das notas (igual, provável, grafia parecida) | não |
+| triagem | o *Relator da triagem* escreve o relatório (seções 1 a 4) a partir das notas e do cruzamento | sim |
+| enquadramento | o *Enquadrador da consulta* devolve JSON com cenário, pedido literal e página, questões implícitas, achados, diligências, alertas, tópicos do parecer e dados da devolução; o servidor confere o pedido literal contra o texto inteiro dos anexos (`pedido_confere`) e monta a seção 5 | sim |
+| entrega | fecha a análise | não |
+
+Os três agentes (`leitor` com temperatura 0, `triador` e `enquadrador`) estão em `labApoioAgentes.ts` e aceitam modelo
+próprio como os demais. O teto da triagem é o da configuração (`triagem.teto_brl`), não o do parecer; a estimativa usa o
+tamanho do texto dos documentos (`estimarTriagemBrl`).
+
+**Devolução.** Ação `devolucao` de `laboratorioApoio`: só para triagem concluída, que não seja ensaio, visível a quem
+pede, com cenário de devolução ou consulta genérica (`podeDevolver`). Preenche o modelo do órgão sem IA
+(`preencherDevolucao`): campo que falta vira `[descrição do campo]` e a tela avisa. Fica em `labApoio.devolucao` e vai ao
+histórico do registro. O editor recebe a peça por `criarMinuta` com `peca`: `relatorio` ou `devolucao` (triagem) e
+`minuta` (parecer).
+
+**Configuração do órgão** (aba da análise preliminar, bloco *Triagem das consultas*): ligar, máximo de caracteres lidos
+(100 mil a 4 milhões, padrão 1,5 milhão), teto em reais (0,50 a 100, padrão 6), normas de referência (padrão:
+Provimento 33/2017 e OS 02/2015 com a OS 07/2017), assinatura e modelo da devolução com os campos `{{pgea}}`,
+`{{origem}}`, `{{vocativo}}`, `{{pedido}}`, `{{trecho_pedido}}`, `{{procedimento}}`, `{{assinatura}}` e `{{orgao}}`. O
+modelo padrão não traz nome de pessoa: quem assina vem da assinatura configurada pelo órgão.
+
+**Tela.** No pedido, dois cartões: *Triagem completa* (recomendado) e *Direto ao parecer*. No resultado
+(`ResultadoTriagem.jsx`): cartão do cenário, pedido literal (com selo "confere"), questões implícitas, achados,
+diligências e alertas; cartão *Próximo passo* (devolução só quando cabe; começar o parecer já com os documentos e o
+contexto da triagem; levar o relatório ao editor; copiar; baixar); e *Ver o desenvolvimento completo*, recolhido, com
+relatório, notas de leitura, cruzamento das listas e o que foi lido.
+
+**Auditoria.** `ANALISE_PRELIMINAR_PEDIDA` registra `tipo` e `triagem_de`; `ANALISE_PRELIMINAR_DEVOLUCAO` registra a
+geração da devolução e os campos que faltaram.
+
+**Privacidade.** O caso usado como referência para desenhar a triagem não entrou no repositório: testes e exemplos usam
+dados fictícios.
+
+Testes: `functions-v2/test/labApoioTriagem.test.js` (configuração, pedido, partes, nota de leitura, cruzamento,
+enquadramento, devolução e estimativa). Não medido com modelo real: qualidade e custo da triagem se conferem nos
+primeiros usos do órgão.

@@ -2,6 +2,7 @@
 // só existe no órgão a que o super-admin concedeu. Regras puras, sem Firestore, para o teste rodar sem emulador.
 // Nome neutro ("apoio") de propósito: o JavaScript do site é público.
 import { AGENTES_IDS, LIMITES_AGENTES, configMotor, type ConfigMotor } from './labApoioAgentes';
+import { configTriagem, errosTriagem, type ConfigTriagem } from './labApoioTriagem';
 
 /** Id da função reservada em platformConfig/laboratorio.reservadas. */
 export const RESERVADA_APOIO = 'analise_preliminar';
@@ -74,6 +75,8 @@ export interface ConfigApoio {
     aviso_pct: number;
     /** Rodada 2: agentes, peças, lições e reordenação (labApoioAgentes.ts). */
     motor: ConfigMotor;
+    /** 14/12/2026: triagem da consulta e minuta de devolução (labApoioTriagem.ts; só em Consultas). */
+    triagem: ConfigTriagem;
 }
 
 export const LIMITES = Object.freeze({
@@ -98,6 +101,7 @@ export const CONFIG_PADRAO: ConfigApoio = Object.freeze({
     teto_mes_brl: 100,
     aviso_pct: 80,
     motor: configMotor(null),
+    triagem: configTriagem(null),
 }) as ConfigApoio;
 
 export class InvalidoApoio extends Error {}
@@ -144,6 +148,7 @@ export function configApoio(salvo: any): ConfigApoio {
         teto_mes_brl: num(s.teto_mes_brl, 100, LIMITES.teto_mes_min, LIMITES.teto_mes_max),
         aviso_pct: num(s.aviso_pct, 80, 50, 100, 0),
         motor: configMotor(s.motor),
+        triagem: configTriagem(s.triagem),
     };
 }
 
@@ -160,6 +165,8 @@ export function configApoioLimpa(v: any): ConfigApoio {
     const licoes = Array.isArray(v.motor?.licoes) ? v.motor.licoes.filter((x: unknown) => String(x ?? '').trim()) : [];
     if (licoes.length > LIMITES_AGENTES.licoes) throw new InvalidoApoio(`Lições do órgão: até ${LIMITES_AGENTES.licoes}.`);
     if (licoes.some((x: unknown) => longo(x, LIMITES_AGENTES.licao))) throw new InvalidoApoio(`Cada lição: até ${LIMITES_AGENTES.licao} caracteres.`);
+    const erroTriagem = errosTriagem(v.triagem);
+    if (erroTriagem) throw new InvalidoApoio(erroTriagem);
     const c = configApoio(v);
     if (c.quem_pede.modo === 'lista' && !c.quem_pede.pessoas.length && !c.quem_pede.unidades.length && MODULOS_APOIO.some((m) => c.modulos[m].ligado)) {
         throw new InvalidoApoio('Escolha ao menos uma pessoa ou unidade que pode pedir, ou deixe "Todos os membros".');

@@ -3,14 +3,24 @@
 import { BaseApoio, ConfigApoio, InvalidoApoio, PERFIL_MODULO, PerfilModulo } from './labApoio';
 import { REGRA_DADOS, emDocumento } from './labSeguranca';
 import { ESTRUTURA_PARECERISTA, METODO_PARECERISTA } from './labParecerista';
+import { NOME_PASSO_TRIAGEM, PASSOS_TRIAGEM, json, literal, paraComparar, type PassoTriagem, type TipoAnalise } from './labApoioTriagem';
+
+export { paraComparar };
+/** O trecho que o modelo diz ser cópia está mesmo no texto? Supressões "[...]" dividem o trecho em partes. */
+export const trechoLiteral = literal;
 
 export const PASSOS = ['preparo', 'entendimento', 'semelhantes', 'fichas', 'outros', 'questoes', 'estilo', 'minuta', 'conferencia', 'entrega'] as const;
-export type Passo = typeof PASSOS[number];
+export type PassoParecer = typeof PASSOS[number];
+export type Passo = PassoParecer | PassoTriagem;
 export const NOME_PASSO: Record<Passo, string> = {
-    preparo: 'Preparo', entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes',
+    entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes',
     outros: 'Outros documentos do acervo', questoes: 'Questão por questão', estilo: 'Estilo do órgão', minuta: 'Minuta',
-    conferencia: 'Conferência', entrega: 'Entrega',
+    conferencia: 'Conferência', ...NOME_PASSO_TRIAGEM,
 };
+/** 14/12/2026: os passos dependem do tipo da análise (parecer ou triagem; as antigas não têm tipo e são parecer). */
+export const passosDe = (tipo: unknown): readonly Passo[] => (tipo === 'triagem' ? PASSOS_TRIAGEM : PASSOS);
+/** O nome do passo de número `n` (o último, depois do fim). */
+export const nomeDoPasso = (tipo: unknown, n: number) => { const l = passosDe(tipo); return l[Math.min(Math.max(0, n), l.length - 1)]; };
 
 export type StatusApoio = 'na_fila' | 'rodando' | 'parada' | 'concluida' | 'concluida_aviso' | 'erro' | 'cancelada';
 export const ATIVOS: StatusApoio[] = ['na_fila', 'rodando'];
@@ -53,6 +63,10 @@ export interface PedidoApoio {
     profundidade: 'padrao' | 'profunda';
     /** Anexos do próprio registro (Documentos da consulta, papel "anexo") que vão ao assistente com o contexto. */
     anexos: string[];
+    /** 14/12/2026: "triagem" lê os anexos inteiros e enquadra a consulta; "parecer" (padrão) prepara a minuta. */
+    tipo: TipoAnalise;
+    /** Parecer começado de uma triagem concluída do mesmo registro: o relatório entra como base. */
+    triagem_de: string;
 }
 
 const linhaLimpa = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -60,8 +74,11 @@ const linhaLimpa = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, 
 /** Confere o pedido contra a configuração do órgão. Lança InvalidoApoio com a mensagem para a tela. */
 export function pedidoLimpo(v: any, c: ConfigApoio, consultaRestrita: boolean): PedidoApoio {
     if (!v || typeof v !== 'object') throw new InvalidoApoio('Pedido vazio.');
+    const tipo: TipoAnalise = v.tipo === 'triagem' ? 'triagem' : 'parecer';
+    if (tipo === 'triagem' && !c.triagem.ligada) throw new InvalidoApoio('A triagem está desligada neste órgão.');
     const contexto = String(v.contexto ?? '').trim();
-    if (contexto.length < LIMITES_PEDIDO.contexto_min) throw new InvalidoApoio(`Descreva o contexto da consulta (ao menos ${LIMITES_PEDIDO.contexto_min} caracteres).`);
+    // Na triagem quem fala são os documentos: o contexto é opcional.
+    if (tipo === 'parecer' && contexto.length < LIMITES_PEDIDO.contexto_min) throw new InvalidoApoio(`Descreva o contexto da consulta (ao menos ${LIMITES_PEDIDO.contexto_min} caracteres).`);
     if (contexto.length > LIMITES_PEDIDO.contexto) throw new InvalidoApoio(`Contexto: até ${LIMITES_PEDIDO.contexto} caracteres.`);
     const brutas = Array.isArray(v.questoes) ? v.questoes : String(v.questoes ?? '').split('\n');
     const questoes = brutas.map((q: unknown) => linhaLimpa(q, LIMITES_PEDIDO.questao + 1)).filter(Boolean);
@@ -77,7 +94,9 @@ export function pedidoLimpo(v: any, c: ConfigApoio, consultaRestrita: boolean): 
     if (consultaRestrita && !confirmo_restrita) throw new InvalidoApoio('Esta consulta tem restrição de acesso: confirme o envio ao assistente.');
     const anexos = Array.isArray(v.anexos) ? [...new Set(v.anexos.filter((x: unknown) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))] as string[] : [];
     if (anexos.length > LIMITES_PEDIDO.anexos) throw new InvalidoApoio(`Até ${LIMITES_PEDIDO.anexos} documentos anexos.`);
-    return { anexos, contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+    if (tipo === 'triagem' && !anexos.length) throw new InvalidoApoio('A triagem lê os documentos da consulta: anexe ao menos um.');
+    const triagem_de = tipo === 'parecer' && typeof v.triagem_de === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v.triagem_de) ? v.triagem_de : '';
+    return { tipo, triagem_de, anexos, contexto: contexto || 'Triagem da consulta recebida, pelos documentos anexados.',questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
 }
 
 export interface QuemVe {
@@ -118,13 +137,6 @@ export function estimarApoioBrl(e: { contexto: number; questoes: number; semelha
 
 // ---------------------------------------------------------------- textos ao modelo
 
-const json = (t: string): any => {
-    const s = String(t || '');
-    const ini = s.indexOf('{');
-    const fim = s.lastIndexOf('}');
-    if (ini < 0 || fim <= ini) return null;
-    try { return JSON.parse(s.slice(ini, fim + 1)); } catch { return null; }
-};
 const textos = (v: unknown, max: number, tam: number): string[] =>
     (Array.isArray(v) ? v : []).map((x) => linhaLimpa(x, tam)).filter(Boolean).slice(0, max);
 
@@ -152,8 +164,10 @@ export function pedidoEntendimento(consulta: string, p: PedidoApoio, anexos: Arr
 }
 
 /** Documentos anexados à consulta (fatos do caso, não fontes do acervo: não levam [N]). */
-export function blocoAnexos(anexos: Array<{ titulo: string; texto: string }>, max: number): string {
-    return anexos.length ? `DOCUMENTOS ANEXADOS À CONSULTA (fatos do caso; não são fonte do acervo, não cite [N] deles):\n${anexos.map((a, i) => emDocumento(`anexo ${i + 1}`, 'anexo', `${a.titulo}\n${a.texto.slice(0, max)}`)).join('\n')}` : '';
+export function blocoAnexos(anexos: Array<{ id?: string; titulo: string; texto: string }>, max: number): string {
+    // A triagem da consulta (parecer começado dela) já é o resumo dos autos inteiros: vai com até 30 mil caracteres.
+    const tam = (a: { id?: string }) => (String(a.id || '').startsWith('triagem_') ? Math.max(max, 30_000) : max);
+    return anexos.length ? `DOCUMENTOS ANEXADOS À CONSULTA (fatos do caso; não são fonte do acervo, não cite [N] deles):\n${anexos.map((a, i) => emDocumento(`anexo ${i + 1}`, 'anexo', `${a.titulo}\n${a.texto.slice(0, tam(a))}`)).join('\n')}` : '';
 }
 
 export interface Entendimento { materia: string; resumo: string; questoes: string[]; palavras_chave: string[]; normas: string[]; lacunas: string[] }
@@ -238,18 +252,6 @@ export function lerFicha(t: string): Ficha | null {
             pagina: Number.isInteger(x?.pagina) && x.pagina > 0 ? x.pagina : null,
         })).filter((x: Ponto) => x.texto || x.trecho),
     };
-}
-
-/** T10: forma de comparar transcrições: sem acento, caixa, espaços, marcas de página [p. N] e tipo de aspas. */
-export const paraComparar = (s: string) => String(s || '').replace(/\[p\. \d+\]/g, ' ').normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/[“”«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
-
-/** O trecho que o modelo diz ser cópia está mesmo no texto? Supressões "[...]" dividem o trecho em partes. */
-export function trechoLiteral(trecho: string, texto: string): boolean {
-    const partes = paraComparar(trecho).split(/\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\(\s*(?:\.\.\.|…)\s*\)|…|\.\.\.)\s*/)
-        .map((p) => p.replace(/^[\s"',;:.]+|[\s"',;:]+$/g, '')).filter((p) => p.length >= 15);
-    const t = paraComparar(texto);
-    return partes.length > 0 && partes.every((p) => t.includes(p));
 }
 
 export interface ProblemaTranscricao { trecho: string; fontes: number[]; motivo: string }

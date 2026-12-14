@@ -12,6 +12,7 @@ exports.diagnostico = diagnostico;
 // só existe no órgão a que o super-admin concedeu. Regras puras, sem Firestore, para o teste rodar sem emulador.
 // Nome neutro ("apoio") de propósito: o JavaScript do site é público.
 const labApoioAgentes_1 = require("./labApoioAgentes");
+const labApoioTriagem_1 = require("./labApoioTriagem");
 /** Id da função reservada em platformConfig/laboratorio.reservadas. */
 exports.RESERVADA_APOIO = 'analise_preliminar';
 /** Módulos que o motor conhece. Só os de MODULOS_LIBERADOS aparecem na configuração nesta versão. */
@@ -61,6 +62,7 @@ exports.CONFIG_PADRAO = Object.freeze({
     teto_mes_brl: 100,
     aviso_pct: 80,
     motor: (0, labApoioAgentes_1.configMotor)(null),
+    triagem: (0, labApoioTriagem_1.configTriagem)(null),
 });
 class InvalidoApoio extends Error {
 }
@@ -108,6 +110,7 @@ function configApoio(salvo) {
         teto_mes_brl: num(s.teto_mes_brl, 100, exports.LIMITES.teto_mes_min, exports.LIMITES.teto_mes_max),
         aviso_pct: num(s.aviso_pct, 80, 50, 100, 0),
         motor: (0, labApoioAgentes_1.configMotor)(s.motor),
+        triagem: (0, labApoioTriagem_1.configTriagem)(s.triagem),
     };
 }
 /** Confere o que veio da tela; recusa o que não tem conserto (em vez de corrigir calado). */
@@ -133,6 +136,9 @@ function configApoioLimpa(v) {
         throw new InvalidoApoio(`Lições do órgão: até ${labApoioAgentes_1.LIMITES_AGENTES.licoes}.`);
     if (licoes.some((x) => longo(x, labApoioAgentes_1.LIMITES_AGENTES.licao)))
         throw new InvalidoApoio(`Cada lição: até ${labApoioAgentes_1.LIMITES_AGENTES.licao} caracteres.`);
+    const erroTriagem = (0, labApoioTriagem_1.errosTriagem)(v.triagem);
+    if (erroTriagem)
+        throw new InvalidoApoio(erroTriagem);
     const c = configApoio(v);
     if (c.quem_pede.modo === 'lista' && !c.quem_pede.pessoas.length && !c.quem_pede.unidades.length && exports.MODULOS_APOIO.some((m) => c.modulos[m].ligado)) {
         throw new InvalidoApoio('Escolha ao menos uma pessoa ou unidade que pode pedir, ou deixe "Todos os membros".');

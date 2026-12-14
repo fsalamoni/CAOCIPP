@@ -3083,6 +3083,29 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   Laboratório nos endereços novos, `e2e-laboratorio.mjs` (link antigo e menu) e `e2e-usabilidade-laboratorio.mjs`
   (quem só usa não vê *Automações*; quem só lê não vê o Assistente).
 
+### 6.89 Revisar e enxugar a personalização e Meu assistente (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** excesso de skills atrapalha; manter a estrutura grande da plataforma, mas deixar
+  cada órgão e cada pessoa enxugar o que usa, sem perder qualidade.
+- **Revisar e enxugar** (Agentes e skills, acima do editor; `RevisarPerso.jsx` com `src/lib/enxugarSkills.js`): tabela de
+  agentes, skills e pipelines com usos, nota média do crítico, quem usa cada item (agentes, pipelines, perfis) e a
+  sugestão (*Nunca usado*, *Nota baixa*). Filtro inicial *Com sugestão*. Liga e desliga no lugar. Skills ativas parecidas
+  (semelhança das palavras de nome e "quando usar", sem IA, a partir de 35%) aparecem em pares com *Juntar*; também se
+  marcam várias e se junta de uma vez. A skill nova reúne as instruções em seções, soma a checagem (sem repetir) e os
+  documentos de referência (até 3), e substitui as originais nos agentes, pipelines e perfis; as originais ficam
+  desligadas, não apagadas. Instruções juntas acima de 8 mil caracteres: aviso para condensar com *Melhorar com IA*
+  antes de Salvar (o servidor corta no limite). Nada vale antes de **Salvar** (`perso_salvar` valida como sempre).
+- **Servidor:** `perso_obter` devolve `uso` (os números de `labPersoUso/{org}`; nenhum texto de conversa).
+- **Meu assistente** (botão no Assistente, `MeuAssistente.jsx`): cada pessoa com `laboratorio_usar` escolhe o perfil que
+  abre por padrão (entre os que vê) e desmarca pipelines e skills. Guardado em `labPrefs/{org}_{uid}` (só pelas
+  funções; sem regra no Firestore), pela ação `prefs_salvar` de `laboratorioConversa`, que limpa contra o que existe
+  (`prefsLimpas`: perfil visível, ids do órgão, até 100). No turno, `resolverComPrefs` usa o perfil da pessoa quando a
+  conversa não escolhe outro e tira o que ela escondeu (inclusive a skill da peça de um pipeline). O `estado` devolve
+  `meu` (preferências e as listas de pipelines e skills ligados nos perfis que ela vê) e as listas de *Responder com* já
+  sem os escondidos. O órgão continua decidindo o que existe.
+- **Testes:** `src/lib/enxugarSkills.test.js` (semelhança, revisão, juntar e remapear), `functions-v2/test/labPerso.test.js`
+  (preferências limpas e aplicadas).
+
 ## 7. Piloto
 
 Enquanto a situação for *piloto*, o selo aparece nas telas e o termo recomenda

@@ -31,6 +31,7 @@ const A = require("../shared/labAssistente");
 const AP = require("../shared/labApoio");
 const M = require("../shared/labApoioMotor");
 const AG = require("../shared/labApoioAgentes");
+const T = require("../shared/labApoioTriagem");
 const CH = require("../shared/labChecagem");
 const CF = require("../shared/labConferencia");
 const AV = require("../shared/labAvaliacao");
@@ -68,15 +69,24 @@ class Teto extends Error {
 /** A análise não pode seguir agora (concessão revogada, órgão bloqueado, pessoa sem acesso): fica "parada". */
 class Parada extends Error {
 }
+/** Triagem: a leitura não acabou no prazo desta rodada; volta para a fila no mesmo passo (o que foi lido fica). */
+class Continua extends Error {
+}
+/** Margem antes do prazo para não começar um lote de leitura que não termina a tempo. */
+const MARGEM_LEITURA_MS = 150000;
+const ehTriagem = (a) => { var _a; return ((_a = a.pedido) === null || _a === void 0 ? void 0 : _a.tipo) === 'triagem'; };
+const nomeDaAnalise = (a) => (ehTriagem(a) ? 'Triagem' : 'Análise preliminar');
 /** Resumo da análise no registro (o selo do Painel e da ficha). Não mexe em `updated_at`. */
 async function seloNoRegistro(db, a, id, status, passo) {
+    var _a, _b, _c;
     if (a.ensaio)
         return; // ensaio (etapa 7): não aparece na consulta
     // 6.68: o mesmo andamento vai para a barra "IA" de quem pediu a análise.
-    const nomePasso = M.NOME_PASSO[M.PASSOS[Math.min(passo, M.PASSOS.length - 1)]];
-    await (0, tarefasAcao_1.tarefaDaAcao)(db, `apoio_${id}`, Object.assign(Object.assign({ organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio', nome: `Análise preliminar${a.numero ? ` ${a.numero}` : ''}`, total: M.PASSOS.length, feitos: passo, etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || '') } }, (status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' } : status === 'erro' ? { fim: 'erro', motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' } : {})), { nova: status === 'na_fila' && !a.iniciado_em }));
+    const passos = M.passosDe((_a = a.pedido) === null || _a === void 0 ? void 0 : _a.tipo);
+    const nomePasso = M.NOME_PASSO[M.nomeDoPasso((_b = a.pedido) === null || _b === void 0 ? void 0 : _b.tipo, passo)];
+    await (0, tarefasAcao_1.tarefaDaAcao)(db, `apoio_${id}`, Object.assign(Object.assign({ organization_id: String(a.organization_id), uid: String(a.por || ''), por: String(a.por_nome || ''), tipo: 'apoio', nome: `${nomeDaAnalise(a)}${a.numero ? ` ${a.numero}` : ''}`, total: passos.length, feitos: passo, etapa: status === 'na_fila' ? `Na fila: ${nomePasso}` : nomePasso, abre: { tipo: 'registro', modulo: String(a.modulo), id: String(a.registro_id || '') } }, (status === 'concluida' || status === 'concluida_aviso' ? { fim: 'ok' } : status === 'erro' ? { fim: 'erro', motivo: String(a.erro || a.ultimo_erro || '') } : status === 'parada' || status === 'cancelada' ? { fim: 'parada' } : {})), { nova: status === 'na_fila' && !a.iniciado_em }));
     await db.collection(a.modulo).doc(a.registro_id).update({
-        ia_analise: { id, status, versao: a.versao, passo: M.PASSOS[Math.min(passo, M.PASSOS.length - 1)], em: firestore_1.FieldValue.serverTimestamp() },
+        ia_analise: { id, status, versao: a.versao, passo: M.nomeDoPasso((_c = a.pedido) === null || _c === void 0 ? void 0 : _c.tipo, passo), total: passos.length, tipo: ehTriagem(a) ? 'triagem' : 'parecer', em: firestore_1.FieldValue.serverTimestamp() },
     }).catch(() => undefined);
 }
 /** Linha no histórico do registro (activity_log e subcoleção history), como os outros eventos. */
@@ -122,8 +132,8 @@ async function fechar(db, ref, a, status, extra, passo) {
     const num = a.numero ? ` ${a.numero}` : '';
     const resp = String(((_e = (await db.collection(a.modulo).doc(a.registro_id).get()).data()) === null || _e === void 0 ? void 0 : _e.responsible_user_id) || '');
     if (status === 'concluida' || status === 'concluida_aviso') {
-        await historicoDoRegistro(db, a, a.por, a.por_nome, `Análise preliminar do assistente concluída (versão ${a.versao})`);
-        await avisar(db, a, [a.por, resp], 'Análise preliminar pronta', `A análise preliminar ${perfilDe(a).da}${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
+        await historicoDoRegistro(db, a, a.por, a.por_nome, `${ehTriagem(a) ? 'Triagem' : 'Análise preliminar'} do assistente concluída (versão ${a.versao})`);
+        await avisar(db, a, [a.por, resp], `${nomeDaAnalise(a)} pronta`, `A ${ehTriagem(a) ? 'triagem' : 'análise preliminar'} ${perfilDe(a).da}${num} está pronta${status === 'concluida_aviso' ? ', com avisos' : ''}.`);
         await auditar(db, a, ref.id, 'ANALISE_PRELIMINAR_CONCLUIDA', { status, custo_brl: (_f = extra.custo_brl) !== null && _f !== void 0 ? _f : a.custo_brl });
     }
     else if (status === 'parada' || status === 'erro') {
@@ -267,7 +277,8 @@ async function rodarApoio(db, id, ate) {
         const passos = {
             preparo: async () => {
                 const d = regSnap.data() || {};
-                // Anexos escolhidos no pedido: documentos do próprio registro (papel "anexo"), lidos agora.
+                // Anexos escolhidos no pedido: documentos do próprio registro (papel "anexo"), lidos agora. Na triagem o
+                // texto não fica guardado aqui (pode ter centenas de páginas): a leitura relê o documento inteiro.
                 const anexos = [];
                 for (const docId of pedido.anexos || []) {
                     const s = await regSnap.ref.collection('documentos').doc(docId).get();
@@ -278,15 +289,106 @@ async function rodarApoio(db, id, ate) {
                     }
                     const t = await (0, fontes_1.textoDoDocumento)(x).catch(() => null);
                     const texto = t ? t.paginas.map((p) => p.blocos.map((b) => b.texto).join('\n')).join('\n') : '';
+                    const titulo = String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200);
                     if (!texto.trim()) {
-                        avisos.push(`O anexo "${String(x.titulo || x.nome_arquivo || 'documento')}" não tem texto lido (imagem ou arquivo sem texto) e ficou de fora.`);
+                        avisos.push(`O anexo "${titulo}" não tem texto lido (imagem ou arquivo sem texto) e ficou de fora.`);
+                        continue;
+                    }
+                    if (ehTriagem(a)) {
+                        anexos.push({ id: s.id, titulo, paginas: t.paginas.length, caracteres: texto.length });
                         continue;
                     }
                     if (texto.length > MAX_ANEXO)
-                        avisos.push(`O anexo "${String(x.titulo || x.nome_arquivo || 'documento')}" é longo: o assistente leu os primeiros ${MAX_ANEXO.toLocaleString('pt-BR')} caracteres (de ${texto.length.toLocaleString('pt-BR')}). O documento inteiro segue guardado ${perfil.nesta}.`);
-                    anexos.push({ id: s.id, titulo: String(x.titulo || x.nome_arquivo || 'Anexo').slice(0, 200), texto: texto.slice(0, MAX_ANEXO) });
+                        avisos.push(`O anexo "${titulo}" é longo: o assistente leu os primeiros ${MAX_ANEXO.toLocaleString('pt-BR')} caracteres (de ${texto.length.toLocaleString('pt-BR')})${pedido.triagem_de ? '; a triagem, que leu o documento inteiro, entra como base' : ''}. O documento inteiro segue guardado ${perfil.nesta}.`);
+                    anexos.push({ id: s.id, titulo, texto: texto.slice(0, MAX_ANEXO) });
+                }
+                if (ehTriagem(a) && !anexos.length)
+                    throw new Parada('Nenhum documento anexado tem texto para a triagem ler.');
+                // Parecer começado de uma triagem: o enquadramento e o relatório entram como o primeiro anexo.
+                if (pedido.triagem_de) {
+                    const t = await triagemBase(pedido.triagem_de);
+                    if (t)
+                        anexos.unshift({ id: `triagem_${pedido.triagem_de}`, titulo: 'Triagem desta consulta (relatório do assistente, com o enquadramento)', texto: t });
+                    else
+                        avisos.push('A triagem indicada no pedido não está mais disponível; o parecer seguiu sem ela.');
                 }
                 return { consulta: (0, labFontes_1.capaDe)(perfil.fonte, regSnap.id, d).slice(0, 6000), restrita: (0, labFontes_1.restrito)(perfil.fonte, d), anexos };
+            },
+            leitura: async () => {
+                const docs = await anexosInteiros();
+                const { partes, lidos, total, cortado } = T.partesDe(docs, cfg.triagem.max_caracteres);
+                const notas = ref.collection('notas');
+                let feitas = Number((await lerSaida('leitura_parcial')).feitas) || 0;
+                let tetoMsg = '';
+                // Três partes por vez; cada nota é guardada assim que sai (a leitura retoma de onde parou).
+                // ponytail: num lote cortado pelo teto, as notas depois da primeira que faltou não são guardadas.
+                while (feitas < partes.length && !tetoMsg) {
+                    if (Date.now() > ate - MARGEM_LEITURA_MS) {
+                        await saidas.doc('leitura_parcial').set({ feitas, total: partes.length, em: firestore_1.FieldValue.serverTimestamp() });
+                        throw new Continua();
+                    }
+                    const lote = partes.slice(feitas, feitas + T.PARTES_EM_PARALELO);
+                    const lidas = await Promise.all(lote.map(async (pt) => {
+                        try {
+                            return T.lerNotaLeitura(await chamar('leitor', 'leitura', T.SISTEMA_LEITURA, T.pedidoLeitura(pt, docs.length, pedido.contexto), true), pt);
+                        }
+                        catch (x) {
+                            if (x instanceof Teto && !x.doMes) {
+                                tetoMsg = x.message;
+                                return null;
+                            }
+                            throw x;
+                        }
+                    }));
+                    for (const n of lidas) {
+                        if (!n)
+                            break;
+                        await notas.doc(String(feitas).padStart(4, '0')).set(n);
+                        feitas++;
+                    }
+                    await saidas.doc('leitura_parcial').set({ feitas, total: partes.length, em: firestore_1.FieldValue.serverTimestamp() });
+                    await seloNoRegistro(db, a, id, 'rodando', passo);
+                }
+                const limites = [];
+                for (const c of cortado)
+                    limites.push(`O documento ${c.doc} ${c.ate ? `foi lido até a p. ${c.ate} (de ${c.de})` : 'não foi lido'}: passou do limite de leitura do órgão (${cfg.triagem.max_caracteres.toLocaleString('pt-BR')} caracteres, cerca de ${Math.round(cfg.triagem.max_caracteres / 2000)} páginas).`);
+                if (tetoMsg) {
+                    parcial = true;
+                    limites.push(`${tetoMsg} A leitura parou em ${feitas} de ${partes.length} partes.`);
+                }
+                avisos.push(...limites);
+                return { partes: partes.map((p) => ({ doc: p.doc, titulo: p.titulo, ini: p.ini, fim: p.fim })), lidas: feitas, caracteres: lidos, total, limites };
+            },
+            cruzamento: async () => {
+                const c = T.cruzarListas(await notasLidas());
+                return { cruzamento: T.cruzamentoCompacto(c), texto: T.blocoCruzamento(c) };
+            },
+            triagem: async () => {
+                const { consulta } = await lerSaida('preparo');
+                const { limites = [] } = await lerSaida('leitura');
+                const { texto: cruz = '' } = await lerSaida('cruzamento');
+                const notas = T.blocoNotas(await notasLidas());
+                if (notas.cortado)
+                    avisos.push('As notas de leitura passaram do tamanho que vai ao relator e foram cortadas no fim.');
+                const relatorio = (await chamar('triador', 'triagem', T.sistemaTriagem(T.normasEmUso(cfg.triagem)), T.pedidoTriagem({ capa: String(consulta || ''), contexto: pedido.contexto, questoes: pedido.questoes, notas: notas.texto, cruzamento: String(cruz), cortes: limites }), false)).trim();
+                return { relatorio, notas: notas.texto };
+            },
+            enquadramento: async () => {
+                var _a;
+                const { consulta } = await lerSaida('preparo');
+                const { relatorio = '' } = await lerSaida('triagem');
+                const pedidos = (await notasLidas()).flatMap((n) => n.pedidos_ao_orgao.map((x) => `- (doc. ${n.doc}${x.pagina ? `, p. ${x.pagina}` : ''}${x.literal ? ', confere com o texto' : ''}) "${x.trecho}"${x.quem ? ` — ${x.quem}` : ''}`));
+                const enq = T.lerEnquadramento(await chamar('enquadrador', 'enquadramento', T.sistemaEnquadramento(T.normasEmUso(cfg.triagem)), T.pedidoEnquadramento({ capa: String(consulta || ''), relatorio: String(relatorio), pedidos: pedidos.join('\n') }), false));
+                if (!enq) {
+                    avisos.push('O enquadramento não veio no formato esperado: veja o relatório e decida o caminho.');
+                    return { enquadramento: null, pode_devolver: false };
+                }
+                // O pedido "copiado" tem de estar, palavra por palavra, nos documentos (a devolução o transcreve).
+                const todo = (await anexosInteiros()).map((d) => d.paginas.map((p) => p.texto).join('\n')).join('\n');
+                enq.pedido_confere = !!enq.pedido_literal && T.literal(enq.pedido_literal, todo);
+                if (enq.pedido_literal && !enq.pedido_confere)
+                    avisos.push('O pedido transcrito no enquadramento não foi achado palavra por palavra nos documentos: confira antes de usar.');
+                return { enquadramento: enq, secao5: T.secao5(enq, String(((_a = orgSnap.data()) === null || _a === void 0 ? void 0 : _a.name) || 'órgão')), pode_devolver: T.podeDevolver(enq) };
             },
             entendimento: async () => {
                 const { consulta, anexos = [] } = await lerSaida('preparo');
@@ -615,6 +717,39 @@ async function rodarApoio(db, id, ate) {
                 return { fontes, ensaio };
             },
         };
+        /** Triagem: os anexos inteiros, página por página (relidos a cada rodada; nada disso fica guardado). */
+        let cacheAnexos = null;
+        async function anexosInteiros() {
+            if (cacheAnexos)
+                return cacheAnexos;
+            const { anexos = [] } = await lerSaida('preparo');
+            const l = [];
+            for (const m of anexos) {
+                const x = (await regSnap.ref.collection('documentos').doc(String(m.id)).get()).data();
+                const t = x && x.papel === 'anexo' && !x.excluido ? await (0, fontes_1.textoDoDocumento)(x).catch(() => null) : null;
+                if (!t) {
+                    avisos.push(`O anexo "${m.titulo}" não pôde ser relido e ficou de fora.`);
+                    continue;
+                }
+                l.push({ titulo: String(m.titulo), paginas: t.paginas.map((p) => ({ n: p.n, texto: p.blocos.map((b) => b.texto).join('\n') })) });
+            }
+            cacheAnexos = l;
+            return l;
+        }
+        /** As notas de leitura da triagem, na ordem das partes. */
+        async function notasLidas() {
+            return (await ref.collection('notas').orderBy(firestore_1.FieldPath.documentId()).get()).docs.map((s) => s.data());
+        }
+        /** O texto da triagem concluída do mesmo registro que vai como base do parecer (enquadramento antes, relatório depois). */
+        async function triagemBase(triagemId) {
+            var _a, _b, _c;
+            const s = await db.collection(exports.COL_APOIO).doc(triagemId).get();
+            const t = s.data();
+            if (!t || t.organization_id !== orgId || t.registro_id !== a.registro_id || ((_a = t.pedido) === null || _a === void 0 ? void 0 : _a.tipo) !== 'triagem' || !['concluida', 'concluida_aviso'].includes(t.status))
+                return '';
+            const [rel, enq] = await Promise.all([s.ref.collection('saidas').doc('triagem').get(), s.ref.collection('saidas').doc('enquadramento').get()]);
+            return [String(((_b = enq.data()) === null || _b === void 0 ? void 0 : _b.secao5) || ''), String(((_c = rel.data()) === null || _c === void 0 ? void 0 : _c.relatorio) || '')].filter(Boolean).join('\n\n').slice(0, 30000);
+        }
         /** Documentos do acervo que vieram desta própria consulta (o ensaio não pode vê-los). */
         async function daPropria() {
             return (await db.collection(acervoDados_1.COL_DOCS).where('organization_id', '==', orgId).where('fonte.registro_id', '==', a.registro_id).select('fonte', 'excluido', 'sem_ia').get())
@@ -653,7 +788,8 @@ async function rodarApoio(db, id, ate) {
             }).join('\n\n')}`;
         }
         // Pseudonimização: o mapa vive só nesta rodada (o que volta já vem restaurado e é o que fica gravado).
-        while (passo < M.PASSOS.length) {
+        const lista = M.passosDe(pedido.tipo);
+        while (passo < lista.length) {
             const atual = await ref.get();
             if (((_f = atual.data()) === null || _f === void 0 ? void 0 : _f.parar) === true) {
                 await fechar(db, ref, a, 'cancelada', { motivo: 'Cancelada por quem pediu.', custo_brl: +custo.toFixed(6) }, passo);
@@ -664,7 +800,7 @@ async function rodarApoio(db, id, ate) {
                 await seloNoRegistro(db, a, id, 'na_fila', passo);
                 return 'na_fila';
             }
-            const nome = M.PASSOS[passo];
+            const nome = lista[passo];
             let saida;
             // Teto na pesquisa: os passos de pesquisa que faltam ficam vazios e a minuta sai com o que há.
             if (parcial && PESQUISA_VAZIA[nome])
@@ -674,6 +810,11 @@ async function rodarApoio(db, id, ate) {
                     saida = await passos[nome]();
                 }
                 catch (x) {
+                    if (x instanceof Continua) {
+                        await ref.update({ status: 'na_fila', passo, custo_brl: +custo.toFixed(6), avisos: [...new Set(avisos)].slice(0, 20), parcial, pulso: firestore_1.FieldValue.delete(), tentativas: 0 });
+                        await seloNoRegistro(db, a, id, 'na_fila', passo);
+                        return 'na_fila';
+                    }
                     if (!(x instanceof Teto) || x.doMes || nome !== 'entendimento')
                         throw x;
                     parcial = true;

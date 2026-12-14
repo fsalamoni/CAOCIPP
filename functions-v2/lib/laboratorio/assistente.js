@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.laboratorioConversa = exports.laboratorioFilaAvaliacao = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_PERSO_USO = exports.COL_CONVERSAS = void 0;
+exports.laboratorioConversa = exports.laboratorioFilaAvaliacao = exports.COL_CACHE_SEMANTICO = exports.COL_CACHE_RESPOSTAS = exports.COL_PREFS = exports.COL_PERSO_USO = exports.COL_CONVERSAS = void 0;
 exports.lerConfigAssistente = lerConfigAssistente;
 exports.lerPerso = lerPerso;
 exports.motivoUso = motivoUso;
@@ -352,7 +352,9 @@ async function executarTurno(db, convId, turnoId, ate) {
         const leitor = acervoLigado ? (0, acervo_1.leitorDoAcervo)(db, orgId, vinculo, eu, {}) : null;
         // Etapa 9: o perfil da conversa diz quais agentes, skills, pipelines e ferramentas valem.
         // C6: perfil restrito a unidades ou pessoas só vale para quem está nelas; os outros caem no padrão.
-        const R = P.resolverPerfil(perso, turno.perfil, perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : undefined);
+        const quemT = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : undefined;
+        // Meu assistente: sem escolha na conversa vale o perfil da pessoa, e o que ela escondeu não entra.
+        const R = P.resolverComPrefs(perso, turno.perfil, quemT, await lerPrefs(db, orgId, uid, perso, quemT));
         if (turno.perfil && R.perfil && R.perfil.id !== turno.perfil)
             await ev('aviso', `O perfil escolhido não está disponível para você; usei o perfil ${R.perfil.nome}.`);
         const podeBuscar = !!leitor && R.ferramentas.includes('acervo_buscar');
@@ -1221,6 +1223,11 @@ async function executarTurno(db, convId, turnoId, ate) {
 }
 /** G3: uso agregado de agentes, skills e pipelines por órgão (só números; só Functions). */
 exports.COL_PERSO_USO = 'labPersoUso';
+/** Meu assistente: preferências de cada pessoa, `{org}_{uid}` (só pelas funções). */
+exports.COL_PREFS = 'labPrefs';
+async function lerPrefs(db, orgId, uid, perso, quem) {
+    return P.prefsLimpas((await db.collection(exports.COL_PREFS).doc(`${orgId}_${uid}`).get()).data(), perso, quem);
+}
 async function registrarUsoPerso(db, orgId, ids, a) {
     const inc = firestore_1.FieldValue.increment;
     const itens = Object.fromEntries(ids.map((id) => {
@@ -1332,7 +1339,7 @@ exports.laboratorioFilaAvaliacao = (0, scheduler_1.onSchedule)({ schedule: 'ever
 }));
 // ---------------------------------------------------------------- a função
 exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutSeconds: 540, memory: '1GiB' }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -1359,9 +1366,13 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 // C6: só os perfis que esta pessoa vê (por unidade ou pessoa).
                 const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : null;
                 const vis = perso.perfis.filter((f) => P.perfilVisivel(f, quem));
+                const prefs = await lerPrefs(db, orgId, uid, perso, quem);
                 const perfis = vis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
-                const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [(f === null || f === void 0 ? void 0 : f.id) || '', P.resolverPerfil(perso, f === null || f === void 0 ? void 0 : f.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
-                return { perfis, pipelines };
+                const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [(f === null || f === void 0 ? void 0 : f.id) || '', P.resolverComPrefs(perso, f === null || f === void 0 ? void 0 : f.id, undefined, prefs).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
+                // Meu assistente: o que a pessoa pode escolher para si (tudo o que está ligado nos perfis que ela vê).
+                const ligados = vis.length ? vis.map((f) => P.resolverPerfil(perso, f.id)) : [P.resolverPerfil(perso, null)];
+                const lista = (k) => [...new Map(ligados.flatMap((r) => r[k]).map((x) => [x.id, { id: x.id, nome: x.nome, descricao: x.descricao }])).values()];
+                return { perfis, pipelines, meu: Object.assign(Object.assign({}, prefs), { pipelines: lista('pipelines'), skills: lista('skills') }) };
             })())), { 
                 // Etapa 11: ações que esta pessoa pode comandar agora (a tela mostra o modo só se houver alguma).
                 acoes: await (async () => {
@@ -1434,6 +1445,15 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                 lerConectores: () => (0, conectores_1.lerConectores)(db, orgId), lerConfigAcoes: () => (0, acoes_1.lerConfigAcoes)(db, orgId),
             }, p);
         }
+        // Meu assistente: cada pessoa escolhe o próprio perfil padrão e esconde pipelines e skills (só para ela).
+        if (p.action === 'prefs_salvar') {
+            if (!usar)
+                throw new https_1.HttpsError('permission-denied', 'Você não tem a atribuição "Usar o assistente".');
+            const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await (0, acoes_1.unidadesDa)(db, orgId, uid) } : null;
+            const prefs = P.prefsLimpas(p.prefs, perso, quem);
+            await db.collection(exports.COL_PREFS).doc(`${orgId}_${uid}`).set(Object.assign(Object.assign({ organization_id: orgId, user_id: uid }, prefs), { atualizado_em: firestore_1.FieldValue.serverTimestamp() }));
+            return { success: true, prefs };
+        }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             const lerBiblioteca = async () => { var _a; return BS.bibliotecaCompleta(P.persoDe((_a = (await db.collection('labConfig').doc(labProvedores_1.DONO_PLATAFORMA).get()).data()) === null || _a === void 0 ? void 0 : _a.biblioteca)); };
             if (!configurar)
@@ -1458,6 +1478,8 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => (Object.assign({ id, nome: P.NOME_FERRAMENTA[id] }, (F.GRUPOS.includes(id) && !ativos[id] ? { desligado: true } : {})))),
                     ferramentas_restrito: ((_b = (_a = (await labRef.get()).data()) === null || _a === void 0 ? void 0 : _a.ferramentas) === null || _b === void 0 ? void 0 : _b.restrito) === true,
+                    // Revisar e enxugar: uso agregado por item (só números).
+                    uso: ((_c = (await db.collection(exports.COL_PERSO_USO).doc(orgId).get()).data()) === null || _c === void 0 ? void 0 : _c.itens) || {},
                 };
             }
             if (p.action === 'ferramentas_salvar') {
@@ -1492,7 +1514,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     db.collection(exports.COL_PERSO_USO).doc(orgId).get(),
                     db.collection(avaliacao_1.COL_RODADAS).where('organization_id', '==', orgId).orderBy('criada_em', 'desc').limit(5).get(),
                 ]);
-                const itensUso = ((_c = usoSnap.data()) === null || _c === void 0 ? void 0 : _c.itens) || {};
+                const itensUso = ((_d = usoSnap.data()) === null || _d === void 0 ? void 0 : _d.itens) || {};
                 const uso = item ? itensUso[item] : null;
                 const falhas = rodSnap.docs.flatMap((r) => (r.data().casos || []))
                     .filter((c) => typeof c.nota === 'number' && c.nota < cfgA.nota_minima && (tipo === 'assistente' || (c.rota_usada || []).includes(item) || (c.rota_esperada || []).includes(item)))
@@ -1717,10 +1739,10 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             }
             // Chaves 1 e 2 de novo na hora de agir (o órgão pode ter desligado ou tirado a atribuição); a 3 é a function da tela.
             const [cfgA, uns, ativos, labCfg] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org), db.collection('labConfig').doc(orgId).get()]);
-            const ctxA = { db, orgId, uid, nome, org, restrito: ((_e = (_d = labCfg.data()) === null || _d === void 0 ? void 0 : _d.ferramentas) === null || _e === void 0 ? void 0 : _e.restrito) === true };
+            const ctxA = { db, orgId, uid, nome, org, restrito: ((_f = (_e = labCfg.data()) === null || _e === void 0 ? void 0 : _e.ferramentas) === null || _f === void 0 ? void 0 : _f.restrito) === true };
             const bloqueio = (x) => L.podeComandar(cfgA, x.acao, uid, uns) || (!ativos[x.modulo] ? `${L.NOME_MODULO[x.modulo]} foi desligado no órgão.` : null);
             if (p.action === 'acao_desfazer') {
-                const lista = (((_f = (await tRef.get()).data()) === null || _f === void 0 ? void 0 : _f.propostas) || []);
+                const lista = (((_g = (await tRef.get()).data()) === null || _g === void 0 ? void 0 : _g.propostas) || []);
                 const x = lista.find((y) => quer.has(y.id));
                 if (!x)
                     throw new https_1.HttpsError('not-found', 'Proposta não encontrada.');
@@ -1889,7 +1911,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
             const formato = RL.FORMATOS_RELATORIO.includes(p.formato) ? p.formato : null;
             if (!formato)
                 throw new A.InvalidoAssistente('Formato não aceito.');
-            const ctx = { db, orgId, uid, nome, org, restrito: ((_h = (_g = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _g === void 0 ? void 0 : _g.ferramentas) === null || _h === void 0 ? void 0 : _h.restrito) === true };
+            const ctx = { db, orgId, uid, nome, org, restrito: ((_j = (_h = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _h === void 0 ? void 0 : _h.ferramentas) === null || _j === void 0 ? void 0 : _j.restrito) === true };
             let arq;
             try {
                 arq = await (0, relatorios_1.arquivoRelatorio)(ctx, spec, formato, { permitidos: F.GRUPOS, ativos: await (0, ferramentas_1.gruposAtivos)(db, org) });

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labAcervo, labConversa } from '@/services/laboratorioService';
 import PersoEditor from './PersoEditor';
+import RevisarPerso from './RevisarPerso';
 
 /**
  * Painel Administrativo › Assistente › Agentes e skills (etapa 9): perfis, agentes,
@@ -116,6 +117,7 @@ export function ConfigPerso({ organization }) {
                 </section>
             )}
             {!d.modelos.length && <Alert><AlertDescription>O catálogo do órgão não tem modelos: os agentes usarão os do orquestrador. Cadastre modelos na aba Modelos.</AlertDescription></Alert>}
+            <RevisarPerso perso={perso} uso={d.uso || {}} limites={d.limites} mudar={(p) => { setPerso(p); setMudou(true); }} />
             <PersoEditor perso={perso} mudar={(p) => { setPerso(p); setMudou(true); }} quem={{ unidades: d.unidades, membros: d.membros }} modelos={d.modelos} ferramentas={d.ferramentas} buscarDocs={buscarDocs} nomesDocs={d.nomes_docs} gerar={gerar} baixarSkill={baixarSkill} />
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <legend className="px-1 font-semibold text-slate-900 dark:text-white">Ferramentas dos módulos</legend>

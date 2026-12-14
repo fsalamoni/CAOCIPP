@@ -1,0 +1,276 @@
+import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { toast } from 'sonner';
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Download, FilePlus2, FileText, Loader2, Scale, Undo2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { labApoio } from '@/services/laboratorioService';
+import { regDocumento } from '@/services/registroDocumentosService';
+
+/**
+ * Resultado da TRIAGEM da consulta (docs/ANALISE_PRELIMINAR.md, seção 14). Em destaque, o que decide o caminho
+ * (enquadramento, pedido transcrito, questões implícitas, achados, diligências); o desenvolvimento completo
+ * (relatório, notas de leitura página por página, cruzamento das listas) fica recolhido, para quem quer conferir a
+ * profundidade. No fim, o próximo passo: começar o parecer ou, só quando a triagem aponta, a minuta de devolução.
+ */
+
+const CENARIO = {
+    devolucao: { nome: 'Devolução para delimitação da consulta', cor: 'border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-50', Icone: Undo2 },
+    atendimento: { nome: 'Atendimento técnico imediato', cor: 'border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-50', Icone: CheckCircle2 },
+    atendimento_condicionado: { nome: 'Atendimento condicionado, com roteiro instrutório', cor: 'border-sky-400 bg-sky-50 text-sky-950 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-50', Icone: Scale },
+};
+const CONFIANCA = { alta: 'confiança alta', media: 'confiança média', baixa: 'confiança baixa' };
+const pg = (n) => (n ? ` (p. ${n})` : '');
+
+/** Markdown do relatório (títulos, listas e tabelas) com as cores do SIGO. */
+export function Md({ texto }) {
+    return (
+        <div className="space-y-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                h1: ({ children }) => <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">{children}</h3>,
+                h2: ({ children }) => <h3 className="mt-4 border-b border-slate-200 pb-1 text-base font-semibold text-slate-900 dark:border-slate-700 dark:text-slate-100">{children}</h3>,
+                h3: ({ children }) => <h4 className="mt-3 font-semibold text-slate-900 dark:text-slate-100">{children}</h4>,
+                ul: ({ children }) => <ul className="list-disc space-y-1 pl-5">{children}</ul>,
+                ol: ({ children }) => <ol className="list-decimal space-y-1 pl-5">{children}</ol>,
+                blockquote: ({ children }) => <blockquote className="border-l-2 border-slate-300 pl-3 italic dark:border-slate-600">{children}</blockquote>,
+                table: ({ children }) => <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-xs">{children}</table></div>,
+                th: ({ children }) => <th className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold dark:border-slate-700 dark:bg-slate-800">{children}</th>,
+                td: ({ children }) => <td className="border border-slate-300 px-2 py-1 align-top dark:border-slate-700">{children}</td>,
+                a: ({ children }) => <span>{children}</span>,
+            }}>{String(texto || '')}</ReactMarkdown>
+        </div>
+    );
+}
+
+function Lista({ titulo, itens, vazio, numerada, render = (x) => x }) {
+    const Tag = numerada ? 'ol' : 'ul';
+    return (
+        <section className="rounded-md border border-slate-200 p-3 dark:border-slate-700">
+            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{titulo}</h4>
+            {!itens?.length ? <p className="text-sm text-slate-600 dark:text-slate-400">{vazio}</p> : (
+                <Tag className={`${numerada ? 'list-decimal' : 'list-disc'} space-y-1 pl-5 text-sm text-slate-800 dark:text-slate-200`}>
+                    {itens.map((x, i) => <li key={i}>{render(x)}</li>)}
+                </Tag>
+            )}
+        </section>
+    );
+}
+
+const baixarTexto = (texto, nome) => {
+    const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
+    const el = document.createElement('a');
+    el.href = url;
+    el.download = nome.replace(/[^\w.-]+/g, '-');
+    el.click();
+    URL.revokeObjectURL(url);
+};
+
+export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, podePedir, onComecarParecer, onAtualizar }) {
+    const [aberto, setAberto] = useState(false);
+    const [ocupado, setOcupado] = useState('');
+    const enq = saidas.enquadramento?.enquadramento || null;
+    const relatorioOrdem = [saidas.triagem?.relatorio, saidas.enquadramento?.secao5].filter(Boolean).join('\n\n');
+    const podeDevolver = !!saidas.enquadramento?.pode_devolver;
+    const pronta = ['concluida', 'concluida_aviso'].includes(a.status);
+    const leitura = saidas.leitura || null;
+    const parcialLeitura = saidas.leitura_parcial;
+    const cruz = saidas.cruzamento?.cruzamento;
+    const dev = a.devolucao;
+    const c = enq ? CENARIO[enq.cenario] || CENARIO.atendimento_condicionado : null;
+
+    const agir = async (nome, fn) => {
+        setOcupado(nome);
+        try { await fn(); } catch (e) { toast.error(e?.message || 'Não foi possível concluir.'); } finally { setOcupado(''); }
+    };
+    const gerarDevolucao = () => agir('devolucao', async () => {
+        const r = await labApoio(orgId, 'devolucao', { modulo, id: a.id });
+        toast.success(r.faltam?.length ? 'Minuta de devolução pronta: complete o que está entre colchetes.' : 'Minuta de devolução pronta.');
+        onAtualizar();
+    });
+    const levar = (peca) => agir(`levar_${peca}`, async () => {
+        await regDocumento(orgId, { modulo, registroId: registro.id }, 'criarMinuta', peca === 'devolucao'
+            ? { titulo: `Devolução da consulta (triagem, versão ${a.versao})`, tipo: 'Informação técnico-jurídica', assistente: a.id, peca }
+            : { titulo: `Relatório de triagem do assistente (versão ${a.versao})`, tipo: 'Relatório de triagem', assistente: a.id, peca });
+        toast.success('Documento criado nos documentos da consulta. Abra em Editar › Documentos para revisar.');
+    });
+    const copiar = (texto, rotulo) => agir('copiar', async () => { await navigator.clipboard.writeText(texto); toast.success(`${rotulo} copiado.`); });
+    const comecarParecer = () => onComecarParecer?.({
+        tipo: 'parecer', triagem_de: a.id, triagem_versao: a.versao, anexos: a.pedido?.anexos || [],
+        contexto: [enq?.sintese, enq?.topicos_parecer?.length ? `Tópicos a enfrentar: ${enq.topicos_parecer.join('; ')}.` : ''].filter(Boolean).join('\n\n') || a.pedido?.contexto || '',
+        questoes: (enq?.questoes_implicitas || a.pedido?.questoes || []).slice(0, 10).join('\n'),
+    });
+
+    return (
+        <div className="space-y-3">
+            {!pronta && parcialLeitura?.total > 0 && saidas.leitura === undefined && (
+                <p className="text-sm text-slate-700 dark:text-slate-300" role="status">
+                    Leitura: {parcialLeitura.feitas} de {parcialLeitura.total} partes lidas (cada parte tem cerca de 18 páginas).
+                </p>
+            )}
+
+            {pronta && !enq && (
+                <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                    O enquadramento não veio no formato esperado. O relatório está no desenvolvimento completo, abaixo: decida o caminho por ele.
+                </p>
+            )}
+
+            {enq && (
+                <section aria-labelledby="triagem-resultado" className={`rounded-lg border-2 p-4 ${c.cor}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <c.Icone className="h-5 w-5" aria-hidden />
+                        <h3 id="triagem-resultado" className="text-lg font-semibold">{c.nome}</h3>
+                        <span className="rounded-full border border-current px-2 py-0.5 text-xs">consulta {enq.consulta === 'objetiva' ? 'objetiva' : 'genérica'}</span>
+                        <span className="rounded-full border border-current px-2 py-0.5 text-xs">{CONFIANCA[enq.confianca] || ''}</span>
+                    </div>
+                    {enq.sintese && <p className="mt-2 text-[15px] leading-relaxed">{enq.sintese}</p>}
+                    {!!enq.fundamentos?.length && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">{enq.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul>}
+                </section>
+            )}
+
+            {enq && (
+                <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="space-y-3">
+                        <section className="rounded-md border border-slate-200 p-3 dark:border-slate-700">
+                            <h4 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Pedido feito ao órgão</h4>
+                            {enq.pedido_literal ? (
+                                <blockquote className="border-l-2 border-slate-300 pl-3 font-serif text-[15px] italic text-slate-900 dark:border-slate-600 dark:text-slate-100">
+                                    “{enq.pedido_literal}”{pg(enq.pedido_pagina)}
+                                </blockquote>
+                            ) : <p className="text-sm text-slate-600 dark:text-slate-400">Os documentos não trazem um pedido expresso ao órgão.</p>}
+                            {enq.pedido_literal && (
+                                <p className={`mt-1 text-xs ${enq.pedido_confere ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                                    {enq.pedido_confere ? 'Confere, palavra por palavra, com os documentos.' : 'Não achado palavra por palavra nos documentos: confira antes de usar.'}
+                                </p>
+                            )}
+                            {(enq.procedimento_origem || enq.origem) && <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{[enq.origem, enq.procedimento_origem && `cópia integral ${enq.procedimento_origem}`].filter(Boolean).join(' · ')}</p>}
+                        </section>
+                        <Lista titulo="Questões jurídicas implícitas" numerada itens={enq.questoes_implicitas} vazio="Nenhuma apontada." />
+                    </div>
+                    <div className="space-y-3">
+                        <Lista titulo="Achados prioritários" numerada itens={enq.achados_prioritarios} vazio="Nenhum apontado." render={(x) => `${x.texto}${pg(x.pagina)}`} />
+                        <Lista titulo="Diligências sugeridas" itens={enq.diligencias} vazio="Nenhuma." />
+                        {!!enq.alertas_formais?.length && <Lista titulo="Alertas formais" itens={enq.alertas_formais} vazio="" />}
+                    </div>
+                </div>
+            )}
+
+            {pronta && (
+                <section aria-labelledby="triagem-proximo" className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/40">
+                    <h3 id="triagem-proximo" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Próximo passo</h3>
+                    <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                        {podeDevolver
+                            ? 'A triagem aponta devolução. Você pode gerar a minuta de devolução no modelo do órgão ou, se preferir atender, começar o parecer com esta triagem como base.'
+                            : 'Comece o parecer: o assistente usa esta triagem como base, com as questões implícitas já como quesitos e os mesmos documentos.'}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {podeDevolver && (
+                            <Button size="sm" disabled={!!ocupado} onClick={gerarDevolucao}>
+                                {ocupado === 'devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <Undo2 className="mr-1 h-4 w-4" aria-hidden />}
+                                {dev ? 'Gerar de novo a minuta de devolução' : 'Minuta de despacho de devolução'}
+                            </Button>
+                        )}
+                        {podePedir && onComecarParecer && (
+                            <Button size="sm" variant={podeDevolver ? 'outline' : 'default'} disabled={!!ocupado} onClick={comecarParecer}>
+                                <FileText className="mr-1 h-4 w-4" aria-hidden />Começar o parecer
+                            </Button>
+                        )}
+                        {relatorioOrdem && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => levar('relatorio')}><FilePlus2 className="mr-1 h-4 w-4" aria-hidden />Levar o relatório ao editor</Button>}
+                        {relatorioOrdem && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => copiar(relatorioOrdem, 'Relatório')}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar o relatório</Button>}
+                        {relatorioOrdem && <Button size="sm" variant="outline" onClick={() => baixarTexto(relatorioOrdem, `triagem-${numero || registro?.id}-v${a.versao}.md`)}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>}
+                    </div>
+                </section>
+            )}
+
+            {dev && (
+                <section aria-labelledby="triagem-devolucao" className="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 id="triagem-devolucao" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta de devolução</h3>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">gerada por {dev.por_nome}{dev.em ? ` em ${new Date(dev.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, sem IA, no modelo do órgão</span>
+                    </div>
+                    {!!dev.faltam?.length && (
+                        <p className="flex gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                            Complete no editor o que ficou entre colchetes{dev.faltam.includes('assinatura') ? '. A assinatura padrão do órgão se configura em Laboratório › Análise preliminar › Triagem' : ''}.
+                        </p>
+                    )}
+                    <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{dev.texto}</div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button size="sm" disabled={!!ocupado} onClick={() => levar('devolucao')}>{ocupado === 'levar_devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar ao editor</Button>
+                        <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => copiar(dev.texto, 'Texto da devolução')}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar</Button>
+                        <Button size="sm" variant="outline" onClick={() => baixarTexto(dev.texto, `devolucao-${numero || registro?.id}-v${a.versao}.md`)}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>
+                    </div>
+                </section>
+            )}
+
+            {(relatorioOrdem || leitura || cruz) && (
+                <section className="rounded-lg border border-slate-200 dark:border-slate-700">
+                    <button type="button" className="flex w-full items-center justify-between gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-100 dark:hover:bg-slate-800/60"
+                        aria-expanded={aberto} aria-controls="triagem-desenvolvimento" onClick={() => setAberto(!aberto)}>
+                        <span>Ver o desenvolvimento completo
+                            <span className="ml-2 font-normal text-slate-600 dark:text-slate-400">
+                                {leitura ? `${leitura.lidas} parte(s) lidas, ${Number(leitura.caracteres || 0).toLocaleString('pt-BR')} caracteres` : ''}{cruz?.listas?.length ? ` · ${cruz.listas.length} lista(s) cruzadas` : ''}
+                            </span>
+                        </span>
+                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${aberto ? 'rotate-180' : ''}`} aria-hidden />
+                    </button>
+                    {aberto && (
+                        <div id="triagem-desenvolvimento" className="border-t border-slate-200 p-4 dark:border-slate-700">
+                            <Tabs defaultValue="relatorio">
+                                <TabsList className="h-auto flex-wrap justify-start">
+                                    <TabsTrigger value="relatorio">Relatório completo</TabsTrigger>
+                                    <TabsTrigger value="notas">Notas de leitura</TabsTrigger>
+                                    <TabsTrigger value="cruzamento">Cruzamento das listas</TabsTrigger>
+                                    <TabsTrigger value="leitura">O que foi lido</TabsTrigger>
+                                </TabsList>
+                                <TabsContent value="relatorio">
+                                    {relatorioOrdem ? <Md texto={relatorioOrdem} /> : <p className="text-sm text-slate-600 dark:text-slate-400">O relatório aparece quando a triagem chegar a esse passo.</p>}
+                                </TabsContent>
+                                <TabsContent value="notas">
+                                    <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">O que o leitor anotou em cada parte dos documentos, com a página. É a base do relatório.</p>
+                                    {saidas.triagem?.notas ? <Md texto={saidas.triagem.notas} /> : <p className="text-sm text-slate-600 dark:text-slate-400">As notas aparecem aqui quando o relatório for escrito.</p>}
+                                </TabsContent>
+                                <TabsContent value="cruzamento" className="space-y-3">
+                                    <p className="text-xs text-slate-600 dark:text-slate-400">Feito por programa, sem IA: nomes comparados sem acento e sem conectivos. "Provável": mesmo primeiro e último nome. "Grafia": sobrenome com até 2 letras de diferença. Confira os casos marcados.</p>
+                                    {!cruz?.listas?.length ? <p className="text-sm text-slate-600 dark:text-slate-400">Os documentos não trazem listas de nomes para cruzar.</p> : (
+                                        <>
+                                            <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-800 dark:text-slate-200">
+                                                {cruz.listas.map((l, i) => <li key={i}>«{l.titulo}»{l.paginas?.length ? ` (p. ${l.paginas.join(', ')})` : ''}: {l.total} nome(s); {l.em_outras} em outra lista</li>)}
+                                            </ul>
+                                            {cruz.pares.map((p, i) => (
+                                                <div key={i} className="overflow-x-auto">
+                                                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">«{p.a}» × «{p.b}»: {p.total} em comum{p.total > p.comuns.length ? ` (os primeiros ${p.comuns.length})` : ''}</p>
+                                                    <table className="mt-1 w-full border-collapse text-left text-xs">
+                                                        <thead><tr><th className="border border-slate-300 bg-slate-100 px-2 py-1 dark:border-slate-700 dark:bg-slate-800">Nome</th><th className="border border-slate-300 bg-slate-100 px-2 py-1 dark:border-slate-700 dark:bg-slate-800">«{p.a}»</th><th className="border border-slate-300 bg-slate-100 px-2 py-1 dark:border-slate-700 dark:bg-slate-800">«{p.b}»</th></tr></thead>
+                                                        <tbody>
+                                                            {p.comuns.map((x, j) => (
+                                                                <tr key={j}>
+                                                                    <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">{x.nome_a}{x.grau !== 'igual' && <span className="ml-1 text-amber-700 dark:text-amber-400">≈ {x.nome_b} ({x.grau === 'grafia' ? 'grafia diferente' : 'provável'})</span>}</td>
+                                                                    <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">{x.detalhe_a || '—'}</td>
+                                                                    <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">{x.detalhe_b || '—'}</td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            ))}
+                                        </>
+                                    )}
+                                </TabsContent>
+                                <TabsContent value="leitura" className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                                    {!leitura ? <p>A leitura ainda não terminou.</p> : (
+                                        <>
+                                            <p>{leitura.lidas} de {leitura.partes?.length || 0} partes lidas: {Number(leitura.caracteres || 0).toLocaleString('pt-BR')} de {Number(leitura.total || 0).toLocaleString('pt-BR')} caracteres dos documentos.</p>
+                                            {!!leitura.limites?.length && <ul className="list-disc pl-5 text-amber-800 dark:text-amber-300">{leitura.limites.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                                            <ol className="list-decimal pl-5">{(leitura.partes || []).map((p, i) => <li key={i} className={i < leitura.lidas ? '' : 'text-slate-400'}>Documento {p.doc} («{p.titulo}»), p. {p.ini} a {p.fim}</li>)}</ol>
+                                        </>
+                                    )}
+                                </TabsContent>
+                            </Tabs>
+                        </div>
+                    )}
+                </section>
+            )}
+        </div>
+    );
+}

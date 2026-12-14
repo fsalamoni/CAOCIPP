@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
 import { perfilApoio } from './apoioLazy';
+import { ResultadoTriagem } from './ResultadoTriagem';
 
 /**
  * Resultado da análise preliminar (etapa 6; docs/ANALISE_PRELIMINAR.md, seção 8). Só leitura do que o servidor
@@ -134,7 +135,8 @@ function Progresso({ analise }) {
     );
 }
 
-export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro }) {
+/** `onComecarParecer(inicial)`: na triagem, abre o pedido do parecer já preenchido com ela (a ficha cuida disso). */
+export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro, onComecarParecer }) {
     const pf = perfilApoio(modulo);
     const qc = useQueryClient();
     const [versaoId, setVersaoId] = useState(null);
@@ -155,6 +157,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
     const fontes = useMemo(() => fontesDaAnalise(saidas, pf), [saidas, pf]);
     const minuta = String(saidas.minuta?.texto || '');
     const pronta = a && PRONTAS.includes(a.status);
+    const triagem = a?.tipo === 'triagem';
 
     const atualizar = () => {
         qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
@@ -216,9 +219,11 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-6xl flex-col overflow-hidden sm:w-full">
                 <DialogHeader>
-                    <DialogTitle>Análise preliminar do assistente</DialogTitle>
+                    <DialogTitle>{triagem ? 'Triagem da consulta pelo assistente' : 'Análise preliminar do assistente'}</DialogTitle>
                     <DialogDescription>
-                        Trabalho inicial para quem vai cuidar {pf.da}: confira as fontes antes de usar. Nada aqui foi aprovado.
+                        {triagem
+                            ? 'Leitura integral dos documentos, com a página de cada achado. Em destaque o resultado; abra o desenvolvimento completo para conferir a profundidade. Nada aqui foi aprovado.'
+                            : `Trabalho inicial para quem vai cuidar ${pf.da}: confira as fontes antes de usar. Nada aqui foi aprovado.`}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -232,7 +237,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                             <label htmlFor="apoio-versao" className="font-medium text-slate-800 dark:text-slate-200">Versão</label>
                             <select id="apoio-versao" className="w-full max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm sm:w-auto dark:border-slate-600 dark:bg-slate-900"
                                 value={a.id} onChange={(e) => setVersaoId(e.target.value)}>
-                                {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
+                                {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}{v.tipo === 'triagem' ? ' (triagem)' : ''}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
                             </select>
                             <span className="text-slate-600 dark:text-slate-400">
                                 Pedida por {a.por_nome} em {quando(a.criado_em)} · {NOME_STATUS[a.status] || a.status} · custo {brl(a.custo_brl)} de {brl(a.teto_brl)}
@@ -248,6 +253,26 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
 
                         {!pronta && <Progresso analise={a} />}
 
+                        {triagem && (
+                            <>
+                                <div className="flex flex-wrap gap-2">
+                                    {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a triagem</Button>}
+                                    {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
+                                </div>
+                                <ResultadoTriagem a={a} saidas={saidas} orgId={orgId} modulo={modulo} registro={registro} numero={pf.numero(registro)}
+                                    podePedir={q.data.pode_pedir} onAtualizar={() => q.refetch()}
+                                    onComecarParecer={onComecarParecer ? (inicial) => { onOpenChange(false); onComecarParecer(inicial); } : null} />
+                            </>
+                        )}
+
+                        {!triagem && a.pedido?.triagem_de && (
+                            <p className="text-sm text-slate-700 dark:text-slate-300">
+                                Parecer começado de uma triagem desta {pf.singular}: o relatório e o enquadramento entraram como base.{' '}
+                                <button type="button" className="font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" onClick={() => setVersaoId(a.pedido.triagem_de)}>Ver a triagem</button>
+                            </p>
+                        )}
+
+                        {!triagem && (<>
                         <div className="flex flex-wrap gap-2">
                             {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a análise</Button>}
                             {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
@@ -374,6 +399,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                                 {a.restrita && <p>Análise restrita: só aparece para quem pediu, para o responsável e para quem configura o Laboratório.</p>}
                             </TabsContent>
                         </Tabs>
+                        </>)}
                     </div>
                 )}
             </DialogContent>
