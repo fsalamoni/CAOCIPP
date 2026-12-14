@@ -655,7 +655,7 @@ export function motivoSemOrcamento(a: {
     uso: UsoMes;
     uid: string;
     dia: string;
-    /** 6.91: limite próprio da pessoa (Painel › Assistente › Quem usa e limites); substitui os por pessoa do órgão. */
+    /** 6.92: limite próprio da pessoa (Painel › Assistente › Quem usa e limites); substitui os por pessoa do órgão. */
     limitePessoa?: { mes_brl: number; dia_brl: number } | null;
 }): string | null {
     const orc = a.orcamento || {};

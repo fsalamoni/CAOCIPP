@@ -43,7 +43,7 @@ exports.proporCampos = proporCampos;
 exports.pedidoIA = pedidoIA;
 exports.lerRespostaIA = lerRespostaIA;
 const municipiosRS_1 = require("./municipiosRS");
-// Padrão do CAOCIPP; cada órgão ajusta no Painel Administrativo › Entrada do SIM e pode exportar/importar.
+// Padrão do CAOCIPP; cada órgão ajusta no Painel Administrativo › Computadores do órgão › Entrada do SIM e pode exportar/importar.
 exports.SIM_PADRAO = {
     ativo: false,
     listaUrl: 'https://sistemas.mp.rs.gov.br/sim/tarefas/listaTarefas2.xhtml',

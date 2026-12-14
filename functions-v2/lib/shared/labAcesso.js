@@ -1,6 +1,6 @@
 "use strict";
 // ============================================================================
-// Quem usa o assistente (docs/LABORATORIO.md 6.91). Regras puras, sem Firestore.
+// Quem usa o assistente (docs/LABORATORIO.md 6.92). Regras puras, sem Firestore.
 //
 // Tem acesso quem: é o criador do órgão; OU tem a atribuição "Usar o assistente"
 // (laboratorio_usar, marcada por pessoa); OU entra pela regra do órgão

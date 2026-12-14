@@ -118,7 +118,7 @@ async function auditarAcao(db, orgId, uid, nome, action, p, conversa, turno, ext
     });
 }
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-/** 6.91: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
+/** 6.92: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
 async function motivoUso(db, orgId, org, vinculo) {
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         return 'Você não faz parte deste órgão.';
@@ -1383,7 +1383,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                     const [cfgA, uns, ativos] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org)]);
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })), 
-                // 6.91: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                // 6.92: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
                 meu_gasto: usar ? await (0, acesso_1.meuGasto)(db, orgId, uid) : null }), (await (async () => {
                 const pol = await (0, governanca_1.lerPolitica)(db, orgId);
                 if (!pol)

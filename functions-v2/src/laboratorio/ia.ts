@@ -43,6 +43,8 @@ export interface Resposta {
     texto: string; tokens_entrada: number; tokens_saida: number; ms: number; tokens_cache_leitura?: number; tokens_cache_escrita?: number;
     /** 6.73: quanto o provedor diz ter cobrado por esta chamada, em US$ (hoje o OpenRouter, em `usage.cost`). */
     custo_usd_provedor?: number;
+    /** Parou no limite de saída (max_tokens): a resposta veio cortada ou vazia (modelo que raciocina gasta o limite pensando). */
+    cortada?: boolean;
 }
 
 /** O valor cobrado que o provedor informa na resposta; undefined quando não informa. */
@@ -95,6 +97,7 @@ async function lerEventos(res: Response, formato: string, aoVivo: (parcial: stri
     let resto = '';
     let texto = '';
     let usage: Record<string, any> = {};
+    let parada = '';
     const linha = (l: string) => {
         if (!l.startsWith('data:')) return;
         const dado = l.slice(5).trim();
@@ -104,11 +107,12 @@ async function lerEventos(res: Response, formato: string, aoVivo: (parcial: stri
         if (formato === 'anthropic') {
             if (j.type === 'error') throw new ErroIA(`O provedor interrompeu a resposta: ${String(j.error?.message || '').slice(0, 160)}`, j.error?.type === 'overloaded_error');
             if (j.type === 'message_start') usage = { ...usage, ...(j.message?.usage || {}) };
-            if (j.type === 'message_delta') usage = { ...usage, ...(j.usage || {}) };
+            if (j.type === 'message_delta') { usage = { ...usage, ...(j.usage || {}) }; if (j.delta?.stop_reason) parada = j.delta.stop_reason; }
             if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') { texto += j.delta.text || ''; aoVivo(texto); }
         } else {
             const pedaco = j.choices?.[0]?.delta?.content;
             if (pedaco) { texto += pedaco; aoVivo(texto); }
+            if (j.choices?.[0]?.finish_reason) parada = j.choices[0].finish_reason;
             if (j.usage) usage = j.usage;
         }
     };
@@ -121,8 +125,8 @@ async function lerEventos(res: Response, formato: string, aoVivo: (parcial: stri
         if (done) break;
     }
     return formato === 'anthropic'
-        ? { content: [{ type: 'text', text: texto }], usage }
-        : { choices: [{ message: { content: texto } }], usage };
+        ? { content: [{ type: 'text', text: texto }], usage, stop_reason: parada }
+        : { choices: [{ message: { content: texto }, finish_reason: parada }], usage };
 }
 
 async function pedir(d: Destino, url: string, init: RequestInit, buscar: Buscar, ms: number, aoVivo?: (parcial: string) => void, bruto = false): Promise<any> {
@@ -205,8 +209,28 @@ const simples = new Set<string>();
  * - `aoVivo` (A3): pede a resposta em eventos e chama a função com o texto acumulado. Quem devolve a resposta inteira
  *   continua funcionando (a função só não é chamada).
  * Se um servidor compatível recusar o pedido com 400, repete sem os dois e lembra o modelo.
+ * - 14/12/2026: limite de saída acima do que o modelo aceita (400 "max_tokens … at most 16384") repete uma vez com o
+ *   limite que o provedor disse (ou 8.192, depois 4.096), em vez de falhar.
  */
 export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number; json?: boolean; aoVivo?: (parcial: string) => void }, buscar: Buscar = fetch): Promise<Resposta> {
+    try {
+        return await chamarTextoUmaVez(d, a, buscar);
+    } catch (e) {
+        const menor = e instanceof ErroIA && e.status === 400 ? limiteDoErro(e.message, a.max_tokens ?? 2000) : 0;
+        if (!menor) throw e;
+        return chamarTextoUmaVez(d, { ...a, max_tokens: menor }, buscar);
+    }
+}
+
+/** O provedor recusou o limite de saída pedido: o maior limite que ele aceita (tirado da mensagem), ou 0 se o erro é outro. */
+export function limiteDoErro(msg: string, pedido: number): number {
+    if (!/max[_ ]?(completion_|output_)?tokens|output tokens|completion tokens/i.test(msg)) return 0;
+    const nums = [...msg.matchAll(/\d{3,6}/g)].map((m) => Number(m[0])).filter((n) => n >= 256 && n < pedido);
+    if (nums.length) return Math.max(...nums);
+    return pedido > 8192 ? 8192 : pedido > 4096 ? 4096 : 0;
+}
+
+async function chamarTextoUmaVez(d: Destino, a: { modelo: string; mensagens: Mensagem[]; sistema?: string; max_tokens?: number; temperatura?: number; json?: boolean; aoVivo?: (parcial: string) => void }, buscar: Buscar): Promise<Resposta> {
     if (d.prov.formato === 'voz' || d.prov.formato === 'video') throw new ErroIA('Este provedor não gera texto.', false);
     if (!d.base_url) throw new ErroIA('Falta o endereço do servidor deste provedor.', false);
     const t = Date.now();
@@ -234,7 +258,8 @@ export async function chamarTexto(d: Destino, a: { modelo: string; mensagens: Me
     try {
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(extras) }, buscar, 120_000, extras ? a.aoVivo : undefined);
     } catch (e) {
-        if (!extras || !(e instanceof ErroIA) || e.status !== 400) throw e;
+        // Recusa do limite de saída não é recusa do modo JSON: quem trata é chamarTexto.
+        if (!extras || !(e instanceof ErroIA) || e.status !== 400 || limiteDoErro(e.message, max)) throw e;
         simples.add(chave);
         r = await pedir(d, `${d.base_url}/chat/completions`, { method: 'POST', body: corpo(false) }, buscar, 120_000);
     }
@@ -248,13 +273,14 @@ const respostaAnthropic = (r: any, ms: number): Resposta => ({
     tokens_cache_leitura: Number(r?.usage?.cache_read_input_tokens) || 0,
     tokens_cache_escrita: Number(r?.usage?.cache_creation_input_tokens) || 0,
     ms,
+    ...(r?.stop_reason === 'max_tokens' ? { cortada: true } : {}),
 });
 
 /** A1: OpenAI, Google e outros compatíveis guardam o começo repetido sozinhos e informam quanto veio do cache. */
 function respostaOpenAI(r: any, ms: number): Resposta {
     const entrada = Number(r?.usage?.prompt_tokens) || 0;
     const lidos = Math.min(entrada, Number(r?.usage?.prompt_tokens_details?.cached_tokens) || 0);
-    return { texto: String(r?.choices?.[0]?.message?.content ?? ''), tokens_entrada: entrada - lidos, tokens_saida: Number(r?.usage?.completion_tokens) || 0, tokens_cache_leitura: lidos, ms, ...comCusto(r?.usage) };
+    return { texto: String(r?.choices?.[0]?.message?.content ?? ''), tokens_entrada: entrada - lidos, tokens_saida: Number(r?.usage?.completion_tokens) || 0, tokens_cache_leitura: lidos, ms, ...comCusto(r?.usage), ...(r?.choices?.[0]?.finish_reason === 'length' ? { cortada: true } : {}) };
 }
 
 // ── A5: lote (Message Batches da Anthropic e Batch API da OpenAI) ───────────

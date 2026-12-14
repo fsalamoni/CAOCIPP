@@ -430,7 +430,7 @@ dependem de autorização expressa; nenhuma foi feita.
 `configure_laboratorio`, `acervo_enviar`, `acervo_curar`, `laboratorio_usar`,
 `laboratorio_scripts`, e (11/12/2026) `configure_ia`, `configure_assistente`, `configure_acervo`. As quatro últimas são de uso e não abrem o Painel
 Administrativo (`USO_SEM_PAINEL`). Ver a seção do Laboratório abaixo.
-Usar o assistente (14/12/2026, LABORATORIO.md 6.91): além de `laboratorio_usar`, a regra do órgão
+Usar o assistente (14/12/2026, LABORATORIO.md 6.92): além de `laboratorio_usar`, a regra do órgão
 (`organizations/{id}.laboratorio.acesso`: todos ou lotações, com `bloqueados` que vencem tudo menos o criador) é
 conferida no servidor por `podeUsarAssistente`/`quemUsa` (`functions-v2/src/laboratorio/acesso.ts`) em toda entrada
 que antes olhava só a atribuição. Quem tem `configure_assistente` pode ligar ou desligar **apenas** `laboratorio_usar`

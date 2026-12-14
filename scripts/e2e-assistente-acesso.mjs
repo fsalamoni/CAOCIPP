@@ -1,4 +1,4 @@
-// E2E de "Quem usa e limites" do assistente (docs/LABORATORIO.md, seção 6.91).
+// E2E de "Quem usa e limites" do assistente (docs/LABORATORIO.md, seção 6.92).
 //   npx firebase emulators:exec --only auth,firestore,functions,storage --project demo-sigo "node scripts/e2e-assistente-acesso.mjs"
 // (com o site no ar: sh scripts/vite-emulador.sh &). Sem rede: provedor simulado (`labTeste/ia_simulada`).
 // Confere: sem regra só o criador e quem tem a atribuição; "todos" com bloqueio; "lotações"; "liberar" grava a

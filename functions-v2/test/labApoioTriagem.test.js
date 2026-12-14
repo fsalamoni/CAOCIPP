@@ -108,9 +108,49 @@ test('enquadramento: lê o JSON, devolução só quando cabe, seção 5', () => 
     assert.equal(T.podeDevolver({ ...e, cenario: 'atendimento', consulta: 'generica' }), true);
     assert.equal(T.podeDevolver(null), false);
     const s = T.secao5(e, 'CAO Fictício');
-    assert.match(s, /^## 5\. Síntese de enquadramento para atuação do CAO Fictício/);
-    assert.match(s, /Opção 1: devolução/);
+    assert.match(s, /^## 6\. Síntese de enquadramento para atuação do CAO Fictício/);
+    assert.match(s, /Opção 1: despacho de devolução/);
+    assert.match(s, /Opção 2: minuta de parecer ou manifestação sobre o conteúdo, como exceção/);
     assert.match(s, /Requisitar a lista integral/);
+    const at = T.secao5({ ...e, cenario: 'atendimento', consulta: 'objetiva', quesitos: ['É cabível X?'] });
+    assert.doesNotMatch(at, /devolução/);
+    assert.match(at, /Opção 1: parecer ou manifestação\.\*\*/);
+    assert.match(at, /1\. É cabível X\?/);
+});
+
+test('14/12: enquadramento tolera acento e maiúscula; quesitos separados', () => {
+    const e = T.lerEnquadramento(`texto antes {"cenário": "Atendimento condicionado", "consulta": "Objetiva", "quesitos": ["i) primeiro", {"texto": "ii) segundo"}]} depois`);
+    assert.equal(e.cenario, 'atendimento_condicionado');
+    assert.equal(e.consulta, 'objetiva');
+    assert.deepEqual(e.quesitos, ['i) primeiro', 'ii) segundo']);
+    assert.equal(T.lerEnquadramento('{"cenario": "devolução"}').cenario, 'devolucao');
+    // JSON cortado no limite de saída: null (o motor pede de novo).
+    assert.equal(T.lerEnquadramento('{"cenario": "devolucao", "sintese": "cort'), null);
+});
+
+test('14/12: relatório tem a hipótese de devolução como seção 2; sem enquadramento, ele sai do relatório', () => {
+    assert.match(T.ESTRUTURA_RELATORIO, /^## 1\. Identificação[\s\S]*^## 2\. Admissibilidade da consulta e hipótese de devolução[\s\S]*^## 3\. Identificação dos questionamentos/m);
+    const rel = [
+        '## 1. Identificação do procedimento e síntese cronológica', 'Dados.',
+        '## 2. Admissibilidade da consulta e hipótese de devolução', '**Hipótese de devolução: presente**',
+        '1. Pedido genérico de análise de três editais fictícios (p. 2), contra o art. 4º do Provimento.',
+        '2. Remessa de volumes inteiros sem extração das peças (p. 5).',
+        '## 3. Identificação dos questionamentos submetidos', '### 3.1. Quesitos objetivos ou consulta genérica',
+        'a) a regularidade dos critérios fictícios de avaliação;', 'b) as fichas individuais de avaliação fictícias;',
+        '### 3.2. Questões jurídicas implícitas extraídas dos autos', '1. Limites da atuação do Centro de Apoio como assessoria.',
+        '## 4. Panorama', 'Nada.',
+    ].join('\n');
+    const e = T.enquadramentoDoRelatorio(rel);
+    assert.equal(e.cenario, 'devolucao');
+    assert.equal(e.confianca, 'baixa');
+    assert.equal(T.podeDevolver(e), true);
+    assert.equal(e.fundamentos.length, 2);
+    assert.deepEqual(e.quesitos, ['a regularidade dos critérios fictícios de avaliação;', 'as fichas individuais de avaliação fictícias;']);
+    assert.deepEqual(e.questoes_implicitas, ['Limites da atuação do Centro de Apoio como assessoria.']);
+    assert.equal(T.enquadramentoDoRelatorio(rel.replace('presente', 'ausente')).cenario, 'atendimento');
+    assert.equal(T.enquadramentoDoRelatorio('sem seções').cenario, 'atendimento_condicionado');
+    // A devolução também sai de um enquadramento tirado do relatório (campos que faltam ficam para completar).
+    assert.ok(T.preencherDevolucao(T.MODELO_DEVOLUCAO_PADRAO, T.valoresDevolucao(e, { pgea: '1' }, T.configTriagem(null), 'X')).faltam.length > 0);
 });
 
 test('devolução sem IA: vocativo pelo gênero, PGEA do registro manda, campo vazio vira [o que falta]', () => {

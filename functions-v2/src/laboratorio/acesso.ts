@@ -4,7 +4,7 @@ import { diaDe, mesDe } from '../shared/labProvedores';
 import { lerConfig } from './motor';
 
 /**
- * Quem usa o assistente, com o Firestore (docs/LABORATORIO.md 6.91). Toda conferência de
+ * Quem usa o assistente, com o Firestore (docs/LABORATORIO.md 6.92). Toda conferência de
  * "pode usar o assistente" no servidor passa por aqui: a atribuição "Usar o assistente" e a regra
  * do órgão (todos, lotações) com os bloqueios. As regras puras estão em shared/labAcesso.ts.
  */

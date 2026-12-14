@@ -122,7 +122,7 @@ async function auditarAcao(db: Db, orgId: string, uid: string, nome: string, act
 }
 
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-/** 6.91: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
+/** 6.92: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
 export async function motivoUso(db: admin.firestore.Firestore, orgId: string, org: Record<string, any>, vinculo: Record<string, any> | undefined): Promise<string | null> {
     if (!vinculo || vinculoBloqueado(vinculo)) return 'Você não faz parte deste órgão.';
     if (!labDoOrgao(org).assistente.ativo) return 'O Assistente está desligado neste órgão.';
@@ -1232,7 +1232,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(),
                 modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
-                // 6.91: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                // 6.92: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
                 meu_gasto: usar ? await meuGasto(db, orgId, uid) : null,
                 // A11: política de uso publicada pelo órgão e se esta pessoa já aceitou a versão atual.
                 ...(await (async () => {

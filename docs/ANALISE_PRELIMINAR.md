@@ -514,7 +514,8 @@ destaque e o desenvolvimento completo fica recolhido, para quem quiser conferir 
 **Tipo do pedido.** `pedido.tipo` é `parecer` (o de sempre, padrão) ou `triagem`. A triagem só existe em Consultas, só
 com a triagem ligada na configuração do órgão e só com ao menos um documento anexado; o contexto é opcional. Um parecer
 pode nascer de uma triagem (`pedido.triagem_de`): o servidor confere que a triagem é do mesmo órgão e registro, está
-concluída e é visível a quem pede, e ela entra como anexo `triagem_<id>` (seção 5 e relatório, até 30 mil caracteres).
+concluída e é visível a quem pede, e ela entra como anexo `triagem_<id>` (seção 6 e relatório, até 30 mil caracteres) e
+como roteiro do parecer (14.1).
 
 **Passos da triagem** (`PASSOS_TRIAGEM` em `functions-v2/src/shared/labApoioTriagem.ts`; motor em `apoioMotor.ts`):
 
@@ -523,8 +524,8 @@ concluída e é visível a quem pede, e ela entra como anexo `triagem_<id>` (se�
 | preparo | confere os anexos (guarda só título, páginas e tamanho) | não |
 | leitura | divide os documentos em partes de 36 mil caracteres sem cortar página (`[p. N]`), até o máximo do órgão; o *Leitor dos autos* lê 3 partes por vez e devolve notas em JSON (resumo, eventos, pedidos ao órgão com trecho literal, requisições, pessoas, listas, normas, achados). Cada nota vai para `labApoio/{id}/notas/{0000}`; perto do fim do tempo da chamada a análise volta à fila e continua de onde parou (`saidas/leitura_parcial`) | sim |
 | cruzamento | cruza as listas de nomes das notas (igual, provável, grafia parecida) | não |
-| triagem | o *Relator da triagem* escreve o relatório (seções 1 a 4) a partir das notas e do cruzamento | sim |
-| enquadramento | o *Enquadrador da consulta* devolve JSON com cenário, pedido literal e página, questões implícitas, achados, diligências, alertas, tópicos do parecer e dados da devolução; o servidor confere o pedido literal contra o texto inteiro dos anexos (`pedido_confere`) e monta a seção 5 | sim |
+| triagem | o *Relator da triagem* escreve o relatório (seções 1 a 5) a partir das notas e do cruzamento. A seção 2, logo após a identificação, é a admissibilidade da consulta e a hipótese de devolução: a primeira linha diz "presente", "parcial" ou "ausente"; presente ou parcial, os argumentos vêm numerados, cada um com o fato (página) e a norma do órgão, e depois o que o consulente precisa fazer para reenviar | sim |
+| enquadramento | o *Enquadrador da consulta* devolve JSON com cenário (coerente com a seção 2), quesitos do pedido separados, pedido literal e página, questões implícitas, achados, diligências, alertas, tópicos do parecer e dados da devolução; o servidor confere o pedido literal contra o texto inteiro dos anexos (`pedido_confere`) e monta a seção 6. Fora do formato, uma segunda chamada; se falhar de novo, o enquadramento sai do próprio relatório, sem IA (`enquadramentoDoRelatorio`: seção 2, 3.1 e 3.2), com confiança baixa e aviso | sim |
 | entrega | fecha a análise | não |
 
 Os três agentes (`leitor` com temperatura 0, `triador` e `enquadrador`) estão em `labApoioAgentes.ts` e aceitam modelo
@@ -532,7 +533,9 @@ próprio como os demais. O teto da triagem é o da configuração (`triagem.teto
 tamanho do texto dos documentos (`estimarTriagemBrl`).
 
 **Devolução.** Ação `devolucao` de `laboratorioApoio`: só para triagem concluída, que não seja ensaio, visível a quem
-pede, com cenário de devolução ou consulta genérica (`podeDevolver`). Preenche o modelo do órgão sem IA
+pede. Quem escolhe entre devolver e responder é o membro: a tela oferece a escolha quando o enquadramento aponta
+devolução ou consulta genérica (`podeDevolver`) ou quando a triagem não tem enquadramento; o servidor não barra pelo
+cenário e, sem enquadramento guardado, usa o que o relatório diz. Preenche o modelo do órgão sem IA
 (`preencherDevolucao`): campo que falta vira `[descrição do campo]` e a tela avisa. Fica em `labApoio.devolucao` e vai ao
 histórico do registro. O editor recebe a peça por `criarMinuta` com `peca`: `relatorio` ou `devolucao` (triagem) e
 `minuta` (parecer).
@@ -544,16 +547,20 @@ Provimento 33/2017 e OS 02/2015 com a OS 07/2017), assinatura e modelo da devolu
 modelo padrão não traz nome de pessoa: quem assina vem da assinatura configurada pelo órgão. Campo `{{x}}` que o SIGO não conhece é recusado ao salvar (`camposDesconhecidos`), com aviso na tela enquanto se escreve.
 
 **Tela.** No pedido, dois cartões: *Triagem completa* (recomendado) e *Direto ao parecer*. No resultado
-(`ResultadoTriagem.jsx`): cartão do cenário, pedido literal (com selo "confere"), questões implícitas, achados,
-diligências e alertas; cartão *Próximo passo* (devolução só quando cabe; começar o parecer já com os documentos e o
-contexto da triagem; levar o relatório ao editor; copiar; baixar); e *Ver o desenvolvimento completo*, recolhido, com
-relatório, notas de leitura, cruzamento das listas e o que foi lido.
+(`ResultadoTriagem.jsx`): cartão do cenário, pedido literal (com selo "confere"), quesitos do pedido, questões
+implícitas, achados, diligências e alertas; cartão *Próximo passo*; e *Ver o desenvolvimento completo*, recolhido, com
+relatório, notas de leitura, cruzamento das listas e o que foi lido. No *Próximo passo*, com hipótese de devolução (ou
+sem enquadramento), dois cartões lado a lado para escolher o documento: *Despacho de devolução* (modelo do órgão, sem
+IA) ou *Minuta de parecer ou manifestação (exceção)*, que responde o conteúdo apesar da devolução. Sem devolução,
+*Começar o parecer*. Nos dois casos, o pedido do parecer já vem com os documentos, os quesitos do pedido e as questões
+implícitas como questões (até 10) e o contexto da triagem. Também: levar o relatório ao editor, copiar e baixar.
 
 **Auditoria.** `ANALISE_PRELIMINAR_PEDIDA` registra `tipo` e `triagem_de`; `ANALISE_PRELIMINAR_DEVOLUCAO` registra a
 geração da devolução e os campos que faltaram.
 
-**No assistente (biblioteca do SIGO v7).** As duas skills também existem para o Assistente, na seção *Agentes e skills*
-(Painel › Inteligência artificial): **Triagem de consulta** (`sigo-triagem-consulta`, seções 1 a 5 e próximo passo) e
+**No assistente (biblioteca do SIGO v8).** As duas skills também existem para o Assistente, na seção *Agentes e skills*
+(Painel › Inteligência artificial): **Triagem de consulta** (`sigo-triagem-consulta`, seções 1 a 6, com a hipótese de
+devolução na seção 2, e o próximo passo com a escolha entre devolução e parecer como exceção) e
 **Minuta de devolução de consulta** (`sigo-devolucao-consulta`, o modelo padrão com campos entre colchetes e
 `[assinatura]`), com os pipelines *Triagem de consulta* e *Devolução de consulta genérica* e o kit enxuto
 *Consultas do Centro de Apoio (SIGO)*. Como todo item da biblioteca, só valem no órgão depois de instalados (kit ou
@@ -566,3 +573,38 @@ dados fictícios.
 Testes: `functions-v2/test/labApoioTriagem.test.js` (configuração, pedido, partes, nota de leitura, cruzamento,
 enquadramento, devolução e estimativa). Não medido com modelo real: qualidade e custo da triagem se conferem nos
 primeiros usos do órgão.
+
+### 14.1 Ajustes depois do primeiro uso real (14/12/2026, tarde)
+
+O Flavio testou dois casos (um de parecer e um de devolução) e apontou: a minuta do parecer não saía ("Esta versão não
+tem minuta", nem refazendo); o enquadramento "não veio no formato esperado"; a devolução não tinha ponto próprio no
+relatório; na devolução, faltava escolher entre o despacho e o parecer; e o relatório apontou como "erro material" datas
+de 2026, tomando-as por futuras.
+
+- **Causa da minuta vazia e do enquadramento quebrado:** o limite de saída dos agentes (redator 4.000, enquadrador
+  2.500). O parecer ponto a ponto não cabia e, nos modelos que raciocinam, o raciocínio conta no limite: a resposta saía
+  vazia ou o JSON cortado. Agora: limites maiores (`labApoioAgentes.ts`: redator 16.000, relator da triagem 20.000,
+  enquadrador e analista 8.000, os demais 2.000 a 8.000; paga-se só o que o modelo escreve); o adaptador marca a
+  resposta parada no limite (`cortada`, em `laboratorio/ia.ts`, OpenAI `finish_reason: length` e Anthropic
+  `stop_reason: max_tokens`); o motor pede de novo com o dobro, até 32.000 (`novoLimite`), e avisa se ainda veio
+  cortada; resposta vazia passa ao próximo modelo do papel e, sem outro, a análise para com o motivo, em vez de
+  "concluir" sem minuta. Modelo que não aceita o limite pedido (400 "at most 16384") é chamado de novo com o limite que
+  o provedor informou (`limiteDoErro`). Versão antiga sem minuta: a tela explica e indica *Refazer só a minuta*.
+- **Enquadramento:** segunda chamada e, por fim, `enquadramentoDoRelatorio` (acima). Lê cenário com acento ou
+  maiúscula ("Devolução", "Atendimento condicionado") e o campo novo `quesitos`.
+- **Relatório:** seções 1 a 5 (seção 2 = admissibilidade e hipótese de devolução); a síntese de enquadramento passou a
+  ser a seção 6 (o campo guardado continua `secao5`).
+- **Data de hoje:** toda chamada da análise preliminar leva "DATA DE HOJE" no fuso de Brasília (`notaDaData`), com a
+  regra de não apontar erro material de data sem comparar com ela.
+- **Parecer ponto a ponto (roteiro):** o parecer que nasce de uma triagem guarda em `preparo.roteiro`
+  (`roteiroDaTriagem` em `labApoioMotor.ts`) os itens a enfrentar, na ordem: as questões que a pessoa confirmou no pedido
+  (que já vêm dos quesitos e das questões implícitas) ou, sem elas, os do enquadramento; depois os tópicos do parecer,
+  sem repetir, até 14. A minuta recebe o ROTEIRO DO PARECER como estrutura obrigatória (`blocoRoteiro`): uma parte com
+  título por item, cada uma com fatos, norma, precedentes e aplicação, e a conclusão respondendo cada item na mesma
+  ordem, sempre pelo método do parecerista (seção 13). Quando a triagem apontou devolução, a minuta registra, antes da
+  conclusão, os limites que a triagem apontou. *Refazer só a minuta* de versão anterior monta o roteiro na hora, da
+  mesma triagem.
+
+Testes: `labApoioTriagem.test.js` (seção 6, cenário tolerante, `enquadramentoDoRelatorio`), `labApoioAgentes.test.js`
+(limites, `novoLimite`, `notaDaData`, roteiro) e `labProvedores.test.js` (`cortada` e `limiteDoErro`). Biblioteca do
+SIGO v8 (`labBibliotecaSigo.ts`): a skill *Triagem de consulta* e o pipeline seguem a mesma estrutura.

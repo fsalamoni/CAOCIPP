@@ -13,7 +13,7 @@ import { ESCOLHAS, MODOS_ACESSO, TEXTO_SITUACAO, resumo, situacao, usa } from '@
 import { BarraSalvar } from './comum';
 
 /**
- * Painel Administrativo › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.91).
+ * Painel Administrativo › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.92).
  * Quem conversa com o assistente (regra do órgão + liberar ou bloquear cada pessoa), quanto cada pessoa gastou
  * no mês, limite próprio de gasto e atalhos para o que ela pode fazer. O servidor confere tudo (labAcesso.ts).
  */

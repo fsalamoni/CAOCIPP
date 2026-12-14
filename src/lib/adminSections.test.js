@@ -38,10 +38,10 @@ test('membro delegado vê só as áreas liberadas e nunca as exclusivas do criad
 test('Assistente, Acervo, Qualidade e Automações: cada um com a sua atribuição; configure_laboratorio abre todos', () => {
     const com = (permissions, flags = TODAS) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
     assert.ok(!ADMIN_SECTIONS.some((s) => s.key === 'laboratorio'), 'a seção Laboratório saiu do Painel');
-    assert.deepEqual(com({ configure_laboratorio: true }), ['automacoes_assistente', 'computadores', 'sim', 'ia', 'assistente', 'acervo', 'qualidade_ia']);
+    assert.deepEqual(com({ configure_laboratorio: true }), ['automacoes_assistente', 'computadores', 'ia', 'assistente', 'acervo', 'qualidade_ia']);
     assert.deepEqual(com({ configure_assistente: true }), ['automacoes_assistente', 'assistente', 'qualidade_ia']);
     assert.deepEqual(com({ configure_acervo: true }), ['acervo']);
-    assert.deepEqual(com({ configure_laboratorio: true }, { ...TODAS, laboratorio: false }), ['sim']);
+    assert.deepEqual(com({ configure_laboratorio: true }, { ...TODAS, laboratorio: false }), []);
     assert.deepEqual(com({ laboratorio_usar: true, acervo_enviar: true, acervo_curar: true, laboratorio_scripts: true }), []);
     assert.equal(ADMIN_SECTIONS.find((s) => s.key === 'automacoes_assistente').group, 'regras');
     for (const k of ['assistente', 'acervo', 'qualidade_ia']) assert.equal(ADMIN_SECTIONS.find((s) => s.key === k).group, 'ia');
@@ -55,19 +55,16 @@ test('Inteligência artificial: seção própria com configure_ia (ou configure_
 
 test('Computadores do órgão: fora do Laboratório, com a flag do Laboratório ou a das automações do tribunal', () => {
     const com = (permissions, flags) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags });
-    assert.deepEqual(com({ configure_integracoes: true }, TODAS), ['computadores', 'sim']);
+    assert.deepEqual(com({ configure_integracoes: true }, TODAS), ['computadores']);
     // Só a Jurimetria lê o eproc: a seção aparece sem o Laboratório liberado na plataforma.
-    assert.deepEqual(com({ configure_integracoes: true }, { automacoesTribunal: true }), ['computadores', 'sim']);
-    assert.deepEqual(com({ configure_integracoes: true }, { webhooks: true }), ['sim']);
-    assert.deepEqual(com({ configure_laboratorio: true }, { automacoesTribunal: true }), ['computadores', 'sim']);
+    assert.deepEqual(com({ configure_integracoes: true }, { automacoesTribunal: true }), ['computadores']);
+    assert.deepEqual(com({ configure_integracoes: true }, { webhooks: true }), []);
+    assert.deepEqual(com({ configure_laboratorio: true }, { automacoesTribunal: true }), ['computadores']);
 });
 
-test('Entrada do SIM: sem flag global (Consultas e Expedientes são do núcleo), com configure_integracoes ou configure_laboratorio', () => {
-    const com = (permissions) => chaves({ membership: { role: 'member', permissions }, organization: {}, flags: {} });
-    assert.deepEqual(com({ configure_integracoes: true }), ['sim']);
-    assert.deepEqual(com({ configure_laboratorio: true }), ['sim']);
-    assert.deepEqual(com({ manage_matters: true }), ['matters']);
-    assert.equal(ADMIN_SECTIONS.find((s) => s.key === 'sim').group, 'integracoes');
+test('Entrada do SIM: fica dentro de Computadores do órgão, sem seção própria', () => {
+    assert.ok(!ADMIN_SECTIONS.some((s) => s.key === 'sim'));
+    assert.match(ADMIN_SECTIONS.find((s) => s.key === 'computadores').keywords, /\bsim\b/);
 });
 
 test('estrutura e equipes: abre com manage_structure ou com configure_secretaria', () => {
@@ -140,7 +137,7 @@ test('o que falta configurar: só nas seções que a pessoa abre, com o primeiro
     assert.deepEqual(oQueFaltaConfigurar({ sections: so, organization, ativos: 1, basesPanorama: 0 }).map((f) => f.id), ['panorama']);
 });
 
-test('o que falta configurar: assistente ligado sem ninguém decidir quem usa (6.91)', () => {
+test('o que falta configurar: assistente ligado sem ninguém decidir quem usa (6.92)', () => {
     const sections = resolveAdminSections({ membership: { role: 'creator' }, organization: {}, flags: TODAS });
     const organization = { laboratorio: { ativo: true, assistente: { ativo: true } } };
     const pronto = { ia_ativa: true, ia: { provedores: 1, modelos: 1, orcamento: true, assistente_pronto: true }, laboratorio: organization.laboratorio };

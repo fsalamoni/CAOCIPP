@@ -37,7 +37,7 @@ export async function contarTurno(db: Db, orgId: string, uid: string): Promise<v
     });
 }
 
-/** Quem pode receber: membro ativo do órgão com acesso ao assistente (6.91; sem e-mail na resposta). */
+/** Quem pode receber: membro ativo do órgão com acesso ao assistente (6.92; sem e-mail na resposta). */
 async function colegas(db: Db, orgId: string, org: Dados, menos: string) {
     const snap = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
     const ativos = snap.docs.map((d) => d.data()).filter((v) => !vinculoBloqueado(v) && v.user_id && v.user_id !== menos);

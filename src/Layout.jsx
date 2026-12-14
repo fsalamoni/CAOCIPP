@@ -158,7 +158,7 @@ export default function Layout({ children, currentPageName }) {
   const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
   const agenteLigado = laboratorioOn && !!activeOrg && laboratorioLigado(activeOrg)
     && activeOrg.laboratorio?.assistente?.ativo === true && activeOrg.laboratorio?.agente_tela?.ativo === true;
-  // 6.91: atribuição "Usar o assistente" ou a regra do órgão (todos, lotação); o servidor responde no estado.
+  // 6.92: atribuição "Usar o assistente" ou a regra do órgão (todos, lotação); o servidor responde no estado.
   const estadoLab = useLabEstado(agenteLigado ? activeOrg.id : null);
   const comAgente = agenteLigado && usaAssistente(estadoLab.data, { role: activeOrg.userRole, permissions: activeOrg.userPermissions });
   // A página do Agente na tela é a entrada do menu (Lista e Quadro da mesma entrada contam como a mesma página).

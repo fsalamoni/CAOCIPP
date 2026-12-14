@@ -5,6 +5,23 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Triagem e parecer da análise preliminar: ajustes do primeiro uso real
+- Minuta do parecer não sai mais vazia: limites de saída maiores (redator 16.000), resposta cortada no limite pedida de novo com o dobro (até 32.000), resposta vazia troca de modelo ou para a análise com o motivo; modelo que recusa o limite é chamado de novo com o limite que ele aceita.
+- Enquadramento da triagem sempre no formato: segunda chamada e, por fim, enquadramento tirado do relatório; quesitos do pedido separados.
+- Relatório da triagem: seção 2 = admissibilidade e hipótese de devolução (presente, parcial ou ausente), com os argumentos; síntese de enquadramento passou a seção 6.
+- Na devolução, o membro escolhe o documento: despacho de devolução ou minuta de parecer como exceção.
+- Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
+- Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
+
+### 14/12/2026 — Entrada do SIM junto do eproc
+- A configuração da Entrada do SIM saiu da seção própria e foi para **Computadores do órgão**, junto do Conector e da extensão do eproc (a mesma extensão lê os dois). O quadro "Para que os computadores servem" mostra a leitura do SIM, e o bloco da extensão aparece sempre, com o nome "leitor do eproc e do SIM". O uso continua no botão "Buscar no SIM" dos painéis de Consultas e de Expedientes.
+- Docs: ENTRADA_SIM.md, COMPUTADORES.md, Central de Ajuda. Teste: `adminSections.test.js`.
+
+### 14/12/2026 — Entrada do SIM: revisão
+- Tempo de espera da tela pela extensão cobre o pior caso (lista: 4 min; página do PGEA: 3 min); antes a tela podia desistir enquanto a extensão ainda abria a aba e rolava a lista.
+- Extensão 1.1.1: documento HTML baixado do SIM é lido no charset informado (ISO-8859-1 ou UTF-8), sem acentos trocados. A 1.1.0 continua aceita.
+- "Registrar como expediente" usa a grafia do campo Sistema da lista do órgão, para o campo não abrir vazio.
+
 ### 14/12/2026 — Entrada do SIM: PGEAs das Tarefas para Consultas e Expedientes
 - Botão **Buscar no SIM** nos painéis de Consultas e de Expedientes (só com a entrada ligada no órgão): a extensão lê as Tarefas do SIM com o login da pessoa, o servidor separa o que já está no SIGO, o que fica fora (grupo ou escaninho) e o que foi posto de lado, e propõe para cada PGEA novo o tipo (consulta ou expediente) e os campos (consulente, local dos fatos, entrada, matéria, objeto), cada um com a certeza e o trecho de onde saiu. "Registrar" abre o formulário normal já preenchido; nada grava sem a pessoa salvar.
 - Leitura um a um ou em lote (com intervalo e Pausar), colar a lista ou o texto do documento quando a extensão não lê, "Pôr de lado" para o órgão todo e sugestão opcional da IA do órgão (pseudonimizada, só valores das listas).
@@ -18,7 +35,7 @@ cada mudança está nas mensagens de commit (`git log`).
 - Nova aba **Painel › Assistente › Quem usa e limites**: regra do órgão (só quem eu liberar, lotações marcadas ou todos, inclusive quem entrar depois), lista de pessoas com Seguir a regra, Liberar ou Bloquear, gasto do mês e de hoje e limite próprio de gasto (mês e dia) que substitui o padrão do Orçamento.
 - Servidor: `laboratorio/acesso.ts` decide quem usa em toda entrada do assistente (conversa, apoio, automações, compartilhar, conector de PC); limite por pessoa no motor (`labConfig.limites_pessoa`). Regra em `organizations/{id}.laboratorio.acesso`; auditoria `LABORATORIO_ACESSO_SALVO`. Nada muda sozinho: sem regra salva, vale "só quem eu liberar".
 - Quem ganha ou perde o acesso recebe aviso no sino; a auditoria guarda os nomes. No Assistente, a pessoa vê o próprio gasto e o limite; a recusa por limite diz a quem pedir aumento.
-- Docs: LABORATORIO.md (6.91), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
+- Docs: LABORATORIO.md (6.92), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
 
 
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil

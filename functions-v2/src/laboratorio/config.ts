@@ -27,7 +27,7 @@ import { motivoAcessoDe } from './acesso';
  *  - submodulos: liga/desliga Acervo (Configurar o acervo) e Assistente e Agente na tela (Configurar o
  *    assistente; o Agente exige o Assistente). Ligar uma parte pede a IA do órgão ligada, cujo termo é o
  *    mesmo: o Laboratório liga junto, com aquele aceite. Desligar a última parte desliga o Laboratório.
- *  - acesso / acesso_salvar (6.91): quem usa o assistente (regra do órgão, liberar ou bloquear pessoa) e
+ *  - acesso / acesso_salvar (6.92): quem usa o assistente (regra do órgão, liberar ou bloquear pessoa) e
  *    limites próprios de gasto por pessoa; ver acessoConfig.ts.
  *  - agente_salvar: aparência do Agente na tela (`labConfig/{org}.agente_tela`); imagens
  *    reduzidas no servidor para WebP de até 256 px.
@@ -36,7 +36,7 @@ import { motivoAcessoDe } from './acesso';
 interface Pedido {
     organizationId?: string;
     action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar' | 'tribunal_ia' | 'tribunal_ia_salvar' | 'acesso' | 'acesso_salvar';
-    /** acesso_salvar (6.91): regra { modo, unidades }, escolha por pessoa e limites próprios de gasto. */
+    /** acesso_salvar (6.92): regra { modo, unidades }, escolha por pessoa e limites próprios de gasto. */
     regra?: unknown;
     pessoas?: unknown;
     limites?: unknown;
@@ -96,7 +96,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             pode_configurar: podeConfigurar,
             pode_assistente: podeAssistente,
             pode_acervo: podeAcervo,
-            // 6.91: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
+            // 6.92: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
             uso_assistente: atual.assistente.ativo ? await motivoAcessoDe(db, orgId, org, vinculo) : null,
             // Alguém já decidiu quem usa (aba salva uma vez)? Senão, "O que falta configurar" lembra.
             acesso_definido: !!org.laboratorio?.acesso,
@@ -115,7 +115,7 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
         };
     }
 
-    // 6.91: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
+    // 6.92: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
     if (p.action === 'acesso' || p.action === 'acesso_salvar') {
         const { acoesAcesso } = await import('./acessoConfig');
         return await acoesAcesso({ db, orgId, uid, org, vinculo: vinculo!, nome: String(vinculo?.user_name || request.auth.token.name || 'Usuário') }, p);

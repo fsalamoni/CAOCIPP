@@ -102,7 +102,7 @@ Super-admin (Administração da plataforma › Laboratório)
 | `configure_laboratorio` | Configurar IA, assistente e acervo (tudo) | atribuição antiga: vale por `configure_ia`, `configure_assistente` e `configure_acervo` juntas |
 | `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
 | `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
-| `laboratorio_usar` | Usar o assistente | liberar a pessoa por nome (o mesmo que *Liberar* em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos e se bloqueia, seção 6.91); conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
+| `laboratorio_usar` | Usar o assistente | liberar a pessoa por nome (o mesmo que *Liberar* em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos e se bloqueia, seção 6.92); conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
 | `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_assistente`; seção 6.17) |
 
 Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
@@ -111,7 +111,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 ## 3. Telas
 
 - **Páginas do Assistente e do Acervo** (entradas próprias no menu do órgão, seção 6.88; não há mais página Laboratório
-  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem usa o assistente (atribuição ou regra do órgão, seção 6.91),
+  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem usa o assistente (atribuição ou regra do órgão, seção 6.92),
   `laboratorio_scripts` ou configura o assistente; abre pronto para digitar, com as conversas recentes (seção 6.10; *Projetos*,
   *Sua memória*, busca no texto das conversas e filtro por projeto, seção 6.15). A aba *Automações* (seção 6.17: *Ações
   automáticas* de que a pessoa é responsável ou que pode disparar e *Scripts*; os computadores ficam só em *Perfil › Meus
@@ -3126,7 +3126,18 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **Leitura da triagem:** a etapa na barra mostra "Leitura integral dos documentos (12 de 40 partes lidas)" a cada lote.
 - **Teste:** `src/lib/tarefasIA.test.js` (destinos com análise e com seção).
 
-### 6.91 Quem usa o assistente e limites por pessoa (14/12/2026)
+### 6.91 Resposta cortada no limite de saída e limite recusado pelo modelo (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** a minuta do parecer da análise preliminar saía vazia e o enquadramento da triagem
+  vinha "fora do formato". Causa e ajustes da análise preliminar em docs/ANALISE_PRELIMINAR.md 14.1.
+- **No adaptador (vale para todo o Laboratório):** `chamarTexto` (`laboratorio/ia.ts`) marca `cortada: true` quando o
+  provedor parou no limite de saída (OpenAI e compatíveis `finish_reason: length`, também na resposta ao vivo;
+  Anthropic `stop_reason: max_tokens`). E, quando o modelo recusa o limite pedido com 400 ("at most 16384",
+  "max_tokens: 16000 > 8192"), repete uma vez com o limite que o provedor informou (`limiteDoErro`; sem número, 8.192
+  e depois 4.096), sem desligar o modo JSON do modelo. Quem usa `cortada` hoje: a análise preliminar (`apoioMotor.ts`).
+- **Teste:** `functions-v2/test/labProvedores.test.js`.
+
+### 6.92 Quem usa o assistente e limites por pessoa (14/12/2026)
 
 - **Pedido do Flavio (14/12/2026):** no CAOCIPP só ele (criador) usava o assistente. **Causa:** o acesso exigia a
   atribuição *Usar o assistente* (`laboratorio_usar`) marcada pessoa a pessoa em *Atribuições especiais*, que começa

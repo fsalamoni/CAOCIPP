@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck, Crown, Inbox,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck, Crown,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 import { passosConfiguracao } from './passosConfiguracao.js';
@@ -132,15 +132,8 @@ export const ADMIN_SECTIONS = [
         // Quem já configurava o Laboratório continua abrindo (`configure_laboratorio`).
         key: 'computadores', group: 'integracoes', label: 'Computadores do órgão', icon: Monitor,
         permission: 'configure_integracoes', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio', 'automacoesTribunal'],
-        description: 'Liga o Conector de PC, mostra os computadores pareados e o que cada um pode fazer, o instalador e a extensão do eproc.',
-        keywords: 'conector pc computador parear pareamento instalador proxy extensão eproc navegador edge chrome revogar emergência parar',
-    },
-    {
-        // Entrada do SIM (docs/ENTRADA_SIM.md): a extensão lê as Tarefas do SIM e propõe consultas e expedientes.
-        key: 'sim', group: 'integracoes', label: 'Entrada do SIM', icon: Inbox,
-        permission: 'configure_integracoes', alsoPermissions: ['configure_laboratorio'],
-        description: 'Liga o “Buscar no SIM” nos painéis de Consultas e Expedientes e ajusta endereços, escaninhos, palavras, matérias e a IA opcional.',
-        keywords: 'sim pgea tarefas entrada extensão navegador consultas expedientes classificar matéria escaninho importar exportar',
+        description: 'Liga o Conector de PC, mostra os computadores pareados e o que cada um pode fazer, o instalador, a extensão do eproc e do SIM e a Entrada do SIM (PGEAs das Tarefas para Consultas e Expedientes).',
+        keywords: 'conector pc computador parear pareamento instalador proxy extensão eproc navegador edge chrome revogar emergência parar sim pgea tarefas entrada consultas expedientes matéria escaninho',
     },
     {
         key: 'webhooks', group: 'integracoes', label: 'Webhooks', icon: Webhook, flags: ['webhooks'],
@@ -260,7 +253,7 @@ export function oQueFaltaConfigurar({ sections = [], organization, ativos = 0, p
         const p = proximoPasso(labEstado);
         const d = p ? destinoConfig(p.aba) : null;
         if (d && ve(d.secao)) falta.push({ id: 'ia', secao: d.secao, aba: d.aba || undefined, titulo: `Inteligência artificial: ${p.titulo.toLowerCase()}` });
-        // 6.91: o assistente ligado, mais gente no órgão e ninguém decidiu quem usa: só o criador e quem tem a atribuição conversam.
+        // 6.92: o assistente ligado, mais gente no órgão e ninguém decidiu quem usa: só o criador e quem tem a atribuição conversam.
         if (!p && labEstado.laboratorio?.assistente?.ativo && labEstado.acesso_definido === false && ativos > 1 && ve('assistente')) {
             falta.push({ id: 'assistente_acesso', secao: 'assistente', aba: 'acesso', titulo: 'Assistente: decidir quem usa', dica: 'Hoje só você e quem tem a atribuição "Usar o assistente" conversam com ele. Libere por pessoa, por lotação ou para todos.' });
         }

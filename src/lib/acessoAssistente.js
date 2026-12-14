@@ -1,4 +1,4 @@
-// Quem usa o assistente, para a prévia da tela Painel › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.91).
+// Quem usa o assistente, para a prévia da tela Painel › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.92).
 // Espelho de functions-v2/src/shared/labAcesso.ts (motivoAcesso): quem decide de verdade é o servidor.
 
 export const MODOS_ACESSO = [

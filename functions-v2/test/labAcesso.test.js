@@ -1,4 +1,4 @@
-// 6.91: quem usa o assistente (regra do órgão + atribuição + bloqueio) e limite próprio de gasto.
+// 6.92: quem usa o assistente (regra do órgão + atribuição + bloqueio) e limite próprio de gasto.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const AC = require('../lib/shared/labAcesso');

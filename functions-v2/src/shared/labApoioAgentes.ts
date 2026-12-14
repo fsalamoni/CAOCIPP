@@ -25,22 +25,34 @@ export interface AgenteApoio {
 const ag = (id: AgenteApoioId, nome: string, papel: PapelApoio, temperatura: number, max_tokens: number, json: boolean, descricao: string): AgenteApoio =>
     ({ id, nome, descricao, papel, temperatura, max_tokens, json });
 
+// 14/12/2026: limites de saída maiores. Com 4.000 o parecer ponto a ponto não cabia e, nos modelos que raciocinam
+// (o raciocínio conta no limite), a minuta saía vazia e o enquadramento em JSON quebrado. O limite é teto: paga-se só
+// o que o modelo escreve. Se ainda assim a resposta for cortada, `novoLimite` pede de novo com o dobro.
 export const AGENTES_APOIO: AgenteApoio[] = [
-    ag('entendimento', 'Intérprete do pedido', 'orquestrador', 0.1, 1200, true, 'Organiza a consulta antes da pesquisa: matéria, questões, palavras-chave, normas citadas e o que falta saber. Uma chamada por análise.'),
-    ag('reordenador', 'Reordenador de candidatas', 'pesquisador', 0, 900, true, 'Lê só a capa das candidatas achadas pela busca e diz quais têm relação com o caso, da mais próxima à mais distante. Evita gastar uma ficha com registro sem relação. Uma chamada por análise.'),
-    ag('fichador', 'Fichador de precedentes', 'pesquisador', 0, 1500, true, 'Lê cada registro anterior semelhante e faz a ficha: resumo, grau de semelhança, conclusão e pontos pertinentes, com o trecho copiado palavra por palavra. Uma chamada por registro (as fichas iguais vêm do que já foi lido).'),
-    ag('analista', 'Analista das questões', 'orquestrador', 0.1, 2500, true, 'Para cada questão, diz o que as fontes numeradas respondem, se convergem e o que falta. Uma chamada por análise.'),
-    ag('redator', 'Redator da minuta', 'redator', 0.3, 4000, false, 'Redige a minuta pelo método do parecerista (só o conteúdo material e a análise do caso), na estrutura da peça do módulo e na linguagem do órgão, reaproveitando as palavras das fontes. Também corrige a minuta quando a conferência aponta problema.'),
-    ag('verificador', 'Verificador de afirmações', 'critico', 0, 1500, true, 'Só na profundidade "Profunda": confere, afirmação por afirmação, se a fonte citada diz mesmo aquilo.'),
-    ag('juiz', 'Juiz do ensaio', 'critico', 0, 600, true, 'Só no ensaio: compara a minuta com o parecer que o órgão aprovou e dá a nota e os problemas.'),
-    ag('estilista', 'Autor do guia de estilo', 'redator', 0.2, 1500, false, 'Em "Gerar guia de estilo": lê pareceres do órgão e descreve como os membros escrevem.'),
-    ag('aprendiz', 'Aprendiz das lições', 'critico', 0.2, 1200, true, 'Em "Propor lições": lê os problemas que o juiz apontou nos ensaios e propõe incluir, trocar ou tirar lições do órgão. Nada muda sem quem configura aceitar.'),
+    ag('entendimento', 'Intérprete do pedido', 'orquestrador', 0.1, 4000, true, 'Organiza a consulta antes da pesquisa: matéria, questões, palavras-chave, normas citadas e o que falta saber. Uma chamada por análise.'),
+    ag('reordenador', 'Reordenador de candidatas', 'pesquisador', 0, 3000, true, 'Lê só a capa das candidatas achadas pela busca e diz quais têm relação com o caso, da mais próxima à mais distante. Evita gastar uma ficha com registro sem relação. Uma chamada por análise.'),
+    ag('fichador', 'Fichador de precedentes', 'pesquisador', 0, 4000, true, 'Lê cada registro anterior semelhante e faz a ficha: resumo, grau de semelhança, conclusão e pontos pertinentes, com o trecho copiado palavra por palavra. Uma chamada por registro (as fichas iguais vêm do que já foi lido).'),
+    ag('analista', 'Analista das questões', 'orquestrador', 0.1, 8000, true, 'Para cada questão, diz o que as fontes numeradas respondem, se convergem e o que falta. Uma chamada por análise.'),
+    ag('redator', 'Redator da minuta', 'redator', 0.3, 16000, false, 'Redige a minuta pelo método do parecerista (só o conteúdo material e a análise do caso), na estrutura da peça do módulo e na linguagem do órgão, reaproveitando as palavras das fontes. Também corrige a minuta quando a conferência aponta problema.'),
+    ag('verificador', 'Verificador de afirmações', 'critico', 0, 4000, true, 'Só na profundidade "Profunda": confere, afirmação por afirmação, se a fonte citada diz mesmo aquilo.'),
+    ag('juiz', 'Juiz do ensaio', 'critico', 0, 2000, true, 'Só no ensaio: compara a minuta com o parecer que o órgão aprovou e dá a nota e os problemas.'),
+    ag('estilista', 'Autor do guia de estilo', 'redator', 0.2, 4000, false, 'Em "Gerar guia de estilo": lê pareceres do órgão e descreve como os membros escrevem.'),
+    ag('aprendiz', 'Aprendiz das lições', 'critico', 0.2, 3000, true, 'Em "Propor lições": lê os problemas que o juiz apontou nos ensaios e propõe incluir, trocar ou tirar lições do órgão. Nada muda sem quem configura aceitar.'),
     // 14/12/2026: triagem da consulta (labApoioTriagem.ts, docs/ANALISE_PRELIMINAR.md 14).
-    ag('leitor', 'Leitor dos autos', 'pesquisador', 0, 4000, true, 'Só na triagem: lê os documentos anexados inteiros, uma parte por vez (cerca de 18 páginas), e anota cronologia, pedido feito ao órgão (copiado), requisições e respostas, pessoas, listas de nomes, normas e achados, sempre com a página.'),
-    ag('triador', 'Relator da triagem', 'redator', 0.2, 8000, false, 'Só na triagem: junta as notas de leitura e o cruzamento das listas no relatório jurídico de triagem (identificação e cronologia, questionamentos, panorama e cruzamento, peculiaridades).'),
-    ag('enquadrador', 'Enquadrador da consulta', 'orquestrador', 0.1, 2500, true, 'Só na triagem: diz se a consulta é objetiva ou genérica, o cenário (devolução, atendimento ou atendimento condicionado), as questões implícitas, as diligências e os tópicos do parecer.'),
+    ag('leitor', 'Leitor dos autos', 'pesquisador', 0, 8000, true, 'Só na triagem: lê os documentos anexados inteiros, uma parte por vez (cerca de 18 páginas), e anota cronologia, pedido feito ao órgão (copiado), requisições e respostas, pessoas, listas de nomes, normas e achados, sempre com a página.'),
+    ag('triador', 'Relator da triagem', 'redator', 0.2, 20000, false, 'Só na triagem: junta as notas de leitura e o cruzamento das listas no relatório jurídico de triagem (identificação e cronologia, questionamentos, panorama e cruzamento, peculiaridades).'),
+    ag('enquadrador', 'Enquadrador da consulta', 'orquestrador', 0.1, 8000, true, 'Só na triagem: diz se a consulta é objetiva ou genérica, o cenário (devolução, atendimento ou atendimento condicionado), as questões implícitas, as diligências e os tópicos do parecer.'),
 ];
 export const agenteApoio = (id: AgenteApoioId): AgenteApoio => AGENTES_APOIO.find((a) => a.id === id)!;
+
+/** Teto do limite de saída nas novas tentativas. */
+export const MAX_SAIDA = 32_000;
+/** Resposta cortada no limite: o próximo limite (o dobro, até MAX_SAIDA); 0 = não tenta de novo. */
+export const novoLimite = (r: { cortada?: boolean }, limite: number): number =>
+    (r.cortada && limite < MAX_SAIDA ? Math.min(MAX_SAIDA, limite * 2) : 0);
+/** A data de hoje (Brasília) para o modelo, que não a sabe: sem ela, datas de 2026 pareciam "futuras". */
+export const notaDaData = (agora = new Date()): string =>
+    `DATA DE HOJE: ${agora.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Datas até hoje são passadas ou presentes, não futuras; não aponte erro material de data sem comparar com ela.`;
 
 export const LIMITES_AGENTES = Object.freeze({ instrucoes: 1500, estrutura: 2500, licoes: 20, licao: 300 });
 
