@@ -136,3 +136,15 @@ test('o que falta configurar: só nas seções que a pessoa abre, com o primeiro
     const so = sections.filter((s) => s.key === 'panorama');
     assert.deepEqual(oQueFaltaConfigurar({ sections: so, organization, ativos: 1, basesPanorama: 0 }).map((f) => f.id), ['panorama']);
 });
+
+test('o que falta configurar: assistente ligado sem ninguém decidir quem usa (6.92)', () => {
+    const sections = resolveAdminSections({ membership: { role: 'creator' }, organization: {}, flags: TODAS });
+    const organization = { laboratorio: { ativo: true, assistente: { ativo: true } } };
+    const pronto = { ia_ativa: true, ia: { provedores: 1, modelos: 1, orcamento: true, assistente_pronto: true }, laboratorio: organization.laboratorio };
+    const lista = (extra, ativos = 3) => oQueFaltaConfigurar({ sections, organization, ativos, labEstado: { ...pronto, ...extra } });
+    assert.deepEqual(lista({ acesso_definido: false }).map((f) => f.id), ['assistente_acesso']);
+    assert.equal(lista({ acesso_definido: false })[0].aba, 'acesso');
+    assert.deepEqual(lista({ acesso_definido: true }).map((f) => f.id), []);
+    // Sozinho no órgão: nada a liberar (o item da equipe vem antes).
+    assert.deepEqual(lista({ acesso_definido: false }, 1).map((f) => f.id), ['equipe']);
+});

@@ -7,7 +7,7 @@
  * da seção quando `liga` é true). `permissao`: atribuição que abre a seção (configure_laboratorio vale por todas).
  */
 export const GRUPOS_CONFIG = [
-    { id: 'assistente', titulo: 'Assistente', permissao: 'configure_assistente', resumo: 'Como o assistente responde, com que agentes e skills, o que lembra, o personagem na tela, o que pode fazer nos módulos e as fontes externas.', parte: 'assistente', liga: true, abas: [['assistente', 'Respostas e modelos'], ['perso', 'Agentes e skills'], ['memoria', 'Memória e retenção'], ['agente', 'Agente na tela'], ['acoes', 'Ações do assistente'], ['conectores', 'Conectores']] },
+    { id: 'assistente', titulo: 'Assistente', permissao: 'configure_assistente', resumo: 'Como o assistente responde, com que agentes e skills, o que lembra, o personagem na tela, o que pode fazer nos módulos e as fontes externas.', parte: 'assistente', liga: true, abas: [['acesso', 'Quem usa e limites'], ['assistente', 'Respostas e modelos'], ['perso', 'Agentes e skills'], ['memoria', 'Memória e retenção'], ['agente', 'Agente na tela'], ['acoes', 'Ações do assistente'], ['conectores', 'Conectores']] },
     { id: 'acervo', titulo: 'Acervo', permissao: 'configure_acervo', resumo: 'Regras dos documentos, leitura e busca com IA e de onde vêm os documentos.', parte: 'acervo', liga: true, abas: [['acervo', 'Regras'], ['acervo_ia', 'IA do acervo'], ['fontes', 'Fontes internas'], ['pastas', 'Pastas da rede e Drive']] },
     { id: 'qualidade_ia', titulo: 'Qualidade e governança', permissao: 'configure_assistente', resumo: 'Medir as respostas do assistente, acompanhar a qualidade e prestar contas.', parte: 'assistente', abas: [['avaliacao', 'Avaliação'], ['qualidade', 'Qualidade'], ['governanca', 'Governança']] },
     { id: 'automacoes_assistente', titulo: 'Automações do assistente', permissao: 'configure_assistente', resumo: 'Pedidos fixos ao assistente que rodam por agenda, por registro novo ou por botão, e os scripts publicados.', parte: 'assistente', abas: [['automacao', 'Ações automáticas e scripts']] },
@@ -34,7 +34,8 @@ export const grupoDaAba = (grupos, aba) => grupos.find((g) => g.abas.some(([v]) 
 export const abaValida = (grupo, pedida) => (grupo.abas.some(([v]) => v === pedida) ? pedida : grupo.abas[0][0]);
 
 /** Submódulo que a aba pede ligado: 'acervo', 'assistente', 'agente_tela' ou null. */
-export const requisitoDaAba = (grupos, aba) => (aba === 'agente' ? 'agente_tela' : grupoDaAba(grupos, aba)?.parte || null);
+// "Quem usa e limites" (6.92) se decide antes de ligar o assistente: não pede a parte ligada.
+export const requisitoDaAba = (grupos, aba) => (aba === 'agente' ? 'agente_tela' : aba === 'acesso' ? null : grupoDaAba(grupos, aba)?.parte || null);
 
 /**
  * Onde fica, no Painel, uma aba de configuração de antes (?secao=laboratorio&aba=…): a seção nova e a aba.

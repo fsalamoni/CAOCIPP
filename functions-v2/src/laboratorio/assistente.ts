@@ -9,6 +9,8 @@ import { REGION } from '../platform/helpers';
 import { hasAnyOrgPermission, hasOrgPermission, PERMISSOES_ASSISTENTE } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import { labDoOrgao } from '../shared/laboratorio';
+import { liberado, recusaAcesso } from '../shared/labAcesso';
+import { motivoAcessoDe, meuGasto, podeUsarAssistente } from './acesso';
 import * as A from '../shared/labAssistente';
 import { InvalidoAcervo, MIMES_ACERVO, MIME_ZIP, TextoEstruturado, nomeSeguro } from '../shared/labAcervo';
 import { lerArquivoEnviado } from '../secretaria/arquivos';
@@ -120,11 +122,12 @@ async function auditarAcao(db: Db, orgId: string, uid: string, nome: string, act
 }
 
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-export function motivoUso(org: Record<string, any>, vinculo: Record<string, any> | undefined): string | null {
+/** 6.92: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
+export async function motivoUso(db: admin.firestore.Firestore, orgId: string, org: Record<string, any>, vinculo: Record<string, any> | undefined): Promise<string | null> {
     if (!vinculo || vinculoBloqueado(vinculo)) return 'Você não faz parte deste órgão.';
     if (!labDoOrgao(org).assistente.ativo) return 'O Assistente está desligado neste órgão.';
-    if (!hasOrgPermission(vinculo as any, 'laboratorio_usar')) return 'Você não tem a atribuição "Usar o assistente".';
-    return null;
+    const m = await motivoAcessoDe(db, orgId, org, vinculo);
+    return liberado(m) ? null : recusaAcesso(m);
 }
 
 // ---------------------------------------------------------------- o turno
@@ -199,7 +202,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         };
         const perso = await lerPerso(db, orgId);
         const vinculo = vinculoSnap.data();
-        const impedimento = motivo || motivoUso(org, vinculo);
+        const impedimento = motivo || await motivoUso(db, orgId, org, vinculo);
         if (impedimento) { await ev('erro', impedimento); return await fechar('erro', { erro: impedimento }); }
         const nome = String(vinculo!.user_name || 'Usuário');
         const pergunta = String(turno.pergunta || '');
@@ -1192,7 +1195,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
     const { motivo, org } = await bloqueioDoOrgao(db, orgId);
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
     const configurar = hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE);
-    const usar = hasOrgPermission(vinculo as any, 'laboratorio_usar');
+    const usar = await podeUsarAssistente(db, orgId, org, vinculo);
     const convs = db.collection(COL_CONVERSAS);
 
     try {
@@ -1229,6 +1232,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(),
                 modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
+                // 6.92: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                meu_gasto: usar ? await meuGasto(db, orgId, uid) : null,
                 // A11: política de uso publicada pelo órgão e se esta pessoa já aceitou a versão atual.
                 ...(await (async () => {
                     const pol = await lerPolitica(db, orgId);
@@ -1447,7 +1452,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
         if (p.action === 'retencao_obter' || p.action === 'retencao_salvar') return await acoesConversas(ctxConversas, p);
 
         // Daqui em diante: usar o assistente.
-        const impedimento = motivo || motivoUso(org, vinculo);
+        const impedimento = motivo || await motivoUso(db, orgId, org, vinculo);
         if (impedimento) throw new HttpsError(motivo ? 'failed-precondition' : 'permission-denied', impedimento);
         const deProjetos = await acoesProjetos(await ctxProjetos(), p);
         if (deProjetos !== undefined) return deProjetos;

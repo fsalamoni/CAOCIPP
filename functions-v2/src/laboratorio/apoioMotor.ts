@@ -185,7 +185,7 @@ export async function rodarApoio(db: Db, id: string, ate: number): Promise<strin
         if (!AP.apoioConcedido(platSnap.data()?.reservadas, orgId) || !cfg.modulos[a.modulo as AP.ModuloApoio]?.ligado) throw new Parada('Pausada pela administração: a análise preliminar foi desligada neste órgão.');
         const { motivo } = await bloqueioDoOrgao(db, orgId);
         const vinculo = vincSnap.data();
-        const impedimento = motivo || motivoUso(orgSnap.data() || {}, vinculo);
+        const impedimento = motivo || await motivoUso(db, orgId, orgSnap.data() || {}, vinculo);
         if (impedimento) throw new Parada(impedimento);
         if (!labDoOrgao(orgSnap.data() || {}).acervo.ativo) throw new Parada('O Acervo está desligado neste órgão.');
         if (!A.pronto(cfgAs)) throw new Parada('O assistente não está configurado: faltam os modelos do orquestrador e do redator (Painel Administrativo › Assistente).');

@@ -3,11 +3,11 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { REGION } from '../platform/helpers';
-import { hasOrgPermission } from '../shared/permissions';
 import { vinculoBloqueado } from '../shared/vinculo';
 import * as U from '../shared/labAutomacoes';
 import { labDoOrgao } from '../shared/laboratorio';
 import { bloqueioDoOrgao } from './motor';
+import { podeUsarAssistente } from './acesso';
 import { COL_DISP, continuarComPC, hashToken, motivoAgirParado } from './automacoes';
 
 /**
@@ -71,7 +71,7 @@ export const laboratorioPC = onCall<Pedido>({ region: REGION, timeoutSeconds: 30
         ]);
         const pausa = trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
             || (!vinc.exists || vinculoBloqueado(vinc.data()!) ? 'A pessoa deste computador não faz mais parte do órgão.' : null);
-        const pausaLab = pausa || motivo || (!hasOrgPermission(vinc.data() as any, 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
+        const pausaLab = pausa || motivo || (!(await podeUsarAssistente(db, orgId, org, vinc.data())) ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
         return { pausa, pausaLab, org };
     };
 

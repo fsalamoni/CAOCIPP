@@ -9,8 +9,8 @@ import { bloqueadoPorManutencao } from '@/lib/platformAvisos';
 import { AvisoPlataforma, TelaManutencao } from '@/components/AvisoPlataforma';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { PROCESSO_ELETRONICO_TAB, laboratorioLigado, orgTabUrl, abaAtiva } from '@/lib/organizationModules';
-import { hasOrgPermission } from '@/constants/orgPermissions';
+import { PROCESSO_ELETRONICO_TAB, laboratorioLigado, orgTabUrl, abaAtiva, usaAssistente } from '@/lib/organizationModules';
+import { useLabEstado } from '@/components/laboratorio/comum';
 import { useOrganizationTabs } from '@/hooks/useOrganizationTabs';
 import { formatPersonName } from '@/utils/nameUtils';
 import { cn } from '@/lib/utils';
@@ -156,9 +156,11 @@ export default function Layout({ children, currentPageName }) {
   /* Agente na tela do Laboratório: o órgão ligou o Laboratório, o Assistente e o
      Agente, e a pessoa pode usar o assistente. A aparência e as páginas vêm do servidor. */
   const laboratorioOn = useFlag(FEATURE_FLAGS.LABORATORIO.key);
-  const comAgente = laboratorioOn && !!activeOrg && laboratorioLigado(activeOrg)
-    && activeOrg.laboratorio?.assistente?.ativo === true && activeOrg.laboratorio?.agente_tela?.ativo === true
-    && hasOrgPermission({ role: activeOrg.userRole, permissions: activeOrg.userPermissions }, 'laboratorio_usar');
+  const agenteLigado = laboratorioOn && !!activeOrg && laboratorioLigado(activeOrg)
+    && activeOrg.laboratorio?.assistente?.ativo === true && activeOrg.laboratorio?.agente_tela?.ativo === true;
+  // 6.92: atribuição "Usar o assistente" ou a regra do órgão (todos, lotação); o servidor responde no estado.
+  const estadoLab = useLabEstado(agenteLigado ? activeOrg.id : null);
+  const comAgente = agenteLigado && usaAssistente(estadoLab.data, { role: activeOrg.userRole, permissions: activeOrg.userPermissions });
   // A página do Agente na tela é a entrada do menu (Lista e Quadro da mesma entrada contam como a mesma página).
   const abaUrl = searchParams.get('tab') || 'info';
   const paginaAgente = currentPageName === 'ProcessoEletronico' ? PROCESSO_ELETRONICO_TAB : (activeOrgTabs.find((t) => abaAtiva(t, abaUrl))?.key || abaUrl);

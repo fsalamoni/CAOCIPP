@@ -632,10 +632,13 @@ function motivoSemOrcamento(a) {
             return 'O orçamento que a plataforma deu ao órgão para este mês acabou.';
     }
     const p = ((_b = a.uso.pessoas) === null || _b === void 0 ? void 0 : _b[a.uid]) || {};
-    if (Number(orc.pessoa_mes_brl) > 0 && (p.mes_brl || 0) >= Number(orc.pessoa_mes_brl))
-        return 'Seu limite de uso neste mês acabou.';
-    if (Number(orc.pessoa_dia_brl) > 0 && (((_c = p.dias) === null || _c === void 0 ? void 0 : _c[a.dia]) || 0) >= Number(orc.pessoa_dia_brl))
-        return 'Seu limite de uso de hoje acabou. Amanhã ele volta.';
+    const limMes = a.limitePessoa ? a.limitePessoa.mes_brl : Number(orc.pessoa_mes_brl);
+    const limDia = a.limitePessoa ? a.limitePessoa.dia_brl : Number(orc.pessoa_dia_brl);
+    const peca = 'Para aumentar, peça a quem administra o órgão (Painel › Assistente › Quem usa e limites).';
+    if (limMes > 0 && (p.mes_brl || 0) >= limMes)
+        return `Seu limite de gasto com IA neste mês acabou. ${peca}`;
+    if (limDia > 0 && (((_c = p.dias) === null || _c === void 0 ? void 0 : _c[a.dia]) || 0) >= limDia)
+        return `Seu limite de gasto com IA de hoje acabou. Amanhã ele volta. ${peca}`;
     return null;
 }
 /** Avisos de orçamento (50%, 80%, 100%) que a chamada fez cruzar e ainda não foram dados. */

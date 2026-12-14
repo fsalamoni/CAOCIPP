@@ -21,6 +21,7 @@ import { ConfigAvaliacao } from './ConfigAvaliacao';
 import { ConfigGovernanca } from './Governanca';
 import { ConfigQualidade } from './Qualidade';
 import { ConfigAcoes } from './ConfigAcoes';
+import { ConfigAcesso } from './ConfigAcesso';
 import { ConfigMemoria } from './Projetos';
 import { ConfigRetencao } from './ConversasExtras';
 import { ConfigConectores } from './ConfigConectores';
@@ -169,6 +170,7 @@ export default function ConfigLaboratorio({ organization, onOpenSection, secao =
             case 'acervo_ia': return <ConfigIAAcervo organization={organization} />;
             case 'fontes': return <ConfigFontes organization={organization} />;
             case 'pastas': return <ConfigPastas organization={organization} />;
+            case 'acesso': return <ConfigAcesso organization={organization} onIr={mudarAba} />;
             case 'assistente': return <ConfigAssistente organization={organization} />;
             case 'perso': return <ConfigPerso organization={organization} />;
             case 'memoria': return <div className="space-y-6"><ConfigMemoria organization={organization} /><ConfigRetencao orgId={organization.id} /></div>;
@@ -213,8 +215,8 @@ export default function ConfigLaboratorio({ organization, onOpenSection, secao =
                 )}
                 <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                     <GuiaLaboratorio orgId={organization.id} onIr={mudarAba} />
-                    {onOpenSection && grupo.id === 'assistente' && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSection('permissions')}>Quem pode usar</Button>
+                    {grupo.id === 'assistente' && aba !== 'acesso' && (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => mudarAba('acesso')}>Quem usa e limites</Button>
                     )}
                 </div>
             </div>

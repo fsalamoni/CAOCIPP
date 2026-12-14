@@ -655,6 +655,8 @@ export function motivoSemOrcamento(a: {
     uso: UsoMes;
     uid: string;
     dia: string;
+    /** 6.92: limite próprio da pessoa (Painel › Assistente › Quem usa e limites); substitui os por pessoa do órgão. */
+    limitePessoa?: { mes_brl: number; dia_brl: number } | null;
 }): string | null {
     const orc = a.orcamento || {};
     if (a.fonte === 'orgao') {
@@ -666,8 +668,11 @@ export function motivoSemOrcamento(a: {
         if ((a.uso.plataforma_brl || 0) >= lim) return 'O orçamento que a plataforma deu ao órgão para este mês acabou.';
     }
     const p = a.uso.pessoas?.[a.uid] || {};
-    if (Number(orc.pessoa_mes_brl) > 0 && (p.mes_brl || 0) >= Number(orc.pessoa_mes_brl)) return 'Seu limite de uso neste mês acabou.';
-    if (Number(orc.pessoa_dia_brl) > 0 && (p.dias?.[a.dia] || 0) >= Number(orc.pessoa_dia_brl)) return 'Seu limite de uso de hoje acabou. Amanhã ele volta.';
+    const limMes = a.limitePessoa ? a.limitePessoa.mes_brl : Number(orc.pessoa_mes_brl);
+    const limDia = a.limitePessoa ? a.limitePessoa.dia_brl : Number(orc.pessoa_dia_brl);
+    const peca = 'Para aumentar, peça a quem administra o órgão (Painel › Assistente › Quem usa e limites).';
+    if (limMes > 0 && (p.mes_brl || 0) >= limMes) return `Seu limite de gasto com IA neste mês acabou. ${peca}`;
+    if (limDia > 0 && (p.dias?.[a.dia] || 0) >= limDia) return `Seu limite de gasto com IA de hoje acabou. Amanhã ele volta. ${peca}`;
     return null;
 }
 

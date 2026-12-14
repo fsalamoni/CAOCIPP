@@ -18,6 +18,8 @@ const helpers_1 = require("../platform/helpers");
 const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const laboratorio_1 = require("../shared/laboratorio");
+const labAcesso_1 = require("../shared/labAcesso");
+const acesso_1 = require("./acesso");
 const A = require("../shared/labAssistente");
 const labAcervo_1 = require("../shared/labAcervo");
 const arquivos_1 = require("../secretaria/arquivos");
@@ -116,14 +118,14 @@ async function auditarAcao(db, orgId, uid, nome, action, p, conversa, turno, ext
     });
 }
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-function motivoUso(org, vinculo) {
+/** 6.92: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
+async function motivoUso(db, orgId, org, vinculo) {
     if (!vinculo || (0, vinculo_1.vinculoBloqueado)(vinculo))
         return 'Você não faz parte deste órgão.';
     if (!(0, laboratorio_1.labDoOrgao)(org).assistente.ativo)
         return 'O Assistente está desligado neste órgão.';
-    if (!(0, permissions_1.hasOrgPermission)(vinculo, 'laboratorio_usar'))
-        return 'Você não tem a atribuição "Usar o assistente".';
-    return null;
+    const m = await (0, acesso_1.motivoAcessoDe)(db, orgId, org, vinculo);
+    return (0, labAcesso_1.liberado)(m) ? null : (0, labAcesso_1.recusaAcesso)(m);
 }
 // ---------------------------------------------------------------- o turno
 /**
@@ -187,7 +189,7 @@ async function executarTurno(db, convId, turnoId, ate) {
         const cfg = !va ? cfgSalva : Object.assign(Object.assign({}, cfgSalva), { cache_respostas: false, cache_semantico: Object.assign(Object.assign({}, cfgSalva.cache_semantico), { ligado: false }), identidade: Object.assign(Object.assign({}, cfgSalva.identidade), (typeof ((_b = va.variante) === null || _b === void 0 ? void 0 : _b.instrucoes) === 'string' ? { instrucoes: va.variante.instrucoes } : {})), modelos: Object.assign(Object.assign({}, cfgSalva.modelos), (((_c = va.variante) === null || _c === void 0 ? void 0 : _c.redator) ? { redator: [va.variante.redator, ...cfgSalva.modelos.redator], simples: [] } : {})) });
         const perso = await lerPerso(db, orgId);
         const vinculo = vinculoSnap.data();
-        const impedimento = motivo || motivoUso(org, vinculo);
+        const impedimento = motivo || await motivoUso(db, orgId, org, vinculo);
         if (impedimento) {
             await ev('erro', impedimento);
             return await fechar('erro', { erro: impedimento });
@@ -1354,7 +1356,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
     const { motivo, org } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
     const configurar = (0, permissions_1.hasAnyOrgPermission)(vinculo, permissions_1.PERMISSOES_ASSISTENTE);
-    const usar = (0, permissions_1.hasOrgPermission)(vinculo, 'laboratorio_usar');
+    const usar = await (0, acesso_1.podeUsarAssistente)(db, orgId, org, vinculo);
     const convs = db.collection(exports.COL_CONVERSAS);
     try {
         const perso = await lerPerso(db, orgId);
@@ -1380,7 +1382,9 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
                         return [];
                     const [cfgA, uns, ativos] = await Promise.all([(0, acoes_1.lerConfigAcoes)(db, orgId), (0, acoes_1.unidadesDa)(db, orgId, uid), (0, ferramentas_1.gruposAtivos)(db, org)]);
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
-                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })) }), (await (async () => {
+                })(), modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })), 
+                // 6.92: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                meu_gasto: usar ? await (0, acesso_1.meuGasto)(db, orgId, uid) : null }), (await (async () => {
                 const pol = await (0, governanca_1.lerPolitica)(db, orgId);
                 if (!pol)
                     return { politica: null, politica_aceita: true };
@@ -1614,7 +1618,7 @@ exports.laboratorioConversa = (0, https_1.onCall)({ region: helpers_1.REGION, ti
         if (p.action === 'retencao_obter' || p.action === 'retencao_salvar')
             return await (0, conversasOperacao_1.acoesConversas)(ctxConversas, p);
         // Daqui em diante: usar o assistente.
-        const impedimento = motivo || motivoUso(org, vinculo);
+        const impedimento = motivo || await motivoUso(db, orgId, org, vinculo);
         if (impedimento)
             throw new https_1.HttpsError(motivo ? 'failed-precondition' : 'permission-denied', impedimento);
         const deProjetos = await (0, projetos_1.acoesProjetos)(await ctxProjetos(), p);

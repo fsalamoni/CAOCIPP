@@ -14,6 +14,7 @@ import { configTribunalIA } from '../shared/tribunal/fechamentoIA';
 import { configAssistente, pronto } from '../shared/labAssistente';
 import { InvalidoAgente, agenteDe, agenteLimpo } from '../shared/labAgente';
 import { apoioConcedido, configApoio } from '../shared/labApoio';
+import { motivoAcessoDe } from './acesso';
 
 /**
  * laboratorioConfig — liga, desliga e mostra o estado do Laboratório no órgão
@@ -26,13 +27,19 @@ import { apoioConcedido, configApoio } from '../shared/labApoio';
  *  - submodulos: liga/desliga Acervo (Configurar o acervo) e Assistente e Agente na tela (Configurar o
  *    assistente; o Agente exige o Assistente). Ligar uma parte pede a IA do órgão ligada, cujo termo é o
  *    mesmo: o Laboratório liga junto, com aquele aceite. Desligar a última parte desliga o Laboratório.
+ *  - acesso / acesso_salvar (6.92): quem usa o assistente (regra do órgão, liberar ou bloquear pessoa) e
+ *    limites próprios de gasto por pessoa; ver acessoConfig.ts.
  *  - agente_salvar: aparência do Agente na tela (`labConfig/{org}.agente_tela`); imagens
  *    reduzidas no servidor para WebP de até 256 px.
  */
 
 interface Pedido {
     organizationId?: string;
-    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar' | 'tribunal_ia' | 'tribunal_ia_salvar';
+    action?: 'estado' | 'ligar' | 'desligar' | 'submodulos' | 'agente_salvar' | 'tribunal_ia' | 'tribunal_ia_salvar' | 'acesso' | 'acesso_salvar';
+    /** acesso_salvar (6.92): regra { modo, unidades }, escolha por pessoa e limites próprios de gasto. */
+    regra?: unknown;
+    pessoas?: unknown;
+    limites?: unknown;
     tribunal_ia?: unknown;
     agente?: Record<string, unknown>;
     aceite_versao?: number;
@@ -89,6 +96,10 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
             pode_configurar: podeConfigurar,
             pode_assistente: podeAssistente,
             pode_acervo: podeAcervo,
+            // 6.92: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
+            uso_assistente: atual.assistente.ativo ? await motivoAcessoDe(db, orgId, org, vinculo) : null,
+            // Alguém já decidiu quem usa (aba salva uma vez)? Senão, "O que falta configurar" lembra.
+            acesso_definido: !!org.laboratorio?.acesso,
             ia_ativa: iaDoOrgao(org).ativo,
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
             agente: atual.ativo && atual.agente_tela.ativo ? agenteDe(labDoc.data()?.agente_tela) : null,
@@ -102,6 +113,12 @@ export const laboratorioConfig = onCall<Pedido>({ region: REGION }, async (reque
                 em: org.laboratorio.aceite.em?.toDate?.()?.toISOString() || null,
             } : null,
         };
+    }
+
+    // 6.92: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
+    if (p.action === 'acesso' || p.action === 'acesso_salvar') {
+        const { acoesAcesso } = await import('./acessoConfig');
+        return await acoesAcesso({ db, orgId, uid, org, vinculo: vinculo!, nome: String(vinculo?.user_name || request.auth.token.name || 'Usuário') }, p);
     }
 
     // Sugestão por IA do fechamento do mês (Painel › Jurimetria › Fechamento do mês): quem configura a Jurimetria ou a IA.

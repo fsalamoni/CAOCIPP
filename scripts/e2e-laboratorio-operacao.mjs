@@ -61,9 +61,9 @@ const leId = (await admin.auth().getUserByEmail('le@teste.dev')).uid;
 // 1) Compartilhar: só com quem usa o assistente; a colega lê e não pergunta na conversa.
 const conv = (await perguntar('Quem é você?')).conversa;
 const opcoes = await cv('compartilhar_opcoes', { conversa: conv });
-assert.deepEqual(opcoes.colegas.map((x) => x.nome), ['Usa o Assistente'], 'só quem tem "Usar o assistente" aparece');
+assert.deepEqual(opcoes.colegas.map((x) => x.nome), ['Usa o Assistente'], 'só quem usa o assistente aparece');
 assert.ok(!JSON.stringify(opcoes).includes('@'), 'sem e-mail na lista de colegas');
-await recusa(cv('compartilhar', { conversa: conv, com: leId }), /Usar o assistente/);
+await recusa(cv('compartilhar', { conversa: conv, com: leId }), /também use o assistente/);
 await cv('compartilhar', { conversa: conv, com: usa });
 let lista = (await cv('listar')).conversas;
 assert.deepEqual(lista.find((c) => c.id === conv).compartilhada_com, ['Usa o Assistente']);

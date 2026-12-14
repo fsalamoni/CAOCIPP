@@ -77,7 +77,7 @@ await ac('vetores_salvar', { modelo: { provedor: 'openai', modelo: 'text-embeddi
 await como('le@teste.dev');
 let e = await cv('estado');
 assert.deepEqual([e.disponivel, e.pode.usar, e.pode.configurar, e.config], [true, false, false, undefined]);
-await recusa(cv('enviar', { pergunta: 'oi' }), /Usar o assistente/);
+await recusa(cv('enviar', { pergunta: 'oi' }), /não foi liberado para você/);
 await recusa(cv('config_salvar', { config: { identidade: { nome: 'X' } } }), /Configurar o (Laboratório|assistente|acervo)/);
 await como('admin@teste.dev');
 
@@ -597,7 +597,7 @@ try {
     const p3 = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 2 });
     await entrar(p3, 'le@teste.dev', '/Organization?id=org1&tab=assistente');
     // Sem "Usar o assistente", o menu não mostra o Assistente; o link direto explica o que falta.
-    await p3.getByText(/Usar o assistente/).waitFor();
+    await p3.getByText(/não foi liberado para você/).waitFor();
     assert.equal(await p3.locator('a[href*="tab=assistente"]').count(), 0, 'menu sem o Assistente para quem não usa');
     assert.ok(await p3.locator('a[href*="tab=acervo"]').count() > 0, 'menu com o Acervo');
     await p3.screenshot({ path: `${SHOTS}/laboratorio-assistente-sem-permissao-celular.png`, fullPage: true });

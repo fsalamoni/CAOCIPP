@@ -253,6 +253,10 @@ export function oQueFaltaConfigurar({ sections = [], organization, ativos = 0, p
         const p = proximoPasso(labEstado);
         const d = p ? destinoConfig(p.aba) : null;
         if (d && ve(d.secao)) falta.push({ id: 'ia', secao: d.secao, aba: d.aba || undefined, titulo: `Inteligência artificial: ${p.titulo.toLowerCase()}` });
+        // 6.92: o assistente ligado, mais gente no órgão e ninguém decidiu quem usa: só o criador e quem tem a atribuição conversam.
+        if (!p && labEstado.laboratorio?.assistente?.ativo && labEstado.acesso_definido === false && ativos > 1 && ve('assistente')) {
+            falta.push({ id: 'assistente_acesso', secao: 'assistente', aba: 'acesso', titulo: 'Assistente: decidir quem usa', dica: 'Hoje só você e quem tem a atribuição "Usar o assistente" conversam com ele. Libere por pessoa, por lotação ou para todos.' });
+        }
     }
     if (ve('panorama') && basesPanorama === 0) {
         falta.push({ id: 'panorama', secao: 'panorama', titulo: 'Panorama: criar a primeira base', dica: 'Com uma planilha ou ligada às funcionalidades do órgão.' });

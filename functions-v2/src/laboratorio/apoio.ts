@@ -162,7 +162,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get(),
             cfg.colecoes.length ? db.getAll(...cfg.colecoes.map((id) => db.collection(COL_COLECOES).doc(id))) : Promise.resolve([]),
         ]);
-        const impedimento = c.bloqueio || motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid)
+        const impedimento = c.bloqueio || await motivoUso(db, orgId, c.org, c.vinc) || await faltaAceite(db, orgId, uid)
             || (!pronto(cfgAs) ? 'O assistente do órgão não está configurado. Avise quem configura o Laboratório.' : null)
             || ((Number(mesSnap.data()?.custo_brl) || 0) >= cfg.teto_mes_brl ? 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.' : null);
         return {
@@ -225,7 +225,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
             return { estimado_brl: Math.min(estimado, teto), sem_preco: estimado === 0, teto_brl: teto, restrita: restrito(perfil.fonte, d) || pedido.incluir_restritos, base: pedido.base, tipo: pedido.tipo, ...(triagem ? { caracteres } : {}) };
         }
         if (c.bloqueio) throw new HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid);
+        const impedimento = await motivoUso(db, orgId, c.org, c.vinc) || await faltaAceite(db, orgId, uid);
         if (impedimento) throw new HttpsError('failed-precondition', impedimento);
         const mes = Number((await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get()).data()?.custo_brl) || 0;
         if (mes >= cfg.teto_mes_brl) throw new HttpsError('resource-exhausted', 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.');
@@ -298,7 +298,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         if (!['concluida', 'concluida_aviso'].includes(a.status)) throw new HttpsError('failed-precondition', 'Só se refaz a minuta de uma análise pronta.');
         if (a.pedido?.tipo === 'triagem') throw new HttpsError('failed-precondition', 'A triagem não tem minuta: use "Começar o parecer" a partir dela.');
         if (c.bloqueio) throw new HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid);
+        const impedimento = await motivoUso(db, orgId, c.org, c.vinc) || await faltaAceite(db, orgId, uid);
         if (impedimento) throw new HttpsError('failed-precondition', impedimento);
         await modelosAs();
         const mes = Number((await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get()).data()?.custo_brl) || 0;
@@ -427,7 +427,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         const porId = new Map(regs.map((s) => [s.id, s]));
         if (escolhidas.some((id) => !porId.has(id))) throw new HttpsError('invalid-argument', 'Uma das consultas escolhidas não tem parecer aprovado no acervo ou tem restrição de acesso.');
         if (c.bloqueio) throw new HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = motivoUso(c.org, c.vinc) || await faltaAceite(db, orgId, uid);
+        const impedimento = await motivoUso(db, orgId, c.org, c.vinc) || await faltaAceite(db, orgId, uid);
         if (impedimento) throw new HttpsError('failed-precondition', impedimento);
         await modelosAs();
         const mes = Number((await db.collection(COL_APOIO_MES).doc(`${orgId}_${mesDe(new Date())}`).get()).data()?.custo_brl) || 0;

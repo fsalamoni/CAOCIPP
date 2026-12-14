@@ -10,6 +10,7 @@ import * as U from '../shared/labAutomacoes';
 import { ACOES_COMPUTADORES, PERMISSOES_CONFIGURAR } from '../shared/computadores';
 import { htmlParaTexto } from '../shared/labConectores';
 import { bloqueioDoOrgao } from './motor';
+import { podeUsarAssistente, quemUsa } from './acesso';
 import { Cifrado, cifrar, decifrar } from './cofre';
 import { buscarSeguro } from './conectores';
 import { AvisoFerramenta, numeroDo } from './ferramentas';
@@ -204,7 +205,7 @@ export async function disparar(db: Db, aRef: admin.firestore.DocumentReference, 
     const a = (await aRef.get()).data()!;
     const simular = gat.tipo === 'simulacao';
     const { motivo } = await motivoAgirParado(db, a.organization_id);
-    const bloqueio = (await bloqueioDoOrgao(db, a.organization_id)).motivo;
+    const { motivo: bloqueio, org: orgAuto } = await bloqueioDoOrgao(db, a.organization_id);
     const recusa = bloqueio || motivo || (a.pausada && !simular ? `Está pausada: ${a.pausada.motivo}` : null)
         || (!a.ativa && !simular ? 'Está desligada (ligue-a para rodar; a simulação funciona desligada).' : null);
     if (recusa) throw new AvisoFerramenta(recusa);
@@ -215,8 +216,8 @@ export async function disparar(db: Db, aRef: admin.firestore.DocumentReference, 
         throw new AvisoFerramenta('O teto de custo do mês desta ação automática foi atingido.');
     }
     const vinc = (await db.collection('userOrganizations').doc(`${a.responsavel}_${a.organization_id}`).get()).data();
-    if (!vinc || vinculoBloqueado(vinc) || !hasOrgPermission(vinc as any, 'laboratorio_usar')) {
-        await pausar(db, aRef, a, 'a pessoa responsável saiu do órgão, foi bloqueada ou perdeu a atribuição "Usar o assistente".');
+    if (!vinc || vinculoBloqueado(vinc) || !(await podeUsarAssistente(db, a.organization_id, orgAuto, vinc))) {
+        await pausar(db, aRef, a, 'a pessoa responsável saiu do órgão, foi bloqueada ou perdeu o acesso ao assistente.');
         throw new AvisoFerramenta('A pessoa responsável não pode mais usar o assistente.');
     }
     const execRef = aRef.collection('execucoes').doc();
@@ -551,9 +552,9 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
     if (!vinculo || vinculoBloqueado(vinculo)) throw new HttpsError('permission-denied', 'Você não faz parte deste órgão.');
     const nome = String(vinculo.user_name || request.auth.token.name || 'Usuário');
     const configurar = hasAnyOrgPermission(vinculo as any, PERMISSOES_ASSISTENTE);
-    const usar = hasOrgPermission(vinculo as any, 'laboratorio_usar');
     const editarScripts = configurar || hasOrgPermission(vinculo as any, 'laboratorio_scripts');
     const { motivo: bloqueio, org } = await bloqueioDoOrgao(db, orgId);
+    const usar = await podeUsarAssistente(db, orgId, org, vinculo);
     const exigir = (ok: boolean, o: string) => { if (!ok) throw new HttpsError('permission-denied', o); };
     const SO_CONFIG = 'Só quem tem a atribuição "Configurar o assistente" faz isso.';
     const cfgRef = db.collection('labConfig').doc(orgId);
@@ -602,7 +603,7 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
             ]);
             return {
                 automacoes: autos.docs.map((x) => resumoAuto(x.id, x.data())).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-                pessoas: membros.docs.map((x) => x.data()).filter((m) => !vinculoBloqueado(m) && m.user_id && hasOrgPermission(m as any, 'laboratorio_usar'))
+                pessoas: (await quemUsa(db, orgId, org, membros.docs.map((x) => x.data()).filter((m) => !vinculoBloqueado(m) && m.user_id)))
                     .map((m) => ({ uid: String(m.user_id), nome: String(m.user_name || 'Membro') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
                 scripts: scripts.docs.filter((x) => !x.data().excluido && x.data().atual).map((x) => ({ id: x.id, nome: x.data().nome, tipo: x.data().atual.tipo })),
                 perfis: perso.perfis.map((f) => ({ id: f.id, nome: f.nome })),
@@ -625,7 +626,7 @@ export const laboratorioAutomacoes = onCall<Pedido>({ region: REGION, timeoutSec
                 throw new U.InvalidoAutomacao(`Até ${U.LIMITES.automacoes} ações automáticas por órgão.`);
             }
             const resp = (await db.collection('userOrganizations').doc(`${a.responsavel}_${orgId}`).get()).data();
-            if (!resp || vinculoBloqueado(resp) || !hasOrgPermission(resp as any, 'laboratorio_usar')) throw new U.InvalidoAutomacao('A pessoa responsável precisa ser do órgão e ter a atribuição "Usar o assistente".');
+            if (!resp || vinculoBloqueado(resp) || !(await podeUsarAssistente(db, orgId, org, resp))) throw new U.InvalidoAutomacao('A pessoa responsável precisa ser do órgão e ter acesso ao assistente (Painel › Assistente › Quem usa e limites).');
             if (a.script) {
                 const s = (await db.collection(COL_SCRIPTS).doc(a.script).get()).data();
                 if (!s || s.organization_id !== orgId || s.excluido || !s.atual) throw new U.InvalidoAutomacao('O script escolhido não existe ou não tem versão publicada.');

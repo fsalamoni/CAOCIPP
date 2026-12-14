@@ -50,10 +50,7 @@ const FN_QUADRO: Record<Quadro, Fn> = { consultas: 'updateProcess', expedientes:
 const ABA: Record<Quadro, string> = { consultas: 'processes', expedientes: 'expedientes', parcerias: 'parcerias' };
 
 /** Unidades em que a pessoa está lotada (para a atribuição por unidade). */
-export async function unidadesDa(db: Db, orgId: string, uid: string): Promise<string[]> {
-    const s = await db.collection('secUnidades').where('organization_id', '==', orgId).where('membros_uids', 'array-contains', uid).get();
-    return s.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => d.id);
-}
+export { unidadesDa } from './acesso';
 
 export async function lerConfigAcoes(db: Db, orgId: string): Promise<L.ConfigAcoes> {
     return L.configAcoesLimpa((await db.collection('labConfig').doc(orgId).get()).data()?.acoes?.itens);

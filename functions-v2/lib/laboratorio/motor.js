@@ -29,6 +29,7 @@ const laboratorio_1 = require("../shared/laboratorio");
 const labProvedores_1 = require("../shared/labProvedores");
 const cofre_1 = require("./cofre");
 const labTrechos_1 = require("../shared/labTrechos");
+const labAcesso_1 = require("../shared/labAcesso");
 const servicosDocumento_1 = require("../shared/servicosDocumento");
 const NM = require("../shared/labNotasModelos");
 const labAvaliacao_1 = require("../shared/labAvaliacao");
@@ -57,7 +58,7 @@ exports.RecusaResidencia = RecusaResidencia;
 async function lerConfig(db, dono) {
     var _a;
     const d = (await db.collection(exports.COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: (0, labProvedores_1.residenciaDe)((_a = d.residencia) === null || _a === void 0 ? void 0 : _a.modo) };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: (0, labProvedores_1.residenciaDe)((_a = d.residencia) === null || _a === void 0 ? void 0 : _a.modo), limites_pessoa: (0, labAcesso_1.limitesDe)(d.limites_pessoa) };
 }
 const provedorOuErro = (id) => {
     const p = labProvedores_1.PROVEDORES[String(id || '')];
@@ -191,6 +192,7 @@ async function executarEmbedding(db, p, buscar) {
 }
 /** Conferências antes de qualquer chamada (módulo, chave, catálogo, orçamento) e o destino com a chave. */
 async function preparar(db, p, conferirOrcamento = true, direto = false) {
+    var _a;
     const prov = (0, exports.provedorOuErro)(p.provedor);
     const { motivo } = await bloqueioIA(db, p.orgId);
     if (motivo)
@@ -214,7 +216,7 @@ async function preparar(db, p, conferirOrcamento = true, direto = false) {
     const recRes = (0, labProvedores_1.recusaResidencia)(cfgOrg.residencia || 'livre', p.sensivel === true, (0, labProvedores_1.noBrasil)(prov.id, (0, labProvedores_1.modeloDoCadastro)(prov.id, p.modelo), provCfg === null || provCfg === void 0 ? void 0 : provCfg.no_brasil), modelo.nome || p.modelo);
     if (recRes)
         throw new RecusaResidencia(recRes);
-    const semOrc = conferirOrcamento && (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia });
+    const semOrc = conferirOrcamento && (0, labProvedores_1.motivoSemOrcamento)({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}), uid: p.uid, dia, limitePessoa: ((_a = cfgOrg.limites_pessoa) === null || _a === void 0 ? void 0 : _a[p.uid]) || null });
     if (semOrc)
         throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : labProvedores_1.DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);

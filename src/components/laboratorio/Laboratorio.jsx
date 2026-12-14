@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import ErroQuery from '@/components/secretaria/ErroQuery';
 import { useBranding } from '@/lib/BrandingContext';
 import { hasOrgPermission } from '@/constants/orgPermissions';
+import { usaAssistente } from '@/lib/organizationModules';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labAutomacoes } from '@/services/laboratorioService';
 import { SeloPiloto, useLabEstado } from './comum';
@@ -35,7 +36,7 @@ export default function Laboratorio({ organization, membership, parte, onGoToAdm
     const conversaUrl = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('conversa') || '') ? params.get('conversa') : null;
     const ehAssistente = parte === 'assistente';
     const podeConfigurar = algum(membership, ehAssistente ? ['configure_assistente', 'configure_laboratorio'] : ['configure_acervo', 'configure_laboratorio']);
-    const podeUsar = hasOrgPermission(membership, 'laboratorio_usar');
+    const podeUsar = usaAssistente(q.data, membership);
     const podeEscreverScripts = hasOrgPermission(membership, 'laboratorio_scripts') || podeConfigurar;
     const lab = q.data?.laboratorio;
     const aberto = !!q.data?.disponivel && !!lab?.ativo && !!lab?.[parte]?.ativo;

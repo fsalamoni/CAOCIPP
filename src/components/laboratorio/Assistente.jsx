@@ -28,6 +28,7 @@ import Propostas from './Propostas';
 import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
 import { CompartilharDialog, LixeiraDialog } from './ConversasExtras';
 import { FichaDialog, PoliticaAceite } from './Governanca';
+import { textoMeuGasto } from '@/lib/acessoAssistente';
 import MeuAssistenteDialog from './MeuAssistente';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
@@ -424,7 +425,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (estado.isError) return <ErroQuery q={estado} />;
     const e = estado.data;
     if (!e.disponivel) return <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>;
-    if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Atribuições especiais, área Laboratório).</AlertDescription></Alert>;
+    if (!e.pode.usar) return <Alert><AlertDescription>O assistente não foi liberado para você neste órgão. Peça a quem administra o órgão (Painel Administrativo › Assistente › Quem usa e limites).</AlertDescription></Alert>;
     const nomeIA = e.identidade.nome;
     if (e.politica && !e.politica_aceita) return <PoliticaAceite orgId={orgId} politica={e.politica} nomeIA={nomeIA} />;
     const esforcoAtual = esforco || e.esforco_padrao;
@@ -684,7 +685,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                                 {ocupado === 'enviar' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar
                             </Button>}
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{compacto ? 'Respostas de IA podem errar: confira nas fontes.' : 'Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.'}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{compacto ? 'Respostas de IA podem errar: confira nas fontes.' : 'Respostas de IA podem errar: confira nas fontes. "(sem fonte)" marca o que não veio do acervo. Anexos valem só nesta conversa e não entram no acervo.'}{textoMeuGasto(e.meu_gasto)}</p>
                     </form>}
                 </section>
 

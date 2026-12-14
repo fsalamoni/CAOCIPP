@@ -144,7 +144,7 @@ export const ORG_PERMISSIONS = [
         key: 'laboratorio_usar',
         group: 'laboratorio',
         label: 'Usar o assistente',
-        description: 'Conversar com o assistente do Laboratório. Agir nos módulos pelo assistente exige, além disso, a atribuição de cada ação.',
+        description: 'Conversar com o assistente, mesmo fora da regra do órgão. É o mesmo que "Liberar" em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos. Agir nos módulos pelo assistente exige, além disso, a atribuição de cada ação.',
     },
     {
         key: 'laboratorio_scripts',
