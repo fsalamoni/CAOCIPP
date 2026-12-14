@@ -10,6 +10,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { orgComputadores } from '@/services/functionsService';
 import { createPageUrl } from '@/utils';
 import { dataHora, useComputadores as useChamar } from '@/components/computadores/MeusComputadores';
+import ConfigEntradaSim from './ConfigEntradaSim';
 
 /**
  * Painel Administrativo › Computadores e integrações › Computadores do órgão (docs/COMPUTADORES.md).
@@ -47,8 +48,7 @@ function Capacidades({ capacidades }) {
     );
 }
 
-function Instalacao({ orgId, capacidades }) {
-    const eproc = capacidades.some((c) => c.id === 'eproc');
+function Instalacao({ orgId }) {
     return (
         <section className={`${cartao} space-y-3`} aria-labelledby="comp-instalar">
             <h3 id="comp-instalar" className={titulo}>Instalação</h3>
@@ -61,16 +61,14 @@ function Instalacao({ orgId, capacidades }) {
                 <Button size="sm" variant="outline" asChild><a href={`${createPageUrl('Profile')}?orgao=${orgId}#meus-computadores`}>Abrir os meus computadores</a></Button>
                 <Button size="sm" variant="outline" className="gap-1.5" asChild><a href="/laboratorio/conector-pc.mjs" download="conector-pc.mjs"><Download className="h-4 w-4" aria-hidden /> Conector para a TI (instalação manual)</a></Button>
             </div>
-            {eproc && (
                 <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Extensão do navegador “SIGO — leitor do eproc”</h4>
-                    <p className={ajuda}>Outro jeito de ler o eproc, sem instalar o conector: a extensão roda no Edge ou no Chrome de quem confere, só nas páginas do SIGO e do eproc. Enquanto não está na loja, a TI instala pelo pacote abaixo. Os modos permitidos ficam em Jurimetria › Fechamento do mês.</p>
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Extensão do navegador “SIGO — leitor do eproc e do SIM”</h4>
+                    <p className={ajuda}>Lê o eproc (fechamento do mês da Jurimetria, sem instalar o conector) e o SIM (Entrada do SIM, logo abaixo), com o login de quem usa, no Edge ou no Chrome, só nas páginas do SIGO, do eproc e do SIM. Enquanto não está na loja, instale pelo pacote abaixo (edge://extensions ou chrome://extensions › modo de desenvolvedor › Carregar sem compactação). Os modos do eproc ficam em Jurimetria › Fechamento do mês.</p>
                     <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" className="gap-1.5" asChild><a href="/laboratorio/sigo-eproc-extensao.zip" download><Download className="h-4 w-4" aria-hidden /> Baixar a extensão (.zip)</a></Button>
                         <Button size="sm" variant="ghost" className="gap-1.5" asChild><a href="/laboratorio/extensao-privacidade.html" target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" aria-hidden /> Privacidade da extensão</a></Button>
                     </div>
                 </div>
-            )}
         </section>
     );
 }
@@ -156,11 +154,27 @@ export default function ComputadoresOrgao({ organization }) {
     if (q.isError) return <ErroQuery q={q} />;
     const recarregar = () => { q.refetch(); qc.invalidateQueries({ queryKey: ['meus-computadores', orgId] }); };
     if (!q.data.pode.configurar) return <Alert><AlertDescription>Só quem tem a atribuição “Configurar computadores e integrações” muda esta seção.</AlertDescription></Alert>;
+    // A Entrada do SIM usa a extensão do navegador (não o Conector) e vale para Consultas e Expedientes.
+    const sim = organization.simEntrada?.ativo;
+    const capacidades = [...q.data.capacidades, {
+        id: 'sim', nome: 'Leitura do SIM (extensão do navegador)', onde: 'Consultas e Expedientes', ligada: !!sim,
+        falta: 'Ligue a Entrada do SIM mais abaixo, nesta página.',
+    }];
     return (
         <div className="space-y-4">
             <ConectorPC orgId={orgId} estado={q.data} recarregar={recarregar} />
-            <Capacidades capacidades={q.data.capacidades} />
-            <Instalacao orgId={orgId} capacidades={q.data.capacidades} />
+            <Capacidades capacidades={capacidades} />
+            <Instalacao orgId={orgId} />
+            <section className="space-y-3" aria-labelledby="comp-sim">
+                <div>
+                    <h3 id="comp-sim" className="text-lg font-semibold text-slate-900 dark:text-white">Entrada do SIM</h3>
+                    <p className={ajuda}>
+                        A mesma extensão do eproc lê as Tarefas do SIM com o login de quem usa e propõe consultas e expedientes.
+                        Aqui se liga e se ajusta; o uso é no botão “Buscar no SIM” dos painéis de Consultas e de Expedientes.
+                    </p>
+                </div>
+                <ConfigEntradaSim organization={organization} />
+            </section>
             <Emergencia orgId={orgId} estado={q.data} recarregar={recarregar} />
         </div>
     );

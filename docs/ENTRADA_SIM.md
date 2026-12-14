@@ -2,7 +2,8 @@
 
 Automação por script que traz os PGEAs das **Tarefas do SIM** (sistema do MPRS) para **Consultas** e
 **Expedientes**. Feita para o CAOCIPP e ajustável por órgão (Painel Administrativo › Computadores e
-integrações › **Entrada do SIM**), com exportar e importar para levar a outro órgão.
+integrações › Computadores do órgão, parte **Entrada do SIM**, junto do eproc e da extensão), com exportar e
+importar para levar a outro órgão. O uso é no botão **Buscar no SIM** dos painéis de Consultas e de Expedientes.
 
 Antes, a pessoa entrava no SIM, abria Tarefas, conferia no SIGO se cada PGEA já estava registrado, abria os
 novos, lia o documento de entrada (em geral o "Registro", logo depois da capa) e cadastrava à mão. Agora o
@@ -52,9 +53,11 @@ A matéria vem da lista do próprio órgão (`matterSettings.custom` ou a lista 
 `MatterCategorySelect.jsx`). A resposta da IA também só vale dentro dessas listas; o local só vale se for
 município do RS.
 
-## Configuração (Painel Administrativo › Entrada do SIM)
+## Configuração (Painel Administrativo › Computadores do órgão › Entrada do SIM)
 
-Abre com `configure_integracoes` ou `configure_laboratorio` (o criador sempre). Não depende de flag global:
+Fica dentro de Computadores do órgão, junto do Conector e da extensão do eproc (a mesma extensão lê o SIM),
+e abre com `configure_integracoes` ou `configure_laboratorio` (o criador sempre). A seção aparece com a flag
+`laboratorio_enabled` ou `automacoes_tribunal_enabled`; o uso nos painéis não depende de flag:
 Consultas e Expedientes são do núcleo. O servidor recusa o uso com a entrada desligada ou com Consultas e
 Expedientes desligados no órgão.
 
@@ -111,7 +114,7 @@ IA deste órgão e já salva (`deArquivo`).
 | Extensão: lista, página e documentos do SIM | `tools/extensao-eproc/sim.mjs` (pedidos `sim_estado`, `sim_lista`, `sim_pagina`, `sim_baixar`) |
 | Condução pela tela | `src/lib/entradaSim.js` (`lerPgea`, `paraFormulario`, `EXTENSAO_SIM_MINIMA`) |
 | Botão e janela "Buscar no SIM" | `src/components/organization/EntradaSim.jsx` (nos dois painéis) |
-| Configuração | `src/components/organization/admin/ConfigEntradaSim.jsx`, seção `sim` em `src/lib/adminSections.js` |
+| Configuração | `src/components/organization/admin/ConfigEntradaSim.jsx`, dentro de `ComputadoresOrgao.jsx` (cartão "Leitura do SIM" em "Para que os computadores servem") |
 | Formulários preenchidos | prop `inicial` em `CreateProcessDialog.jsx` e `CreateExpedienteDialog.jsx` |
 
 Os leitores ficam **no servidor** (a extensão só busca texto): mudar a leitura do SIM não exige nova versão

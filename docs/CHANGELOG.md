@@ -14,6 +14,10 @@ cada mudança está nas mensagens de commit (`git log`).
 - Lista ou Quadro: vale a vista escolhida por último. Abrir uma análise preliminar, uma tarefa, um resultado da busca ou do Panorama abre a ficha no Quadro de quem usa o Quadro (antes, sempre trocava para a Lista e ainda gravava a Lista como escolha). O Quadro passou a abrir a ficha pelo endereço e a fechá-la com a seta do navegador.
 - Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Docs também: FEATURES_REFERENCE.md (seção 3). Testes: `voltar.test.js`, `organizationModules.test.js` e `e2e-voltar`.
 
+### 14/12/2026 — Entrada do SIM junto do eproc
+- A configuração da Entrada do SIM saiu da seção própria e foi para **Computadores do órgão**, junto do Conector e da extensão do eproc (a mesma extensão lê os dois). O quadro "Para que os computadores servem" mostra a leitura do SIM, e o bloco da extensão aparece sempre, com o nome "leitor do eproc e do SIM". O uso continua no botão "Buscar no SIM" dos painéis de Consultas e de Expedientes.
+- Docs: ENTRADA_SIM.md, COMPUTADORES.md, Central de Ajuda. Teste: `adminSections.test.js`.
+
 ### 14/12/2026 — Entrada do SIM: revisão
 - Tempo de espera da tela pela extensão cobre o pior caso (lista: 4 min; página do PGEA: 3 min); antes a tela podia desistir enquanto a extensão ainda abria a aba e rolava a lista.
 - Extensão 1.1.1: documento HTML baixado do SIM é lido no charset informado (ISO-8859-1 ou UTF-8), sem acentos trocados. A 1.1.0 continua aceita.
