@@ -27,6 +27,11 @@ import { COL_FONTES } from './fontes';
 import { lerConfigAssistente, motivoUso } from './assistente';
 import { faltaAceite } from './governanca';
 import { COL_APOIO, COL_APOIO_MES, historicoDoRegistro, rodarApoio, seloNoRegistro } from './apoioMotor';
+import { caminhoModeloDevolucao, despachoDaTriagem, modeloDevolucaoDoOrgao } from './devolucaoOrgao';
+import { conferirModeloDocx } from './devolucaoDocx';
+import { entregar } from '../secretaria/arquivos';
+
+const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /**
  * laboratorioApoio — análise preliminar do assistente nos registros (docs/ANALISE_PRELIMINAR.md).
@@ -37,6 +42,7 @@ import { COL_APOIO, COL_APOIO_MES, historicoDoRegistro, rodarApoio, seloNoRegist
  *  - config_obter:  configuração, diagnóstico e as listas para escolher (membros, unidades, coleções).
  *  - config_salvar: grava `labConfig/{org}.apoio` (auditado `ANALISE_PRELIMINAR_CONFIG`).
  *  - config_gerar_guia: lê até 8 pareceres e propõe um guia de estilo; não grava (auditado `ANALISE_PRELIMINAR_GUIA`).
+ *  - config_modelo_devolucao: envia, baixa ou tira o modelo .docx do despacho de devolução (Storage; auditado).
  *  - config_propor_licoes: lê os problemas que o juiz apontou nos últimos ensaios e propõe incluir, trocar ou tirar
  *    lições do órgão; não grava (auditado `ANALISE_PRELIMINAR_LICOES`).
  * Análise de um registro (etapa 2; módulo ligado; motor em apoioMotor.ts):
@@ -51,7 +57,11 @@ type Dados = Record<string, any>;
 interface Pedido {
     organizationId?: string;
     action?: 'config_obter' | 'config_salvar' | 'config_gerar_guia' | 'config_propor_licoes' | 'formulario' | 'estimar' | 'pedir' | 'refazer_minuta' | 'obter' | 'rodar' | 'cancelar' | 'retomar'
-        | 'marcar' | 'ensaio_candidatos' | 'ensaio_iniciar' | 'ensaio_listar' | 'devolucao';
+        | 'marcar' | 'ensaio_candidatos' | 'ensaio_iniciar' | 'ensaio_listar' | 'devolucao' | 'devolucao_docx' | 'config_modelo_devolucao';
+    /** config_modelo_devolucao: 'salvar' (base64 + nome), 'remover' ou 'baixar'. */
+    op?: string;
+    base64?: string;
+    nome?: string;
     /** marcar: 'sim' | 'nao' | null; ensaio_iniciar: ids das consultas. */
     valor?: unknown;
     registros?: unknown;
@@ -364,7 +374,7 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
 
     // 14/12/2026: minuta de devolução, no modelo do órgão, SEM IA (fidelidade ao texto). Numa triagem pronta,
     // escolhida pelo membro; quem vê a triagem gera (a versão nova substitui a anterior).
-    if (p.action === 'devolucao') {
+    if (p.action === 'devolucao' || p.action === 'devolucao_docx') {
         const s = await analise(p.id);
         const a = s.data()!;
         if (a.ensaio || a.pedido?.tipo !== 'triagem') throw new HttpsError('failed-precondition', 'A devolução sai de uma triagem.');
@@ -373,11 +383,12 @@ async function acoesDaAnalise(db: Db, c: Ctx) {
         if (!['concluida', 'concluida_aviso'].includes(a.status)) throw new HttpsError('failed-precondition', 'A triagem ainda não terminou.');
         // Quem decide entre devolver e responder é o membro (a tela recomenda pelo enquadramento). Triagem sem
         // enquadramento (feita antes de 14/12/2026, quando ele podia faltar) usa o que o relatório diz.
-        const saidaEnq = (await s.ref.collection('saidas').doc('enquadramento').get()).data();
-        const enq = (saidaEnq?.enquadramento as T.Enquadramento | null)
-            || T.enquadramentoDoRelatorio(String((await s.ref.collection('saidas').doc('triagem').get()).data()?.relatorio || ''));
-        const valores = T.valoresDevolucao({ ...enq, quesitos: enq.quesitos || [] }, reg.data() || {}, cfg.triagem, String(c.org.name || ''));
-        const { texto, faltam } = T.preencherDevolucao(T.modeloEmUso(cfg.triagem), valores);
+        // 14/12/2026: o despacho sai do modelo .docx do órgão (página, formatação e redação dele); o texto é o mesmo do Word.
+        const { texto, faltam, docx } = await despachoDaTriagem(s, reg.data() || {}, cfg.triagem, String(c.org.name || ''), orgId, c.labDoc);
+        if (p.action === 'devolucao_docx') {
+            if (!a.devolucao) throw new HttpsError('failed-precondition', 'Gere o despacho de devolução antes de baixá-lo.');
+            return entregar(docx, `devolucao-${String(reg.data()?.pgea || a.numero || a.registro_id).replace(/[^\w.-]+/g, '_')}-v${a.versao}.docx`, MIME_DOCX, uid);
+        }
         await s.ref.update({ devolucao: { texto, faltam, por: uid, por_nome: nome, em: FieldValue.serverTimestamp() } });
         await historicoDoRegistro(db, a, uid, nome, `Minuta de devolução gerada por ${nome} a partir da triagem (versão ${a.versao})`);
         await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_DEVOLUCAO', details: { analise: s.id, registro: a.registro_id, versao: a.versao, faltam }, timestamp: FieldValue.serverTimestamp() });
@@ -515,6 +526,7 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
             limites_motor: AG.LIMITES_AGENTES,
             // 14/12/2026: o padrão da triagem (o órgão vê o texto que vale quando deixa o campo vazio).
             triagem_padrao: { normas: T.NORMAS_PADRAO, modelo: T.MODELO_DEVOLUCAO_PADRAO, campos: T.CAMPOS_DEVOLUCAO, limites: T.LIMITES_TRIAGEM },
+            modelo_devolucao_docx: labDoc.modelo_devolucao_docx || null,
             atualizado: labDoc.apoio?.por_nome ? { por: String(labDoc.apoio.por_nome), em: labDoc.apoio.em?.toDate?.()?.toISOString() || null } : null,
         };
     }
@@ -554,6 +566,30 @@ export const laboratorioApoio = onCall<Pedido>({ region: REGION, timeoutSeconds:
 
     if (p.action === 'config_gerar_guia') return gerarGuia(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.docs);
     if (p.action === 'config_propor_licoes') return proporLicoes(db, orgId, uid, nome, A.configApoio(labDoc.apoio), p.licoes);
+
+    // 14/12/2026: o modelo .docx do despacho de devolução (página, formatação e redação do órgão). Sem envio, vale o padrão.
+    if (p.action === 'config_modelo_devolucao') {
+        const arq = admin.storage().bucket().file(caminhoModeloDevolucao(orgId));
+        if (p.op === 'baixar') {
+            const { buf, proprio } = await modeloDevolucaoDoOrgao(orgId, labDoc);
+            return entregar(buf, proprio ? String(labDoc.modelo_devolucao_docx?.nome || 'modelo-devolucao.docx') : 'modelo-devolucao-padrao.docx', MIME_DOCX, uid);
+        }
+        if (p.op === 'remover') {
+            await arq.delete({ ignoreNotFound: true });
+            await labRef.set({ modelo_devolucao_docx: FieldValue.delete() }, { merge: true });
+            await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_MODELO_DEVOLUCAO', details: { op: 'remover' }, timestamp: FieldValue.serverTimestamp() });
+            return { modelo_devolucao_docx: null };
+        }
+        if (p.op !== 'salvar') throw new HttpsError('invalid-argument', 'Operação desconhecida.');
+        const buf = Buffer.from(String(p.base64 || ''), 'base64');
+        let campos: string[];
+        try { campos = await conferirModeloDocx(buf); } catch (e) { throw new HttpsError('invalid-argument', e instanceof Error ? e.message : 'Modelo inválido.'); }
+        await arq.save(buf, { resumable: false, contentType: MIME_DOCX });
+        const meta = { nome: String(p.nome || 'modelo-devolucao.docx').slice(0, 200), tamanho: buf.length, campos, por: uid, por_nome: nome, em: new Date().toISOString() };
+        await labRef.set({ modelo_devolucao_docx: meta }, { merge: true });
+        await db.collection('auditLogs').add({ organization_id: orgId, user_id: uid, user_name: nome, action: 'ANALISE_PRELIMINAR_MODELO_DEVOLUCAO', details: { op: 'salvar', tamanho: buf.length, campos }, timestamp: FieldValue.serverTimestamp() });
+        return { modelo_devolucao_docx: meta };
+    }
 
     throw new HttpsError('invalid-argument', 'Ação desconhecida.');
 });

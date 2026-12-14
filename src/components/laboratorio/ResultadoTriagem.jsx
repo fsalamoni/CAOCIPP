@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
+import { baixarResposta } from '@/services/secretariaService';
 
 /**
  * Resultado da TRIAGEM da consulta (docs/ANALISE_PRELIMINAR.md, seção 14). Em destaque, o que decide o caminho
@@ -85,15 +86,17 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
     };
     const gerarDevolucao = () => agir('devolucao', async () => {
         const r = await labApoio(orgId, 'devolucao', { modulo, id: a.id });
-        toast.success(r.faltam?.length ? 'Minuta de devolução pronta: complete o que está entre colchetes.' : 'Minuta de devolução pronta.');
+        toast.success(r.faltam?.length ? 'Despacho de devolução pronto: complete o que está entre colchetes.' : 'Despacho de devolução pronto.');
         onAtualizar();
     });
     const levar = (peca) => agir(`levar_${peca}`, async () => {
         await regDocumento(orgId, { modulo, registroId: registro.id }, 'criarMinuta', peca === 'devolucao'
-            ? { titulo: `Devolução da consulta (triagem, versão ${a.versao})`, tipo: 'Informação técnico-jurídica', assistente: a.id, peca }
+            ? { titulo: `Despacho de devolução (triagem, versão ${a.versao})`, tipo: 'Informação técnico-jurídica', assistente: a.id, peca }
             : { titulo: `Relatório de triagem do assistente (versão ${a.versao})`, tipo: 'Relatório de triagem', assistente: a.id, peca });
-        toast.success('Documento criado nos documentos da consulta. Abra em Editar › Documentos para revisar.');
+        toast.success(peca === 'devolucao' ? 'Despacho criado nos documentos da consulta, em Word, no modelo do órgão. Abra em Editar › Documentos.' : 'Documento criado nos documentos da consulta. Abra em Editar › Documentos para revisar.');
     });
+    // O despacho em Word sai do modelo .docx do órgão: o mesmo arquivo, só com os campos preenchidos.
+    const baixarDespacho = () => agir('docx', async () => baixarResposta(await labApoio(orgId, 'devolucao_docx', { modulo, id: a.id })));
     const copiar = (texto, rotulo) => agir('copiar', async () => { await navigator.clipboard.writeText(texto); toast.success(`${rotulo} copiado.`); });
     // Devolução apontada (ou triagem antiga sem enquadramento): o membro escolhe entre o despacho e o parecer (exceção).
     const escolher = podeDevolver || !enq;
@@ -207,20 +210,20 @@ export function ResultadoTriagem({ a, saidas, orgId, modulo, registro, numero, p
             {dev && (
                 <section aria-labelledby="triagem-devolucao" className="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 id="triagem-devolucao" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Minuta de devolução</h3>
-                        <span className="text-xs text-slate-600 dark:text-slate-400">gerada por {dev.por_nome}{dev.em ? ` em ${new Date(dev.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, sem IA, no modelo do órgão</span>
+                        <h3 id="triagem-devolucao" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Despacho de devolução</h3>
+                        <span className="text-xs text-slate-600 dark:text-slate-400">gerada por {dev.por_nome}{dev.em ? ` em ${new Date(dev.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}, sem IA, no modelo em Word do órgão (página, formatação e redação dele)</span>
                     </div>
                     {!!dev.faltam?.length && (
                         <p className="flex gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                            Complete no editor o que ficou entre colchetes{dev.faltam.includes('assinatura') ? '. A assinatura padrão do órgão se configura em Painel Administrativo › Qualidade e governança › Análise preliminar, bloco Triagem da consulta e devolução' : ''}.
+                            Complete no Word ou no editor o que ficou entre colchetes{dev.faltam.includes('assinatura') ? '. A assinatura padrão do órgão se configura em Painel Administrativo › Qualidade e governança › Análise preliminar, bloco Triagem da consulta e devolução' : ''}.
                         </p>
                     )}
                     <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-3 font-serif text-[15px] leading-relaxed text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{dev.texto}</div>
                     <div className="flex flex-wrap gap-2">
-                        <Button size="sm" disabled={!!ocupado} onClick={() => levar('devolucao')}>{ocupado === 'levar_devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar ao editor</Button>
+                        <Button size="sm" disabled={!!ocupado} onClick={() => levar('devolucao')}>{ocupado === 'levar_devolucao' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <FilePlus2 className="mr-1 h-4 w-4" aria-hidden />}Levar aos documentos da consulta</Button>
                         <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => copiar(dev.texto, 'Texto da devolução')}><Copy className="mr-1 h-4 w-4" aria-hidden />Copiar</Button>
-                        <Button size="sm" variant="outline" onClick={() => baixarTexto(dev.texto, `devolucao-${numero || registro?.id}-v${a.versao}.md`)}><Download className="mr-1 h-4 w-4" aria-hidden />Baixar (.md)</Button>
+                        <Button size="sm" variant="outline" disabled={!!ocupado} onClick={baixarDespacho}>{ocupado === 'docx' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : <Download className="mr-1 h-4 w-4" aria-hidden />}Baixar em Word (.docx)</Button>
                     </div>
                 </section>
             )}
