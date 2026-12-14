@@ -43,7 +43,7 @@ export interface LabConfig {
     autorizacoes?: Record<string, Autorizacao & { por?: string; em?: unknown }>;
     /** B3: exigência de tratamento no Brasil (só no órgão). */
     residencia?: Residencia;
-    /** 6.90: limites próprios de gasto por pessoa (só no órgão; Painel › Assistente › Quem usa e limites). */
+    /** 6.91: limites próprios de gasto por pessoa (só no órgão; Painel › Assistente › Quem usa e limites). */
     limites_pessoa?: Record<string, LimitePessoa>;
 }
 

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import {
     BookMarked, Bot, Brain, Check, Circle, Copy, Download, Eye, FileSpreadsheet, FileText, FolderKanban, Loader2, Maximize2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, PinOff,
-    Plus, Send, Share2, ShieldCheck, SlidersHorizontal, Square, ThumbsDown, ThumbsUp, Trash2, Users, X,
+    Plus, Send, Share2, ShieldCheck, SlidersHorizontal, Square, ThumbsDown, ThumbsUp, Trash2, UserCog, Users, X,
 } from 'lucide-react';
 import { db } from '@/config/firebase';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ import { MemoriaDialog, ProjetosDialog, useProjetos } from './Projetos';
 import { CompartilharDialog, LixeiraDialog } from './ConversasExtras';
 import { FichaDialog, PoliticaAceite } from './Governanca';
 import { textoMeuGasto } from '@/lib/acessoAssistente';
+import MeuAssistenteDialog from './MeuAssistente';
 
 const SEL = 'block w-full rounded-md border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-white';
 const ATIVOS = ['na_fila', 'rodando'];
@@ -432,7 +433,8 @@ export default function Assistente({ organization, compacto = false, conversaIni
     const sugestoes = [...e.identidade.sugestoes, 'Como estão as análises da IA do órgão?', 'Faça um relatório de desempenho por responsável'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 6);
     // Etapa 9: perfil da conversa (o padrão quando a pessoa não escolhe) e pipeline para rodar direto.
     const perfis = e.perfis || [];
-    const perfilAtual = perfis.some((f) => f.id === perfil) ? perfil : (perfis.find((f) => f.padrao)?.id || '');
+    // Meu assistente: sem escolha, abre no perfil que a pessoa marcou para si; senão, no padrão do órgão.
+    const perfilAtual = perfis.some((f) => f.id === perfil) ? perfil : (perfis.find((f) => f.id === e.meu?.perfil)?.id || perfis.find((f) => f.padrao)?.id || '');
     const pipelinesDoPerfil = e.pipelines?.[perfilAtual] || [];
     const pipelineAtual = pipelinesDoPerfil.some((x) => x.id === pipeline) ? pipeline : '';
     const turnoTrilha = turnos.itens.find((t) => t.id === trilhaDe) || ultimo || null;
@@ -502,6 +504,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
                     <div className="grid grid-cols-2 gap-1.5">
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('projetos')}><FolderKanban className="h-4 w-4" aria-hidden /> Projetos</Button>
                         <Button size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('memoria')}><Brain className="h-4 w-4" aria-hidden /> Sua memória</Button>
+                        {e.meu && <Button id="assistente-meu" size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('meu')}><UserCog className="h-4 w-4" aria-hidden /> Meu assistente</Button>}
                         <Button id="assistente-lixeira" size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('lixeira')}><Trash2 className="h-4 w-4" aria-hidden /> Lixeira</Button>
                         <Button id="assistente-ficha" size="sm" variant="outline" className="gap-1 px-2" onClick={() => setJanela('ficha')}><ShieldCheck className="h-4 w-4" aria-hidden /> Sobre</Button>
                     </div>
@@ -704,6 +707,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
             <MemoriaDialog orgId={orgId} aberto={janela === 'memoria'} fechar={() => setJanela('')} />
             <LixeiraDialog orgId={orgId} aberto={janela === 'lixeira'} fechar={() => setJanela('')} aoMudar={recarregar} />
             <FichaDialog orgId={orgId} aberto={janela === 'ficha'} fechar={() => setJanela('')} />
+            {e.meu && <MeuAssistenteDialog orgId={orgId} aberto={janela === 'meu'} fechar={() => setJanela('')} perfis={perfis} meu={e.meu} />}
             <CompartilharDialog orgId={orgId} conversa={compartilhar} fechar={() => setCompartilhar(null)} aoMudar={recarregar} />
 
             <AlertDialog open={!!apagar} onOpenChange={(o) => !o && setApagar(null)}>

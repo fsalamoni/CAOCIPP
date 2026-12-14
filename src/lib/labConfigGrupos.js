@@ -34,7 +34,7 @@ export const grupoDaAba = (grupos, aba) => grupos.find((g) => g.abas.some(([v]) 
 export const abaValida = (grupo, pedida) => (grupo.abas.some(([v]) => v === pedida) ? pedida : grupo.abas[0][0]);
 
 /** Submódulo que a aba pede ligado: 'acervo', 'assistente', 'agente_tela' ou null. */
-// "Quem usa e limites" (6.90) se decide antes de ligar o assistente: não pede a parte ligada.
+// "Quem usa e limites" (6.91) se decide antes de ligar o assistente: não pede a parte ligada.
 export const requisitoDaAba = (grupos, aba) => (aba === 'agente' ? 'agente_tela' : aba === 'acesso' ? null : grupoDaAba(grupos, aba)?.parte || null);
 
 /**

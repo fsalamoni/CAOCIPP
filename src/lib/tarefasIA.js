@@ -54,7 +54,12 @@ export function destinoDaTarefa(t, base) {
     if (a?.tipo === 'conversa' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id || '')) return `${org}&tab=assistente&conversa=${a.id}`;
     if (a?.tipo === 'avaliacao') return `${org}&tab=admin&secao=qualidade_ia&aba=avaliacao`;
     // 6.81: com o id, a ficha do registro abre direto (`useAbrirDaUrl` na aba do módulo).
-    if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) return `${org}&tab=${a.modulo}${/^[A-Za-z0-9_-]{1,64}$/.test(a.id || '') ? `&abrir=${a.id}` : ''}`;
+    // Com a análise (análise preliminar ou triagem), a ficha abre já com a janela da análise daquela tarefa.
+    if (a?.tipo === 'registro' && /^[a-z_]{1,40}$/.test(a.modulo || '')) {
+        const okId = (x) => /^[A-Za-z0-9_-]{1,64}$/.test(x || '');
+        return `${org}&tab=${a.modulo}${okId(a.id) ? `&abrir=${a.id}${okId(a.analise) ? `&analise=${a.analise}` : ''}` : ''}`;
+    }
+    if (a?.tipo === 'secao' && /^[a-z_]{1,40}$/.test(a.secao || '')) return `${org}&tab=admin&secao=${a.secao}`;
     if (a?.tipo === 'config' && /^[a-z_]{1,30}$/.test(a.aba || '')) {
         const d = destinoConfig(a.aba);
         return `${org}&tab=admin&secao=${d.secao}${d.aba ? `&aba=${d.aba}` : ''}`;

@@ -132,7 +132,7 @@ test('o que falta configurar: só nas seções que a pessoa abre, com o primeiro
     assert.deepEqual(oQueFaltaConfigurar({ sections: so, organization, ativos: 1, basesPanorama: 0 }).map((f) => f.id), ['panorama']);
 });
 
-test('o que falta configurar: assistente ligado sem ninguém decidir quem usa (6.90)', () => {
+test('o que falta configurar: assistente ligado sem ninguém decidir quem usa (6.91)', () => {
     const sections = resolveAdminSections({ membership: { role: 'creator' }, organization: {}, flags: TODAS });
     const organization = { laboratorio: { ativo: true, assistente: { ativo: true } } };
     const pronto = { ia_ativa: true, ia: { provedores: 1, modelos: 1, orcamento: true, assistente_pronto: true }, laboratorio: organization.laboratorio };

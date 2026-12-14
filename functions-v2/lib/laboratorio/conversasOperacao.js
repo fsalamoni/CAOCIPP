@@ -31,7 +31,7 @@ async function contarTurno(db, orgId, uid) {
         tx.set(ref, { turnos: { [dia]: { [uid]: n + 1 } } }, { merge: true });
     });
 }
-/** Quem pode receber: membro ativo do órgão com acesso ao assistente (6.90; sem e-mail na resposta). */
+/** Quem pode receber: membro ativo do órgão com acesso ao assistente (6.91; sem e-mail na resposta). */
 async function colegas(db, orgId, org, menos) {
     const snap = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
     const ativos = snap.docs.map((d) => d.data()).filter((v) => !(0, vinculo_1.vinculoBloqueado)(v) && v.user_id && v.user_id !== menos);

@@ -102,7 +102,7 @@ Super-admin (Administração da plataforma › Laboratório)
 | `configure_laboratorio` | Configurar IA, assistente e acervo (tudo) | atribuição antiga: vale por `configure_ia`, `configure_assistente` e `configure_acervo` juntas |
 | `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
 | `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
-| `laboratorio_usar` | Usar o assistente | liberar a pessoa por nome (o mesmo que *Liberar* em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos e se bloqueia, seção 6.90); conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
+| `laboratorio_usar` | Usar o assistente | liberar a pessoa por nome (o mesmo que *Liberar* em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos e se bloqueia, seção 6.91); conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
 | `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_assistente`; seção 6.17) |
 
 Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
@@ -111,7 +111,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 ## 3. Telas
 
 - **Páginas do Assistente e do Acervo** (entradas próprias no menu do órgão, seção 6.88; não há mais página Laboratório
-  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem usa o assistente (atribuição ou regra do órgão, seção 6.90),
+  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem usa o assistente (atribuição ou regra do órgão, seção 6.91),
   `laboratorio_scripts` ou configura o assistente; abre pronto para digitar, com as conversas recentes (seção 6.10; *Projetos*,
   *Sua memória*, busca no texto das conversas e filtro por projeto, seção 6.15). A aba *Automações* (seção 6.17: *Ações
   automáticas* de que a pessoa é responsável ou que pode disparar e *Scripts*; os computadores ficam só em *Perfil › Meus
@@ -3083,7 +3083,50 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
   Laboratório nos endereços novos, `e2e-laboratorio.mjs` (link antigo e menu) e `e2e-usabilidade-laboratorio.mjs`
   (quem só usa não vê *Automações*; quem só lê não vê o Assistente).
 
-### 6.90 Quem usa o assistente e limites por pessoa (14/12/2026)
+### 6.89 Revisar e enxugar a personalização e Meu assistente (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** excesso de skills atrapalha; manter a estrutura grande da plataforma, mas deixar
+  cada órgão e cada pessoa enxugar o que usa, sem perder qualidade.
+- **Biblioteca do SIGO versão 7:** skills *Triagem de consulta* e *Minuta de devolução de consulta*, pipelines
+  *Triagem de consulta* e *Devolução de consulta genérica* e o kit enxuto *Consultas do Centro de Apoio (SIGO)*
+  (13 agentes, 12 skills, 5 pipelines, só o que o trabalho de consultas usa). Detalhes em ANALISE_PRELIMINAR.md, seção 14.
+  Órgão que já instalou outro kit vê o novo em *Kits prontos do SIGO* e os itens novos em *Copiar da biblioteca*.
+- **Revisar e enxugar** (Agentes e skills, acima do editor; `RevisarPerso.jsx` com `src/lib/enxugarSkills.js`): tabela de
+  agentes, skills e pipelines com usos, nota média do crítico, quem usa cada item (agentes, pipelines, perfis) e a
+  sugestão (*Nunca usado*, *Nota baixa*). Filtro inicial *Com sugestão*. Liga e desliga no lugar. Skills ativas parecidas
+  (semelhança das palavras de nome e "quando usar", sem IA, a partir de 35%) aparecem em pares com *Juntar*; também se
+  marcam várias e se junta de uma vez. A skill nova reúne as instruções em seções, soma a checagem (sem repetir) e os
+  documentos de referência (até 3), e substitui as originais nos agentes, pipelines e perfis; as originais ficam
+  desligadas, não apagadas. Instruções juntas acima de 8 mil caracteres: aviso para condensar com *Melhorar com IA*
+  antes de Salvar; a linha da skill fica marcada *Condensar antes de Salvar* e o Salvar recusa na tela (o servidor cortaria no limite). Nada vale antes de **Salvar** (`perso_salvar` valida como sempre).
+- **Servidor:** `perso_obter` devolve `uso` (os números de `labPersoUso/{org}`; nenhum texto de conversa).
+- **Meu assistente** (botão no Assistente, `MeuAssistente.jsx`): cada pessoa com `laboratorio_usar` escolhe o perfil que
+  abre por padrão (entre os que vê) e desmarca pipelines e skills. Guardado em `labPrefs/{org}_{uid}` (só pelas
+  funções; sem regra no Firestore), pela ação `prefs_salvar` de `laboratorioConversa`, que limpa contra o que existe
+  (`prefsLimpas`: perfil visível, ids do órgão, até 100). No turno, `resolverComPrefs` usa o perfil da pessoa quando a
+  conversa não escolhe outro e tira o que ela escondeu (inclusive a skill da peça de um pipeline). O `estado` devolve
+  `meu` (preferências e as listas de pipelines e skills ligados nos perfis que ela vê) e as listas de *Responder com* já
+  sem os escondidos. O cache por sentido usa o perfil efetivo e as skills e pipelines em uso na chave, então mudar as preferências não traz resposta guardada com outro conjunto. O órgão continua decidindo o que existe.
+- **Testes:** `src/lib/enxugarSkills.test.js` (semelhança, revisão, juntar e remapear), `functions-v2/test/labPerso.test.js`
+  (preferências limpas e aplicadas).
+
+### 6.90 Barra de tarefas: reabrir a análise e fechamento do mês (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** todo pedido de análise por IA entra na fila da barra, a janela da análise pode ser
+  fechada e reaberta quando a pessoa quiser, como nas demais ações de IA.
+- **Conferido:** análise preliminar e triagem (`apoio_{id}`), assistente, avaliação e as ações de uma chamada (gerar
+  instruções, wiki, regras, guia, lições, sugestão do otimizador) já abriam tarefa. Faltava a sugestão da IA no
+  fechamento do mês da Jurimetria: agora passa por `comTarefa` (`ia_{uid}_jurimetria_sugestao`), com atalho *Abrir no
+  Painel* (`abre: { tipo: 'secao', secao: 'jurimetria' }`). Ficam fora, por serem internas à busca ou ao acervo e sem
+  janela: reordenar resultados, vetores e o crítico de qualidade.
+- **Reabrir a análise:** a tarefa da análise preliminar guarda `abre.analise` (id da análise). *Abrir a análise* leva a
+  `&abrir=<registro>&analise=<id>`; a ficha abre e `ApoioNaFicha` abre a janela já na versão daquela tarefa
+  (`ResultadoApoioDialog` com `versaoInicial`), mesmo que não seja a última. O aviso do pedido diz que a janela pode
+  ser fechada e reaberta pela barra.
+- **Leitura da triagem:** a etapa na barra mostra "Leitura integral dos documentos (12 de 40 partes lidas)" a cada lote.
+- **Teste:** `src/lib/tarefasIA.test.js` (destinos com análise e com seção).
+
+### 6.91 Quem usa o assistente e limites por pessoa (14/12/2026)
 
 - **Pedido do Flavio (14/12/2026):** no CAOCIPP só ele (criador) usava o assistente. **Causa:** o acesso exigia a
   atribuição *Usar o assistente* (`laboratorio_usar`) marcada pessoa a pessoa em *Atribuições especiais*, que começa
@@ -3129,6 +3172,7 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **Testes:** `labAcesso.test.js` (regra, bloqueio, limites e orçamento), `acessoAssistente.test.js`,
   `adminSections.test.js`, `labConfigGrupos.test.js`; e2e `scripts/e2e-assistente-acesso.mjs` (servidor e telas no PC
   claro e escuro e no celular); `e2e-laboratorio-acoes`, `-automacoes`, `-operacao` e `-assistente` com as mensagens novas.
+
 
 ## 7. Piloto
 

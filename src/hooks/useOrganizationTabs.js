@@ -35,7 +35,7 @@ export function useOrganizationTabs(organization, membership) {
     const estrutura = useEstruturaMembro(organization?.id, !!organization && !adminDoOrgao);
     const gestor = !adminDoOrgao && gereUnidades(estrutura.data);
 
-    // 6.90: o Assistente aparece também para quem a regra do órgão libera (todos ou a lotação), sem a atribuição.
+    // 6.91: o Assistente aparece também para quem a regra do órgão libera (todos ou a lotação), sem a atribuição.
     const usaPelaRegra = usaAssistente(estadoLab.data, { role, permissions });
 
     return useMemo(() => {

@@ -10,7 +10,7 @@ cada mudança está nas mensagens de commit (`git log`).
 - Nova aba **Painel › Assistente › Quem usa e limites**: regra do órgão (só quem eu liberar, lotações marcadas ou todos, inclusive quem entrar depois), lista de pessoas com Seguir a regra, Liberar ou Bloquear, gasto do mês e de hoje e limite próprio de gasto (mês e dia) que substitui o padrão do Orçamento.
 - Servidor: `laboratorio/acesso.ts` decide quem usa em toda entrada do assistente (conversa, apoio, automações, compartilhar, conector de PC); limite por pessoa no motor (`labConfig.limites_pessoa`). Regra em `organizations/{id}.laboratorio.acesso`; auditoria `LABORATORIO_ACESSO_SALVO`. Nada muda sozinho: sem regra salva, vale "só quem eu liberar".
 - Quem ganha ou perde o acesso recebe aviso no sino; a auditoria guarda os nomes. No Assistente, a pessoa vê o próprio gasto e o limite; a recusa por limite diz a quem pedir aumento.
-- Docs: LABORATORIO.md (6.90), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
+- Docs: LABORATORIO.md (6.91), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
 
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
 - Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.

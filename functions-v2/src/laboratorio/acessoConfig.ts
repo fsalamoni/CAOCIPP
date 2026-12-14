@@ -13,7 +13,7 @@ import { gruposAtivos } from './ferramentas';
 import { lerConfigAcoes } from './acoes';
 
 /**
- * Painel Administrativo › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.90).
+ * Painel Administrativo › Assistente › Quem usa e limites (docs/LABORATORIO.md 6.91).
  *  - acesso:        a regra do órgão, cada membro (escolha, lotação, uso no mês, limite próprio, quantas ações
  *                   do assistente pode comandar) e o que quem pede pode mudar.
  *  - acesso_salvar: regra e escolhas por pessoa (Configurar o assistente) e limites próprios de gasto

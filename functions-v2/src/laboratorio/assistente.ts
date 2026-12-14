@@ -122,7 +122,7 @@ async function auditarAcao(db: Db, orgId: string, uid: string, nome: string, act
 }
 
 /** Por que a pessoa não pode usar o assistente agora (null = pode). */
-/** 6.90: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
+/** 6.91: atribuição "Usar o assistente" OU regra do órgão (todos, lotações), menos os bloqueados (acesso.ts). */
 export async function motivoUso(db: admin.firestore.Firestore, orgId: string, org: Record<string, any>, vinculo: Record<string, any> | undefined): Promise<string | null> {
     if (!vinculo || vinculoBloqueado(vinculo)) return 'Você não faz parte deste órgão.';
     if (!labDoOrgao(org).assistente.ativo) return 'O Assistente está desligado neste órgão.';
@@ -355,7 +355,9 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
         const leitor = acervoLigado ? leitorDoAcervo(db, orgId, vinculo!, eu, {}) : null;
         // Etapa 9: o perfil da conversa diz quais agentes, skills, pipelines e ferramentas valem.
         // C6: perfil restrito a unidades ou pessoas só vale para quem está nelas; os outros caem no padrão.
-        const R = P.resolverPerfil(perso, turno.perfil, perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : undefined);
+        const quemT = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : undefined;
+        // Meu assistente: sem escolha na conversa vale o perfil da pessoa, e o que ela escondeu não entra.
+        const R = P.resolverComPrefs(perso, turno.perfil, quemT, await lerPrefs(db, orgId, uid, perso, quemT));
         if (turno.perfil && R.perfil && R.perfil.id !== turno.perfil) await ev('aviso', `O perfil escolhido não está disponível para você; usei o perfil ${R.perfil.nome}.`);
         const podeBuscar = !!leitor && R.ferramentas.includes('acervo_buscar');
         const podeLer = !!leitor && R.ferramentas.includes('acervo_ler');
@@ -418,7 +420,7 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
                 const emb = await executarEmbedding(db, { orgId, uid, nome, finalidade: 'assistente:cache', ...vet.ativo, textos: [pergunta.slice(0, 2000)], dimensao: dimensaoPedida(vet.ativo.modelo) });
                 custo += emb.custo_brl;
                 const vetor = ajustarVetor(emb.vetores[0] || [], vet.ativo.modelo);
-                const chave = createHash('sha256').update(JSON.stringify([esforcoId, turno.perfil || null, conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, chaveModelo(vet.ativo)])).digest('hex');
+                const chave = createHash('sha256').update(JSON.stringify([esforcoId, R.perfil?.id || null, R.skills.map((k) => k.id).join(), R.pipelines.map((x) => x.id).join(), conv.projeto || null, blocoMem, cfg.identidade, cfg.modelos.redator, chaveModelo(vet.ativo)])).digest('hex');
                 const guardadas = (await db.collection(COL_CACHE_SEMANTICO).where('organization_id', '==', orgId).where('uid', '==', uid).where('chave', '==', chave).orderBy('criado_em', 'desc').limit(100).get())
                     .docs.map((d) => ({ ...d.data(), vetor: (d.data().vetor || []) as number[], expira_ms: d.data().expira_em?.toMillis?.() || 0, criado_ms: d.data().criado_em?.toMillis?.() || 0 }));
                 const achada = A.maisParecida(vetor, guardadas, 1 - (1 - sc.limiar) * escalaDistancia(vet.ativo), Date.now()) as (typeof guardadas[number] & { similaridade: number; pergunta?: string; resposta?: string; fontes?: A.FonteTurno[]; conferencia?: unknown }) | null;
@@ -1078,6 +1080,11 @@ export async function executarTurno(db: Db, convId: string, turnoId: string, ate
 
 /** G3: uso agregado de agentes, skills e pipelines por órgão (só números; só Functions). */
 export const COL_PERSO_USO = 'labPersoUso';
+/** Meu assistente: preferências de cada pessoa, `{org}_{uid}` (só pelas funções). */
+export const COL_PREFS = 'labPrefs';
+async function lerPrefs(db: Db, orgId: string, uid: string, perso: P.Perso, quem?: P.Quem | null): Promise<P.Prefs> {
+    return P.prefsLimpas((await db.collection(COL_PREFS).doc(`${orgId}_${uid}`).get()).data(), perso, quem);
+}
 
 async function registrarUsoPerso(db: Db, orgId: string, ids: string[], a: { nota: A.NotaCritico | null; baixas: Set<string>; lacunas: Set<string> }): Promise<void> {
     const inc = FieldValue.increment;
@@ -1210,9 +1217,13 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     // C6: só os perfis que esta pessoa vê (por unidade ou pessoa).
                     const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : null;
                     const vis = perso.perfis.filter((f) => P.perfilVisivel(f, quem));
+                    const prefs = await lerPrefs(db, orgId, uid, perso, quem);
                     const perfis = vis.map((f) => ({ id: f.id, nome: f.nome, descricao: f.descricao, padrao: f.padrao }));
-                    const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [f?.id || '', P.resolverPerfil(perso, f?.id).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
-                    return { perfis, pipelines };
+                    const pipelines = Object.fromEntries((vis.length ? vis : [null]).map((f) => [f?.id || '', P.resolverComPrefs(perso, f?.id, undefined, prefs).pipelines.map((x) => ({ id: x.id, nome: x.nome, descricao: x.descricao }))]));
+                    // Meu assistente: o que a pessoa pode escolher para si (tudo o que está ligado nos perfis que ela vê).
+                    const ligados = vis.length ? vis.map((f) => P.resolverPerfil(perso, f.id)) : [P.resolverPerfil(perso, null)];
+                    const lista = (k: 'pipelines' | 'skills') => [...new Map(ligados.flatMap((r): Array<{ id: string; nome: string; descricao: string }> => r[k]).map((x) => [x.id, { id: x.id, nome: x.nome, descricao: x.descricao }])).values()];
+                    return { perfis, pipelines, meu: { ...prefs, pipelines: lista('pipelines'), skills: lista('skills') } };
                 })()),
                 // Etapa 11: ações que esta pessoa pode comandar agora (a tela mostra o modo só se houver alguma).
                 acoes: await (async () => {
@@ -1221,7 +1232,7 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     return L.acoesDa(cfgA, uid, uns, ativos).map((a) => ({ id: a.id, nome: a.nome, irreversivel: a.irreversivel, automatico: cfgA[a.id].automatico }));
                 })(),
                 modos: L.MODOS.map((id) => ({ id, nome: L.NOME_MODO[id] })),
-                // 6.90: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
+                // 6.91: o gasto desta pessoa e os limites que valem para ela (a tela mostra quando há limite).
                 meu_gasto: usar ? await meuGasto(db, orgId, uid) : null,
                 // A11: política de uso publicada pelo órgão e se esta pessoa já aceitou a versão atual.
                 ...(await (async () => {
@@ -1288,6 +1299,14 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                 lerConectores: () => lerConectores(db, orgId), lerConfigAcoes: () => lerConfigAcoes(db, orgId),
             }, p);
         }
+        // Meu assistente: cada pessoa escolhe o próprio perfil padrão e esconde pipelines e skills (só para ela).
+        if (p.action === 'prefs_salvar') {
+            if (!usar) throw new HttpsError('permission-denied', 'Você não tem a atribuição "Usar o assistente".');
+            const quem = perso.perfis.some((f) => f.unidades.length || f.pessoas.length) ? { uid, unidades: await unidadesDa(db, orgId, uid) } : null;
+            const prefs = P.prefsLimpas((p as any).prefs, perso, quem);
+            await db.collection(COL_PREFS).doc(`${orgId}_${uid}`).set({ organization_id: orgId, user_id: uid, ...prefs, atualizado_em: FieldValue.serverTimestamp() });
+            return { success: true, prefs };
+        }
         if (['perso_obter', 'perso_salvar', 'perso_exportar', 'perso_gerar', 'perso_importar', 'biblioteca_copiar', 'ferramentas_salvar'].includes(p.action)) {
             const lerBiblioteca = async () => BS.bibliotecaCompleta(P.persoDe((await db.collection('labConfig').doc(DONO_PLATAFORMA).get()).data()?.biblioteca));
             if (!configurar) throw new HttpsError('permission-denied', 'Só quem tem a atribuição "Configurar o assistente" configura agentes, skills e pipelines.');
@@ -1311,6 +1330,8 @@ export const laboratorioConversa = onCall<Pedido>({ region: REGION, timeoutSecon
                     // Etapa 10: módulo desligado no órgão aparece com o aviso (a ferramenta não roda).
                     ferramentas: P.FERRAMENTAS.map((id) => ({ id, nome: P.NOME_FERRAMENTA[id], ...((F.GRUPOS as readonly string[]).includes(id) && !ativos[id as F.Grupo] ? { desligado: true } : {}) })),
                     ferramentas_restrito: (await labRef.get()).data()?.ferramentas?.restrito === true,
+                    // Revisar e enxugar: uso agregado por item (só números).
+                    uso: (await db.collection(COL_PERSO_USO).doc(orgId).get()).data()?.itens || {},
                 };
             }
             if (p.action === 'ferramentas_salvar') {

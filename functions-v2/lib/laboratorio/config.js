@@ -61,7 +61,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 plataforma_autorizou: !!aut,
                 assistente_pronto: (0, labAssistente_1.pronto)((0, labAssistente_1.configAssistente)((_e = labDoc.data()) === null || _e === void 0 ? void 0 : _e.assistente)),
             }, laboratorio: atual, disponivel: !bloqueio, motivo: bloqueio, situacao: plataforma.situacao, pode_configurar: podeConfigurar, pode_assistente: podeAssistente, pode_acervo: podeAcervo, 
-            // 6.90: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
+            // 6.91: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
             uso_assistente: atual.assistente.ativo ? await (0, acesso_1.motivoAcessoDe)(db, orgId, org, vinculo) : null, 
             // Alguém já decidiu quem usa (aba salva uma vez)? Senão, "O que falta configurar" lembra.
             acesso_definido: !!((_f = org.laboratorio) === null || _f === void 0 ? void 0 : _f.acesso), ia_ativa: (0, laboratorio_1.iaDoOrgao)(org).ativo, 
@@ -72,7 +72,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 em: ((_p = (_o = (_m = org.laboratorio.aceite.em) === null || _m === void 0 ? void 0 : _m.toDate) === null || _o === void 0 ? void 0 : _o.call(_m)) === null || _p === void 0 ? void 0 : _p.toISOString()) || null,
             } : null });
     }
-    // 6.90: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
+    // 6.91: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
     if (p.action === 'acesso' || p.action === 'acesso_salvar') {
         const { acoesAcesso } = await Promise.resolve().then(() => require('./acessoConfig'));
         return await acoesAcesso({ db, orgId, uid, org, vinculo: vinculo, nome: String((vinculo === null || vinculo === void 0 ? void 0 : vinculo.user_name) || request.auth.token.name || 'Usuário') }, p);

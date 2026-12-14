@@ -13,6 +13,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { labApoio } from '@/services/laboratorioService';
 import EnsaioApoio from './EnsaioApoio';
 import MotorApoio from './MotorApoio';
+import ConfigTriagem from './ConfigTriagem';
 
 /**
  * Painel Administrativo › Qualidade e governança › Análise preliminar (docs/ANALISE_PRELIMINAR.md).
@@ -123,6 +124,7 @@ export default function ConfigApoio({ organization, onIr }) {
                     os documentos do acervo que servem ao caso e uma minuta de parecer no estilo do órgão. O resultado fica na consulta, rotulado
                     como preliminar, para quem tem atribuição continuar. Nos Expedientes e nas Parcerias, a mesma análise, pedida na ficha do registro,
                     procura registros anteriores do mesmo módulo e prepara uma minuta de resposta (Expedientes) ou de parecer sobre a parceria.
+                    Nas Consultas, a análise pode começar pela triagem completa dos documentos (seção "Triagem da consulta e devolução").
                     Função reservada, liberada pela administração da plataforma.
                 </p>
                 {d.atualizado && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Última alteração: {d.atualizado.por}{d.atualizado.em ? `, ${new Date(d.atualizado.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}.</p>}
@@ -271,6 +273,8 @@ export default function ConfigApoio({ organization, onIr }) {
                     placeholder="Ex.: terceira pessoa; frases curtas; cita o dispositivo antes de transcrever; tópicos numerados por quesito; conclusão iniciada por 'Ante o exposto, opina-se…'. Cabeçalho, ementa, fecho e assinatura não entram na minuta." />
                 <p className="text-xs text-slate-500 dark:text-slate-400">{c.estilo.guia.length} de {d.limites.guia} caracteres.</p>
             </Secao>
+
+            {c.triagem && d.triagem_padrao && <ConfigTriagem t={c.triagem} padrao={d.triagem_padrao} onChange={(triagem) => set({ triagem })} />}
 
             <MotorApoio orgId={orgId} d={d} motor={c.motor} onChange={(motor) => set({ motor })} />
 
