@@ -13,7 +13,7 @@ import ErroQuery from '@/components/secretaria/ErroQuery';
 import { simEntrada } from '@/services/functionsService';
 
 /**
- * Painel Administrativo › Computadores e integrações › Entrada do SIM (docs/ENTRADA_SIM.md).
+ * Painel Administrativo › Computadores e integrações › Computadores do órgão, parte Entrada do SIM (docs/ENTRADA_SIM.md).
  * Liga o "Buscar no SIM" dos painéis e ajusta tudo o que o robô usa: endereços, grupos e escaninhos,
  * palavras de consulta e expediente, regras de matéria, documentos lidos e a IA opcional.
  * Exporta e importa a configuração (para outro órgão), sem levar o liga/desliga e a IA.
