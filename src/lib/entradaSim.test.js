@@ -1,7 +1,7 @@
 // Entrada do SIM na tela. Rodar: npm run test:lib (dados inventados)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { urlDoPgea, paraFormulario, lerPgea, ProblemaExtensao } from './entradaSim.js';
+import { urlDoPgea, paraFormulario, lerPgea, lerListaDoSim, ProblemaExtensao } from './entradaSim.js';
 
 const cfg = { listaUrl: 'https://sim.exemplo.gov.br/lista', procedimentoUrl: 'https://sim.exemplo.gov.br/p.xhtml?procedimentoId={numero}' };
 
@@ -51,4 +51,12 @@ test('leitura de um PGEA: página, documentos e proposta', async () => {
     assert.equal(pedidos[0][1], 'https://sim.exemplo.gov.br/p.xhtml?procedimentoId=01111.000.001/2026');
     // Login caído para tudo (não vira aviso do PGEA).
     await assert.rejects(lerPgea({ tarefa: { numero: '1' }, cfg, pedir: async () => ({ problema: 'login', mensagem: 'Entre no SIM.' }), servidor }), ProblemaExtensao);
+});
+
+test('lista: o pedido leva o endereço do SIM em base (a extensão confere por ele)', async () => {
+    let visto = null;
+    await lerListaDoSim({ cfg, pedir: async (tipo, dados) => { visto = { tipo, dados }; return {}; } });
+    assert.equal(visto.tipo, 'sim_lista');
+    assert.equal(visto.dados.base, cfg.listaUrl);
+    assert.equal(visto.dados.url, cfg.listaUrl);
 });

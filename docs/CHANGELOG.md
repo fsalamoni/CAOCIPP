@@ -22,6 +22,9 @@ cada mudança está nas mensagens de commit (`git log`).
 - Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
 - Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
 
+### 14/12/2026 — Entrada do SIM: "Ler a lista do SIM" corrigido
+- O pedido da lista à extensão não levava o endereço do SIM no campo que ela confere, e a extensão recusava com "não é de um órgão público". Corrigido na tela, sem nova versão da extensão. Teste: `entradaSim.test.js`.
+
 ### 14/12/2026 — Entrada do SIM junto do eproc
 - A configuração da Entrada do SIM saiu da seção própria e foi para **Computadores do órgão**, junto do Conector e da extensão do eproc (a mesma extensão lê os dois). O quadro "Para que os computadores servem" mostra a leitura do SIM, e o bloco da extensão aparece sempre, com o nome "leitor do eproc e do SIM". O uso continua no botão "Buscar no SIM" dos painéis de Consultas e de Expedientes.
 - Docs: ENTRADA_SIM.md, COMPUTADORES.md, Central de Ajuda. Teste: `adminSections.test.js`.
