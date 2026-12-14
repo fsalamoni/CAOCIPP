@@ -34,6 +34,7 @@ import KanbanTransitionDialog from './KanbanTransitionDialog';
 import ProcessDetailSheet from './ProcessDetailSheet';
 import EditProcessDialog from './EditProcessDialog';
 import CreateProcessButton from './CreateProcessButton';
+import EntradaSimButton from './EntradaSim';
 import EmptyState from '../ui/EmptyState';
 import { useUserPreferences } from '@/hooks/useFirestore';
 import { archivedSortRules, ARCHIVED_TIEBREAK_KEY, momentoEmMs } from '@/lib/archivedSort';
@@ -802,6 +803,7 @@ export default function KanbanBoard({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <CreateProcessButton organization={organization} members={members} />
+                    <EntradaSimButton organization={organization} members={members} tipo="consulta" />
 
                     <Popover>
                         <PopoverTrigger asChild>

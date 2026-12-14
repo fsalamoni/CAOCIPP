@@ -526,6 +526,13 @@ export const verificarNumeroPgea = async ({ organizationId, modulo, numero }) =>
     return result.data;
 };
 
+// Entrada do SIM (docs/ENTRADA_SIM.md): configuração, lista de tarefas, proposta e IA.
+export const simEntrada = async (organizationId, action, extra = {}) => {
+    const fn = httpsCallable(functions, 'simEntrada', { timeout: 130_000 });
+    const result = await fn({ organizationId, action, ...extra });
+    return result.data;
+};
+
 // Aditivo de uma Consulta ou Expediente: registro novo, vinculado ao original,
 // com o mesmo nº do PGEA e tramitação própria (entra em Pendente).
 export const criarAditivo = async (dados) => {

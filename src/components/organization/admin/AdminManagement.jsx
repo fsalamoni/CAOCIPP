@@ -25,6 +25,7 @@ import PermissionsManager from './PermissionsManager';
 import AutomationSettings from './AutomationSettings';
 import SecuritySettings, { WebhooksSection } from './SecuritySettings';
 import ComputadoresOrgao from './ComputadoresOrgao';
+import ConfigEntradaSim from './ConfigEntradaSim';
 import InteligenciaArtificial from './InteligenciaArtificial';
 import StageTimeSettings from './StageTimeSettings';
 import ProcessoEletronicoAdmin from '@/components/secretaria/ProcessoEletronicoAdmin';
@@ -77,6 +78,7 @@ const SECTION_COMPONENTS = {
     automation: AutomationSettings,
     padronizacao: BulkReplaceTool,
     computadores: ComputadoresOrgao,
+    sim: ConfigEntradaSim,
     ia: InteligenciaArtificial,
     webhooks: WebhooksSection,
     security: SecuritySettings,

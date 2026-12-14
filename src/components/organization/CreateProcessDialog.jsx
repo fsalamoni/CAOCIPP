@@ -44,7 +44,8 @@ import VerificacaoNumeroPgea from './VerificacaoNumeroPgea';
 import NovoAditivoDialog from './NovoAditivoDialog';
 import { SecaoPedidoLazy } from '@/components/laboratorio/apoioLazy';
 
-export default function CreateProcessDialog({ open, setOpen, organization, members, onSuccess }) {
+// `inicial`: campos já preenchidos ao abrir (Entrada do SIM); a pessoa revisa antes de gravar.
+export default function CreateProcessDialog({ open, setOpen, organization, members, onSuccess, inicial = null }) {
   const { user } = useAuth();
   const [isCreating, setIsCreating] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -67,6 +68,10 @@ export default function CreateProcessDialog({ open, setOpen, organization, membe
     responsible_user_id: '',
     responsible_user_name: ''
   });
+
+  useEffect(() => {
+    if (open && inicial) setFormData((f) => ({ ...f, ...inicial }));
+  }, [open, inicial]);
 
   const resetForm = () => {
     setFormData({

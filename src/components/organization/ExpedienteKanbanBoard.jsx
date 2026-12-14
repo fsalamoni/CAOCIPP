@@ -34,6 +34,7 @@ import ExpedienteKanbanTransitionDialog from './ExpedienteKanbanTransitionDialog
 import ExpedienteDetailSheet from './ExpedienteDetailSheet';
 import EditExpedienteDialog from './EditExpedienteDialog';
 import CreateExpedienteDialog from './CreateExpedienteDialog';
+import EntradaSimButton from './EntradaSim';
 import EmptyState from '../ui/EmptyState';
 import { useUserPreferences } from '@/hooks/useFirestore';
 import { archivedSortRules, ARCHIVED_TIEBREAK_KEY, momentoEmMs } from '@/lib/archivedSort';
@@ -795,6 +796,7 @@ export default function ExpedienteKanbanBoard({
                         <Plus className="w-4 h-4 mr-2" />
                         Adicionar Expediente
                     </Button>
+                    <EntradaSimButton organization={organization} members={members} tipo="expediente" />
 
                     <Popover>
                         <PopoverTrigger asChild>

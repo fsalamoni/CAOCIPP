@@ -89,6 +89,11 @@ export default function Help() {
           />
           <HelpItem
             number="10"
+            title="Entrada do SIM: Buscar no SIM"
+            description="Com a Entrada do SIM ligada no órgão (Painel Administrativo › Computadores e integrações › Entrada do SIM), os painéis de Consultas e de Expedientes ganham o botão 'Buscar no SIM'. Instale a extensão 'SIGO — leitor do eproc e do SIM' 1.1.0 ou mais nova no Edge ou no Chrome (enquanto não está na loja, o .zip se baixa pela própria janela ou em Painel Administrativo › Computadores do órgão) e entre no SIM nesse navegador; o SIGO nunca recebe a sua senha. 'Ler a lista do SIM' traz as suas Tarefas e separa o que já está em Consultas ou Expedientes, o que fica fora (grupo ou escaninho) e o que foi posto de lado. Em cada PGEA novo, 'Ler' abre o PGEA e o documento de entrada e propõe consulta ou expediente com consulente, local dos fatos, entrada, matéria e objeto, cada um com a certeza (certo, provável, a conferir) e o trecho de onde saiu. 'Registrar' abre o formulário normal já preenchido: confira e salve. Sem a extensão, cole a lista ou o texto do documento. Se o órgão ligar, 'Pedir sugestão à IA' dá uma segunda opinião, sem nomes, que só vale se você usar."
+          />
+          <HelpItem
+            number="11"
             title="Configuração no Painel: Panorama, Minhas unidades e O que falta configurar"
             description="Criar uma base do Panorama (com planilha ou ligada às funcionalidades do órgão) fica em Painel Administrativo › Panorama, botão Nova base; a página Panorama só importa linhas numa base que já existe. Quem gere uma unidade cuida dela em Painel Administrativo › Minhas unidades (equipe, pedidos de lotação, convites, timbrado, tipos e modelos), mesmo sem outra atribuição, e vê só as unidades que gere; a aba Unidades do Processo Eletrônico tem o atalho. Na Visão geral do Painel, o quadro O que falta configurar mostra o próximo passo de cada assunto e leva direto a ele."
           />
