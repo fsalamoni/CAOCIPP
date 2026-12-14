@@ -28,6 +28,13 @@ cada mudança está nas mensagens de commit (`git log`).
 - Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
 - Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
 
+### 14/12/2026 — Entrada do SIM: ler pela extensão ou pelo Conector de PC
+- "Buscar no SIM" ganhou a escolha "Ler o SIM pela": extensão deste navegador ou Conector de PC (com a escolha do computador pareado). A escolha fica guardada no navegador.
+- Conector de PC 1.10.0: lê o SIM na mesma janela do navegador do eproc (perfil próprio), com o login feito nela; mesma leitura da extensão (lista no quadro, rolagem, charset) e OCR em PDF sem texto quando o computador tem. A leitura do eproc passou a não tomar a aba do SIM.
+- Servidor: fila `simPedidosPC` (pedido só para computador da própria pessoa, só endereços do SIM configurado; resposta com gzip, apagada na entrega ou em 10 minutos). Ações `computadores`, `pc_pedir`, `pc_resposta` em `simEntrada`; `sim_pendentes`, `sim_resposta` e `sim` na rodada em `laboratorioPC`.
+- Para usar: rodar de novo o instalador do conector no computador (versão 1.10.0).
+- Docs: ENTRADA_SIM.md ("Pelo Conector de PC"), COMPUTADORES.md, README do conector, Central de Ajuda. Testes: `simEntrada.test.js`, `entradaSim.test.js`, `scripts/e2e-conector-sim.mjs` (Chromium real, SIM sintético em https) e `e2e-conector-eproc` de novo.
+
 ### 14/12/2026 — Entrada do SIM: "Ler a lista do SIM" corrigido
 - O pedido da lista à extensão não levava o endereço do SIM no campo que ela confere, e a extensão recusava com "não é de um órgão público". Corrigido na tela, sem nova versão da extensão. Teste: `entradaSim.test.js`.
 

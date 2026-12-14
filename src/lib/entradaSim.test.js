@@ -1,7 +1,7 @@
 // Entrada do SIM na tela. Rodar: npm run test:lib (dados inventados)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { urlDoPgea, paraFormulario, lerPgea, lerListaDoSim, ProblemaExtensao } from './entradaSim.js';
+import { urlDoPgea, paraFormulario, lerPgea, lerListaDoSim, pedirPeloConector, ProblemaExtensao } from './entradaSim.js';
 
 const cfg = { listaUrl: 'https://sim.exemplo.gov.br/lista', procedimentoUrl: 'https://sim.exemplo.gov.br/p.xhtml?procedimentoId={numero}' };
 
@@ -59,4 +59,24 @@ test('lista: o pedido leva o endereço do SIM em base (a extensão confere por e
     assert.equal(visto.tipo, 'sim_lista');
     assert.equal(visto.dados.base, cfg.listaUrl);
     assert.equal(visto.dados.url, cfg.listaUrl);
+});
+
+test('Conector de PC: pede na fila e espera a resposta', async () => {
+    const chamadas = [];
+    let voltas = 0;
+    const servidor = async (action, extra) => {
+        chamadas.push([action, extra]);
+        if (action === 'pc_pedir') return { pedido: 'p1' };
+        voltas += 1;
+        return voltas < 3 ? { pronto: false, estado: 'lendo' } : { pronto: true, resposta: { texto: 'lista' } };
+    };
+    const pedir = pedirPeloConector({ servidor, dispositivo: 'd1', passo: 1 });
+    assert.deepEqual(await pedir('sim_lista', { url: cfg.listaUrl, base: cfg.listaUrl }, 1000), { texto: 'lista' });
+    assert.deepEqual(chamadas[0], ['pc_pedir', { dispositivo: 'd1', tipo: 'sim_lista', dados: { url: cfg.listaUrl, base: cfg.listaUrl } }]);
+    assert.deepEqual(chamadas[1], ['pc_resposta', { pedido: 'p1' }]);
+});
+
+test('Conector de PC: pedido sumido vira problema que para a leitura', async () => {
+    const servidor = async (action) => (action === 'pc_pedir' ? { pedido: 'p1' } : { pronto: false, sumiu: true });
+    await assert.rejects(pedirPeloConector({ servidor, dispositivo: 'd1', passo: 1 })('sim_lista', {}, 1000), ProblemaExtensao);
 });

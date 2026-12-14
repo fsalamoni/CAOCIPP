@@ -21,8 +21,9 @@ import path from 'node:path';
 import { extrair, mimeDoNome } from './extrair.ts';
 import { ocr } from './ocr.mjs';
 import { NavegadorConector, lerFilaTribunal, acharNavegador } from './tribunal.mjs';
+import { atenderSim } from './sim.mjs';
 
-const VERSAO = '1.9.3';
+const VERSAO = '1.10.0';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));
@@ -452,6 +453,8 @@ async function principal() {
     let ultimoAcervo = 0; let pedidoVisto = 0; let varrendo = null; let originalVisto = 0; let mandando = null;
     // Fechamento do mês pelo eproc (tribunal.mjs): roda ao lado, um júri por vez.
     const nav = new NavegadorConector(cfg, path.dirname(ARQ), log); const estadoTribunal = {}; let lendo = null;
+    // Entrada do SIM (sim.mjs): pedidos da tela, atendidos na mesma janela do navegador do conector.
+    let atendendoSim = null;
     for (;;) {
         try {
             // Pasta autorizada depois de ligar (instalador, "Autorizar pasta") vale sem reiniciar.
@@ -467,6 +470,10 @@ async function principal() {
                 lendo = lerFilaTribunal({ cfg, chamar, doDisp, execucoes: r.tribunal, nav, log, estado: estadoTribunal })
                     .catch((e) => log('Fechamento do mês:', e.message)).finally(() => { lendo = null; });
             }
+            if (!r?.pausa && !atendendoSim && r?.sim?.length) {
+                atendendoSim = atenderSim({ cfg, chamar, doDisp, pedidos: r.sim, nav, log })
+                    .catch((e) => log('Entrada do SIM:', e.message)).finally(() => { atendendoSim = null; });
+            }
             if (!r?.pausa && !varrendo && (Date.now() - ultimoAcervo >= intervaloAcervo || pedido > pedidoVisto)) {
                 ultimoAcervo = Date.now(); pedidoVisto = Math.max(pedido, pedidoVisto);
                 varrendo = sincronizarAcervo(cfg).catch((e) => log('Acervo:', e.message)).finally(() => { varrendo = null; });
@@ -475,7 +482,7 @@ async function principal() {
             log('Erro:', e.message);
             if (/não pareado ou revogado/.test(e.message)) process.exit(2);
         }
-        if (args.includes('--uma-vez')) { await varrendo; await mandando; await lendo; nav.aba?.fechar(); return; }
+        if (args.includes('--uma-vez')) { await varrendo; await mandando; await lendo; await atendendoSim; nav.aba?.fechar(); return; }
         await new Promise((ok) => setTimeout(ok, intervalo));
     }
 }

@@ -210,3 +210,16 @@ test('página do procedimento: eventos, documentos e sujeitos', () => {
     assert.deepEqual([prop.campos.entrada.valor, prop.campos.entrada.certeza], ['2026-12-12', 'provavel'], 'data do encaminhamento ao órgão');
     assert.equal(prop.lido.documento, false);
 });
+
+test('Conector de PC: pedido só com endereço do SIM configurado', () => {
+    const P = require('../lib/registros/simPC');
+    const cfg = S.configSim({});
+    assert.deepEqual(P.origensDoSim(cfg), ['https://sistemas.mp.rs.gov.br']);
+    const base = cfg.listaUrl;
+    assert.deepEqual(P.dadosDoPedido('sim_lista', { url: base, base, extra: 'x' }, cfg), { base, url: base });
+    const d = P.dadosDoPedido('sim_baixar', { href: 'https://sistemas.mp.rs.gov.br/sim-adm/download?docId=1', base, maxPaginas: 999 }, cfg);
+    assert.equal(d.maxPaginas, 300);
+    assert.throws(() => P.dadosDoPedido('sim_pagina', { url: 'https://exemplo.com/x', base }, cfg), /fora do SIM/);
+    assert.throws(() => P.dadosDoPedido('sim_lista', { url: base }, cfg), /fora do SIM/, 'sem base');
+    assert.throws(() => P.dadosDoPedido('outro', { url: base, base }, cfg), /desconhecido/);
+});

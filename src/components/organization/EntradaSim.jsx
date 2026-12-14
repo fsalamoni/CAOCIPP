@@ -17,13 +17,16 @@ import {
 import { toast } from 'sonner';
 import { simEntrada } from '@/services/functionsService';
 import { ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
-import { EXTENSAO_SIM_MINIMA, ProblemaExtensao, lerListaDoSim, lerPgea, paraFormulario } from '@/lib/entradaSim';
+import {
+    CONECTOR_SIM_MINIMO, EXTENSAO_SIM_MINIMA, ProblemaExtensao, lerListaDoSim, lerPgea, paraFormulario, pedirPeloConector,
+} from '@/lib/entradaSim';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CreateProcessDialog from './CreateProcessDialog';
 import CreateExpedienteDialog from './CreateExpedienteDialog';
 
 /**
- * "Buscar no SIM" (docs/ENTRADA_SIM.md). Lê as Tarefas do SIM pela extensão do navegador, com o login
- * da pessoa, separa o que já está em Consultas/Expedientes e propõe os campos dos PGEAs novos. Nada é
+ * "Buscar no SIM" (docs/ENTRADA_SIM.md). Lê as Tarefas do SIM pela extensão do navegador ou pelo Conector
+ * de PC (a escolha fica guardada neste navegador), com o login da pessoa, separa o que já está em Consultas/Expedientes e propõe os campos dos PGEAs novos. Nada é
  * gravado aqui: "Registrar" abre o formulário normal já preenchido, para a pessoa conferir e salvar.
  */
 
@@ -44,6 +47,9 @@ const ROTULOS = [
 ];
 const MODULO = { consultas: 'Consultas', expedientes: 'Expedientes' };
 const SEM_EXTENSAO = 'A extensão “SIGO leitor” não respondeu neste navegador. Instale ou atualize (Central de Ajuda › Entrada do SIM) e recarregue a página.';
+
+const MODO_GUARDADO = 'sigo.entradaSim.modo';
+const linkMeusComputadores = (orgId) => `/Profile?orgao=${encodeURIComponent(orgId || '')}#meus-computadores`;
 
 const dataBr = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const erroDe = (e) => (e?.message === 'sem_extensao' ? SEM_EXTENSAO : e?.message || 'Falha inesperada.');
@@ -87,17 +93,37 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
         const r = await simEntrada(orgId, action, extra);
         return r;
     }, [orgId]);
-    const pedir = useCallback((tipo, dados, tempo) => pedirExtensao(tipo, dados, tempo), []);
+    // Dois jeitos de ler o SIM: a extensão deste navegador ou o Conector de PC (janela própria dele).
+    const [modo, setModo] = useState(() => { try { return localStorage.getItem(MODO_GUARDADO) || ''; } catch { return ''; } });
+    const [computadores, setComputadores] = useState(null);
+    const [computador, setComputador] = useState('');
+    const escolherModo = (m) => { setModo(m); try { localStorage.setItem(MODO_GUARDADO, m); } catch { /* sem armazenamento */ } };
+    const pedir = useMemo(() => (modo === 'pc'
+        ? pedirPeloConector({ servidor, dispositivo: computador })
+        : (tipo, dados, tempo) => pedirExtensao(tipo, dados, tempo)), [modo, servidor, computador]);
 
     useEffect(() => {
         let vivo = true;
         servidor('config').then((r) => vivo && setConf(r)).catch((e) => vivo && setProblema(erroDe(e)));
         pedirExtensao('versao', null, 5000).then((r) => vivo && setVersao(String(r.versao || ''))).catch(() => vivo && setVersao(''));
+        servidor('computadores').then((r) => {
+            if (!vivo) return;
+            setComputadores(r.computadores || []);
+            setComputador((c) => c || r.computadores?.[0]?.id || '');
+        }).catch(() => vivo && setComputadores([]));
         const parar2 = ouvirExtensaoPronta((v) => setVersao(v));
         return () => { vivo = false; parar2(); };
     }, [servidor]);
 
     const extensaoOk = versao && !versaoMenor(versao, EXTENSAO_SIM_MINIMA);
+    // Sem escolha guardada: a extensão se respondeu, senão o Conector se há computador pareado.
+    useEffect(() => {
+        if (modo || versao === undefined || computadores === null) return;
+        setModo(extensaoOk || !computadores.length ? 'extensao' : 'pc');
+    }, [modo, versao, computadores, extensaoOk]);
+    const escolhido = (computadores || []).find((c) => c.id === computador);
+    const conectorAntigo = !!escolhido && versaoMenor(escolhido.versao, CONECTOR_SIM_MINIMO);
+    const podeLerSim = modo === 'pc' ? !!escolhido && !conectorAntigo : !!extensaoOk;
     const cfg = conf?.config;
 
     const receberLista = async (texto) => {
@@ -211,23 +237,63 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2"><Inbox className="w-5 h-5" /> Buscar no SIM</DialogTitle>
                         <DialogDescription>
-                            Lê as suas Tarefas no SIM com o login deste navegador, mostra o que ainda não está em Consultas ou Expedientes
+                            Lê as suas Tarefas no SIM com o seu login (pela extensão deste navegador ou pelo Conector de PC), mostra o que ainda não está em Consultas ou Expedientes
                             e propõe os campos. Nada é gravado sem você conferir no formulário.
                         </DialogDescription>
                     </DialogHeader>
 
                     {!conf && !problema && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" /> Carregando a configuração…</p>}
 
-                    {versao === '' && (
+                    <div className="flex flex-wrap items-end gap-3">
+                        <div className="space-y-1">
+                            <Label htmlFor="sim-modo">Ler o SIM pela</Label>
+                            <Select value={modo} onValueChange={escolherModo}>
+                                <SelectTrigger id="sim-modo" className="w-64"><SelectValue placeholder="Escolha" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="extensao">Extensão deste navegador</SelectItem>
+                                    <SelectItem value="pc">Conector de PC</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {modo === 'pc' && !!computadores?.length && (
+                            <div className="space-y-1">
+                                <Label htmlFor="sim-computador">Computador</Label>
+                                <Select value={computador} onValueChange={setComputador}>
+                                    <SelectTrigger id="sim-computador" className="w-64"><SelectValue placeholder="Escolha" /></SelectTrigger>
+                                    <SelectContent>
+                                        {computadores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+                    </div>
+                    {modo === 'pc' && computadores && !computadores.length && (
+                        <Alert><AlertDescription>
+                            Você não tem computador pareado. <a className="font-medium underline" href={linkMeusComputadores(orgId)}>Parear em Perfil › Meus computadores</a> e volte aqui.
+                        </AlertDescription></Alert>
+                    )}
+                    {modo === 'pc' && conectorAntigo && (
+                        <Alert><AlertDescription>
+                            O conector de “{escolhido.nome}” é a versão {escolhido.versao || 'antiga'}; a leitura do SIM precisa da {CONECTOR_SIM_MINIMO} ou mais nova.
+                            Rode o instalador de novo nesse computador (<a className="font-medium underline" href={linkMeusComputadores(orgId)}>Perfil › Meus computadores</a>).
+                        </AlertDescription></Alert>
+                    )}
+                    {modo === 'pc' && escolhido && !conectorAntigo && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            O conector abre o SIM na janela do navegador dele (a mesma do eproc). Na primeira vez, entre no SIM nessa janela com o seu login.
+                        </p>
+                    )}
+
+                    {modo === 'extensao' && versao === '' && (
                         <Alert><AlertDescription>{SEM_EXTENSAO} Sem a extensão, use “Colar a lista” e cole o texto do Registro em cada PGEA.</AlertDescription></Alert>
                     )}
-                    {versao && !extensaoOk && (
+                    {modo === 'extensao' && versao && !extensaoOk && (
                         <Alert><AlertDescription>
                             A extensão deste navegador é a {versao}; a Entrada do SIM precisa da {EXTENSAO_SIM_MINIMA} ou mais nova. Baixe a versão atual
                             (Central de Ajuda › Entrada do SIM), atualize e recarregue esta página.
                         </AlertDescription></Alert>
                     )}
-                    {!extensaoOk && versao !== undefined && (
+                    {modo === 'extensao' && !extensaoOk && versao !== undefined && (
                         <p className="text-sm">
                             <a className="font-medium underline" href="/laboratorio/sigo-eproc-extensao.zip" download>Baixar a extensão (.zip)</a>
                             {' '}e instalar em edge://extensions ou chrome://extensions (modo de desenvolvedor › Carregar sem compactação, com a pasta descompactada).
@@ -238,7 +304,7 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
                     {cfg && (
                         <div className="space-y-4">
                             <div className="flex flex-wrap items-center gap-2">
-                                <Button onClick={lerLista} disabled={!extensaoOk || lendoLista || !!lote}>
+                                <Button onClick={lerLista} disabled={!podeLerSim || lendoLista || !!lote}>
                                     {lendoLista ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ListChecks className="w-4 h-4 mr-2" />}
                                     Ler a lista do SIM
                                 </Button>
@@ -250,7 +316,7 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
                                         <Pause className="w-4 h-4 mr-2" /> Pausar depois deste
                                     </Button>
                                 ) : (
-                                    <Button variant="outline" onClick={lerNovos} disabled={!extensaoOk || !contagem.novo}>
+                                    <Button variant="outline" onClick={lerNovos} disabled={!podeLerSim || !contagem.novo}>
                                         <Play className="w-4 h-4 mr-2" /> Ler os novos ({contagem.novo})
                                     </Button>
                                 ))}
@@ -300,7 +366,7 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
                                                     <Linha
                                                         key={t.numero} t={t} l={lidos[t.numero] || {}} aberto={aberto === t.numero}
                                                         alternar={() => setAberto((a) => (a === t.numero ? null : t.numero))}
-                                                        podeLer={extensaoOk && !lote} ia={conf.ia} modulos={modulos} tipoDoPainel={tipoDoPainel}
+                                                        podeLer={podeLerSim && !lote} ia={conf.ia} modulos={modulos} tipoDoPainel={tipoDoPainel}
                                                         ler={() => lerSozinho(t)} colado={(txt) => analisarColado(t, txt)} sugerir={() => sugerir(t)}
                                                         porDeLado={(v) => porDeLado(t, v)} registrar={(tipo, ia) => abrirRegistro(t, tipo, ia)}
                                                     />
