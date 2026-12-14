@@ -28,6 +28,7 @@
 | [PARCERIAS.md](./PARCERIAS.md) | Convênios, Termos de Cooperação e de Fomento, aditivos, avisos, extinção |
 | [JURIMETRIA.md](./JURIMETRIA.md) | Base de júris, importação, relatórios e exportação |
 | [AUTOMACOES_TRIBUNAL.md](./AUTOMACOES_TRIBUNAL.md) | Automações de tribunal com o login da pessoa (eproc): fechamento do mês dos júris, configuração, fila, segurança e o que ainda falta |
+| [ENTRADA_SIM.md](./ENTRADA_SIM.md) | Entrada do SIM: "Buscar no SIM" lê as Tarefas e os PGEAs com o login da pessoa (extensão), separa o que já está no SIGO e propõe consulta ou expediente com os campos; configuração por órgão, exportar/importar, segurança e limites |
 | [COMPUTADORES.md](./COMPUTADORES.md) | Computadores do órgão (Painel Administrativo) e Meus computadores (Perfil): Conector de PC sem depender do Laboratório, quem configura, capacidades e servidor |
 | [IA_DO_ORGAO.md](./IA_DO_ORGAO.md) | IA do órgão como serviço comum, separada do Laboratório: regra, portas no servidor, orgIA e a atribuição configure_ia |
 | [PANORAMA.md](./PANORAMA.md) | Bases analíticas de qualquer área a partir de planilhas |

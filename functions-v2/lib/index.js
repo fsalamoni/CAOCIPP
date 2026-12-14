@@ -48,6 +48,7 @@ preguicoso(() => require('./expedientes/delete'), ['deleteExpediente']);
 preguicoso(() => require('./import/fromExcelExpedientes'), ['importExpedientesFromExcel']);
 // Nº do PGEA e aditivos de Consultas e Expedientes.
 preguicoso(() => require('./registros/verificarNumero'), ['verificarNumeroPgea']);
+preguicoso(() => require('./registros/simEntrada'), ['simEntrada']);
 preguicoso(() => require('./registros/aditivos'), ['criarAditivo']);
 // Minuta, anexos e documento aprovado de Consultas, Expedientes e Parcerias (chave por módulo).
 preguicoso(() => require('./registros/documentos'), ['registroDocumento']);

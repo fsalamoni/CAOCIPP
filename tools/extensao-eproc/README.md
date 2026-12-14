@@ -1,8 +1,16 @@
-# Extensão “SIGO — leitor do eproc” (Edge e Chrome)
+# Extensão “SIGO — leitor do eproc e do SIM” (Edge e Chrome)
 
 Modo **extensão** do fechamento do mês da Jurimetria (`docs/AUTOMACOES_TRIBUNAL.md`). Alternativa ao Conector de
 PC para quem não pode instalar o conector: a pessoa entra no eproc numa aba do navegador, deixa a tela do SIGO aberta,
 e a extensão lê um júri por vez com o login dela.
+
+Desde a 1.1.0 também serve à **Entrada do SIM** (`docs/ENTRADA_SIM.md`, `sim.mjs`): com o login que a pessoa já fez
+no SIM, abre numa aba de fundo a lista de Tarefas (rola o quadro da lista até carregar toda), a página de um PGEA e os
+documentos dos eventos (só do mesmo endereço do SIM, link de download), e devolve **o texto** à tela do SIGO. Aqui é
+diferente do eproc: a tela manda esse texto ao servidor do SIGO, que monta a proposta e não o grava (os leitores do
+SIM ficam no servidor, para não exigir nova versão da extensão a cada ajuste). Só consulta: não clica em nada que
+altere o SIM. Pedidos: `sim_estado`, `sim_lista`, `sim_pagina`, `sim_baixar`. Host `sistemas.mp.rs.gov.br` no pacote;
+outro SIM em `https://*.gov.br` ou `https://*.mp.br` só com “Permitir este endereço” no ícone.
 
 ## Como funciona (para a TI)
 
