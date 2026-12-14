@@ -41,7 +41,7 @@ const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 exports.registroDocumento = (0, https_1.onCall)(
 // Arquivos de até 50 MB (conversão e PDF pedem memória e tempo), como no Processo Eletrônico.
 { region: REGION, memory: '1GiB', timeoutSeconds: 300 }, async (request) => {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre para continuar');
     const uid = request.auth.uid;
@@ -274,9 +274,16 @@ exports.registroDocumento = (0, https_1.onCall)(
                 if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
                     throw new https_1.HttpsError('failed-precondition', 'A análise preliminar não está pronta neste registro');
                 }
-                const minuta = String(((_c = (await refA.collection('saidas').doc('minuta').get()).data()) === null || _c === void 0 ? void 0 : _c.texto) || '').trim();
+                // Triagem: leva o relatório (enquadramento + seções 1 a 4) ou a devolução gerada nela.
+                const peca = p.peca === 'relatorio' || p.peca === 'devolucao' ? p.peca : 'minuta';
+                if ((peca === 'minuta') === (((_c = a.pedido) === null || _c === void 0 ? void 0 : _c.tipo) === 'triagem'))
+                    throw new https_1.HttpsError('failed-precondition', 'Esta análise não tem essa peça');
+                const saida = async (id) => (await refA.collection('saidas').doc(id).get()).data() || {};
+                const minuta = (peca === 'devolucao' ? String(((_d = a.devolucao) === null || _d === void 0 ? void 0 : _d.texto) || '')
+                    : peca === 'relatorio' ? [String((await saida('triagem')).relatorio || ''), String((await saida('enquadramento')).secao5 || '')].filter(Boolean).join('\n\n')
+                        : String((await saida('minuta')).texto || '')).trim();
                 if (!minuta)
-                    throw new https_1.HttpsError('failed-precondition', 'Esta análise não tem minuta');
+                    throw new https_1.HttpsError('failed-precondition', peca === 'devolucao' ? 'Gere a minuta de devolução antes de levá-la ao editor' : 'Esta análise não tem essa peça');
                 p.conteudo = (0, labArtefatos_1.markdownParaDoc)(minuta);
             }
             let conteudo;

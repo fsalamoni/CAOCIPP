@@ -155,6 +155,13 @@ atual: só completa campos vazios, e o que trazia de diferente vai ao histórico
 como fato anterior. A mais recente vale, e os valores que ela substitui também
 ficam no histórico.
 
+### Entrada pelo SIM
+
+Com a Entrada do SIM ligada no órgão, o cabeçalho do Painel de Consultas ganha **Buscar no SIM**: lê as
+Tarefas do SIM com o login da pessoa, mostra os PGEAs que ainda não estão em Consultas nem em Expedientes e
+abre a Nova consulta já preenchida (número, consulente, local, entrada, matéria e objeto) para conferir e
+salvar. Detalhes em [ENTRADA_SIM.md](./ENTRADA_SIM.md).
+
 ---
 
 ## 6. Configuração (Painel Administrativo)

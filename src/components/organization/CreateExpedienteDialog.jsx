@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ItensResponsavel from '@/components/organization/ItensResponsavel';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { createExpediente } from '@/services/functionsService';
@@ -32,7 +32,8 @@ import NovoAditivoDialog from './NovoAditivoDialog';
 const DEFAULT_SYSTEMS = ['SIM', 'SGP', 'SPU', 'E-mail'];
 const DEFAULT_ORIGINS = ['SUBINST', 'SUBADM', 'Gabinete PGJ', 'SUBGES', 'Outros'];
 
-export default function CreateExpedienteDialog({ open, setOpen, organization, members, onSuccess }) {
+// `inicial`: campos já preenchidos ao abrir (Entrada do SIM); a pessoa revisa antes de gravar.
+export default function CreateExpedienteDialog({ open, setOpen, organization, members, onSuccess, inicial = null }) {
   const { user } = useAuth();
   const [isCreating, setIsCreating] = useState(false);
   const [numeroEstado, setNumeroEstado] = useState('vazio');
@@ -53,6 +54,10 @@ export default function CreateExpedienteDialog({ open, setOpen, organization, me
   // Get admin-configured lists or use defaults
   const systems = organization?.expedienteSettings?.systems || DEFAULT_SYSTEMS;
   const origins = organization?.expedienteSettings?.origins || DEFAULT_ORIGINS;
+
+  useEffect(() => {
+    if (open && inicial) setFormData((f) => ({ ...f, ...inicial }));
+  }, [open, inicial]);
 
   const resetForm = () => {
     setFormData({

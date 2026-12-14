@@ -6,7 +6,7 @@ const BS = require('../lib/shared/labBibliotecaSigo');
 
 test('C1: a biblioteca do SIGO passa na validação e cabe nos limites do órgão', () => {
     const b = BS.BIBLIOTECA_SIGO;
-    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [26, 41, 18, 6]);
+    assert.deepEqual([b.agentes.length, b.skills.length, b.pipelines.length, b.perfis.length], [26, 43, 20, 7]);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     assert.deepEqual(limpa.perfis.map((f) => f.agentes.length), b.perfis.map((f) => f.agentes.length), 'perfis só citam agentes que existem');
     assert.deepEqual(limpa.agentes.map((a) => a.skills), b.agentes.map((a) => a.skills), 'agentes só citam skills que existem');
@@ -60,13 +60,13 @@ test('C1: escolher um perfil leva o kit inteiro; instalar respeita o que o órg�
     // O kit inteiro cabe num órgão vazio.
     const todo = BS.escolherDaBiblioteca(bib, { perfis: BS.BIBLIOTECA_SIGO.perfis.map((f) => f.id) });
     const { perso: cheio } = P.juntarPacote(P.persoDe({}), P.pacoteDe(todo, 'Biblioteca'), { ligar: true });
-    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [26, 41, 18, 7]);
+    assert.deepEqual([cheio.agentes.length, cheio.skills.length, cheio.pipelines.length, cheio.perfis.length], [26, 43, 20, 8]);
 });
 
 test('D2: biblioteca v2 — skill da peça final, checagem sem IA e o pipeline leva a skill', () => {
     const CK = require('../lib/shared/labChecagem');
     const b = BS.BIBLIOTECA_SIGO;
-    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 6);
+    assert.equal(BS.VERSAO_BIBLIOTECA_SIGO, 7);
     const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
     for (const x of b.pipelines) if (x.skill) {
         assert.ok(b.skills.some((k) => k.id === x.skill), `${x.nome}: skill existe`);
@@ -137,4 +137,27 @@ test('G4: biblioteca v4 — agentes e skills novos, kits nos limites e notícia 
     const nf = b.pipelines.find((x) => x.id === 'sigo-pip-noticia-fato');
     assert.equal(nf.skill, 'sigo-noticia-fato');
     assert.equal(nf.passos.find((x) => x.id === 'complemento').se.tipo, 'confianca_baixa');
+});
+
+test('v7: triagem e devolução de consulta, kit do Centro de Apoio, nada cortado pelos limites', () => {
+    const b = BS.BIBLIOTECA_SIGO;
+    const tri = b.skills.find((k) => k.id === 'sigo-triagem-consulta');
+    const dev = b.skills.find((k) => k.id === 'sigo-devolucao-consulta');
+    assert.match(tri.modelo_saida, /## 1\. Identificação[\s\S]*## 5\. Enquadramento/);
+    assert.match(tri.instrucoes, /Provimento PGJ nº 33\/2017/);
+    // A devolução traz o modelo inteiro, sem campo {{ }} e sem nome de quem assina.
+    assert.match(dev.instrucoes, /INFORMAÇÃO TÉCNICO-JURÍDICA[\s\S]*\[assinatura\]$/);
+    assert.doesNotMatch(dev.instrucoes, /\{\{/);
+    // O que a validação do órgão guardaria é igual ao que está no código (nada passa do limite).
+    const limpa = P.persoLimpa(JSON.parse(JSON.stringify(b)), null);
+    for (const k of [tri, dev]) {
+        const l = limpa.skills.find((x) => x.id === k.id);
+        assert.equal(l.instrucoes, k.instrucoes, k.id);
+        assert.equal(l.modelo_saida, k.modelo_saida, k.id);
+    }
+    assert.equal(b.pipelines.find((x) => x.id === 'sigo-pip-triagem-consulta').skill, tri.id);
+    assert.equal(b.pipelines.find((x) => x.id === 'sigo-pip-devolucao-consulta').skill, dev.id);
+    const kit = BS.escolherDaBiblioteca(b, { perfis: ['sigo-consultas-cao'] });
+    assert.ok(kit.skills.length <= 15 && kit.agentes.length <= 15, 'kit enxuto');
+    assert.ok(kit.skills.some((k) => k.id === tri.id) && kit.pipelines.some((x) => x.id === 'sigo-pip-devolucao-consulta'));
 });

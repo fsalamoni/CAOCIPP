@@ -58,8 +58,8 @@ export function SeloApoio({ orgId, registro }) {
     if (!concedido || !s?.status) return null;
     return (
         <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-900 dark:bg-indigo-900/60 dark:text-indigo-100"
-            title={`Análise preliminar do assistente, versão ${s.versao || 1}: ${SELO[s.status] || s.status}`}>
-            <Bot className="h-3 w-3" aria-hidden />Análise {SELO[s.status] || s.status}
+            title={`${s.tipo === 'triagem' ? 'Triagem' : 'Análise preliminar'} do assistente, versão ${s.versao || 1}: ${SELO[s.status] || s.status}`}>
+            <Bot className="h-3 w-3" aria-hidden />{s.tipo === 'triagem' ? 'Triagem' : 'Análise'} {SELO[s.status] || s.status}
         </span>
     );
 }

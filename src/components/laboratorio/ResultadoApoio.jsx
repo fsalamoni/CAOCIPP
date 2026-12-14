@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, Check, Copy, Download, ExternalLink, FilePlus2, Loader2, RotateCcw, Square } from 'lucide-react';
@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { labApoio } from '@/services/laboratorioService';
 import { regDocumento } from '@/services/registroDocumentosService';
 import { perfilApoio } from './apoioLazy';
+import { ResultadoTriagem } from './ResultadoTriagem';
 
 /**
  * Resultado da análise preliminar (etapa 6; docs/ANALISE_PRELIMINAR.md, seção 8). Só leitura do que o servidor
@@ -69,10 +70,10 @@ function Marcacao({ marca, onMarcar }) {
     );
 }
 
-function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar }) {
+function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar, ancora = true }) {
     const pf = perfilApoio(modulo);
     return (
-        <article id={`apoio-fonte-${n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+        <article id={ancora ? `apoio-fonte-${n}` : undefined} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <header className="flex flex-wrap items-baseline justify-between gap-2">
                 <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{n}] {pf.Singular} {f.numero || ''} <span className="font-normal">{f.titulo}</span></h4>
                 <span className="text-xs text-slate-600 dark:text-slate-400">{SEMELHANCA[f.semelhanca] || ''}</span>
@@ -108,11 +109,31 @@ function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar }) {
     );
 }
 
-function Outro({ o, ativa }) {
+function Outro({ o, ativa, ancora = true }) {
     return (
-        <article id={`apoio-fonte-${o.n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+        <article id={ancora ? `apoio-fonte-${o.n}` : undefined} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{o.n}] {o.titulo}</h4>
             {o.trecho && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300">{o.trecho}{o.pagina ? ` (p. ${o.pagina})` : ''}</p>}
+        </article>
+    );
+}
+
+/** Questão: o [N] abre a fonte logo abaixo, sem sair da aba (passar o mouse não muda nada). */
+function Questao({ x, i, fontes, orgId, modulo }) {
+    const [n, setN] = useState(0);
+    const f = fontes.find((y) => y.n === n);
+    return (
+        <article className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <h4 className="font-semibold text-slate-900 dark:text-slate-100">{i + 1}. {x.questao}</h4>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{CONVERGEM[x.convergem] || ''}</p>
+            {x.fontes_dizem && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"><ComCitacoes texto={x.fontes_dizem} total={fontes.length} onFonte={(k, clique) => { if (clique) setN((v) => (v === k ? 0 : k)); }} /></p>}
+            {x.lacunas && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Lacunas:</span> {x.lacunas}</p>}
+            {f && (
+                <div className="mt-2">
+                    {f.ficha ? <Ficha f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa ancora={false} /> : <Outro o={f} ativa ancora={false} />}
+                    <button type="button" className="mt-1 text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setN(0)}>Fechar a fonte [{f.n}]</button>
+                </div>
+            )}
         </article>
     );
 }
@@ -134,10 +155,13 @@ function Progresso({ analise }) {
     );
 }
 
-export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro }) {
+/** `onComecarParecer(inicial)`: na triagem, abre o pedido do parecer já preenchido com ela (a ficha cuida disso). */
+export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'processes', registro, onComecarParecer, versaoInicial = null }) {
     const pf = perfilApoio(modulo);
     const qc = useQueryClient();
-    const [versaoId, setVersaoId] = useState(null);
+    const [versaoId, setVersaoId] = useState(versaoInicial);
+    // Aberta pela barra de tarefas da IA: mostra a análise daquela tarefa (pode não ser a última versão).
+    useEffect(() => { if (open && versaoInicial) setVersaoId(versaoInicial); }, [open, versaoInicial]);
     const [ativa, setAtiva] = useState(0);
     const [aba, setAba] = useState('minuta');
     const [ocupado, setOcupado] = useState('');
@@ -155,6 +179,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
     const fontes = useMemo(() => fontesDaAnalise(saidas, pf), [saidas, pf]);
     const minuta = String(saidas.minuta?.texto || '');
     const pronta = a && PRONTAS.includes(a.status);
+    const triagem = a?.tipo === 'triagem';
 
     const atualizar = () => {
         qc.invalidateQueries({ queryKey: ['lab-apoio-obter', orgId, registro?.id] });
@@ -216,9 +241,11 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-6xl flex-col overflow-hidden sm:w-full">
                 <DialogHeader>
-                    <DialogTitle>Análise preliminar do assistente</DialogTitle>
+                    <DialogTitle>{triagem ? 'Triagem da consulta pelo assistente' : 'Análise preliminar do assistente'}</DialogTitle>
                     <DialogDescription>
-                        Trabalho inicial para quem vai cuidar {pf.da}: confira as fontes antes de usar. Nada aqui foi aprovado.
+                        {triagem
+                            ? 'Leitura integral dos documentos, com a página de cada achado. Em destaque o resultado; abra o desenvolvimento completo para conferir a profundidade. Nada aqui foi aprovado.'
+                            : `Trabalho inicial para quem vai cuidar ${pf.da}: confira as fontes antes de usar. Nada aqui foi aprovado.`}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -232,7 +259,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                             <label htmlFor="apoio-versao" className="font-medium text-slate-800 dark:text-slate-200">Versão</label>
                             <select id="apoio-versao" className="w-full max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm sm:w-auto dark:border-slate-600 dark:bg-slate-900"
                                 value={a.id} onChange={(e) => setVersaoId(e.target.value)}>
-                                {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
+                                {q.data.versoes.map((v) => <option key={v.id} value={v.id}>Versão {v.versao}{v.tipo === 'triagem' ? ' (triagem)' : ''}: {NOME_STATUS[v.status] || v.status} ({quando(v.criado_em)})</option>)}
                             </select>
                             <span className="text-slate-600 dark:text-slate-400">
                                 Pedida por {a.por_nome} em {quando(a.criado_em)} · {NOME_STATUS[a.status] || a.status} · custo {brl(a.custo_brl)} de {brl(a.teto_brl)}
@@ -248,6 +275,26 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
 
                         {!pronta && <Progresso analise={a} />}
 
+                        {triagem && (
+                            <>
+                                <div className="flex flex-wrap gap-2">
+                                    {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a triagem</Button>}
+                                    {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
+                                </div>
+                                <ResultadoTriagem a={a} saidas={saidas} orgId={orgId} modulo={modulo} registro={registro} numero={pf.numero(registro)}
+                                    podePedir={q.data.pode_pedir} onAtualizar={() => q.refetch()}
+                                    onComecarParecer={onComecarParecer ? (inicial) => { onOpenChange(false); onComecarParecer(inicial); } : null} />
+                            </>
+                        )}
+
+                        {!triagem && a.pedido?.triagem_de && (
+                            <p className="text-sm text-slate-700 dark:text-slate-300">
+                                Parecer começado de uma triagem desta {pf.singular}: o relatório e o enquadramento entraram como base.{' '}
+                                <button type="button" className="font-medium text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300" onClick={() => setVersaoId(a.pedido.triagem_de)}>Ver a triagem</button>
+                            </p>
+                        )}
+
+                        {!triagem && (<>
                         <div className="flex flex-wrap gap-2">
                             {a.pode_cancelar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={cancelar}><Square className="mr-1 h-4 w-4" aria-hidden />Cancelar a análise</Button>}
                             {a.pode_retomar && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={retomar}><RotateCcw className="mr-1 h-4 w-4" aria-hidden />Retomar</Button>}
@@ -307,14 +354,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
 
                             <TabsContent value="questoes" className="space-y-2">
                                 {!(saidas.questoes?.questoes?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Sem análise por questão nesta versão.</p>}
-                                {(saidas.questoes?.questoes || []).map((x, i) => (
-                                    <article key={i} className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
-                                        <h4 className="font-semibold text-slate-900 dark:text-slate-100">{i + 1}. {x.questao}</h4>
-                                        <p className="text-xs text-slate-600 dark:text-slate-400">{CONVERGEM[x.convergem] || ''}</p>
-                                        {x.fontes_dizem && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"><ComCitacoes texto={x.fontes_dizem} total={fontes.length} onFonte={(n) => { setAba('minuta'); acender(n, true); }} /></p>}
-                                        {x.lacunas && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Lacunas:</span> {x.lacunas}</p>}
-                                    </article>
-                                ))}
+                                {(saidas.questoes?.questoes || []).map((x, i) => <Questao key={i} x={x} i={i} fontes={fontes} orgId={orgId} modulo={modulo} />)}
                             </TabsContent>
 
                             <TabsContent value="conferencia" className="space-y-3 text-sm">
@@ -374,6 +414,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
                                 {a.restrita && <p>Análise restrita: só aparece para quem pediu, para o responsável e para quem configura o Laboratório.</p>}
                             </TabsContent>
                         </Tabs>
+                        </>)}
                     </div>
                 )}
             </DialogContent>

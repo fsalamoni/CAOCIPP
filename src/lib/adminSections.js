@@ -9,7 +9,7 @@
 
 import {
     Building2, LayoutGrid, Gauge, Users, ShieldCheck, Search, FileText, Handshake,
-    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck, Crown,
+    Scale, Telescope, Gavel, Timer, Zap, Replace, Lock, AlertTriangle, Network, Workflow, Monitor, Webhook, Sparkles, Bot, Library, ClipboardCheck, Crown, Inbox,
 } from 'lucide-react';
 import { hasOrgPermission, hasAnyAdminPermission } from '../constants/orgPermissions.js';
 import { passosConfiguracao } from './passosConfiguracao.js';
@@ -134,6 +134,13 @@ export const ADMIN_SECTIONS = [
         permission: 'configure_integracoes', alsoPermissions: ['configure_laboratorio'], flags: ['laboratorio', 'automacoesTribunal'],
         description: 'Liga o Conector de PC, mostra os computadores pareados e o que cada um pode fazer, o instalador e a extensão do eproc.',
         keywords: 'conector pc computador parear pareamento instalador proxy extensão eproc navegador edge chrome revogar emergência parar',
+    },
+    {
+        // Entrada do SIM (docs/ENTRADA_SIM.md): a extensão lê as Tarefas do SIM e propõe consultas e expedientes.
+        key: 'sim', group: 'integracoes', label: 'Entrada do SIM', icon: Inbox,
+        permission: 'configure_integracoes', alsoPermissions: ['configure_laboratorio'],
+        description: 'Liga o “Buscar no SIM” nos painéis de Consultas e Expedientes e ajusta endereços, escaninhos, palavras, matérias e a IA opcional.',
+        keywords: 'sim pgea tarefas entrada extensão navegador consultas expedientes classificar matéria escaninho importar exportar',
     },
     {
         key: 'webhooks', group: 'integracoes', label: 'Webhooks', icon: Webhook, flags: ['webhooks'],

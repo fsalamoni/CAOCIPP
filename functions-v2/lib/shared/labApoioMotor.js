@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.paraComparar = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.MAX_ENSAIO = exports.NOME_STATUS = exports.ATIVOS = exports.NOME_PASSO = exports.PASSOS = void 0;
+exports.SISTEMA_QUESTOES = exports.SISTEMA_GUIA = exports.ehModeloDeEstilo = exports.SISTEMA_FICHA = exports.consultaDeBusca = exports.SISTEMA_ENTENDIMENTO = exports.RESERVA_MINUTA = exports.MAX_TENTATIVAS = exports.LIMITES_PEDIDO = exports.MAX_ENSAIO = exports.NOME_STATUS = exports.ATIVOS = exports.nomeDoPasso = exports.passosDe = exports.NOME_PASSO = exports.PASSOS = exports.trechoLiteral = exports.paraComparar = void 0;
 exports.contextoDoEnsaio = contextoDoEnsaio;
 exports.pedidoLimpo = pedidoLimpo;
 exports.podeVerAnalise = podeVerAnalise;
@@ -13,7 +13,6 @@ exports.notaEstruturada = notaEstruturada;
 exports.fundirListas = fundirListas;
 exports.pedidoFicha = pedidoFicha;
 exports.lerFicha = lerFicha;
-exports.trechoLiteral = trechoLiteral;
 exports.transcricoes = transcricoes;
 exports.conferirTranscricoes = conferirTranscricoes;
 exports.pedidoCorrecaoTranscricao = pedidoCorrecaoTranscricao;
@@ -26,12 +25,18 @@ exports.sistemaMinuta = sistemaMinuta;
 const labApoio_1 = require("./labApoio");
 const labSeguranca_1 = require("./labSeguranca");
 const labParecerista_1 = require("./labParecerista");
+const labApoioTriagem_1 = require("./labApoioTriagem");
+Object.defineProperty(exports, "paraComparar", { enumerable: true, get: function () { return labApoioTriagem_1.paraComparar; } });
+/** O trecho que o modelo diz ser cópia está mesmo no texto? Supressões "[...]" dividem o trecho em partes. */
+exports.trechoLiteral = labApoioTriagem_1.literal;
 exports.PASSOS = ['preparo', 'entendimento', 'semelhantes', 'fichas', 'outros', 'questoes', 'estilo', 'minuta', 'conferencia', 'entrega'];
-exports.NOME_PASSO = {
-    preparo: 'Preparo', entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes',
-    outros: 'Outros documentos do acervo', questoes: 'Questão por questão', estilo: 'Estilo do órgão', minuta: 'Minuta',
-    conferencia: 'Conferência', entrega: 'Entrega',
-};
+exports.NOME_PASSO = Object.assign({ entendimento: 'Entendimento da consulta', semelhantes: 'Consultas semelhantes', fichas: 'Fichas das semelhantes', outros: 'Outros documentos do acervo', questoes: 'Questão por questão', estilo: 'Estilo do órgão', minuta: 'Minuta', conferencia: 'Conferência' }, labApoioTriagem_1.NOME_PASSO_TRIAGEM);
+/** 14/12/2026: os passos dependem do tipo da análise (parecer ou triagem; as antigas não têm tipo e são parecer). */
+const passosDe = (tipo) => (tipo === 'triagem' ? labApoioTriagem_1.PASSOS_TRIAGEM : exports.PASSOS);
+exports.passosDe = passosDe;
+/** O nome do passo de número `n` (o último, depois do fim). */
+const nomeDoPasso = (tipo, n) => { const l = (0, exports.passosDe)(tipo); return l[Math.min(Math.max(0, n), l.length - 1)]; };
+exports.nomeDoPasso = nomeDoPasso;
 exports.ATIVOS = ['na_fila', 'rodando'];
 exports.NOME_STATUS = {
     na_fila: 'Na fila', rodando: 'Em andamento', parada: 'Parada', concluida: 'Concluída', concluida_aviso: 'Concluída com avisos',
@@ -66,8 +71,12 @@ function pedidoLimpo(v, c, consultaRestrita) {
     var _a, _b;
     if (!v || typeof v !== 'object')
         throw new labApoio_1.InvalidoApoio('Pedido vazio.');
+    const tipo = v.tipo === 'triagem' ? 'triagem' : 'parecer';
+    if (tipo === 'triagem' && !c.triagem.ligada)
+        throw new labApoio_1.InvalidoApoio('A triagem está desligada neste órgão.');
     const contexto = String((_a = v.contexto) !== null && _a !== void 0 ? _a : '').trim();
-    if (contexto.length < exports.LIMITES_PEDIDO.contexto_min)
+    // Na triagem quem fala são os documentos: o contexto é opcional.
+    if (tipo === 'parecer' && contexto.length < exports.LIMITES_PEDIDO.contexto_min)
         throw new labApoio_1.InvalidoApoio(`Descreva o contexto da consulta (ao menos ${exports.LIMITES_PEDIDO.contexto_min} caracteres).`);
     if (contexto.length > exports.LIMITES_PEDIDO.contexto)
         throw new labApoio_1.InvalidoApoio(`Contexto: até ${exports.LIMITES_PEDIDO.contexto} caracteres.`);
@@ -93,7 +102,10 @@ function pedidoLimpo(v, c, consultaRestrita) {
     const anexos = Array.isArray(v.anexos) ? [...new Set(v.anexos.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(x)))] : [];
     if (anexos.length > exports.LIMITES_PEDIDO.anexos)
         throw new labApoio_1.InvalidoApoio(`Até ${exports.LIMITES_PEDIDO.anexos} documentos anexos.`);
-    return { anexos, contexto, questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
+    if (tipo === 'triagem' && !anexos.length)
+        throw new labApoio_1.InvalidoApoio('A triagem lê os documentos da consulta: anexe ao menos um.');
+    const triagem_de = tipo === 'parecer' && typeof v.triagem_de === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v.triagem_de) ? v.triagem_de : '';
+    return { tipo, triagem_de, anexos, contexto: contexto || 'Triagem da consulta recebida, pelos documentos anexados.', questoes, base, colecoes: colecoes.length ? colecoes : c.colecoes, confirmo_restrita, incluir_restritos: v.incluir_restritos === true, profundidade: v.profundidade === 'profunda' ? 'profunda' : v.profundidade === 'padrao' ? 'padrao' : c.profundidade };
 }
 /** Quem vê a análise: quem pediu, o responsável e quem configura sempre; restrita, só eles; senão, a regra do órgão. */
 function podeVerAnalise(c, a, q) {
@@ -121,19 +133,6 @@ function estimarApoioBrl(e, p, cotacao) {
     return Math.round(total * 100) / 100;
 }
 // ---------------------------------------------------------------- textos ao modelo
-const json = (t) => {
-    const s = String(t || '');
-    const ini = s.indexOf('{');
-    const fim = s.lastIndexOf('}');
-    if (ini < 0 || fim <= ini)
-        return null;
-    try {
-        return JSON.parse(s.slice(ini, fim + 1));
-    }
-    catch (_a) {
-        return null;
-    }
-};
 const textos = (v, max, tam) => (Array.isArray(v) ? v : []).map((x) => linhaLimpa(x, tam)).filter(Boolean).slice(0, max);
 const BASE_TEXTO = {
     acervo: 'BASE: só o acervo do órgão. Não use conhecimento próprio para afirmar fatos, normas ou entendimentos; o que as fontes não trazem vira lacuna.',
@@ -157,11 +156,13 @@ function pedidoEntendimento(consulta, p, anexos = []) {
 }
 /** Documentos anexados à consulta (fatos do caso, não fontes do acervo: não levam [N]). */
 function blocoAnexos(anexos, max) {
-    return anexos.length ? `DOCUMENTOS ANEXADOS À CONSULTA (fatos do caso; não são fonte do acervo, não cite [N] deles):\n${anexos.map((a, i) => (0, labSeguranca_1.emDocumento)(`anexo ${i + 1}`, 'anexo', `${a.titulo}\n${a.texto.slice(0, max)}`)).join('\n')}` : '';
+    // A triagem da consulta (parecer começado dela) já é o resumo dos autos inteiros: vai com até 30 mil caracteres.
+    const tam = (a) => (String(a.id || '').startsWith('triagem_') ? Math.max(max, 30000) : max);
+    return anexos.length ? `DOCUMENTOS ANEXADOS À CONSULTA (fatos do caso; não são fonte do acervo, não cite [N] deles):\n${anexos.map((a, i) => (0, labSeguranca_1.emDocumento)(`anexo ${i + 1}`, 'anexo', `${a.titulo}\n${a.texto.slice(0, tam(a))}`)).join('\n')}` : '';
 }
 /** Lê o JSON do entendimento; sem formato, cai no pedido da pessoa (a análise segue). */
 function lerEntendimento(t, p) {
-    const o = json(t) || {};
+    const o = (0, labApoioTriagem_1.json)(t) || {};
     const questoes = textos(o.questoes, 10, 1000);
     return {
         materia: linhaLimpa(o.materia, 200),
@@ -216,7 +217,7 @@ function pedidoFicha(e, titulo, texto) {
     ].join('\n\n');
 }
 function lerFicha(t) {
-    const o = json(t);
+    const o = (0, labApoioTriagem_1.json)(t);
     if (!o || typeof o !== 'object')
         return null;
     const sem = String(o.semelhanca || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -235,17 +236,6 @@ function lerFicha(t) {
         }).filter((x) => x.texto || x.trecho),
     };
 }
-/** T10: forma de comparar transcrições: sem acento, caixa, espaços, marcas de página [p. N] e tipo de aspas. */
-const paraComparar = (s) => String(s || '').replace(/\[p\. \d+\]/g, ' ').normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/[“”«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
-exports.paraComparar = paraComparar;
-/** O trecho que o modelo diz ser cópia está mesmo no texto? Supressões "[...]" dividem o trecho em partes. */
-function trechoLiteral(trecho, texto) {
-    const partes = (0, exports.paraComparar)(trecho).split(/\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\(\s*(?:\.\.\.|…)\s*\)|…|\.\.\.)\s*/)
-        .map((p) => p.replace(/^[\s"',;:.]+|[\s"',;:]+$/g, '')).filter((p) => p.length >= 15);
-    const t = (0, exports.paraComparar)(texto);
-    return partes.length > 0 && partes.every((p) => t.includes(p));
-}
 /** Trechos entre aspas (15+ caracteres) seguidos de [N] na minuta. */
 function transcricoes(texto) {
     const re = /[“"«]([^“”"«»\n]{15,1200})[”"»]\s*(?:\((?:p\.|pág\.|fl\.)[^)]{0,20}\)\s*)?((?:\[\d{1,3}\][\s,e]*)+)/g;
@@ -259,7 +249,7 @@ function conferirTranscricoes(texto, textos) {
     const lista = transcricoes(texto);
     const problemas = [];
     for (const t of lista) {
-        if (t.fontes.some((n) => textos[n] !== undefined && trechoLiteral(t.trecho, textos[n])))
+        if (t.fontes.some((n) => textos[n] !== undefined && (0, exports.trechoLiteral)(t.trecho, textos[n])))
             continue;
         problemas.push({ trecho: t.trecho.slice(0, 300), fontes: t.fontes, motivo: `o trecho entre aspas não está, palavra por palavra, na fonte ${t.fontes.map((n) => `[${n}]`).join(', ')}` });
     }
@@ -298,7 +288,7 @@ exports.SISTEMA_QUESTOES = [
     'fontes_dizem: até 6 frases, citando [N]. Não afirme nada que as fontes não digam. lacunas: o que falta para responder com segurança.',
 ].join('\n');
 function lerQuestoes(t, e, total) {
-    const o = json(t);
+    const o = (0, labApoioTriagem_1.json)(t);
     const lista = Array.isArray(o === null || o === void 0 ? void 0 : o.questoes) ? o.questoes : [];
     const lidas = lista.slice(0, 10).map((x) => {
         var _a;

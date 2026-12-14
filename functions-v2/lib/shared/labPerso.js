@@ -1,10 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.CAMPOS_USO = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.VERSAO_FERRAMENTAS = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.temperaturaDe = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
+exports.PERFIL_TUDO = exports.FORMATO_PACOTE = exports.CAMPOS_USO = exports.SISTEMA_GERADOR = exports.blocoSkill = exports.CONTRATO_SAIDA = exports.PREFS_VAZIAS = exports.VERSAO_FERRAMENTAS = exports.slug = exports.PERSO_VAZIA = exports.NOME_CONDICAO = exports.TIPOS_CONDICAO = exports.temperaturaDe = exports.LIMITES = exports.AGENTES_BASE = exports.NOME_FERRAMENTA = exports.FERRAMENTAS = exports.FERRAMENTAS_ACERVO = exports.InvalidoPerso = void 0;
 exports.persoDe = persoDe;
 exports.persoLimpa = persoLimpa;
 exports.perfilVisivel = perfilVisivel;
 exports.resolverPerfil = resolverPerfil;
+exports.prefsLimpas = prefsLimpas;
+exports.resolverComPrefs = resolverComPrefs;
 exports.passoRoda = passoRoda;
 exports.gruposDePassos = gruposDePassos;
 exports.preencher = preencher;
@@ -226,6 +228,22 @@ function resolverPerfil(p, perfilId, quem) {
         pipelines: ativos(p.pipelines, f === null || f === void 0 ? void 0 : f.pipelines),
         ferramentas: f ? f.ferramentas : [...exports.FERRAMENTAS],
     };
+}
+exports.PREFS_VAZIAS = { perfil: '', ocultar_pipelines: [], ocultar_skills: [] };
+/** Limpa as preferências contra o que existe hoje: perfil que a pessoa vê, pipelines e skills do órgão. */
+function prefsLimpas(v, p, quem) {
+    const ids = (l, validos) => [...new Set((Array.isArray(l) ? l : []).map(String).filter((x) => validos.has(x)))].slice(0, 100);
+    const perfil = String((v === null || v === void 0 ? void 0 : v.perfil) || '');
+    return {
+        perfil: p.perfis.some((f) => f.id === perfil && perfilVisivel(f, quem)) ? perfil : '',
+        ocultar_pipelines: ids(v === null || v === void 0 ? void 0 : v.ocultar_pipelines, new Set(p.pipelines.map((x) => x.id))),
+        ocultar_skills: ids(v === null || v === void 0 ? void 0 : v.ocultar_skills, new Set(p.skills.map((x) => x.id))),
+    };
+}
+/** O perfil do turno com as preferências: sem escolha, vale o perfil da pessoa; o que ela escondeu sai. */
+function resolverComPrefs(p, perfilId, quem, prefs) {
+    const r = resolverPerfil(p, perfilId || prefs.perfil || null, quem);
+    return Object.assign(Object.assign({}, r), { skills: r.skills.filter((s) => !prefs.ocultar_skills.includes(s.id)), pipelines: r.pipelines.filter((x) => !prefs.ocultar_pipelines.includes(x.id)) });
 }
 function condicaoDe(v, i) {
     const tipo = i > 0 && exports.TIPOS_CONDICAO.includes(v === null || v === void 0 ? void 0 : v.tipo) ? v.tipo : 'sempre';

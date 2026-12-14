@@ -13,6 +13,14 @@ cada mudança está nas mensagens de commit (`git log`).
 - Link direto sem sessão: depois de entrar, a pessoa vai à página pedida, não ao Início.
 - Docs: ARCHITECTURE_REFERENCE.md (seção 6, "Voltar à página anterior"), PROCESSO_ELETRONICO.md. Testes: `voltar.test.js` e `e2e-voltar`.
 
+### 14/12/2026 — Entrada do SIM: PGEAs das Tarefas para Consultas e Expedientes
+- Botão **Buscar no SIM** nos painéis de Consultas e de Expedientes (só com a entrada ligada no órgão): a extensão lê as Tarefas do SIM com o login da pessoa, o servidor separa o que já está no SIGO, o que fica fora (grupo ou escaninho) e o que foi posto de lado, e propõe para cada PGEA novo o tipo (consulta ou expediente) e os campos (consulente, local dos fatos, entrada, matéria, objeto), cada um com a certeza e o trecho de onde saiu. "Registrar" abre o formulário normal já preenchido; nada grava sem a pessoa salvar.
+- Leitura um a um ou em lote (com intervalo e Pausar), colar a lista ou o texto do documento quando a extensão não lê, "Pôr de lado" para o órgão todo e sugestão opcional da IA do órgão (pseudonimizada, só valores das listas).
+- Painel Administrativo › Computadores e integrações › **Entrada do SIM** (`configure_integracoes` ou `configure_laboratorio`): endereços, grupos, escaninhos, palavras, documentos lidos, regras de matéria, IA; exportar e importar para outro órgão.
+- Extensão 1.1.0 "SIGO — leitor do eproc e do SIM": host `sistemas.mp.rs.gov.br`, pedidos `sim_*`, limite de páginas por PDF vindo do órgão. Os leitores do SIM ficam no servidor (`shared/simEntrada.ts`), então ajustes na leitura não exigem nova extensão.
+- Formulários de Nova consulta e Novo expediente aceitam valores iniciais (`inicial`).
+- Docs: ENTRADA_SIM.md (novo), README, CONSULTAS.md, EXPEDIENTES.md, AUTOMACOES_TRIBUNAL.md, extensão (README, loja, privacidade), Central de Ajuda. Testes: `simEntrada.test.js`, `entradaSim.test.js`, `adminSections.test.js`.
+
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
 - Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.
 - O personagem do assistente no canto não cobre mais o fim das listas e do Quadro: a página ganha embaixo o espaço do tamanho dele (`--agente-reserva`), e some quando ele está escondido ou aberto.

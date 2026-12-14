@@ -62,6 +62,8 @@ interface Pedido {
     assinar?: boolean;
     /** Análise preliminar (função reservada): a minuta nasce da análise `assistente` (id em labApoio). */
     assistente?: string;
+    /** 14/12/2026: o que levar da análise: a minuta (padrão), o relatório da triagem ou a minuta de devolução. */
+    peca?: 'minuta' | 'relatorio' | 'devolucao';
     /** Aprovar minuta do assistente que ninguém alterou exige "Revisei esta minuta". */
     revisei?: boolean;
     motivo?: string;
@@ -280,8 +282,14 @@ export const registroDocumento = onCall<Pedido>(
                     if (!a || a.ensaio || a.organization_id !== orgId || (a.modulo || 'processes') !== m || a.registro_id !== regId || !['concluida', 'concluida_aviso'].includes(a.status)) {
                         throw new HttpsError('failed-precondition', 'A análise preliminar não está pronta neste registro');
                     }
-                    const minuta = String((await refA.collection('saidas').doc('minuta').get()).data()?.texto || '').trim();
-                    if (!minuta) throw new HttpsError('failed-precondition', 'Esta análise não tem minuta');
+                    // Triagem: leva o relatório (enquadramento + seções 1 a 4) ou a devolução gerada nela.
+                    const peca = p.peca === 'relatorio' || p.peca === 'devolucao' ? p.peca : 'minuta';
+                    if ((peca === 'minuta') === (a.pedido?.tipo === 'triagem')) throw new HttpsError('failed-precondition', 'Esta análise não tem essa peça');
+                    const saida = async (id: string) => (await refA.collection('saidas').doc(id).get()).data() || {};
+                    const minuta = (peca === 'devolucao' ? String(a.devolucao?.texto || '')
+                        : peca === 'relatorio' ? [String((await saida('triagem')).relatorio || ''), String((await saida('enquadramento')).secao5 || '')].filter(Boolean).join('\n\n')
+                            : String((await saida('minuta')).texto || '')).trim();
+                    if (!minuta) throw new HttpsError('failed-precondition', peca === 'devolucao' ? 'Gere a minuta de devolução antes de levá-la ao editor' : 'Esta análise não tem essa peça');
                     p.conteudo = markdownParaDoc(minuta);
                 }
                 let conteudo: No;
