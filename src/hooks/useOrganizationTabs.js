@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useFlag } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
-import { getOrganizationTabs, assistenteLigado } from '@/lib/organizationModules';
+import { getOrganizationTabs, assistenteLigado, usaAssistente, ASSISTENTE_TAB } from '@/lib/organizationModules';
 import { useLabEstado } from '@/components/laboratorio/comum';
 import { useBranding } from '@/lib/BrandingContext';
 import { hasAnyAdminPermission, hasOrgPermission } from '@/constants/orgPermissions';
@@ -35,11 +35,14 @@ export function useOrganizationTabs(organization, membership) {
     const estrutura = useEstruturaMembro(organization?.id, !!organization && !adminDoOrgao);
     const gestor = !adminDoOrgao && gereUnidades(estrutura.data);
 
+    // 6.90: o Assistente aparece também para quem a regra do órgão libera (todos ou a lotação), sem a atribuição.
+    const usaPelaRegra = usaAssistente(estadoLab.data, { role, permissions });
+
     return useMemo(() => {
         if (!organization) return [];
         const podeAdmin = adminDoOrgao || gestor;
         return getOrganizationTabs(organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo })
             .filter((tab) => !tab.creatorOnly || podeAdmin)
-            .filter((tab) => !tab.permissoes || tab.permissoes.some((k) => hasOrgPermission({ role, permissions }, k)));
-    }, [organization, role, permissions, adminDoOrgao, gestor, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo]);
+            .filter((tab) => !tab.permissoes || (tab.key === ASSISTENTE_TAB && usaPelaRegra) || tab.permissoes.some((k) => hasOrgPermission({ role, permissions }, k)));
+    }, [organization, role, permissions, adminDoOrgao, gestor, usaPelaRegra, customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn, nomeAssistente, nomeAcervo]);
 }

@@ -6,11 +6,11 @@ const firestore_1 = require("firebase-admin/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const crypto_1 = require("crypto");
 const helpers_1 = require("../platform/helpers");
-const permissions_1 = require("../shared/permissions");
 const vinculo_1 = require("../shared/vinculo");
 const U = require("../shared/labAutomacoes");
 const laboratorio_1 = require("../shared/laboratorio");
 const motor_1 = require("./motor");
+const acesso_1 = require("./acesso");
 const automacoes_1 = require("./automacoes");
 const idValido = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 const mesmo = (a, b) => a.length === b.length && (0, crypto_1.timingSafeEqual)(Buffer.from(a), Buffer.from(b));
@@ -60,7 +60,7 @@ exports.laboratorioPC = (0, https_1.onCall)({ region: helpers_1.REGION, timeoutS
         ]);
         const pausa = trava.motivo || (!trava.pc ? 'O Conector de PC está desligado no órgão.' : null)
             || (!vinc.exists || (0, vinculo_1.vinculoBloqueado)(vinc.data()) ? 'A pessoa deste computador não faz mais parte do órgão.' : null);
-        const pausaLab = pausa || motivo || (!(0, permissions_1.hasOrgPermission)(vinc.data(), 'laboratorio_usar') ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
+        const pausaLab = pausa || motivo || (!(await (0, acesso_1.podeUsarAssistente)(db, orgId, org, vinc.data())) ? 'A pessoa deste computador não pode mais usar o assistente.' : null);
         return { pausa, pausaLab, org };
     };
     // ---- pastas da rede no acervo (pastas.ts; docs/LABORATORIO.md 6.46)

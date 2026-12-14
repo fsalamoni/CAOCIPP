@@ -14,6 +14,7 @@ const acervo_1 = require("./acervo");
 const vinculo_1 = require("../shared/vinculo");
 const ferramentas_1 = require("./ferramentas");
 const projetos_1 = require("./projetos");
+const acesso_1 = require("./acesso");
 const COL = 'labConversas';
 const iso = (v) => { var _a, _b, _c; return ((_c = (_b = (_a = v === null || v === void 0 ? void 0 : v.toDate) === null || _a === void 0 ? void 0 : _a.call(v)) === null || _b === void 0 ? void 0 : _b.toISOString) === null || _c === void 0 ? void 0 : _c.call(_b)) || null; };
 /** Conta uma pergunta da pessoa no dia; recusa acima da cota da plataforma. */
@@ -30,11 +31,11 @@ async function contarTurno(db, orgId, uid) {
         tx.set(ref, { turnos: { [dia]: { [uid]: n + 1 } } }, { merge: true });
     });
 }
-/** Quem pode receber: membro ativo do órgão com "Usar o assistente" (sem e-mail na resposta). */
-async function colegas(db, orgId, menos) {
+/** Quem pode receber: membro ativo do órgão com acesso ao assistente (6.90; sem e-mail na resposta). */
+async function colegas(db, orgId, org, menos) {
     const snap = await db.collection('userOrganizations').where('organization_id', '==', orgId).get();
-    return snap.docs.map((d) => d.data()).filter((v) => !(0, vinculo_1.vinculoBloqueado)(v) && v.user_id !== menos && (0, permissions_1.hasOrgPermission)(v, 'laboratorio_usar'))
-        .map((v) => ({ uid: String(v.user_id), nome: String(v.user_name || 'Sem nome'), vinculo: v }));
+    const ativos = snap.docs.map((d) => d.data()).filter((v) => !(0, vinculo_1.vinculoBloqueado)(v) && v.user_id && v.user_id !== menos);
+    return (await (0, acesso_1.quemUsa)(db, orgId, org, ativos)).map((v) => ({ uid: String(v.user_id), nome: String(v.user_name || 'Sem nome'), vinculo: v }));
 }
 /** Confere se a colega vê todas as fontes citadas na conversa. Devolve o que ela não vê. */
 async function fontesQueNaoVe(db, orgId, org, ref, colega) {
@@ -116,7 +117,7 @@ async function acoesConversas(c, p) {
         const cv = await minha(p.conversa);
         const ja = new Set(cv.d.leitores || []);
         return {
-            colegas: (await colegas(db, orgId, uid)).map((x) => ({ uid: x.uid, nome: x.nome, compartilhada: ja.has(x.uid) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+            colegas: (await colegas(db, orgId, c.org, uid)).map((x) => ({ uid: x.uid, nome: x.nome, compartilhada: ja.has(x.uid) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
             leitores: (cv.d.compartilhada_com || []).map((x) => ({ uid: x.uid, nome: x.nome, em: iso(x.em) || x.em || null })),
         };
     }
@@ -135,9 +136,9 @@ async function acoesConversas(c, p) {
             return { success: true };
         if (leitores.length >= O.MAX_LEITORES)
             throw new https_1.HttpsError('failed-precondition', `Até ${O.MAX_LEITORES} pessoas por conversa.`);
-        const colega = (await colegas(db, orgId, uid)).find((x) => x.uid === alvo);
+        const colega = (await colegas(db, orgId, c.org, uid)).find((x) => x.uid === alvo);
         if (!colega)
-            throw new https_1.HttpsError('failed-precondition', 'Escolha uma pessoa do órgão que tenha a atribuição "Usar o assistente".');
+            throw new https_1.HttpsError('failed-precondition', 'Escolha uma pessoa do órgão que também use o assistente.');
         const falta = await fontesQueNaoVe(db, orgId, c.org, cv.ref, colega);
         if (falta.length) {
             throw new https_1.HttpsError('failed-precondition', `${colega.nome} não vê ${falta.length === 1 ? 'esta fonte citada' : `${falta.length} fontes citadas`}: ${falta.slice(0, 5).join('; ')}${falta.length > 5 ? '…' : ''}. A conversa não foi compartilhada.`);

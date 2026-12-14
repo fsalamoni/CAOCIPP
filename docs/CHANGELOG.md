@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 14/12/2026 — Quem usa o assistente e limites por pessoa
+- Causa de "só eu uso o assistente": usar exigia a atribuição Usar o assistente pessoa por pessoa, e só quem criou o órgão a tinha (implícita).
+- Nova aba **Painel › Assistente › Quem usa e limites**: regra do órgão (só quem eu liberar, lotações marcadas ou todos, inclusive quem entrar depois), lista de pessoas com Seguir a regra, Liberar ou Bloquear, gasto do mês e de hoje e limite próprio de gasto (mês e dia) que substitui o padrão do Orçamento.
+- Servidor: `laboratorio/acesso.ts` decide quem usa em toda entrada do assistente (conversa, apoio, automações, compartilhar, conector de PC); limite por pessoa no motor (`labConfig.limites_pessoa`). Regra em `organizations/{id}.laboratorio.acesso`; auditoria `LABORATORIO_ACESSO_SALVO`. Nada muda sozinho: sem regra salva, vale "só quem eu liberar".
+- Docs: LABORATORIO.md (6.90), GUIA_LABORATORIO.md, SECURITY_REFERENCE.md. Testes: `labAcesso.test.js`, `acessoAssistente.test.js`, `e2e-assistente-acesso`.
+
 ### 12/12/2026 — Varredura geral: pendências da revisão e ajustes por perfil
 - Panorama sem base, para quem não configura: aviso curto e "Voltar ao início do órgão", em vez das instruções de criar base que ele não pode seguir.
 - O personagem do assistente no canto não cobre mais o fim das listas e do Quadro: a página ganha embaixo o espaço do tamanho dele (`--agente-reserva`), e some quando ele está escondido ou aberto.

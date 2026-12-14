@@ -423,7 +423,7 @@ export default function Assistente({ organization, compacto = false, conversaIni
     if (estado.isError) return <ErroQuery q={estado} />;
     const e = estado.data;
     if (!e.disponivel) return <Alert><AlertDescription>{e.motivo}</AlertDescription></Alert>;
-    if (!e.pode.usar) return <Alert><AlertDescription>Você não tem a atribuição "Usar o assistente". Peça a quem administra o órgão (Painel Administrativo › Atribuições especiais, área Laboratório).</AlertDescription></Alert>;
+    if (!e.pode.usar) return <Alert><AlertDescription>O assistente não foi liberado para você neste órgão. Peça a quem administra o órgão (Painel Administrativo › Assistente › Quem usa e limites).</AlertDescription></Alert>;
     const nomeIA = e.identidade.nome;
     if (e.politica && !e.politica_aceita) return <PoliticaAceite orgId={orgId} politica={e.politica} nomeIA={nomeIA} />;
     const esforcoAtual = esforco || e.esforco_padrao;

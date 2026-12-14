@@ -15,8 +15,9 @@ const fechamentoIA_1 = require("../shared/tribunal/fechamentoIA");
 const labAssistente_1 = require("../shared/labAssistente");
 const labAgente_1 = require("../shared/labAgente");
 const labApoio_1 = require("../shared/labApoio");
+const acesso_1 = require("./acesso");
 exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, async (request) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x;
     if (!request.auth)
         throw new https_1.HttpsError('unauthenticated', 'Entre na sua conta.');
     const p = request.data || {};
@@ -59,13 +60,22 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 orcamento: Number((_d = cfgIA.orcamento) === null || _d === void 0 ? void 0 : _d.mensal_brl) > 0 || Number(aut === null || aut === void 0 ? void 0 : aut.orcamento_brl) > 0,
                 plataforma_autorizou: !!aut,
                 assistente_pronto: (0, labAssistente_1.pronto)((0, labAssistente_1.configAssistente)((_e = labDoc.data()) === null || _e === void 0 ? void 0 : _e.assistente)),
-            }, laboratorio: atual, disponivel: !bloqueio, motivo: bloqueio, situacao: plataforma.situacao, pode_configurar: podeConfigurar, pode_assistente: podeAssistente, pode_acervo: podeAcervo, ia_ativa: (0, laboratorio_1.iaDoOrgao)(org).ativo, 
+            }, laboratorio: atual, disponivel: !bloqueio, motivo: bloqueio, situacao: plataforma.situacao, pode_configurar: podeConfigurar, pode_assistente: podeAssistente, pode_acervo: podeAcervo, 
+            // 6.90: esta pessoa conversa com o assistente? (atribuição, regra do órgão ou bloqueio; o menu e o agente leem daqui)
+            uso_assistente: atual.assistente.ativo ? await (0, acesso_1.motivoAcessoDe)(db, orgId, org, vinculo) : null, 
+            // Alguém já decidiu quem usa (aba salva uma vez)? Senão, "O que falta configurar" lembra.
+            acesso_definido: !!((_f = org.laboratorio) === null || _f === void 0 ? void 0 : _f.acesso), ia_ativa: (0, laboratorio_1.iaDoOrgao)(org).ativo, 
             // Aparência do Agente na tela: só com o submódulo ligado (o personagem lê daqui).
-            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_f = labDoc.data()) === null || _f === void 0 ? void 0 : _f.agente_tela) : null, nome_assistente: (0, labAssistente_1.configAssistente)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.assistente).identidade.nome }, ((0, labApoio_1.apoioConcedido)((_h = platSnap.data()) === null || _h === void 0 ? void 0 : _h.reservadas, orgId) ? { apoio: { modulos: (0, labApoio_1.configApoio)((_j = labDoc.data()) === null || _j === void 0 ? void 0 : _j.apoio).modulos } } : {})), { termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO }, aceite: ((_k = org.laboratorio) === null || _k === void 0 ? void 0 : _k.aceite) ? {
+            agente: atual.ativo && atual.agente_tela.ativo ? (0, labAgente_1.agenteDe)((_g = labDoc.data()) === null || _g === void 0 ? void 0 : _g.agente_tela) : null, nome_assistente: (0, labAssistente_1.configAssistente)((_h = labDoc.data()) === null || _h === void 0 ? void 0 : _h.assistente).identidade.nome }, ((0, labApoio_1.apoioConcedido)((_j = platSnap.data()) === null || _j === void 0 ? void 0 : _j.reservadas, orgId) ? { apoio: { modulos: (0, labApoio_1.configApoio)((_k = labDoc.data()) === null || _k === void 0 ? void 0 : _k.apoio).modulos } } : {})), { termo: { versao: laboratorio_1.TERMO_VERSAO, texto: laboratorio_1.TERMO_TEXTO }, aceite: ((_l = org.laboratorio) === null || _l === void 0 ? void 0 : _l.aceite) ? {
                 versao: org.laboratorio.aceite.versao,
                 por: org.laboratorio.aceite.por,
-                em: ((_o = (_m = (_l = org.laboratorio.aceite.em) === null || _l === void 0 ? void 0 : _l.toDate) === null || _m === void 0 ? void 0 : _m.call(_l)) === null || _o === void 0 ? void 0 : _o.toISOString()) || null,
+                em: ((_p = (_o = (_m = org.laboratorio.aceite.em) === null || _m === void 0 ? void 0 : _m.toDate) === null || _o === void 0 ? void 0 : _o.call(_m)) === null || _p === void 0 ? void 0 : _p.toISOString()) || null,
             } : null });
+    }
+    // 6.90: Painel › Assistente › Quem usa e limites (acessoConfig.ts).
+    if (p.action === 'acesso' || p.action === 'acesso_salvar') {
+        const { acoesAcesso } = await Promise.resolve().then(() => require('./acessoConfig'));
+        return await acoesAcesso({ db, orgId, uid, org, vinculo: vinculo, nome: String((vinculo === null || vinculo === void 0 ? void 0 : vinculo.user_name) || request.auth.token.name || 'Usuário') }, p);
     }
     // Sugestão por IA do fechamento do mês (Painel › Jurimetria › Fechamento do mês): quem configura a Jurimetria ou a IA.
     const tribunal = p.action === 'tribunal_ia' || p.action === 'tribunal_ia_salvar';
@@ -124,7 +134,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
         // O Laboratório acompanha as partes: liga com a primeira (o termo é o mesmo da IA, já aceito) e
         // desliga com a última. Órgão antigo, cuja IA seguia o Laboratório, fica com a IA ligada de forma explícita.
         const ativo = prox.acervo.ativo || prox.assistente.ativo;
-        const aceite = ((_p = org.ia) === null || _p === void 0 ? void 0 : _p.aceite) || ((_q = org.laboratorio) === null || _q === void 0 ? void 0 : _q.aceite);
+        const aceite = ((_q = org.ia) === null || _q === void 0 ? void 0 : _q.aceite) || ((_r = org.laboratorio) === null || _r === void 0 ? void 0 : _r.aceite);
         await ref.update(Object.assign(Object.assign(Object.assign({ 'laboratorio.acervo': prox.acervo, 'laboratorio.assistente': prox.assistente, 'laboratorio.agente_tela': prox.agente_tela, 'laboratorio.ativo': ativo }, (ativo && !atual.ativo && aceite ? { 'laboratorio.aceite': aceite } : {})), (!ia.explicita && ia.ativo ? Object.assign({ 'ia.ativo': true }, (aceite ? { 'ia.aceite': aceite } : {})) : {})), { 'laboratorio.atualizado_em': firestore_1.FieldValue.serverTimestamp(), 'laboratorio.atualizado_por': nome }));
         await auditar('LABORATORIO_SUBMODULOS', { acervo: prox.acervo.ativo, assistente: prox.assistente.ativo, agente_tela: prox.agente_tela.ativo });
         return { success: true, laboratorio: Object.assign(Object.assign({}, prox), { ativo }) };
@@ -140,7 +150,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
             throw e;
         }
         const labRef = db.collection('labConfig').doc(orgId);
-        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_r = (await labRef.get()).data()) === null || _r === void 0 ? void 0 : _r.agente_tela).imagens);
+        const imagens = Object.assign({}, (0, labAgente_1.agenteDe)((_s = (await labRef.get()).data()) === null || _s === void 0 ? void 0 : _s.agente_tela).imagens);
         for (const k of limpo.tirar)
             delete imagens[k];
         if (Object.keys(limpo.novas).length) {
@@ -151,7 +161,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                     saida = await sharp(buf, { limitInputPixels: 4096 * 4096 }).rotate()
                         .resize(256, 256, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
                 }
-                catch (_x) {
+                catch (_y) {
                     throw new https_1.HttpsError('invalid-argument', 'Não foi possível ler a imagem. Envie outro arquivo PNG, JPEG ou WebP.');
                 }
                 imagens[k] = `data:image/webp;base64,${saida.toString('base64')}`;
@@ -166,14 +176,14 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
     }
     // Automações do tribunal (docs/AUTOMACOES_TRIBUNAL.md): IA de apoio, só com a flag da plataforma.
     if (tribunal) {
-        if (((_t = (_s = flagsSnap.data()) === null || _s === void 0 ? void 0 : _s.flags) === null || _t === void 0 ? void 0 : _t[fechamentoConfig_1.FLAG_AUTOMACOES_TRIBUNAL]) !== true) {
+        if (((_u = (_t = flagsSnap.data()) === null || _t === void 0 ? void 0 : _t.flags) === null || _u === void 0 ? void 0 : _u[fechamentoConfig_1.FLAG_AUTOMACOES_TRIBUNAL]) !== true) {
             throw new https_1.HttpsError('failed-precondition', 'As automações do tribunal estão desligadas na plataforma.');
         }
         const labRef = db.collection('labConfig').doc(orgId);
         const modelos = await (0, motor_1.modelosDoOrgao)(db, orgId);
         if (p.action === 'tribunal_ia') {
             return {
-                config: (0, fechamentoIA_1.configTribunalIA)((_u = (await labRef.get()).data()) === null || _u === void 0 ? void 0 : _u.tribunal_ia),
+                config: (0, fechamentoIA_1.configTribunalIA)((_v = (await labRef.get()).data()) === null || _v === void 0 ? void 0 : _v.tribunal_ia),
                 modelos: modelos.filter((m) => (m.capacidades || ['texto']).includes('texto')),
             };
         }
@@ -183,7 +193,7 @@ exports.laboratorioConfig = (0, https_1.onCall)({ region: helpers_1.REGION }, as
                 throw new https_1.HttpsError('invalid-argument', 'Escolha modelos do catálogo do órgão (Painel Administrativo › Inteligência artificial › Modelos).');
             }
         }
-        if (((_w = (_v = p.tribunal_ia) === null || _v === void 0 ? void 0 : _v.jurimetria_fechamento) === null || _w === void 0 ? void 0 : _w.ativo) === true && !cfg.jurimetria_fechamento.ativo) {
+        if (((_x = (_w = p.tribunal_ia) === null || _w === void 0 ? void 0 : _w.jurimetria_fechamento) === null || _x === void 0 ? void 0 : _x.ativo) === true && !cfg.jurimetria_fechamento.ativo) {
             throw new https_1.HttpsError('invalid-argument', 'Para ligar a sugestão por IA, escolha ao menos um modelo.');
         }
         await labRef.set({ tribunal_ia: Object.assign(Object.assign({}, cfg), { atualizado_em: firestore_1.FieldValue.serverTimestamp(), atualizado_por: nome }) }, { merge: true });

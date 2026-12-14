@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.unidadesDa = unidadesDa;
+exports.unidadesDa = void 0;
 exports.lerConfigAcoes = lerConfigAcoes;
 exports.membrosDo = membrosDo;
 exports.prepararProposta = prepararProposta;
@@ -25,10 +25,8 @@ const FNS = {
 const FN_QUADRO = { consultas: 'updateProcess', expedientes: 'updateExpediente', parcerias: 'updateParceria' };
 const ABA = { consultas: 'processes', expedientes: 'expedientes', parcerias: 'parcerias' };
 /** Unidades em que a pessoa está lotada (para a atribuição por unidade). */
-async function unidadesDa(db, orgId, uid) {
-    const s = await db.collection('secUnidades').where('organization_id', '==', orgId).where('membros_uids', 'array-contains', uid).get();
-    return s.docs.filter((d) => d.data().ativa !== false && !d.data().excluida).map((d) => d.id);
-}
+var acesso_1 = require("./acesso");
+Object.defineProperty(exports, "unidadesDa", { enumerable: true, get: function () { return acesso_1.unidadesDa; } });
 async function lerConfigAcoes(db, orgId) {
     var _a, _b;
     return L.configAcoesLimpa((_b = (_a = (await db.collection('labConfig').doc(orgId).get()).data()) === null || _a === void 0 ? void 0 : _a.acoes) === null || _b === void 0 ? void 0 : _b.itens);

@@ -156,6 +156,17 @@ export const ACERVO_TAB = 'acervo';
 export const PERMISSOES_PAGINA_ASSISTENTE = ['laboratorio_usar', 'laboratorio_scripts', 'configure_assistente', 'configure_laboratorio'];
 
 /**
+ * A pessoa conversa com o assistente? (docs/LABORATORIO.md 6.90) O servidor responde em laboratorioConfig/estado
+ * (`uso_assistente`: 'dono', 'atribuicao', 'todos', 'lotacao', 'bloqueado' ou null), juntando a atribuição
+ * "Usar o assistente" e a regra do órgão (todos, lotações). Enquanto o estado não chega, vale a atribuição.
+ */
+export function usaAssistente(estado, membership) {
+    const m = estado?.uso_assistente;
+    if (estado && m !== undefined) return !!m && m !== 'bloqueado';
+    return membership?.role === 'creator' || membership?.permissions?.laboratorio_usar === true;
+}
+
+/**
  * Laboratório ligado no órgão. Ausente = desligado em todo órgão, inclusive os
  * antigos sem moduleConfig: nenhum órgão passa a ter IA sem o aceite do admin.
  * Liga e desliga pelo servidor (laboratorioConfig), com a chave geral da plataforma.

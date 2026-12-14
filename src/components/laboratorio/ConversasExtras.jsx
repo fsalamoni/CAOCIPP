@@ -90,7 +90,7 @@ export function CompartilharDialog({ orgId, conversa, fechar, aoMudar }) {
                 <DialogHeader>
                     <DialogTitle>Compartilhar "{conversa?.titulo}"</DialogTitle>
                     <DialogDescription>
-                        A pessoa só lê: vê as perguntas, as respostas, as fontes e a trilha, mas não pergunta nem age. Só dá para compartilhar com quem tem a atribuição "Usar o assistente" e pode ver todas as fontes citadas. Se você fizer uma nova pergunta, o compartilhamento acaba.
+                        A pessoa só lê: vê as perguntas, as respostas, as fontes e a trilha, mas não pergunta nem age. Só dá para compartilhar com quem também usa o assistente e pode ver todas as fontes citadas. Se você fizer uma nova pergunta, o compartilhamento acaba.
                     </DialogDescription>
                 </DialogHeader>
                 {q.isLoading && <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando…</p>}

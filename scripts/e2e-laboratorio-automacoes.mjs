@@ -119,7 +119,7 @@ const lista = await au('auto_listar');
 assert.ok(lista.pessoas.some((p) => p.nome === 'Usa Lotada') && !lista.pessoas.some((p) => p.nome === 'Escritora de Scripts'), 'só quem usa o assistente pode ser responsável');
 assert.ok(!JSON.stringify(lista).includes('@teste.dev'), 'sem e-mails');
 await recusa(au('auto_salvar', { automacao: nova({ responsavel: '' }) }), /responsável/);
-await recusa(au('auto_salvar', { automacao: nova({ responsavel: escritor }) }), /Usar o assistente/);
+await recusa(au('auto_salvar', { automacao: nova({ responsavel: escritor }) }), /ter acesso ao assistente/);
 await recusa(au('auto_salvar', { automacao: nova({ modo: 'tudo', justificativa: 'curta' }) }), /justificativa/);
 const A1 = (await au('auto_salvar', { automacao: nova() })).automacao;
 assert.equal((await auditoria('LABORATORIO_AUTOMACAO_CRIADA')).length, 1);

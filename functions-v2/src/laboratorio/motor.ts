@@ -12,6 +12,7 @@ import {
 } from '../shared/labProvedores';
 import { Cifrado, cifrar, decifrar } from './cofre';
 import { ehVetorLocal } from '../shared/labTrechos';
+import { LimitePessoa, limitesDe } from '../shared/labAcesso';
 import { vetoresLocais } from '../shared/servicosDocumento';
 import * as NM from '../shared/labNotasModelos';
 import { resumoRodada } from '../shared/labAvaliacao';
@@ -42,6 +43,8 @@ export interface LabConfig {
     autorizacoes?: Record<string, Autorizacao & { por?: string; em?: unknown }>;
     /** B3: exigência de tratamento no Brasil (só no órgão). */
     residencia?: Residencia;
+    /** 6.90: limites próprios de gasto por pessoa (só no órgão; Painel › Assistente › Quem usa e limites). */
+    limites_pessoa?: Record<string, LimitePessoa>;
 }
 
 export class Recusa extends Error {}
@@ -50,7 +53,7 @@ export class RecusaResidencia extends Recusa {}
 
 export async function lerConfig(db: admin.firestore.Firestore, dono: string): Promise<LabConfig> {
     const d = (await db.collection(COL.config).doc(dono).get()).data() || {};
-    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: residenciaDe(d.residencia?.modo) };
+    return { provedores: d.provedores || {}, catalogo: d.catalogo || {}, catalogo_estado: d.catalogo_estado || {}, orcamento: d.orcamento, autorizacoes: d.autorizacoes || {}, residencia: residenciaDe(d.residencia?.modo), limites_pessoa: limitesDe(d.limites_pessoa) };
 }
 
 export const provedorOuErro = (id: unknown): Provedor => {
@@ -231,7 +234,7 @@ async function preparar(db: admin.firestore.Firestore, p: PedidoBase, conferirOr
     const provCfg = (fonte === 'orgao' ? cfgOrg : cfgPlat).provedores[prov.id];
     const recRes = recusaResidencia(cfgOrg.residencia || 'livre', p.sensivel === true, noBrasil(prov.id, modeloDoCadastro(prov.id, p.modelo), provCfg?.no_brasil), modelo.nome || p.modelo);
     if (recRes) throw new RecusaResidencia(recRes);
-    const semOrc = conferirOrcamento && motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia });
+    const semOrc = conferirOrcamento && motivoSemOrcamento({ fonte, orcamento: cfgOrg.orcamento, autorizacao, uso: (usoSnap.data() || {}) as UsoMes, uid: p.uid, dia, limitePessoa: cfgOrg.limites_pessoa?.[p.uid] || null });
     if (semOrc) throw new Recusa(semOrc);
     const dest = await destino(db, fonte === 'orgao' ? p.orgId : DONO_PLATAFORMA, prov, fonte === 'orgao' ? cfgOrg : cfgPlat);
     return { prov, mes, dia, refMes, cfgOrg, cotacao, fonte, modelo, autorizacao, dest, chamado };

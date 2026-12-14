@@ -133,7 +133,7 @@ async function acoesDaAnalise(db, c) {
             db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get(),
             cfg.colecoes.length ? db.getAll(...cfg.colecoes.map((id) => db.collection(acervoDados_1.COL_COLECOES).doc(id))) : Promise.resolve([]),
         ]);
-        const impedimento = c.bloqueio || (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid)
+        const impedimento = c.bloqueio || await (0, assistente_1.motivoUso)(db, orgId, c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid)
             || (!(0, labAssistente_1.pronto)(cfgAs) ? 'O assistente do órgão não está configurado. Avise quem configura o Laboratório.' : null)
             || ((Number((_a = mesSnap.data()) === null || _a === void 0 ? void 0 : _a.custo_brl) || 0) >= cfg.teto_mes_brl ? 'O teto do mês da análise preliminar foi atingido. Avise quem configura o Laboratório.' : null);
         return {
@@ -174,7 +174,7 @@ async function acoesDaAnalise(db, c) {
         }
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
+        const impedimento = await (0, assistente_1.motivoUso)(db, orgId, c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
         const mes = Number((_b = (await db.collection(apoioMotor_1.COL_APOIO_MES).doc(`${orgId}_${(0, labProvedores_2.mesDe)(new Date())}`).get()).data()) === null || _b === void 0 ? void 0 : _b.custo_brl) || 0;
@@ -254,7 +254,7 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('failed-precondition', 'Só se refaz a minuta de uma análise pronta.');
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
+        const impedimento = await (0, assistente_1.motivoUso)(db, orgId, c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
         await modelosAs();
@@ -378,7 +378,7 @@ async function acoesDaAnalise(db, c) {
             throw new https_1.HttpsError('invalid-argument', 'Uma das consultas escolhidas não tem parecer aprovado no acervo ou tem restrição de acesso.');
         if (c.bloqueio)
             throw new https_1.HttpsError('failed-precondition', c.bloqueio);
-        const impedimento = (0, assistente_1.motivoUso)(c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
+        const impedimento = await (0, assistente_1.motivoUso)(db, orgId, c.org, c.vinc) || await (0, governanca_1.faltaAceite)(db, orgId, uid);
         if (impedimento)
             throw new https_1.HttpsError('failed-precondition', impedimento);
         await modelosAs();

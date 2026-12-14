@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ABAS_CONFIG, ABAS_IA, GRUPOS_CONFIG, abaValida, destinoConfig, ehAbaIA, grupoDaAba, gruposDoOrgao, passosImplantacao, proximoPasso, requisitoDaAba } from './labConfigGrupos.js';
 
 const ANTIGAS = ['acervo', 'acervo_ia', 'fontes', 'pastas', 'assistente', 'perso', 'avaliacao',
-    'qualidade', 'acoes', 'memoria', 'conectores', 'automacao', 'agente', 'governanca'];
+    'qualidade', 'acoes', 'memoria', 'conectores', 'automacao', 'agente', 'governanca', 'acesso'];
 
 test('as abas de antes continuam, cada uma numa seção do Painel; a IA ficou na seção dela', () => {
     assert.deepEqual(GRUPOS_CONFIG.map((g) => g.id), ['assistente', 'acervo', 'qualidade_ia', 'automacoes_assistente']);
@@ -13,7 +13,7 @@ test('as abas de antes continuam, cada uma numa seção do Painel; a IA ficou na
     const ids = ABAS_CONFIG.map(([v]) => v);
     assert.deepEqual([...ids].sort(), [...ANTIGAS].sort());
     assert.equal(new Set(ids).size, ids.length, 'sem aba repetida');
-    assert.deepEqual(GRUPOS_CONFIG.find((g) => g.id === 'assistente').abas.map(([v]) => v), ['assistente', 'perso', 'memoria', 'agente', 'acoes', 'conectores']);
+    assert.deepEqual(GRUPOS_CONFIG.find((g) => g.id === 'assistente').abas.map(([v]) => v), ['acesso', 'assistente', 'perso', 'memoria', 'agente', 'acoes', 'conectores']);
 });
 
 test('Análise preliminar só no órgão concedido, em Qualidade e governança', () => {
@@ -32,6 +32,7 @@ test('requisito de cada aba', () => {
     assert.equal(requisitoDaAba(g, 'conectores'), 'assistente');
     assert.equal(requisitoDaAba(g, 'automacao'), 'assistente');
     assert.equal(requisitoDaAba(g, 'agente'), 'agente_tela');
+    assert.equal(requisitoDaAba(g, 'acesso'), null);
 });
 
 test('link antigo (?secao=laboratorio&aba=…) acha a seção nova', () => {

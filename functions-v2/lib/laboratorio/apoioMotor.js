@@ -182,7 +182,7 @@ async function rodarApoio(db, id, ate) {
             throw new Parada('Pausada pela administração: a análise preliminar foi desligada neste órgão.');
         const { motivo } = await (0, motor_1.bloqueioDoOrgao)(db, orgId);
         const vinculo = vincSnap.data();
-        const impedimento = motivo || (0, assistente_1.motivoUso)(orgSnap.data() || {}, vinculo);
+        const impedimento = motivo || await (0, assistente_1.motivoUso)(db, orgId, orgSnap.data() || {}, vinculo);
         if (impedimento)
             throw new Parada(impedimento);
         if (!(0, laboratorio_1.labDoOrgao)(orgSnap.data() || {}).acervo.ativo)

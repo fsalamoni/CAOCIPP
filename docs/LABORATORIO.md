@@ -102,7 +102,7 @@ Super-admin (Administração da plataforma › Laboratório)
 | `configure_laboratorio` | Configurar IA, assistente e acervo (tudo) | atribuição antiga: vale por `configure_ia`, `configure_assistente` e `configure_acervo` juntas |
 | `acervo_enviar` | Enviar ao acervo | enviar documentos; editar, trocar a versão e mandar à lixeira o que a própria pessoa enviou |
 | `acervo_curar` | Curar o acervo | ver todos os documentos (inclusive restritos), editar e excluir qualquer um, coleções, lixeira (restaurar e apagar de vez) |
-| `laboratorio_usar` | Usar o assistente | conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
+| `laboratorio_usar` | Usar o assistente | liberar a pessoa por nome (o mesmo que *Liberar* em Painel › Assistente › Quem usa e limites, onde também se libera por lotação ou para todos e se bloqueia, seção 6.90); conversas, projetos e memória (seções 6.10 a 6.16); ser responsável por ações automáticas ou dispará-las quando estiver na lista; rodar scripts publicados; parear o próprio computador (seção 6.17) |
 | `laboratorio_scripts` | Criar scripts e automações | escrever, testar e restaurar o **rascunho** de scripts (publicar é de quem tem `configure_assistente`; seção 6.17) |
 
 Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um permite (seção 6). O criador tem todas. As quatro de uso não abrem o Painel Administrativo
@@ -111,7 +111,7 @@ Qualquer membro ativo lista, abre e baixa os documentos que o acesso de cada um 
 ## 3. Telas
 
 - **Páginas do Assistente e do Acervo** (entradas próprias no menu do órgão, seção 6.88; não há mais página Laboratório
-  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem tem `laboratorio_usar`,
+  no órgão). O **Assistente** (`?tab=assistente`) leva no menu o nome dado a ele e aparece para quem usa o assistente (atribuição ou regra do órgão, seção 6.90),
   `laboratorio_scripts` ou configura o assistente; abre pronto para digitar, com as conversas recentes (seção 6.10; *Projetos*,
   *Sua memória*, busca no texto das conversas e filtro por projeto, seção 6.15). A aba *Automações* (seção 6.17: *Ações
   automáticas* de que a pessoa é responsável ou que pode disparar e *Scripts*; os computadores ficam só em *Perfil › Meus
@@ -3082,6 +3082,47 @@ O acervo, o serviço, os limites do texto e a implantação estão em [LEGISLACA
 - **Testes:** `organizationModules.test.js` (abas, permissões e destino do link antigo), `tarefasIA.test.js`; e2e do
   Laboratório nos endereços novos, `e2e-laboratorio.mjs` (link antigo e menu) e `e2e-usabilidade-laboratorio.mjs`
   (quem só usa não vê *Automações*; quem só lê não vê o Assistente).
+
+### 6.90 Quem usa o assistente e limites por pessoa (14/12/2026)
+
+- **Pedido do Flavio (14/12/2026):** no CAOCIPP só ele (criador) usava o assistente. **Causa:** o acesso exigia a
+  atribuição *Usar o assistente* (`laboratorio_usar`) marcada pessoa a pessoa em *Atribuições especiais*, que começa
+  desmarcada e só o criador pode dar; o criador tem todas as atribuições sem marcar. Faltava um lugar claro para liberar.
+- **Tela:** *Painel › Assistente › Quem usa e limites* (`?secao=assistente&aba=acesso`, primeira aba da seção;
+  `ConfigAcesso.jsx`). Abre mesmo com o Assistente desligado (decidir antes de ligar). Três partes:
+  1. *Quem pode conversar*: **Só as pessoas que eu liberar** (padrão; o comportamento de antes), **Pessoas das lotações
+     escolhidas** (unidades de *Estrutura e equipes*, com a contagem de lotados; mudar a lotação muda o acesso sozinho)
+     ou **Todos os membros** (inclusive quem entrar depois). Linha ao vivo: "X de Y pessoas usam…".
+  2. *Pessoas*: busca, filtro (todas, quem usa, quem não usa) e, por pessoa, **Seguir a regra**, **Liberar** (grava
+     `permissions.laboratorio_usar = true` no vínculo, a mesma marcação de *Atribuições*) ou **Bloquear** (tira a
+     atribuição e põe o uid em `bloqueados`; vence a regra e a atribuição). O criador sempre usa. Mostra a situação,
+     o gasto com IA no mês e hoje (`labUsoMensal`), o **limite próprio** de gasto (mês e dia; vazio = padrão do órgão de
+     *Inteligência artificial › Orçamento*; 0 = sem limite para a pessoa; o orçamento do órgão vale sempre) e quantas
+     *Ações do assistente* a pessoa pode comandar (atalho para a aba).
+  3. *O que cada pessoa pode fazer*: conversar, pesquisar e pedir relatórios (dentro do que já vê); agir nos módulos só
+     com ação ligada; perfis por lotação ou pessoa em *Agentes e skills*; atalhos para as três telas.
+- **Dados:** regra em `organizations/{id}.laboratorio.acesso = { modo: 'pessoas'|'lotacoes'|'todos', unidades,
+  bloqueados, por, por_uid, em }` (gravada só pelo servidor; o liga/desliga das partes não a apaga). Limites próprios em
+  `labConfig/{id}.limites_pessoa.{uid} = { mes_brl, dia_brl }`. Sem migração: órgão sem `acesso` segue `pessoas`.
+- **Servidor:** regras puras em `functions-v2/src/shared/labAcesso.ts` (`motivoAcesso`: dono, atribuição, todos, lotação,
+  bloqueado); Firestore em `laboratorio/acesso.ts` (`motivoAcessoDe`, `podeUsarAssistente`, `quemUsa`, `unidadesDa`).
+  Toda conferência que antes era só `laboratorio_usar` passa por ali: conversa e `estado` (`motivoUso`, agora assíncrona),
+  análise preliminar (pedido e motor), responsável de ação automática (salvar e rodar), lista de responsáveis, colegas
+  para compartilhar conversa e Conector de PC (acervo e scripts). Ações `acesso` e `acesso_salvar` em
+  `laboratorioConfig` (`acessoConfig.ts`): ver exige `configure_assistente` ou `configure_ia` (ou a antiga
+  `configure_laboratorio`); mudar regra e pessoas exige `configure_assistente`; mudar limites exige `configure_ia`.
+  Lotação inexistente é descartada; limite acima do orçamento mensal ou dia acima do mês é recusado. Auditoria
+  `LABORATORIO_ACESSO_SALVO`. O limite próprio entra em `motivoSemOrcamento` (`limitePessoa`) e vale para toda IA do
+  órgão. `laboratorioConfig/estado` devolve `uso_assistente` (motivo da pessoa) e `acesso_definido`.
+- **Cliente:** `usaAssistente(estado, vínculo)` em `organizationModules.js` decide o menu (`useOrganizationTabs`), o
+  Agente na tela (`Layout.jsx`) e a página (`Laboratorio.jsx`); sem o estado, vale a atribuição. Prévia da tela em
+  `src/lib/acessoAssistente.js`. *O que falta configurar* lembra "Assistente: decidir quem usa" quando o assistente está
+  ligado, há mais de um membro e ninguém salvou a aba. Textos: Guia, Ajuda, recusa no servidor e na página.
+- **Limites conhecidos:** `bloqueados` (só uids) fica no documento do órgão, que os membros leem; a lista não pagina
+  (feita para órgãos de dezenas ou poucas centenas de pessoas).
+- **Testes:** `labAcesso.test.js` (regra, bloqueio, limites e orçamento), `acessoAssistente.test.js`,
+  `adminSections.test.js`, `labConfigGrupos.test.js`; e2e `scripts/e2e-assistente-acesso.mjs` (servidor e telas no PC
+  claro e escuro e no celular); `e2e-laboratorio-acoes`, `-automacoes`, `-operacao` e `-assistente` com as mensagens novas.
 
 ## 7. Piloto
 
