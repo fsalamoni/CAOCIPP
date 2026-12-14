@@ -273,7 +273,8 @@ Código em `src/components/laboratorio/ResultadoApoio.jsx` (no mesmo pacote sob 
     trecho e a marca "confere com o texto" ou "não achado palavra por palavra") e *Abrir esta consulta*.
   - *Outros documentos*, *Questões* (o que as fontes dizem, convergência, lacunas), *Conferência* (afirmações com
     fonte, pontos a revisar, transcrições entre aspas e se houve correção) e *Pedido* (contexto, questões, base,
-    anexos lidos, modelos de estilo).
+    anexos lidos, modelos de estilo). Em *Questões*, clicar num `[N]` abre a fonte logo abaixo da questão, sem trocar
+    de aba; passar o mouse não muda nada (antes trocava para a aba Minuta e parecia que a aba "fechava sozinha").
 - **Ações**: *Cancelar a análise* e *Retomar* (quem pediu ou quem configura); *Copiar a minuta*; *Baixar (.md)*
   (minuta e lista das fontes); *Levar ao editor*; *Refazer só a minuta* (quem pode pedir).
 - **Levar ao editor**: `registroDocumento` `criarMinuta` com `assistente: <id da análise>`. O servidor confere que a

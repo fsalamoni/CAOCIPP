@@ -70,10 +70,10 @@ function Marcacao({ marca, onMarcar }) {
     );
 }
 
-function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar }) {
+function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar, ancora = true }) {
     const pf = perfilApoio(modulo);
     return (
-        <article id={`apoio-fonte-${n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+        <article id={ancora ? `apoio-fonte-${n}` : undefined} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <header className="flex flex-wrap items-baseline justify-between gap-2">
                 <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{n}] {pf.Singular} {f.numero || ''} <span className="font-normal">{f.titulo}</span></h4>
                 <span className="text-xs text-slate-600 dark:text-slate-400">{SEMELHANCA[f.semelhanca] || ''}</span>
@@ -109,11 +109,31 @@ function Ficha({ f, n, orgId, modulo, ativa, marca, onMarcar }) {
     );
 }
 
-function Outro({ o, ativa }) {
+function Outro({ o, ativa, ancora = true }) {
     return (
-        <article id={`apoio-fonte-${o.n}`} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
+        <article id={ancora ? `apoio-fonte-${o.n}` : undefined} className={`rounded-md border p-3 text-sm transition-colors ${ativa ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50' : 'border-slate-200 dark:border-slate-700'}`}>
             <h4 className="font-semibold text-slate-900 dark:text-slate-100">[{o.n}] {o.titulo}</h4>
             {o.trecho && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300">{o.trecho}{o.pagina ? ` (p. ${o.pagina})` : ''}</p>}
+        </article>
+    );
+}
+
+/** Questão: o [N] abre a fonte logo abaixo, sem sair da aba (passar o mouse não muda nada). */
+function Questao({ x, i, fontes, orgId, modulo }) {
+    const [n, setN] = useState(0);
+    const f = fontes.find((y) => y.n === n);
+    return (
+        <article className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <h4 className="font-semibold text-slate-900 dark:text-slate-100">{i + 1}. {x.questao}</h4>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{CONVERGEM[x.convergem] || ''}</p>
+            {x.fontes_dizem && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"><ComCitacoes texto={x.fontes_dizem} total={fontes.length} onFonte={(k, clique) => { if (clique) setN((v) => (v === k ? 0 : k)); }} /></p>}
+            {x.lacunas && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Lacunas:</span> {x.lacunas}</p>}
+            {f && (
+                <div className="mt-2">
+                    {f.ficha ? <Ficha f={f.ficha} n={f.n} orgId={orgId} modulo={modulo} ativa ancora={false} /> : <Outro o={f} ativa ancora={false} />}
+                    <button type="button" className="mt-1 text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setN(0)}>Fechar a fonte [{f.n}]</button>
+                </div>
+            )}
         </article>
     );
 }
@@ -334,14 +354,7 @@ export function ResultadoApoioDialog({ open, onOpenChange, orgId, modulo = 'proc
 
                             <TabsContent value="questoes" className="space-y-2">
                                 {!(saidas.questoes?.questoes?.length) && <p className="text-sm text-slate-600 dark:text-slate-400">Sem análise por questão nesta versão.</p>}
-                                {(saidas.questoes?.questoes || []).map((x, i) => (
-                                    <article key={i} className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700">
-                                        <h4 className="font-semibold text-slate-900 dark:text-slate-100">{i + 1}. {x.questao}</h4>
-                                        <p className="text-xs text-slate-600 dark:text-slate-400">{CONVERGEM[x.convergem] || ''}</p>
-                                        {x.fontes_dizem && <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-slate-300"><ComCitacoes texto={x.fontes_dizem} total={fontes.length} onFonte={(n) => { setAba('minuta'); acender(n, true); }} /></p>}
-                                        {x.lacunas && <p className="mt-1 text-slate-700 dark:text-slate-300"><span className="font-medium">Lacunas:</span> {x.lacunas}</p>}
-                                    </article>
-                                ))}
+                                {(saidas.questoes?.questoes || []).map((x, i) => <Questao key={i} x={x} i={i} fontes={fontes} orgId={orgId} modulo={modulo} />)}
                             </TabsContent>
 
                             <TabsContent value="conferencia" className="space-y-3 text-sm">
