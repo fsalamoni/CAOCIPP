@@ -60,7 +60,7 @@ export interface SimConfig {
     ia: { ativo: boolean; modelos: EscolhaModelo[] };
 }
 
-// Padrão do CAOCIPP; cada órgão ajusta no Painel Administrativo › Entrada do SIM e pode exportar/importar.
+// Padrão do CAOCIPP; cada órgão ajusta no Painel Administrativo › Computadores do órgão › Entrada do SIM e pode exportar/importar.
 export const SIM_PADRAO: SimConfig = {
     ativo: false,
     listaUrl: 'https://sistemas.mp.rs.gov.br/sim/tarefas/listaTarefas2.xhtml',
