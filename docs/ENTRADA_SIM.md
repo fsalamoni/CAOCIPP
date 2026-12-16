@@ -15,13 +15,16 @@ no formulário normal.
 1. **Quem usa** abre o Painel de Consultas ou o Painel de Expedientes e clica em **Buscar no SIM** (o botão
    só aparece com a entrada ligada no órgão).
 2. **Ler o SIM pela**: a pessoa escolhe **Extensão deste navegador** (a tela confere a extensão **SIGO leitor**
-   1.1.0 ou mais nova) ou **Conector de PC** (escolhe um dos computadores pareados dela; conector 1.10.0 ou mais
+   1.1.2 ou mais nova) ou **Conector de PC** (escolhe um dos computadores pareados dela; conector 1.10.1 ou mais
    novo). A escolha fica guardada no navegador (`localStorage`, `sigo.entradaSim.modo`); sem escolha, vale a
    extensão se ela respondeu, senão o Conector se há computador pareado. Os passos abaixo são iguais nos dois;
    o que muda é quem lê (ver "Pelo Conector de PC").
 3. **Ler a lista do SIM**: a extensão (ou o conector) abre a página de Tarefas numa aba de fundo, com o login que a pessoa já
    fez no SIM nesse navegador, rola a lista até carregar toda (a lista fica num quadro dentro da página e
-   carrega aos poucos) e devolve o texto. Sem extensão, **Colar a lista** aceita o texto copiado da página.
+   carrega aos poucos) e devolve o texto. A lista só é dada por completa depois da **paciência com o SIM**
+   (configuração, padrão 15 s) sem PGEA novo; se o tempo total acabar com a lista ainda crescendo, a tela avisa
+   que pode faltar PGEA. Ao terminar, a tela diz quantas menções a PGEA leu. Sem extensão, **Colar a lista**
+   aceita o texto copiado da página.
 4. O servidor (`simEntrada`, ação `tarefas`) reconhece cada PGEA (número, descrição, tipo de tarefa, origem,
    grupo, escaninho, "Desde") e separa:
    - **Já no SIGO**: o número já existe em Consultas ou Expedientes (mesma comparação de `verificarNumeroPgea`);
@@ -29,10 +32,19 @@ no formulário normal.
    - **Posto de lado**: alguém do órgão marcou que não vai virar registro (vale para todo o órgão);
    - **Novo**: o resto.
 5. **Ler** (um) ou **Ler os novos** (todos, um por vez, com o intervalo do órgão e o botão Pausar): a extensão
-   abre a página do PGEA; o servidor (ação `plano`) diz quais documentos dos eventos baixar (pulando capa,
+   abre a página do PGEA e só a lê quando a tabela de eventos para de mudar (por um terço da paciência, mínimo
+   3 s; até 2 minutos); o servidor (ação `plano`) diz quais documentos dos eventos baixar (pulando capa,
    encaminhamento e os nomes configurados, só do mesmo endereço do SIM); a extensão baixa cada um com a sessão
    da pessoa e tira o texto (HTML ou PDF com texto, até o limite de páginas); o servidor (ação `analisar`)
-   monta a proposta.
+   monta a proposta. Página que veio **sem nenhum evento** é lida de novo uma vez; documento que falhou tem uma
+   segunda tentativa. A proposta mostra o que foi lido: eventos da página e documentos lidos de quantos
+   previstos (em destaque quando falta algo).
+   - **Login**: só conta como "sem login" um campo de senha **visível**. A página do PGEA traz, escondido, o
+     diálogo de login que o SIM só mostra quando a sessão vence; contá-lo fazia cada PGEA dizer que o login
+     tinha caído (corrigido na extensão 1.1.2 e no conector 1.10.1).
+   - **Sessão mantida**: com a janela aberta e parada, a tela faz a cada 4 minutos um pedido leve ao SIM
+     (`sim_manter`) com a sessão da pessoa, para ela não vencer; se o login caiu, avisa. Fechada a janela, o
+     SIGO não mexe mais na sessão.
 6. A proposta mostra o tipo (consulta ou expediente) e cada campo com a **certeza** (certo, provável, a
    conferir) e o trecho de onde saiu. **Registrar como consulta** ou **como expediente** abre o formulário
    normal de Nova consulta ou Novo expediente já preenchido; a pessoa confere e salva. Nada é gravado antes.
@@ -91,6 +103,7 @@ Expedientes desligados no órgão.
 | Documentos por PGEA / páginas por PDF | 3 (0 a 10) / 30 (1 a 300) |
 | Caracteres analisados | 60.000 (5.000 a 200.000) |
 | Segundos entre PGEAs | 3 (1 a 60) |
+| Paciência com o SIM (segundos sem PGEA novo para a lista estar completa) | 15 (5 a 60) |
 | Evento da entrada | Encaminhamento a Órgão Interno |
 | Campo Sistema dos expedientes | SIM |
 | Regras de matéria | submatérias da lista padrão com palavras típicas (licitações, agentes públicos, família…); regra de matéria que o órgão não tem é ignorada |
@@ -164,12 +177,16 @@ documento em ISO-8859-1; recusa computador de outra pessoa e endereço fora do S
 
 ## Limites conhecidos
 
-- **Não testado no SIM real** com a extensão nem com o Conector (a sessão de desenvolvimento não tem login no SIM): rolagem da
-  lista no quadro, tipo do arquivo baixado e detecção do login foram feitos a partir das páginas salvas.
+- **Não conferido ao vivo daqui** (a sessão de desenvolvimento não tem login no SIM): rolagem da lista no
+  quadro, tipo do arquivo baixado e detecção do login foram feitos a partir das páginas salvas e do uso
+  relatado (16/12/2026: "perde a conexão rápido" e leituras desiguais, causados pelo login escondido e pela
+  espera curta da lista). Testes com SIM sintético: `scripts/e2e-extensao-sim.mjs` e `scripts/e2e-conector-sim.mjs`.
 - Só o primeiro documento de cada evento (os demais não aparecem no HTML da página).
 - PDF digitalizado sem texto não é lido pela extensão (sem OCR); o Conector lê com OCR quando o computador
   tem. Sem isso, use "Colar texto do documento".
 - Pelo Conector, cada leitura espera a rodada do conector (até 10 s) antes de começar.
+- Pela extensão, a rolagem da lista para em 4 minutos (o navegador encerra um pedido da extensão com 5 minutos);
+  o conector rola até 10 minutos. Se a lista ainda crescia, a tela avisa.
 - Uma tarefa por número: se o PGEA aparece duas vezes na lista, vale o "Desde" mais antigo.
 - A conferência de "Já no SIGO" lê o número de todos os registros do órgão a cada leitura da lista (como
   `verificarNumeroPgea`); se o órgão passar de dezenas de milhares de registros, gravar o número normalizado.

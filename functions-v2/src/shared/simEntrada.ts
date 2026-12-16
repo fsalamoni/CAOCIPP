@@ -56,6 +56,11 @@ export interface SimConfig {
     maxCaracteres: number;
     /** Segundos entre um PGEA e outro na leitura pela extensão. */
     intervaloSegundos: number;
+    /**
+     * Paciência com o SIM lento (segundos): a lista só é dada por completa depois desse tempo sem PGEA novo;
+     * a página do PGEA, depois de parada por um terço dele (mínimo 3 s).
+     */
+    esperaSegundos: number;
     /** IA do órgão como segunda opinião (Laboratório), só se a IA do órgão estiver ligada. */
     ia: { ativo: boolean; modelos: EscolhaModelo[] };
 }
@@ -110,6 +115,7 @@ export const SIM_PADRAO: SimConfig = {
     sistemaExpediente: 'SIM',
     maxCaracteres: 60_000,
     intervaloSegundos: 3,
+    esperaSegundos: 15,
     ia: { ativo: false, modelos: [] },
 };
 
@@ -186,6 +192,7 @@ export function configSim(v: unknown): SimConfig {
         sistemaExpediente: str(o.sistemaExpediente ?? P.sistemaExpediente, 60),
         maxCaracteres: num(o.maxCaracteres, 5_000, 200_000, P.maxCaracteres),
         intervaloSegundos: num(o.intervaloSegundos, 1, 60, P.intervaloSegundos),
+        esperaSegundos: num(o.esperaSegundos, 5, 60, P.esperaSegundos),
         ia: { ativo: ia.ativo === true && modelos.length > 0, modelos },
     };
 }

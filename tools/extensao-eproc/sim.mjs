@@ -8,7 +8,8 @@
 // /lista-tarefas/, que só abre por dentro da página de Tarefas, com token) carregado aos poucos ao rolar; os
 // documentos de cada evento baixam de /sim-adm/download?docId=… no mesmo endereço do SIM.
 
-const ESPERA = 60_000;
+// O SIM às vezes é muito lento: até 2 minutos para uma página abrir.
+const ESPERA = 120_000;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** Origem do SIM configurado: só https de órgão público (.gov.br ou .mp.br). */
@@ -48,12 +49,19 @@ async function abrir(tabId, url) {
         await espera(600);
         const st = await rodar(tabId, () => ({ t: performance.timeOrigin, pronto: document.readyState })).catch(() => null);
         if (st && st.t !== antes && st.pronto === 'complete') return;
-        if (Date.now() > fim) throw new Error('O SIM não abriu a página em 60 segundos.');
+        if (Date.now() > fim) throw new Error('O SIM não abriu a página em 2 minutos.');
     }
 }
 
-/** Tela de entrada do SIM (campo de senha) = sem login. */
-const naPaginaDeLogin = (tabId) => rodar(tabId, () => !!document.querySelector('input[type="password"]')).catch(() => true);
+/**
+ * Sem login = campo de senha VISÍVEL. A página do PGEA traz, escondido, o diálogo "loginPopup" (com campo de
+ * senha) que o SIM só mostra quando a sessão vence: contar esse campo dava "o login caiu" a cada PGEA.
+ */
+function semLoginNaPagina() {
+    return [...document.querySelectorAll('input[type="password"]')]
+        .some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+}
+const naPaginaDeLogin = (tabId) => rodar(tabId, semLoginNaPagina).catch(() => true);
 
 /** Permissão, aba e login. Devolve { aba } ou { problema, mensagem }. */
 export async function conferirSim(url, dev) {
@@ -73,25 +81,26 @@ export async function conferirSim(url, dev) {
 }
 
 // ---- roda DENTRO de cada quadro da página de Tarefas: rola a lista até o fim e devolve o texto.
-async function lerQuadroDaLista() {
+async function lerQuadroDaLista(paciencia, ate) {
     const conta = () => (document.body?.innerText.match(/\b\d{3,5}\.\d{3}\.\d{3}\/\d{4}\b/g) || []).length;
     if (!document.body) return { texto: '', n: 0 };
-    // Lista do Vue carrega mais ao chegar no fim: rola todo elemento rolável até parar de crescer.
+    // Lista do Vue carrega mais ao chegar no fim: rola todo elemento rolável até parar de crescer. Só dá a lista
+    // por completa depois de `paciencia` segundos sem número novo (configurável no órgão; o SIM às vezes é lento).
     let antes = -1; let iguais = 0;
-    for (let i = 0; i < 60 && iguais < 3; i++) {
+    while (iguais < paciencia && Date.now() < ate) {
         const rolaveis = [document.scrollingElement, ...document.querySelectorAll('*')]
             .filter((el) => el && el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY + (el === document.scrollingElement ? 'auto' : '')));
         for (const el of rolaveis) el.scrollTop = el.scrollHeight;
         window.scrollTo(0, document.body.scrollHeight);
-        await new Promise((ok) => setTimeout(ok, 700));
+        await new Promise((ok) => setTimeout(ok, 1000));
         const n = conta();
         iguais = n === antes ? iguais + 1 : 0;
         antes = n;
     }
-    return { texto: document.body.innerText, n: conta(), url: location.href };
+    return { texto: document.body.innerText, n: conta(), url: location.href, cortada: iguais < paciencia };
 }
 
-export async function lerLista(url, dev) {
+export async function lerLista(url, dev, paciencia = 15) {
     const c = await conferirSim(url, dev);
     if (c.problema) return c;
     await abrir(c.aba.id, url);
@@ -104,25 +113,58 @@ export async function lerLista(url, dev) {
         if (quadros.some((q) => q && q.n > 0) || Date.now() > fim) break;
         await espera(1000);
     }
-    const lidos = (await rodar(c.aba.id, lerQuadroDaLista, [], true).catch(() => [])) || [];
+    // Até 4 min rolando (o navegador encerra o fundo da extensão com 5 min num só pedido).
+    const p = Math.min(60, Math.max(5, Number(paciencia) || 15));
+    const lidos = (await rodar(c.aba.id, lerQuadroDaLista, [p, Date.now() + 240_000], true).catch(() => [])) || [];
     for (const q of lidos) if (q && q.n > melhor.n) melhor = q;
-    if (!melhor.n) return { problema: 'vazia', mensagem: 'A lista de tarefas do SIM veio vazia (ou não carregou em 60 segundos).' };
-    return { texto: melhor.texto.slice(0, 400_000), n: melhor.n };
+    if (!melhor.n) return { problema: 'vazia', mensagem: 'A lista de tarefas do SIM veio vazia (ou não carregou em 2 minutos).' };
+    return { texto: melhor.texto.slice(0, 400_000), n: melhor.n, ...(melhor.cortada ? { aviso: 'A lista ainda crescia quando o tempo acabou: pode faltar PGEA no fim. Leia de novo.' } : {}) };
+}
+
+/**
+ * Mantém a sessão do SIM viva enquanto a janela "Buscar no SIM" está aberta: um pedido leve ao endereço do
+ * SIM, com a sessão da pessoa, na aba do robô. Devolve { ok } ou o problema (login).
+ */
+export async function manter(base, dev) {
+    const c = await conferirSim(base, dev);
+    if (c.problema) return c;
+    const r = await rodar(c.aba.id, async (u) => {
+        try {
+            const resp = await fetch(u, { credentials: 'include', cache: 'no-store' });
+            const t = await resp.text();
+            // Logado: tem o "Sair" do SIM; sem ele e com campo de senha, é a tela de entrada.
+            return { logado: /lnkSair/.test(t) || !/type=["']?password/i.test(t) };
+        } catch (e) { return { erro: String((e && e.message) || e) }; }
+    }, [String(base)]).catch((e) => ({ erro: String(e.message || e) }));
+    if (r?.erro) return { erro: r.erro };
+    if (!r?.logado) return { problema: 'login', mensagem: 'O login no SIM caiu: entre de novo na aba do SIM.' };
+    return { ok: true };
 }
 
 /** HTML da página de um PGEA (eventos, documentos e sujeitos são lidos no servidor do SIGO). */
-export async function lerPagina(url, base, dev) {
+export async function lerPagina(url, base, dev, paciencia = 15) {
     const c = await conferirSim(base, dev);
     if (c.problema) return c;
     const origem = origemDoSim(base, dev);
     if (origemDoSim(url, dev) !== origem) return { erro: 'Endereço fora do SIM configurado.' };
     await abrir(c.aba.id, url);
     if (await naPaginaDeLogin(c.aba.id)) return { problema: 'login', mensagem: 'O login no SIM caiu: entre de novo na aba do SIM.' };
-    // A tabela de eventos vem com a página; dá um respiro para o PrimeFaces terminar.
-    const fim = Date.now() + 20_000;
-    while (Date.now() < fim && !(await rodar(c.aba.id, () => !!document.querySelector('[id*="eventoTable"]')).catch(() => false))) await espera(700);
+    // Lê só com a página parada: a tabela de eventos existe e o número de linhas e o tamanho da página não mudam
+    // por um terço da paciência do órgão (mínimo 3 s; o PrimeFaces termina depois do "complete"). Até 2 min.
+    const voltas = Math.max(3, Math.round((Number(paciencia) || 15) / 3));
+    const fim = Date.now() + ESPERA;
+    let antes = ''; let iguais = 0;
+    while (Date.now() < fim && iguais < voltas) {
+        await espera(1000);
+        const st = await rodar(c.aba.id, () => {
+            const t = document.querySelector('[id*="eventoTable"]');
+            return t ? `${t.querySelectorAll('tr').length}:${document.documentElement.outerHTML.length}` : '';
+        }).catch(() => '');
+        iguais = st && st === antes ? iguais + 1 : 0;
+        antes = st;
+    }
     const html = await rodar(c.aba.id, () => document.documentElement.outerHTML);
-    return { html: String(html || '').slice(0, 3_000_000) };
+    return { html: String(html || '').slice(0, 3_000_000), ...(iguais < voltas ? { aviso: 'A página do PGEA não terminou de carregar em 2 minutos.' } : {}) };
 }
 
 /** Baixa um documento do mesmo endereço do SIM, com a sessão da pessoa (roda na aba do robô). */

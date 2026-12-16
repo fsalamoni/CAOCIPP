@@ -19,7 +19,7 @@ const zlib_1 = require("zlib");
 exports.COL_PEDIDOS = 'simPedidosPC';
 const VALIDADE = 10 * 60000;
 const MAX_RESPOSTA = 900000; // bytes depois do gzip (o documento do Firestore aceita 1 MiB)
-const TIPOS = ['sim_lista', 'sim_pagina', 'sim_baixar'];
+const TIPOS = ['sim_lista', 'sim_pagina', 'sim_baixar', 'sim_manter'];
 const idValido = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 /** Origens que a configuração do órgão aceita (as dos dois endereços do SIM). */
 function origensDoSim(cfg) {
@@ -43,7 +43,7 @@ function dadosDoPedido(tipo, dados, cfg) {
     catch (_a) {
         return false;
     } };
-    const d = Object.assign({ base: String((dados === null || dados === void 0 ? void 0 : dados.base) || '').slice(0, 1000) }, (tipo === 'sim_baixar' ? { href: String((dados === null || dados === void 0 ? void 0 : dados.href) || '').slice(0, 2000), maxPaginas: Math.min(300, Math.max(1, Number(dados === null || dados === void 0 ? void 0 : dados.maxPaginas) || 30)) }
+    const d = Object.assign({ base: String((dados === null || dados === void 0 ? void 0 : dados.base) || '').slice(0, 1000), espera: Math.min(60, Math.max(5, Number(dados === null || dados === void 0 ? void 0 : dados.espera) || 15)) }, (tipo === 'sim_baixar' ? { href: String((dados === null || dados === void 0 ? void 0 : dados.href) || '').slice(0, 2000), maxPaginas: Math.min(300, Math.max(1, Number(dados === null || dados === void 0 ? void 0 : dados.maxPaginas) || 30)) }
         : { url: String((dados === null || dados === void 0 ? void 0 : dados.url) || '').slice(0, 2000) }));
     if (!dentro(d.base) || !dentro(tipo === 'sim_baixar' ? d.href : d.url))
         throw new https_1.HttpsError('invalid-argument', 'Endereço fora do SIM configurado no órgão.');

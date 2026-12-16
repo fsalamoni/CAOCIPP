@@ -206,8 +206,9 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
             const c = await SIM.conferirSim(d.base, __DEV__);
             return c.problema ? c : { ok: true };
         }
-        if (msg.tipo === 'sim_lista') return SIM.lerLista(d.base, __DEV__);
-        if (msg.tipo === 'sim_pagina') return SIM.lerPagina(String(d.url || ''), d.base, __DEV__);
+        if (msg.tipo === 'sim_lista') return SIM.lerLista(d.base, __DEV__, d.espera);
+        if (msg.tipo === 'sim_manter') return SIM.manter(d.base, __DEV__);
+        if (msg.tipo === 'sim_pagina') return SIM.lerPagina(String(d.url || ''), d.base, __DEV__, d.espera);
         if (msg.tipo === 'sim_baixar') return SIM.baixar(String(d.href || ''), d.base, d.maxPaginas, textoDePdf, __DEV__);
         return { erro: 'Pedido desconhecido.' };
     })().then(responder, (e) => responder({ erro: `Falha na extensão: ${e?.message || e}` }));

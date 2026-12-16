@@ -23,7 +23,7 @@ import { ocr } from './ocr.mjs';
 import { NavegadorConector, lerFilaTribunal, acharNavegador } from './tribunal.mjs';
 import { atenderSim } from './sim.mjs';
 
-const VERSAO = '1.10.0';
+const VERSAO = '1.10.1';
 const args = process.argv.slice(2);
 const opcao = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const posicionais = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--uma-vez'].includes(args[i - 1])));

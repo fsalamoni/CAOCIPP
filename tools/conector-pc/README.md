@@ -19,7 +19,7 @@ com o leitor que o computador já tem (`ocr.mjs`): o Tesseract, se o comando `te
 `pdftoppm` do Poppler), ou o leitor do Windows 10 ou 11. O conector não instala nada; sem leitor, o arquivo entra só
 pelo nome e a tela avisa. `SIGO_OCR=nenhum|tesseract|windows` força a escolha. O leitor do Windows não foi testado.
 
-**Entrada do SIM (1.10.0; `docs/ENTRADA_SIM.md`).** Quando alguém escolhe este computador em *Buscar no SIM*
+**Entrada do SIM (1.10.0; 1.10.1 só conta campo de senha visível, mantém a sessão e espera o SIM lento; `docs/ENTRADA_SIM.md`).** Quando alguém escolhe este computador em *Buscar no SIM*
 (Consultas ou Expedientes), a tela põe cada leitura (lista de Tarefas, página do PGEA, documento) na fila do SIGO;
 o conector pega na rodada e lê na **mesma janela do navegador do eproc** (perfil próprio), numa aba do SIM. Na
 primeira vez a pessoa entra no SIM nessa janela; sem login, a leitura para e a aba vem para a frente. Só endereços

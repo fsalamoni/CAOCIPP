@@ -169,7 +169,7 @@ export default function ComputadoresOrgao({ organization }) {
                 <div>
                     <h3 id="comp-sim" className="text-lg font-semibold text-slate-900 dark:text-white">Entrada do SIM</h3>
                     <p className={ajuda}>
-                        A mesma extensão do eproc, ou o Conector de PC (1.10.0 ou mais novo, na janela própria dele), lê as Tarefas do SIM com o login de quem usa e propõe consultas e expedientes.
+                        A mesma extensão do eproc, ou o Conector de PC (1.10.1 ou mais novo, na janela própria dele), lê as Tarefas do SIM com o login de quem usa e propõe consultas e expedientes.
                         Aqui se liga e se ajusta; o uso é no botão “Buscar no SIM” dos painéis de Consultas e de Expedientes.
                     </p>
                 </div>

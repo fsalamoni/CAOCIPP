@@ -160,6 +160,7 @@ export default function ConfigEntradaSim({ organization }) {
                     <Numero id="sim-pag" rotulo="Páginas por PDF" min={1} max={300} valor={c.documentos.maxPaginas} mudar={(v) => muda('documentos.maxPaginas', v)} />
                     <Numero id="sim-car" rotulo="Caracteres analisados" min={5000} max={200000} valor={c.maxCaracteres} mudar={(v) => muda('maxCaracteres', v)} />
                     <Numero id="sim-int" rotulo="Segundos entre PGEAs" dica="Pausa na leitura em lote." min={1} max={60} valor={c.intervaloSegundos} mudar={(v) => muda('intervaloSegundos', v)} />
+                    <Numero id="sim-esp" rotulo="Paciência com o SIM (segundos)" dica="Sem PGEA novo por esse tempo, a lista está completa. Aumente se o SIM estiver lento." min={5} max={60} valor={c.esperaSegundos} mudar={(v) => muda('esperaSegundos', v)} />
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                     <div className="space-y-1">

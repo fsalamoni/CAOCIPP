@@ -216,7 +216,9 @@ test('Conector de PC: pedido só com endereço do SIM configurado', () => {
     const cfg = S.configSim({});
     assert.deepEqual(P.origensDoSim(cfg), ['https://sistemas.mp.rs.gov.br']);
     const base = cfg.listaUrl;
-    assert.deepEqual(P.dadosDoPedido('sim_lista', { url: base, base, extra: 'x' }, cfg), { base, url: base });
+    assert.deepEqual(P.dadosDoPedido('sim_lista', { url: base, base, extra: 'x', espera: 999 }, cfg), { base, url: base, espera: 60 });
+    assert.equal(cfg.esperaSegundos, 15, 'padrão da paciência com o SIM');
+    assert.equal(S.configSim({ esperaSegundos: 1 }).esperaSegundos, 5);
     const d = P.dadosDoPedido('sim_baixar', { href: 'https://sistemas.mp.rs.gov.br/sim-adm/download?docId=1', base, maxPaginas: 999 }, cfg);
     assert.equal(d.maxPaginas, 300);
     assert.throws(() => P.dadosDoPedido('sim_pagina', { url: 'https://exemplo.com/x', base }, cfg), /fora do SIM/);

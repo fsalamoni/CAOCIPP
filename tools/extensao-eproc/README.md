@@ -4,7 +4,7 @@ Modo **extensão** do fechamento do mês da Jurimetria (`docs/AUTOMACOES_TRIBUNA
 PC para quem não pode instalar o conector: a pessoa entra no eproc numa aba do navegador, deixa a tela do SIGO aberta,
 e a extensão lê um júri por vez com o login dela.
 
-Desde a 1.1.0 também serve à **Entrada do SIM** (`docs/ENTRADA_SIM.md`, `sim.mjs`): com o login que a pessoa já fez
+Desde a 1.1.0 também serve à **Entrada do SIM** (1.1.2: login conferido só pelo campo de senha visível, sessão mantida com `sim_manter` e espera ajustável para o SIM lento) (`docs/ENTRADA_SIM.md`, `sim.mjs`): com o login que a pessoa já fez
 no SIM, abre numa aba de fundo a lista de Tarefas (rola o quadro da lista até carregar toda), a página de um PGEA e os
 documentos dos eventos (só do mesmo endereço do SIM, link de download), e devolve **o texto** à tela do SIGO. Aqui é
 diferente do eproc: a tela manda esse texto ao servidor do SIGO, que monta a proposta e não o grava (os leitores do
