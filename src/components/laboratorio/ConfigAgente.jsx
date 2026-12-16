@@ -182,7 +182,7 @@ export function ConfigAgente({ organization, estado }) {
                         {IMAGENS.slice(1).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
                     </select>
                 </label>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Cada pessoa pode arrastar e redimensionar o painel, abrir e fechar com Alt+L e esconder o personagem só para si.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">O canto vale como lugar inicial: cada pessoa pode arrastar o personagem e o painel para qualquer ponto da tela (fica gravado para ela), redimensionar o painel, abrir e fechar com Alt+L e esconder o personagem só para si.</p>
             </aside>
         </div>
     );

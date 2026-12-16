@@ -828,9 +828,21 @@ auditado (`LABORATORIO_AGENTE_SALVO`).
 **Uso:** clicar no personagem ou Alt+L abre o painel (não modal: a página continua usável); Esc fecha e devolve o foco ao
 personagem. O painel tem o chat do assistente (seção 6.10) com a lista de conversas no alto, *Nova conversa* e *Abrir em
 tela cheia*, que leva à aba Assistente do Laboratório na mesma conversa (lá ficam a trilha e a lista completa; "Ver
-trilha" no painel também leva para lá). O painel se arrasta pelo cabeçalho e se redimensiona pelo canto; posição,
-tamanho, conversa aberta, balão do dia e "esconder o personagem" ficam lembrados **neste navegador**, por pessoa e
-órgão. **Ponto fixo para chamar o assistente:** em toda página onde o personagem aparece, a barra do topo tem o botão
+trilha" no painel também leva para lá).
+
+**Lugar na tela (móvel):** o personagem começa no canto escolhido pelo órgão, mas a pessoa o arrasta para qualquer
+ponto da tela (um clique sem arrastar abre; arrastar não abre). A janela abre **por cima do personagem**, presa ao canto
+dele do lado da borda mais próxima (personagem embaixo à direita: a janela cresce para cima e para a esquerda). A janela
+se arrasta pelo cabeçalho e se redimensiona pelo canto; ao fechar, o personagem fica no canto correspondente da janela,
+e reabrir põe a janela no mesmo ponto. Pelo teclado: com o foco no personagem (ou na alça do cabeçalho, o ícone do
+personagem), as setas movem 16 px; com Shift, 64. *Voltar ao canto padrão* (seta curva no cabeçalho) desfaz. O lugar é
+da **pessoa**, em todos os órgãos e computadores: `userPreferences/{uid}.agente_tela_lugar` (regra já existente: só o
+próprio usuário lê e grava), gravado 0,8 s depois de parar de mexer, com cópia no navegador
+(`sigo:agente:lugar:{uid}`) para não pular ao abrir a página; o do servidor vale ao entrar. As posições são frações do
+espaço livre da tela (não pixels): em tela menor ou com o navegador redimensionado, o personagem fica no mesmo ponto
+relativo e nunca sai da tela; janela maior que a tela encolhe. Regras puras em `src/lib/agenteLugar.js` (teste
+`agenteLugar.test.js`). Conversa aberta, balão do dia e "esconder o personagem" seguem lembrados **neste navegador**,
+por pessoa e órgão. **Ponto fixo para chamar o assistente:** em toda página onde o personagem aparece, a barra do topo tem o botão
 com o nome do assistente (ícone do robô; no PC com o nome, no celular só o ícone, ao lado do tema e das notificações).
 Ele abre e fecha o painel como o personagem; se o personagem estava escondido, desfaz o "esconder" e abre o painel.
 Ao esconder, um aviso diz onde chamar de novo. Também trazem de volta: a página do Assistente (*Mostrar o agente*) e
@@ -838,7 +850,7 @@ Alt+L (abre o painel mesmo escondido). O botão fica no topo, longe do rodapé, 
 *Tarefas da IA* (6.61). Implementação: `Layout.jsx` tem os lugares `data-slot-agente` e `AgenteNaTela.jsx` põe o
 botão neles por portal, com a mesma regra de quando o personagem aparece (fora da página do Assistente).
 
-**Não cobre o conteúdo:** enquanto o personagem está no canto (visível e com o painel fechado), `AgenteNaTela.jsx`
+**Não cobre o conteúdo:** enquanto o personagem está perto do pé da tela (visível e com o painel fechado), `AgenteNaTela.jsx`
 põe a variável CSS `--agente-reserva` (tamanho do personagem + 32 px) na raiz e o `<main>` do `Layout.jsx` soma esse
 valor ao espaço de baixo. Assim a última linha de uma lista ou o fim da última coluna do Quadro rolam para cima dele.
 Escondido ou com o painel aberto, a reserva some.

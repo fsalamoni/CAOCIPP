@@ -144,18 +144,75 @@ try {
     await painel.getByRole('button', { name: 'Enviar' }).click();
     await painel.getByText(/Segundo o acervo/).last().waitFor({ timeout: 60_000 });
     await foto(page, 'painel');
-    // Arrastar e lembrar a posição.
-    const cab = painel.locator('div.cursor-move');
+    // Arrastar a janela pelo cabeçalho: ao fechar, o personagem fica no canto dela (abre e fecha no mesmo lugar).
+    const perto = (a, b, msg) => assert.ok(Math.abs(a - b) <= 2, `${msg}: ${a} x ${b}`);
+    const cab = painel.locator('[data-agente-cabecalho]');
     const b = await cab.boundingBox();
-    await page.mouse.move(b.x + 60, b.y + 10); await page.mouse.down(); await page.mouse.move(300, 120, { steps: 5 }); await page.mouse.up();
-    const caixa = await page.evaluate((u) => JSON.parse(localStorage.getItem(`sigo:agente:caixa:${u}:org1`)), uid);
-    assert.ok(caixa.x < 400 && caixa.y < 200, 'posição lembrada');
+    await page.mouse.move(b.x + 80, b.y + 10); await page.mouse.down(); await page.mouse.move(300, 120, { steps: 5 }); await page.mouse.up();
+    const jan = await painel.boundingBox();
+    perto(jan.x, 220, 'janela foi para onde a soltaram');
     // Tirar o contexto; Esc fecha e devolve o foco ao personagem.
     await painel.getByRole('button', { name: 'Não usar a tela aberta nesta pergunta' }).click();
     assert.equal(await painel.locator('[data-contexto]').count(), 0);
     await painel.locator('#assistente-pergunta').press('Escape');
     await painel.waitFor({ state: 'detached' });
     await personagem.waitFor();
+    let pb = await personagem.boundingBox();
+    perto(pb.x, jan.x, 'personagem no canto da janela (x)'); perto(pb.y, jan.y, 'personagem no canto da janela (y)');
+    assert.equal(await personagem.evaluate((el) => el === document.activeElement), true, 'foco volta ao personagem');
+    // Reabre exatamente no mesmo lugar.
+    await page.keyboard.press('Alt+l');
+    await painel.waitFor();
+    const jan2 = await painel.boundingBox();
+    perto(jan2.x, jan.x, 'reabre no mesmo x'); perto(jan2.y, jan.y, 'reabre no mesmo y');
+    await painel.locator('#assistente-pergunta').press('Escape');
+    await personagem.waitFor();
+    // Arrastar o próprio personagem: não abre a janela e fica onde foi solto.
+    pb = await personagem.boundingBox();
+    await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await page.mouse.down();
+    await page.mouse.move(940, 200, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.equal(await painel.count(), 0, 'arrastar não abre a janela');
+    pb = await personagem.boundingBox();
+    perto(pb.x + pb.width / 2, 940, 'personagem solto (x)'); perto(pb.y + pb.height / 2, 200, 'personagem solto (y)');
+    await foto(page, 'personagem-movido');
+    // Clique abre a janela por cima dele, presa ao canto do lado da borda mais próxima (aqui: direita, em cima).
+    await personagem.click();
+    await painel.waitFor();
+    const jan3 = await painel.boundingBox();
+    perto(jan3.x + jan3.width, pb.x + pb.width, 'janela presa à direita do personagem'); perto(jan3.y, pb.y, 'janela presa ao alto do personagem');
+    await foto(page, 'janela-no-personagem');
+    await painel.locator('#assistente-pergunta').press('Escape');
+    await personagem.waitFor();
+    perto((await personagem.boundingBox()).x, pb.x, 'fecha no mesmo lugar');
+    // Lugar gravado no perfil da pessoa (servidor): vale sem a cópia do navegador.
+    await page.waitForTimeout(1500);
+    const pref = (await db.doc(`userPreferences/${uid}`).get()).data()?.agente_tela_lugar;
+    assert.ok(pref && pref.px > 0.5 && pref.py < 0.3 && pref.jx === null, `lugar no servidor: ${JSON.stringify(pref)}`);
+    await page.evaluate((u) => localStorage.removeItem(`sigo:agente:lugar:${u}`), uid);
+    await page.reload();
+    await personagem.waitFor();
+    await page.waitForTimeout(1000);
+    const pr = await personagem.boundingBox();
+    perto(pr.x, pb.x, 'lugar vindo do servidor (x)'); perto(pr.y, pb.y, 'lugar vindo do servidor (y)');
+    // Teclado: setas movem 16 px.
+    await personagem.focus();
+    await page.keyboard.press('ArrowLeft');
+    perto((await personagem.boundingBox()).x, pr.x - 16, 'seta move o personagem');
+    // Tela menor: continua dentro da tela.
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await page.waitForTimeout(300);
+    const pm = await personagem.boundingBox();
+    assert.ok(pm.x >= 0 && pm.x + pm.width <= 1024 && pm.y >= 0 && pm.y + pm.height <= 640, 'dentro da tela menor');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Voltar ao canto padrão.
+    await personagem.click();
+    await painel.getByRole('button', { name: 'Voltar ao canto padrão' }).click();
+    await painel.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await personagem.waitFor();
+    const pc = await personagem.boundingBox();
+    assert.ok(Math.abs(pc.x - 24) <= 2 || Math.abs(pc.x + pc.width - (1440 - 24)) <= 2, `canto padrão (x): ${pc.x}`);
+    perto(pc.y + pc.height, 900 - 24, 'canto padrão (y)');
     // Tela cheia leva à conversa no Laboratório.
     await personagem.click();
     await painel.getByRole('button', { name: /tela cheia/ }).click();
