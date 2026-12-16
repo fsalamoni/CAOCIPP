@@ -95,7 +95,7 @@ try {
         // 1) Fechamento desligado no órgão: sem cartão.
         await page.goto(`${SITE}/Organization?id=org1&tab=jurimetria`);
         await page.getByRole('tab', { name: /Importação/ }).first().click({ timeout: 60000 });
-        await page.getByText('1. Escolher o arquivo').waitFor();
+        await page.getByText('Escolher o arquivo').waitFor();
         assert.equal(await page.getByText('Fim do mês: resultados dos júris').count(), 0);
 
         // 2) Ligado: cartão aparece (a tela acompanha o órgão ao vivo).
@@ -134,12 +134,12 @@ try {
 
         // 4) Levar à prévia: importação normal, política "atualizar", linhas exatas.
         await page.getByRole('button', { name: 'Levar à prévia da importação' }).click();
-        await page.getByText('2. Conferir o que será importado').waitFor({ timeout: 30000 });
+        await page.getByText('Conferir o que será importado').waitFor({ timeout: 30000 });
         assert.equal(previas.length, 1);
         assert.equal(previas[0].policy, 'update');
         assert.equal(previas[0].mode, 'preview');
         assert.deepEqual(JSON.parse(Buffer.from(previas[0].fileData, 'base64').toString('utf8')), LINHAS);
-        await page.getByText('2. Conferir o que será importado').scrollIntoViewIfNeeded();
+        await page.getByText('Conferir o que será importado').scrollIntoViewIfNeeded();
         await shot(page, `fechamento-previa-${nome}`);
         await page.close();
         console.log(`ok: cartão do fim do mês (${nome})`);

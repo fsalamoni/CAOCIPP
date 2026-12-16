@@ -11,6 +11,12 @@ cada mudança está nas mensagens de commit (`git log`).
 - Dados de produção conferidos (só leitura): chave da Jurimetria ligada, módulo ligado no órgão e vínculos ativos; nada foi alterado.
 - Teste: `scripts/e2e-jurimetria-acesso.mjs` (criador e membro, entrando sem recarregar; falhava nos 6 casos antes da correção).
 
+### 16/12/2026 — Jurimetria › Importação na ordem do trabalho
+- Ordem dos cartões: Escolher o arquivo, Buscar novos júris no eproc e Fim do mês (antes, a busca e o fim do mês vinham antes do arquivo e a conferência ficava sempre no pé da página).
+- A conferência dos júris encontrados abre logo abaixo do cartão que os trouxe, recuada com uma linha à esquerda; os passos perderam a numeração ("Conferir o que será importado", "Confirmar a importação").
+- Fim do mês: a linha de período, modo e computador quebra em vez de empurrar "Iniciar leitura" para fora do cartão.
+- Docs: JURIMETRIA.md seção 9. Testes: `e2e-eproc-juris-tela.mjs` (confere a ordem) e `e2e-fechamento-juris-tela.mjs`.
+
 ### 14/12/2026 — Triagem na ordem do trabalho e pontos para revisar sem alarme
 - Triagem: resultado, o que decorre dele, desenvolvimento, próximo passo e, logo abaixo, o documento gerado (despacho ou minuta de parecer, que aparece ali enquanto é redigida).
 - Minuta direta: desenvolvimento realizado e, abaixo, a minuta com *Gerar nova minuta*.

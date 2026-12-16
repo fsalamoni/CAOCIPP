@@ -107,7 +107,11 @@ try {
         await page.getByLabel('Data de fim').fill('2027-01-06');
         await shot(page, `eproc-busca-${nome}`);
         await page.getByRole('button', { name: 'Buscar no eproc' }).click();
-        await page.getByText('2. Conferir o que será importado').waitFor({ timeout: 30000 });
+        await page.getByText('Conferir o que será importado').waitFor({ timeout: 30000 });
+        // Ordem da aba: arquivo, busca no eproc e, logo abaixo da busca, os júris que ela trouxe.
+        const y = async (t) => (await page.getByText(t, { exact: true }).first().boundingBox()).y;
+        const [yArquivo, yBusca, yConferir] = [await y('Escolher o arquivo'), await y('Buscar novos júris no eproc'), await y('Conferir o que será importado')];
+        assert.ok(yArquivo < yBusca && yBusca < yConferir, `ordem: arquivo ${yArquivo}, busca ${yBusca}, conferência ${yConferir}`);
         assert.equal(pedidos.busca.length, 1);
         const { organizationId, dataInicio, dataFim, html } = pedidos.busca[0];
         assert.deepEqual({ organizationId, dataInicio, dataFim, html: html ?? null }, { organizationId: 'org1', dataInicio: '2026-12-01', dataFim: '2027-01-06', html: null });
@@ -118,7 +122,7 @@ try {
         await page.getByText('127 com “sessão” no evento').waitFor();
         await page.waitForTimeout(300);
         await shot(page, `eproc-resultado-${nome}`);
-        await page.getByText('2. Conferir o que será importado').scrollIntoViewIfNeeded();
+        await page.getByText('Conferir o que será importado').scrollIntoViewIfNeeded();
         await page.waitForTimeout(200);
         await shot(page, `eproc-previa-${nome}`);
 

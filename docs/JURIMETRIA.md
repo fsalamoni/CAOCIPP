@@ -509,7 +509,7 @@ de página + 1 consulta por competência).
 |---|---|
 | **Painel** | KPIs, evolução mensal, espécies, realização das sessões, comarcas e promotores |
 | **Júris** | Tabela com ordenação, seleção de colunas, paginação, CRUD e ações em massa |
-| **Importação** | Assistente de duas etapas descrito acima |
+| **Importação** | Assistente de duas etapas descrito acima, em três cartões nesta ordem: **Escolher o arquivo**, **Buscar novos júris no eproc** e **Fim do mês**. A conferência (prévia, marcação e confirmação) abre logo abaixo do cartão que trouxe os júris, recuada com uma linha à esquerda; trazer júris de outro cartão troca a conferência aberta |
 | **Relatórios** | Totais/dissoluções, espécies, matérias, ranking de comarcas, atuação por promotor, série mensal, **duração das sessões** e **expediente** |
 | **Relatórios dinâmicos** | Tabela dinâmica multi-nível, relatório descritivo e modelos do órgão |
 
