@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 16/12/2026 — Assistente móvel na tela
+- O personagem do assistente deixa de ficar preso ao canto: a pessoa o arrasta para qualquer ponto da tela (clique sem arrastar abre).
+- A janela abre por cima do personagem, onde ele foi deixado; arrastada pelo cabeçalho, ao fechar o personagem fica no mesmo lugar, e reabre ali.
+- O lugar e o tamanho da janela ficam gravados no perfil da pessoa (`userPreferences/{uid}.agente_tela_lugar`) e voltam ao entrar, em qualquer computador. Em tela menor, continua no mesmo ponto relativo e dentro da tela.
+- Teclado: setas movem o personagem ou a janela (Shift, passos maiores); *Voltar ao canto padrão* no cabeçalho.
+- Docs: LABORATORIO.md 6.11. Testes: `src/lib/agenteLugar.test.js` e `scripts/e2e-laboratorio-agente.mjs`.
+
 ### 16/12/2026 — Jurimetria some para quem entra pela tela de login
 - Causa: as funcionalidades opcionais (Jurimetria, Panorama, Assistente e Acervo) eram lidas uma única vez, ao abrir o site. Na tela de entrada, ainda sem login, as regras recusam essa leitura e ela não era refeita depois do login: quem entrava sem recarregar a página ficava sem esses módulos no menu, e um link para eles caía em Informações Gerais. Quem já estava com a sessão aberta não via o problema.
 - Agora a leitura recomeça quando a conta entra ou troca, e a página do órgão espera as funcionalidades carregarem antes de desviar de uma aba.

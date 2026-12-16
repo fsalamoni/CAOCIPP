@@ -401,7 +401,7 @@ Ordem do resultado que junta a busca por palavras e a por sentido, com os pesos 
 Uma pergunta e a resposta do assistente. Roda no servidor (na fila, rodando, concluído, parado, erro ou interrompido) e guarda a trilha: plano, buscas, fontes, trocas de modelo, crítica e custo.
 
 ### Agente na tela (Laboratório)
-Personagem flutuante que abre o assistente num painel sobre a página, com o registro aberto como contexto. A aparência e as páginas são do órgão; posição e "esconder" são de cada pessoa, no navegador.
+Personagem flutuante que abre o assistente num painel sobre a página, com o registro aberto como contexto. A aparência e as páginas são do órgão. O personagem e a janela se arrastam para qualquer ponto da tela; o lugar é de cada pessoa e fica gravado no perfil dela (vale em qualquer computador). "Esconder" é de cada pessoa, no navegador.
 
 ### Skill (Laboratório)
 Instruções de como fazer um tipo de trabalho (por exemplo, um parecer), com modelo de saída e documentos de referência do acervo. O assistente ou um agente a usa quando o pedido combina com o "quando usar".
