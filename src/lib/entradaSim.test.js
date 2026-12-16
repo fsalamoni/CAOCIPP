@@ -1,7 +1,7 @@
 // Entrada do SIM na tela. Rodar: npm run test:lib (dados inventados)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { urlDoPgea, paraFormulario, lerPgea, lerListaDoSim, pedirPeloConector, ProblemaExtensao } from './entradaSim.js';
+import { urlDoPgea, paraFormulario, lerPgea, lerListaDoSim, manterSessao, pedirPeloConector, ProblemaExtensao } from './entradaSim.js';
 
 const cfg = { listaUrl: 'https://sim.exemplo.gov.br/lista', procedimentoUrl: 'https://sim.exemplo.gov.br/p.xhtml?procedimentoId={numero}' };
 
@@ -41,7 +41,7 @@ test('leitura de um PGEA: página, documentos e proposta', async () => {
         return { texto: 'Solicito parecer.' };
     };
     const servidor = async (action, extra) => {
-        if (action === 'plano') return { documentos: [{ nome: 'Registro', href: 'https://sim.exemplo.gov.br/download?1', evento: '0002' }, { nome: 'Juntada', href: 'https://sim.exemplo.gov.br/download?2', evento: '0003' }], max_paginas: 5 };
+        if (action === 'plano') return { documentos: [{ nome: 'Registro', href: 'https://sim.exemplo.gov.br/download?1', evento: '0002' }, { nome: 'Juntada', href: 'https://sim.exemplo.gov.br/download?2', evento: '0003' }], max_paginas: 5, procedimento: { eventos: 3 } };
         assert.equal(action, 'analisar');
         assert.equal(extra.documentos.length, 1);
         return { proposta: { avisos: ['do servidor'] } };
@@ -79,4 +79,34 @@ test('Conector de PC: pede na fila e espera a resposta', async () => {
 test('Conector de PC: pedido sumido vira problema que para a leitura', async () => {
     const servidor = async (action) => (action === 'pc_pedir' ? { pedido: 'p1' } : { pronto: false, sumiu: true });
     await assert.rejects(pedirPeloConector({ servidor, dispositivo: 'd1', passo: 1 })('sim_lista', {}, 1000), ProblemaExtensao);
+});
+
+test('manter a sessão: pedido leve com o endereço do SIM em base', async () => {
+    let visto;
+    const r = await manterSessao({ cfg, pedir: async (tipo, dados) => { visto = { tipo, dados }; return { ok: true }; } });
+    assert.deepEqual(r, { ok: true });
+    assert.deepEqual(visto, { tipo: 'sim_manter', dados: { url: cfg.listaUrl, base: cfg.listaUrl } });
+});
+
+test('PGEA: página sem eventos é lida de novo; documento que falha tem segunda tentativa', async () => {
+    let paginas = 0;
+    let baixadas = 0;
+    const pedir = async (tipo) => {
+        if (tipo === 'sim_pagina') { paginas += 1; return { html: paginas === 1 ? '<html></html>' : '<html>eventos</html>' }; }
+        baixadas += 1;
+        return baixadas === 1 ? { erro: 'O SIM respondeu 500 ao documento.' } : { texto: 'Registro: pede parecer.' };
+    };
+    const servidor = async (action, extra) => {
+        if (action === 'plano') {
+            return extra.html.includes('eventos')
+                ? { documentos: [{ nome: 'Registro', href: 'https://sim.exemplo.gov.br/download?1', evento: '0002' }], max_paginas: 5, procedimento: { eventos: 4 } }
+                : { documentos: [], max_paginas: 5, procedimento: { eventos: 0 } };
+        }
+        return { proposta: { avisos: [] } };
+    };
+    const r = await lerPgea({ tarefa: { numero: '01111.000.001/2026' }, cfg, pedir, servidor, pausa: async () => {} });
+    assert.equal(paginas, 2);
+    assert.equal(baixadas, 2);
+    assert.deepEqual(r.proposta.leitura, { eventos: 4, documentos: 1, previstos: 1 });
+    assert.deepEqual(r.proposta.avisos, []);
 });

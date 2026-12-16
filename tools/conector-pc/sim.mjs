@@ -8,7 +8,8 @@
 
 import { textoDePdf } from './tribunal.mjs';
 
-const ESPERA = 60_000;
+// O SIM às vezes é muito lento: até 2 minutos para uma página abrir.
+const ESPERA = 120_000;
 const MAX_DOC = 30 * 1024 * 1024;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const NUMERO = '/\\b\\d{3,5}\\.\\d{3}\\.\\d{3}\\/\\d{4}\\b/g';
@@ -40,11 +41,13 @@ async function navegar(a, url) {
         await espera(700);
         const st = await a.avaliar('({ t: performance.timeOrigin, pronto: document.readyState })').catch(() => null);
         if (st && st.t !== antes && st.pronto === 'complete') return;
-        if (Date.now() > fim) throw new Error('O SIM não abriu a página em 60 segundos.');
+        if (Date.now() > fim) throw new Error('O SIM não abriu a página em 2 minutos.');
     }
 }
 
-const semLogin = (a) => a.avaliar('!!document.querySelector(\'input[type="password"]\')').catch(() => true);
+// Sem login = campo de senha VISÍVEL (a página do PGEA traz escondido o diálogo "loginPopup", com campo de senha).
+const semLogin = (a) => a.avaliar(`[...document.querySelectorAll('input[type="password"]')]
+    .some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')`).catch(() => true);
 
 async function pedirLogin(a) {
     await a.enviar('Page.bringToFront').catch(() => null);
@@ -52,44 +55,62 @@ async function pedirLogin(a) {
 }
 
 // Roda na página de Tarefas: procura o quadro da lista (mesmo endereço), rola até carregar tudo e devolve o texto.
-const LER_LISTA = `(async () => {
+// Só dá a lista por completa depois de PACIENCIA segundos sem número novo (configurável no órgão), até 10 min.
+const LER_LISTA = (paciencia) => `(async () => {
+    const PACIENCIA = ${paciencia}; const ATE = Date.now() + 600000;
     const docs = () => [document, ...[...document.querySelectorAll('iframe')].map((f) => { try { return f.contentDocument; } catch { return null; } })].filter((d) => d && d.body);
     const conta = (d) => (d.body.innerText.match(${NUMERO}) || []).length;
     const melhor = () => docs().reduce((m, d) => (conta(d) > (m ? conta(m) : -1) ? d : m), null);
     const fim = Date.now() + ${ESPERA};
     while (Date.now() < fim && !(melhor() && conta(melhor()) > 0)) await new Promise((ok) => setTimeout(ok, 1000));
     let antes = -1; let iguais = 0;
-    for (let i = 0; i < 60 && iguais < 3; i++) {
+    while (iguais < PACIENCIA && Date.now() < ATE) {
         for (const d of docs()) {
             const w = d.defaultView;
             for (const el of [d.scrollingElement, ...d.querySelectorAll('*')]) {
                 if (el && el.scrollHeight > el.clientHeight + 20 && (el === d.scrollingElement || /(auto|scroll)/.test(w.getComputedStyle(el).overflowY))) el.scrollTop = el.scrollHeight;
             }
         }
-        await new Promise((ok) => setTimeout(ok, 700));
+        await new Promise((ok) => setTimeout(ok, 1000));
         const d = melhor(); const n = d ? conta(d) : 0;
         iguais = n === antes ? iguais + 1 : 0; antes = n;
     }
     const d = melhor();
-    return d ? { texto: d.body.innerText.slice(0, 400000), n: conta(d) } : { texto: '', n: 0 };
+    return d ? { texto: d.body.innerText.slice(0, 400000), n: conta(d), cortada: iguais < PACIENCIA } : { texto: '', n: 0 };
 })()`;
 
-async function lerLista(a, url) {
+const paciencia = (v) => Math.min(60, Math.max(5, Number(v) || 15));
+
+async function lerLista(a, url, esperaSeg) {
     await navegar(a, url);
     if (await semLogin(a)) return pedirLogin(a);
-    const r = await a.avaliar(LER_LISTA, 180_000);
-    if (!r?.n) return { problema: 'vazia', mensagem: 'A lista de tarefas do SIM veio vazia (ou não carregou em 60 segundos).' };
-    return r;
+    const r = await a.avaliar(LER_LISTA(paciencia(esperaSeg)), 760_000);
+    if (!r?.n) return { problema: 'vazia', mensagem: 'A lista de tarefas do SIM veio vazia (ou não carregou em 2 minutos).' };
+    const { cortada, ...resto } = r;
+    return cortada ? { ...resto, aviso: 'A lista ainda crescia quando o tempo acabou: pode faltar PGEA no fim. Leia de novo.' } : resto;
 }
 
-async function lerPagina(a, url) {
+async function lerPagina(a, url, esperaSeg) {
     await navegar(a, url);
     if (await semLogin(a)) return pedirLogin(a);
-    const fim = Date.now() + 20_000;
-    while (Date.now() < fim && !(await a.avaliar('!!document.querySelector(\'[id*="eventoTable"]\')').catch(() => false))) await espera(700);
+    // Lê só com a página parada: tabela de eventos presente, linhas e tamanho iguais por um terço da paciência
+    // do órgão (mínimo 3 s). Até 2 min.
+    const voltas = Math.max(3, Math.round(paciencia(esperaSeg) / 3));
+    const fim = Date.now() + ESPERA;
+    let antes = ''; let iguais = 0;
+    while (Date.now() < fim && iguais < voltas) {
+        await espera(1000);
+        const st = await a.avaliar(`(() => { const t = document.querySelector('[id*="eventoTable"]');
+            return t ? t.querySelectorAll('tr').length + ':' + document.documentElement.outerHTML.length : ''; })()`).catch(() => '');
+        iguais = st && st === antes ? iguais + 1 : 0;
+        antes = st;
+    }
     // Sem scripts e estilos: o servidor lê só os elementos (eventos, sujeitos, título), e a resposta fica menor.
     const html = await a.avaliar('document.documentElement.outerHTML');
-    return { html: String(html || '').replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '').slice(0, 3_000_000) };
+    return {
+        html: String(html || '').replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '').slice(0, 3_000_000),
+        ...(iguais < voltas ? { aviso: 'A página do PGEA não terminou de carregar em 2 minutos.' } : {}),
+    };
 }
 
 async function baixar(a, href, maxPaginas) {
@@ -118,6 +139,18 @@ async function baixar(a, href, maxPaginas) {
     return texto ? { texto } : { texto: '', aviso: 'PDF sem texto e sem OCR neste computador.' };
 }
 
+/** Mantém a sessão viva enquanto a janela "Buscar no SIM" está aberta: pedido leve ao SIM com a sessão da janela. */
+async function manter(a, base) {
+    const r = await a.avaliar(`(async () => {
+        try {
+            const t = await (await fetch(${JSON.stringify(base)}, { credentials: 'include', cache: 'no-store' })).text();
+            return { logado: /lnkSair/.test(t) || !/type=["']?password/i.test(t) };
+        } catch (e) { return { erro: String(e.message || e) }; }
+    })()`, 60_000).catch((e) => ({ erro: e.message }));
+    if (r?.erro) return { erro: r.erro };
+    return r?.logado ? { ok: true } : pedirLogin(a);
+}
+
 /** Executa um pedido da tela. Devolve o mesmo formato da extensão (texto, html, problema ou erro). */
 export async function executarPedido(nav, p) {
     const d = p.dados || {};
@@ -127,9 +160,10 @@ export async function executarPedido(nav, p) {
     const alvo = String(p.tipo === 'sim_baixar' ? d.href : d.url || base);
     if (origemDoSim(alvo) !== origem) return { erro: 'Endereço fora do SIM configurado.' };
     const a = await abaDoSim(nav, base);
-    if (p.tipo === 'sim_lista') return lerLista(a, alvo);
-    if (p.tipo === 'sim_pagina') return lerPagina(a, alvo);
+    if (p.tipo === 'sim_lista') return lerLista(a, alvo, d.espera);
+    if (p.tipo === 'sim_pagina') return lerPagina(a, alvo, d.espera);
     if (p.tipo === 'sim_baixar') return baixar(a, alvo, Number(d.maxPaginas) || 30);
+    if (p.tipo === 'sim_manter') return manter(a, base);
     return { erro: 'Pedido desconhecido.' };
 }
 

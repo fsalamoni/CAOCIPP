@@ -13,7 +13,7 @@ import type { SimConfig } from '../shared/simEntrada';
 export const COL_PEDIDOS = 'simPedidosPC';
 const VALIDADE = 10 * 60_000;
 const MAX_RESPOSTA = 900_000; // bytes depois do gzip (o documento do Firestore aceita 1 MiB)
-const TIPOS = ['sim_lista', 'sim_pagina', 'sim_baixar'];
+const TIPOS = ['sim_lista', 'sim_pagina', 'sim_baixar', 'sim_manter'];
 
 const idValido = (v: unknown) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) ? String(v) : '');
 
@@ -33,6 +33,7 @@ export function dadosDoPedido(tipo: string, dados: any, cfg: Pick<SimConfig, 'li
     const dentro = (u: unknown) => { try { return origens.includes(new URL(String(u)).origin); } catch { return false; } };
     const d = {
         base: String(dados?.base || '').slice(0, 1000),
+        espera: Math.min(60, Math.max(5, Number(dados?.espera) || 15)),
         ...(tipo === 'sim_baixar' ? { href: String(dados?.href || '').slice(0, 2000), maxPaginas: Math.min(300, Math.max(1, Number(dados?.maxPaginas) || 30)) }
             : { url: String(dados?.url || '').slice(0, 2000) }),
     } as Record<string, unknown>;

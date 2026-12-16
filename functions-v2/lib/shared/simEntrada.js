@@ -93,6 +93,7 @@ exports.SIM_PADRAO = {
     sistemaExpediente: 'SIM',
     maxCaracteres: 60000,
     intervaloSegundos: 3,
+    esperaSegundos: 15,
     ia: { ativo: false, modelos: [] },
 };
 exports.LIMITES = Object.freeze({ lista: 40, palavra: 120, materias: 80, palavrasPorMateria: 40, texto: 400000, modelos: 3 });
@@ -168,6 +169,7 @@ function configSim(v) {
         sistemaExpediente: str((_f = o.sistemaExpediente) !== null && _f !== void 0 ? _f : P.sistemaExpediente, 60),
         maxCaracteres: num(o.maxCaracteres, 5000, 200000, P.maxCaracteres),
         intervaloSegundos: num(o.intervaloSegundos, 1, 60, P.intervaloSegundos),
+        esperaSegundos: num(o.esperaSegundos, 5, 60, P.esperaSegundos),
         ia: { ativo: ia.ativo === true && modelos.length > 0, modelos },
     };
 }

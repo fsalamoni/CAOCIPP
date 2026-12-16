@@ -35,7 +35,8 @@ const NUM = '12345.000.001/2026';
 const LOGIN = '<html><body><form><input name="u"><input type="password" name="s"></form><a href="/entrar">Entrar</a></body></html>';
 const QUADRO = `<html><body><div>Processo eletrônico</div><div>${NUM} — Pedido de parecer sobre tema de exemplo</div>
 <div>Promotoria de Justiça de Exemplo</div><div>Grupo: GRUPO EXEMPLO</div></body></html>`;
-const PGEA = `<html><body><h1>PGEA ${NUM}</h1><table id="tabView:eventoTable"><tr><td>1</td><td>Registro</td>
+// Como o SIM real: a página do PGEA traz, escondido, o diálogo de login (campo de senha) para quando a sessão vence.
+const PGEA = `<html><body><a id="comandos:lnkSair" href="#">Sair</a><div id="loginPopup" style="display:none"><input type="password" name="loginPopup:senhaUsuario"></div><h1>PGEA ${NUM}</h1><table id="tabView:eventoTable"><tr><td>1</td><td>Registro</td>
 <td><a href="/sim-adm/download?docId=7">Ofício</a></td></tr></table></body></html>`;
 const pedidosSim = [];
 const sim = https.createServer({ key: await readFile(path.join(dir, 'k.pem')), cert: await readFile(path.join(dir, 'c.pem')) }, (rq, rs) => {
@@ -127,14 +128,17 @@ try {
         ['sim_lista', { url: base, base }],
         ['sim_pagina', { url: `${SIM}/p.xhtml?procedimentoId=${NUM}`, base }],
         ['sim_baixar', { href: `${SIM}/sim-adm/download?docId=7`, base, maxPaginas: 5 }],
+        ['sim_manter', { url: base, base }],
     ]) ids.push((await tela('u1', 'pc_pedir', { dispositivo: 'pc1', tipo, dados })).pedido);
     saida = await conector();
     r = await resposta(ids[0]);
     assert.match(r.texto || '', /12345\.000\.001\/2026/, `${JSON.stringify(r)}\n${saida}`);
     r = await resposta(ids[1]);
     assert.match(r.html || '', /eventoTable/, JSON.stringify(r).slice(0, 300));
+    assert.ok(!r.problema, 'o diálogo de login escondido não conta como "sem login"');
     r = await resposta(ids[2]);
     assert.match(r.texto || '', /Ofício\. Solicita orientação/, 'ISO-8859-1 decodificado');
+    assert.deepEqual(await resposta(ids[3]), { ok: true }, 'sessão mantida');
     console.log('ok: lista, página e documento lidos pelo conector');
 } finally {
     await run('pkill', ['-f', path.join(dir, 'navegador-eproc')]).catch(() => undefined);

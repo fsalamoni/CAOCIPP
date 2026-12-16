@@ -4,11 +4,11 @@
  * que confere com Consultas/Expedientes e monta a proposta. Gravar é sempre pelo formulário normal.
  */
 
-/** Versão da extensão que lê o SIM (a 1.1.0 juntou o SIM ao leitor do eproc). */
-export const EXTENSAO_SIM_MINIMA = '1.1.0';
+/** Versão da extensão que lê o SIM (1.1.2: login conferido só pelo campo de senha visível e sessão mantida). */
+export const EXTENSAO_SIM_MINIMA = '1.1.2';
 
 /** Versão do Conector de PC que lê o SIM (tools/conector-pc/sim.mjs). */
-export const CONECTOR_SIM_MINIMO = '1.10.0';
+export const CONECTOR_SIM_MINIMO = '1.10.1';
 
 /**
  * `pedir` pelo Conector de PC: põe o pedido na fila do computador escolhido (servidor) e espera a
@@ -87,7 +87,16 @@ const conferir = (r) => {
  * pedidos): sem ele, recusava com "não é de um órgão público".
  */
 export function lerListaDoSim({ cfg, pedir }) {
-    return pedir('sim_lista', { url: cfg.listaUrl, base: cfg.listaUrl }, 240_000);
+    // Tempo largo de propósito: o SIM às vezes é muito lento, e quem decide que a lista acabou é a paciência do órgão.
+    return pedir('sim_lista', { url: cfg.listaUrl, base: cfg.listaUrl, espera: cfg.esperaSegundos }, 900_000);
+}
+
+/** De quanto em quanto tempo a janela "Buscar no SIM", aberta e parada, mantém a sessão do SIM viva. */
+export const MANTER_SESSAO_MS = 4 * 60_000;
+
+/** Pedido leve ao SIM com a sessão da pessoa, para ela não vencer enquanto a janela está aberta. */
+export function manterSessao({ cfg, pedir }) {
+    return pedir('sim_manter', { url: cfg.listaUrl, base: cfg.listaUrl }, 60_000);
 }
 
 /**
@@ -95,25 +104,42 @@ export function lerListaDoSim({ cfg, pedir }) {
  * pedir(tipo, dados, tempo) fala com a extensão; servidor(action, extra) chama simEntrada.
  * Devolve { proposta, html, documentos, avisos } (html e documentos ficam só na memória da tela, para a IA).
  */
-export async function lerPgea({ tarefa, cfg, pedir, servidor, avisar = () => {} }) {
+export async function lerPgea({ tarefa, cfg, pedir, servidor, avisar = () => {}, pausa = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
     const base = cfg.listaUrl;
-    avisar(`Abrindo o PGEA ${tarefa.numero} no SIM`);
-    const { html } = conferir(await pedir('sim_pagina', { url: urlDoPgea(cfg, tarefa.numero), base }, 180_000));
-    const plano = await servidor('plano', { html });
-    const documentos = [];
     const avisos = [];
-    for (const d of plano.documentos || []) {
+    // Página do PGEA: se veio sem nenhum evento (SIM lento, página pela metade), lê de novo uma vez.
+    let html = '';
+    let plano = null;
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        avisar(tentativa === 1 ? `Abrindo o PGEA ${tarefa.numero} no SIM` : `O PGEA ${tarefa.numero} veio sem eventos: lendo de novo`);
+        const r = conferir(await pedir('sim_pagina', { url: urlDoPgea(cfg, tarefa.numero), base, espera: cfg.esperaSegundos }, 300_000));
+        html = r.html || '';
+        plano = await servidor('plano', { html });
+        if (plano.procedimento?.eventos > 0) break;
+        if (tentativa === 1) await pausa(5000);
+        else avisos.push('A página do PGEA veio sem eventos duas vezes: a proposta usa só a lista de Tarefas. Confira no SIM.');
+    }
+    const documentos = [];
+    const previstos = plano.documentos || [];
+    for (const d of previstos) {
         avisar(`Lendo "${d.nome}" do PGEA ${tarefa.numero}`);
-        try {
-            const r = conferir(await pedir('sim_baixar', { href: d.href, base, maxPaginas: plano.max_paginas }, 180_000));
-            if (r.aviso) avisos.push(`${d.nome}: ${r.aviso}`);
-            if (r.texto) documentos.push({ nome: `${d.nome} (evento ${d.evento})`, texto: r.texto });
-        } catch (e) {
-            if (e instanceof ProblemaExtensao) throw e;
-            avisos.push(`${d.nome}: ${e.message}`);
+        // Documento que falhou (SIM lento, rede) tem uma segunda tentativa; problema de login para tudo.
+        for (let tentativa = 1; tentativa <= 2; tentativa++) {
+            try {
+                const r = conferir(await pedir('sim_baixar', { href: d.href, base, maxPaginas: plano.max_paginas }, 300_000));
+                if (r.aviso) avisos.push(`${d.nome}: ${r.aviso}`);
+                if (r.texto) documentos.push({ nome: `${d.nome} (evento ${d.evento})`, texto: r.texto });
+                break;
+            } catch (e) {
+                if (e instanceof ProblemaExtensao) throw e;
+                if (tentativa === 2) avisos.push(`${d.nome}: ${e.message}`);
+                else await pausa(3000);
+            }
         }
     }
     const { proposta } = await servidor('analisar', { tarefa, html, documentos });
     proposta.avisos = [...avisos, ...(proposta.avisos || [])];
+    // O que foi lido, para a pessoa ver que a leitura foi completa (ou o que faltou).
+    proposta.leitura = { eventos: plano.procedimento?.eventos || 0, documentos: documentos.length, previstos: previstos.length };
     return { proposta, html, documentos };
 }

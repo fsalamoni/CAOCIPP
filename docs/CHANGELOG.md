@@ -46,6 +46,13 @@ cada mudança está nas mensagens de commit (`git log`).
 - Parecer que nasce da triagem segue um roteiro ponto a ponto (cada quesito, questão e tópico, na ordem), pelo método do parecerista.
 - Toda chamada leva a data de hoje (o modelo tomava 2026 por futuro). Biblioteca do SIGO v8. Docs: ANALISE_PRELIMINAR.md 14.1, LABORATORIO.md 6.91, Central de Ajuda.
 
+### 16/12/2026 — Entrada do SIM: conexão que não cai e leitura completa
+- A página do PGEA no SIM traz, escondido, o diálogo de login que só aparece quando a sessão vence; a extensão e o conector contavam esse campo de senha e diziam "o login caiu" a cada PGEA, e a proposta saía só com a lista. Agora só conta campo de senha visível (extensão 1.1.2, conector 1.10.1, mínimos na tela).
+- Sessão do SIM mantida: com a janela "Buscar no SIM" aberta e parada, um pedido leve a cada 4 minutos (`sim_manter`); se o login caiu, a tela avisa.
+- "Paciência com o SIM" na configuração (padrão 15 s, de 5 a 60): a lista só termina depois desse tempo sem PGEA novo (antes, ~2 s); a página do PGEA só é lida quando a tabela de eventos para de mudar; páginas podem levar até 2 minutos para abrir (antes, 1).
+- PGEA sem eventos é lido de novo; documento que falhou tem segunda tentativa; a proposta mostra eventos e documentos lidos (de quantos previstos); a lista avisa se ainda crescia quando o tempo acabou e diz quantas menções leu.
+- Docs: ENTRADA_SIM.md, AUTOMACOES_TRIBUNAL.md, READMEs da extensão e do conector, Central de Ajuda. Testes: `entradaSim.test.js`, `simEntrada.test.js`, `scripts/e2e-extensao-sim.mjs` (novo) e `scripts/e2e-conector-sim.mjs`, ambos com o diálogo de login escondido como no SIM real.
+
 ### 14/12/2026 — Entrada do SIM: ler pela extensão ou pelo Conector de PC
 - "Buscar no SIM" ganhou a escolha "Ler o SIM pela": extensão deste navegador ou Conector de PC (com a escolha do computador pareado). A escolha fica guardada no navegador.
 - Conector de PC 1.10.0: lê o SIM na mesma janela do navegador do eproc (perfil próprio), com o login feito nela; mesma leitura da extensão (lista no quadro, rolagem, charset) e OCR em PDF sem texto quando o computador tem. A leitura do eproc passou a não tomar a aba do SIM.

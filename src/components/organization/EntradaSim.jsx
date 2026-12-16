@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { simEntrada } from '@/services/functionsService';
 import { ouvirExtensaoPronta, pedirExtensao, versaoMenor } from '@/lib/extensaoEproc';
 import {
-    CONECTOR_SIM_MINIMO, EXTENSAO_SIM_MINIMA, ProblemaExtensao, lerListaDoSim, lerPgea, paraFormulario, pedirPeloConector,
+    CONECTOR_SIM_MINIMO, EXTENSAO_SIM_MINIMA, MANTER_SESSAO_MS, ProblemaExtensao, lerListaDoSim, lerPgea, manterSessao, paraFormulario, pedirPeloConector,
 } from '@/lib/entradaSim';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CreateProcessDialog from './CreateProcessDialog';
@@ -126,6 +126,20 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
     const podeLerSim = modo === 'pc' ? !!escolhido && !conectorAntigo : !!extensaoOk;
     const cfg = conf?.config;
 
+    // Sessão do SIM mantida enquanto a janela está aberta e parada (a leitura em curso já a mantém viva).
+    const ocupado = useRef(false);
+    ocupado.current = lendoLista || !!lote || Object.values(lidos).some((l) => l.lendo);
+    useEffect(() => {
+        if (!cfg || !podeLerSim) return undefined;
+        const t = setInterval(() => {
+            if (ocupado.current) return;
+            manterSessao({ cfg, pedir }).then((r) => {
+                if (r?.problema === 'login') setProblema(r.mensagem || 'O login no SIM caiu: entre de novo no SIM.');
+            }).catch(() => { /* sem resposta agora: tenta na próxima volta */ });
+        }, MANTER_SESSAO_MS);
+        return () => clearInterval(t);
+    }, [cfg, podeLerSim, pedir]);
+
     const receberLista = async (texto) => {
         const r = await servidor('tarefas', { texto });
         setTarefas(r.tarefas || []);
@@ -138,6 +152,8 @@ function EntradaSimDialog({ open, setOpen, organization, members, tipoDoPainel }
             const r = await lerListaDoSim({ cfg, pedir });
             if (r.problema) { setProblema(r.mensagem || 'O SIM não respondeu.'); return; }
             await receberLista(r.texto || '');
+            if (r.aviso) toast.warning(r.aviso);
+            else if (r.n) toast.success(`Lista lida inteira: ${r.n} menções a PGEA na página do SIM.`);
         } catch (e) { setProblema(erroDe(e)); } finally { setLendoLista(false); }
     };
 
@@ -516,7 +532,8 @@ function Proposta({ p, sugestao }) {
                     IA ({sugestao.modelo}) sugere {sugestao.tipo || 'tipo indefinido'}{sugestao.motivo ? `: ${sugestao.motivo}` : ''}. É só sugestão; confira antes de usar.
                 </p>
             )}
-            <p className="text-xs text-slate-500">
+            <p className={`text-xs ${p.leitura && (p.leitura.eventos === 0 || p.leitura.documentos < p.leitura.previstos) ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}>
+                {p.leitura && `${p.leitura.eventos} evento(s) na página do PGEA; ${p.leitura.documentos} de ${p.leitura.previstos} documento(s) lido(s). `}
                 Lidos {p.lido?.caracteres || 0} caracteres{p.lido?.documento ? ' (com documento)' : ' (sem documento, só a página do PGEA)'}.
             </p>
             {!!p.avisos?.length && (
