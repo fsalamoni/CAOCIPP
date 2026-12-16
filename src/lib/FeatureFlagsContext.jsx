@@ -21,6 +21,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/config/firebase';
+import { useAuth } from '@/lib/FirebaseAuthContext';
 import { FEATURE_FLAG_DEFAULTS } from '@/constants/featureFlags';
 import { logger } from '@/utils/logger';
 
@@ -37,7 +38,17 @@ export const FeatureFlagsProvider = ({ children }) => {
     const [flags, setFlags] = useState(FEATURE_FLAG_DEFAULTS);
     const [isLoading, setIsLoading] = useState(true);
 
+    // As regras só deixam ler as flags com login. Sem a conta na dependência, a leitura feita na
+    // tela de entrada era recusada, o ouvinte morria e quem entrava sem recarregar a página ficava
+    // com as opcionais desligadas (Jurimetria, Panorama, Assistente sumiam do menu).
+    const uid = useAuth().user?.uid || null;
     useEffect(() => {
+        if (!uid) {
+            setFlags(FEATURE_FLAG_DEFAULTS);
+            setIsLoading(false);
+            return undefined;
+        }
+        setIsLoading(true);
         const ref = doc(db, PLATFORM_CONFIG_COLLECTION, FEATURE_FLAGS_DOC);
 
         const unsubscribe = onSnapshot(
@@ -67,7 +78,7 @@ export const FeatureFlagsProvider = ({ children }) => {
         );
 
         return () => unsubscribe();
-    }, []);
+    }, [uid]);
 
     const value = { flags, isLoading };
 

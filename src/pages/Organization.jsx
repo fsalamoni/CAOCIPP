@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { irParaEntrar, useVoltar } from '@/lib/voltar';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { useOrganizations, useProcesses, useExpedientes, useParcerias, useOrganizationMembers, useOrganizationRealtime, useOrganizationUserNameMap } from '@/hooks/useFirestore';
-import { useFlag } from '@/lib/FeatureFlagsContext';
+import { useFlag, useFeatureFlags } from '@/lib/FeatureFlagsContext';
 import { FEATURE_FLAGS } from '@/constants/featureFlags';
 import { vistaEscolhida, isTabVisible, FLUXO_RECURSAL_TABS, PROCESSO_ELETRONICO_TAB, LABORATORIO_TAB, ASSISTENTE_TAB, ACERVO_TAB, destinoLaboratorio, abaAtiva } from '@/lib/organizationModules';
 import VistasDaAba from '@/components/organization/VistasDaAba';
@@ -249,14 +249,16 @@ export default function Organization() {
   // devolve true para todas as abas built-in (nada muda). O `parceriasOn` é
   // incluído para que uma eventual desativação da flag global redirecione o
   // usuário de uma aba de Parceria para Informações Gerais.
+  // Espera as flags: antes delas as opcionais valem desligadas e um link para a Jurimetria caía no início.
+  const { isLoading: flagsLoading } = useFeatureFlags();
   useEffect(() => {
-    if (!customEntitiesOn || !organization || activeTab === LABORATORIO_TAB) return;
+    if (flagsLoading || !customEntitiesOn || !organization || activeTab === LABORATORIO_TAB) return;
     const visible = isTabVisible(activeTab, organization, { customEntitiesOn, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn });
     // 'admin' depende do papel; mantém o comportamento atual (só creator vê).
     if (!visible && activeTab !== 'admin') {
       navigate(`/Organization?id=${selectedOrgId}&tab=info`, { replace: true });
     }
-  }, [customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn]);
+  }, [flagsLoading, customEntitiesOn, organization, activeTab, selectedOrgId, navigate, customTypes, deadlineCalendarOn, parceriasOn, jurimetriaOn, panoramaOn, laboratorioOn]);
 
   // Loading state
   if (isLoadingAuth || orgsLoading || orgLoading) {

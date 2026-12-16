@@ -506,7 +506,7 @@ export default function JurimetriaFechamento({ organization, settings, disabled,
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-end gap-3">
+                <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end gap-3">
                     <div className="space-y-1.5">
                         <Label htmlFor="fech-mes">Mês</Label>
                         <Input id="fech-mes" type="month" value={mes} onChange={(e) => escolherMes(e.target.value)} className="lg:w-44" />

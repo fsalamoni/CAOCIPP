@@ -239,33 +239,319 @@ export default function JurimetriaImport({ organization, settings, onImported })
     const toggleTodas = (status, valor) => setSelecao((atual) => marcarTodas(atual, status, valor));
     const busy = analyzing || committing;
 
+    // Onde abre a conferência: logo abaixo de quem trouxe os júris (arquivo, busca no eproc ou fim do mês).
+    const origem = file?.eproc ? 'eproc' : file?.fechamento ? 'fechamento' : file ? 'arquivo' : null;
+    const resultadoDaOrigem = (analyzing || report) && (
+        <div className="space-y-4 border-l-2 border-indigo-200 dark:border-indigo-900 pl-3 sm:pl-5">
+            {analyzing && (
+                <div className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-700 p-4">
+                    <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Analisando — nada foi gravado ainda...
+                    </div>
+                    <Progress value={66} className="h-1.5" />
+                </div>
+            )}
+
+                {/* Relatório da análise */}
+                {report && !result && (
+                    <>
+                        <Card className="border-slate-200 dark:border-slate-700">
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <FileSpreadsheet className="w-4 h-4 text-slate-400" />
+                                    Conferir o que será importado
+                                </CardTitle>
+                                <CardDescription>
+                                    {file?.name} — {formatNumber(report.total)} linha(s) lida(s)
+                                    {payload?.rowsPreview ? ' (extraídas das tabelas do documento)' : ''}.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+                                    {Object.entries(STATUS_META).map(([key, meta]) => {
+                                        const Icon = meta.icon;
+                                        return (
+                                            <div key={key} className={`rounded-xl border p-3 ${meta.card}`}>
+                                                <div className="flex items-center gap-2">
+                                                    <Icon className={`w-4 h-4 ${meta.tone}`} />
+                                                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                                                        {meta.label}
+                                                    </span>
+                                                </div>
+                                                <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+                                                    {formatNumber(counts[key] || 0)}
+                                                </p>
+                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                                                    {meta.hint}
+                                                </p>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {report.unmappedHeaders?.length > 0 && (
+                                    <Alert>
+                                        <Info className="w-4 h-4" />
+                                        <AlertDescription className="text-xs">
+                                            Colunas da planilha que não foram reconhecidas e serão ignoradas:{' '}
+                                            <strong>{report.unmappedHeaders.join(', ')}</strong>. Para trazê-las,
+                                            crie colunas com esses nomes em Painel Administrativo → Jurimetria.
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
+
+                                {report.correctionsTotal > 0 && (
+                                    <Alert>
+                                        <RotateCcw className="w-4 h-4" />
+                                        <AlertDescription className="text-xs">
+                                            <strong>{formatNumber(report.correctionsTotal)}</strong> valor(es) foram ajustados
+                                            para as listas oficiais do órgão (ex.: “PORTO ALEGRE” → “Porto Alegre (0001)”).
+                                            A lista completa está na aba <em>Correções</em> abaixo.
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
+
+                                {report.avisosTotal > 0 && (
+                                    <Alert>
+                                        <AlertTriangle className="w-4 h-4" />
+                                        <AlertDescription className="text-xs">
+                                            <strong>{formatNumber(report.avisosTotal)}</strong> valor(es) não foram ajustados:
+                                            estão fora da lista do órgão, parecem com mais de uma opção ou não puderam ser
+                                            lidos. Eles entram como vieram (ou em branco, quando ilegíveis), sem palpite.
+                                            Confira na aba <em>Avisos</em> abaixo.
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
+
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-3">
+                                    <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
+                                        <strong>{formatNumber(seraoGravados)}</strong> de {formatNumber(selecionaveis)} linha(s)
+                                        marcada(s) para entrar. Só o que estiver marcado é gravado.
+                                        {file?.eproc && ' Da busca no eproc nada vem marcado: confira e marque o que deve entrar.'}
+                                    </p>
+                                    <div className="flex gap-2 shrink-0">
+                                        <Button size="sm" variant="outline" onClick={() => toggleTodas(null, true)}
+                                            disabled={busy || seraoGravados === selecionaveis}>
+                                            Marcar tudo
+                                        </Button>
+                                        <Button size="sm" variant="outline" onClick={() => toggleTodas(null, false)}
+                                            disabled={busy || seraoGravados === 0}>
+                                            Desmarcar tudo
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <Tabs defaultValue="novo">
+                                    <TabsList className="flex-wrap h-auto">
+                                        {Object.entries(STATUS_META).map(([key, meta]) => (
+                                            <TabsTrigger key={key} value={key} className="gap-2">
+                                                {meta.label}
+                                                <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
+                                                    {SITUACOES_SELECIONAVEIS.includes(key)
+                                                        ? `${marcadas[key]}/${counts[key] || 0}`
+                                                        : counts[key] || 0}
+                                                </Badge>
+                                            </TabsTrigger>
+                                        ))}
+                                        {report.avisosTotal > 0 && (
+                                            <TabsTrigger value="avisos" className="gap-2">
+                                                Avisos
+                                                <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
+                                                    {report.avisosTotal}
+                                                </Badge>
+                                            </TabsTrigger>
+                                        )}
+                                        {report.correctionsTotal > 0 && (
+                                            <TabsTrigger value="correcoes" className="gap-2">
+                                                Correções
+                                                <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
+                                                    {report.correctionsTotal}
+                                                </Badge>
+                                            </TabsTrigger>
+                                        )}
+                                    </TabsList>
+
+                                    {Object.keys(STATUS_META).map((key) => (
+                                        <TabsContent key={key} value={key} className="mt-3">
+                                            <SampleTable settings={settings}
+                                                rows={report.samples?.[key] || []}
+                                                status={key}
+                                                total={counts[key] || 0}
+                                                selecao={SITUACOES_SELECIONAVEIS.includes(key) ? selecao : null}
+                                                marcadas={marcadas[key] || 0}
+                                                disabled={busy}
+                                                onToggle={(row) => toggleLinha(key, row)}
+                                                onToggleAll={(valor) => toggleTodas(key, valor)}
+                                            />
+                                        </TabsContent>
+                                    ))}
+
+                                    {report.avisosTotal > 0 && (
+                                        <TabsContent value="avisos" className="mt-3">
+                                            <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
+                                                <Table>
+                                                    <TableHeader>
+                                                        <TableRow>
+                                                            <TableHead className="w-20">Linha</TableHead>
+                                                            <TableHead>Campo</TableHead>
+                                                            <TableHead>Na planilha</TableHead>
+                                                            <TableHead>O que acontece</TableHead>
+                                                        </TableRow>
+                                                    </TableHeader>
+                                                    <TableBody>
+                                                        {(report.avisos || []).map((a, i) => (
+                                                            <TableRow key={`${a.row}-${a.field}-${i}`}>
+                                                                <TableCell className="text-xs tabular-nums">{a.row}</TableCell>
+                                                                <TableCell className="text-xs">{a.field}</TableCell>
+                                                                <TableCell className="text-xs font-medium">{a.value}</TableCell>
+                                                                <TableCell className="text-xs text-slate-600 dark:text-slate-300">{a.motivo}</TableCell>
+                                                            </TableRow>
+                                                        ))}
+                                                    </TableBody>
+                                                </Table>
+                                            </ScrollArea>
+                                            {report.avisosTotal > (report.avisos?.length || 0) && (
+                                                <p className="text-xs text-slate-500 mt-2">
+                                                    Exibindo os primeiros {report.avisos.length} de{' '}
+                                                    {formatNumber(report.avisosTotal)} avisos.
+                                                </p>
+                                            )}
+                                        </TabsContent>
+                                    )}
+
+                                    {report.correctionsTotal > 0 && (
+                                        <TabsContent value="correcoes" className="mt-3">
+                                            <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
+                                                <Table>
+                                                    <TableHeader>
+                                                        <TableRow>
+                                                            <TableHead className="w-20">Linha</TableHead>
+                                                            <TableHead>Campo</TableHead>
+                                                            <TableHead>Na planilha</TableHead>
+                                                            <TableHead>Será gravado como</TableHead>
+                                                        </TableRow>
+                                                    </TableHeader>
+                                                    <TableBody>
+                                                        {(report.corrections || []).map((c, i) => (
+                                                            <TableRow key={`${c.row}-${c.field}-${i}`}>
+                                                                <TableCell className="text-xs tabular-nums">{c.row}</TableCell>
+                                                                <TableCell className="text-xs">{c.field}</TableCell>
+                                                                <TableCell className="text-xs text-slate-500 line-through">{c.from}</TableCell>
+                                                                <TableCell className="text-xs font-medium">{c.to}</TableCell>
+                                                            </TableRow>
+                                                        ))}
+                                                    </TableBody>
+                                                </Table>
+                                            </ScrollArea>
+                                            {report.correctionsTotal > (report.corrections?.length || 0) && (
+                                                <p className="text-xs text-slate-400 mt-2">
+                                                    Exibindo as primeiras {report.corrections.length} de{' '}
+                                                    {formatNumber(report.correctionsTotal)} correções.
+                                                </p>
+                                            )}
+                                        </TabsContent>
+                                    )}
+                                </Tabs>
+                            </CardContent>
+                        </Card>
+
+                        {/* 3. Confirmação */}
+                        <Card className="border-indigo-200 dark:border-indigo-900">
+                            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                                        Confirmar a importação
+                                    </p>
+                                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                                        {seraoGravados > 0 ? (
+                                            <>
+                                                Marcados: <strong>{formatNumber(marcadas.novo)}</strong> júri(s) novo(s)
+                                                {marcadas.atualizacao > 0 && (
+                                                    <>, <strong>{formatNumber(marcadas.atualizacao)}</strong> a
+                                                    complementar com os dados que faltavam</>
+                                                )}
+                                                {marcadas.mais_recente > 0 && (
+                                                    <>, <strong>{formatNumber(marcadas.mais_recente)}</strong> que passam a
+                                                    valer pela data mais recente</>
+                                                )}
+                                                {marcadas.historico > 0 && (
+                                                    <>, <strong>{formatNumber(marcadas.historico)}</strong> linha(s) de data
+                                                    mais antiga como fatos anteriores</>
+                                                )}
+                                                {marcadas.conflito > 0 && (
+                                                    <>, <strong>{formatNumber(marcadas.conflito)}</strong> conflito(s)
+                                                    {policy === 'update'
+                                                        ? ' com os valores divergentes substituídos'
+                                                        : ' só com os campos vazios completados'}</>
+                                                )}
+                                                . O que não está marcado fica como está.
+                                            </>
+                                        ) : selecionaveis > 0 ? (
+                                            'Nada marcado. Marque nas abas acima as linhas que devem entrar.'
+                                        ) : (
+                                            'Nada a gravar: a base já está em dia com este arquivo.'
+                                        )}
+                                    </p>
+                                </div>
+                                <div className="flex gap-2 shrink-0">
+                                    <Button variant="outline" onClick={reset} disabled={busy}>
+                                        Cancelar
+                                    </Button>
+                                    <Button onClick={handleCommit} disabled={busy || seraoGravados === 0} className="gap-2">
+                                        {committing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                                        Importar {formatNumber(seraoGravados)} registro(s)
+                                    </Button>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </>
+                )}
+
+                {/* Resultado */}
+                {result && (
+                    <Card className="border-emerald-200 dark:border-emerald-900">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 className="w-5 h-5" />
+                                Importação concluída
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
+                                <Stat label="Adicionados" value={result.created || 0} />
+                                <Stat label="Complementados" value={result.enriched || 0} />
+                                <Stat label="Atualizados" value={result.updated || 0} />
+                                <Stat label="Fatos anteriores no histórico" value={result.fatosRegistrados || 0} />
+                                <Stat label="Sem mudança" value={counts.sem_mudanca || 0} />
+                                <Stat label="Não marcados ou inválidos" value={(counts.invalido || 0) + selecionaveis - seraoGravados} />
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Os júris já aparecem nas abas Júris, Painel e Relatórios. Cada registro importado guarda
+                                o arquivo de origem no seu histórico.
+                            </p>
+                            <Button variant="outline" onClick={reset} className="gap-2">
+                                <Upload className="w-4 h-4" />
+                                Importar outro arquivo
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
+
+        </div>
+    );
+
     return (
         <div className="space-y-5">
-            {/* Busca de novos júris na pauta pública do eproc */}
-            <JurimetriaEprocBusca
-                organization={organization}
-                settings={settings}
-                disabled={busy}
-                onLinhas={handleEproc}
-            />
-
-            {/* Fim do mês: resultados lidos no eproc logado (flag automacoes_tribunal_enabled) */}
-            <JurimetriaFechamento
-                organization={organization}
-                settings={settings}
-                disabled={busy}
-                onLinhas={handleFechamento}
-            />
-
-            {/* 1. Seleção do arquivo */}
+            {/* Arquivo (planilha, CSV, JSON ou Word) */}
             <Card className="border-slate-200 dark:border-slate-700">
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
                         <Upload className="w-4 h-4 text-slate-400" />
-                        1. Escolher o arquivo
+                        Escolher o arquivo
                     </CardTitle>
                     <CardDescription>
-                        Ou busque no eproc, acima. Planilha do Excel (.xlsx, .xls), CSV, JSON ou documento do Word com tabela (.docx).
+                        Ou traga os júris pela busca no eproc ou pelo fim do mês, logo abaixo. Planilha do Excel (.xlsx, .xls), CSV, JSON ou documento do Word com tabela (.docx).
                         Todas as abas da planilha são lidas. O arquivo original nunca é alterado.
                     </CardDescription>
                 </CardHeader>
@@ -336,302 +622,29 @@ export default function JurimetriaImport({ organization, settings, onImported })
                         </AlertDescription>
                     </Alert>
 
-                    {analyzing && (
-                        <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Analisando o arquivo — nada foi gravado ainda...
-                            </div>
-                            <Progress value={66} className="h-1.5" />
-                        </div>
-                    )}
                 </CardContent>
             </Card>
 
-            {/* 2. Relatório da análise */}
-            {report && !result && (
-                <>
-                    <Card className="border-slate-200 dark:border-slate-700">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <FileSpreadsheet className="w-4 h-4 text-slate-400" />
-                                2. Conferir o que será importado
-                            </CardTitle>
-                            <CardDescription>
-                                {file?.name} — {formatNumber(report.total)} linha(s) lida(s)
-                                {payload?.rowsPreview ? ' (extraídas das tabelas do documento)' : ''}.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
-                                {Object.entries(STATUS_META).map(([key, meta]) => {
-                                    const Icon = meta.icon;
-                                    return (
-                                        <div key={key} className={`rounded-xl border p-3 ${meta.card}`}>
-                                            <div className="flex items-center gap-2">
-                                                <Icon className={`w-4 h-4 ${meta.tone}`} />
-                                                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                                                    {meta.label}
-                                                </span>
-                                            </div>
-                                            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
-                                                {formatNumber(counts[key] || 0)}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-                                                {meta.hint}
-                                            </p>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+            {origem === 'arquivo' && resultadoDaOrigem}
 
-                            {report.unmappedHeaders?.length > 0 && (
-                                <Alert>
-                                    <Info className="w-4 h-4" />
-                                    <AlertDescription className="text-xs">
-                                        Colunas da planilha que não foram reconhecidas e serão ignoradas:{' '}
-                                        <strong>{report.unmappedHeaders.join(', ')}</strong>. Para trazê-las,
-                                        crie colunas com esses nomes em Painel Administrativo → Jurimetria.
-                                    </AlertDescription>
-                                </Alert>
-                            )}
+            {/* Busca de novos júris na pauta pública do eproc */}
+            <JurimetriaEprocBusca
+                organization={organization}
+                settings={settings}
+                disabled={busy}
+                onLinhas={handleEproc}
+            />
+            {origem === 'eproc' && resultadoDaOrigem}
 
-                            {report.correctionsTotal > 0 && (
-                                <Alert>
-                                    <RotateCcw className="w-4 h-4" />
-                                    <AlertDescription className="text-xs">
-                                        <strong>{formatNumber(report.correctionsTotal)}</strong> valor(es) foram ajustados
-                                        para as listas oficiais do órgão (ex.: “PORTO ALEGRE” → “Porto Alegre (0001)”).
-                                        A lista completa está na aba <em>Correções</em> abaixo.
-                                    </AlertDescription>
-                                </Alert>
-                            )}
+            {/* Fim do mês: resultados lidos no eproc logado (flag automacoes_tribunal_enabled) */}
+            <JurimetriaFechamento
+                organization={organization}
+                settings={settings}
+                disabled={busy}
+                onLinhas={handleFechamento}
+            />
+            {origem === 'fechamento' && resultadoDaOrigem}
 
-                            {report.avisosTotal > 0 && (
-                                <Alert>
-                                    <AlertTriangle className="w-4 h-4" />
-                                    <AlertDescription className="text-xs">
-                                        <strong>{formatNumber(report.avisosTotal)}</strong> valor(es) não foram ajustados:
-                                        estão fora da lista do órgão, parecem com mais de uma opção ou não puderam ser
-                                        lidos. Eles entram como vieram (ou em branco, quando ilegíveis), sem palpite.
-                                        Confira na aba <em>Avisos</em> abaixo.
-                                    </AlertDescription>
-                                </Alert>
-                            )}
-
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 p-3">
-                                <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
-                                    <strong>{formatNumber(seraoGravados)}</strong> de {formatNumber(selecionaveis)} linha(s)
-                                    marcada(s) para entrar. Só o que estiver marcado é gravado.
-                                    {file?.eproc && ' Da busca no eproc nada vem marcado: confira e marque o que deve entrar.'}
-                                </p>
-                                <div className="flex gap-2 shrink-0">
-                                    <Button size="sm" variant="outline" onClick={() => toggleTodas(null, true)}
-                                        disabled={busy || seraoGravados === selecionaveis}>
-                                        Marcar tudo
-                                    </Button>
-                                    <Button size="sm" variant="outline" onClick={() => toggleTodas(null, false)}
-                                        disabled={busy || seraoGravados === 0}>
-                                        Desmarcar tudo
-                                    </Button>
-                                </div>
-                            </div>
-
-                            <Tabs defaultValue="novo">
-                                <TabsList className="flex-wrap h-auto">
-                                    {Object.entries(STATUS_META).map(([key, meta]) => (
-                                        <TabsTrigger key={key} value={key} className="gap-2">
-                                            {meta.label}
-                                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                                                {SITUACOES_SELECIONAVEIS.includes(key)
-                                                    ? `${marcadas[key]}/${counts[key] || 0}`
-                                                    : counts[key] || 0}
-                                            </Badge>
-                                        </TabsTrigger>
-                                    ))}
-                                    {report.avisosTotal > 0 && (
-                                        <TabsTrigger value="avisos" className="gap-2">
-                                            Avisos
-                                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                                                {report.avisosTotal}
-                                            </Badge>
-                                        </TabsTrigger>
-                                    )}
-                                    {report.correctionsTotal > 0 && (
-                                        <TabsTrigger value="correcoes" className="gap-2">
-                                            Correções
-                                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                                                {report.correctionsTotal}
-                                            </Badge>
-                                        </TabsTrigger>
-                                    )}
-                                </TabsList>
-
-                                {Object.keys(STATUS_META).map((key) => (
-                                    <TabsContent key={key} value={key} className="mt-3">
-                                        <SampleTable settings={settings}
-                                            rows={report.samples?.[key] || []}
-                                            status={key}
-                                            total={counts[key] || 0}
-                                            selecao={SITUACOES_SELECIONAVEIS.includes(key) ? selecao : null}
-                                            marcadas={marcadas[key] || 0}
-                                            disabled={busy}
-                                            onToggle={(row) => toggleLinha(key, row)}
-                                            onToggleAll={(valor) => toggleTodas(key, valor)}
-                                        />
-                                    </TabsContent>
-                                ))}
-
-                                {report.avisosTotal > 0 && (
-                                    <TabsContent value="avisos" className="mt-3">
-                                        <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
-                                            <Table>
-                                                <TableHeader>
-                                                    <TableRow>
-                                                        <TableHead className="w-20">Linha</TableHead>
-                                                        <TableHead>Campo</TableHead>
-                                                        <TableHead>Na planilha</TableHead>
-                                                        <TableHead>O que acontece</TableHead>
-                                                    </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    {(report.avisos || []).map((a, i) => (
-                                                        <TableRow key={`${a.row}-${a.field}-${i}`}>
-                                                            <TableCell className="text-xs tabular-nums">{a.row}</TableCell>
-                                                            <TableCell className="text-xs">{a.field}</TableCell>
-                                                            <TableCell className="text-xs font-medium">{a.value}</TableCell>
-                                                            <TableCell className="text-xs text-slate-600 dark:text-slate-300">{a.motivo}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                </TableBody>
-                                            </Table>
-                                        </ScrollArea>
-                                        {report.avisosTotal > (report.avisos?.length || 0) && (
-                                            <p className="text-xs text-slate-500 mt-2">
-                                                Exibindo os primeiros {report.avisos.length} de{' '}
-                                                {formatNumber(report.avisosTotal)} avisos.
-                                            </p>
-                                        )}
-                                    </TabsContent>
-                                )}
-
-                                {report.correctionsTotal > 0 && (
-                                    <TabsContent value="correcoes" className="mt-3">
-                                        <ScrollArea className="h-72 rounded-lg border border-slate-200 dark:border-slate-700">
-                                            <Table>
-                                                <TableHeader>
-                                                    <TableRow>
-                                                        <TableHead className="w-20">Linha</TableHead>
-                                                        <TableHead>Campo</TableHead>
-                                                        <TableHead>Na planilha</TableHead>
-                                                        <TableHead>Será gravado como</TableHead>
-                                                    </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    {(report.corrections || []).map((c, i) => (
-                                                        <TableRow key={`${c.row}-${c.field}-${i}`}>
-                                                            <TableCell className="text-xs tabular-nums">{c.row}</TableCell>
-                                                            <TableCell className="text-xs">{c.field}</TableCell>
-                                                            <TableCell className="text-xs text-slate-500 line-through">{c.from}</TableCell>
-                                                            <TableCell className="text-xs font-medium">{c.to}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                </TableBody>
-                                            </Table>
-                                        </ScrollArea>
-                                        {report.correctionsTotal > (report.corrections?.length || 0) && (
-                                            <p className="text-xs text-slate-400 mt-2">
-                                                Exibindo as primeiras {report.corrections.length} de{' '}
-                                                {formatNumber(report.correctionsTotal)} correções.
-                                            </p>
-                                        )}
-                                    </TabsContent>
-                                )}
-                            </Tabs>
-                        </CardContent>
-                    </Card>
-
-                    {/* 3. Confirmação */}
-                    <Card className="border-indigo-200 dark:border-indigo-900">
-                        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                                    3. Confirmar a importação
-                                </p>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">
-                                    {seraoGravados > 0 ? (
-                                        <>
-                                            Marcados: <strong>{formatNumber(marcadas.novo)}</strong> júri(s) novo(s)
-                                            {marcadas.atualizacao > 0 && (
-                                                <>, <strong>{formatNumber(marcadas.atualizacao)}</strong> a
-                                                complementar com os dados que faltavam</>
-                                            )}
-                                            {marcadas.mais_recente > 0 && (
-                                                <>, <strong>{formatNumber(marcadas.mais_recente)}</strong> que passam a
-                                                valer pela data mais recente</>
-                                            )}
-                                            {marcadas.historico > 0 && (
-                                                <>, <strong>{formatNumber(marcadas.historico)}</strong> linha(s) de data
-                                                mais antiga como fatos anteriores</>
-                                            )}
-                                            {marcadas.conflito > 0 && (
-                                                <>, <strong>{formatNumber(marcadas.conflito)}</strong> conflito(s)
-                                                {policy === 'update'
-                                                    ? ' com os valores divergentes substituídos'
-                                                    : ' só com os campos vazios completados'}</>
-                                            )}
-                                            . O que não está marcado fica como está.
-                                        </>
-                                    ) : selecionaveis > 0 ? (
-                                        'Nada marcado. Marque nas abas acima as linhas que devem entrar.'
-                                    ) : (
-                                        'Nada a gravar: a base já está em dia com este arquivo.'
-                                    )}
-                                </p>
-                            </div>
-                            <div className="flex gap-2 shrink-0">
-                                <Button variant="outline" onClick={reset} disabled={busy}>
-                                    Cancelar
-                                </Button>
-                                <Button onClick={handleCommit} disabled={busy || seraoGravados === 0} className="gap-2">
-                                    {committing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-                                    Importar {formatNumber(seraoGravados)} registro(s)
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </>
-            )}
-
-            {/* Resultado */}
-            {result && (
-                <Card className="border-emerald-200 dark:border-emerald-900">
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="w-5 h-5" />
-                            Importação concluída
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
-                            <Stat label="Adicionados" value={result.created || 0} />
-                            <Stat label="Complementados" value={result.enriched || 0} />
-                            <Stat label="Atualizados" value={result.updated || 0} />
-                            <Stat label="Fatos anteriores no histórico" value={result.fatosRegistrados || 0} />
-                            <Stat label="Sem mudança" value={counts.sem_mudanca || 0} />
-                            <Stat label="Não marcados ou inválidos" value={(counts.invalido || 0) + selecionaveis - seraoGravados} />
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Os júris já aparecem nas abas Júris, Painel e Relatórios. Cada registro importado guarda
-                            o arquivo de origem no seu histórico.
-                        </p>
-                        <Button variant="outline" onClick={reset} className="gap-2">
-                            <Upload className="w-4 h-4" />
-                            Importar outro arquivo
-                        </Button>
-                    </CardContent>
-                </Card>
-            )}
         </div>
     );
 }
