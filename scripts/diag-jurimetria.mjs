@@ -10,7 +10,17 @@ const db = admin.firestore();
 const ts = (t) => (t?.toDate ? t.toDate().toISOString() : t || null);
 
 const flags = (await db.collection('platformConfig').doc('featureFlags').get()).data() || {};
-console.log('FLAGS', JSON.stringify(flags.flags || {}), 'updated_at', ts(flags.updated_at));
+const f = flags.flags || {};
+console.log('FLAGS opcionais', JSON.stringify({ jurimetria_enabled: f.jurimetria_enabled, panorama_enabled: f.panorama_enabled, custom_entities: f.custom_entities, frontend_v2: f.frontend_v2 }));
+
+// Vínculos com o CAOJúri: papel e situação, sem nome nem e-mail.
+const vinc = await db.collection('userOrganizations').where('organization_id', '==', '6FSOTBBFple8HHmGy9Y5').get();
+for (const v of vinc.docs) {
+    const m = v.data();
+    const outros = (await db.collection('userOrganizations').where('user_id', '==', m.user_id).get()).docs.map((x) => x.data().organization_id.slice(0, 4));
+    console.log('VINCULO', m.user_id.slice(0, 5), 'role', m.role, 'active', m.active, 'blocked', !!m.user_blocked, 'suspenso', !!m.org_suspended,
+        'perms', Object.keys(m.permissions || {}).filter((k) => m.permissions[k]).join('|'), 'joined', ts(m.joined_at), 'orgs', outros.join(','));
+}
 
 const orgs = await db.collection('organizations').get();
 for (const d of orgs.docs) {
