@@ -19,8 +19,14 @@ for (const v of vinc.docs) {
     const m = v.data();
     const outros = (await db.collection('userOrganizations').where('user_id', '==', m.user_id).get()).docs.map((x) => x.data().organization_id.slice(0, 4));
     console.log('VINCULO', m.user_id.slice(0, 5), 'role', m.role, 'active', m.active, 'blocked', !!m.user_blocked, 'suspenso', !!m.org_suspended,
-        'perms', Object.keys(m.permissions || {}).filter((k) => m.permissions[k]).join('|'), 'joined', ts(m.joined_at), 'orgs', outros.join(','));
+        'idCerto', v.id === `${m.user_id}_6FSOTBBFple8HHmGy9Y5`, 'joined', ts(m.joined_at), 'orgs', outros.join(','),
+        'chaves', Object.keys(m).sort().join('|'));
+    const u = (await db.collection('users').doc(m.user_id).get()).data() || {};
+    console.log('  USER', m.user_id.slice(0, 5), 'termos', !!u.accepted_terms, 'chaves', Object.keys(u).sort().join('|'));
 }
+const cj = (await db.collection('organizations').doc('6FSOTBBFple8HHmGy9Y5').get()).data() || {};
+console.log('CAOJURI moduleConfig', JSON.stringify(cj.moduleConfig), 'secretaria', JSON.stringify(cj.secretariaConfig?.enabled ?? null),
+    'lab', JSON.stringify(cj.laboratorio ? Object.keys(cj.laboratorio) : null), 'chaves', Object.keys(cj).sort().join('|'));
 
 const orgs = await db.collection('organizations').get();
 for (const d of orgs.docs) {
