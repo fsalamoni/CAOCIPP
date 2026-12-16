@@ -397,7 +397,10 @@ nenhuma seção: todas aparecem sempre para o super-admin.
 
 Catálogo em `src/constants/featureFlags.js`; valores em
 `platformConfig/featureFlags` (lidos em tempo real por
-`src/lib/FeatureFlagsContext.jsx`).
+`src/lib/FeatureFlagsContext.jsx`). As regras só deixam ler as flags com login, então
+a leitura começa (e recomeça) quando a conta entra ou troca; sem login valem os
+padrões. Enquanto as flags carregam, a página do órgão não desvia de uma aba de
+módulo opcional (um link para a Jurimetria não cai mais em Informações Gerais).
 
 - **Integradas** (todas as que não estão em `OPTIONAL_FLAG_KEYS`): ligadas por
   padrão e fora da tela de administração. Um `false` explícito gravado no

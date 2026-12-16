@@ -5,6 +5,12 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 16/12/2026 — Jurimetria some para quem entra pela tela de login
+- Causa: as funcionalidades opcionais (Jurimetria, Panorama, Assistente e Acervo) eram lidas uma única vez, ao abrir o site. Na tela de entrada, ainda sem login, as regras recusam essa leitura e ela não era refeita depois do login: quem entrava sem recarregar a página ficava sem esses módulos no menu, e um link para eles caía em Informações Gerais. Quem já estava com a sessão aberta não via o problema.
+- Agora a leitura recomeça quando a conta entra ou troca, e a página do órgão espera as funcionalidades carregarem antes de desviar de uma aba.
+- Dados de produção conferidos (só leitura): chave da Jurimetria ligada, módulo ligado no órgão e vínculos ativos; nada foi alterado.
+- Teste: `scripts/e2e-jurimetria-acesso.mjs` (criador e membro, entrando sem recarregar; falhava nos 6 casos antes da correção).
+
 ### 14/12/2026 — Triagem na ordem do trabalho e pontos para revisar sem alarme
 - Triagem: resultado, o que decorre dele, desenvolvimento, próximo passo e, logo abaixo, o documento gerado (despacho ou minuta de parecer, que aparece ali enquanto é redigida).
 - Minuta direta: desenvolvimento realizado e, abaixo, a minuta com *Gerar nova minuta*.
