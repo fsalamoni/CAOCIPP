@@ -95,6 +95,7 @@ const FIELD_LABELS = {
     realizacao: 'Realização',
     reus: 'Nº de réus',
     resultados_reus: 'Resultado por réu',
+    reus_nomes: 'Identificação dos réus',
 };
 
 /**
@@ -669,7 +670,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                             do órgão fica em Painel Administrativo → Jurimetria. Dentro do mesmo arquivo, se o processo
                             se repete, vale a data mais recente e as outras entram como fatos anteriores. Júri com
                             vários réus: uma linha por réu (com a coluna <em>Réu</em>, ou com observações diferentes em
-                            cada linha, como o nome de cada réu) ou a coluna <em>Nº de réus</em>{' '}
+                            cada linha, como o nome de cada réu, que passa a identificar o réu no júri) ou a coluna <em>Nº de réus</em>{' '}
                             com os resultados separados por ponto e vírgula.
                         </AlertDescription>
                     </Alert>
@@ -888,6 +889,11 @@ function SampleTable({
                                         <TableCell className="text-xs">{row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}</TableCell>
                                         <TableCell className="text-xs">
                                             {row.resultados_reus || row.resultado || '—'}
+                                            {row.reus_nomes && (
+                                                <span className="block text-[11px] text-slate-600 dark:text-slate-300">
+                                                    Réus: {row.reus_nomes}
+                                                </span>
+                                            )}
                                             {Number(row.reus) > 1 && (
                                                 <span className="block text-[11px] text-sky-700 dark:text-sky-300">
                                                     {row.reus} réus

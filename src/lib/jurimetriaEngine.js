@@ -113,6 +113,18 @@ export function resultadosDoJuri(juri) {
     return Array.from({ length: n }, () => String(juri?.resultado || '').trim());
 }
 
+/** Identificação de cada réu (nome ou iniciais), na ordem dos resultados; '' quando não há. */
+export function nomesDosReus(juri) {
+    const n = quantidadeDeReus(juri);
+    const lista = Array.isArray(juri?.reus_nomes) ? juri.reus_nomes : [];
+    return Array.from({ length: n }, (_, i) => (n > 1 ? String(lista[i] || '').trim() : ''));
+}
+
+/** Rótulo do réu: o nome, se houver, ou "réu N". */
+export function rotuloDoReu(juri, i) {
+    return nomesDosReus(juri)[i] || `réu ${i + 1}`;
+}
+
 /** Resultado geral do júri: o único resultado, ou '' quando os réus tiveram resultados diferentes. */
 export function resultadoGeral(juri) {
     const lista = Array.isArray(juri?.resultados_reus) ? juri.resultados_reus.filter(Boolean) : [];

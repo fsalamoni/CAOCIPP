@@ -107,10 +107,13 @@ function juntarReusDaMesmaSessao(parsed, temColunaReu) {
             continue;
         // Cada réu fica com a ÚLTIMA linha que o traz (repetição do mesmo réu = correção).
         const porReu = new Map();
+        // Nome de cada réu: o da coluna do réu ou, sem ela, a observação da linha.
+        let nomeDe = (l) => l.reuNome || '';
         if (temColunaReu && linhas.some((l) => l.reuId)) {
             linhas.forEach((l, i) => porReu.set(l.reuId || `sem-identificacao-${i}`, l));
         }
         else {
+            nomeDe = (l) => String(l.core.observacoes || '');
             // Sem a coluna do réu: observações diferentes em todas as linhas (em
             // regra, o nome de cada réu) também indicam réus distintos, mesmo com
             // o mesmo resultado. Senão, só resultados diferentes indicam réus.
@@ -119,6 +122,7 @@ function juntarReusDaMesmaSessao(parsed, temColunaReu) {
                 linhas.forEach((l, i) => porReu.set(String(i), l));
             }
             else {
+                nomeDe = () => '';
                 const resultados = linhas.map((l) => resultadosDaLinha(l).join(jurimetria_1.JURI_SEPARADOR_REUS));
                 if (resultados.some((r) => !r.replace(/\s|\|/g, '')) || new Set(resultados).size < 2)
                     continue;
@@ -129,6 +133,8 @@ function juntarReusDaMesmaSessao(parsed, temColunaReu) {
             continue;
         const principal = linhas[0];
         const resultados = [...porReu.values()].flatMap(resultadosDaLinha);
+        // Um nome por resultado: a linha com vários resultados repete o nome.
+        const nomes = [...porReu.values()].flatMap((l) => resultadosDaLinha(l).map(() => nomeDe(l)));
         const informada = Math.max(...linhas.map((l) => (0, jurimetria_1.lerQuantidadeReus)(l.core.reus)));
         const reus = Math.min(jurimetria_1.JURI_MAX_REUS, Math.max(informada, resultados.length));
         while (resultados.length < reus)
@@ -152,6 +158,7 @@ function juntarReusDaMesmaSessao(parsed, temColunaReu) {
             ? resultados.slice(0, reus).join(jurimetria_1.JURI_SEPARADOR_REUS)
             : '';
         principal.core.resultado = (0, jurimetria_1.resultadoGeralDosReus)(resultados);
+        principal.core.reus_nomes = (0, jurimetria_1.sanitizeNomesDosReus)(nomes, reus).join(jurimetria_1.JURI_SEPARADOR_REUS);
         principal.reusLinhas = linhas.slice(1).map((l) => l.row);
     }
 }
@@ -169,6 +176,7 @@ const FIELD_LABELS = {
     observacoes: 'Observações',
     reus: 'Quantidade de réus',
     resultados_reus: 'Resultado por réu',
+    reus_nomes: 'Identificação dos réus',
 };
 const MAX_ROWS = 20000;
 // A prévia lista as linhas para a pessoa escolher uma a uma: até 1.000 por situação.
@@ -406,7 +414,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             : 'fora da lista do órgão; entra como veio');
     };
     rawRows.forEach((raw, index) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
         const rowNum = index + 2; // linha 1 é o cabeçalho
         const pick = (key) => {
             for (const [header, target] of Object.entries(columnMap)) {
@@ -519,6 +527,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             // '' = a planilha não informa (não mexe no gravado).
             reus: reus ? String(reus) : '',
             resultados_reus: resultadosReus.join(jurimetria_1.JURI_SEPARADOR_REUS),
+            reus_nomes: '',
         };
         // Colunas personalizadas do órgão presentes na planilha.
         const values = {};
@@ -571,6 +580,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
             row: rowNum, status: 'novo', numero_processo: core.numero_processo,
             numero_processo_norm: numeroNorm, core, values,
             reuId: (0, jurimetria_1.normalizeText)(pick('reu')).slice(0, 200) || undefined,
+            reuNome: String((_l = pick('reu')) !== null && _l !== void 0 ? _l : '').trim().slice(0, 120) || undefined,
             decisaoPlanilha,
         });
     });
@@ -707,6 +717,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         prevaleceu: p.prevaleceu || '',
         reus: p.core.reus || '',
         resultados_reus: p.core.resultados_reus || '',
+        reus_nomes: p.core.reus_nomes || '',
         reusLinhas: p.reusLinhas || [],
         decisaoPlanilha: p.decisaoPlanilha || '',
         error: p.error || '',
@@ -829,8 +840,8 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         const log = fatos.length > 0
             ? [createEntry, logEntryFor(`${fatos.length} fato(s) anterior(es) de "${sourceLabel}" registrado(s) no histórico de datas`)]
             : [createEntry];
-        const _h = item.core, { realizacao: realizacaoDaLinha, reus: reusDaLinha, resultados_reus: resultadosReus } = _h, resto = __rest(_h, ["realizacao", "reus", "resultados_reus"]);
-        batch.set(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: ref.id, organization_id: organizationId }, resto), (realizacaoDaLinha ? { realizacao: realizacaoDaLinha } : {})), (reusDaLinha ? { reus: (0, jurimetria_1.valorParaGravarNoJuri)('reus', reusDaLinha) } : {})), (resultadosReus ? { resultados_reus: (0, jurimetria_1.valorParaGravarNoJuri)('resultados_reus', resultadosReus) } : {})), { numero_processo_norm: item.numero_processo_norm, values: item.values, responsible_user_id: null, responsible_user_name: null, source: 'import', imported_from: sourceLabel, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, date_history: fatos, activity_log: log }));
+        const _h = item.core, { realizacao: realizacaoDaLinha, reus: reusDaLinha, resultados_reus: resultadosReus, reus_nomes: nomesDosReus } = _h, resto = __rest(_h, ["realizacao", "reus", "resultados_reus", "reus_nomes"]);
+        batch.set(ref, Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: ref.id, organization_id: organizationId }, resto), (realizacaoDaLinha ? { realizacao: realizacaoDaLinha } : {})), (reusDaLinha ? { reus: (0, jurimetria_1.valorParaGravarNoJuri)('reus', reusDaLinha) } : {})), (resultadosReus ? { resultados_reus: (0, jurimetria_1.valorParaGravarNoJuri)('resultados_reus', resultadosReus) } : {})), (nomesDosReus ? { reus_nomes: (0, jurimetria_1.valorParaGravarNoJuri)('reus_nomes', nomesDosReus) } : {})), { numero_processo_norm: item.numero_processo_norm, values: item.values, responsible_user_id: null, responsible_user_name: null, source: 'import', imported_from: sourceLabel, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, date_history: fatos, activity_log: log }));
         for (const entry of log)
             historyTargets.push({ ref, entry });
         created += 1;
@@ -889,6 +900,7 @@ exports.importJurisFromExcel = (0, https_1.onCall)({
         if (aplicaTudo && item.tinhaResultadosPorReu && !item.core.resultados_reus
             && aplicados.some((c) => c.field === 'resultado')) {
             update.resultados_reus = [];
+            update.reus_nomes = [];
         }
         // Nenhuma data se perde: cada fato anterior vai ao histórico de datas.
         if (fatos.length > 0) {

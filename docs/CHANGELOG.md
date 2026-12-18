@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 18/12/2026 — Jurimetria: cada réu identificado no júri
+- O júri guarda a identificação de cada réu (`reus_nomes`, nome ou iniciais) na ordem dos resultados. Na importação, vem da coluna `Réu` ou, sem ela, da observação de cada linha; se o júri já está gravado, a planilha só completa réus, resultados e identificação, sem criar outro processo. No cadastro, cada réu tem nome (opcional) e resultado; tabela, ficha, etiqueta de resultado e prévia mostram o réu de cada resultado. Revê o "nome nunca é gravado" da entrega anterior, a pedido do Flavio.
+- Docs: JURIMETRIA.md (seções 3 e 8). Testes: `functions-v2/test/reusUltimaPlanilha.test.js`, `src/lib/jurimetriaReus.test.js`, `scripts/e2e-ultima-planilha-reus.mjs`.
+
 ### 18/12/2026 — Jurimetria: observações diferentes indicam réus diferentes
 - Na importação, linhas do mesmo processo e da mesma data com observações diferentes em todas elas (em regra, o nome de cada réu) viram réus do mesmo júri, mesmo com o mesmo resultado. Linhas iguais, ou com uma observação vazia e o mesmo resultado, seguem como repetição.
 - Docs: JURIMETRIA.md seção 8 ("Vários réus"). Teste: `functions-v2/test/reusUltimaPlanilha.test.js`.

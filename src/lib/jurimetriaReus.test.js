@@ -6,7 +6,7 @@ import { resolveJurimetriaSettings } from '../constants/jurimetria.js';
 import {
     quantidadeDeReus, resultadosDoJuri, resultadoGeral, porResultado, computeTotais,
     computeEspecies, computeRanking, computeSerieMensal, filtrarJuris, buildPivot,
-    resumoDosReus, avisoVariosReus, dimensionValue, buildDescritivo,
+    resumoDosReus, avisoVariosReus, dimensionValue, buildDescritivo, nomesDosReus, rotuloDoReu,
 } from './jurimetriaEngine.js';
 
 const settings = resolveJurimetriaSettings({});
@@ -78,4 +78,12 @@ test('aviso e dimensão de réus', () => {
     const md = buildDescritivo(juris, { estilo: 'executivo' }, settings, {});
     assert.match(md, /cada réu conta um resultado/);
     assert.match(md, /Resultados \(um por réu\)/);
+});
+
+test('identificação dos réus: nome na ordem dos resultados; sem nome, "réu N"', () => {
+    const juri = { reus: 3, resultados_reus: ['A', 'B', 'A'], reus_nomes: ['João', '', 'Maria'] };
+    assert.deepEqual(nomesDosReus(juri), ['João', '', 'Maria']);
+    assert.equal(rotuloDoReu(juri, 0), 'João');
+    assert.equal(rotuloDoReu(juri, 1), 'réu 2');
+    assert.deepEqual(nomesDosReus({ reus: 1, reus_nomes: ['X'] }), ['']);
 });

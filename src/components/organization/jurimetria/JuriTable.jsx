@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import {
     formatDateBR, tipoLabel, isDissolucao, getRealizacao,
-    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri,
+    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri, nomesDosReus,
 } from '@/lib/jurimetriaEngine';
 import {
     getJurimetriaFields, getJuriFieldValue, realizacaoMeta, expedienteMeta,
@@ -57,7 +57,10 @@ export function buildJuriColumns(settings) {
             if (field.key === 'realizacao') return realizacaoMeta(getRealizacao(juri), settings).label;
             // Vários réus: o resultado de cada um, na ordem dos réus.
             if (field.key === 'resultado' && quantidadeDeReus(juri) > 1) {
-                return resultadosDoJuri(juri).map((r) => r || 'não informado').join(' | ');
+                const nomes = nomesDosReus(juri);
+                return resultadosDoJuri(juri)
+                    .map((r, i) => `${nomes[i] ? `${nomes[i]}: ` : ''}${r || 'não informado'}`)
+                    .join(' | ');
             }
             if (field.type === 'date') return raw ? formatDateBR(raw) : '';
             if (raw === true) return 'Sim';

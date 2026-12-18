@@ -66,7 +66,8 @@ esteja `true` no órgão.
 | `tipo` | string | **Sigla** da matéria (CM, CP, D, F, FC, PP, T…) |
 | `resultado` | string | Espécie de resultado (lista oficial do órgão). Com vários réus, o resultado **comum** a todos, ou vazio quando os réus tiveram resultados diferentes |
 | `reus` | number | Réus julgados na sessão (1 a 50). Ausente = 1 réu (registros antigos) |
-| `resultados_reus` | string[] | Resultado de cada réu, na ordem, só quando `reus` > 1 (vazio = o `resultado` vale para todos). **O nome dos réus nunca é gravado** |
+| `resultados_reus` | string[] | Resultado de cada réu, na ordem, só quando `reus` > 1 (vazio = o `resultado` vale para todos) |
+| `reus_nomes` | string[] | Identificação de cada réu (nome ou iniciais, até 120 caracteres), na ordem de `resultados_reus`, só quando `reus` > 1 e algum réu foi identificado; vem da coluna `Réu` ou das observações da planilha, ou do cadastro |
 | `promotor` | string | Texto livre |
 | `horario_inicio` | string | Início da sessão, normalizado para `HHhMM` |
 | `horario` | string | **Conclusão** da sessão, `HHhMM`. Sempre foi isso — ver seção 6 |
@@ -450,21 +451,27 @@ resultado**. A planilha pode trazer isso de duas formas:
 
 - **uma linha por réu**, com o mesmo processo e a mesma data. Com a coluna
   `Réu` (também "Acusado", "Denunciado", "Nome do réu"), cada valor distinto é
-  um réu — a última linha de cada réu vale — e **o nome não é gravado**. Sem
+  um réu — a última linha de cada réu vale — e o valor da coluna identifica
+  o réu no júri (`reus_nomes`). Sem
   essa coluna, as linhas viram réus quando **todas têm observações e elas são
   diferentes entre si** (em regra, o nome de cada réu na coluna de
   observações), mesmo com o mesmo resultado; ou quando todas têm resultado e
   os resultados não são todos iguais. Fora disso (linhas idênticas, ou uma
   observação vazia com o mesmo resultado), é repetição. O júri fica com as
-  observações da primeira linha.
+  observações da primeira linha, e a observação de cada linha identifica o
+  seu réu (`reus_nomes`).
+  Nada disso cria outro processo: se o júri já está gravado, a planilha só
+  atualiza réus, resultados e identificação dele.
   A primeira linha é a principal; as outras aparecem na aba *Outros réus*;
 - **uma linha só**, com a coluna `Nº de réus` (também "Quantidade de réus",
   "Réus") e os resultados na mesma célula, separados por `;`, `|` ou quebra de
   linha, na ordem dos réus.
 
-O júri grava `reus` e `resultados_reus`; `resultado` fica com o resultado comum
-ou vazio. O cadastro manual tem o campo **Réus no júri** e, com mais de um, um
-seletor de resultado por réu.
+O júri grava `reus`, `resultados_reus` e `reus_nomes`; `resultado` fica com o
+resultado comum ou vazio. O cadastro manual tem o campo **Réus no júri** e, com
+mais de um, o nome (opcional) e o resultado de cada réu. A tabela, a ficha do
+júri e a prévia da importação mostram o réu de cada resultado ("réu N" quando
+não há nome).
 
 ### Formatos aceitos
 

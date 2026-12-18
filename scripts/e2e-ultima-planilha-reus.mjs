@@ -117,7 +117,7 @@ const dup = await run([
 ], 'dup.xlsx', { mode: 'preview' });
 assert.equal(dup.counts.outro_reu, 0);
 assert.equal(dup.counts.novo, 1);
-// Com a coluna do réu, as mesmas linhas são dois réus (o nome nunca é gravado).
+// Com a coluna do réu, as mesmas linhas são dois réus, cada um identificado.
 const comReu = await run([
     { Processo: '5100006-66.2025.8.21.0001', Data: '06/09/2026', Réu: 'Fulano', Resultado: 'Procedência' },
     { Processo: '5100006-66.2025.8.21.0001', Data: '06/09/2026', Réu: 'Beltrano', Resultado: 'Procedência' },
@@ -126,6 +126,21 @@ assert.equal(comReu.created, 1);
 const [e] = await juri('5100006-66.2025.8.21.0001');
 assert.equal(e.reus, 2);
 assert.deepEqual(e.resultados_reus, ['PROCEDÊNCIA', 'PROCEDÊNCIA']);
-assert.ok(!JSON.stringify(e).includes('Fulano'), 'o nome do réu não é gravado');
-console.log('ok 5: repetição idêntica não vira réu; com a coluna do réu, sim, sem gravar o nome');
+assert.deepEqual(e.reus_nomes, ['Fulano', 'Beltrano'], 'cada réu identificado pelo nome da coluna');
+console.log('ok 5: repetição idêntica não vira réu; com a coluna do réu, sim, cada um com seu nome');
+
+// 7) Júri já gravado com dois réus sem nome: nova planilha com o nome de cada réu
+//    na observação só completa a identificação, sem criar outro processo.
+const comNomes = await run([
+    { Processo: D, Data: '05/09/2026', Situação: 'Realizado', 'Nº de réus': 3, Resultado: 'Procedência', Observações: 'Réu A' },
+    { Processo: D, Data: '05/09/2026', Situação: 'Realizado', Resultado: 'Improcedência', Observações: 'Réu B' },
+    { Processo: D, Data: '05/09/2026', Situação: 'Realizado', Resultado: 'Procedência', Observações: 'Réu C' },
+], 'nomes.xlsx', { mode: 'commit', selecao: selecaoTudo, manter: {} });
+assert.equal(comNomes.created, 0, 'nenhum processo novo');
+const todos = await juri(D);
+assert.equal(todos.length, 1);
+assert.equal(todos[0].reus, 3);
+assert.deepEqual(todos[0].resultados_reus, ['PROCEDÊNCIA', 'IMPROCEDÊNCIA', 'PROCEDÊNCIA']);
+assert.deepEqual(todos[0].reus_nomes, ['Réu A', 'Réu B', 'Réu C']);
+console.log('ok 6: nomes na observação identificam os réus do júri já gravado, sem novo processo');
 process.exit(0);

@@ -28,11 +28,11 @@ test('célula com vários resultados e resultado geral', () => {
 });
 
 test('sanitizeReus: um réu não tem lista; a lista acompanha a quantidade', () => {
-    assert.deepEqual(j.sanitizeReus({ reus: 1, resultados_reus: ['A', 'B'] }, settings), { reus: 1, resultados_reus: [] });
-    assert.deepEqual(j.sanitizeReus({}, settings), { reus: 1, resultados_reus: [] });
-    assert.deepEqual(j.sanitizeReus({ reus: 3, resultados_reus: ['A', 'B'] }, settings), { reus: 3, resultados_reus: ['A', 'B', ''] });
-    assert.deepEqual(j.sanitizeReus({ reus: 2, resultados_reus: ['A', 'B', 'C'] }, settings), { reus: 2, resultados_reus: ['A', 'B'] });
-    assert.deepEqual(j.sanitizeReus({ reus: 2, resultados_reus: ['', ''] }, settings), { reus: 2, resultados_reus: [] });
+    assert.deepEqual(j.sanitizeReus({ reus: 1, resultados_reus: ['A', 'B'] }, settings), { reus: 1, resultados_reus: [], reus_nomes: [] });
+    assert.deepEqual(j.sanitizeReus({}, settings), { reus: 1, resultados_reus: [], reus_nomes: [] });
+    assert.deepEqual(j.sanitizeReus({ reus: 3, resultados_reus: ['A', 'B'] }, settings), { reus: 3, resultados_reus: ['A', 'B', ''], reus_nomes: [] });
+    assert.deepEqual(j.sanitizeReus({ reus: 2, resultados_reus: ['A', 'B', 'C'] }, settings), { reus: 2, resultados_reus: ['A', 'B'], reus_nomes: [] });
+    assert.deepEqual(j.sanitizeReus({ reus: 2, resultados_reus: ['', ''] }, settings), { reus: 2, resultados_reus: [], reus_nomes: [] });
     assert.deepEqual(
         j.sanitizeReus({ reus: 2, resultados_reus: 'procedencia; improcedencia' }, settings, { fuzzy: true }).resultados_reus,
         ['PROCEDÊNCIA', 'IMPROCEDÊNCIA']
@@ -102,6 +102,7 @@ test('juntar réus: observações diferentes (nome de cada réu) indicam dois r�
     juntarReusDaMesmaSessao(p, false);
     assert.equal(p[0].core.reus, '2');
     assert.equal(p[0].core.resultado, 'A');
+    assert.equal(p[0].core.reus_nomes, 'Réu João da Silva | Réu Pedro Souza', 'cada réu identificado pela observação');
     assert.equal(p[1].status, 'outro_reu');
     // Mesma observação (ou uma vazia) com o mesmo resultado continua sendo repetição.
     const mesma = [linha(2, {}, { resultado: 'A', observacoes: 'João' }), linha(3, {}, { resultado: 'A', observacoes: 'joão' })];
@@ -114,12 +115,23 @@ test('juntar réus: observações diferentes (nome de cada réu) indicam dois r�
 
 test('juntar réus: coluna do réu separa e a quantidade informada vale se for maior', () => {
     const p = [
-        linha(2, { reuId: 'fulano' }, { resultado: 'A', reus: '3' }),
-        linha(3, { reuId: 'beltrano' }, { resultado: 'A' }),
-        linha(4, { reuId: 'fulano' }, { resultado: 'B' }),
+        linha(2, { reuId: 'fulano', reuNome: 'Fulano' }, { resultado: 'A', reus: '3' }),
+        linha(3, { reuId: 'beltrano', reuNome: 'Beltrano' }, { resultado: 'A' }),
+        linha(4, { reuId: 'fulano', reuNome: 'Fulano' }, { resultado: 'B' }),
     ];
     juntarReusDaMesmaSessao(p, true);
     assert.equal(p[0].core.reus, '3');
     assert.equal(p[0].core.resultados_reus, 'B | A | ', 'fulano: a última linha dele vale; réu 3 sem resultado');
+    assert.equal(p[0].core.reus_nomes, 'Fulano | Beltrano | ', 'nome de cada réu na ordem dos resultados');
     assert.equal(p[2].status, 'outro_reu');
+});
+
+test('identificação dos réus: separador vira barra, um réu não guarda nome, menos nomes completa', () => {
+    assert.deepEqual(j.sanitizeNomesDosReus(['A | B', '  C  '], 3), ['A / B', 'C', '']);
+    assert.deepEqual(j.sanitizeNomesDosReus('', 2), []);
+    const r = j.sanitizeReus({ reus: 2, resultados_reus: ['Condenação', 'Absolvição'], reus_nomes: ['X', 'Y'] }, settings);
+    assert.deepEqual(r.reus_nomes, ['X', 'Y']);
+    assert.deepEqual(j.sanitizeReus({ reus: 1, reus_nomes: ['X'] }, settings).reus_nomes, []);
+    assert.equal(j.valorComparavelDoJuri('reus_nomes', { reus_nomes: ['X', 'Y'] }), 'X | Y');
+    assert.deepEqual(j.valorParaGravarNoJuri('reus_nomes', 'X | Y'), ['X', 'Y']);
 });

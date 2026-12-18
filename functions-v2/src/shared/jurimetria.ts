@@ -1173,8 +1173,10 @@ export function sanitizeJuriInput(
 // ----------------------------------------------------------------------------
 // O júri continua sendo UM registro por processo e sessão. `reus` guarda quantos
 // réus foram julgados (ausente = 1) e `resultados_reus` o resultado de cada um,
-// na ordem (réu 1, réu 2...). Nomes de réus nunca são gravados. Nas métricas,
-// cada réu conta um resultado (ver resultadosDoJuri no cliente).
+// na ordem (réu 1, réu 2...). `reus_nomes` identifica cada réu na mesma ordem
+// (nome ou iniciais, como vieram da planilha ou do formulário; pedido do Flavio
+// de 18/12/2026). Nas métricas, cada réu conta um resultado (ver
+// resultadosDoJuri no cliente).
 
 export const JURI_MAX_REUS = 50;
 /** Separador dos resultados por réu em texto (planilha, comparação, exportação). */
@@ -1216,9 +1218,10 @@ export function sanitizeReus(
     input: Record<string, unknown>,
     settings: Pick<JurimetriaSettings, 'resultados' | 'fuzzyThreshold'>,
     opts: { fuzzy?: boolean } = {}
-): { reus: number; resultados_reus: string[] } {
+): { reus: number; resultados_reus: string[]; reus_nomes: string[] } {
     const reus = lerQuantidadeReus(input.reus) || 1;
-    if (reus === 1) return { reus, resultados_reus: [] };
+    if (reus === 1) return { reus, resultados_reus: [], reus_nomes: [] };
+    const nomes = sanitizeNomesDosReus(input.reus_nomes, reus);
     const brutos: unknown[] = Array.isArray(input.resultados_reus)
         ? input.resultados_reus
         : separarResultados(input.resultados_reus);
@@ -1229,16 +1232,26 @@ export function sanitizeReus(
             ? normalizeResultado(valor, settings.resultados, settings.fuzzyThreshold).value.slice(0, 80)
             : valor.slice(0, 80);
     });
-    if (!resultados.some(Boolean)) return { reus, resultados_reus: [] };
+    if (!resultados.some(Boolean)) return { reus, resultados_reus: [], reus_nomes: nomes };
     while (resultados.length < reus) resultados.push('');
-    return { reus, resultados_reus: resultados };
+    return { reus, resultados_reus: resultados, reus_nomes: nomes };
+}
+
+/** Identificação de cada réu (lista ou texto com o separador); [] se nenhum tem. */
+export function sanitizeNomesDosReus(raw: unknown, reus: number): string[] {
+    const brutos: unknown[] = Array.isArray(raw) ? raw : String(raw ?? '').split(JURI_SEPARADOR_REUS);
+    // `|` dentro do nome quebraria o texto com o separador.
+    const nomes = brutos.slice(0, reus).map((n) => String(n ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 120));
+    if (!nomes.some(Boolean)) return [];
+    while (nomes.length < reus) nomes.push('');
+    return nomes;
 }
 
 /** Campos comparados para decidir se um registro importado diverge do banco. */
 export const JURI_COMPARABLE_FIELDS: string[] = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
-    'reus', 'resultados_reus',
+    'reus', 'resultados_reus', 'reus_nomes',
 ];
 
 /**
@@ -1249,7 +1262,7 @@ export function valorComparavelDoJuri(field: string, data: Record<string, unknow
     const raw = data[field];
     if (field === 'realizacao') return String(raw ?? 'realizado').trim();
     if (field === 'reus') return String(lerQuantidadeReus(raw) || 1);
-    if (field === 'resultados_reus') {
+    if (field === 'resultados_reus' || field === 'reus_nomes') {
         return Array.isArray(raw) ? raw.map((r) => String(r ?? '').trim()).join(JURI_SEPARADOR_REUS) : '';
     }
     return String(raw ?? '').trim();
@@ -1258,7 +1271,7 @@ export function valorComparavelDoJuri(field: string, data: Record<string, unknow
 /** Converte o texto de um campo comparável no valor gravado no documento. */
 export function valorParaGravarNoJuri(field: string, texto: string): unknown {
     if (field === 'reus') return lerQuantidadeReus(texto) || 1;
-    if (field === 'resultados_reus') return texto ? texto.split(JURI_SEPARADOR_REUS) : [];
+    if (field === 'resultados_reus' || field === 'reus_nomes') return texto ? texto.split(JURI_SEPARADOR_REUS) : [];
     return texto;
 }
 
@@ -1268,7 +1281,7 @@ export function valorParaGravarNoJuri(field: string, texto: string): unknown {
  * colunas próprias) ele só completa quando estão vazios.
  */
 export const JURI_CAMPOS_DA_SESSAO: string[] = [
-    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'horario_inicio', 'horario', 'observacoes',
+    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'reus_nomes', 'horario_inicio', 'horario', 'observacoes',
 ];
 
 // ----------------------------------------------------------------------------
