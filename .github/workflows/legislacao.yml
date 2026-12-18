@@ -31,9 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -105,7 +105,7 @@ jobs:
           gcloud artifacts docker images list "${IMG%%:*}" --sort-by=~CREATE_TIME --format 'value(version)' 2>/dev/null | tail -n +3 \
             | while read -r d; do gcloud artifacts docker images delete "${IMG%%:*}@$d" --delete-tags --quiet >/dev/null 2>&1 || true; done
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.pode.outputs.ok == 'true'
         with:
           node-version: 22
