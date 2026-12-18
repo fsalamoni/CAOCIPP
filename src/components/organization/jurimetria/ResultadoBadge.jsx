@@ -1,6 +1,6 @@
 import React from 'react';
 import { temaDoResultado, resultadoTheme } from '@/constants/jurimetria';
-import { quantidadeDeReus, resultadosDoJuri } from '@/lib/jurimetriaEngine';
+import { quantidadeDeReus, resultadosDoJuri, rotuloDoReu } from '@/lib/jurimetriaEngine';
 
 /**
  * Etiqueta colorida da espécie de resultado.
@@ -67,12 +67,16 @@ export function ResultadosDoJuri({ juri, settings, className = '' }) {
     const n = quantidadeDeReus(juri);
     if (n === 1) return <ResultadoBadge resultado={juri?.resultado} settings={settings} className={className} />;
     const contagem = new Map();
-    for (const r of resultadosDoJuri(juri)) contagem.set(r, (contagem.get(r) || 0) + 1);
+    const quem = new Map();
+    resultadosDoJuri(juri).forEach((r, i) => {
+        contagem.set(r, (contagem.get(r) || 0) + 1);
+        quem.set(r, [...(quem.get(r) || []), rotuloDoReu(juri, i)]);
+    });
     return (
         <span className="inline-flex flex-wrap items-center gap-1">
             {[...contagem].map(([r, qtd]) => (
                 <ResultadoBadge key={r || '-'} resultado={r} settings={settings} className={className}
-                    title={`${r || 'Não informado'}: ${qtd} de ${n} réus`}>
+                    title={`${r || 'Não informado'}: ${qtd} de ${n} réus (${quem.get(r).join(', ')})`}>
                     {`${r || 'não informado'}${qtd > 1 ? ` ×${qtd}` : ''}`}
                 </ResultadoBadge>
             ))}

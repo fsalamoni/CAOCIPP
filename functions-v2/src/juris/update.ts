@@ -36,6 +36,7 @@ const FIELD_LABELS: Record<string, string> = {
     responsible_user_name: 'Nome do responsável',
     reus: 'Quantidade de réus',
     resultados_reus: 'Resultado por réu',
+    reus_nomes: 'Identificação dos réus',
 };
 
 export const updateJuri = onCall<UpdateJuriRequest>(
@@ -152,7 +153,8 @@ export const updateJuri = onCall<UpdateJuriRequest>(
 
         // Réus e resultado de cada um (andam juntos: menos réus encurta a lista).
         if (Object.prototype.hasOwnProperty.call(incoming, 'reus')
-            || Object.prototype.hasOwnProperty.call(incoming, 'resultados_reus')) {
+            || Object.prototype.hasOwnProperty.call(incoming, 'resultados_reus')
+            || Object.prototype.hasOwnProperty.call(incoming, 'reus_nomes')) {
             const reus = sanitizeReus(mergedInput, settings);
             if (String(reus.reus) !== valorComparavelDoJuri('reus', juriData)) {
                 changes.reus = reus.reus;
@@ -161,6 +163,10 @@ export const updateJuri = onCall<UpdateJuriRequest>(
             if (reus.resultados_reus.join(' | ') !== valorComparavelDoJuri('resultados_reus', juriData)) {
                 changes.resultados_reus = reus.resultados_reus;
                 changedLabels.push(FIELD_LABELS.resultados_reus);
+            }
+            if (reus.reus_nomes.join(' | ') !== valorComparavelDoJuri('reus_nomes', juriData)) {
+                changes.reus_nomes = reus.reus_nomes;
+                changedLabels.push(FIELD_LABELS.reus_nomes);
             }
         }
 

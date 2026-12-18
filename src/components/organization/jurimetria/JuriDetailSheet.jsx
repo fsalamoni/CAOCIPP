@@ -16,7 +16,7 @@ import {
 } from '@/constants/jurimetria';
 import {
     formatDateBR, tipoLabel, isDissolucao, pesoDoResultado, getRealizacao,
-    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri,
+    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri, rotuloDoReu,
 } from '@/lib/jurimetriaEngine';
 import JuriDateHistory from './JuriDateHistory';
 import ProcessosVinculados from '@/components/secretaria/ProcessosVinculados';
@@ -180,7 +180,7 @@ export default function JuriDetailSheet({
                         icon={Gavel}
                         label="Espécie de resultado"
                         value={quantidadeDeReus(juri) > 1
-                            ? resultadosDoJuri(juri).map((r, i) => `réu ${i + 1}: ${r || 'não informado'}`).join('; ')
+                            ? resultadosDoJuri(juri).map((r, i) => `${rotuloDoReu(juri, i)}: ${r || 'não informado'}`).join('; ')
                             : juri.resultado ? `${juri.resultado} (peso ${peso})` : ''}
                     />
                     <Row icon={User} label="Réus no júri" value={String(quantidadeDeReus(juri))} />

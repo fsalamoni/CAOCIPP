@@ -22,7 +22,7 @@ import {
     comportamentoDaRealizacao, JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA,
 } from '@/constants/jurimetria';
 import {
-    formatDateBR, duracaoEmMinutos, formatDuracao, quantidadeDeReus, resultadosDoJuri, resultadoGeral,
+    formatDateBR, duracaoEmMinutos, formatDuracao, quantidadeDeReus, resultadosDoJuri, resultadoGeral, nomesDosReus,
 } from '@/lib/jurimetriaEngine';
 import JuriDateHistory from './JuriDateHistory';
 
@@ -42,6 +42,7 @@ function emptyFormFor(fields) {
         // Réus julgados na sessão; com mais de um, cada réu tem o seu resultado.
         reus: 1,
         resultados_reus: [],
+        reus_nomes: [],
         promotor: '',
         horario_inicio: '',
         horario: '',
@@ -149,6 +150,7 @@ export default function JuriFormDialog({
             base.realizacao = base.realizacao || JURIMETRIA_REALIZACAO_PADRAO;
             base.reus = quantidadeDeReus(juri);
             base.resultados_reus = base.reus > 1 ? resultadosDoJuri(juri) : [];
+            base.reus_nomes = base.reus > 1 ? nomesDosReus(juri) : [];
             for (const field of customFields) {
                 base.values[field.key] = getJuriFieldValue(juri, field.key)
                     ?? (field.type === 'boolean' ? false : '');
@@ -194,11 +196,17 @@ export default function JuriFormDialog({
         if (n === 1) {
             const lista = (prev.resultados_reus || []).filter(Boolean);
             const geral = lista.length && lista.every((r) => r === lista[0]) ? lista[0] : prev.resultado;
-            return { ...prev, reus: 1, resultados_reus: [], resultado: geral || '' };
+            return { ...prev, reus: 1, resultados_reus: [], reus_nomes: [], resultado: geral || '' };
         }
         const atual = prev.resultados_reus?.length ? prev.resultados_reus : [];
         const lista = Array.from({ length: n }, (_, i) => atual[i] ?? prev.resultado ?? '');
-        return { ...prev, reus: n, resultados_reus: lista };
+        const nomes = Array.from({ length: n }, (_, i) => prev.reus_nomes?.[i] ?? '');
+        return { ...prev, reus: n, resultados_reus: lista, reus_nomes: nomes };
+    });
+    const setNomeDoReu = (i, valor) => setForm((prev) => {
+        const nomes = Array.from({ length: prev.resultados_reus.length }, (_, k) => prev.reus_nomes?.[k] ?? '');
+        nomes[i] = valor;
+        return { ...prev, reus_nomes: nomes };
     });
     const setResultadoDoReu = (i, valor) => setForm((prev) => {
         const lista = [...prev.resultados_reus];
@@ -254,6 +262,7 @@ export default function JuriFormDialog({
                 resultado: variosReus ? resultadoGeral({ reus: Number(form.reus), resultados_reus: form.resultados_reus }) : form.resultado,
                 reus: variosReus ? Number(form.reus) : 1,
                 resultados_reus: variosReus ? form.resultados_reus : [],
+                reus_nomes: variosReus ? (form.reus_nomes || []).map((n) => String(n || '').trim()) : [],
                 promotor: form.promotor.trim(),
                 horario_inicio: form.horario_inicio.trim(),
                 horario: form.horario.trim(),
@@ -564,18 +573,29 @@ export default function JuriFormDialog({
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-sky-200 dark:border-sky-900 p-3">
                                             <p className="sm:col-span-2 text-xs text-slate-600 dark:text-slate-300">
                                                 Cada réu tem o seu resultado, e as métricas contam um resultado por réu.
-                                                O nome dos réus não é guardado.
+                                                O nome (ou as iniciais) só identifica o réu neste júri.
                                             </p>
                                             {form.resultados_reus.map((valor, i) => (
                                                 <div key={i} className="space-y-1">
-                                                    <Label className="text-xs">
-                                                        {labelOf('resultado', 'Espécie de resultado')} do réu {i + 1}
-                                                    </Label>
+                                                    <Label htmlFor={`juri-reu-nome-${i}`} className="text-xs">Réu {i + 1}</Label>
+                                                    <Input
+                                                        id={`juri-reu-nome-${i}`}
+                                                        className="h-9"
+                                                        maxLength={120}
+                                                        placeholder="Nome ou iniciais (opcional)"
+                                                        value={form.reus_nomes?.[i] || ''}
+                                                        onChange={(e) => setNomeDoReu(i, e.target.value)}
+                                                    />
                                                     <Select
                                                         value={valor || NENHUM}
                                                         onValueChange={(v) => setResultadoDoReu(i, v === NENHUM ? '' : v)}
                                                     >
-                                                        <SelectTrigger className="h-9"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                                                        <SelectTrigger
+                                                            className="h-9"
+                                                            aria-label={`${labelOf('resultado', 'Espécie de resultado')} do réu ${i + 1}`}
+                                                        >
+                                                            <SelectValue placeholder="Selecione" />
+                                                        </SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value={NENHUM}>— não informado —</SelectItem>
                                                             {resultadoOptions.map((r) => (

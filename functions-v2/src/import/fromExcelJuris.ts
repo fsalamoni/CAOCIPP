@@ -26,6 +26,7 @@ import {
     lerQuantidadeReus,
     separarResultados,
     resultadoGeralDosReus,
+    sanitizeNomesDosReus,
     valorComparavelDoJuri,
     valorParaGravarNoJuri,
 } from '../shared/jurimetria';
@@ -169,6 +170,8 @@ interface ParsedRow {
     prevaleceu?: string;
     /** Identificação do réu na planilha: só separa as linhas, nunca é gravada. */
     reuId?: string;
+    /** Identificação do réu como veio na planilha (coluna do réu ou observação). */
+    reuNome?: string;
     /** Linhas de outros réus da mesma sessão que viraram resultados deste júri. */
     reusLinhas?: number[];
     /** O júri gravado tem resultado por réu. */
@@ -190,7 +193,7 @@ function resultadosDaLinha(p: Pick<ParsedRow, 'core'>): string[] {
  * coluna, todas as linhas com resultado e nem todos iguais. Exportada para teste.
  */
 export function juntarReusDaMesmaSessao(
-    parsed: Array<Pick<ParsedRow, 'row' | 'status' | 'numero_processo_norm' | 'core' | 'values' | 'reuId' | 'reusLinhas' | 'prevaleceu'>>,
+    parsed: Array<Pick<ParsedRow, 'row' | 'status' | 'numero_processo_norm' | 'core' | 'values' | 'reuId' | 'reuNome' | 'reusLinhas' | 'prevaleceu'>>,
     temColunaReu: boolean
 ): void {
     const porSessao = new Map<string, typeof parsed>();
@@ -204,9 +207,12 @@ export function juntarReusDaMesmaSessao(
         if (linhas.length < 2) continue;
         // Cada réu fica com a ÚLTIMA linha que o traz (repetição do mesmo réu = correção).
         const porReu = new Map<string, (typeof parsed)[number]>();
+        // Nome de cada réu: o da coluna do réu ou, sem ela, a observação da linha.
+        let nomeDe = (l: (typeof parsed)[number]) => l.reuNome || '';
         if (temColunaReu && linhas.some((l) => l.reuId)) {
             linhas.forEach((l, i) => porReu.set(l.reuId || `sem-identificacao-${i}`, l));
         } else {
+            nomeDe = (l) => String(l.core.observacoes || '');
             // Sem a coluna do réu: observações diferentes em todas as linhas (em
             // regra, o nome de cada réu) também indicam réus distintos, mesmo com
             // o mesmo resultado. Senão, só resultados diferentes indicam réus.
@@ -214,6 +220,7 @@ export function juntarReusDaMesmaSessao(
             if (obs.every(Boolean) && new Set(obs).size === linhas.length) {
                 linhas.forEach((l, i) => porReu.set(String(i), l));
             } else {
+                nomeDe = () => '';
                 const resultados = linhas.map((l) => resultadosDaLinha(l).join(JURI_SEPARADOR_REUS));
                 if (resultados.some((r) => !r.replace(/\s|\|/g, '')) || new Set(resultados).size < 2) continue;
                 linhas.forEach((l, i) => porReu.set(String(i), l));
@@ -223,6 +230,8 @@ export function juntarReusDaMesmaSessao(
 
         const principal = linhas[0];
         const resultados = [...porReu.values()].flatMap(resultadosDaLinha);
+        // Um nome por resultado: a linha com vários resultados repete o nome.
+        const nomes = [...porReu.values()].flatMap((l) => resultadosDaLinha(l).map(() => nomeDe(l)));
         const informada = Math.max(...linhas.map((l) => lerQuantidadeReus(l.core.reus)));
         const reus = Math.min(JURI_MAX_REUS, Math.max(informada, resultados.length));
         while (resultados.length < reus) resultados.push('');
@@ -244,6 +253,7 @@ export function juntarReusDaMesmaSessao(
             ? resultados.slice(0, reus).join(JURI_SEPARADOR_REUS)
             : '';
         principal.core.resultado = resultadoGeralDosReus(resultados);
+        principal.core.reus_nomes = sanitizeNomesDosReus(nomes, reus).join(JURI_SEPARADOR_REUS);
         principal.reusLinhas = linhas.slice(1).map((l) => l.row);
     }
 }
@@ -269,6 +279,7 @@ const FIELD_LABELS: Record<string, string> = {
     observacoes: 'Observações',
     reus: 'Quantidade de réus',
     resultados_reus: 'Resultado por réu',
+    reus_nomes: 'Identificação dos réus',
 };
 
 const MAX_ROWS = 20000;
@@ -658,6 +669,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 // '' = a planilha não informa (não mexe no gravado).
                 reus: reus ? String(reus) : '',
                 resultados_reus: resultadosReus.join(JURI_SEPARADOR_REUS),
+                reus_nomes: '',
             };
 
             // Colunas personalizadas do órgão presentes na planilha.
@@ -706,6 +718,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 row: rowNum, status: 'novo', numero_processo: core.numero_processo,
                 numero_processo_norm: numeroNorm, core, values,
                 reuId: normalizeText(pick('reu')).slice(0, 200) || undefined,
+                reuNome: String(pick('reu') ?? '').trim().slice(0, 120) || undefined,
                 decisaoPlanilha,
             });
         });
@@ -854,6 +867,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                     prevaleceu: p.prevaleceu || '',
                     reus: p.core.reus || '',
                     resultados_reus: p.core.resultados_reus || '',
+                    reus_nomes: p.core.reus_nomes || '',
                     reusLinhas: p.reusLinhas || [],
                     decisaoPlanilha: p.decisaoPlanilha || '',
                     error: p.error || '',
@@ -994,7 +1008,8 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 ? [createEntry, logEntryFor(`${fatos.length} fato(s) anterior(es) de "${sourceLabel}" registrado(s) no histórico de datas`)]
                 : [createEntry];
             const {
-                realizacao: realizacaoDaLinha, reus: reusDaLinha, resultados_reus: resultadosReus, ...resto
+                realizacao: realizacaoDaLinha, reus: reusDaLinha, resultados_reus: resultadosReus,
+                reus_nomes: nomesDosReus, ...resto
             } = item.core;
             batch.set(ref, {
                 id: ref.id,
@@ -1003,6 +1018,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
                 ...(realizacaoDaLinha ? { realizacao: realizacaoDaLinha } : {}),
                 ...(reusDaLinha ? { reus: valorParaGravarNoJuri('reus', reusDaLinha) } : {}),
                 ...(resultadosReus ? { resultados_reus: valorParaGravarNoJuri('resultados_reus', resultadosReus) } : {}),
+                ...(nomesDosReus ? { reus_nomes: valorParaGravarNoJuri('reus_nomes', nomesDosReus) } : {}),
                 numero_processo_norm: item.numero_processo_norm,
                 values: item.values,
                 responsible_user_id: null,
@@ -1076,6 +1092,7 @@ export const importJurisFromExcel = onCall<ImportJurisRequest>(
             if (aplicaTudo && item.tinhaResultadosPorReu && !item.core.resultados_reus
                 && aplicados.some((c) => c.field === 'resultado')) {
                 update.resultados_reus = [];
+                update.reus_nomes = [];
             }
 
             // Nenhuma data se perde: cada fato anterior vai ao histórico de datas.

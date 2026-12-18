@@ -32,6 +32,7 @@ exports.lerQuantidadeReus = lerQuantidadeReus;
 exports.separarResultados = separarResultados;
 exports.resultadoGeralDosReus = resultadoGeralDosReus;
 exports.sanitizeReus = sanitizeReus;
+exports.sanitizeNomesDosReus = sanitizeNomesDosReus;
 exports.valorComparavelDoJuri = valorComparavelDoJuri;
 exports.valorParaGravarNoJuri = valorParaGravarNoJuri;
 exports.historicoDosFatos = historicoDosFatos;
@@ -1020,8 +1021,10 @@ function sanitizeJuriInput(input, settings, opts = {}) {
 // ----------------------------------------------------------------------------
 // O júri continua sendo UM registro por processo e sessão. `reus` guarda quantos
 // réus foram julgados (ausente = 1) e `resultados_reus` o resultado de cada um,
-// na ordem (réu 1, réu 2...). Nomes de réus nunca são gravados. Nas métricas,
-// cada réu conta um resultado (ver resultadosDoJuri no cliente).
+// na ordem (réu 1, réu 2...). `reus_nomes` identifica cada réu na mesma ordem
+// (nome ou iniciais, como vieram da planilha ou do formulário; pedido do Flavio
+// de 18/12/2026). Nas métricas, cada réu conta um resultado (ver
+// resultadosDoJuri no cliente).
 exports.JURI_MAX_REUS = 50;
 /** Separador dos resultados por réu em texto (planilha, comparação, exportação). */
 exports.JURI_SEPARADOR_REUS = ' | ';
@@ -1060,7 +1063,8 @@ function resultadoGeralDosReus(resultados) {
 function sanitizeReus(input, settings, opts = {}) {
     const reus = lerQuantidadeReus(input.reus) || 1;
     if (reus === 1)
-        return { reus, resultados_reus: [] };
+        return { reus, resultados_reus: [], reus_nomes: [] };
+    const nomes = sanitizeNomesDosReus(input.reus_nomes, reus);
     const brutos = Array.isArray(input.resultados_reus)
         ? input.resultados_reus
         : separarResultados(input.resultados_reus);
@@ -1073,16 +1077,27 @@ function sanitizeReus(input, settings, opts = {}) {
             : valor.slice(0, 80);
     });
     if (!resultados.some(Boolean))
-        return { reus, resultados_reus: [] };
+        return { reus, resultados_reus: [], reus_nomes: nomes };
     while (resultados.length < reus)
         resultados.push('');
-    return { reus, resultados_reus: resultados };
+    return { reus, resultados_reus: resultados, reus_nomes: nomes };
+}
+/** Identificação de cada réu (lista ou texto com o separador); [] se nenhum tem. */
+function sanitizeNomesDosReus(raw, reus) {
+    const brutos = Array.isArray(raw) ? raw : String(raw !== null && raw !== void 0 ? raw : '').split(exports.JURI_SEPARADOR_REUS);
+    // `|` dentro do nome quebraria o texto com o separador.
+    const nomes = brutos.slice(0, reus).map((n) => String(n !== null && n !== void 0 ? n : '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 120));
+    if (!nomes.some(Boolean))
+        return [];
+    while (nomes.length < reus)
+        nomes.push('');
+    return nomes;
 }
 /** Campos comparados para decidir se um registro importado diverge do banco. */
 exports.JURI_COMPARABLE_FIELDS = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
-    'reus', 'resultados_reus',
+    'reus', 'resultados_reus', 'reus_nomes',
 ];
 /**
  * Valor gravado de um campo comparável, como texto. `realizacao` ausente =
@@ -1094,7 +1109,7 @@ function valorComparavelDoJuri(field, data) {
         return String(raw !== null && raw !== void 0 ? raw : 'realizado').trim();
     if (field === 'reus')
         return String(lerQuantidadeReus(raw) || 1);
-    if (field === 'resultados_reus') {
+    if (field === 'resultados_reus' || field === 'reus_nomes') {
         return Array.isArray(raw) ? raw.map((r) => String(r !== null && r !== void 0 ? r : '').trim()).join(exports.JURI_SEPARADOR_REUS) : '';
     }
     return String(raw !== null && raw !== void 0 ? raw : '').trim();
@@ -1103,7 +1118,7 @@ function valorComparavelDoJuri(field, data) {
 function valorParaGravarNoJuri(field, texto) {
     if (field === 'reus')
         return lerQuantidadeReus(texto) || 1;
-    if (field === 'resultados_reus')
+    if (field === 'resultados_reus' || field === 'reus_nomes')
         return texto ? texto.split(exports.JURI_SEPARADOR_REUS) : [];
     return texto;
 }
@@ -1113,7 +1128,7 @@ function valorParaGravarNoJuri(field, texto) {
  * colunas próprias) ele só completa quando estão vazios.
  */
 exports.JURI_CAMPOS_DA_SESSAO = [
-    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'horario_inicio', 'horario', 'observacoes',
+    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'reus_nomes', 'horario_inicio', 'horario', 'observacoes',
 ];
 const ROTULO_REALIZACAO = {
     realizado: 'realizado',
