@@ -9,7 +9,7 @@
 // Mantenha as chaves e os defaults em sincronia entre os dois arquivos.
 // ============================================================================
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.JURI_CAMPOS_DA_SESSAO = exports.JURI_COMPARABLE_FIELDS = exports.FUZZY_MARGEM = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_PADRAO = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_COMPORTAMENTOS = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
+exports.JURI_CAMPOS_DA_SESSAO = exports.JURI_COMPARABLE_FIELDS = exports.JURI_SEPARADOR_REUS = exports.JURI_MAX_REUS = exports.FUZZY_MARGEM = exports.JURIMETRIA_DEFAULT_SETTINGS = exports.JURIMETRIA_EXPEDIENTE_PADRAO = exports.JURIMETRIA_RESULTADO_CORES_PADRAO = exports.JURIMETRIA_CUSTOM_FIELD_TYPES = exports.JURIMETRIA_LOCKED_FIELD_KEYS = exports.JURIMETRIA_CORE_FIELD_KEYS = exports.JURIMETRIA_REALIZACOES_PADRAO = exports.JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA = exports.JURIMETRIA_REALIZACAO_VALUES = exports.JURIMETRIA_COMPORTAMENTOS = exports.JURIMETRIA_REALIZACAO_PADRAO = exports.JURIMETRIA_COMARCAS = exports.JURIMETRIA_DISSOLUCAO_RESULTADOS = exports.JURIMETRIA_PONTUACAO_PADRAO = exports.JURIMETRIA_TIPOS = exports.JURIMETRIA_RESULTADO_ALIASES = exports.JURIMETRIA_RESULTADOS = void 0;
 exports.comportamentoDaRealizacao = comportamentoDaRealizacao;
 exports.normalizeRealizacao = normalizeRealizacao;
 exports.reconhecerRealizacao = reconhecerRealizacao;
@@ -28,6 +28,12 @@ exports.sanitizeFieldKey = sanitizeFieldKey;
 exports.sanitizeJurimetriaSettings = sanitizeJurimetriaSettings;
 exports.resolveJurimetriaSettings = resolveJurimetriaSettings;
 exports.sanitizeJuriInput = sanitizeJuriInput;
+exports.lerQuantidadeReus = lerQuantidadeReus;
+exports.separarResultados = separarResultados;
+exports.resultadoGeralDosReus = resultadoGeralDosReus;
+exports.sanitizeReus = sanitizeReus;
+exports.valorComparavelDoJuri = valorComparavelDoJuri;
+exports.valorParaGravarNoJuri = valorParaGravarNoJuri;
 exports.historicoDosFatos = historicoDosFatos;
 const eprocPauta_1 = require("./eprocPauta");
 const fechamentoConfig_1 = require("./tribunal/fechamentoConfig");
@@ -454,6 +460,7 @@ exports.JURIMETRIA_DEFAULT_SETTINGS = {
     labelOverrides: {},
     hiddenFields: [],
     importPolicy: 'preserve',
+    importDecisao: 'substituir',
     fuzzyThreshold: 0.7,
     requireResponsible: false,
     resultadoCores: exports.JURIMETRIA_RESULTADO_CORES_PADRAO,
@@ -907,6 +914,7 @@ function sanitizeJurimetriaSettings(input) {
         labelOverrides,
         hiddenFields,
         importPolicy: cfg.importPolicy === 'update' ? 'update' : 'preserve',
+        importDecisao: cfg.importDecisao === 'manter' ? 'manter' : 'substituir',
         fuzzyThreshold: Number.isFinite(fuzzyRaw)
             ? Math.min(1, Math.max(0.4, Math.round(fuzzyRaw * 100) / 100))
             : 0.7,
@@ -1007,18 +1015,105 @@ function sanitizeJuriInput(input, settings, opts = {}) {
     }
     return { core, values };
 }
+// ----------------------------------------------------------------------------
+// Júri com mais de um réu (pedido do Flavio, 18/12/2026)
+// ----------------------------------------------------------------------------
+// O júri continua sendo UM registro por processo e sessão. `reus` guarda quantos
+// réus foram julgados (ausente = 1) e `resultados_reus` o resultado de cada um,
+// na ordem (réu 1, réu 2...). Nomes de réus nunca são gravados. Nas métricas,
+// cada réu conta um resultado (ver resultadosDoJuri no cliente).
+exports.JURI_MAX_REUS = 50;
+/** Separador dos resultados por réu em texto (planilha, comparação, exportação). */
+exports.JURI_SEPARADOR_REUS = ' | ';
+/** Quantidade de réus lida de um valor qualquer: inteiro de 1 a 50, ou 0 se ilegível/vazio. */
+function lerQuantidadeReus(raw) {
+    const s = String(raw !== null && raw !== void 0 ? raw : '').trim();
+    if (!s)
+        return 0;
+    const n = Number(s.replace(',', '.'));
+    if (!Number.isInteger(n) || n < 1)
+        return 0;
+    return Math.min(n, exports.JURI_MAX_REUS);
+}
+/** Separa uma célula com vários resultados ("Procedência; Improcedência"). */
+function separarResultados(raw) {
+    return String(raw !== null && raw !== void 0 ? raw : '')
+        .split(/\s*(?:;|\||\r?\n)\s*/)
+        .map((r) => r.trim())
+        .filter(Boolean);
+}
+/**
+ * Resultado geral do júri a partir dos resultados por réu: todos iguais = esse
+ * resultado; diferentes = '' (o júri teve resultados distintos por réu).
+ */
+function resultadoGeralDosReus(resultados) {
+    const preenchidos = resultados.filter(Boolean);
+    if (preenchidos.length === 0)
+        return '';
+    return preenchidos.every((r) => r === preenchidos[0]) ? preenchidos[0] : '';
+}
+/**
+ * Sanitiza réus e resultados por réu. `resultados_reus` só existe com mais de
+ * um réu; com um réu, o resultado é o campo `resultado`. `fuzzy` (importação)
+ * aproxima cada resultado da lista do órgão.
+ */
+function sanitizeReus(input, settings, opts = {}) {
+    const reus = lerQuantidadeReus(input.reus) || 1;
+    if (reus === 1)
+        return { reus, resultados_reus: [] };
+    const brutos = Array.isArray(input.resultados_reus)
+        ? input.resultados_reus
+        : separarResultados(input.resultados_reus);
+    const resultados = brutos.slice(0, reus).map((r) => {
+        const valor = String(r !== null && r !== void 0 ? r : '').trim();
+        if (!valor)
+            return '';
+        return opts.fuzzy
+            ? normalizeResultado(valor, settings.resultados, settings.fuzzyThreshold).value.slice(0, 80)
+            : valor.slice(0, 80);
+    });
+    if (!resultados.some(Boolean))
+        return { reus, resultados_reus: [] };
+    while (resultados.length < reus)
+        resultados.push('');
+    return { reus, resultados_reus: resultados };
+}
 /** Campos comparados para decidir se um registro importado diverge do banco. */
 exports.JURI_COMPARABLE_FIELDS = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
+    'reus', 'resultados_reus',
 ];
+/**
+ * Valor gravado de um campo comparável, como texto. `realizacao` ausente =
+ * realizado; `reus` ausente = 1; `resultados_reus` vira texto com o separador.
+ */
+function valorComparavelDoJuri(field, data) {
+    const raw = data[field];
+    if (field === 'realizacao')
+        return String(raw !== null && raw !== void 0 ? raw : 'realizado').trim();
+    if (field === 'reus')
+        return String(lerQuantidadeReus(raw) || 1);
+    if (field === 'resultados_reus') {
+        return Array.isArray(raw) ? raw.map((r) => String(r !== null && r !== void 0 ? r : '').trim()).join(exports.JURI_SEPARADOR_REUS) : '';
+    }
+    return String(raw !== null && raw !== void 0 ? raw : '').trim();
+}
+/** Converte o texto de um campo comparável no valor gravado no documento. */
+function valorParaGravarNoJuri(field, texto) {
+    if (field === 'reus')
+        return lerQuantidadeReus(texto) || 1;
+    if (field === 'resultados_reus')
+        return texto ? texto.split(exports.JURI_SEPARADOR_REUS) : [];
+    return texto;
+}
 /**
  * Campos que descrevem a SESSÃO (mudam de uma data para outra). Um dado de data
  * mais antiga nunca os toca; os demais (comarca, matéria, vara, promotor e
  * colunas próprias) ele só completa quando estão vazios.
  */
 exports.JURI_CAMPOS_DA_SESSAO = [
-    'data_juri', 'realizacao', 'resultado', 'horario_inicio', 'horario', 'observacoes',
+    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'horario_inicio', 'horario', 'observacoes',
 ];
 const ROTULO_REALIZACAO = {
     realizado: 'realizado',

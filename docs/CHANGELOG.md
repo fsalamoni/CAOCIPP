@@ -5,6 +5,13 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 18/12/2026 — Jurimetria: a última planilha prevalece e um resultado por réu
+- Importação: diante do que já está gravado, a **última planilha prevalece** por padrão, mesmo com data mais antiga (nova situação *Data mais antiga*). Na conferência, cada júri que diverge do gravado (Conflitos, Data mais recente, Data mais antiga) tem **Substituir / Manter**, há "Substituir/Manter todas desta aba" e o seletor **Em bloco**; a planilha pode trazer a coluna **Substituir** (sim/não) por linha. O padrão do órgão (`importDecisao`) fica no Painel Administrativo → Jurimetria e substitui o antigo "Em caso de conflito". O que é substituído vai ao histórico de datas; manter registra a linha da planilha no histórico. Dentro do mesmo arquivo segue valendo a data mais recente; as demais importações do SIGO não mudaram.
+- **Vários réus**: o júri guarda a quantidade de réus (`reus`) e o resultado de cada um (`resultados_reus`); o nome dos réus nunca é gravado. Na planilha, uma linha por réu (coluna `Réu`) ou a coluna `Nº de réus` com os resultados separados por `;`. Cadastro com "Réus no júri" e um resultado por réu; tabela e ficha mostram os resultados de cada réu.
+- Métricas: **um resultado por réu** (opção *Um resultado por réu* em Análise, ligada por padrão); o que é da sessão (realização, horários, duração, expediente) segue por júri. Painel e relatórios mostram júris e resultados; aviso "o número de resultados pode ser maior que o de processos" no painel, nos relatórios, nos documentos exportados e na aba *Observações* do Excel. Filtro **Vários réus**, dimensão *Quantidade de réus* e medida *Quantidade de júris (processos)*.
+- Substitui a decisão de 08/12/2026 (PR 463, "um resultado geral por sessão, sem réus").
+- Docs: JURIMETRIA.md (seções 3, 4 e 8), IMPORTACAO_DE_DADOS.md. Testes: `functions-v2/test/reusUltimaPlanilha.test.js`, `src/lib/jurimetriaReus.test.js`, `src/lib/jurimetriaSelecao.test.js`, `scripts/e2e-ultima-planilha-reus.mjs`.
+
 ### 16/12/2026 — Assistente móvel na tela
 - O personagem do assistente deixa de ficar preso ao canto: a pessoa o arrasta para qualquer ponto da tela (clique sem arrastar abre).
 - A janela abre por cima do personagem, onde ele foi deixado; arrastada pelo cabeçalho, ao fechar o personagem fica no mesmo lugar, e reabre ali.

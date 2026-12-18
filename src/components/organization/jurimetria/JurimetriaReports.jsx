@@ -5,6 +5,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import EmptyState from '@/components/ui/EmptyState';
+import AvisoVariosReus from './AvisoVariosReus';
 import { Scale, Gavel, MapPin, Users, CalendarRange } from 'lucide-react';
 import JurimetriaExportMenu from './JurimetriaExportMenu';
 import JurimetriaPagination, { usePagedRows } from './JurimetriaPagination';
@@ -139,6 +140,7 @@ export default function JurimetriaReports({
 
     return (
         <div className="space-y-5">
+            <AvisoVariosReus juris={juris} analysis={analysis} />
             {/* Totais e dissoluções */}
             <Card className="border-slate-200 dark:border-slate-700">
                 <CardHeader className="pb-3">
@@ -149,9 +151,9 @@ export default function JurimetriaReports({
                     <CardDescription>
                         Base de todos os demais relatórios. Os júris dissolvidos entram no total, mas são
                         excluídos do cálculo de espécies, matérias e aproveitamento.
-                        {opts.somenteRealizados && totais.totalBruto !== totais.total && (
+                        {opts.somenteRealizados && totais.totalBruto !== totais.totalJuris && (
                             <>
-                                {' '}Estão sendo contadas apenas as {formatNumber(totais.total)} sessões
+                                {' '}Estão sendo contadas apenas as {formatNumber(totais.totalJuris)} sessões
                                 realizadas, de {formatNumber(totais.totalBruto)} no recorte.
                             </>
                         )}
@@ -161,7 +163,10 @@ export default function JurimetriaReports({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
                             <p className="text-xs text-slate-500 dark:text-slate-400">Total de júris</p>
-                            <p className="text-2xl font-bold">{formatNumber(totais.total)}</p>
+                            <p className="text-2xl font-bold">{formatNumber(totais.totalJuris)}</p>
+                            {totais.total !== totais.totalJuris && (
+                                <p className="text-xs text-slate-400">{formatNumber(totais.total)} resultados (um por réu)</p>
+                            )}
                         </div>
                         <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 p-3">
                             <p className="text-xs text-slate-500 dark:text-slate-400">Efetivos (julgados)</p>

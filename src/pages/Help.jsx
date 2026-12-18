@@ -65,7 +65,12 @@ export default function Help() {
           <HelpItem
             number="5"
             title="Importar planilhas: vale a data mais recente"
-            description="Em toda importação (Jurimetria, Panorama, Consultas, Expedientes, Parcerias e a base do Fluxo Recursal), quando o mesmo registro aparece mais de uma vez, na planilha ou já no SIGO, fica valendo a informação de data mais recente, não a da última planilha enviada. As linhas de data mais antiga, mesmo que cheguem depois, entram no histórico do registro como fatos anteriores e só completam o que estiver vazio. Exemplo: júri remarcado em maio e realizado em agosto fica realizado em agosto, com a remarcação no histórico de datas, em qualquer ordem de importação. Reimportar a mesma planilha não repete nada."
+            description="Nas importações do Panorama, Consultas, Expedientes, Parcerias e da base do Fluxo Recursal, quando o mesmo registro aparece mais de uma vez, na planilha ou já no SIGO, fica valendo a informação de data mais recente, não a da última planilha enviada. As linhas de data mais antiga, mesmo que cheguem depois, entram no histórico do registro como fatos anteriores e só completam o que estiver vazio. Reimportar a mesma planilha não repete nada. Na Jurimetria é diferente: veja o item seguinte."
+          />
+          <HelpItem
+            number="5.1"
+            title="Jurimetria: a última planilha prevalece, e cada réu tem o seu resultado"
+            description="Na Jurimetria, quando um júri já gravado vem diferente na planilha (mesma data, data mais recente ou mais antiga), a planilha substitui o que estava gravado e o estado anterior vai ao histórico do júri. Na conferência você escolhe Substituir ou Manter júri a júri, por aba ou em bloco, e a planilha pode trazer a coluna 'Substituir' com sim ou não em cada linha. O padrão do órgão fica em Painel Administrativo › Jurimetria. Júri com mais de um réu: uma linha por réu (com a coluna 'Réu', cujo nome não é gravado) ou a coluna 'Nº de réus' com os resultados separados por ponto e vírgula; no cadastro, informe 'Réus no júri' e o resultado de cada réu. As métricas contam um resultado por réu, então o número de resultados pode ser maior que o de processos: o painel, os relatórios e as exportações avisam quando isso acontece, e o filtro 'Vários réus' mostra quais são. Em Análise, 'Um resultado por réu' pode ser desligado para contar um resultado por júri."
           />
           <HelpItem
             number="6"

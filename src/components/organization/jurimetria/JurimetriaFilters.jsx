@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FiltroPE } from '@/components/secretaria/ProcessosVinculados';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -30,6 +31,8 @@ export const EMPTY_JURIMETRIA_FILTERS = {
     dataDe: '',
     dataAte: '',
     somenteEfetivos: false,
+    // Réus: 'all' | 'varios' (mais de um réu) | 'diferentes' (réus com resultados diferentes).
+    reus: 'all',
     // Processo eletrônico: 'all' | 'com' | 'sem' (só os processos que quem filtra vê).
     pe: 'all',
     // Situação de expediente (dentro / prolongou / antecipou / sem expediente).
@@ -66,6 +69,7 @@ export function countActiveFilters(filters) {
     if (filters.dataDe) count += 1;
     if (filters.dataAte) count += 1;
     if (filters.somenteEfetivos) count += 1;
+    if (filters.reus && filters.reus !== 'all') count += 1;
     if (filters.pe && filters.pe !== 'all') count += 1;
     count += (filters.comarcas?.length || 0) > 0 ? 1 : 0;
     count += (filters.tipos?.length || 0) > 0 ? 1 : 0;
@@ -110,6 +114,8 @@ export function describeFilters(filters, settings) {
         partes.push(`duração até ${formatDuracao(Number(filters.duracaoMax))}`);
     }
     if (filters.somenteEfetivos) partes.push('somente júris efetivos');
+    if (filters.reus === 'varios') partes.push('só júris com mais de um réu');
+    if (filters.reus === 'diferentes') partes.push('só júris com resultados diferentes entre os réus');
     if (filters.pe === 'com' || filters.pe === 'sem') partes.push(`${filters.pe} processo eletrônico (dos que quem emitiu vê)`);
     if (filters.busca) partes.push(`busca "${filters.busca}"`);
     return partes.length ? `Filtros: ${partes.join('; ')}` : 'Sem filtros aplicados';
@@ -128,6 +134,9 @@ export function describeAnalysis(analysis) {
             : 'todas as sessões (inclusive redesignadas e canceladas)',
     ];
     if (opts.excluirNaoInformados) partes.push('sem os grupos não informados');
+    partes.push(opts.contarPorReu
+        ? 'um resultado por réu (júri com vários réus conta mais de um resultado)'
+        : 'um resultado por júri');
     return `Critério: ${partes.join('; ')}`;
 }
 
@@ -470,6 +479,18 @@ export default function JurimetriaFilters({
                             />
                         </div>
 
+                        <div className="space-y-1.5">
+                            <Label htmlFor="jurimetria-filtro-reus" className="text-xs">Vários réus</Label>
+                            <Select value={filters.reus || 'all'} onValueChange={(reus) => set({ reus })}>
+                                <SelectTrigger id="jurimetria-filtro-reus" className="h-9"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos os júris</SelectItem>
+                                    <SelectItem value="varios">Só júris com mais de um réu</SelectItem>
+                                    <SelectItem value="diferentes">Só júris com resultados diferentes entre os réus</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
                         <div className="flex justify-between pt-1">
                             <Button
                                 variant="ghost"
@@ -540,6 +561,23 @@ export default function JurimetriaFilters({
                                 <Switch
                                     checked={opts.excluirNaoInformados}
                                     onCheckedChange={(excluirNaoInformados) => setAnalysis({ excluirNaoInformados })}
+                                />
+                            </label>
+
+                            <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-700 p-3 cursor-pointer">
+                                <span className="min-w-0">
+                                    <span className="block text-sm font-medium">
+                                        Um resultado por réu
+                                    </span>
+                                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                        Júri com mais de um réu conta um resultado para cada réu nas
+                                        espécies, no aproveitamento e nos rankings. Desligado, conta
+                                        um resultado por júri (o resultado geral).
+                                    </span>
+                                </span>
+                                <Switch
+                                    checked={opts.contarPorReu}
+                                    onCheckedChange={(contarPorReu) => setAnalysis({ contarPorReu })}
                                 />
                             </label>
 

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     selecaoInicial, estaMarcada, quantasMarcadas, alternarLinha, marcarTodas, selecaoParaEnvio,
+    decisaoInicial, SITUACOES_DECIDIVEIS, quantasEmAmbas,
 } from './jurimetriaSelecao.js';
 
 test('busca do eproc começa sem nada marcado; planilha, com tudo', () => {
@@ -35,4 +36,24 @@ test('linha a linha, por situação e geral', () => {
     sel = marcarTodas(sel, null, true);
     sel = alternarLinha(sel, 'conflito', 8);
     assert.deepEqual(selecaoParaEnvio(sel).conflito, { todas: true, linhas: [8] });
+});
+
+test('decisão substituir/manter: padrão em bloco e exceções da coluna Substituir', () => {
+    let d = decisaoInicial({ padrao: 'substituir', planilha: { manter: { conflito: [4] } } });
+    assert.equal(estaMarcada(d, 'conflito', 4), true); // manter
+    assert.equal(estaMarcada(d, 'conflito', 5), false); // substituir
+    assert.equal(estaMarcada(d, 'mais_antiga', 9), false);
+    d = marcarTodas(d, null, true, SITUACOES_DECIDIVEIS);
+    assert.equal(quantasMarcadas(d, 'mais_recente', 3), 3);
+    assert.deepEqual(Object.keys(selecaoParaEnvio(d, SITUACOES_DECIDIVEIS)), SITUACOES_DECIDIVEIS);
+
+    const m = decisaoInicial({ padrao: 'manter', planilha: { substituir: { mais_antiga: [7] } } });
+    assert.equal(estaMarcada(m, 'mais_antiga', 7), false);
+    assert.equal(estaMarcada(m, 'conflito', 2), true);
+
+    // Importar todas menos a 3; manter só a 3 e a 4 → só a 4 é importada e mantida.
+    const sel = { conflito: { todas: true, linhas: new Set([3]) } };
+    const man = { conflito: { todas: false, linhas: new Set([3, 4]) } };
+    assert.equal(quantasEmAmbas(sel, man, 'conflito', 10), 1);
+    assert.equal(quantasEmAmbas(sel, { conflito: { todas: true, linhas: new Set([5]) } }, 'conflito', 10), 8);
 });

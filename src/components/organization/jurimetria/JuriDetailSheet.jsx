@@ -16,12 +16,12 @@ import {
 } from '@/constants/jurimetria';
 import {
     formatDateBR, tipoLabel, isDissolucao, pesoDoResultado, getRealizacao,
-    duracaoEmMinutos, formatDuracao, situacaoExpediente,
+    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri,
 } from '@/lib/jurimetriaEngine';
 import JuriDateHistory from './JuriDateHistory';
 import ProcessosVinculados from '@/components/secretaria/ProcessosVinculados';
 import { registroDe } from '@/lib/registrosModulos';
-import ResultadoBadge from './ResultadoBadge';
+import { ResultadosDoJuri } from './ResultadoBadge';
 
 function Row({ icon: Icon, label, value, mono = false }) {
     if (value === null || value === undefined || value === '') return null;
@@ -108,12 +108,8 @@ export default function JuriDetailSheet({
                         <Badge className={`${realizacaoInfo.badge} border-0 font-medium`}>
                             {realizacaoInfo.label}
                         </Badge>
-                        {juri.resultado && (
-                            <ResultadoBadge
-                                resultado={juri.resultado}
-                                settings={settings}
-                                className="text-xs"
-                            />
+                        {(juri.resultado || quantidadeDeReus(juri) > 1) && (
+                            <ResultadosDoJuri juri={juri} settings={settings} className="text-xs" />
                         )}
                         {juri.tipo && <Badge variant="outline">{tipoLabel(juri.tipo, settings)}</Badge>}
                         {juri.source === 'import' && (
@@ -183,8 +179,11 @@ export default function JuriDetailSheet({
                     <Row
                         icon={Gavel}
                         label="Espécie de resultado"
-                        value={juri.resultado ? `${juri.resultado} (peso ${peso})` : ''}
+                        value={quantidadeDeReus(juri) > 1
+                            ? resultadosDoJuri(juri).map((r, i) => `réu ${i + 1}: ${r || 'não informado'}`).join('; ')
+                            : juri.resultado ? `${juri.resultado} (peso ${peso})` : ''}
                     />
+                    <Row icon={User} label="Réus no júri" value={String(quantidadeDeReus(juri))} />
                     <Row icon={User} label="Promotor(a)" value={juri.promotor} />
                     <Row icon={UserCheck} label="Responsável no órgão" value={juri.responsible_user_name} />
                     <Row icon={FileText} label="Observações" value={juri.observacoes} />

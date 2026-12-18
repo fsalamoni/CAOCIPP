@@ -17,7 +17,7 @@ import { logger } from '@/utils/logger';
 import { useOrgPermission } from '@/lib/OrganizationPermissionsContext';
 import { useAuth } from '@/lib/FirebaseAuthContext';
 import { resolveJurimetriaSettings, JURIMETRIA_DEFAULT_ANALYSIS } from '@/constants/jurimetria';
-import { filtrarJuris, formatNumber } from '@/lib/jurimetriaEngine';
+import { filtrarJuris, formatNumber, avisoVariosReus, resumoDosReus } from '@/lib/jurimetriaEngine';
 import { filtrarPE, peAtivo, useComPE } from '@/components/secretaria/ProcessosVinculados';
 import { useJurimetriaPref } from '@/hooks/useJurimetriaPrefs';
 import { deleteJuri, deleteJuris } from '@/services/jurimetriaService';
@@ -131,9 +131,15 @@ export default function JurimetriaControl({
     // Legenda impressa nos relatórios e nos documentos exportados: o leitor
     // precisa saber qual recorte E qual critério de contagem gerou o número.
     const criterio = useMemo(() => describeAnalysis(analysis), [analysis]);
+    // Júri com vários réus conta um resultado por réu: os documentos e
+    // planilhas exportados avisam que há mais resultados que processos.
+    const avisoReus = useMemo(
+        () => avisoVariosReus(resumoDosReus(filtered, analysis)),
+        [filtered, analysis]
+    );
     const reportSubtitle = useMemo(
-        () => [subtitle, criterio].filter(Boolean).join(' · '),
-        [subtitle, criterio]
+        () => [subtitle, criterio, avisoReus].filter(Boolean).join(' · '),
+        [subtitle, criterio, avisoReus]
     );
 
     const tableColumns = useMemo(
@@ -228,7 +234,7 @@ export default function JurimetriaControl({
                         columns={tableColumns}
                         filenameBase="jurimetria-juris"
                         title="Base de júris"
-                        subtitle={subtitle}
+                        subtitle={[subtitle, avisoReus].filter(Boolean).join(' · ')}
                         label="Exportar base"
                     />
                     <Button size="sm" onClick={handleNew} className="gap-2">

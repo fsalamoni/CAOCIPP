@@ -1,7 +1,9 @@
 # Importação de dados: a data mais recente prevalece
 
-Regra única de todas as importações de planilha do SIGO que atualizam registros
-já existentes. Código central: `functions-v2/src/shared/maisRecente.ts` (servidor)
+Regra das importações de planilha do SIGO que atualizam registros já
+existentes. **Exceção: a Jurimetria** (desde 18/12/2026), onde a última planilha
+prevalece por padrão diante do que já está gravado, com escolha de manter (ver
+"Jurimetria" abaixo e `JURIMETRIA.md`, seção 8). Código central: `functions-v2/src/shared/maisRecente.ts` (servidor)
 e `consolidar` em `src/lib/importarBase.js` (Fluxo Recursal, no navegador).
 
 ---
@@ -47,31 +49,42 @@ mais abaixo.
 
 ### Jurimetria (`import/fromExcelJuris.ts`)
 
-- Processo repetido no arquivo **deixou de ser inválido**: a linha de data mais
-  recente é a candidata; as outras ficam como **Fatos anteriores**.
-- Diante do banco, duas situações novas na análise:
-  - **Data mais recente** (`mais_recente`): os dados passam a valer **sob
-    qualquer política**; o estado que estava gravado vai ao histórico de datas.
-  - **Fatos anteriores** (`historico`): a linha é mais antiga que o júri gravado.
-    Não toca nos campos da sessão (`JURI_CAMPOS_DA_SESSAO`: data, realização,
-    resultado, horários, observações); só completa comarca, matéria, vara,
-    promotor e colunas próprias vazias.
+**Desde 18/12/2026 a última planilha prevalece diante do banco** (pedido do
+Flavio). Dentro do mesmo arquivo continua valendo a data mais recente; diante do
+que já está gravado, a planilha substitui por padrão, com escolha de manter.
+
+- Processo repetido no arquivo **não é inválido**: a linha de data mais recente
+  é a candidata; as outras ficam como **Fatos anteriores** (`historico`).
+- Diante do banco, três situações em que a planilha diverge do gravado:
+  **conflito** (mesma data), **data mais recente** (`mais_recente`) e **data
+  mais antiga** (`mais_antiga`). Em todas, o padrão do órgão
+  (`importDecisao`, default `substituir`) vale em bloco, e a pessoa escolhe
+  substituir ou manter um a um na prévia; a planilha também pode trazer a coluna
+  `Substituir` (sim/não) por linha.
+  - **Substituir**: os dados da planilha passam a valer, seja qual for a data;
+    o estado gravado vai ao histórico de datas.
+  - **Manter**: o júri fica como está, só completa campos vazios que não são da
+    sessão (`JURI_CAMPOS_DA_SESSAO`: data, realização, resultado, horários,
+    observações, resultados por réu), e a linha da planilha entra no histórico de
+    datas quando a data é outra.
+- Chamada antiga, sem a decisão por linha (`manter`), segue a regra anterior:
+  data mais recente substitui, data mais antiga vira fato anterior e conflito
+  segue a política "Preservar o banco" / "Atualizar com a planilha".
 - Cada fato anterior entra em `date_history` (`historicoDosFatos`, em
   `shared/jurimetria.ts`): em ordem cronológica, cada fato aponta para a data
   seguinte; o cancelado aponta para "sem data". A justificativa diz de onde veio
   ("Fato anterior ("maio.xlsx", linha 3): júri de 10/05/2026, redesignado").
   Fato já presente no histórico (mesma data e situação) não se repete, e fato da
   mesma data do estado atual é a mesma sessão e não entra.
-- A política "Preservar o banco" / "Atualizar com a planilha" passou a valer só
-  para divergências da **mesma data**.
 - Integridade (dez/2026): célula vazia não informa nada (realização vazia não
   vira `realizado`, sim/não vazio não vira "não"); realização fora da lista
   recusa a linha; espécie, comarca e matéria só são trocadas por uma opção da
   lista quando há **um** candidato claro, senão ficam como vieram e vão para a
   aba *Avisos*; fato anterior sem situação fica "situação não informada".
   Detalhes em `JURIMETRIA.md`, "Normalização automática".
-- A tela mostra os dois cartões novos ("Data mais recente" e "Fatos
-  anteriores"), as linhas de cada um e, no resultado, quantos fatos foram
+- A tela mostra os cartões "Conflitos", "Data mais recente", "Data mais
+  antiga", "Fatos anteriores" e "Outros réus" (linhas da mesma sessão que viram
+  mais um réu do júri), as linhas de cada um e, no resultado, quantos fatos foram
   registrados. O histórico de datas (ficha do júri e edição) ordena os fatos de
   uma mesma importação pela data do júri.
 

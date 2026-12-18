@@ -539,6 +539,8 @@ export interface JurimetriaSettings {
     labelOverrides: Record<string, string>;
     hiddenFields: string[];
     importPolicy: 'preserve' | 'update';
+    /** Júri já gravado que a planilha muda: 'substituir' (a última planilha prevalece, padrão) ou 'manter'. */
+    importDecisao: 'substituir' | 'manter';
     fuzzyThreshold: number;
     requireResponsible: boolean;
     resultadoCores: Record<string, string>;
@@ -560,6 +562,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS: JurimetriaSettings = {
     labelOverrides: {},
     hiddenFields: [],
     importPolicy: 'preserve',
+    importDecisao: 'substituir',
     fuzzyThreshold: 0.7,
     requireResponsible: false,
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
@@ -1038,6 +1041,7 @@ export function sanitizeJurimetriaSettings(input: unknown): JurimetriaSettings {
         labelOverrides,
         hiddenFields,
         importPolicy: cfg.importPolicy === 'update' ? 'update' : 'preserve',
+        importDecisao: cfg.importDecisao === 'manter' ? 'manter' : 'substituir',
         fuzzyThreshold: Number.isFinite(fuzzyRaw)
             ? Math.min(1, Math.max(0.4, Math.round(fuzzyRaw * 100) / 100))
             : 0.7,
@@ -1164,11 +1168,99 @@ export function sanitizeJuriInput(
     return { core, values };
 }
 
+// ----------------------------------------------------------------------------
+// Júri com mais de um réu (pedido do Flavio, 18/12/2026)
+// ----------------------------------------------------------------------------
+// O júri continua sendo UM registro por processo e sessão. `reus` guarda quantos
+// réus foram julgados (ausente = 1) e `resultados_reus` o resultado de cada um,
+// na ordem (réu 1, réu 2...). Nomes de réus nunca são gravados. Nas métricas,
+// cada réu conta um resultado (ver resultadosDoJuri no cliente).
+
+export const JURI_MAX_REUS = 50;
+/** Separador dos resultados por réu em texto (planilha, comparação, exportação). */
+export const JURI_SEPARADOR_REUS = ' | ';
+
+/** Quantidade de réus lida de um valor qualquer: inteiro de 1 a 50, ou 0 se ilegível/vazio. */
+export function lerQuantidadeReus(raw: unknown): number {
+    const s = String(raw ?? '').trim();
+    if (!s) return 0;
+    const n = Number(s.replace(',', '.'));
+    if (!Number.isInteger(n) || n < 1) return 0;
+    return Math.min(n, JURI_MAX_REUS);
+}
+
+/** Separa uma célula com vários resultados ("Procedência; Improcedência"). */
+export function separarResultados(raw: unknown): string[] {
+    return String(raw ?? '')
+        .split(/\s*(?:;|\||\r?\n)\s*/)
+        .map((r) => r.trim())
+        .filter(Boolean);
+}
+
+/**
+ * Resultado geral do júri a partir dos resultados por réu: todos iguais = esse
+ * resultado; diferentes = '' (o júri teve resultados distintos por réu).
+ */
+export function resultadoGeralDosReus(resultados: string[]): string {
+    const preenchidos = resultados.filter(Boolean);
+    if (preenchidos.length === 0) return '';
+    return preenchidos.every((r) => r === preenchidos[0]) ? preenchidos[0] : '';
+}
+
+/**
+ * Sanitiza réus e resultados por réu. `resultados_reus` só existe com mais de
+ * um réu; com um réu, o resultado é o campo `resultado`. `fuzzy` (importação)
+ * aproxima cada resultado da lista do órgão.
+ */
+export function sanitizeReus(
+    input: Record<string, unknown>,
+    settings: Pick<JurimetriaSettings, 'resultados' | 'fuzzyThreshold'>,
+    opts: { fuzzy?: boolean } = {}
+): { reus: number; resultados_reus: string[] } {
+    const reus = lerQuantidadeReus(input.reus) || 1;
+    if (reus === 1) return { reus, resultados_reus: [] };
+    const brutos: unknown[] = Array.isArray(input.resultados_reus)
+        ? input.resultados_reus
+        : separarResultados(input.resultados_reus);
+    const resultados = brutos.slice(0, reus).map((r) => {
+        const valor = String(r ?? '').trim();
+        if (!valor) return '';
+        return opts.fuzzy
+            ? normalizeResultado(valor, settings.resultados, settings.fuzzyThreshold).value.slice(0, 80)
+            : valor.slice(0, 80);
+    });
+    if (!resultados.some(Boolean)) return { reus, resultados_reus: [] };
+    while (resultados.length < reus) resultados.push('');
+    return { reus, resultados_reus: resultados };
+}
+
 /** Campos comparados para decidir se um registro importado diverge do banco. */
 export const JURI_COMPARABLE_FIELDS: string[] = [
     'data_juri', 'realizacao', 'comarca', 'tipo', 'resultado',
     'promotor', 'horario_inicio', 'horario', 'vara', 'observacoes',
+    'reus', 'resultados_reus',
 ];
+
+/**
+ * Valor gravado de um campo comparável, como texto. `realizacao` ausente =
+ * realizado; `reus` ausente = 1; `resultados_reus` vira texto com o separador.
+ */
+export function valorComparavelDoJuri(field: string, data: Record<string, unknown>): string {
+    const raw = data[field];
+    if (field === 'realizacao') return String(raw ?? 'realizado').trim();
+    if (field === 'reus') return String(lerQuantidadeReus(raw) || 1);
+    if (field === 'resultados_reus') {
+        return Array.isArray(raw) ? raw.map((r) => String(r ?? '').trim()).join(JURI_SEPARADOR_REUS) : '';
+    }
+    return String(raw ?? '').trim();
+}
+
+/** Converte o texto de um campo comparável no valor gravado no documento. */
+export function valorParaGravarNoJuri(field: string, texto: string): unknown {
+    if (field === 'reus') return lerQuantidadeReus(texto) || 1;
+    if (field === 'resultados_reus') return texto ? texto.split(JURI_SEPARADOR_REUS) : [];
+    return texto;
+}
 
 /**
  * Campos que descrevem a SESSÃO (mudam de uma data para outra). Um dado de data
@@ -1176,7 +1268,7 @@ export const JURI_COMPARABLE_FIELDS: string[] = [
  * colunas próprias) ele só completa quando estão vazios.
  */
 export const JURI_CAMPOS_DA_SESSAO: string[] = [
-    'data_juri', 'realizacao', 'resultado', 'horario_inicio', 'horario', 'observacoes',
+    'data_juri', 'realizacao', 'resultado', 'resultados_reus', 'horario_inicio', 'horario', 'observacoes',
 ];
 
 // ----------------------------------------------------------------------------

@@ -82,7 +82,7 @@ function rowToCells(row, columns) {
  */
 
 /** Excel (.xlsx) — uma aba com os dados, larguras de coluna automáticas. */
-export function exportTableToExcel({ rows, columns, filenameBase, sheetName = 'Júris' }) {
+export function exportTableToExcel({ rows, columns, filenameBase, sheetName = 'Júris', title = '', subtitle = '' }) {
     const data = (rows || []).map((row) => {
         const cells = rowToCells(row, columns);
         const obj = {};
@@ -110,6 +110,15 @@ export function exportTableToExcel({ rows, columns, filenameBase, sheetName = 'J
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
+    // Recorte, critério de contagem e avisos (ex.: vários réus) numa aba à
+    // parte, para a planilha não perder o contexto dos números.
+    if (subtitle) {
+        const sobre = XLSX.utils.aoa_to_sheet(
+            [[title || 'Jurimetria'], ...String(subtitle).split(' · ').map((linha) => [sanitizeCellValue(linha)])]
+        );
+        sobre['!cols'] = [{ wch: 120 }];
+        XLSX.utils.book_append_sheet(workbook, sobre, 'Observações');
+    }
     XLSX.writeFile(workbook, `${safeFilename(filenameBase)}.xlsx`);
 }
 
