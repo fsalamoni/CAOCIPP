@@ -21,12 +21,12 @@ import {
 } from 'lucide-react';
 import {
     formatDateBR, tipoLabel, isDissolucao, getRealizacao,
-    duracaoEmMinutos, formatDuracao, situacaoExpediente,
+    duracaoEmMinutos, formatDuracao, situacaoExpediente, quantidadeDeReus, resultadosDoJuri,
 } from '@/lib/jurimetriaEngine';
 import {
     getJurimetriaFields, getJuriFieldValue, realizacaoMeta, expedienteMeta,
 } from '@/constants/jurimetria';
-import ResultadoBadge from './ResultadoBadge';
+import ResultadoBadge, { ResultadosDoJuri } from './ResultadoBadge';
 
 const PAGE_SIZES = [20, 50, 100, 200];
 const STORAGE_KEY = 'caocipp_jurimetria_columns';
@@ -55,6 +55,10 @@ export function buildJuriColumns(settings) {
             if (field.key === 'tipo') return raw ? tipoLabel(raw, settings) : '';
             // Júri anterior à coluna de realização: vale como realizado.
             if (field.key === 'realizacao') return realizacaoMeta(getRealizacao(juri), settings).label;
+            // Vários réus: o resultado de cada um, na ordem dos réus.
+            if (field.key === 'resultado' && quantidadeDeReus(juri) > 1) {
+                return resultadosDoJuri(juri).map((r) => r || 'não informado').join(' | ');
+            }
             if (field.type === 'date') return raw ? formatDateBR(raw) : '';
             if (raw === true) return 'Sim';
             if (raw === false) return 'Não';
@@ -69,6 +73,15 @@ export function buildJuriColumns(settings) {
             return String(raw ?? '').toLowerCase();
         },
     }));
+
+    columns.push({
+        key: 'reus',
+        label: 'Réus',
+        defaultVisible: false,
+        computed: true,
+        text: (juri) => String(quantidadeDeReus(juri)),
+        sortValue: (juri) => quantidadeDeReus(juri),
+    });
 
     columns.push({
         key: 'responsible_user_name',
@@ -435,11 +448,15 @@ export default function JuriTable({
                                             if (column.key === 'resultado') {
                                                 return (
                                                     <TableCell key={column.key}>
-                                                        <ResultadoBadge
-                                                            resultado={text}
-                                                            settings={settings}
-                                                            className="max-w-[240px]"
-                                                        />
+                                                        {quantidadeDeReus(juri) > 1 ? (
+                                                            <ResultadosDoJuri juri={juri} settings={settings} className="max-w-[240px]" />
+                                                        ) : (
+                                                            <ResultadoBadge
+                                                                resultado={text}
+                                                                settings={settings}
+                                                                className="max-w-[240px]"
+                                                            />
+                                                        )}
                                                     </TableCell>
                                                 );
                                             }

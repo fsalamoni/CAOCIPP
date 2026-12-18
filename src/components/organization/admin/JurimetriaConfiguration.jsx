@@ -40,7 +40,7 @@ import {
     JURIMETRIA_CORE_FIELDS,
     JURIMETRIA_LOCKED_FIELD_KEYS,
     JURIMETRIA_CUSTOM_FIELD_TYPES,
-    JURIMETRIA_IMPORT_POLICIES,
+    JURIMETRIA_IMPORT_DECISOES,
     JURIMETRIA_RESULTADO_CORES_PADRAO,
     JURIMETRIA_EXPEDIENTE_PADRAO,
     normalizeHexColor,
@@ -1248,19 +1248,19 @@ export default function JurimetriaConfiguration({ organization }) {
                             <CardTitle className="text-base">Comportamento da importação</CardTitle>
                             <CardDescription>
                                 Estas opções definem o padrão sugerido na aba Importação. Quem importa ainda pode
-                                escolher outra política naquele momento, e sempre vê a prévia antes de confirmar.
+                                decidir júri a júri ou em bloco naquele momento, e sempre vê a prévia antes de confirmar.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-5">
                             <div className="space-y-2">
-                                <Label>Quando um processo já existir com dados diferentes</Label>
+                                <Label>Quando um júri já gravado vier diferente na planilha</Label>
                                 <Select
-                                    value={draft.importPolicy}
-                                    onValueChange={(importPolicy) => set({ importPolicy })}
+                                    value={draft.importDecisao}
+                                    onValueChange={(importDecisao) => set({ importDecisao })}
                                 >
                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        {JURIMETRIA_IMPORT_POLICIES.map((option) => (
+                                        {JURIMETRIA_IMPORT_DECISOES.map((option) => (
                                             <SelectItem key={option.value} value={option.value}>
                                                 {option.label}
                                             </SelectItem>
@@ -1268,7 +1268,7 @@ export default function JurimetriaConfiguration({ organization }) {
                                     </SelectContent>
                                 </Select>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                    {JURIMETRIA_IMPORT_POLICIES.find((p) => p.value === draft.importPolicy)?.description}
+                                    {JURIMETRIA_IMPORT_DECISOES.find((p) => p.value === draft.importDecisao)?.description}
                                 </p>
                             </div>
 

@@ -97,10 +97,10 @@ exports.createJuri = (0, https_1.onCall)({ region: 'southamerica-east1' }, async
         action: 'Júri cadastrado manualmente',
         timestamp: now.toISOString(),
     };
-    await juriRef.set(Object.assign(Object.assign({ id: juriRef.id, organization_id: organizationId }, core), { 
+    await juriRef.set(Object.assign(Object.assign(Object.assign(Object.assign({ id: juriRef.id, organization_id: organizationId }, core), { 
         // A regra de realização tem a última palavra sobre data e
         // justificativa (ex.: cancelado entra sem data).
-        realizacao: transicao.realizacao, data_juri: transicao.dataJuri, realizacao_justificativa: transicao.justificativa, date_history: [], numero_processo_norm: numeroNorm, values, responsible_user_id: responsibleUserId, responsible_user_name: responsibleUserName, source: 'manual', imported_from: null, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, activity_log: [logEntry] }));
+        realizacao: transicao.realizacao, data_juri: transicao.dataJuri, realizacao_justificativa: transicao.justificativa }), (0, jurimetria_1.sanitizeReus)(data || {}, settings)), { date_history: [], numero_processo_norm: numeroNorm, values, responsible_user_id: responsibleUserId, responsible_user_name: responsibleUserName, source: 'manual', imported_from: null, created_by: userId, created_at: admin.firestore.FieldValue.serverTimestamp(), updated_at: admin.firestore.FieldValue.serverTimestamp(), updated_by: userId, activity_log: [logEntry] }));
     // Espelho do log na subcoleção `history` (best-effort, idempotente).
     try {
         await juriRef.collection('history').doc((0, history_1.historyEntryId)(logEntry)).set(Object.assign(Object.assign({}, logEntry), { created_at: admin.firestore.FieldValue.serverTimestamp() }));

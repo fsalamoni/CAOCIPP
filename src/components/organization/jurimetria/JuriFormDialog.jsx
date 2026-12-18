@@ -21,7 +21,9 @@ import {
     JURIMETRIA_REALIZACAO_PADRAO, realizacaoMeta, realizacoesDoOrgao,
     comportamentoDaRealizacao, JURIMETRIA_REALIZACOES_COM_JUSTIFICATIVA,
 } from '@/constants/jurimetria';
-import { formatDateBR, duracaoEmMinutos, formatDuracao } from '@/lib/jurimetriaEngine';
+import {
+    formatDateBR, duracaoEmMinutos, formatDuracao, quantidadeDeReus, resultadosDoJuri, resultadoGeral,
+} from '@/lib/jurimetriaEngine';
 import JuriDateHistory from './JuriDateHistory';
 
 // Valor sentinela do Select para "nenhum": o Radix Select não aceita item com
@@ -37,6 +39,9 @@ function emptyFormFor(fields) {
         comarca: '',
         tipo: '',
         resultado: '',
+        // Réus julgados na sessão; com mais de um, cada réu tem o seu resultado.
+        reus: 1,
+        resultados_reus: [],
         promotor: '',
         horario_inicio: '',
         horario: '',
@@ -142,6 +147,8 @@ export default function JuriFormDialog({
             }
             // Júri anterior à coluna "realização" conta como realizado.
             base.realizacao = base.realizacao || JURIMETRIA_REALIZACAO_PADRAO;
+            base.reus = quantidadeDeReus(juri);
+            base.resultados_reus = base.reus > 1 ? resultadosDoJuri(juri) : [];
             for (const field of customFields) {
                 base.values[field.key] = getJuriFieldValue(juri, field.key)
                     ?? (field.type === 'boolean' ? false : '');
@@ -174,9 +181,30 @@ export default function JuriFormDialog({
 
     const resultadoOptions = useMemo(() => {
         const base = settings?.resultados || [];
-        if (!form.resultado || base.includes(form.resultado)) return base;
-        return [...base, form.resultado];
-    }, [settings, form.resultado]);
+        const extras = [form.resultado, ...(form.resultados_reus || [])]
+            .filter((r) => r && !base.includes(r));
+        return [...base, ...new Set(extras)];
+    }, [settings, form.resultado, form.resultados_reus]);
+
+    const variosReus = Number(form.reus) > 1;
+    // Mudar a quantidade de réus ajusta a lista de resultados: os novos réus
+    // começam com o resultado geral; voltar a 1 réu fica com o resultado geral.
+    const setReus = (valor) => setForm((prev) => {
+        const n = Math.min(50, Math.max(1, Math.trunc(Number(valor)) || 1));
+        if (n === 1) {
+            const lista = (prev.resultados_reus || []).filter(Boolean);
+            const geral = lista.length && lista.every((r) => r === lista[0]) ? lista[0] : prev.resultado;
+            return { ...prev, reus: 1, resultados_reus: [], resultado: geral || '' };
+        }
+        const atual = prev.resultados_reus?.length ? prev.resultados_reus : [];
+        const lista = Array.from({ length: n }, (_, i) => atual[i] ?? prev.resultado ?? '');
+        return { ...prev, reus: n, resultados_reus: lista };
+    });
+    const setResultadoDoReu = (i, valor) => setForm((prev) => {
+        const lista = [...prev.resultados_reus];
+        lista[i] = valor;
+        return { ...prev, resultados_reus: lista };
+    });
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -222,7 +250,10 @@ export default function JuriFormDialog({
                 realizacao_justificativa: form.realizacao_justificativa.trim(),
                 comarca: form.comarca,
                 tipo: form.tipo,
-                resultado: form.resultado,
+                // Vários réus: o resultado geral é o comum a todos ('' se diferem).
+                resultado: variosReus ? resultadoGeral({ reus: Number(form.reus), resultados_reus: form.resultados_reus }) : form.resultado,
+                reus: variosReus ? Number(form.reus) : 1,
+                resultados_reus: variosReus ? form.resultados_reus : [],
                 promotor: form.promotor.trim(),
                 horario_inicio: form.horario_inicio.trim(),
                 horario: form.horario.trim(),
@@ -501,23 +532,62 @@ export default function JuriFormDialog({
 
                             {visibleCore.has('resultado') && (
                                 <div className="space-y-1.5">
-                                    <Label>{labelOf('resultado', 'Espécie de resultado')}</Label>
-                                    <Select
-                                        value={form.resultado || NENHUM}
-                                        onValueChange={(v) => set({ resultado: v === NENHUM ? '' : v })}
-                                    >
-                                        <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={NENHUM}>— não informado —</SelectItem>
-                                            {resultadoOptions.map((r) => (
-                                                <SelectItem key={r} value={r}>
-                                                    {r}
-                                                    {!(settings?.resultados || []).includes(r) && ' (fora da lista atual)'}
-                                                </SelectItem>
+                                    <div className="flex items-end gap-3">
+                                        <div className="space-y-1.5 w-32 shrink-0">
+                                            <Label htmlFor="juri-reus">Réus no júri</Label>
+                                            <Input id="juri-reus" type="number" min={1} max={50} step={1}
+                                                value={form.reus}
+                                                onChange={(e) => setReus(e.target.value)} />
+                                        </div>
+                                        {!variosReus && (
+                                            <div className="space-y-1.5 flex-1 min-w-0">
+                                                <Label>{labelOf('resultado', 'Espécie de resultado')}</Label>
+                                                <Select
+                                                    value={form.resultado || NENHUM}
+                                                    onValueChange={(v) => set({ resultado: v === NENHUM ? '' : v })}
+                                                >
+                                                    <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value={NENHUM}>— não informado —</SelectItem>
+                                                        {resultadoOptions.map((r) => (
+                                                            <SelectItem key={r} value={r}>
+                                                                {r}
+                                                                {!(settings?.resultados || []).includes(r) && ' (fora da lista atual)'}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        )}
+                                    </div>
+                                    {variosReus && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-sky-200 dark:border-sky-900 p-3">
+                                            <p className="sm:col-span-2 text-xs text-slate-600 dark:text-slate-300">
+                                                Cada réu tem o seu resultado, e as métricas contam um resultado por réu.
+                                                O nome dos réus não é guardado.
+                                            </p>
+                                            {form.resultados_reus.map((valor, i) => (
+                                                <div key={i} className="space-y-1">
+                                                    <Label className="text-xs">
+                                                        {labelOf('resultado', 'Espécie de resultado')} do réu {i + 1}
+                                                    </Label>
+                                                    <Select
+                                                        value={valor || NENHUM}
+                                                        onValueChange={(v) => setResultadoDoReu(i, v === NENHUM ? '' : v)}
+                                                    >
+                                                        <SelectTrigger className="h-9"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value={NENHUM}>— não informado —</SelectItem>
+                                                            {resultadoOptions.map((r) => (
+                                                                <SelectItem key={r} value={r}>{r}</SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
                                             ))}
-                                        </SelectContent>
-                                    </Select>
-                                    {(settings?.dissolucaoResultados || []).includes(form.resultado) && (
+                                        </div>
+                                    )}
+                                    {(settings?.dissolucaoResultados || []).includes(form.resultado) && !variosReus && (
                                         <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
                                             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                                             Este resultado é tratado como dissolução: entra no total de júris, mas fica

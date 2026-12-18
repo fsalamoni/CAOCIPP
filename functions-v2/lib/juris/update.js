@@ -21,6 +21,8 @@ const FIELD_LABELS = {
     observacoes: 'Observações',
     responsible_user_id: 'Responsável',
     responsible_user_name: 'Nome do responsável',
+    reus: 'Quantidade de réus',
+    resultados_reus: 'Resultado por réu',
 };
 exports.updateJuri = (0, https_1.onCall)({ region: 'southamerica-east1' }, async (request) => {
     var _a, _b, _c;
@@ -115,6 +117,19 @@ exports.updateJuri = (0, https_1.onCall)({ region: 'southamerica-east1' }, async
             continue;
         changes[key] = core[key];
         changedLabels.push(FIELD_LABELS[key] || key);
+    }
+    // Réus e resultado de cada um (andam juntos: menos réus encurta a lista).
+    if (Object.prototype.hasOwnProperty.call(incoming, 'reus')
+        || Object.prototype.hasOwnProperty.call(incoming, 'resultados_reus')) {
+        const reus = (0, jurimetria_1.sanitizeReus)(mergedInput, settings);
+        if (String(reus.reus) !== (0, jurimetria_1.valorComparavelDoJuri)('reus', juriData)) {
+            changes.reus = reus.reus;
+            changedLabels.push(FIELD_LABELS.reus);
+        }
+        if (reus.resultados_reus.join(' | ') !== (0, jurimetria_1.valorComparavelDoJuri)('resultados_reus', juriData)) {
+            changes.resultados_reus = reus.resultados_reus;
+            changedLabels.push(FIELD_LABELS.resultados_reus);
+        }
     }
     if (Object.prototype.hasOwnProperty.call(incoming, 'numero_processo')) {
         if (!core.numero_processo) {

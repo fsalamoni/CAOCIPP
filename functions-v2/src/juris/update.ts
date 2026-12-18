@@ -8,6 +8,8 @@ import {
     normalizeProcessNumber,
     resolveRealizacaoChange,
     JURIMETRIA_CORE_FIELD_KEYS,
+    sanitizeReus,
+    valorComparavelDoJuri,
 } from '../shared/jurimetria';
 
 interface UpdateJuriRequest {
@@ -32,6 +34,8 @@ const FIELD_LABELS: Record<string, string> = {
     observacoes: 'Observações',
     responsible_user_id: 'Responsável',
     responsible_user_name: 'Nome do responsável',
+    reus: 'Quantidade de réus',
+    resultados_reus: 'Resultado por réu',
 };
 
 export const updateJuri = onCall<UpdateJuriRequest>(
@@ -144,6 +148,20 @@ export const updateJuri = onCall<UpdateJuriRequest>(
             if (core[key] === juriData[key]) continue;
             changes[key] = core[key];
             changedLabels.push(FIELD_LABELS[key] || key);
+        }
+
+        // Réus e resultado de cada um (andam juntos: menos réus encurta a lista).
+        if (Object.prototype.hasOwnProperty.call(incoming, 'reus')
+            || Object.prototype.hasOwnProperty.call(incoming, 'resultados_reus')) {
+            const reus = sanitizeReus(mergedInput, settings);
+            if (String(reus.reus) !== valorComparavelDoJuri('reus', juriData)) {
+                changes.reus = reus.reus;
+                changedLabels.push(FIELD_LABELS.reus);
+            }
+            if (reus.resultados_reus.join(' | ') !== valorComparavelDoJuri('resultados_reus', juriData)) {
+                changes.resultados_reus = reus.resultados_reus;
+                changedLabels.push(FIELD_LABELS.resultados_reus);
+            }
         }
 
         if (Object.prototype.hasOwnProperty.call(incoming, 'numero_processo')) {

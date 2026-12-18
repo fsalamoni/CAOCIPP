@@ -45,7 +45,11 @@ const prev = await importJurisFromExcel.run({ auth, data: { organizationId: 'org
     { Processo: P1, Data: '01/03/2026', Situação: 'Cancelado' },
     { Processo: P2, Data: '01/09/2026', Situação: 'Realizado' },
 ]), fileName: 'maio.xlsx', mode: 'preview', policy: 'preserve' } });
-assert.equal(prev.counts.historico, 2, 'as duas linhas antigas de P1');
+// Desde 18/12/2026: a linha mais nova de P1 no arquivo (10/05) é "mais_antiga" que a
+// gravada (a pessoa decide); a 01/03, mais antiga que ela no arquivo, é fato anterior.
+// Sem `manter` (chamada antiga), "mais_antiga" é mantida, como antes.
+assert.equal(prev.counts.historico, 1, 'a linha mais antiga de P1 no arquivo');
+assert.equal(prev.counts.mais_antiga, 1, 'a linha de P1 mais antiga que a gravada');
 assert.equal(prev.counts.mais_recente, 1, 'P2 com data mais nova');
 assert.equal(prev.counts.invalido, 0, 'repetido no arquivo não é mais erro');
 const r2 = await imp([

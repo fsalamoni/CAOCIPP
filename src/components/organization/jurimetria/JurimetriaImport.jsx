@@ -17,7 +17,7 @@ import {
 import {
     Upload, FileSpreadsheet, Loader2, CheckCircle2, AlertTriangle, XCircle,
     RefreshCw, Info, ShieldCheck, ArrowRight, RotateCcw, ArrowUpCircle,
-    CalendarClock, History,
+    CalendarClock, History, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
@@ -29,9 +29,9 @@ import JurimetriaEprocBusca from './JurimetriaEprocBusca';
 import JurimetriaFechamento from './JurimetriaFechamento';
 import {
     SITUACOES_SELECIONAVEIS, selecaoInicial, estaMarcada, quantasMarcadas, alternarLinha, marcarTodas,
-    selecaoParaEnvio,
+    selecaoParaEnvio, SITUACOES_DECIDIVEIS, decisaoInicial, quantasEmAmbas,
 } from '@/lib/jurimetriaSelecao';
-import { JURIMETRIA_IMPORT_POLICIES, realizacaoMeta } from '@/constants/jurimetria';
+import { JURIMETRIA_IMPORT_DECISOES, realizacaoMeta } from '@/constants/jurimetria';
 import { formatDateBR, formatNumber } from '@/lib/jurimetriaEngine';
 
 const STATUS_META = {
@@ -53,17 +53,27 @@ const STATUS_META = {
     conflito: {
         label: 'Conflitos', icon: AlertTriangle, tone: 'text-amber-600 dark:text-amber-400',
         card: 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30',
-        hint: 'Já estão na base, com a mesma data e dados diferentes.',
+        hint: 'Já estão na base, com a mesma data e dados diferentes. Escolha substituir ou manter.',
     },
     mais_recente: {
         label: 'Data mais recente', icon: CalendarClock, tone: 'text-indigo-600 dark:text-indigo-400',
         card: 'border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30',
-        hint: 'A planilha traz data mais nova: passa a valer, e a anterior vai ao histórico.',
+        hint: 'A planilha traz data mais nova que a gravada. Escolha substituir ou manter.',
+    },
+    mais_antiga: {
+        label: 'Data mais antiga', icon: CalendarClock, tone: 'text-orange-600 dark:text-orange-400',
+        card: 'border-orange-200 dark:border-orange-900 bg-orange-50/60 dark:bg-orange-950/30',
+        hint: 'A planilha traz data mais antiga que a gravada. Escolha substituir ou manter.',
     },
     historico: {
         label: 'Fatos anteriores', icon: History, tone: 'text-violet-600 dark:text-violet-400',
         card: 'border-violet-200 dark:border-violet-900 bg-violet-50/60 dark:bg-violet-950/30',
-        hint: 'Data mais antiga que a atual: entra no histórico de datas, sem mudar o júri.',
+        hint: 'O processo se repete no arquivo com data mais antiga: entra no histórico de datas.',
+    },
+    outro_reu: {
+        label: 'Outros réus', icon: Users, tone: 'text-sky-600 dark:text-sky-400',
+        card: 'border-sky-200 dark:border-sky-900 bg-sky-50/60 dark:bg-sky-950/30',
+        hint: 'Outra linha do mesmo júri (mesmo processo e data): o resultado vira o de mais um réu.',
     },
     invalido: {
         label: 'Inválidos', icon: XCircle, tone: 'text-rose-600 dark:text-rose-400',
@@ -83,6 +93,8 @@ const FIELD_LABELS = {
     vara: 'Vara',
     observacoes: 'Observações',
     realizacao: 'Realização',
+    reus: 'Nº de réus',
+    resultados_reus: 'Resultado por réu',
 };
 
 /**
@@ -96,7 +108,10 @@ export default function JurimetriaImport({ organization, settings, onImported })
     const inputRef = useRef(null);
     const [file, setFile] = useState(null);
     const [payload, setPayload] = useState(null);
-    const [policy, setPolicy] = useState(settings?.importPolicy || 'preserve');
+    // Decisão em bloco quando a planilha diverge do gravado (a última planilha
+    // prevalece por padrão); `manter` guarda as exceções linha a linha.
+    const [decisao, setDecisao] = useState(settings?.importDecisao === 'manter' ? 'manter' : 'substituir');
+    const [manter, setManter] = useState(null);
     const [report, setReport] = useState(null);
     const [analyzing, setAnalyzing] = useState(false);
     const [committing, setCommitting] = useState(false);
@@ -110,6 +125,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
         setReport(null);
         setResult(null);
         setSelecao(null);
+        setManter(null);
         if (inputRef.current) inputRef.current.value = '';
     };
 
@@ -130,18 +146,17 @@ export default function JurimetriaImport({ organization, settings, onImported })
     };
 
     // Resultados lidos no eproc logado (fechamento do mês): mesmo caminho. A
-    // política é "atualizar", porque a realização Pendente da mesma data é
-    // trocada pela lida; as linhas vêm marcadas (a pessoa já conferiu).
+    // decisão parte de "substituir", porque a realização Pendente da mesma
+    // data é trocada pela lida; as linhas vêm marcadas (a pessoa já conferiu).
     const handleFechamento = async ({ linhas, fileName }) => {
         if (inputRef.current) inputRef.current.value = '';
-        setPolicy('update');
         await analisar({ name: fileName, fechamento: true }, async () => ({
             fileData: rowsToBase64Json(linhas),
             fileName,
-        }), 'update');
+        }));
     };
 
-    const analisar = async (origem, preparar, politica = policy) => {
+    const analisar = async (origem, preparar) => {
         setFile(origem);
         setReport(null);
         setResult(null);
@@ -155,13 +170,17 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 organizationId: organization.id,
                 fileData: prepared.fileData,
                 fileName: prepared.fileName,
-                policy: politica,
             });
             setReport(response);
             // Da busca no eproc nada vem marcado: "Pendente" tanto é júri que
             // ainda vai ocorrer quanto dado à espera de atualização, então quem
             // decide o que entra é a pessoa. Planilha: tudo marcado, como antes.
             setSelecao(selecaoInicial({ marcarTudo: !origem.eproc }));
+            // Substituir ou manter: o padrão do órgão (o fechamento sempre
+            // substitui), com as exceções da coluna "Substituir" da planilha.
+            const padrao = origem.fechamento ? 'substituir' : (response?.decisaoPadrao || decisao);
+            setDecisao(padrao);
+            setManter(decisaoInicial({ padrao, planilha: response?.decisoesPlanilha }));
 
             if ((response?.total || 0) === 0) {
                 toast.warning('O arquivo não tem nenhuma linha de dados.');
@@ -177,24 +196,10 @@ export default function JurimetriaImport({ organization, settings, onImported })
         }
     };
 
-    const reanalyze = async (nextPolicy) => {
-        setPolicy(nextPolicy);
-        if (!payload) return;
-        setAnalyzing(true);
-        try {
-            const response = await previewJurisImport({
-                organizationId: organization.id,
-                fileData: payload.fileData,
-                fileName: payload.fileName,
-                policy: nextPolicy,
-            });
-            setReport(response);
-        } catch (error) {
-            logger.error('[jurimetria] falha ao reanalisar:', error);
-            toast.error(error?.message || 'Não foi possível reanalisar o arquivo.');
-        } finally {
-            setAnalyzing(false);
-        }
+    // Decisão em bloco: vale para todas as linhas que divergem do gravado.
+    const decidirEmBloco = (valor) => {
+        setDecisao(valor);
+        setManter((atual) => marcarTodas(atual || {}, null, valor === 'manter', SITUACOES_DECIDIVEIS));
     };
 
     const handleCommit = async () => {
@@ -205,8 +210,8 @@ export default function JurimetriaImport({ organization, settings, onImported })
                 organizationId: organization.id,
                 fileData: payload.fileData,
                 fileName: payload.fileName,
-                policy,
                 selecao: selecaoParaEnvio(selecao),
+                manter: selecaoParaEnvio(manter, SITUACOES_DECIDIVEIS),
             });
             setResult(response);
             toast.success(
@@ -225,11 +230,15 @@ export default function JurimetriaImport({ organization, settings, onImported })
 
     const counts = report?.counts || {};
     // Enriquecer é ganho puro (preenche o que estava vazio) e acontece com
-    // qualquer política; a data mais recente sempre prevalece e o fato mais
-    // antigo sempre vai ao histórico. Só o valor divergente da MESMA data
-    // depende da política.
-    // Só entra o que está marcado. Conflito marcado com "preservar" só
-    // completa campos vazios; com "atualizar", substitui os divergentes.
+    // qualquer decisão. Só entra o que está marcado; nas linhas que divergem
+    // do gravado (conflito, data mais recente ou mais antiga), a planilha
+    // substitui, salvo as marcadas para manter. O estado substituído vai ao
+    // histórico do júri.
+    const mantidas = Object.fromEntries(
+        SITUACOES_DECIDIVEIS.map((s) => [s, quantasMarcadas(manter, s, counts[s] || 0)])
+    );
+    const toggleManter = (status, row) => setManter((atual) => alternarLinha(atual, status, row));
+    const manterTodas = (status, valor) => setManter((atual) => marcarTodas(atual, status, valor, SITUACOES_DECIDIVEIS));
     const marcadas = Object.fromEntries(
         SITUACOES_SELECIONAVEIS.map((s) => [s, quantasMarcadas(selecao, s, counts[s] || 0)])
     );
@@ -268,7 +277,7 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                                     {Object.entries(STATUS_META).map(([key, meta]) => {
                                         const Icon = meta.icon;
                                         return (
@@ -342,6 +351,54 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                     </div>
                                 </div>
 
+                                {SITUACOES_DECIDIVEIS.some((s) => (counts[s] || 0) > 0) && (
+                                    <div className="flex flex-col lg:flex-row lg:items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/50 dark:bg-amber-950/20 p-3">
+                                        <div className="flex-1 text-sm text-slate-700 dark:text-slate-200">
+                                            <strong>
+                                                {formatNumber(SITUACOES_DECIDIVEIS.reduce((n, s) => n + (counts[s] || 0), 0))}
+                                            </strong>{' '}
+                                            júri(s) já gravado(s) com dados diferentes dos da planilha. A última planilha
+                                            prevalece por padrão; escolha em bloco aqui ou um a um nas abas{' '}
+                                            <em>Conflitos</em>, <em>Data mais recente</em> e <em>Data mais antiga</em>.
+                                            O que for substituído vai ao histórico do júri.
+                                            {Object.keys(report.decisoesPlanilha?.manter || {}).length
+                                                + Object.keys(report.decisoesPlanilha?.substituir || {}).length > 0 && (
+                                                <span className="block text-xs mt-0.5">
+                                                    A coluna <em>Substituir</em> da planilha já veio aplicada linha a linha.
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="space-y-1 lg:w-80 shrink-0">
+                                            <Label htmlFor="juri-import-decisao" className="text-xs">Em bloco</Label>
+                                            <Select value={decisao} onValueChange={decidirEmBloco} disabled={busy}>
+                                                <SelectTrigger id="juri-import-decisao" className="h-9"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    {JURIMETRIA_IMPORT_DECISOES.map((option) => (
+                                                        <SelectItem key={option.value} value={option.value}>
+                                                            {option.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {report.jurisComVariosReus > 0 && (
+                                    <Alert>
+                                        <Users className="w-4 h-4" />
+                                        <AlertDescription className="text-xs">
+                                            <strong>{formatNumber(report.jurisComVariosReus)}</strong> júri(s) do arquivo têm
+                                            mais de um réu. Cada réu tem o seu resultado, e as métricas contam um resultado
+                                            por réu: o número de resultados pode ser maior que o de processos.
+                                            {(counts.outro_reu || 0) > 0 && (
+                                                <> As {formatNumber(counts.outro_reu)} linha(s) da aba <em>Outros réus</em> são
+                                                os demais réus desses júris e entram junto com a linha principal.</>
+                                            )}
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
+
                                 <Tabs defaultValue="novo">
                                     <TabsList className="flex-wrap h-auto">
                                         {Object.entries(STATUS_META).map(([key, meta]) => (
@@ -383,6 +440,10 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                                 disabled={busy}
                                                 onToggle={(row) => toggleLinha(key, row)}
                                                 onToggleAll={(valor) => toggleTodas(key, valor)}
+                                                manter={SITUACOES_DECIDIVEIS.includes(key) ? manter : null}
+                                                mantidas={mantidas[key] || 0}
+                                                onManter={(row) => toggleManter(key, row)}
+                                                onManterTodas={(valor) => manterTodas(key, valor)}
                                             />
                                         </TabsContent>
                                     ))}
@@ -471,20 +532,21 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                                     <>, <strong>{formatNumber(marcadas.atualizacao)}</strong> a
                                                     complementar com os dados que faltavam</>
                                                 )}
-                                                {marcadas.mais_recente > 0 && (
-                                                    <>, <strong>{formatNumber(marcadas.mais_recente)}</strong> que passam a
-                                                    valer pela data mais recente</>
-                                                )}
                                                 {marcadas.historico > 0 && (
-                                                    <>, <strong>{formatNumber(marcadas.historico)}</strong> linha(s) de data
-                                                    mais antiga como fatos anteriores</>
+                                                    <>, <strong>{formatNumber(marcadas.historico)}</strong> linha(s) repetida(s)
+                                                    do arquivo como fatos anteriores</>
                                                 )}
-                                                {marcadas.conflito > 0 && (
-                                                    <>, <strong>{formatNumber(marcadas.conflito)}</strong> conflito(s)
-                                                    {policy === 'update'
-                                                        ? ' com os valores divergentes substituídos'
-                                                        : ' só com os campos vazios completados'}</>
-                                                )}
+                                                {SITUACOES_DECIDIVEIS.some((s) => marcadas[s] > 0) && (() => {
+                                                    const diverge = SITUACOES_DECIDIVEIS.reduce((n, s) => n + marcadas[s], 0);
+                                                    const manterMarcadas = SITUACOES_DECIDIVEIS.reduce(
+                                                        (n, s) => n + quantasEmAmbas(selecao, manter, s, counts[s] || 0), 0
+                                                    );
+                                                    return (
+                                                        <>, <strong>{formatNumber(diverge)}</strong> que diverge(m) do gravado
+                                                        {' '}({formatNumber(Math.max(0, diverge - manterMarcadas))} substituído(s) pela
+                                                        planilha, {formatNumber(manterMarcadas)} mantido(s) como está)</>
+                                                    );
+                                                })()}
                                                 . O que não está marcado fica como está.
                                             </>
                                         ) : selecionaveis > 0 ? (
@@ -569,25 +631,10 @@ export default function JurimetriaImport({ organization, settings, onImported })
                                 className="block w-full text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300 hover:file:bg-indigo-100 disabled:opacity-50"
                             />
                         </div>
-
-                        <div className="space-y-1.5 sm:w-72">
-                            <Label>Em caso de conflito</Label>
-                            <Select value={policy} onValueChange={reanalyze} disabled={busy}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {JURIMETRIA_IMPORT_POLICIES.map((option) => (
-                                        <SelectItem key={option.value} value={option.value}>
-                                            {option.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
                     </div>
 
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {JURIMETRIA_IMPORT_POLICIES.find((p) => p.value === policy)?.description}
-                        {' '}O reconhecimento é feito pelo número do processo, ignorando pontuação — por isso
+                        O reconhecimento é feito pelo número do processo, ignorando pontuação — por isso
                         reimportar o mesmo arquivo nunca duplica nada.
                     </p>
 
@@ -615,10 +662,14 @@ export default function JurimetriaImport({ organization, settings, onImported })
                     <Alert>
                         <CalendarClock className="w-4 h-4" />
                         <AlertDescription className="text-xs">
-                            <strong>A data mais recente prevalece.</strong> Quando o mesmo processo aparece mais de uma
-                            vez (na planilha ou já na base), o júri fica com a informação da data mais recente, não com a
-                            da última planilha importada. As datas mais antigas (júri remarcado, cancelado) entram como
-                            fatos anteriores no histórico de datas do júri, mesmo que a planilha delas chegue depois.
+                            <strong>A última planilha prevalece.</strong> Quando um júri já gravado vem diferente na
+                            planilha (mesma data ou outra), a planilha substitui o que estava gravado, e o estado
+                            anterior vai ao histórico do júri. Na conferência, dá para manter o gravado um a um ou em
+                            bloco, e a planilha pode trazer uma coluna <em>Substituir</em> (sim/não) por linha. O padrão
+                            do órgão fica em Painel Administrativo → Jurimetria. Dentro do mesmo arquivo, se o processo
+                            se repete, vale a data mais recente e as outras entram como fatos anteriores. Júri com
+                            vários réus: uma linha por réu (com a coluna <em>Réu</em>) ou a coluna <em>Nº de réus</em>{' '}
+                            com os resultados separados por ponto e vírgula.
                         </AlertDescription>
                     </Alert>
 
@@ -660,6 +711,7 @@ function Stat({ label, value }) {
 
 function SampleTable({
     rows, status, total, settings, selecao, marcadas, disabled, onToggle, onToggleAll,
+    manter, mantidas = 0, onManter, onManterTodas,
 }) {
     if (total === 0) {
         return (
@@ -670,6 +722,7 @@ function SampleTable({
     }
 
     const escolhe = !!selecao;
+    const decide = !!manter;
     const todasMarcadas = marcadas === total;
     const cabecalho = todasMarcadas ? true : marcadas > 0 ? 'indeterminate' : false;
 
@@ -687,6 +740,22 @@ function SampleTable({
                     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
                         onClick={() => onToggleAll(false)} disabled={disabled || marcadas === 0}>
                         Desmarcar todas desta aba
+                    </Button>
+                </div>
+            )}
+            {decide && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-xs text-slate-600 dark:text-slate-300">
+                    <span>
+                        <strong>{formatNumber(total - mantidas)}</strong> substituída(s) pela planilha,{' '}
+                        <strong>{formatNumber(mantidas)}</strong> mantida(s) como estão.
+                    </span>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => onManterTodas(false)} disabled={disabled || mantidas === 0}>
+                        Substituir todas desta aba
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                        onClick={() => onManterTodas(true)} disabled={disabled || mantidas === total}>
+                        Manter todas desta aba
                     </Button>
                 </div>
             )}
@@ -715,14 +784,16 @@ function SampleTable({
                             {status === 'invalido' ? (
                                 <TableHead>Motivo</TableHead>
                             ) : status === 'conflito' ? (
-                                <TableHead>Divergências</TableHead>
+                                <TableHead>Divergências (gravado → planilha)</TableHead>
                             ) : status === 'mais_recente' ? (
-                                <TableHead>O que passa a valer (data mais recente)</TableHead>
-                            ) : status === 'historico' ? (
+                                <TableHead>O que muda se substituir (planilha com data mais recente)</TableHead>
+                            ) : status === 'mais_antiga' ? (
+                                <TableHead>O que muda se substituir (planilha com data mais antiga)</TableHead>
+                            ) : status === 'historico' || status === 'outro_reu' ? (
                                 <>
                                     <TableHead>Data</TableHead>
-                                    <TableHead>Situação</TableHead>
-                                    <TableHead>Prevaleceu</TableHead>
+                                    <TableHead>{status === 'outro_reu' ? 'Resultado deste réu' : 'Situação'}</TableHead>
+                                    <TableHead>{status === 'outro_reu' ? 'Júri' : 'Prevaleceu'}</TableHead>
                                 </>
                             ) : status === 'atualizacao' ? (
                                 <TableHead>Dados que serão completados</TableHead>
@@ -734,6 +805,7 @@ function SampleTable({
                                     <TableHead>Espécie</TableHead>
                                 </>
                             )}
+                            {decide && <TableHead className="w-44">Decisão</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -756,13 +828,19 @@ function SampleTable({
                                 <TableCell className="text-xs font-mono">{row.numero_processo || '—'}</TableCell>
                                 {status === 'invalido' ? (
                                     <TableCell className="text-xs text-rose-600 dark:text-rose-400">{row.error}</TableCell>
-                                ) : status === 'historico' ? (
+                                ) : status === 'historico' || status === 'outro_reu' ? (
                                     <>
                                         <TableCell className="text-xs">{row.data_juri ? formatDateBR(row.data_juri) : 'sem data'}</TableCell>
-                                        <TableCell className="text-xs">{row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}</TableCell>
-                                        <TableCell className="text-xs text-slate-500 dark:text-slate-400">{row.prevaleceu || '—'}</TableCell>
+                                        <TableCell className="text-xs">
+                                            {status === 'outro_reu'
+                                                ? (row.resultado || '—')
+                                                : row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}
+                                        </TableCell>
+                                        <TableCell className="text-xs text-slate-500 dark:text-slate-400">
+                                            {status === 'outro_reu' && row.prevaleceu ? `junto com a ${row.prevaleceu}` : row.prevaleceu || '—'}
+                                        </TableCell>
                                     </>
-                                ) : status === 'conflito' || status === 'mais_recente' ? (
+                                ) : status === 'conflito' || status === 'mais_recente' || status === 'mais_antiga' ? (
                                     <TableCell className="text-xs">
                                         <ul className="space-y-0.5">
                                             {(row.diffs || []).map((d, i) => (
@@ -807,9 +885,42 @@ function SampleTable({
                                         </TableCell>
                                         <TableCell className="text-xs">{row.comarca || '—'}</TableCell>
                                         <TableCell className="text-xs">{row.realizacao ? realizacaoMeta(row.realizacao, settings).label : '—'}</TableCell>
-                                        <TableCell className="text-xs">{row.resultado || '—'}</TableCell>
+                                        <TableCell className="text-xs">
+                                            {row.resultados_reus || row.resultado || '—'}
+                                            {Number(row.reus) > 1 && (
+                                                <span className="block text-[11px] text-sky-700 dark:text-sky-300">
+                                                    {row.reus} réus
+                                                    {(row.reusLinhas || []).length > 0 && ` (com a(s) linha(s) ${row.reusLinhas.join(', ')})`}
+                                                </span>
+                                            )}
+                                        </TableCell>
                                     </>
                                 )}
+                                {decide && (() => {
+                                    const mantem = estaMarcada(manter, status, row.row);
+                                    return (
+                                        <TableCell>
+                                            <div role="group" aria-label={`Decisão para a linha ${row.row}`}
+                                                className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden">
+                                                {[['substituir', 'Substituir', !mantem], ['manter', 'Manter', mantem]].map(([valor, rotulo, ativo]) => (
+                                                    <button key={valor} type="button" aria-pressed={ativo}
+                                                        disabled={disabled}
+                                                        onClick={() => { if (!ativo) onManter(row.row); }}
+                                                        className={`px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 ${ativo
+                                                            ? 'bg-indigo-600 text-white'
+                                                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                                                        {rotulo}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            {row.decisaoPlanilha && (
+                                                <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                                    planilha: {row.decisaoPlanilha}
+                                                </span>
+                                            )}
+                                        </TableCell>
+                                    );
+                                })()}
                             </TableRow>
                             );
                         })}

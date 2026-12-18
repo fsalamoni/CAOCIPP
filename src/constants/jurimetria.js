@@ -587,6 +587,25 @@ export const JURIMETRIA_CUSTOM_FIELD_TYPES = [
 // registros. A política define o que fazer quando o mesmo processo chega com
 // dados divergentes dos já gravados.
 
+/**
+ * Júri já gravado que a planilha muda (pedido de 18/12/2026): a ÚLTIMA planilha
+ * importada é a prioritária. Esta é a escolha inicial da conferência; a pessoa
+ * troca linha a linha ou em bloco antes de confirmar.
+ */
+export const JURIMETRIA_IMPORT_DECISOES = [
+    {
+        value: 'substituir',
+        label: 'Substituir pela planilha (recomendado)',
+        description: 'A última planilha importada prevalece: os dados que ela traz substituem os gravados, seja qual for a data. O que estava gravado vai ao histórico do júri. Na conferência, dá para manter um júri ou um bloco inteiro.',
+    },
+    {
+        value: 'manter',
+        label: 'Manter o que está gravado',
+        description: 'Os júris já gravados ficam como estão; a planilha só completa campos vazios, e a data diferente que ela traz fica registrada no histórico do júri. Na conferência, dá para substituir um júri ou um bloco inteiro.',
+    },
+];
+
+/** Política antiga (preserve/update). Só a chamada sem decisão por linha ainda a usa. */
 export const JURIMETRIA_IMPORT_POLICIES = [
     {
         value: 'preserve',
@@ -631,11 +650,13 @@ export const JURIMETRIA_PIVOT_DIMENSIONS = [
     { key: 'faixa_duracao', label: 'Faixa de duração da sessão' },
     { key: 'hora_inicio', label: 'Hora de início da sessão' },
     { key: 'faixa_horario', label: 'Turno (manhã / tarde / noite)' },
+    { key: 'reus', label: 'Quantidade de réus no júri (1 réu / 2 réus...)' },
 ];
 
 /** Medidas disponíveis nos relatórios dinâmicos. */
 export const JURIMETRIA_PIVOT_VALUES = [
-    { key: 'quantidade', label: 'Quantidade de júris' },
+    { key: 'quantidade', label: 'Quantidade de resultados (um por réu)' },
+    { key: 'juris', label: 'Quantidade de júris (processos)' },
     { key: 'aproveitamento', label: 'Aproveitamento (%)' },
     { key: 'pontos', label: 'Soma de pontos' },
     { key: 'dissolucoes', label: 'Dissoluções' },
@@ -666,6 +687,10 @@ export const JURIMETRIA_DEFAULT_ANALYSIS = {
     // Remove dos agrupamentos os grupos "(não informado)" — útil quando a base
     // ainda tem lacunas e elas poluem rankings e gráficos.
     excluirNaoInformados: false,
+    // Júri com mais de um réu tem um resultado por réu (pedido de 18/12/2026):
+    // espécies, aproveitamento e rankings contam cada réu. Desligar volta a
+    // contar um resultado por júri (o resultado geral).
+    contarPorReu: true,
 };
 
 /** Seções do relatório descritivo. */
@@ -817,6 +842,7 @@ export const JURIMETRIA_DEFAULT_SETTINGS = {
     labelOverrides: {},
     hiddenFields: [],
     importPolicy: 'preserve',
+    importDecisao: 'substituir',
     fuzzyThreshold: 0.7,
     requireResponsible: false,
     resultadoCores: JURIMETRIA_RESULTADO_CORES_PADRAO,
@@ -941,6 +967,7 @@ export function resolveJurimetriaSettings(organization) {
         labelOverrides: (cfg.labelOverrides && typeof cfg.labelOverrides === 'object') ? cfg.labelOverrides : {},
         hiddenFields: Array.isArray(cfg.hiddenFields) ? cfg.hiddenFields : [],
         importPolicy: cfg.importPolicy === 'update' ? 'update' : 'preserve',
+        importDecisao: cfg.importDecisao === 'manter' ? 'manter' : 'substituir',
         fuzzyThreshold: Number.isFinite(Number(cfg.fuzzyThreshold))
             ? Math.min(1, Math.max(0.4, Number(cfg.fuzzyThreshold)))
             : 0.7,

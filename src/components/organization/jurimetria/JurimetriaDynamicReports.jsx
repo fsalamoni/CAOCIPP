@@ -26,6 +26,7 @@ import {
     createJurimetriaTemplate, updateJurimetriaTemplate, deleteJurimetriaTemplate,
 } from '@/services/jurimetriaService';
 import JurimetriaPagination, { usePagedRows } from './JurimetriaPagination';
+import AvisoVariosReus from './AvisoVariosReus';
 import {
     JURIMETRIA_PIVOT_DIMENSIONS, JURIMETRIA_PIVOT_VALUES, JURIMETRIA_PIVOT_SHOW_AS,
     JURIMETRIA_DESCRITIVO_SECOES, JURIMETRIA_DESCRITIVO_ESTILOS,
@@ -443,7 +444,7 @@ export default function JurimetriaDynamicReports({
         const title = 'Tabela dinâmica de jurimetria';
         try {
             switch (format) {
-                case 'Excel': exportTableToExcel({ rows, columns, filenameBase, sheetName: 'Dinâmico' }); break;
+                case 'Excel': exportTableToExcel({ rows, columns, filenameBase, sheetName: 'Dinâmico', title, subtitle }); break;
                 case 'CSV': exportTableToCsv({ rows, columns, filenameBase }); break;
                 case 'PDF': exportTableToPdf({ rows, columns, filenameBase, title, subtitle }); break;
                 case 'Word': exportTableToDoc({ rows, columns, filenameBase, title, subtitle }); break;
@@ -523,6 +524,7 @@ export default function JurimetriaDynamicReports({
 
     return (
         <Tabs defaultValue="pivot" className="space-y-4">
+            <AvisoVariosReus juris={juris} analysis={analysis} />
             <TabsList>
                 <TabsTrigger value="pivot" className="gap-2">
                     <Grid3x3 className="w-4 h-4" />

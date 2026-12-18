@@ -64,7 +64,9 @@ esteja `true` no órgão.
 | `date_history` | array | Histórico de datas — ver seção 5 |
 | `comarca` | string | Lista oficial do órgão |
 | `tipo` | string | **Sigla** da matéria (CM, CP, D, F, FC, PP, T…) |
-| `resultado` | string | Espécie de resultado (lista oficial do órgão) |
+| `resultado` | string | Espécie de resultado (lista oficial do órgão). Com vários réus, o resultado **comum** a todos, ou vazio quando os réus tiveram resultados diferentes |
+| `reus` | number | Réus julgados na sessão (1 a 50). Ausente = 1 réu (registros antigos) |
+| `resultados_reus` | string[] | Resultado de cada réu, na ordem, só quando `reus` > 1 (vazio = o `resultado` vale para todos). **O nome dos réus nunca é gravado** |
 | `promotor` | string | Texto livre |
 | `horario_inicio` | string | Início da sessão, normalizado para `HHhMM` |
 | `horario` | string | **Conclusão** da sessão, `HHhMM`. Sempre foi isso — ver seção 6 |
@@ -91,7 +93,8 @@ importação idempotente e impede o cadastro duplicado.
   customFields: [{ key, label, type, options, required }],
   labelOverrides: { [campo]: 'novo rótulo' },
   hiddenFields: string[],
-  importPolicy: 'preserve' | 'update',
+  importDecisao: 'substituir' | 'manter', // padrão da importação (seção 8); default: substituir
+  importPolicy: 'preserve' | 'update',    // só para chamadas antigas, sem decisão por linha
   fuzzyThreshold: 0.4..1,        // rigor da correção automática
   requireResponsible: boolean,
   eproc: {                       // busca de novos júris no eproc (seção 8)
@@ -129,6 +132,33 @@ que é diferente de 0%.
 
 Quais espécies contam como dissolução é **configurável** por órgão
 (`dissolucaoResultados`); marcar uma espécie como dissolução fixa seu peso em 0.
+
+### Um resultado por réu
+
+Júri com vários réus conta **um resultado por réu** (`porResultado` em
+`jurimetriaEngine.js`): um processo com dois réus entra duas vezes no total de
+resultados, nas espécies, matérias, ranking, série mensal, aproveitamento e
+tabela dinâmica. O que é da **sessão** (realização, horários, duração,
+expediente) conta uma vez por júri. Por isso:
+
+- o painel e os relatórios mostram **júris (processos)** e, quando diferente, o
+  número de **resultados (um por réu)**;
+- um aviso aparece no painel, nos relatórios e nos relatórios dinâmicos sempre
+  que o recorte tem júri com mais de um réu, e o mesmo texto vai para os
+  documentos exportados e para a aba *Observações* das planilhas Excel: o
+  número de resultados pode ser maior que o de processos;
+- a opção **Um resultado por réu** (`contarPorReu`, ligada por padrão, em
+  *Análise*) pode ser desligada para contar um resultado por júri — aí vale o
+  resultado comum, e júri com resultados diferentes entre os réus aparece como
+  não informado;
+- o filtro **Vários réus** separa os júris com mais de um réu, ou só os com
+  resultados diferentes entre os réus; a dimensão **Quantidade de réus** e a
+  medida **Quantidade de júris (processos)** ficam na tabela dinâmica;
+- o filtro de espécie pega o júri em que **algum** réu teve a espécie e conta
+  só esses réus.
+
+Isto substitui a decisão de 08/12/2026 (PR 463, "um resultado geral por
+sessão, sem réus"), a pedido do Flavio em 18/12/2026.
 
 ---
 
@@ -335,7 +365,7 @@ Duas etapas, sempre — nada é gravado sem confirmação:
 ### Escolher o que entra
 
 Na prévia, cada linha das abas Novos, Atualizações, Conflitos, Data mais
-recente e Fatos anteriores tem uma caixa de seleção. Há também "Marcar todas
+recente, Data mais antiga e Fatos anteriores tem uma caixa de seleção. Há também "Marcar todas
 desta aba" / "Desmarcar todas desta aba" (e a caixa do cabeçalho) e, acima das
 abas, **Marcar tudo** / **Desmarcar tudo**. Cada aba mostra `marcadas/total`, e
 o botão "Importar N registro(s)" conta só o que está marcado (desativado em 0).
@@ -368,34 +398,69 @@ nunca vira um segundo registro.
 | Número novo no órgão | **novo** — será adicionado |
 | Número existente, dados idênticos | **sem mudança** — nada é feito |
 | Número existente, a planilha preenche campos **vazios** no banco | **atualização** — o registro é completado |
-| Número existente, **mesma data**, a planilha traz valor **diferente** do gravado | **conflito** — depende da política |
-| Número existente, a planilha traz data **mais recente** | **mais_recente** — passa a valer sob qualquer política; o estado gravado vai ao `date_history` |
-| Data **mais antiga** que a do júri gravado, ou que outra linha do mesmo processo no arquivo | **historico** — fato anterior no `date_history`; só completa campos que não são da sessão |
+| Número existente, **mesma data**, a planilha traz valor **diferente** do gravado | **conflito** — substituir ou manter |
+| Número existente, a planilha traz data **mais recente** que a gravada | **mais_recente** — substituir ou manter |
+| Número existente, a planilha traz data **mais antiga** que a gravada | **mais_antiga** — substituir ou manter |
+| Data mais antiga que **outra linha do mesmo processo no arquivo** | **historico** — fato anterior no `date_history` |
+| Outra linha da **mesma sessão** (mesmo processo e data) com outro réu | **outro_reu** — junta-se à linha principal como mais um réu (ver "Vários réus") |
 | Número vazio, sem dígitos, ou data inválida (salvo cancelados) | **inválido** |
 
-**A data mais recente prevalece** (regra comum a todas as importações, ver
-[IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)): processo repetido no
-arquivo deixou de ser inválido; a linha de data mais recente é a candidata e as
-outras viram fatos anteriores (júri remarcado, cancelado), seja qual for a ordem
-das linhas ou dos arquivos. Cada fato entra no `date_history` com
-`justificativa` "Fato anterior (arquivo, linha N): júri de dd/mm/aaaa, situação";
-reimportar não repete fatos.
+**A última planilha prevalece** (Flavio, 18/12/2026). Nas três situações em
+que a planilha diverge do gravado (conflito, data mais recente, data mais
+antiga), o padrão é **substituir**: a planilha passa a valer, seja qual for a
+data, e o estado gravado vai ao `date_history` (com "registro anterior no
+SIGO", e "substituído pela planilha X" quando a data gravada era mais nova). A
+pessoa pode **manter** o gravado:
+
+- **em bloco** — o seletor "Em bloco" da prévia (padrão do órgão em
+  `importDecisao`, Painel Administrativo → Jurimetria → Comportamento da
+  importação);
+- **um a um** — o botão Substituir/Manter de cada linha, e "Substituir/Manter
+  todas desta aba";
+- **pela planilha** — coluna `Substituir` (também "Atualizar", "Sobrescrever",
+  "Prevalece"): sim/substituir ou não/manter, linha a linha. A prévia já vem com
+  essas exceções aplicadas (`decisoesPlanilha`).
+
+Manter deixa o júri como está, completa só campos vazios e registra a linha da
+planilha no `date_history` quando a data é outra, para nada se perder. O cliente
+envia `manter` no `commit`, no mesmo formato de `selecao` (marcada = manter),
+para `conflito`, `mais_recente` e `mais_antiga`; o servidor aplica
+`criarDecisao`. Chamada antiga, sem `manter`, segue a regra anterior: conflito
+pela `importPolicy`, data mais recente substitui, data mais antiga vira fato
+anterior. A auditoria registra `keep_choice`, `older_than_saved` e
+`extra_defendant_rows`.
+
+**Dentro do mesmo arquivo** continua valendo a data mais recente: processo
+repetido não é inválido; a linha de data mais recente é a candidata e as outras
+viram fatos anteriores (júri remarcado, cancelado), seja qual for a ordem das
+linhas. Cada fato entra no `date_history` com `justificativa` "Fato anterior
+(arquivo, linha N): júri de dd/mm/aaaa, situação"; reimportar não repete fatos.
+As demais importações do SIGO seguem a regra da data mais recente (ver
+[IMPORTACAO_DE_DADOS.md](./IMPORTACAO_DE_DADOS.md)).
 
 A distinção entre **atualização** e **conflito** é o que permite reimportar uma
 planilha mais completa sem transformar todo o arquivo em conflito: preencher
-uma lacuna é ganho puro de informação e acontece sob qualquer política;
-substituir um valor existente é divergência e só acontece sob `update`.
+uma lacuna é ganho puro de informação e acontece com qualquer decisão.
+**Célula vazia na planilha nunca apaga** um dado já gravado.
 
-**Política de conflito** (`importPolicy`, sobreponível a cada importação), que
-vale só para divergências da **mesma data**:
+### Vários réus
 
-- `preserve` (padrão) — o banco vence na **divergência**; lacunas continuam
-  sendo preenchidas.
-- `update` — a planilha vence, campo a campo, com registro no histórico.
+Um júri (um processo, uma sessão) pode ter vários réus, e **cada réu tem o seu
+resultado**. A planilha pode trazer isso de duas formas:
 
-Em ambos os casos, **célula vazia na planilha nunca apaga** um dado já gravado,
-e toda data substituída pela importação entra no `date_history` como fato
-anterior.
+- **uma linha por réu**, com o mesmo processo e a mesma data. Com a coluna
+  `Réu` (também "Acusado", "Denunciado", "Nome do réu"), cada valor distinto é
+  um réu — a última linha de cada réu vale — e **o nome não é gravado**. Sem
+  essa coluna, as linhas só viram réus quando todas têm resultado e os
+  resultados não são todos iguais (linhas idênticas continuam sendo repetição).
+  A primeira linha é a principal; as outras aparecem na aba *Outros réus*;
+- **uma linha só**, com a coluna `Nº de réus` (também "Quantidade de réus",
+  "Réus") e os resultados na mesma célula, separados por `;`, `|` ou quebra de
+  linha, na ordem dos réus.
+
+O júri grava `reus` e `resultados_reus`; `resultado` fica com o resultado comum
+ou vazio. O cadastro manual tem o campo **Réus no júri** e, com mais de um, um
+seletor de resultado por réu.
 
 ### Formatos aceitos
 
@@ -450,7 +515,8 @@ ligar no órgão, modos (Conector de PC, extensão), endereço e identificadores
 tela do eproc, prefixos das peças, expressões de cada matéria (em ordem),
 matéria padrão, mapa da realização, intervalo e retenção dos trechos. A fila no
 servidor (`jurisFechamento`) monta os júris Pendentes do mês e entrega as
-propostas lidas à importação normal, com política *atualizar*. Na aba
+propostas lidas à importação normal, com a decisão *substituir* (um resultado
+geral por júri; a leitura por réu ainda não existe). Na aba
 *Importação*, o cartão **Fim do mês: resultados dos júris**
 (`JurimetriaFechamento.jsx`) inicia a leitura do mês, acompanha o andamento,
 mostra cada campo com certeza e trecho, aceita ajustes e leva à prévia. A
@@ -592,6 +658,12 @@ Seis formatos, todos gerados no navegador e sem dependência nova:
 Todo texto exportado passa por `sanitizeCellValue`, que neutraliza injeção de
 fórmulas em planilhas (mesma mitigação de `lib/tableExport.js`).
 
+O recorte, o critério de contagem e o aviso de vários réus saem no subtítulo do
+PDF, Word e Markdown e, no Excel, numa aba **Observações**. Na base de júris,
+a coluna da espécie traz o resultado de cada réu (`réu 1 | réu 2`) e a coluna
+**Réus** (oculta por padrão na tabela) traz a quantidade. O CSV leva só os
+dados, sem observação.
+
 ---
 
 ## 10. Permissões
@@ -654,6 +726,7 @@ src/constants/jurimetria.js                             listas, pesos, campos, h
 src/lib/jurimetriaEngine.js                             cálculos (funções puras)
 src/lib/jurimetriaExport.js                             geração dos 6 formatos
 src/lib/jurimetriaFile.js                               base64 + leitura de .docx
+src/lib/jurimetriaSelecao.js                            o que entra e substituir/manter na prévia
 src/hooks/useJuris.js                                   leitura em tempo real
 src/hooks/useJurimetriaPrefs.js                         preferências por órgão (análise,
                                                         paginação, relatórios dinâmicos)
@@ -707,3 +780,8 @@ jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
   página salva.
 - A leitura de `.docx` depende de `DecompressionStream` (Chrome/Edge 103+,
   Firefox 113+). Safari mais antigo cai no aviso da interface.
+- **Vários réus**: o fechamento do mês pelo eproc logado e a busca na pauta
+  ainda trazem um resultado geral por júri; o resultado de cada réu vem da
+  planilha ou do cadastro. Sem a coluna `Réu`, duas linhas da mesma sessão com
+  o mesmo resultado são lidas como repetição, não como dois réus (use a coluna
+  `Nº de réus`).

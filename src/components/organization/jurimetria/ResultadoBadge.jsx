@@ -1,5 +1,6 @@
 import React from 'react';
 import { temaDoResultado, resultadoTheme } from '@/constants/jurimetria';
+import { quantidadeDeReus, resultadosDoJuri } from '@/lib/jurimetriaEngine';
 
 /**
  * Etiqueta colorida da espécie de resultado.
@@ -54,5 +55,30 @@ export function ResultadoDot({ resultado, settings, className = '' }) {
             style={{ backgroundColor: tema.bg, borderColor: tema.border }}
             aria-hidden="true"
         />
+    );
+}
+
+/**
+ * Resultado do júri. Com mais de um réu, uma etiqueta por espécie (com
+ * quantos réus a tiveram) e a quantidade de réus, para ficar claro que o
+ * mesmo processo conta mais de um resultado.
+ */
+export function ResultadosDoJuri({ juri, settings, className = '' }) {
+    const n = quantidadeDeReus(juri);
+    if (n === 1) return <ResultadoBadge resultado={juri?.resultado} settings={settings} className={className} />;
+    const contagem = new Map();
+    for (const r of resultadosDoJuri(juri)) contagem.set(r, (contagem.get(r) || 0) + 1);
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1">
+            {[...contagem].map(([r, qtd]) => (
+                <ResultadoBadge key={r || '-'} resultado={r} settings={settings} className={className}
+                    title={`${r || 'Não informado'}: ${qtd} de ${n} réus`}>
+                    {`${r || 'não informado'}${qtd > 1 ? ` ×${qtd}` : ''}`}
+                </ResultadoBadge>
+            ))}
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                {n} réus{contagem.size > 1 ? ', resultados diferentes' : ''}
+            </span>
+        </span>
     );
 }

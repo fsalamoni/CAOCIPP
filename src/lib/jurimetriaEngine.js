@@ -24,7 +24,7 @@ import {
     expedienteMeta,
     resolveExpediente,
     getJuriFieldValue,
-} from '@/constants/jurimetria';
+} from '../constants/jurimetria.js'; // relativo: permite testar com node --test
 
 export const SEM_VALOR = '(não informado)';
 
@@ -89,6 +89,113 @@ export function aplicarAnalise(juris, analysis) {
     return (juris || []).filter(isRealizado);
 }
 
+// ----------------------------------------------------------------------------
+// Júri com mais de um réu (18/12/2026)
+// ----------------------------------------------------------------------------
+// O júri é um registro por processo e sessão; `reus` diz quantos réus foram
+// julgados (ausente = 1) e `resultados_reus`, o resultado de cada um. Sessão
+// (realização, horários, duração, expediente) conta por júri; RESULTADO
+// (espécies, aproveitamento, rankings, matérias) conta por réu.
+
+/** Quantos réus o júri teve (1 quando não informado). */
+export function quantidadeDeReus(juri) {
+    const n = Number(juri?.reus);
+    return Number.isInteger(n) && n > 1 ? Math.min(n, 50) : 1;
+}
+
+/** Resultado de cada réu. Sem lista, o resultado do júri vale para todos os réus. */
+export function resultadosDoJuri(juri) {
+    const n = quantidadeDeReus(juri);
+    const lista = Array.isArray(juri?.resultados_reus) ? juri.resultados_reus : [];
+    if (n > 1 && lista.some(Boolean)) {
+        return Array.from({ length: n }, (_, i) => String(lista[i] || '').trim());
+    }
+    return Array.from({ length: n }, () => String(juri?.resultado || '').trim());
+}
+
+/** Resultado geral do júri: o único resultado, ou '' quando os réus tiveram resultados diferentes. */
+export function resultadoGeral(juri) {
+    const lista = Array.isArray(juri?.resultados_reus) ? juri.resultados_reus.filter(Boolean) : [];
+    if (quantidadeDeReus(juri) > 1 && lista.length) {
+        return lista.every((r) => r === lista[0]) ? lista[0] : '';
+    }
+    return String(juri?.resultado || '').trim();
+}
+
+/** Os réus do júri tiveram resultados diferentes? */
+export function temResultadosDiferentes(juri) {
+    return new Set(resultadosDoJuri(juri)).size > 1;
+}
+
+/**
+ * Unidades de RESULTADO do recorte. Com `contarPorReu` (padrão), um item por
+ * réu, cada um com o seu `resultado`; desligado, um por júri, com o resultado
+ * geral. Itens além do primeiro réu levam `_reuExtra`, para que medidas da
+ * SESSÃO (duração) não contem o mesmo júri duas vezes. O filtro de espécie
+ * (`_resultadosFiltrados`, de filtrarJuris) deixa só os réus daquela espécie.
+ */
+export function porResultado(juris, analysis) {
+    const opts = resolveAnalysis(analysis);
+    const out = [];
+    for (const juri of juris || []) {
+        const filtro = juri._resultadosFiltrados;
+        if (!opts.contarPorReu) {
+            const geral = resultadoGeral(juri);
+            out.push(geral === (juri.resultado || '') ? juri : { ...juri, resultado: geral });
+            continue;
+        }
+        const resultados = resultadosDoJuri(juri);
+        if (resultados.length === 1 && !filtro) {
+            out.push(resultados[0] === (juri.resultado || '') ? juri : { ...juri, resultado: resultados[0] });
+            continue;
+        }
+        let emitidos = 0;
+        resultados.forEach((resultado, i) => {
+            if (filtro && !filtro.has(resultado)) return;
+            out.push({ ...juri, resultado, _reu: i + 1, _reuExtra: emitidos > 0 });
+            emitidos += 1;
+        });
+    }
+    return out;
+}
+
+/**
+ * Quantos júris, quantos resultados e quantos júris com mais de um réu há no
+ * conjunto considerado. É o que permite avisar que o número de resultados pode
+ * ser maior que o de processos.
+ */
+export function resumoDosReus(juris, analysis) {
+    const considerados = aplicarAnalise(juris, analysis);
+    const resultados = porResultado(considerados, analysis).length;
+    let comVariosReus = 0;
+    let comResultadosDiferentes = 0;
+    for (const juri of considerados) {
+        if (quantidadeDeReus(juri) > 1) comVariosReus += 1;
+        if (temResultadosDiferentes(juri)) comResultadosDiferentes += 1;
+    }
+    return {
+        juris: considerados.length,
+        resultados,
+        comVariosReus,
+        comResultadosDiferentes,
+        porReu: resolveAnalysis(analysis).contarPorReu !== false,
+    };
+}
+
+/** Frase de aviso para relatórios e planilhas, ou '' quando não há júri com vários réus. */
+export function avisoVariosReus(resumo) {
+    if (!resumo || resumo.comVariosReus === 0) return '';
+    const base = `${formatNumber(resumo.comVariosReus)} ${plural(resumo.comVariosReus, 'júri tem', 'júris têm')} mais de um réu`
+        + (resumo.comResultadosDiferentes
+            ? ` (${formatNumber(resumo.comResultadosDiferentes)} com resultados diferentes entre os réus)`
+            : '');
+    return resumo.porReu
+        ? `Contagem por réu: ${formatNumber(resumo.resultados)} ${plural(resumo.resultados, 'resultado', 'resultados')} `
+            + `de ${formatNumber(resumo.juris)} ${plural(resumo.juris, 'júri (processo)', 'júris (processos)')}. ${base}, `
+            + 'e cada réu conta um resultado. Por isso o número de resultados pode ser maior que o de processos.'
+        : `Contagem por júri: um resultado por processo. ${base}; o resultado geral é usado (resultados diferentes entre os réus aparecem como "${SEM_VALOR}").`;
+}
+
 /** Separa o conjunto por comportamento da realização (para os totais do painel). */
 export function splitRealizacao(juris) {
     const realizados = [];
@@ -108,7 +215,8 @@ export function splitRealizacao(juris) {
 /** Indica se o júri foi dissolvido, conforme a lista configurada pelo órgão. */
 export function isDissolucao(juri, settings) {
     const lista = settings?.dissolucaoResultados || [];
-    const resultado = normalizeText(juri?.resultado);
+    // Unidade de resultado (um réu) já traz o seu; o júri inteiro usa o geral.
+    const resultado = normalizeText(juri && '_reu' in juri ? juri.resultado : resultadoGeral(juri));
     if (!resultado) return false;
     return lista.some((r) => normalizeText(r) === resultado);
 }
@@ -214,7 +322,8 @@ export function dimensionValue(juri, dimension, settings) {
         case 'comarca': return juri.comarca || SEM_VALOR;
         case 'promotor': return juri.promotor || SEM_VALOR;
         case 'tipo': return tipoLabel(juri.tipo, settings);
-        case 'resultado': return juri.resultado || SEM_VALOR;
+        // Unidade de um réu traz o seu resultado; o júri inteiro (sessão), o geral.
+        case 'resultado': return ('_reu' in juri ? juri.resultado : resultadoGeral(juri)) || SEM_VALOR;
         case 'realizacao': return realizacaoLabel(juri, settings);
         case 'vara': return juri.vara || SEM_VALOR;
         case 'responsavel': return juri.responsible_user_name || SEM_VALOR;
@@ -229,6 +338,10 @@ export function dimensionValue(juri, dimension, settings) {
         case 'faixa_duracao': return faixaDuracao(juri);
         case 'expediente': return situacaoExpedienteLabel(juri, settings?.expediente);
         case 'faixa_horario': return faixaHorario(juri);
+        case 'reus': {
+            const n = quantidadeDeReus(juri);
+            return n === 1 ? '1 réu' : `${n} réus`;
+        }
         case 'hora_inicio': {
             const minutos = minutosDoHorario(juri.horario_inicio);
             return minutos === null ? SEM_VALOR : `${String(Math.floor(minutos / 60)).padStart(2, '0')}h`;
@@ -508,6 +621,7 @@ export function filtrarJuris(juris, filtros = {}, settings = {}) {
         dataDe = '',
         dataAte = '',
         somenteEfetivos = false,
+        reus = 'all',
         expedientes = [],
         duracaoMin = '',
         duracaoMax = '',
@@ -527,12 +641,22 @@ export function filtrarJuris(juris, filtros = {}, settings = {}) {
     const maxMinutos = Number.isFinite(Number(duracaoMax)) && String(duracaoMax) !== ''
         ? Number(duracaoMax) : null;
 
-    return (juris || []).filter((juri) => {
+    // Júri com vários réus entra no filtro de espécie se QUALQUER réu tiver a
+    // espécie; quando só parte deles tem, os relatórios contam só esses réus.
+    const parcial = new WeakSet();
+    const filtrados = (juris || []).filter((juri) => {
         if (somenteEfetivos && isDissolucao(juri, settings)) return false;
+        if (reus === 'varios' && quantidadeDeReus(juri) < 2) return false;
+        if (reus === 'diferentes' && !temResultadosDiferentes(juri)) return false;
 
         if (comarcaSet.size > 0 && !comarcaSet.has(juri.comarca || '')) return false;
         if (tipoSet.size > 0 && !tipoSet.has(juri.tipo || '')) return false;
-        if (resultadoSet.size > 0 && !resultadoSet.has(juri.resultado || '')) return false;
+        if (resultadoSet.size > 0) {
+            const doJuri = resultadosDoJuri(juri);
+            const batem = doJuri.filter((r) => resultadoSet.has(r)).length;
+            if (batem === 0) return false;
+            if (batem < doJuri.length) parcial.add(juri);
+        }
         if (realizacaoSet.size > 0 && !realizacaoSet.has(getRealizacao(juri))) return false;
         if (responsavelSet.size > 0 && !responsavelSet.has(juri.responsible_user_id || '')) return false;
         if (expedienteSet.size > 0
@@ -565,6 +689,8 @@ export function filtrarJuris(juris, filtros = {}, settings = {}) {
 
         return true;
     });
+    if (resultadoSet.size === 0) return filtrados;
+    return filtrados.map((juri) => (parcial.has(juri) ? { ...juri, _resultadosFiltrados: resultadoSet } : juri));
 }
 
 // ----------------------------------------------------------------------------
@@ -581,15 +707,22 @@ export function filtrarJuris(juris, filtros = {}, settings = {}) {
 export function computeTotais(juris, settings, analysis) {
     const base = juris || [];
     const { realizados, pendentes, redesignados, cancelados } = splitRealizacao(base);
-    const considerados = aplicarAnalise(base, analysis);
+    const consideradosJuris = aplicarAnalise(base, analysis);
+    // Plano do resultado: um item por réu (ver porResultado).
+    const considerados = porResultado(consideradosJuris, analysis);
 
     const total = considerados.length;
     const { efetivos, dissolvidos } = splitEfetivos(considerados, settings);
     const aproveitamento = calcAproveitamento(considerados, settings);
+    const reus = resumoDosReus(base, analysis);
 
     return {
-        // Plano do resultado (base das demais seções).
+        // Plano do resultado (base das demais seções). `total` conta
+        // RESULTADOS (um por réu); `totalJuris`, os júris (processos).
         total,
+        totalJuris: consideradosJuris.length,
+        jurisComVariosReus: reus.comVariosReus,
+        jurisComResultadosDiferentes: reus.comResultadosDiferentes,
         efetivos: efetivos.length,
         dissolvidos: dissolvidos.length,
         pctEfetivos: total ? efetivos.length / total : null,
@@ -614,7 +747,7 @@ export function computeTotais(juris, settings, analysis) {
  * parte (`dissolucoes`) e NÃO entram no denominador dos percentuais.
  */
 export function computeEspecies(juris, settings, analysis) {
-    const considerados = aplicarAnalise(juris, analysis);
+    const considerados = porResultado(aplicarAnalise(juris, analysis), analysis);
     const opts = resolveAnalysis(analysis);
     const { efetivos, dissolvidos } = splitEfetivos(considerados, settings);
     const total = efetivos.length;
@@ -650,7 +783,7 @@ export function computeEspecies(juris, settings, analysis) {
 /** Distribuição por matéria/tipo de júri, com sub-contagem por espécie. */
 export function computeMaterias(juris, settings, analysis) {
     const opts = resolveAnalysis(analysis);
-    const { efetivos } = splitEfetivos(aplicarAnalise(juris, analysis), settings);
+    const { efetivos } = splitEfetivos(porResultado(aplicarAnalise(juris, analysis), analysis), settings);
     const grupos = new Map();
 
     for (const juri of efetivos) {
@@ -691,7 +824,7 @@ export function computeMaterias(juris, settings, analysis) {
 export function computeRanking(juris, dimension, settings, analysis) {
     const opts = resolveAnalysis(analysis);
     const grupos = new Map();
-    for (const juri of aplicarAnalise(juris, analysis)) {
+    for (const juri of porResultado(aplicarAnalise(juris, analysis), analysis)) {
         const chave = dimensionValue(juri, dimension, settings);
         if (opts.excluirNaoInformados && chave === SEM_VALOR) continue;
         if (!grupos.has(chave)) grupos.set(chave, []);
@@ -713,7 +846,9 @@ export function computeRanking(juris, dimension, settings, analysis) {
         }
         return {
             chave,
+            // `total` = resultados (um por réu); `juris` = processos.
             total: itens.length,
+            juris: contarJuris(itens),
             efetivos: efetivos.length,
             dissolucoes: dissolvidos.length,
             porEspecie,
@@ -729,7 +864,7 @@ export function computeRanking(juris, dimension, settings, analysis) {
 /** Série temporal por mês (ordenada cronologicamente). */
 export function computeSerieMensal(juris, settings, analysis) {
     const grupos = new Map();
-    for (const juri of aplicarAnalise(juris, analysis)) {
+    for (const juri of porResultado(aplicarAnalise(juris, analysis), analysis)) {
         const chave = mesSortKey(juri);
         if (!chave) continue;
         if (!grupos.has(chave)) grupos.set(chave, []);
@@ -746,12 +881,21 @@ export function computeSerieMensal(juris, settings, analysis) {
                 chave,
                 label: `${JURIMETRIA_MESES[Number(mes) - 1]?.slice(0, 3) || mes}/${ano.slice(2)}`,
                 labelCompleto: `${JURIMETRIA_MESES[Number(mes) - 1] || mes} de ${ano}`,
-                total: itens.length,
+                // Júris (sessões) do mês; resultados = um por réu.
+                total: contarJuris(itens),
+                resultados: itens.length,
                 efetivos: efetivos.length,
                 dissolucoes: dissolvidos.length,
                 aproveitamento: ratio,
             };
         });
+}
+
+/** Quantos júris (processos) há numa lista de unidades de resultado. */
+export function contarJuris(unidades) {
+    let n = 0;
+    for (const u of unidades || []) if (!u._reuExtra) n += 1;
+    return n;
 }
 
 /** Distribuição por faixa de horário. */
@@ -1011,9 +1155,13 @@ function statsOf(juris, settings) {
     // Duração entra pela soma e pela contagem de quem TEM duração conhecida:
     // é o que permite somar subtotais sem revisitar os júris e sem deixar um
     // júri sem horário puxar a média para baixo.
+    // Duração é da SESSÃO: o 2º, 3º... réu do mesmo júri não a soma de novo.
     let minutos = 0;
     let comDuracao = 0;
+    let sessoes = 0;
     for (const juri of juris) {
+        if (juri._reuExtra) continue;
+        sessoes += 1;
         const d = duracaoEmMinutos(juri);
         if (d === null) continue;
         minutos += d;
@@ -1021,7 +1169,9 @@ function statsOf(juris, settings) {
     }
 
     return {
+        // `quantidade` = resultados (um por réu); `juris` = processos.
         quantidade: juris.length,
+        juris: sessoes,
         efetivos: efetivos.length,
         dissolucoes: dissolvidos.length,
         pontos,
@@ -1041,6 +1191,7 @@ function addStats(a, b) {
     const comDuracao = a.comDuracao + b.comDuracao;
     return {
         quantidade,
+        juris: a.juris + b.juris,
         efetivos,
         dissolucoes: a.dissolucoes + b.dissolucoes,
         pontos,
@@ -1052,7 +1203,7 @@ function addStats(a, b) {
 }
 
 const EMPTY_STATS = {
-    quantidade: 0, efetivos: 0, dissolucoes: 0, pontos: 0, aproveitamento: null,
+    quantidade: 0, juris: 0, efetivos: 0, dissolucoes: 0, pontos: 0, aproveitamento: null,
     minutos: 0, comDuracao: 0, duracaoMedia: null,
 };
 
@@ -1136,7 +1287,7 @@ export function buildPivot(juris, config, settings, analysis) {
     const rowPaths = new Set();
     const colPaths = new Set();
 
-    for (const juri of aplicarAnalise(juris, analysis)) {
+    for (const juri of porResultado(aplicarAnalise(juris, analysis), analysis)) {
         const rowPath = rowDims.map((d) => dimensionValue(juri, d, settings));
         const colPath = colDims.map((d) => dimensionValue(juri, d, settings));
         // Com a opção ligada, um júri sem valor em QUALQUER dimensão do
@@ -1268,7 +1419,9 @@ export function formatPivotValue(stats, measure, showAs, divisor) {
             ? stats.pontos
             : measure === 'dissolucoes'
                 ? stats.dissolucoes
-                : stats.quantidade;
+                : measure === 'juris'
+                    ? stats.juris
+                    : stats.quantidade;
 
     if (measure === 'duracao_total' && (showAs === 'valor' || !divisor)) {
         return formatDuracao(raw);
@@ -1284,7 +1437,9 @@ export function formatPivotValue(stats, measure, showAs, divisor) {
             ? divisor.pontos
             : measure === 'dissolucoes'
                 ? divisor.dissolucoes
-                : divisor.quantidade;
+                : measure === 'juris'
+                    ? divisor.juris
+                    : divisor.quantidade;
 
     if (!base) return '—';
     return formatPercent(raw / base);
@@ -1298,6 +1453,7 @@ export function measureLabel(measure) {
         case 'dissolucoes': return 'Diss.';
         case 'duracao_media': return 'Duração média';
         case 'duracao_total': return 'Duração total';
+        case 'juris': return 'Júris';
         default: return 'Qtde';
     }
 }
@@ -1354,7 +1510,7 @@ export function mdTable(headers, rows, aligns = []) {
  */
 export function crossTab(juris, rowDim, colDim, settings, analysis) {
     const opts = resolveAnalysis(analysis);
-    const considerados = aplicarAnalise(juris, analysis);
+    const considerados = porResultado(aplicarAnalise(juris, analysis), analysis);
 
     const matriz = new Map();
     const totaisLinha = new Map();
@@ -1525,6 +1681,9 @@ export function buildDescritivo(juris, config, settings, analysis) {
         ? 'consideradas apenas as sessões **realizadas** (pendentes, redesignadas e canceladas ficam de fora)'
         : 'consideradas **todas** as sessões, inclusive pendentes, redesignadas e canceladas'];
     if (opts.excluirNaoInformados) notas.push('grupos sem valor informado foram excluídos');
+    notas.push(opts.contarPorReu
+        ? 'nos júris com mais de um réu, **cada réu conta um resultado**'
+        : 'um resultado **por júri** (o resultado geral), mesmo com mais de um réu');
     L.push(`Critério de contagem: ${notas.join('; ')}.`);
     L.push('');
     L.push(`> ${ESTILO_NOTA[estilo] || ESTILO_NOTA.formal}`);
@@ -1541,6 +1700,13 @@ export function buildDescritivo(juris, config, settings, analysis) {
         return L.join('\n');
     }
 
+    // Júris com mais de um réu: o leitor precisa saber que resultados ≠ processos.
+    const aviso = avisoVariosReus(resumoDosReus(juris, analysis));
+    if (aviso) {
+        L.push(`> **Atenção:** ${aviso} Nas frases abaixo, "júris" nos resultados, espécies e aproveitamento quer dizer resultados por réu.`);
+        L.push('');
+    }
+
     // =======================================================================
     // ESTILO EXECUTIVO — síntese e tabelas, partindo das comarcas
     // =======================================================================
@@ -1550,7 +1716,10 @@ export function buildDescritivo(juris, config, settings, analysis) {
         L.push(...mdTable(
             ['Indicador', 'Valor'],
             [
-                ['Júris no recorte', formatNumber(totais.total)],
+                ['Júris no recorte', formatNumber(totais.totalJuris)],
+                ...(totais.total !== totais.totalJuris
+                    ? [['Resultados (um por réu)', formatNumber(totais.total)]]
+                    : []),
                 ['Julgados (efetivos)', `${formatNumber(totais.efetivos)} (${formatPercent(totais.pctEfetivos)})`],
                 ['Conselhos dissolvidos', `${formatNumber(totais.dissolvidos)} (${formatPercent(totais.pctDissolvidos)})`],
                 ['Aproveitamento ponderado', formatPercent(totais.aproveitamento)],

@@ -80,7 +80,7 @@ export default function JurimetriaExportMenu({
             format: 'Excel',
             icon: FileSpreadsheet,
             hint: '.xlsx — planilha com uma coluna por campo',
-            action: () => exportTableToExcel({ rows, columns, filenameBase: filename, sheetName: 'Júris' }),
+            action: () => exportTableToExcel({ rows, columns, filenameBase: filename, sheetName: 'Júris', title, subtitle }),
         },
         {
             format: 'PDF',

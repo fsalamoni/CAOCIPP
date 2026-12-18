@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import EmptyState from '@/components/ui/EmptyState';
+import AvisoVariosReus from './AvisoVariosReus';
 import {
     Scale, Gavel, Percent, CalendarDays, MapPin, TrendingUp, Users, CalendarClock,
     Hourglass, Timer, Briefcase, AlarmClock,
@@ -145,15 +146,18 @@ export default function JurimetriaDashboard({ juris, settings, analysis }) {
 
     return (
         <div className="space-y-5">
+            <AvisoVariosReus juris={juris} analysis={analysis} />
             {/* Indicadores principais */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <KpiCard
                     icon={Scale}
                     label={opts.somenteRealizados ? 'Júris realizados' : 'Júris no recorte'}
-                    value={formatNumber(totais.total)}
-                    hint={opts.somenteRealizados && totais.totalBruto !== totais.total
-                        ? `de ${formatNumber(totais.totalBruto)} no recorte`
-                        : `${formatNumber(serie.length)} mês(es) com sessões`}
+                    value={formatNumber(totais.totalJuris)}
+                    hint={totais.total !== totais.totalJuris
+                        ? `${formatNumber(totais.total)} resultados (um por réu)`
+                        : opts.somenteRealizados && totais.totalBruto !== totais.totalJuris
+                            ? `de ${formatNumber(totais.totalBruto)} no recorte`
+                            : `${formatNumber(serie.length)} mês(es) com sessões`}
                 />
                 <KpiCard
                     icon={Gavel}

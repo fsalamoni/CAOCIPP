@@ -7,6 +7,7 @@ import {
     sanitizeJuriInput,
     normalizeProcessNumber,
     resolveRealizacaoChange,
+    sanitizeReus,
 } from '../shared/jurimetria';
 
 interface CreateJuriRequest {
@@ -133,6 +134,8 @@ export const createJuri = onCall<CreateJuriRequest>(
             realizacao: transicao.realizacao,
             data_juri: transicao.dataJuri,
             realizacao_justificativa: transicao.justificativa,
+            // Réus e o resultado de cada um (com 1 réu, vale só `resultado`).
+            ...sanitizeReus(data || {}, settings),
             date_history: [],
             numero_processo_norm: numeroNorm,
             values,
