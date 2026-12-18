@@ -668,7 +668,8 @@ export default function JurimetriaImport({ organization, settings, onImported })
                             bloco, e a planilha pode trazer uma coluna <em>Substituir</em> (sim/não) por linha. O padrão
                             do órgão fica em Painel Administrativo → Jurimetria. Dentro do mesmo arquivo, se o processo
                             se repete, vale a data mais recente e as outras entram como fatos anteriores. Júri com
-                            vários réus: uma linha por réu (com a coluna <em>Réu</em>) ou a coluna <em>Nº de réus</em>{' '}
+                            vários réus: uma linha por réu (com a coluna <em>Réu</em>, ou com observações diferentes em
+                            cada linha, como o nome de cada réu) ou a coluna <em>Nº de réus</em>{' '}
                             com os resultados separados por ponto e vírgula.
                         </AlertDescription>
                     </Alert>

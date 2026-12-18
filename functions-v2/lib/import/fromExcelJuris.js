@@ -111,10 +111,19 @@ function juntarReusDaMesmaSessao(parsed, temColunaReu) {
             linhas.forEach((l, i) => porReu.set(l.reuId || `sem-identificacao-${i}`, l));
         }
         else {
-            const resultados = linhas.map((l) => resultadosDaLinha(l).join(jurimetria_1.JURI_SEPARADOR_REUS));
-            if (resultados.some((r) => !r.replace(/\s|\|/g, '')) || new Set(resultados).size < 2)
-                continue;
-            linhas.forEach((l, i) => porReu.set(String(i), l));
+            // Sem a coluna do réu: observações diferentes em todas as linhas (em
+            // regra, o nome de cada réu) também indicam réus distintos, mesmo com
+            // o mesmo resultado. Senão, só resultados diferentes indicam réus.
+            const obs = linhas.map((l) => (0, jurimetria_1.normalizeText)(String(l.core.observacoes || '')));
+            if (obs.every(Boolean) && new Set(obs).size === linhas.length) {
+                linhas.forEach((l, i) => porReu.set(String(i), l));
+            }
+            else {
+                const resultados = linhas.map((l) => resultadosDaLinha(l).join(jurimetria_1.JURI_SEPARADOR_REUS));
+                if (resultados.some((r) => !r.replace(/\s|\|/g, '')) || new Set(resultados).size < 2)
+                    continue;
+                linhas.forEach((l, i) => porReu.set(String(i), l));
+            }
         }
         if (porReu.size < 2)
             continue;

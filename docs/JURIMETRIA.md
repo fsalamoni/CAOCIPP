@@ -451,8 +451,12 @@ resultado**. A planilha pode trazer isso de duas formas:
 - **uma linha por réu**, com o mesmo processo e a mesma data. Com a coluna
   `Réu` (também "Acusado", "Denunciado", "Nome do réu"), cada valor distinto é
   um réu — a última linha de cada réu vale — e **o nome não é gravado**. Sem
-  essa coluna, as linhas só viram réus quando todas têm resultado e os
-  resultados não são todos iguais (linhas idênticas continuam sendo repetição).
+  essa coluna, as linhas viram réus quando **todas têm observações e elas são
+  diferentes entre si** (em regra, o nome de cada réu na coluna de
+  observações), mesmo com o mesmo resultado; ou quando todas têm resultado e
+  os resultados não são todos iguais. Fora disso (linhas idênticas, ou uma
+  observação vazia com o mesmo resultado), é repetição. O júri fica com as
+  observações da primeira linha.
   A primeira linha é a principal; as outras aparecem na aba *Outros réus*;
 - **uma linha só**, com a coluna `Nº de réus` (também "Quantidade de réus",
   "Réus") e os resultados na mesma célula, separados por `;`, `|` ou quebra de
@@ -783,5 +787,5 @@ jurimetriaTemplates/manage.ts  modelos de relatório compartilhados no órgão
 - **Vários réus**: o fechamento do mês pelo eproc logado e a busca na pauta
   ainda trazem um resultado geral por júri; o resultado de cada réu vem da
   planilha ou do cadastro. Sem a coluna `Réu`, duas linhas da mesma sessão com
-  o mesmo resultado são lidas como repetição, não como dois réus (use a coluna
-  `Nº de réus`).
+  o mesmo resultado e sem observações diferentes são lidas como repetição, não
+  como dois réus (use a coluna `Nº de réus`).
