@@ -94,6 +94,24 @@ test('juntar réus: linhas idênticas, sem resultado ou de datas diferentes não
     assert.equal(datas[1].status, 'novo');
 });
 
+test('juntar réus: observações diferentes (nome de cada réu) indicam dois réus, mesmo com o mesmo resultado', () => {
+    const p = [
+        linha(2, {}, { resultado: 'A', observacoes: 'Réu João da Silva' }),
+        linha(3, {}, { resultado: 'A', observacoes: 'Réu Pedro Souza' }),
+    ];
+    juntarReusDaMesmaSessao(p, false);
+    assert.equal(p[0].core.reus, '2');
+    assert.equal(p[0].core.resultado, 'A');
+    assert.equal(p[1].status, 'outro_reu');
+    // Mesma observação (ou uma vazia) com o mesmo resultado continua sendo repetição.
+    const mesma = [linha(2, {}, { resultado: 'A', observacoes: 'João' }), linha(3, {}, { resultado: 'A', observacoes: 'joão' })];
+    juntarReusDaMesmaSessao(mesma, false);
+    assert.equal(mesma[1].status, 'novo');
+    const umaVazia = [linha(2, {}, { resultado: 'A', observacoes: 'João' }), linha(3, {}, { resultado: 'A' })];
+    juntarReusDaMesmaSessao(umaVazia, false);
+    assert.equal(umaVazia[1].status, 'novo');
+});
+
 test('juntar réus: coluna do réu separa e a quantidade informada vale se for maior', () => {
     const p = [
         linha(2, { reuId: 'fulano' }, { resultado: 'A', reus: '3' }),

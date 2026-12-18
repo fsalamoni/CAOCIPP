@@ -5,6 +5,10 @@ cada mudança está nas mensagens de commit (`git log`).
 
 ---
 
+### 18/12/2026 — Jurimetria: observações diferentes indicam réus diferentes
+- Na importação, linhas do mesmo processo e da mesma data com observações diferentes em todas elas (em regra, o nome de cada réu) viram réus do mesmo júri, mesmo com o mesmo resultado. Linhas iguais, ou com uma observação vazia e o mesmo resultado, seguem como repetição.
+- Docs: JURIMETRIA.md seção 8 ("Vários réus"). Teste: `functions-v2/test/reusUltimaPlanilha.test.js`.
+
 ### 18/12/2026 — Jurimetria: a última planilha prevalece e um resultado por réu
 - Importação: diante do que já está gravado, a **última planilha prevalece** por padrão, mesmo com data mais antiga (nova situação *Data mais antiga*). Na conferência, cada júri que diverge do gravado (Conflitos, Data mais recente, Data mais antiga) tem **Substituir / Manter**, há "Substituir/Manter todas desta aba" e o seletor **Em bloco**; a planilha pode trazer a coluna **Substituir** (sim/não) por linha. O padrão do órgão (`importDecisao`) fica no Painel Administrativo → Jurimetria e substitui o antigo "Em caso de conflito". O que é substituído vai ao histórico de datas; manter registra a linha da planilha no histórico. Dentro do mesmo arquivo segue valendo a data mais recente; as demais importações do SIGO não mudaram.
 - **Vários réus**: o júri guarda a quantidade de réus (`reus`) e o resultado de cada um (`resultados_reus`); o nome dos réus nunca é gravado. Na planilha, uma linha por réu (coluna `Réu`) ou a coluna `Nº de réus` com os resultados separados por `;`. Cadastro com "Réus no júri" e um resultado por réu; tabela e ficha mostram os resultados de cada réu.
