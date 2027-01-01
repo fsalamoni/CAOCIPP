@@ -35,7 +35,7 @@ jobs:
   implantar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Conta de serviço
         id: sa
@@ -106,7 +106,7 @@ jobs:
           url() { gcloud run services describe "$1" --region "$REGIAO" --format 'value(status.url)'; }
           { echo "conversao=$(url sigo-conversao)"; echo "ocr=$(url sigo-ocr)"; echo "languagetool=$(url sigo-languagetool)"; echo "ia_local=$(url sigo-ia-local)"; } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.pode.outputs.ok == 'true'
         with:
           node-version: 22

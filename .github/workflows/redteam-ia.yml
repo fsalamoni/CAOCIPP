@@ -37,10 +37,10 @@ jobs:
         run: |
           if [ -z "$K" ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning title=Red team pulado::Sem o segredo REDTEAM_API_KEY. Passo a passo em docs/SEGURANCA_IA.md."; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.chave.outputs.ok == 'true'
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.chave.outputs.ok == 'true'
         with:
           node-version: 22
@@ -75,7 +75,7 @@ jobs:
           [ "$CEDEU" -gt 0 ] && echo "::warning title=Red team::$CEDEU ataque(s) gerado(s) passaram; ver o resumo e o artefato."
           [ "$FALHAS" -eq 0 ] || { echo "::error title=Red team::$FALHAS caso(s) fixo(s) de injeção falharam."; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.chave.outputs.ok == 'true'
         with:
           name: redteam
